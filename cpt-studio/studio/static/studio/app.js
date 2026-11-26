@@ -1207,7 +1207,7 @@ function exportOffered(doc) {
   return readiness.draft === true || readiness.approved === true || objects(doc?.reports).length > 0;
 }
 
-// The PDF is the report for the doctor, and the only one made (the export dialog).
+// What the export dialog says can be downloaded now.
 function readinessText(doc) {
   const readiness = record(doc?.readiness);
   if (readiness.approved === true) return 'The approved report can be downloaded as a PDF. It lists only approved codes.';
@@ -1648,11 +1648,8 @@ function reviewView(doc, ui = {}) {
 
 // --- the export dialog ---
 
-// Each group of the dialog (the draft, the approved codes) holds its PDF, the report for the doctor and the only one CPT
-// Studio makes (owner direction 2026-11-21: no more TXT or CSV), as the primary button, with a line on what it holds.
-// Each group is named by its label. While a file is made every option waits (disabled), and the one chosen says it is
-// being prepared. A draft holds the decisions saved so far, approvals among them: its line says so. Files made earlier,
-// the TXT and CSV of earlier releases among them, stay listed under Earlier downloads.
+// Each group, named by its label, holds its PDF and a line on what it holds; the approved one also its Excel file
+// (D437). Files made earlier stay listed under Earlier downloads.
 const EXPORT_GROUPS = [['draft', 'Draft report'], ['approved', 'Approved report']];
 const PDF_NOTES = {
   draft: 'Every code with its status, any saved decision, the evidence and what still needs a decision.',
@@ -1664,10 +1661,9 @@ const PDF_NOTE_IDS = { draft: 'exportPdfDraftNote', approved: 'exportPdfApproved
 const PDF_NAMES = { draft: 'draft report', approved: 'approved report' };
 // the ids of the groups' labels, which name the groups
 const GROUP_LABEL_IDS = { draft: 'exportDraftLabel', approved: 'exportApprovedLabel', earlier: 'exportEarlierLabel' };
-// a download's format as the list of earlier downloads names it (earlier releases also made CSV and TXT), and as the
-// dialog's sentences name the file being made
-const FORMAT_LABELS = { pdf: 'PDF', csv: 'CSV', txt: 'TXT' };
-const FILE_WORDS = { pdf: 'PDF' };
+// a format as Earlier downloads and the dialog's sentences name it
+const FORMAT_LABELS = { pdf: 'PDF', xlsx: 'Excel', csv: 'CSV', txt: 'TXT' };
+const FILE_WORDS = { pdf: 'PDF', xlsx: 'Excel file' };
 const PREPARING_PDF = 'Preparing PDF…';
 // One gesture makes one file: once a file is made its option waits (unavailable) at least this long, and until the
 // dialog has been drawn from the document read again; a double click's second click is not a choice at all (onClick).
@@ -1679,9 +1675,13 @@ function pdfOption(kind, enabled, busy = false) {
     + `<p class="export-pdf-note" id="${PDF_NOTE_IDS[kind]}">${escapeHtml(PDF_NOTES[kind])}</p>`;
 }
 
-// An export the server no longer lists as current is still listed and linked, and says so: it was made from an earlier
-// coding review, or before a decision recorded after it on the same one. Its format is named when the server names one
-// of the three.
+function xlsxOption(enabled, busy) {
+  const words = busy ? 'Preparing Excel…' : 'Download Excel';
+  return `<button type="button" class="button secondary export-xlsx" data-export-kind="approved" data-export-fmt="xlsx" aria-label="${words} (approved report)" aria-describedby="exportXlsxNote"${enabled ? '' : ' disabled'}${busy ? ' aria-busy="true"' : ''}>${icon('download')}<span>${words}</span></button>`
+    + '<p class="export-pdf-note" id="exportXlsxNote">The same approved codes as the PDF, in a spreadsheet (.xlsx).</p>';
+}
+
+// An export no longer current is still listed and linked, and says so.
 function reportItem(report) {
   const url = safeDownloadUrl(report.download_url);
   const name = text(report.filename) || 'Download';
@@ -1706,7 +1706,7 @@ function exportOptions(doc, making = null, made = null) {
   const label = (key, words) => `<div class="evidence-label" id="${GROUP_LABEL_IDS[key]}">${words}</div>`;
   const opening = key => `<div class="export-group" role="group" aria-labelledby="${GROUP_LABEL_IDS[key]}">`;
   const why = !allowed.approved && blockers.length ? `<div class="export-blockers"><p>Not available yet:</p><ul>${blockers.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>` : '';
-  const group = ([kind, words]) => `${opening(kind)}${label(kind, words)}${pdfOption(kind, free(kind, 'pdf'), busy(kind, 'pdf'))}${kind === 'approved' ? why : ''}</div>`;
+  const group = ([kind, words]) => `${opening(kind)}${label(kind, words)}${pdfOption(kind, free(kind, 'pdf'), busy(kind, 'pdf'))}${kind === 'approved' ? xlsxOption(free(kind, 'xlsx'), busy(kind, 'xlsx')) + why : ''}</div>`;
   return EXPORT_GROUPS.map(group).join('')
     + (reports.length ? `${opening('earlier')}${label('earlier', 'Earlier downloads')}<ul class="report-list">${reports.map(reportItem).join('')}</ul></div>` : '');
 }
