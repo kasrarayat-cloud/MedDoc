@@ -27,8 +27,9 @@ so the numbering is kept; sections that described the removed pipeline say so in
 ## 1. What the page does
 
 Upload or paste a document with its date of service and insurance -> watch the coding review read and check it ->
-answer its questions (a new round) -> approve or reject each code -> download the draft or the approved report as a PDF
-(the only report; TXT and CSV files made before 2026-11-21 stay listed under Earlier downloads).
+answer its questions (a new round) -> approve or reject each code -> download the draft or the approved report as a PDF,
+and the approved report also as an Excel file (owner direction D437; TXT and CSV files made before 2026-11-21 stay listed
+under Earlier downloads).
 
 ## 2. Where it lives
 
@@ -70,10 +71,11 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   app's page, payloads and DOM contract are unchanged by it.
 - Exports (`cpt-studio-customer-export@3`): a draft (every code with status, units, modifiers, reason, the second check
   and quotes with pages) or the approved codes (each with who approved it, their kind and when). The PDF (owner
-  directive 2026-11-21; `studio/physician_report.py`, `studio/physician_pdf.py`) is the report for the doctor and the
-  dialog's only download (owner direction 2026-11-21: no more TXT or CSV). A download names the round the page shows
-  (`{kind, fmt, round}`, `fmt` pdf; any other format is refused, 400) and is refused as changed when that is not the
-  latest; a PDF that cannot be made is refused (503, nothing stored). A download serves the stored bytes; an export from
+  directive 2026-11-21; `studio/physician_report.py`, `studio/physician_pdf.py`) is the report for the doctor; the
+  approved report also comes as an Excel file with the same lines (owner direction D437, `studio/physician_xlsx.py`; no
+  TXT or CSV is made). A download names the round the page shows (`{kind, fmt, round}`: a draft or approved `pdf`, or
+  the approved `xlsx`; any other pair is refused, 400) and is refused as changed when that is not the latest; a file
+  that cannot be made is refused (503, nothing stored). A download serves the stored bytes; an export from
   an earlier round, or made before a decision recorded after it on the same round, is marked earlier (`current: false`;
   the page says "made before a later decision or coding review").
 
@@ -174,8 +176,12 @@ one `.export-group` per kind - "Draft report" and "Approved report" - each holdi
 PDF…" with `aria-busy` while it is made; named "Download PDF (draft report)" or "Download PDF (approved report)" by
 `aria-label`, the words shown first, so the two are told apart by name), described by the `p.export-pdf-note` under it
 (draft: every code with its status, any saved decision, the evidence and what still needs a decision; approved: only
-approved codes, with who approved them and when);
-for the approved group, why it waits (`.export-blockers`). A group's PDF is enabled by the readiness
+approved codes, with who approved them and when); the approved group also holds its Excel file (D437),
+`button.button.secondary.export-xlsx[data-export-kind=approved][data-export-fmt=xlsx]` ("Download Excel", full width;
+"Preparing Excel…" with `aria-busy` while it is made; named "Download Excel (approved report)"), described by
+`p.export-pdf-note#exportXlsxNote` ("The same approved codes as the PDF, in a spreadsheet (.xlsx)."), enabled exactly
+when the approved PDF is - the draft group never has one;
+for the approved group, why it waits (`.export-blockers`, one list under both). A group's PDF is enabled by the readiness
 (`readiness.draft`, `readiness.approved`); each `.export-group` is a `role=group` named by its label
 (`aria-labelledby`). The draft's line says what it holds, saved decisions included (a draft holds the decisions saved so
 far, approvals among them). Downloads made earlier are listed under "Earlier downloads"

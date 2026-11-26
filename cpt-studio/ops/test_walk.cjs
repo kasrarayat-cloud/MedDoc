@@ -8,8 +8,8 @@
  * rounds 3 and 5: its own search with the rule's R1 overprint copies, R2 word edges with R2a numbers, R2b separate
  * drawings and R2c Han and hiragana, R3 format characters, the 22 shared examples of round 5, the notes N1-N4 character
  * for character; the viewer held to its reading - its page count, text layer, overprint flags both ways, marks in place,
- * pages drawn and seen, the last quote judged again after each redraw), the downloaded report (the physician PDF, the
- * only report made since 2026-11-21: read page by page, every page held to its synthetic line and status) and the
+ * pages drawn and seen, the last quote judged again after each redraw), the downloaded reports (the physician PDF, read
+ * page by page, every page held to its synthetic line and status; the approved report's Excel file, D437) and the
  * evidence's shape - synthetic values only; and the review dialog and every quote of the dev preview's documents and of
  * synthetic PDFs of every page shape driven through the page itself (ops/dev_preview_server.cjs's mock, in Chromium)
  * where Playwright is installed (CPT_VERIFY_PLAYWRIGHT), skipped where it is not. CPT_WALK_TEST_PORTS ('first-last')
@@ -2237,7 +2237,7 @@ test('the CSRF cookie is read by the name the server set: __Host- over https, or
   assert.equal(walk.servedCsrfName(jar(), 'http://127.0.0.1:8000'), 'cptstudio_csrf');
 });
 
-// The physician PDF report - the only report CPT Studio makes (owner direction 2026-11-21) - as exportPdf reads it
+// The physician PDF report (owner direction 2026-11-21; the Excel file is exportXlsx's) as exportPdf reads it
 // (readDocument, then pdfPageLines, each page's lines joined): every page opens with the running header the server's
 // report draws, its status and the synthetic line, then the page's own lines. The pages and their wording are the
 // server's: this file's encounter (its first line approved) made through the API as a draft and an approved report and
@@ -2283,7 +2283,7 @@ test('an export is a .pdf read page by page, every page marked synthetic with it
   const item = downloaded('approved', APPROVED_PAGES);
   assert.deepEqual(failed(walk.exportChecks(item, enc, 'approved')), []);
   assert.deepEqual(failed(walk.exportChecks(downloaded('draft', DRAFT_PAGES), enc, 'draft')), []);
-  // the page's request names the kind, the format - the PDF, the only one made - and the round shown (FIX-SPEC-2 section 5)
+  // the page's request names the kind, the format - the PDF here - and the round shown (FIX-SPEC-2 section 5)
   for (const body of [{ kind: 'approved', fmt: 'pdf' }, { kind: 'approved', fmt: 'pdf', round: 2 }, { kind: 'approved', fmt: 'pdf', round: '1' },
     { kind: 'draft', fmt: 'pdf', round: 1 }, { kind: 'approved', fmt: 'txt', round: 1 }, { kind: 'approved', fmt: 'csv', round: 1 }, null]) {
     assert.deepEqual(failed(walk.exportChecks({ ...item, body }, enc, 'approved')), ['export.approved.request'], JSON.stringify(body));

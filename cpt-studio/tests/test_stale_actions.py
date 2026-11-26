@@ -104,7 +104,7 @@ class ExportNamesItsRoundTests(StaleCase):
     def test_a_download_from_a_page_showing_an_earlier_round_is_refused(self):
         enc, page_a = self.round_two()
         self.assertEqual(page_a['round']['number'], 1)
-        for kind in ('approved', 'draft'):  # the PDF report, the only format since 2026-11-21
+        for kind in ('approved', 'draft'):  # the PDF report, made for both kinds since 2026-11-21
             with self.subTest(kind=kind):
                 response = self.post(enc, 'reports', {'kind': kind, 'fmt': 'pdf', 'round': page_a['round']['number']})
                 self.assertEqual((response.status_code, response.json()['error']), (409, CHANGED))

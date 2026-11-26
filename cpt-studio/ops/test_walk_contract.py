@@ -76,7 +76,7 @@ def encounter():
         'answers': [{'question': 'Was it?', 'answer': 'Yes.', 'by': 'Coder1', 'at': '2026-11-20T10:03:00Z'}],
         'notes': ['The note is not signed.'],
         'readiness': {'draft': True, 'approved': False, 'blockers': ['No code has been approved.']},
-        # the PDF report, the only one made since 2026-11-21, listed newest first beside a TXT made before that: an
+        # the PDF report, made since 2026-11-21, listed newest first beside a TXT made before that: an
         # earlier export stays listed as made (the contract's fmt keeps txt and csv for those)
         'reports': [{'id': 'r2', 'kind': 'draft', 'fmt': 'pdf', 'filename': 'CPT-Studio-draft-r1-20261121T100700.pdf',
                      'generated_at': '2026-11-21T10:07:00Z', 'download_url': '/api/reports/r2/download',

@@ -94,9 +94,9 @@ The coding path (migration 0016, additive):
   `L1`.. or `M1`.., and the `code` it holds), by a reviewer of a kind, with the attestation an approval carries; ordered
   by the shared `studio_decision_sequence`. The current decision for (round, line) is the latest row; `revoke` clears
   it. Two lines may hold one code and are decided apart.
-- `ExportArtifact` (immutable) - one export (`draft` or `approved`; `pdf`, `csv` or `txt`) stored as generated, with its
-  sha256. `pdf` needed no migration: the field's declared choices (`txt`, `csv`) are no database constraint, and
-  `exports.FORMATS` is what a request may name.
+- `ExportArtifact` (immutable) - one export (`draft` or `approved`; `pdf`, `xlsx`, `csv` or `txt`) stored as generated,
+  with its sha256. `pdf` and `xlsx` needed no migration: the field's declared choices (`txt`, `csv`) are no database
+  constraint, and `exports.makes` is what a request may name.
 
 The runner and its record: `Job` (kind `code`, keyed `code:<round>`; a Resume adds a fresh job for the same round),
 `ProviderRun` (one per send: purpose `coding_reader` or `coding_checker`, provider `anthropic`, the request with the
@@ -271,9 +271,15 @@ refused as changed, 409, before readiness is read). A draft lists every code wit
 the second check and quotes with pages, then the questions and documentation notes; the approved report lists only the
 lines whose current decision is an approval and whose status is ready or needs_review, with approver, kind and time.
 Units or modifiers not given read "not given". Each export is stored once as an `ExportArtifact`; a download serves the
-stored bytes; one made from an earlier round stays listed, marked earlier. The report is a PDF and nothing else (owner
-directions 2026-11-21: the doctor-facing report, then the only one); the TXT and CSV exports made before that stay
-stored, listed and downloadable as records, and none is made again (`exports.FORMATS`).
+stored bytes; one made from an earlier round stays listed, marked earlier. The doctor's report is the PDF (owner
+directions 2026-11-21), and the approved report is also made as an Excel file (owner direction D437, 2026-11-26):
+`studio/physician_xlsx.py` lays it out from the report object the approved PDF is drawn from, so the two carry the same
+lines and values, and refuses a shape it cannot carry exactly rather than cut or guess; a draft is never a spreadsheet
+(`exports.MADE`, `exports.makes`). An Excel file's `export.created` names its writer, and only a file of the current
+writer is reused. The TXT and CSV exports made before 2026-11-21 stay stored, listed and downloadable as records, and
+none is made again. One sentence stays false by rule: `studio/physician_report.py`'s docstring still calls the PDF "the
+only one" - the live PDF modules are left untouched by the Excel lane (EXCEL-SPEC D-X-3), and the next change to that
+module (release 3's R3-17) corrects it.
 
 Release 1 (C5): a request for a report that is still current (made from the latest round, no decision on that round
 since; `customer.export_current`, the page's own rule) returns the stored copy - 200, one `export.reused` audit row -
@@ -327,7 +333,14 @@ read as two. A value too tall for one row (dozens of long modifiers, twenty revi
 paragraphs, and its first heading can end a page apart from its first fact; a code's evidence note can leave its last
 line at the top of the next page. A page of this release left open across a switch-back still offers the PDF and shows
 the earlier server's refusal (that server also offers TXT and CSV again); a page of the earlier release left open across
-the install still offers TXT and CSV, and the server refuses them with its sentence until the page is reloaded.
+the install still offers TXT and CSV, and the server refuses them with its sentence until the page is reloaded. The
+Excel download (D437) ships as release 2.1 with a client version of its own (EXCEL-SPEC D-X-20, X-14), so a page that
+offers it, left open across a switch-back to release 2, is asked to reload; until that bump lands, such a page would be
+shown release 2's 400 sentence ("Choose a draft or an approved PDF report."), with nothing made or counted. A stored
+Excel file stays listed and downloadable on release 2 and release 1 (served as `application/octet-stream` under its
+`.xlsx` name); their customer scan fails such a document's contract check, whose report formats do not list xlsx -
+by design, and named by document in the switch-back's evidence - while their walk, which reads only its own upload, does
+not.
 
 ### 5.9 The operator console (`studio/operator.py`)
 
