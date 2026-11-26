@@ -3546,7 +3546,7 @@ async function verifyDocument(page, ctx, sessions, doc) {
   add(...checkScan('scan.json', [...ctx.hits.json, ...ctx.hits.header], 'the customer API bodies and headers'),
     ...checkScan('scan.dom', ctx.hits.dom, 'the page'),
     skip('scan.files', record.downloads.length
-      ? `the walk does not scan the reports it downloaded (${record.downloads.map(item => item.path || item.suggested || item.kind).join(', ')}); ops/scan_customer.py scans their wording`
+      ? `the walk does not scan the PDF reports it downloaded${record.downloads.some(item => item.fmt === 'xlsx') ? ' or the Excel file' : ''} (${record.downloads.map(item => item.path || item.suggested || item.kind).join(', ')}); ops/scan_customer.py scans their wording`
       : 'no report was downloaded'));
   const unlisted = [...ctx.contract];
   add(check('contract.reads', unlisted.length === 0, unlisted.length
