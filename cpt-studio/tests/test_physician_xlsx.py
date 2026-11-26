@@ -5,18 +5,23 @@ Synthetic data only. Every file is made in memory from a report physician_report
 their exact XML, every cell's type and value, the white space the PDF prints, the characters XML forbids, the length
 limit, both ends of each sheet and the frozen header, the accounting of every report field, the shape check that refuses
 a report the sheet cannot carry exactly, every code point, no title or file name anywhere, the gate's problems, and what
-is logged. Nothing is written to disk."""
+is logged; then (5.3) the file against the approved PDF made from the same saved state, read with pypdf. Nothing is
+written to disk."""
 import copy
 import dataclasses
 import io
+import json
 import os
 import re
 import time
 import xml.etree.ElementTree as ET
 import zipfile
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
+from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from pypdf import PdfReader
 from reportlab.platypus.paragraph import split as rl_split, strip as rl_strip
 
 from studio import customer, exports, models, physician_report, physician_xlsx as xlsx, state
@@ -804,3 +809,145 @@ class LoggedTests(TestCase):
         self.assertEqual(xlsx.logged_name(ValueError('ZZFILEZZ.pdf')), 'ValueError')
         self.assertEqual(len(xlsx.PROBLEMS), len(set(xlsx.PROBLEMS)))
         self.assertTrue(all(re.fullmatch('[a-z0-9-]+', name) for name in xlsx.PROBLEMS))
+
+
+@override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))
+class AgreementTests(XlsxCase):
+    """The Excel file against the approved PDF made from the same saved state (EXCEL-SPEC 5.3, L-EXACT's tests): one
+    report object; every cell of the codes in the PDF's own words, and the differences exactly section 1's list; the
+    stored pair; the insurance read as the PDF reads it; the agent marking of the decision, not of the member."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = self.client_for(self.reviewer)
+
+    def make(self, enc, fmt):
+        number = state.latest_round(enc).number
+        made = self.client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+            {'kind': 'approved', 'fmt': fmt, 'round': number}), content_type='application/json')
+        self.assertIn(made.status_code, (200, 201), made.content)
+        got = self.client.get(made.json()['download_url'])
+        self.assertEqual(got.status_code, 200)
+        return made.json(), got.content
+
+    def pdf_text(self, data: bytes) -> str:
+        """Every page's text as pypdf extracts it, with its white space normalised the way the PDF prints it (ReportLab's
+        strip and split): on the PDF's side only, where extraction adds its own."""
+        return words(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages))
+
+    def test_the_pdf_and_the_excel_file_are_drawn_from_one_report_object(self):
+        self.standard()
+        round_ = state.latest_round(self.enc)
+        snap = exports.snapshot(self.enc, round_, state.current_decisions(round_), 'approved', self.reviewer, NOW)
+        with mock.patch.object(pdf, 'render_report', wraps=pdf.render_report) as drawn, \
+                mock.patch.object(xlsx, 'write', wraps=xlsx.write) as written:
+            exports.render_pdf(snap, self.enc, round_)
+            exports.render_xlsx(snap, self.enc, round_)
+        self.assertEqual((drawn.call_count, written.call_count), (1, 1))
+        self.assertEqual(drawn.call_args.args[0], written.call_args.args[0])  # a frozen dataclass: every field
+        self.assertIs(written.call_args.args[1], snap['items'])
+
+    def test_every_cell_of_the_codes_is_the_pdfs_own_words_and_the_differences_are_section_1s(self):
+        round_ = r.write_round(self.enc, codes=[
+            r.row('45385', 'ready', units=1, modifiers=[]),
+            r.row('00811', 'ready', units=None, modifiers=None, evidence=[]),
+            r.row('0001U', 'needs_review', units=0, modifiers=['59\n']),
+            r.row('G0438', 'ready', units=12, modifiers=['25', ' 59']),
+            r.row('45380', 'ready', units=2, modifiers=['a  b']),
+            r.row('45378', 'ready', units=1, modifiers=['a  b']),
+            r.row('43239', 'needs_answer', units=1)],
+            citations={'L1': [{'text': 'removed with a cold snare', 'page': 2, 'source': 'reader'}]})
+        for line, user in (('L1', self.reviewer), ('L2', self.agent), ('L3', self.reviewer), ('L4', self.agent),
+                           ('L5', self.reviewer), ('L6', self.reviewer)):
+            self.approve(round_, line, user)
+        moment = timezone.now() + timedelta(minutes=5)  # two requests, no decision between, one Prepared time
+        with mock.patch.object(timezone, 'now', return_value=moment):
+            _, pdf_data = self.make(self.enc, 'pdf')
+            _, xlsx_data = self.make(self.enc, 'xlsx')
+        text = self.pdf_text(pdf_data)
+        cells = cells_of(xlsx_data)
+        codes = rows_of(cells['Approved codes'])
+        self.assertEqual(max(codes), 6 + 6)
+        for number in range(5, 11):
+            for letter, (kind, value, _) in codes[number].items():
+                with self.subTest(cell=f'{letter}{number}'):
+                    if kind == 'number':  # No. as the PDF's two digits, Units as written
+                        shown = f'{int(value):02d}' if letter == 'A' else value
+                    else:
+                        self.assertEqual(value, words(value))  # C1-3: the word form, as the PDF prints it
+                        # the PDF prints a no-break space as one (the report font has its glyph), and its text layer
+                        # gives it back as a plain space (measured with pypdf): read so, it is the same word form
+                        shown = words(pdf.displayable(value).replace('\u00a0', ' '))
+                    self.assertIn(shown, text)
+        self.assertEqual([codes[n]['C'][1] for n in range(5, 11)], ['none', 'not given', '59', '25, 59', 'a b',
+                                                                    'a  b'])
+        # the sheet-only words: row 2 (a join of three PDF strings), the headers, the labels of the values the PDF
+        # prints without one, and the Evidence sentence; Report format reads Excel where the PDF reads PDF
+        row2 = codes[2]['A'][1]
+        title, suffix, prepared = row2.split(' · ', 1)[0], row2.split(' · ')[1:3], row2.split(' · Prepared ', 1)[1]
+        for piece in (title, ' · '.join(suffix), f'Prepared {prepared}'):
+            self.assertIn(piece, text)
+        about = rows_of(cells['About this file'])
+        for number, row in sorted(about.items()):
+            with self.subTest(about=number):
+                if 'B' not in row:  # the marker, the closing title and text
+                    self.assertIn(pdf.displayable(row['A'][1]), text)
+                    continue
+                label, (kind, value, _) = row['A'][1], row['B']
+                if label in ('Evidence', 'Characters'):
+                    continue
+                if label == 'Report format':
+                    self.assertEqual(value, 'Excel · cpt-studio-customer-export@3')
+                    self.assertIn('PDF · cpt-studio-customer-export@3', text)
+                    continue
+                self.assertIn(f'{int(value):02d}' if kind == 'number' else pdf.displayable(value), text)
+                if label not in ('Report', 'Status', 'Summary', 'Report reference'):  # the PDF's own label
+                    self.assertIn(label.upper(), text.upper())
+
+    def test_the_stored_pair_is_current_and_lists_the_same_codes_in_the_same_order(self):
+        self.standard()
+        pdf_row, pdf_data = self.make(self.enc, 'pdf')
+        xlsx_row, xlsx_data = self.make(self.enc, 'xlsx')
+        listed = {item['id']: item['current'] for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['reports']}
+        self.assertEqual(listed, {pdf_row['id']: True, xlsx_row['id']: True})
+        text = self.pdf_text(pdf_data)
+        codes = rows_of(cells_of(xlsx_data)['Approved codes'])
+        self.assertEqual(re.findall(r'(?<!\S)\d\d (\S+) Approved code', text), [codes[n]['B'][1] for n in range(5, 10)])
+        strip = {row['A'][1]: row['B'][1] for row in rows_of(cells_of(xlsx_data)['About this file']).values()
+                 if 'B' in row}
+        for label in ('Date of service', 'Insurance', 'Specialty', 'Encounter', 'Approved by', 'Approval record',
+                      'Review type'):
+            self.assertIn(strip[label], text, label)
+
+    def test_a_context_with_no_insurance_reads_not_recorded_as_the_pdf_does_not_the_snapshots_not_given(self):
+        round_ = self.one()
+        models.CodingRound.objects.filter(pk=round_.pk).update(context={'service_date': '2026-11-02'})
+        round_.refresh_from_db()
+        snap = exports.snapshot(self.enc, round_, state.current_decisions(round_), 'approved', self.reviewer, NOW)
+        self.assertEqual(snap['insurance'], 'Not given')  # the snapshot's default, which neither file reads
+        _, pdf_data = self.make(self.enc, 'pdf')
+        _, xlsx_data = self.make(self.enc, 'xlsx')
+        about = {row['A'][1]: row.get('B') for row in rows_of(cells_of(xlsx_data)['About this file']).values()}
+        self.assertEqual(about['Insurance'], ('text', 'Not recorded', 2))
+        text = self.pdf_text(pdf_data)
+        start = text.index('DOCUMENT DATE OF SERVICE INSURANCE SPECIALTY ENCOUNTER')
+        strip = text[start:text.index('APPROVED CODES', start)]  # up to the codes' heading
+        self.assertIn('Not recorded', strip)
+        self.assertNotIn('Not given', strip)
+
+    def test_the_agent_marking_is_the_decisions_own_whatever_the_member_is_now(self):
+        round_ = r.write_round(self.enc, codes=[r.row('45385', 'ready'), r.row('45380', 'ready')])
+        self.approve(round_, 'L1', self.reviewer, kind=models.User.AGENT)  # recorded as an agent's by a human member
+        self.approve(round_, 'L2', self.agent, kind=models.User.HUMAN)  # recorded as a human's by an agent member
+        report, items = self.built()
+        codes = rows_of(cells_of(xlsx.write(report, items))['Approved codes'])
+        for number, row in enumerate(report.rows, start=5):
+            with self.subTest(row=number):
+                self.assertEqual(codes[number]['F'][1], row.label[len('Approved by '):])
+                self.assertEqual(codes[number].get('H', (None, None))[1], row.details[2] if len(row.details) == 3 else None)
+        self.assertEqual((codes[5]['F'][1], codes[5]['H'][1]), (self.reviewer.label(), physician_report.AGENT_LINE))
+        self.assertEqual(codes[6]['F'][1], 'Reviewbot (automated agent)')
+        self.assertNotIn('H', codes[6])
+        text = self.pdf_text(self.make(self.enc, 'pdf')[1])
+        self.assertIn(f'Approved by {self.reviewer.label()}', text)
+        self.assertEqual(text.count(physician_report.AGENT_LINE), 2)  # its row, and the record's Review type

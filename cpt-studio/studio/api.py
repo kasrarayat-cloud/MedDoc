@@ -20,9 +20,10 @@ record - runs, models, usage, hashes, the coding review's whole answers - is a p
                                                     line of the round the page shows; an undo names the decision it
                                                     undoes (409 when the round or that decision changed)
     POST /api/encounters/<id>/stop | resume | retry
-    POST /api/encounters/<id>/reports               {kind: draft|approved, fmt: pdf, round}: the PDF report of the
-                                                    round the page shows (409 when it is not the latest; 503 when a
-                                                    PDF cannot be made, nothing stored)
+    POST /api/encounters/<id>/reports               {kind: draft|approved, fmt: pdf|xlsx, round}: the PDF report of
+                                                    the round the page shows, or the approved one's Excel file (409
+                                                    when it is not the latest; 503 when it cannot be made, nothing
+                                                    stored)
     GET  /api/encounters/<id>/original[?view=1]     the download (a Word document's converted PDF; the Word file with
                                                     format=original), or the in-page view (inline)
     GET  /api/reports/<id>/download                 a stored export, exactly as stored
@@ -487,16 +488,16 @@ def retry(request, encounter_id):
 @require_POST
 @api_view
 def create_report(request, encounter_id):
-    """{kind: draft|approved, fmt: pdf, round: the round number the page shows} -> 201 the export as the page lists it,
-    or 200 the stored copy when that report is still current (exports.create, release 1 C5: 400 for any format but the
-    PDF, the only one made since 2026-11-21; 409 when that round is not the latest; 503 when the PDF cannot be made,
-    nothing stored). Any member may (owner decision D8: viewers keep making reports), within the member's and the
-    practice's limits (429), which count only the reports actually made: a stored copy answered again counts toward
-    none (lead ruling 2026-11-24)."""
+    """{kind: draft|approved, fmt: pdf|xlsx, round: the round number the page shows} -> 201 the export as the page lists
+    it, or 200 the stored copy when that report is still current (exports.create, release 1 C5: 400 for any pair but a
+    draft or approved PDF and the approved Excel file, exports.makes, D437; 409 when that round is not the latest; 503
+    when the file cannot be made, nothing stored). Any member may (owner decision D8: viewers keep making reports),
+    within the member's and the practice's limits (429), which count each report a request sets out to make - one that
+    then cannot be made included (D-X-28) - and never a stored copy answered again (lead ruling 2026-11-24)."""
     data = _payload(request)
     encounter, _ = scoped_encounter(request.user, encounter_id)
     kind, fmt, round_number = data.get('kind'), data.get('fmt'), data.get('round')
-    if kind not in exports.KINDS or fmt not in exports.FORMATS:
+    if not exports.makes(kind, fmt):  # the one pair rule, so a draft spreadsheet is a 400, never create's ValueError
         raise ApiError(400, exports.FORMAT_REQUIRED)
     if type(round_number) is not int or round_number < 1:
         raise ApiError(400, exports.ROUND_REQUIRED)

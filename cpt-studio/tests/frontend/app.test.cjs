@@ -2572,7 +2572,7 @@ const controlsOf = html => dom(html).all('[data-export-kind]').map(item => [item
 
 test('the export dialog offers each group its PDF, the report for the doctor and the only one made, as the primary button; no data file follows', () => {
   assert.equal(PDF_NOT_MADE, 'The PDF could not be made. Nothing was saved. Try again.');
-  assert.equal(FORMAT_REQUIRED, 'Choose a draft or an approved PDF report.');
+  assert.equal(FORMAT_REQUIRED, 'Choose a draft or an approved PDF report, or the approved Excel file.');
   const page = dom(app.exportOptions(fixture('encounter-ready.json')));
   const groups = page.all('.export-group');
   assert.deepEqual(groups.map(group => group.one('.evidence-label').text), ['Draft report', 'Approved report']);

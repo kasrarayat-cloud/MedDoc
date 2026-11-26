@@ -1,5 +1,5 @@
 """Customer exports (BUILD-SPEC 8): the physician PDF report, cpt-studio-customer-export@3, made from the encounter's
-latest coding round.
+latest coding round - and the approved report also as an Excel file (owner direction D437, 2026-11-26).
 
 - draft: every code line of the round with its status, units, modifiers, reason, the second check's verdict, its
   question and its quotes with their pages, and any current decision; then the round's questions and documentation
@@ -8,20 +8,25 @@ latest coding round.
   customer.approved_lines), each with who approved it, their kind (human or agent) and when.
 Units or modifiers the coding review did not give read "not given" - never a number or "none" it did not write.
 
-The report is a PDF (owner directions of 2026-11-21: the doctor-facing report, and then the only one): drawn from the
-snapshot below by studio.physician_report and studio.physician_pdf (searchable text, embedded fonts, US Letter), stored
-once as an immutable ExportArtifact (fmt 'pdf') with its sha256 and one export.created audit row, and served as the
-stored bytes. A request for any other format is refused (FORMATS). TXT and CSV exports made before that direction are
-records: they stay stored, listed and downloadable exactly as made (CONTENT_TYPES still names their types); none is made
-again. ExportArtifact.fmt's declared choices name only txt and csv; they are not a database constraint, and widening them
-would be a field migration the installer refuses. A PDF that cannot be made is refused (NotMade) before anything is
-stored: no empty or partial file is ever saved or served.
+The PDF is the doctor's report (owner directions of 2026-11-21): drawn from the snapshot below by studio.physician_report
+and studio.physician_pdf (searchable text, embedded fonts, US Letter). The approved report is also made as an Excel file
+(D437, amending D388 for Excel only; a draft never is): studio.physician_xlsx lays it out from the same report object the
+approved PDF is drawn from, so it carries the same lines and values, and refuses a shape it cannot carry exactly. A new
+export is made only as MADE says (makes); TXT and CSV exports made before 2026-11-21 are records: they stay stored,
+listed and downloadable exactly as made (CONTENT_TYPES still names their types); none is made again. Each export is
+stored once as an immutable ExportArtifact (fmt 'pdf' or 'xlsx') with its sha256 and one export.created audit row - an
+Excel file's names its writer (physician_xlsx.WRITER, D-X-29) - and served as the stored bytes. ExportArtifact.fmt's
+declared choices name only txt and csv; they are not a database constraint, and widening them would be a field
+migration the installer refuses. A file that cannot be made is refused (NotMade) before anything is stored: no empty or
+partial file is ever saved or served.
 
 Release 1, C5: a request for a report that is still current by the page's own rule (customer.export_current: made from
 the latest round, no decision on that round after it) returns the stored copy instead of rendering another - one
 export.reused audit row records it - so clicks stop piling up copies of PHI; a new decision makes the next request render
-a fresh one. The lock is the document's row alone (select_for_update(of=('self',))), so a report being made blocks no
-other work in its practice. How many reports a member and a practice may ask for is studio.api's limit.
+a fresh one, and so does a stored Excel file whose export.created names another writer, so a writer fix reaches every
+stored file. Reuse is per format: a PDF never stands in for the Excel file, nor the reverse. The lock is the document's
+row alone (select_for_update(of=('self',))), so a report being made blocks no other work in its practice. How many
+reports a member and a practice may ask for is studio.api's limit.
 
 Release 1b, not built here (D402): F1's reports half - sealing ExportArtifact.content with studio.file_crypto.
 
@@ -40,32 +45,46 @@ from datetime import timezone as dt_timezone
 from django.db import transaction
 from django.utils import timezone
 
-from . import audit, customer, decisions, models, physician_report, state
+from . import audit, customer, decisions, models, physician_report, physician_xlsx, state
 
 Round, Export = models.CodingRound, models.ExportArtifact
 DRAFT, APPROVED = Export.DRAFT, Export.APPROVED
 KINDS = (DRAFT, APPROVED)
-PDF = 'pdf'
-FORMATS = (PDF,)  # what a new export may be made as (owner direction 2026-11-21: the PDF is the only report)
+PDF, XLSX = 'pdf', 'xlsx'
+# What each kind of new export may be made as (owner direction D437, amending D388 for Excel only): the approved
+# report also as an Excel file, a draft never; TXT and CSV are made by neither.
+MADE = {DRAFT: (PDF,), APPROVED: (PDF, XLSX)}
+FORMATS = tuple(dict.fromkeys(fmt for kind in KINDS for fmt in MADE[kind]))  # ('pdf', 'xlsx')
 FORMAT_VERSION = 'cpt-studio-customer-export@3'
 AGENT_LINE = 'Agent-executed synthetic review — not clinical approval'
-# the stored formats served: the PDF, and the TXT and CSV exports made before 2026-11-21's direction, kept as records
-CONTENT_TYPES = {PDF: 'application/pdf', Export.TXT: 'text/plain; charset=utf-8', Export.CSV: 'text/csv; charset=utf-8'}
+# the stored formats served: the PDF, the Excel file, and the TXT and CSV exports made before 2026-11-21, kept as records
+CONTENT_TYPES = {PDF: 'application/pdf', XLSX: physician_xlsx.MEDIA_TYPE,
+                 Export.TXT: 'text/plain; charset=utf-8', Export.CSV: 'text/csv; charset=utf-8'}
 INSURANCE_WORDS = {'medicare': 'Medicare', 'medicaid': 'Medicaid', 'commercial': 'Commercial or other',
                    'unknown': 'Not given'}
 TRIGGER_WORDS = {Round.ANSWERS: ', after the practice answered questions', Round.RETRY: ', after a retry'}
 NOTHING_YET = 'There is nothing to export yet.'
 APPROVED_NOT_YET = 'The approved export is not available yet.'
 ROUND_REQUIRED = 'Name the coding review the export is made from.'
-FORMAT_REQUIRED = 'Choose a draft or an approved PDF report.'
+FORMAT_REQUIRED = 'Choose a draft or an approved PDF report, or the approved Excel file.'
 PDF_NOT_MADE = 'The PDF could not be made. Nothing was saved. Try again.'
+# One sentence for every Excel refusal (D-X-14): a shape the writer cannot carry, or a cell over the limit, refuses the
+# same saved state every time, so the sentence never invites a retry; the approved PDF is the way to the same codes.
+XLSX_NOT_MADE = 'The Excel file could not be made for this coding review. Nothing was saved. The approved PDF lists the same codes.'
 
 
 logger = logging.getLogger(__name__)
 
 
+def makes(kind, fmt) -> bool:
+    """Whether a new export of ``kind`` may be made as ``fmt``: the one rule the API and create share. ``kind in KINDS``
+    runs first, a tuple test that compares and never hashes, so a list or an object as ``kind`` is refused, never a
+    TypeError."""
+    return kind in KINDS and fmt in MADE[kind]
+
+
 class NotMade(Exception):
-    """The PDF could not be made; nothing was stored. ``message`` is the member's sentence."""
+    """The report could not be made; nothing was stored. ``message`` is the member's sentence."""
 
     def __init__(self, message=PDF_NOT_MADE):
         super().__init__(message)
@@ -129,14 +148,41 @@ def render_pdf(snap, encounter, round_) -> bytes:
     return content
 
 
+# --- the Excel file (owner direction D437) ------------------------------------------------------------------------------
+
+def render_xlsx(snap, encounter, round_) -> bytes:
+    """The approved report of ``snap`` as an Excel file, laid out from the report object the PDF is drawn from;
+    NotMade when it cannot be made (only a fixed problem name, or the error's type, is logged). The all_lines count is
+    physician_report.render's own, copied so the live PDF module is not edited (D-X-3)."""
+    try:
+        report = physician_report.build(snap, encounter=encounter, round_=round_,
+                                        all_lines=len(customer.line_rows(round_)))
+        content = physician_xlsx.write(report, snap['items'])
+    except Exception as exc:  # noqa: BLE001 - any failure refuses the export; nothing is stored
+        logger.error('approved Excel file not made for encounter %s round %s: %s', encounter.pk, round_.number,
+                     physician_xlsx.logged_name(exc))  # a Refused's fixed problem name; else the error's type
+        raise NotMade(XLSX_NOT_MADE) from None
+    found = physician_xlsx.problems(content)
+    if found:
+        logger.error('approved Excel file not made for encounter %s round %s: %s', encounter.pk, round_.number,
+                     ', '.join(found))
+        raise NotMade(XLSX_NOT_MADE)
+    return content
+
+
 # --- making and serving an export ------------------------------------------------------------------------------------------
 
 def current_export(encounter, round_, kind, fmt):
     """The latest stored export of ``round_`` of this kind and format when it is still current
-    (customer.export_current), or None. Its bytes are not read: the caller lists it."""
+    (customer.export_current), or None. Its bytes are not read: the caller lists it. An Excel file is answered only when
+    its own export.created row names the current writer (D-X-29): one of another writer is made again."""
     latest = (Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt)
               .defer('content').order_by('-created_at', '-pk').first())
     if latest is None or not customer.export_current(latest, round_.pk, customer.last_decision_at(round_.pk)):
+        return None
+    if fmt == XLSX and not models.AuditEvent.objects.filter(
+            encounter_id=encounter.pk, event='export.created', data__export=str(latest.pk),
+            data__writer=physician_xlsx.WRITER).exists():
         return None
     return latest
 
@@ -166,10 +212,11 @@ def _reused(encounter, round_, stored, user, kind, fmt):
 
 def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.ExportArtifact:
     """Make and store one export of the latest round, which must be round ``round_number`` - the one the page shows
-    (any active member of the workspace may; the caller has scoped the encounter to the member), as a PDF - or, when
-    one of that round, kind and format is still current, return it (``reused`` true on the answer, export.reused
-    recorded). ValueError for an unknown kind or any format but the PDF; decisions.Refused (409, changed) for another
-    round; NotReady when it is not available now; NotMade when the PDF cannot be made (nothing stored).
+    (any active member of the workspace may; the caller has scoped the encounter to the member), as a PDF or, for the
+    approved report, an Excel file - or, when one of that round, kind and format is still current, return it
+    (``reused`` true on the answer, export.reused recorded). ValueError for any pair makes refuses; decisions.Refused
+    (409, changed) for another round; NotReady when it is not available now; NotMade when the file cannot be made
+    (nothing stored).
 
     ``charge`` (release 1, C5; lead ruling 2026-11-24: only a report actually made counts toward the limits) is called
     once a request is found to make a new report, before it is rendered and outside any transaction, so studio.rate's
@@ -177,7 +224,7 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
     report still current is answered first, read without a lock, so it is never counted. A refusal (409) is never
     counted either. The made path re-checks everything under the document's lock: a copy that another request made
     meanwhile is answered as the stored copy, and this request has then been counted once."""
-    if kind not in KINDS or fmt not in FORMATS:
+    if not makes(kind, fmt):
         raise ValueError(FORMAT_REQUIRED)
     if charge is not None:
         round_, _ = _checked(encounter, kind, round_number)
@@ -195,13 +242,14 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
             return _reused(locked, round_, stored, user, kind, fmt)
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
-        content = render_pdf(snap, locked, round_)
+        content = (render_xlsx if fmt == XLSX else render_pdf)(snap, locked, round_)
         stamp = now.astimezone(dt_timezone.utc).strftime('%Y%m%dT%H%M%S')
         export = Export.objects.create(
             encounter=locked, round=round_, kind=kind, fmt=fmt, filename=f'CPT-Studio-{kind}-r{round_.number}-{stamp}.{fmt}',
             content=content, sha256=hashlib.sha256(content).hexdigest(), created_by=user)
         audit.record(locked.workspace, 'export.created', encounter=locked, actor=user, export=str(export.pk),
-                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt)
+                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt,
+                     **({'writer': physician_xlsx.WRITER} if fmt == XLSX else {}))  # D-X-29: the Excel file's writer
     export.reused = False
     return export
 

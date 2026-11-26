@@ -626,7 +626,7 @@ function decisionAnswer(doc, body, session) {
 // finished; 409 with the readiness blockers when the download asked for is not available; else 201 with the report as
 // the page lists it. The download is a mock (registered in `reports`): for a PDF a one-page PDF made here
 // (syntheticPdf), served as application/pdf, never the server's physician report; nothing here changes a fixture.
-const FORMAT_REQUIRED = 'Choose a draft or an approved PDF report.';
+const FORMAT_REQUIRED = 'Choose a draft or an approved PDF report, or the approved Excel file.';
 const REPORT_TYPES = { pdf: 'application/pdf' };
 
 function reportAnswer(doc, body) {

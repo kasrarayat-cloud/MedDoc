@@ -1,11 +1,14 @@
-"""Customer exports (BUILD-SPEC 8; studio.exports): the physician PDF report, the only report made since the owner's
-direction of 2026-11-21, as the draft and the approved report through the API - what each lists (read with pypdf, in
-the PDF's own words), the readiness rules, the stored bytes served exactly with their sha256 and one export.created
-audit row, the earlier marker of an export made from an earlier round or before a later decision, the display hygiene,
-the tenancy of a download, the refusal of a kind or format that is not one (TXT and CSV included: none is made any
-more), and the TXT and CSV exports an earlier release stored, still listed and served exactly as stored. The PDF's
-layout and wording in depth have their own modules: tests/test_physician_report.py and
-tests/test_physician_report_scan.py. Synthetic data only."""
+"""Customer exports (BUILD-SPEC 8; studio.exports): the physician PDF report, made since the owner's direction of
+2026-11-21, as the draft and the approved report through the API - what each lists (read with pypdf, in the PDF's own
+words), the readiness rules, the stored bytes served exactly with their sha256 and one export.created audit row, the
+earlier marker of an export made from an earlier round or before a later decision, the display hygiene, the tenancy of a
+download, the refusal of a kind or format that is not one (TXT and CSV included: none is made any more), and the TXT and
+CSV exports an earlier release stored, still listed and served exactly as stored. The approved report's Excel file
+(owner direction D437) through the same requests: the pair rule, the made and the reused file, its writer, its limits,
+what refuses it and what is logged then. The PDF's layout and wording in depth have their own modules:
+tests/test_physician_report.py and tests/test_physician_report_scan.py; the Excel file's, tests/test_physician_xlsx.py.
+Synthetic data only."""
+import dataclasses
 import hashlib
 import io
 import json
@@ -14,11 +17,12 @@ from datetime import timedelta
 from unittest import mock
 
 from django.conf import settings
+from django.db.models import Sum
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from pypdf import PdfReader
 
-from studio import decisions, exports, models, rate, state
+from studio import audit, decisions, exports, models, physician_report, physician_xlsx, rate, state
 from tests.support import rounds as r
 
 Export = models.ExportArtifact
@@ -193,14 +197,16 @@ class DraftTests(ExportCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json(), {'error': exports.NOTHING_YET,
                                            'details': {'blockers': ['The coding review has not finished.']}})
-        # an unknown kind or format is refused before the round is read (the PDF is the only format since 2026-11-21)
+        # an unknown kind or format is refused before the round is read (exports.makes: a draft or an approved PDF, or
+        # the approved Excel file - D437 - and never a draft spreadsheet)
         for body in ({'kind': 'reviewed', 'fmt': 'pdf', 'round': 2}, {'kind': 'draft', 'fmt': 'docx', 'round': 2},
-                     {'kind': 'approved', 'fmt': 'PDF', 'round': 2}, {'kind': 'draft', 'round': 2}):
+                     {'kind': 'approved', 'fmt': 'PDF', 'round': 2}, {'kind': 'draft', 'round': 2},
+                     {'kind': 'draft', 'fmt': 'xlsx', 'round': 2}):
             with self.subTest(body=body):
                 refused = self.post(f'/api/encounters/{self.enc.pk}/reports', body)
                 self.assertEqual((refused.status_code, refused.json()['error']),
-                                 (400, 'Choose a draft or an approved PDF report.'))
-        self.assertEqual(exports.FORMAT_REQUIRED, 'Choose a draft or an approved PDF report.')
+                                 (400, 'Choose a draft or an approved PDF report, or the approved Excel file.'))
+        self.assertEqual(exports.FORMAT_REQUIRED, 'Choose a draft or an approved PDF report, or the approved Excel file.')
         self.assertEqual(Export.objects.count(), 0)
 
 
@@ -276,8 +282,8 @@ class StoredAndEarlierTests(ExportCase):
 
 
 class TxtAndCsvTests(ExportCase):
-    """Owner direction 2026-11-21: the PDF is the only report. No TXT or CSV is made any more; those an earlier release
-    stored are records, listed and served exactly as stored."""
+    """Owner direction 2026-11-21: no TXT or CSV is made any more (D388; D437 amends it for Excel only); those an
+    earlier release stored are records, listed and served exactly as stored."""
 
     def test_a_txt_or_csv_request_is_refused_and_stores_nothing(self):
         self.approve('45385')  # both kinds are available, so only the format can refuse a request
@@ -328,6 +334,254 @@ class TxtAndCsvTests(ExportCase):
                 self.assertEqual(got['Content-Type'], content_type)
                 self.assertEqual(got['Content-Disposition'], f'attachment; filename="{export.filename}"')
                 self.assertEqual(self.client_for(self.outsider).get(report['download_url']).status_code, 404)
+
+
+def counters():
+    """How many reports each export limit has counted, over every window (studio.rate's rows)."""
+    return {scope: models.RateWindow.objects.filter(scope=scope).aggregate(total=Sum('count'))['total'] or 0
+            for scope in ('export.member', 'export.workspace')}
+
+
+class PairRuleTests(ExportCase):
+    """Owner direction D437 (D-X-1): one pair rule, exports.makes, used by the API and by create - a draft or an approved
+    PDF, or the approved Excel file; a draft is never a spreadsheet, and no shape of kind or fmt is ever a 500."""
+
+    def test_makes_is_true_for_three_pairs_only_and_formats_is_derived_from_made(self):
+        self.assertEqual(exports.MADE, {'draft': ('pdf',), 'approved': ('pdf', 'xlsx')})
+        self.assertEqual(exports.FORMATS, ('pdf', 'xlsx'))
+        kinds = ('draft', 'approved', 'reviewed', 'APPROVED', 'approved ', None, ['approved'], {'k': 1}, 1, True)
+        fmts = ('pdf', 'xlsx', 'txt', 'csv', 'docx', 'PDF', 'XLSX', 'xlsx ', None, ['pdf'], {'k': 1}, 1)
+        made = [(kind, fmt) for kind in kinds for fmt in fmts if exports.makes(kind, fmt)]
+        self.assertEqual(made, [('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx')])
+
+    def test_a_draft_spreadsheet_and_any_other_shape_is_a_400_never_a_500_and_moves_nothing(self):
+        self.approve('45385')  # both kinds are available, so only the pair can refuse a request
+        before = counters()
+        bodies = ({'kind': 'draft', 'fmt': 'xlsx'}, {'kind': 'draft', 'fmt': 'XLSX'}, {'kind': 'approved', 'fmt': 'XLSX'},
+                  {'kind': 'approved', 'fmt': 'xlsx '}, {'kind': 'approved', 'fmt': None}, {'kind': 'approved'},
+                  {'kind': 'approved', 'fmt': 'txt'}, {'kind': 'approved', 'fmt': 'csv'},
+                  {'kind': 'approved', 'fmt': 'docx'}, {'kind': ['approved'], 'fmt': 'xlsx'},
+                  {'kind': {'k': 1}, 'fmt': 'xlsx'}, {'kind': ['draft'], 'fmt': 'pdf'},
+                  {'kind': 'approved', 'fmt': ['xlsx']}, {'kind': 'approved', 'fmt': {'k': 1}})
+        for body in bodies:
+            with self.subTest(body=body):
+                refused = self.post(f'/api/encounters/{self.enc.pk}/reports', {**body, 'round': self.round.number})
+                self.assertEqual((refused.status_code, refused.json()), (400, {'error': exports.FORMAT_REQUIRED,
+                                                                               'details': {}}))
+        with self.assertRaisesMessage(ValueError, exports.FORMAT_REQUIRED):  # and below the API: create makes none
+            exports.create(self.enc, self.reviewer, 'draft', 'xlsx', round_number=self.round.number)
+        self.assertEqual(Export.objects.count(), 0)
+        self.assertFalse(models.AuditEvent.objects.filter(event__startswith='export.').exists())
+        self.assertEqual(counters(), before)
+
+
+class ExcelTests(ExportCase):
+    """The approved report's Excel file (owner direction D437; EXCEL-SPEC X-2, X-5): made from the approved report
+    object, stored once with its sha256 and one export.created naming its writer, served exactly as stored with the
+    spreadsheet type, reused per format and per writer, counted as a PDF is, and refused - nothing stored, no row
+    written - when it cannot be made, the log naming only a fixed reason or an error's type."""
+
+    def test_the_approved_excel_file_is_made_and_stored_once_with_one_row_naming_its_writer(self):
+        self.approve('45385')
+        made = self.export('approved', 'xlsx')
+        self.assertEqual(made.status_code, 201, made.content)
+        row = made.json()
+        self.assertEqual(set(row), {'id', 'kind', 'fmt', 'filename', 'generated_at', 'download_url', 'current'})
+        self.assertEqual((row['kind'], row['fmt'], row['current']), ('approved', 'xlsx', True))
+        self.assertRegex(row['filename'], r'^CPT-Studio-approved-r1-\d{8}T\d{6}\.xlsx$')  # no document words
+        stored = Export.objects.get(pk=row['id'])
+        content = bytes(stored.content)
+        self.assertTrue(content.startswith(b'PK\x03\x04'))
+        self.assertEqual(physician_xlsx.problems(content), ())
+        self.assertEqual(stored.sha256, hashlib.sha256(content).hexdigest())
+        self.assertEqual((stored.kind, stored.fmt, stored.filename, stored.created_by_id),
+                         ('approved', 'xlsx', row['filename'], self.reviewer.pk))
+        event = models.AuditEvent.objects.get(encounter=self.enc, event='export.created')
+        self.assertEqual(event.data, {'export': row['id'], 'round': str(self.round.pk), 'number': 1, 'kind': 'approved',
+                                      'fmt': 'xlsx', 'writer': physician_xlsx.WRITER})
+        pdf_row = self.export('approved').json()  # the approved PDF's row is as it was: no writer
+        self.assertNotIn('writer', models.AuditEvent.objects.get(event='export.created', data__export=pdf_row['id']).data)
+        self.assertEqual(sorted(Export.objects.values_list('fmt', flat=True)), ['pdf', 'xlsx'])
+
+    def test_the_file_is_served_exactly_as_stored_recorded_first_and_never_to_another_practice(self):
+        self.approve('45385')
+        row = self.export('approved', 'xlsx').json()
+        stored = Export.objects.get(pk=row['id'])
+        got = self.download(row)
+        self.assertEqual(got.content, bytes(stored.content))
+        self.assertEqual(got['Content-Type'], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        self.assertEqual(got['Content-Disposition'], f'attachment; filename="{row["filename"]}"')
+        self.assertIn('no-store', got['Cache-Control'])
+        self.assertNotIn('X-Content-SHA256', got)
+        self.assertNotIn('ETag', got)
+        reads = models.AccessRecord.objects.filter(view='member.report_download', export_id=stored.pk)
+        self.assertEqual([(read.outcome, read.encounter_ids, read.actor_id) for read in reads],
+                         [('served', [str(self.enc.pk)], self.reviewer.pk)])
+        self.assertEqual(self.client_for(self.outsider).get(row['download_url']).status_code, 404)
+        self.assertEqual(reads.filter(outcome='refused').count(), 1)
+
+    def test_before_any_approval_and_for_another_round_the_file_is_refused_and_nothing_counted(self):
+        before = counters()
+        refused = self.export('approved', 'xlsx')
+        self.assertEqual((refused.status_code, refused.json()),
+                         (409, {'error': exports.APPROVED_NOT_YET, 'details': {'blockers': ['No code has been approved.']}}))
+        self.approve('45385')
+        stale = self.post(f'/api/encounters/{self.enc.pk}/reports',
+                          {'kind': 'approved', 'fmt': 'xlsx', 'round': self.round.number + 1})
+        self.assertEqual((stale.status_code, stale.json()['error']), (409, decisions.ROUND_CHANGED))
+        self.assertEqual(Export.objects.count(), 0)
+        self.assertEqual(counters(), before)
+
+    def test_asked_again_the_stored_file_is_answered_per_format_and_a_new_decision_makes_a_new_one(self):
+        self.approve('45385')
+        before = counters()
+        first, again = self.export('approved', 'xlsx'), self.export('approved', 'xlsx')
+        self.assertEqual((first.status_code, again.status_code), (201, 200))
+        self.assertEqual(first.json(), again.json())
+        made = counters()
+        self.assertEqual(made, {scope: count + 1 for scope, count in before.items()})  # made: once on each limit
+        reused = models.AuditEvent.objects.get(event='export.reused')
+        self.assertEqual((reused.data['export'], reused.data['kind'], reused.data['fmt']),
+                         (first.json()['id'], 'approved', 'xlsx'))
+        pdf = self.export('approved')  # a current Excel file never stands in for the PDF ...
+        self.assertEqual((pdf.status_code, pdf.json()['fmt']), (201, 'pdf'))
+        self.assertEqual(self.export('approved', 'xlsx').json()['id'], first.json()['id'])  # ... nor the PDF for it
+        self.assertEqual(counters(), {scope: count + 1 for scope, count in made.items()})  # the reused: on neither
+        self.approve('45380')  # a later decision on the same round
+        listed = {item['id']: item['current'] for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['reports']}
+        self.assertEqual(listed, {first.json()['id']: False, pdf.json()['id']: False})
+        fresh = self.export('approved', 'xlsx')
+        self.assertEqual(fresh.status_code, 201)
+        self.assertNotEqual(fresh.json()['id'], first.json()['id'])
+
+    def test_after_an_undo_and_a_rejection_the_stored_file_is_earlier_and_served_as_stored(self):
+        self.approve('45385')
+        row = self.export('approved', 'xlsx').json()
+        stored = bytes(Export.objects.get(pk=row['id']).content)
+        self.assertEqual(self.decide(self.enc, 'L1', '45385', 'revoke').status_code, 201)
+        self.assertEqual(self.decide(self.enc, 'L1', '45385', 'reject').status_code, 201)
+        payload = self.client.get(f'/api/encounters/{self.enc.pk}').json()
+        self.assertEqual([(item['id'], item['current']) for item in payload['reports']], [(row['id'], False)])
+        self.assertEqual(hashlib.sha256(self.download(row).content).hexdigest(), hashlib.sha256(stored).hexdigest())
+        refused = self.export('approved', 'xlsx')
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, exports.APPROVED_NOT_YET))
+
+    def test_a_stored_file_of_another_writer_is_made_again_and_one_of_this_writer_is_reused(self):
+        self.approve('45385')
+        first = self.export('approved', 'xlsx')
+        self.assertEqual(first.status_code, 201)
+        with mock.patch.object(physician_xlsx, 'WRITER', 'xlsx-writer@2'):  # a later release's writer
+            second = self.export('approved', 'xlsx')
+            self.assertEqual(second.status_code, 201)
+            self.assertNotEqual(second.json()['id'], first.json()['id'])
+            row = models.AuditEvent.objects.get(event='export.created', data__export=second.json()['id'])
+            self.assertEqual(row.data['writer'], 'xlsx-writer@2')
+            self.assertEqual(self.export('approved', 'xlsx').json()['id'], second.json()['id'])  # its own: reused
+        third = self.export('approved', 'xlsx')  # back to this writer: the stored file is another writer's
+        self.assertEqual(third.status_code, 201)
+        self.assertEqual(self.export('approved', 'xlsx').status_code, 200)
+        content = bytes(Export.objects.get(pk=third.json()['id']).content)
+        bare = Export.objects.create(  # a stored Excel file whose export.created names no writer
+            encounter=self.enc, round=self.round, kind='approved', fmt='xlsx',
+            filename='CPT-Studio-approved-r1-20261126T184000.xlsx', content=content,
+            sha256=hashlib.sha256(content).hexdigest(), created_by=self.reviewer)
+        audit.record(self.ws, 'export.created', encounter=self.enc, actor=self.reviewer, export=str(bare.pk),
+                     round=str(self.round.pk), number=self.round.number, kind='approved', fmt='xlsx')
+        fourth = self.export('approved', 'xlsx')
+        self.assertEqual(fourth.status_code, 201)
+        self.assertNotIn(fourth.json()['id'], (str(bare.pk), third.json()['id']))
+        self.assertEqual(Export.objects.filter(fmt='xlsx').count(), 5)
+
+    @override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))  # D-X-28
+    def test_a_file_that_cannot_be_made_stores_nothing_writes_no_row_and_logs_only_a_fixed_reason(self):
+        from tests.test_physician_xlsx import HEAD, planted, rezip  # the gate's planted shapes, made the same way
+        self.assertEqual(exports.XLSX_NOT_MADE, 'The Excel file could not be made for this coding review. Nothing was '
+                                                'saved. The approved PDF lists the same codes.')
+        self.assertNotIn('try again', exports.XLSX_NOT_MADE.lower())  # the same saved state refuses again (D-X-14)
+        self.approve('45385')
+        current = state.current_decisions(self.round)
+        good = exports.render_xlsx(exports.snapshot(self.enc, self.round, current, 'approved', self.reviewer,
+                                                    timezone.now()), self.enc, self.round)
+        sheet1 = 'xl/worksheets/sheet1.xml'
+        real = physician_report.build
+
+        def appended(*args, **kwargs):  # a release-3-like row: a line appended inside details[1] (C1-2)
+            report = real(*args, **kwargs)
+            row = report.rows[0]
+            row = dataclasses.replace(row, details=(row.details[0], row.details[1] + ' · Diagnoses A, B'))
+            return dataclasses.replace(report, rows=(row,) + report.rows[1:])
+        bad = [(b'%PDF-1.7 Synthetic EGD and colonoscopy', 'not-a-zip'),
+               (planted(good, sheet1, HEAD, HEAD + '<!DOCTYPE worksheet>'), 'doctype-or-entity'),
+               (planted(good, sheet1, '<c r="A5" s="3"><v>1</v></c>', '<c r="A5" s="3"><f>1+1</f><v>1</v></c>'),
+                'formula'),
+               (rezip(good, add=[('xl/sharedStrings.xml', b'<sst/>')]), 'parts-differ'),
+               (planted(good, sheet1, '<c r="B5" s="2" t="inlineStr"><is><t xml:space="preserve">45385</t></is></c>',
+                        '<c r="B5" s="2" t="s"><v>0</v></c>'), 'cell-type'),
+               (rezip(good, deflate=[sheet1]), 'entry-not-stored'),
+               (planted(good, sheet1, '<sheetView tabSelected="1" workbookViewId="0">', '<sheetView tabSelected="1">'),
+                'attribute-missing')]
+        cases = [(mock.patch.object(physician_xlsx, 'write', side_effect=RuntimeError('Synthetic EGD and colonoscopy')),
+                  'RuntimeError'),
+                 (mock.patch.object(physician_report, 'build', side_effect=appended), 'line-and-modifiers-differ'),
+                 (mock.patch.object(physician_xlsx, 'write', side_effect=physician_xlsx.Refused('Synthetic EGD')),
+                  'Refused')]
+        cases += [(mock.patch.object(physician_xlsx, 'write', return_value=content), name) for content, name in bad]
+        for patcher, logged in cases:
+            with self.subTest(logged=logged):
+                with patcher, self.assertLogs('studio.exports', 'ERROR') as logs:
+                    refused = self.export('approved', 'xlsx')
+                self.assertEqual((refused.status_code, refused.json()), (503, {'error': exports.XLSX_NOT_MADE,
+                                                                               'details': {}}))
+                self.assertEqual(len(logs.output), 1)
+                self.assertRegex(logs.output[0], rf'approved Excel file not made for encounter {self.enc.pk} round 1: '
+                                                 rf'(?:[a-z-]+, )*{logged}(?:, [a-z-]+)*$')
+                self.assertNotIn('Synthetic', logs.output[0])  # never the document's words
+        long = self.encounter(title='Synthetic note with a long modifier')  # a saved cell over 32,767 units
+        r.write_round(long, codes=[r.row('45385', 'ready', modifiers=['x' * 32768])])
+        self.assertEqual(self.decide(long, 'L1', '45385', 'approve').status_code, 201)
+        with self.assertLogs('studio.exports', 'ERROR') as logs:
+            refused = self.post(f'/api/encounters/{long.pk}/reports', {'kind': 'approved', 'fmt': 'xlsx', 'round': 1})
+        self.assertEqual((refused.status_code, refused.json()['error']), (503, exports.XLSX_NOT_MADE))
+        self.assertTrue(logs.output[0].endswith(': cell-too-long'), logs.output)
+        self.assertFalse(Export.objects.filter(fmt='xlsx').exists())
+        self.assertFalse(models.AuditEvent.objects.filter(event='export.created').exists())
+        self.assertEqual(self.export('approved', 'xlsx').status_code, 201)  # the control: unpatched, it is made
+
+    @override_settings(EXPORT_LIMIT_PER_MEMBER=(1, 600))
+    def test_a_refused_excel_request_is_counted_as_a_failed_pdf_is(self):
+        """D-X-28, kept by the lead's ruling of 2026-11-26: the limits are charged before the file is rendered, so a
+        request that ends in NotMade has been counted - and with it the member's next report of the window is refused."""
+        self.approve('45385')
+        with mock.patch.object(timezone, 'now', return_value=rate.window_start(600) + timedelta(seconds=601)):
+            with mock.patch.object(physician_xlsx, 'write', side_effect=physician_xlsx.Refused('cell-too-long')), \
+                    self.assertLogs('studio.exports', 'ERROR'):
+                self.assertEqual(self.export('approved', 'xlsx').status_code, 503)
+            self.assertEqual(self.export('approved').status_code, 429)  # the one report of the window was spent
+        self.assertFalse(Export.objects.exists())
+
+    def test_the_file_and_its_export_created_row_are_written_in_one_transaction(self):
+        self.approve('45385')
+        real = audit.record
+
+        def failing(workspace, event, **kwargs):
+            if event == 'export.created':
+                raise RuntimeError('the audit row could not be written')
+            return real(workspace, event, **kwargs)
+        with mock.patch.object(audit, 'record', side_effect=failing), self.assertRaises(RuntimeError):
+            exports.create(self.enc, self.reviewer, 'approved', 'xlsx', round_number=self.round.number)
+        self.assertEqual(Export.objects.count(), 0)
+        made = exports.create(self.enc, self.reviewer, 'approved', 'xlsx', round_number=self.round.number)  # control
+        self.assertEqual((made.fmt, made.reused), ('xlsx', False))
+
+    def test_the_history_names_the_excel_file_apart_from_the_pdfs(self):
+        self.approve('45385')
+        for kind, fmt in (('draft', 'pdf'), ('approved', 'pdf'), ('approved', 'xlsx')):
+            self.assertEqual(self.export(kind, fmt).status_code, 201)
+        label = self.reviewer.label()
+        texts = [item['text'] for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['activity']
+                 if 'made by' in item['text']]
+        self.assertEqual(texts, [f'Draft download made by {label}.', f'Approved download made by {label}.',
+                                 f'Approved Excel file made by {label}.'])
 
 
 class ReuseTests(ExportCase):
