@@ -17,11 +17,27 @@
 # WHAT IT BLOCKS: newly ADDED .docx / .pdf outside the fixture allowlist, and
 # (owner direction D437, 2026-11-26) every spreadsheet: .xlsx, .xlsm, .xltx,
 # .ods and .fods - CPT Studio's approved-codes Excel file is a filled export,
-# and a LibreOffice read-back of one writes flat ODS. The extension is matched
-# WITHOUT REGARD TO CASE (walk-good.Xlsx is blocked as walk-good.xlsx is; .docx
-# and .pdf likewise, stricter than the two exact cases this hook first had); the
-# allowlist's names are still compared exactly.
+# and a LibreOffice read-back of one writes flat ODS. A spreadsheet is refused
+# before the allowlist is read, so no row of it - an exact name or a fixture
+# folder's glob, both written for blank .docx and .pdf forms - admits one. The
+# extension is matched WITHOUT REGARD TO CASE (walk-good.Xlsx is blocked as
+# walk-good.xlsx is; .docx and .pdf likewise, stricter than the two exact cases
+# this hook first had), once any trailing dots, spaces and control characters
+# are dropped (Windows drops them: 'x.xlsx.' saves as x.xlsx); the allowlist's
+# exact names are still compared exactly. A RENAME or a COPY counts as added:
+# its new name is what history then holds ('git mv walk-good.bin
+# walk-good.xlsx' was a rename, and passed when only additions were read).
+# CSV is not blocked - the tree's own data is CSV (EXCEL-SPEC X-12) - so a CSV
+# view of a filled export is shredded where it was made, never committed.
 # Modifications to already-tracked allowlisted fixtures are fine.
+#
+# EVERY STAGED NAME IS READ AS STORED, NUL-separated (git diff -z), never as
+# git prints it: by default git C-quotes a path holding a byte over 0x7f, a
+# control character, a double quote or a backslash, and the quoted name's
+# extension read 'xlsx"' - 'José García visit.xlsx' was let through (the Excel
+# lane's refutation, round 1). The list is written to a file in this
+# repository's own git directory under set -e, so a list git cannot give stops
+# the commit: never a pipe or a process substitution whose failure nobody sees.
 #
 # The allowlist is BLANK FORMS and TEST FIXTURES only. The distinction that
 # matters is FILLED vs BLANK, not file type — a blank form is a fixture, a
@@ -66,15 +82,22 @@ set -euo pipefail
 # Staged content only, so an untracked scratch file with markers is not this
 # hook's business.
 # ============================================================================
+names=$(mktemp "$(git rev-parse --git-path pre-commit-names.XXXXXX)")
+trap 'rm -f "$names"' EXIT
+
 conflicted=""
-for f in $(git diff --cached --name-only --diff-filter=ACM); do
+git diff --cached --name-only -z --diff-filter=ACM > "$names"
+while IFS= read -r -d '' f || [ -n "$f" ]; do
     [ -f "$f" ] || continue
-    # ^<<<<<<< / ^>>>>>>> / a bare ^======= line — the three git writes.
-    if git show ":$f" 2>/dev/null | grep -qE '^(<<<<<<< |>>>>>>> |=======$)'; then
-        conflicted="$conflicted  $f
+    # ^<<<<<<< / ^>>>>>>> / a bare ^======= line — the three git writes. grep -c
+    # reads the whole blob: with grep -q, git show died of SIGPIPE on a blob
+    # larger than a pipe holds, and pipefail read that as no marker (a staged
+    # 4 MB file with a marker in its first line passed).
+    if [ "$(git show ":$f" 2>/dev/null | grep -cE '^(<<<<<<< |>>>>>>> |=======$)')" != 0 ]; then
+        conflicted="$conflicted  $(printf '%q' "$f")
 "
     fi
-done
+done < "$names"
 if [ -n "$conflicted" ]; then
     cat >&2 <<MSG
 
@@ -111,15 +134,27 @@ fi
 
 [ "${ALLOW_CLINICAL_DOC:-}" = "1" ] && exit 0
 
-# Only ADDED files — renames and edits of existing fixtures are not the risk.
-added=$(git diff --cached --name-only --diff-filter=A)
-[ -z "$added" ] && exit 0
+# Only ADDED files, a rename or a copy counted as added (its new name is what
+# history then holds) - edits of existing fixtures are not the risk.
+git diff --cached --name-only -z --diff-filter=ACR > "$names"
 
 blocked=""
-while IFS= read -r f; do
-  extension=$(printf '%s' "${f##*.}" | tr '[:upper:]' '[:lower:]')
+while IFS= read -r -d '' f || [ -n "$f" ]; do
+  # the extension as a file system reads the name: trailing dots, spaces and
+  # control characters dropped, then lower-cased
+  name=$f
+  while :; do
+    case "$name" in
+      *[.\ ] | *[[:cntrl:]]) name=${name%?} ;;
+      *) break ;;
+    esac
+  done
+  extension=$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]')
   case "$extension" in
-    docx|pdf|xlsx|xlsm|xltx|ods|fods) ;;
+    # every spreadsheet, before the allowlist is read: none is ever a fixture
+    xlsx|xlsm|xltx|ods|fods) blocked="${blocked}  $(printf '%q' "$f")
+"; continue ;;
+    docx|pdf) ;;
     *) continue ;;
   esac
 
@@ -161,8 +196,9 @@ while IFS= read -r f; do
     apps/transcribe-md/src/*/__fixtures__/*)             continue ;;
   esac
 
-  blocked="${blocked}  ${f}\n"
-done <<< "$added"
+  blocked="${blocked}  $(printf '%q' "$f")
+"
+done < "$names"
 
 [ -z "$blocked" ] && exit 0
 
@@ -170,13 +206,17 @@ cat >&2 <<MSG
 
   BLOCKED: a clinical document is being added to the repository.
 
-$(printf "%b" "$blocked")
+${blocked}
   A FILLED document is never a fixture. If one lands in a commit it cannot be
   removed with 'git rm' — the blob stays reachable in history, on every clone
   and on the remote, and clearing it costs a filter-repo rewrite and a
   force-push over a protected branch. That has happened once already.
 
-  If this is genuinely a BLANK form or a test fixture, put it under one of:
+  A spreadsheet (.xlsx, .xlsm, .xltx, .ods, .fods) is never committed,
+  wherever it is and whatever it holds: no allowlist row admits one (D437).
+
+  If this is genuinely a BLANK form or a test fixture (a .docx or a .pdf), put
+  it under one of:
       apps/transcribe-md/tests/e2e/fixtures/
       apps/transcribe-md/src/**/__fixtures__/
   and add it to the allowlist in scripts/hooks/pre-commit.
