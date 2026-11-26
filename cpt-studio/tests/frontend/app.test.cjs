@@ -3994,6 +3994,22 @@ test('the preview server answers downloads as the server does: by the round show
   assert.deepEqual([file.type, file.filename], ['application/pdf', pdf.filename]);
   assert.match(file.content.subarray(0, 9).toString('latin1'), /^%PDF-1\.\d\n/);
   assert.match(file.content.subarray(-6).toString('latin1'), /^%%EOF\n$/);
+  // the approved report's Excel file (D437), as the server answers it: named by the server's pattern, served as the
+  // spreadsheet type, a workbook laid out as the server's first sheet - the walk's own reader finds nothing wrong in it,
+  // its column B the fixture's approved codes - and a draft never one, refused before the round is read, as there
+  const [madeXlsx, xlsx] = preview.reportAnswer(reviewed, { kind: 'approved', fmt: 'xlsx', round: 2 });
+  assert.equal(madeXlsx, 201);
+  assert.deepEqual([xlsx.kind, xlsx.fmt, xlsx.current, app.safeDownloadUrl(xlsx.download_url) === xlsx.download_url], ['approved', 'xlsx', true, true]);
+  assert.match(xlsx.filename, /^CPT-Studio-approved-r2-\d{8}T\d{6}\.xlsx$/);
+  const workbook = preview.reportFile(xlsx.id);
+  assert.deepEqual([workbook.type, workbook.filename], ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xlsx.filename]);
+  assert.equal(workbook.content.subarray(0, 4).toString('latin1'), 'PK\x03\x04');
+  const walk = require('../../ops/walk.cjs');
+  assert.deepEqual(walk.xlsxProblems(workbook.content, reviewed), []);
+  assert.deepEqual(reviewed.codes.filter(code => code.decision?.action === 'approve').map(code => code.code), ['43239', '45385']);
+  for (const body of [{ kind: 'draft', fmt: 'xlsx', round: 2 }, { kind: 'draft', fmt: 'xlsx', round: 1 }, { kind: 'approved', fmt: 'XLSX', round: 2 }]) {
+    assert.deepEqual(preview.reportAnswer(reviewed, body), [400, { error: FORMAT_REQUIRED, details: {} }], JSON.stringify(body));
+  }
   // CSV and TXT are no longer made (owner direction 2026-11-21): a request the PDF would answer 201 is refused for them
   // with the server's own sentence
   for (const fmt of ['csv', 'txt']) {

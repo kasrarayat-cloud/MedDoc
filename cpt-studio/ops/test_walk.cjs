@@ -1485,6 +1485,24 @@ test('the review dialog is driven through the page itself, in a browser', async 
     assert.equal(undone.status, 201);
     assert.deepEqual(walk.undoRequestProblems(undone.body, reviewed, decided), []);
   });
+  // the approved report's Excel file through the export dialog (D437): the page's request, the server's name, the zip,
+  // the stored copy fetched again and the walk's own reader (encounter-reviewed.json: two lines approved, one rejected)
+  await t.test('the page\'s Excel download is read by the walk as it reads the server\'s', async () => {
+    const reviewedId = 'f6000000-0000-4000-8000-000000000001';
+    const reviewed = await (await page.request.get(`${base}/api/encounters/${reviewedId}`, { headers: walk.CLIENT_HEADERS })).json();
+    await page.goto(`${base}/#doc/${reviewedId}`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(count => document.querySelectorAll('ol#codesList > li.code-row').length === count, reviewed.codes.length, { timeout: 15000 });
+    const out = scratch();
+    const made = await walk.exportXlsx(page, { base, out }, reviewed, out);
+    assert.equal(made.status, 201);
+    assert.deepEqual(walk.exportRequestProblems(made.body, reviewed, 'approved', 'xlsx'), []);
+    assert.match(made.filename, /^CPT-Studio-approved-r2-\d{8}T\d{6}\.xlsx$/);
+    assert.equal(fs.readFileSync(path.join(out, made.path)).subarray(0, 4).toString('latin1'), 'PK\x03\x04');
+    assert.deepEqual(made.problems, []);
+    assert.deepEqual(Object.fromEntries(walk.xlsxChecks(made, reviewed).map(item => [item.id, item.status])), {
+      'export.approved.xlsx': 'pass', 'export.approved.xlsx.request': 'pass', 'export.approved.xlsx.same_bytes': 'pass',
+      'export.approved.xlsx.read': 'pass' });
+  });
 });
 
 // A faint scanned page, made here: a 150 dpi gray image of paper 240 with each line's words as bars of ink 190 (light
@@ -1952,6 +1970,128 @@ function freePort() {
     throw new Error(`no free port in ${process.env.CPT_WALK_TEST_PORTS}`);
   })();
 }
+
+// --- the approved report's Excel file (owner direction D437; EXCEL-SPEC X-11) ---------------------------------------
+
+// The in-test workbook is the preview's mock (ops/dev_preview_server.cjs previewWorkbook), built here from the fixed
+// synthetic words of an encounter: never a recorded file - a workbook kept in a .cjs would be a filled export committed
+// (C2-5). The Django suite runs the same reader on the writer's own bytes (tests/test_exports.py).
+function approvedEncounter() {
+  const approve = decision({ action: 'approve', by: 'Review agent', at: '2026-11-20T10:06:00Z', note: '' });
+  return encounter({ codes: [row('43239', 'ready', { line: 'L1', decision: approve, allowed_actions: ['revoke'] }),
+    row('45385', 'ready', { line: 'L2', decision: { ...approve, action: 'reject' }, allowed_actions: ['revoke'] }),
+    row('00811', 'needs_review', { line: 'L3', decision: approve, allowed_actions: ['revoke'] })],
+  readiness: { draft: true, approved: true, blockers: [] } });
+}
+
+// the workbook with its first sheet's XML changed by `change`, packed again (stored, or deflated with `deflate`); a change
+// that changes nothing throws, so a fault that was never planted can never pass as one the walk missed
+function repacked(bytes, change = null, deflate = false) {
+  const { storedZip } = require('./dev_preview_server.cjs');
+  const planted = text => {
+    if (change === null) return text;
+    const changed = change(text);
+    assert.notEqual(changed, text, 'the fault was not planted');
+    return changed;
+  };
+  const entries = [...walk.zipEntries(bytes)].map(([name, data]) => [name, name === 'xl/worksheets/sheet1.xml' ? Buffer.from(planted(data.toString('utf8')), 'utf8') : data]);
+  if (!deflate) return storedZip(entries);
+  const zlib = require('node:zlib');
+  const parts = [];
+  const directory = [];
+  let offset = 0;
+  for (const [name, data] of entries) {
+    const file = Buffer.from(name, 'utf8');
+    const packed = zlib.deflateRawSync(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(file.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(8, 10);
+    central.writeUInt32LE(packed.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(file.length, 28);
+    central.writeUInt32LE(offset, 42);
+    parts.push(local, file, packed);
+    directory.push(central, file);
+    offset += 30 + file.length + packed.length;
+  }
+  const listing = Buffer.concat(directory);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(listing.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, listing, end]);
+}
+
+test('the walk reads an Excel download as the server lays it out, stored or deflated, and each fault fails its own check', () => {
+  const { previewWorkbook } = require('./dev_preview_server.cjs');
+  const enc = approvedEncounter();
+  const bytes = previewWorkbook(enc);
+  assert.equal(bytes.subarray(0, 4).toString('latin1'), 'PK\x03\x04');
+  assert.deepEqual(walk.xlsxProblems(bytes, enc), []);
+  assert.deepEqual(walk.xlsxProblems(repacked(bytes, null, true), enc), [], 'a deflated file reads too (node\'s zlib)');
+  const cells = walk.sheetCells(walk.zipEntries(bytes).get('xl/worksheets/sheet1.xml').toString('utf8'));
+  assert.deepEqual([cells.B5, cells.B6, cells.B7], ['43239', '00811', undefined], 'the approved codes from row 5, in order');
+  assert.deepEqual([...'ABCDEFGHIJK'].map(letter => cells[`${letter}4`]), walk.XLSX_HEADERS);
+  const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  const good = { kind: 'approved', fmt: 'xlsx', status: 201, filename: 'CPT-Studio-approved-r1-20261126T184000.xlsx',
+    suggested: 'CPT-Studio-approved-r1-20261126T184000.xlsx', body: { kind: 'approved', fmt: 'xlsx', round: 1 }, size: bytes.length,
+    sha256: sha, refetch: { status: 200, sha256: sha, size: bytes.length }, problems: walk.xlsxProblems(bytes, enc) };
+  const statuses = item => Object.fromEntries(walk.xlsxChecks(item, enc).map(each => [each.id, each.status]));
+  assert.deepEqual(statuses(good), { 'export.approved.xlsx': 'pass', 'export.approved.xlsx.request': 'pass',
+    'export.approved.xlsx.same_bytes': 'pass', 'export.approved.xlsx.read': 'pass' });
+  const read = changed => walk.xlsxProblems(changed, enc);
+  const faults = [
+    ['a draft body', { ...good, body: { kind: 'draft', fmt: 'xlsx', round: 1 } }, 'export.approved.xlsx.request'],
+    ['a PDF name', { ...good, filename: 'CPT-Studio-approved-r1-20261126T184000.pdf', suggested: 'CPT-Studio-approved-r1-20261126T184000.pdf' }, 'export.approved.xlsx'],
+    ['the preview\'s old name', { ...good, filename: 'cpt-studio-preview-approved.xlsx', suggested: 'cpt-studio-preview-approved.xlsx' }, 'export.approved.xlsx'],
+    ['a 409', { ...good, status: 409 }, 'export.approved.xlsx'],
+    ['bytes that are not a zip', { ...good, problems: read(Buffer.from('%PDF-1.7 not a workbook')) }, 'export.approved.xlsx.read'],
+    ['a zip cut short', { ...good, problems: read(bytes.subarray(0, bytes.length - 30)) }, 'export.approved.xlsx.read'],
+    ['a refetch that differs', { ...good, refetch: { status: 200, sha256: '0'.repeat(64), size: bytes.length } }, 'export.approved.xlsx.same_bytes'],
+    ['an f element', { ...good, problems: read(repacked(bytes, text => text.replace('<c r="B5" s="2"', '<c r="B5" s="2"><f>1+1</f></c><c r="C5" s="2"'))) }, 'export.approved.xlsx.read'],
+    ['the headers in row 3', { ...good, problems: read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-K])4"/g, 'r="$13"'))) }, 'export.approved.xlsx.read'],
+    ['a code missing from B', { ...good, problems: read(repacked(bytes, text => text.replace(/<c r="B6"[^]*?<\/c>/, ''))) }, 'export.approved.xlsx.read'],
+    ['a code out of order', { ...good, problems: read(repacked(bytes, text => text.replace('>43239<', '>00000<'))) }, 'export.approved.xlsx.read'],
+    ['no marker last', { ...good, problems: read(repacked(bytes, text => text.replace(/<row r="8">[^]*?<\/row>/, ''))) }, 'export.approved.xlsx.read'],
+    ['the option disabled', { kind: 'approved', fmt: 'xlsx', error: 'the Excel option is disabled' }, 'export.approved.xlsx'],
+  ];
+  for (const [what, item, failed] of faults) {
+    const got = statuses(item);
+    assert.equal(got[failed], 'fail', what);
+    assert.deepEqual(Object.entries(got).filter(([id, status]) => status === 'fail' && id !== failed), [], `${what}: only its own check fails`);
+  }
+  assert.match(read(repacked(bytes, text => text.replace('<row r="4">', '<row r="3">').replace(/r="([A-K])4"/g, 'r="$13"'))).join(), /row 3 holds a cell/);
+});
+
+test('the walk makes one Excel file a run: on the first document whose approved PDF passed, and none for five documents', () => {
+  const run = (documents, passed) => {
+    let made = false;
+    return passed.map(pdf => {
+      const why = walk.xlsxSkip(documents, made, pdf);
+      made = made || why === null;
+      return why;
+    });
+  };
+  assert.equal(walk.XLSX_MAX_DOCUMENTS, 4);  // two reports a document, and one more: 2 x 4 + 1 = 9 of the member's 10
+  const four = run(4, [false, true, true, true]);
+  assert.deepEqual(four.map(why => why === null), [false, true, false, false], 'one file, on the first document whose PDF passed');
+  assert.match(four[0], /approved PDF did not pass/);
+  assert.match(four[2], /once a run/);
+  for (const documents of [5, 12]) {
+    const many = run(documents, Array(documents).fill(true));
+    assert.ok(many.every(why => typeof why === 'string' && why.includes(`member's 10 reports in ten minutes`)), `${documents}: ${many[0]}`);
+  }
+  assert.equal(run(1, [true])[0], null);
+});
 
 test('the readers that run in the page are self-contained functions', () => {
   for (const reader of [walk.readEncounterDom, walk.collectDomStrings, walk.readViewer, walk.readPdfPage, walk.readTextFrame, walk.canvasBlocks,

@@ -13,6 +13,8 @@ import hashlib
 import io
 import json
 import re
+import shutil
+import subprocess
 from datetime import timedelta
 from unittest import mock
 
@@ -585,8 +587,9 @@ class ExcelTests(ExportCase):
 
 
 class ReadersMeetTheWriterTests(ExportCase):
-    """X-15 (C3-2, C3-8): the scan's Excel reader runs on the writer's own bytes, made through the API, so it cannot
-    drift from the writer behind a stand-in of its own. No file is written."""
+    """X-15 (C3-2, C3-8): the scan's Excel reader and the walk's run on the writer's own bytes, made through the API, so
+    neither can drift from the writer behind a stand-in of its own. No file is written: the walk's reader is given the
+    bytes on node's stdin."""
 
     def made(self, client=None):
         self.approve('45385')
@@ -614,6 +617,30 @@ class ReadersMeetTheWriterTests(ExportCase):
         hits = {(hit['id'], hit['where']) for hit in sc.scan_xlsx(reading, sc.scan_context(), 'approved.xlsx')}
         self.assertEqual(hits, {('token', 'approved.xlsx Approved codes F5'),
                                 ('token', f'approved.xlsx About this file B{about[1:]}')})
+
+    def walk_problems(self, content, encounter):
+        """ops/walk.cjs xlsxProblems over ``content``, run by node with the bytes on its stdin."""
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node is not installed; the walk\'s reader needs it')
+        script = ("const walk = require(process.argv[1]); const chunks = [];"
+                  "process.stdin.on('data', chunk => chunks.push(chunk));"
+                  "process.stdin.on('end', () => process.stdout.write(JSON.stringify("
+                  "walk.xlsxProblems(Buffer.concat(chunks), JSON.parse(process.argv[2])))));")
+        result = subprocess.run([node, '-e', script, str(r.ROOT / 'ops' / 'walk.cjs'), json.dumps(encounter)],
+                                input=content, capture_output=True, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        return json.loads(result.stdout)
+
+    def test_the_walks_reader_reads_the_writers_file_as_the_server_lays_it_out(self):
+        content = self.made()
+        payload = self.client.get(f'/api/encounters/{self.enc.pk}').json()
+        self.assertEqual(self.walk_problems(content, {'codes': payload['codes']}), [])
+        # the control: the same reader, on the same bytes, names what does not hold
+        other = [dict(code) for code in payload['codes']]
+        other[1] = {**other[1], 'decision': {'action': 'approve'}}
+        self.assertEqual(len(self.walk_problems(content, {'codes': other})), 1)
+        self.assertEqual(len(self.walk_problems(content[:len(content) // 2], {'codes': payload['codes']})), 1)
 
 
 class ReuseTests(ExportCase):
