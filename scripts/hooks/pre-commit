@@ -14,7 +14,13 @@
 # A tracked clinical file is not a mistake you fix later. This hook is the
 # cheapest place to stop it.
 #
-# WHAT IT BLOCKS: newly ADDED .docx / .pdf outside the fixture allowlist.
+# WHAT IT BLOCKS: newly ADDED .docx / .pdf outside the fixture allowlist, and
+# (owner direction D437, 2026-11-26) every spreadsheet: .xlsx, .xlsm, .xltx,
+# .ods and .fods - CPT Studio's approved-codes Excel file is a filled export,
+# and a LibreOffice read-back of one writes flat ODS. The extension is matched
+# WITHOUT REGARD TO CASE (walk-good.Xlsx is blocked as walk-good.xlsx is; .docx
+# and .pdf likewise, stricter than the two exact cases this hook first had); the
+# allowlist's names are still compared exactly.
 # Modifications to already-tracked allowlisted fixtures are fine.
 #
 # The allowlist is BLANK FORMS and TEST FIXTURES only. The distinction that
@@ -111,8 +117,9 @@ added=$(git diff --cached --name-only --diff-filter=A)
 
 blocked=""
 while IFS= read -r f; do
-  case "$f" in
-    *.docx|*.pdf|*.DOCX|*.PDF) ;;
+  extension=$(printf '%s' "${f##*.}" | tr '[:upper:]' '[:lower:]')
+  case "$extension" in
+    docx|pdf|xlsx|xlsm|xltx|ods|fods) ;;
     *) continue ;;
   esac
 
