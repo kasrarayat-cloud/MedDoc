@@ -1,0 +1,806 @@
+"""The approved report as an Excel file (owner direction D437; studio.physician_xlsx; EXCEL-SPEC 5.1).
+
+Synthetic data only. Every file is made in memory from a report physician_report.build makes of a synthetic snapshot
+(the document titled ZZTITLEZZ, its upload named ZZFILEZZ.pdf), and read back from memory: its seven stored parts and
+their exact XML, every cell's type and value, the white space the PDF prints, the characters XML forbids, the length
+limit, both ends of each sheet and the frozen header, the accounting of every report field, the shape check that refuses
+a report the sheet cannot carry exactly, every code point, no title or file name anywhere, the gate's problems, and what
+is logged. Nothing is written to disk."""
+import copy
+import dataclasses
+import io
+import os
+import re
+import time
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import datetime, timezone as dt_timezone
+
+from django.test import TestCase
+from reportlab.platypus.paragraph import split as rl_split, strip as rl_strip
+
+from studio import customer, exports, models, physician_report, physician_xlsx as xlsx, state
+from studio import physician_pdf as pdf
+from tests.support import coding as f
+from tests.support import rounds as r
+
+TITLE, FILE_NAME = 'ZZTITLEZZ', 'ZZFILEZZ.pdf'
+NOW = datetime(2026, 11, 26, 18, 40, 0, tzinfo=dt_timezone.utc)
+MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+SYNTHETIC = 'Synthetic data · Not for billing or claims'
+HEADERS = ('No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
+           'Review type', 'Line', 'Encounter', 'Evidence in the PDF')
+EVIDENCE = ("Quotations and reasons are not in this file. Column K's evidence numbers refer to the approved PDF whose "
+            "Approval record reads exactly as this file's; that PDF prints any quotation that was saved.")
+CHARACTERS = ("Some cannot be held in a spreadsheet and are shown as �; CPT Studio's saved record keeps every "
+              'character')
+# Planted into a member's name and a modifier (EXCEL-SPEC 5.1): formula starters, white space at the ends, SpreadsheetML's
+# escape runs, controls, what XML forbids, an emoji, a zero-width space, markup.
+PLANTED = ('=HYPERLINK("http://x")', '+1', '-1', '@x', ' lead and trail ', '_x0041_', '_x005F_x0041_', 'a\tb\r\nc',
+           '￾', '￿', '\ud800', '\U0001F600', '​', '<&>')
+WHITE_SPACE = (['59\n'], ['25', ' 59'], ['a  b'], ['a  b'])  # white space the PDF does not print (C1-3)
+DOCUMENT_SHAPED = ['59', 'pt ZZPATIENTZZ DOB 02/01/1960 MRN 4471']  # a coding review that wrote document words (C2-4)
+XML_CHARS = re.compile('[\t\n\r\x20-퟿-�\U00010000-\U0010ffff]*')  # XML 1.0's Char production
+NUMBER = re.compile('0|[1-9][0-9]{0,14}')
+PARTS = ('[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml',
+         'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')
+HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+# 3.2.4's exact XML of the five parts that never vary
+CONSTANT_PARTS = {
+    '[Content_Types].xml': (
+        HEAD + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet2.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '<Override PartName="/xl/styles.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'),
+    '_rels/.rels': (
+        HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+        'officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+    'xl/workbook.xml': (
+        HEAD + f'<workbook xmlns="{MAIN}" xmlns:r="{RELS}"><bookViews><workbookView/></bookViews><sheets>'
+        '<sheet name="Approved codes" sheetId="1" r:id="rId1"/><sheet name="About this file" sheetId="2" r:id="rId2"/>'
+        '</sheets></workbook>'),
+    'xl/_rels/workbook.xml.rels': (
+        HEAD + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        f'<Relationship Id="rId1" Type="{RELS}/worksheet" Target="worksheets/sheet1.xml"/>'
+        f'<Relationship Id="rId2" Type="{RELS}/worksheet" Target="worksheets/sheet2.xml"/>'
+        f'<Relationship Id="rId3" Type="{RELS}/styles" Target="styles.xml"/></Relationships>'),
+    'xl/styles.xml': (
+        HEAD + f'<styleSheet xmlns="{MAIN}">'
+        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font>'
+        '<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>'
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+        '</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" quotePrefix="1"/>'
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" quotePrefix="1"/>'
+        '<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'),
+}
+
+
+def words(text: str) -> str:
+    """The white space a ReportLab Paragraph prints, by ReportLab's own functions (the oracle the writer is held to)."""
+    return ' '.join(rl_split(rl_strip(text)))
+
+
+def xml_safe(text: str) -> str:
+    return re.sub('[\ud800-\udfff￾￿]', '�', text)
+
+
+def printed(value) -> str:
+    """A value as its text cell must hold it: xml_safe(words(clean_text(value)))."""
+    return xml_safe(words(pdf.clean_text(value)))
+
+
+def unescaped(text: str) -> str:
+    return re.sub('_x([0-9A-Fa-f]{4})_', lambda match: chr(int(match.group(1), 16)), text)
+
+
+def parts_of(content: bytes) -> dict:
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        return {info.filename: archive.read(info) for info in archive.infolist()}
+
+
+def cells_of(content: bytes) -> dict:
+    """{sheet name: {reference: (kind, value, style)}}, read back as a spreadsheet reads it: a text cell's _xHHHH_ runs
+    decoded and its markup unescaped (ElementTree), a number cell's value as written."""
+    parts, out = parts_of(content), {}
+    for name, part in zip(xlsx.SHEET_NAMES, ('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')):
+        cells = {}
+        for cell in ET.fromstring(parts[part]).iter(f'{{{MAIN}}}c'):
+            if cell.get('t') == 'inlineStr':
+                cells[cell.get('r')] = ('text', unescaped(cell.find(f'{{{MAIN}}}is/{{{MAIN}}}t').text), int(cell.get('s')))
+            else:
+                cells[cell.get('r')] = ('number', cell.find(f'{{{MAIN}}}v').text, int(cell.get('s')))
+        out[name] = cells
+    return out
+
+
+def rows_of(cells: dict) -> dict:
+    """{row number: {column letters: (kind, value, style)}}."""
+    out = {}
+    for ref, cell in cells.items():
+        letters, number = re.fullmatch('([A-Z]+)([0-9]+)', ref).groups()
+        out.setdefault(int(number), {})[letters] = cell
+    return out
+
+
+def expected_cells(report, items) -> dict:
+    """Every cell the file must hold, by EXCEL-SPEC 3.2.1's tables (an oracle written from the spec, not the writer)."""
+    codes, about, replaced = {}, {}, []
+
+    def text(cells, ref, value, style=2):
+        shown = printed(value)
+        if shown != words(pdf.clean_text(value)):
+            replaced.append(ref)
+        if shown:
+            cells[ref] = ('text', shown, style)
+
+    def present(value):
+        return value if value is not None and not pdf.blank(value) else report.not_recorded
+    strip = {item.label: item.value for item in report.strip}
+    scope = {label: value for label, value, _ in report.scope}
+    text(codes, 'A1', report.footer_note, 1)
+    text(codes, 'A2', f'{report.title} · {report.header_suffix} · Prepared {scope["Prepared"]}')
+    for letter, header in zip('ABCDEFGHIJK', HEADERS):
+        text(codes, f'{letter}4', header, 1)
+    for number, (row, item) in enumerate(zip(report.rows, items), start=1):
+        at = number + 4
+        codes[f'A{at}'] = ('number', str(number), 3)
+        text(codes, f'B{at}', row.code)
+        text(codes, f'C{at}', physician_report._modifier_words(item['modifiers'])[len('Modifiers: '):])
+        if row.units is None:
+            text(codes, f'D{at}', report.units_missing)
+        elif re.fullmatch('[0-9]{1,15}', row.units):
+            codes[f'D{at}'] = ('number', str(int(row.units)), 3)
+        else:
+            text(codes, f'D{at}', row.units)
+        text(codes, f'E{at}', present(strip['Date of service']))
+        text(codes, f'F{at}', physician_report._label(item['decided'].reviewer))
+        text(codes, f'G{at}', physician_report.when(item['decided'].created_at))
+        if len(row.details) == 3:
+            text(codes, f'H{at}', row.details[2])
+        text(codes, f'I{at}', item['line'])
+        text(codes, f'J{at}', present(strip['Encounter']))
+        text(codes, f'K{at}', row.evidence_ref)
+    text(codes, f'A{len(report.rows) + 6}', report.footer_note, 1)
+    pairs = [('Report', report.title), ('Status', report.status_line), ('Summary', report.subtitle)]
+    pairs += [(item.label, present(item.value)) for item in report.strip[1:]]
+    pairs += [(report.metrics[0][1], int(report.metrics[0][0])), (report.metrics[1][1], int(report.metrics[1][0])),
+              (report.metrics[2][1], report.metrics[2][0])]
+    pairs += [(item.label, present(item.value)) for item in report.record]
+    pairs += [('Coding review', scope['Coding review']), ('Prepared', scope['Prepared']),
+              ('Report format', 'Excel · ' + scope['Report format'][len('PDF · '):]),
+              ('Report reference', report.report_ref)]
+    text(about, 'A1', report.footer_note, 1)
+    at = 1
+    for label, value in pairs:
+        at += 1
+        text(about, f'A{at}', label, 1)
+        if isinstance(value, int):
+            about[f'B{at}'] = ('number', str(value), 3)
+        else:
+            text(about, f'B{at}', value)
+    if replaced:
+        at += 1
+        text(about, f'A{at}', 'Characters', 1)
+        text(about, f'B{at}', CHARACTERS)
+    at += 1
+    text(about, f'A{at}', 'Evidence', 1)
+    text(about, f'B{at}', EVIDENCE)
+    text(about, f'A{at + 2}', report.closing_title, 1)
+    text(about, f'A{at + 3}', report.closing_text)
+    text(about, f'A{at + 4}', report.footer_note, 1)
+    return {'Approved codes': codes, 'About this file': about}
+
+
+def rezip(content: bytes, *, replace=None, add=(), drop=(), deflate=(), when=None) -> bytes:
+    """``content`` packed again as the writer packs it (stored, the fixed time), with parts replaced ({name: bytes}),
+    added ((name, bytes) pairs, at the end), dropped or deflated, or every entry dated ``when``."""
+    parts = parts_of(content)
+    parts.update(replace or {})
+    names = [name for name in parts if name not in drop] + [name for name, _ in add]
+    parts.update(dict(add))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for name in names:
+            info = zipfile.ZipInfo(name, date_time=when or (1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED if name in deflate else zipfile.ZIP_STORED
+            archive.writestr(info, parts[name])
+    return buffer.getvalue()
+
+
+def planted(content: bytes, part: str, old: str, new: str) -> bytes:
+    """``content`` with ``old`` replaced by ``new`` once in ``part`` - asserted to occur exactly once, so a plant that
+    did not apply can never pass as a gate that missed it."""
+    text = parts_of(content)[part].decode('utf-8')
+    assert text.count(old) == 1, (part, old, text.count(old))
+    return rezip(content, replace={part: text.replace(old, new).encode('utf-8')})
+
+
+class XlsxCase(r.CustomerCase, TestCase):
+    """A document titled ZZTITLEZZ whose upload is ZZFILEZZ.pdf, coded in rounds written as studio.jobs stores them, its
+    approvals saved as studio.decisions saves them; each report is built as exports.render_xlsx builds it."""
+
+    def setUp(self):
+        super().setUp()
+        self.enc = self.document()
+
+    def document(self):
+        enc = f.encounter(self.ws, self.reviewer, service_date='2026-11-02', insurance='medicare', title=TITLE)
+        f.upload(enc, self.reviewer, filename=FILE_NAME)
+        return enc
+
+    def approve(self, round_, line, user, *, kind=None, action=models.CodeDecision.APPROVE):
+        row = next(item for item in round_.codes if item['line'] == line)
+        return models.CodeDecision.objects.create(
+            encounter=round_.encounter, round=round_, line=line, code=row['code'], action=action, reviewer=user,
+            reviewer_kind=kind or user.actor_kind)
+
+    def standard(self, enc=None):
+        """Five approved lines - codes 45385, 00811, 0001U, G0438, 45380; units 1, none, 0, fifteen 9s and 10**15;
+        modifiers [], none, ['25', '59'], ['=1+1'], none - approved by a human and an agent (a mixed review), and a line
+        awaiting an answer, left out."""
+        round_ = r.write_round(enc or self.enc, codes=[
+            r.row('45385', 'ready', units=1, modifiers=[]),
+            r.row('00811', 'ready', units=None, modifiers=None, evidence=[]),
+            r.row('0001U', 'needs_review', units=0, modifiers=['25', '59']),
+            r.row('G0438', 'ready', units=10 ** 15 - 1, modifiers=['=1+1']),
+            r.row('45380', 'ready', units=10 ** 15, modifiers=None),
+            r.row('43239', 'needs_answer', units=1)],
+            citations={'L1': [{'text': 'removed with a cold snare', 'page': 2, 'source': 'reader'}]})
+        for line, user in (('L1', self.reviewer), ('L2', self.agent), ('L3', self.reviewer), ('L4', self.agent),
+                           ('L5', self.reviewer)):
+            self.approve(round_, line, user)
+        return round_
+
+    def one(self, enc=None, *, units=1, modifiers=(), user=None, code='45385'):
+        round_ = r.write_round(enc or self.enc, codes=[r.row(code, 'ready', units=units, modifiers=modifiers)])
+        self.approve(round_, 'L1', user or self.reviewer)
+        return round_
+
+    def built(self, enc=None, *, change=None, user=None):
+        """(report, items) of the approved report of the latest round, as exports.render_xlsx builds them;
+        ``change(snap, round_)`` plants values in memory first."""
+        enc = enc or self.enc
+        round_ = state.latest_round(enc)
+        snap = exports.snapshot(enc, round_, state.current_decisions(round_), 'approved', user or self.reviewer, NOW)
+        if change is not None:
+            change(snap, round_)
+        report = physician_report.build(snap, encounter=enc, round_=round_, all_lines=len(customer.line_rows(round_)))
+        return report, snap['items']
+
+    def made(self, enc=None, **kwargs):
+        report, items = self.built(enc, **kwargs)
+        return xlsx.write(report, items), report, items
+
+    def assert_cells(self, content, report, items):
+        got, want = cells_of(content), expected_cells(report, items)
+        for sheet in xlsx.SHEET_NAMES:
+            self.assertEqual(sorted(got[sheet]), sorted(want[sheet]), sheet)
+            for ref in want[sheet]:
+                self.assertEqual(got[sheet][ref], want[sheet][ref], (sheet, ref))
+
+
+class PartsTests(XlsxCase):
+    def test_the_seven_parts_in_order_stored_with_the_fixed_time_and_the_same_bytes_every_time(self):
+        self.standard()
+        content, report, items = self.made()
+        self.assertTrue(content.startswith(b'PK\x03\x04'))
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(tuple(info.filename for info in archive.infolist()), PARTS)
+            self.assertEqual(xlsx.PARTS, PARTS)
+            for info in archive.infolist():
+                with self.subTest(part=info.filename):
+                    self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
+                    self.assertEqual(info.date_time, (1980, 1, 1, 0, 0, 0))
+                    self.assertEqual((info.extra, info.comment, info.flag_bits & 0x08), (b'', b'', 0))
+            self.assertEqual(archive.comment, b'')
+        self.assertEqual(xlsx.write(report, items), content)  # the same report, the same bytes
+        before = os.environ.get('TZ')
+        try:
+            os.environ['TZ'] = 'Pacific/Kiritimati'  # UTC+14: a clock or a local time read anywhere would show
+            time.tzset()
+            again, _, _ = self.made()
+        finally:
+            if before is None:
+                os.environ.pop('TZ', None)
+            else:
+                os.environ['TZ'] = before
+            time.tzset()
+        self.assertEqual(again, content)
+        self.assertEqual(xlsx.MEDIA_TYPE, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        self.assertEqual(xlsx.WRITER, 'xlsx-writer@1')
+        self.assertEqual(xlsx.CELL_LIMIT, 32767)
+
+
+class StructureTests(XlsxCase):
+    def test_every_part_is_the_exact_xml_but_for_its_computed_values(self):
+        self.standard()
+        content, report, items = self.made()
+        parts = parts_of(content)
+        for name, xml in CONSTANT_PARTS.items():
+            with self.subTest(part=name):
+                self.assertEqual(parts[name], xml.encode('utf-8'))
+        last, last2 = len(report.rows) + 6, max(rows_of(expected_cells(report, items)['About this file']))
+        cols = ''.join(f'<col min="{n}" max="{n}" width="{width}" customWidth="1"/>'
+                       for n, width in enumerate((6, 11, 16, 18, 16, 28, 22, 56, 7, 11, 18), start=1))  # D: 16 digits
+        sheet1 = (HEAD + f'<worksheet xmlns="{MAIN}" xmlns:r="{RELS}"><dimension ref="A1:K{last}"/>'
+                  '<sheetViews><sheetView tabSelected="1" workbookViewId="0"><pane ySplit="4" topLeftCell="A5" '
+                  'activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A5" sqref="A5"/>'
+                  f'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>{cols}</cols><sheetData/>'
+                  '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
+                  f'<ignoredErrors><ignoredError sqref="A1:K{last}" numberStoredAsText="1"/></ignoredErrors>'
+                  '</worksheet>')
+        sheet2 = (HEAD + f'<worksheet xmlns="{MAIN}" xmlns:r="{RELS}"><dimension ref="A1:B{last2}"/>'
+                  '<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>'
+                  '<cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="100" '
+                  'customWidth="1"/></cols><sheetData/>'
+                  '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
+                  f'<ignoredErrors><ignoredError sqref="A1:B{last2}" numberStoredAsText="1"/></ignoredErrors>'
+                  '</worksheet>')
+        cell = ('(?:<c r="[A-K][0-9]+" s="[12]" t="inlineStr"><is><t xml:space="preserve">[^<]+</t></is></c>'
+                '|<c r="[A-K][0-9]+" s="3"><v>(?:0|[1-9][0-9]{0,14})</v></c>)')
+        for name, want in (('xl/worksheets/sheet1.xml', sheet1), ('xl/worksheets/sheet2.xml', sheet2)):
+            with self.subTest(part=name):
+                text = parts[name].decode('utf-8')
+                data = re.search('<sheetData>(.*)</sheetData>', text, re.DOTALL).group(1)
+                self.assertEqual(text.replace(f'<sheetData>{data}</sheetData>', '<sheetData/>'), want)
+                self.assertRegex(data, f'^(?:<row r="[0-9]+">(?:{cell})+</row>)+$')  # rows of cells and nothing else
+                self.assertFalse(parts[name].startswith(b'\xef\xbb\xbf'))
+        self.assertEqual(sorted(cells_of(content)['About this file']), sorted(expected_cells(report, items)['About this file']))
+
+    def test_the_order_the_counts_the_references_and_the_used_ranges_hold(self):
+        self.standard()
+        content, report, _ = self.made()
+        parts = parts_of(content)
+        roots = {name: ET.fromstring(data) for name, data in parts.items()}
+        self.assertEqual({name: root.tag for name, root in roots.items()}, xlsx.ROOTS)
+        styles = roots['xl/styles.xml']
+        self.assertEqual([child.tag.split('}')[1] for child in styles],
+                         ['fonts', 'fills', 'borders', 'cellStyleXfs', 'cellXfs', 'cellStyles'])
+        for child in styles:
+            self.assertEqual(child.get('count'), str(len(child)), child.tag)  # counts match their children
+        for name in ('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'):
+            with self.subTest(sheet=name):
+                sheet = roots[name]
+                self.assertEqual([child.tag.split('}')[1] for child in sheet],
+                                 ['dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'pageMargins',
+                                  'ignoredErrors'])
+                cols = [(int(col.get('min')), int(col.get('max'))) for col in sheet.iter(f'{{{MAIN}}}col')]
+                self.assertEqual(cols, [(n, n) for n in range(1, len(cols) + 1)])  # ascending, one each, no overlap
+                previous, used = 0, (0, 0)
+                for row in sheet.iter(f'{{{MAIN}}}row'):
+                    number = int(row.get('r'))
+                    self.assertGreater(number, previous)
+                    previous, column = number, 0
+                    for cell in row:
+                        letters, at = re.fullmatch('([A-Z]+)([0-9]+)', cell.get('r')).groups()
+                        self.assertEqual(int(at), number)
+                        self.assertGreater(ord(letters) - 64, column)
+                        column = ord(letters) - 64
+                        self.assertLess(int(cell.get('s')), 4)
+                        used = (max(used[0], column), max(used[1], number))
+                ref = sheet.find(f'{{{MAIN}}}dimension').get('ref')
+                self.assertEqual(ref, f'A1:{chr(64 + used[0])}{used[1]}')
+                self.assertEqual(sheet.find(f'{{{MAIN}}}ignoredErrors/{{{MAIN}}}ignoredError').attrib,
+                                 {'sqref': ref, 'numberStoredAsText': '1'})  # sheet 2's too (C1-5)
+
+    def test_every_listed_element_carries_its_attributes_and_attributes_hold_only_constants_references_counts(self):
+        self.standard()
+        content, _, _ = self.made()
+        self.assertEqual(set(xlsx.REQUIRED_ATTRIBUTES), {
+            'dimension', 'sheetView', 'sheetFormatPr', 'col', 'pageMargins', 'ignoredError', 'sheet', 'cellStyle',
+            'Relationship', 'Default', 'Override', 'pane', 'selection', 'row', 'c', 'xf'})
+        self.assertEqual(xlsx.REQUIRED_ATTRIBUTES['pageMargins'], ('left', 'right', 'top', 'bottom', 'header', 'footer'))
+        self.assertEqual(xlsx.REQUIRED_ATTRIBUTES['sheet'], ('name', 'sheetId', 'r:id'))
+        seen = set()
+        constants = {'Approved codes', 'About this file', 'frozen', 'bottomLeft', 'none', 'gray125', 'Calibri', 'Normal',
+                     'preserve', 'inlineStr', 'rels', 'xml', 'rId1', 'rId2', 'rId3', 'xl/workbook.xml',
+                     'worksheets/sheet1.xml', 'worksheets/sheet2.xml', 'styles.xml', '/xl/workbook.xml',
+                     '/xl/worksheets/sheet1.xml', '/xl/worksheets/sheet2.xml', '/xl/styles.xml'}
+        computed = re.compile(r'[0-9]+(?:\.[0-9]+)?|[A-Z]{1,3}[0-9]+(?::[A-Z]{1,3}[0-9]+)?')
+        for name, data in parts_of(content).items():
+            for element in ET.fromstring(data).iter():
+                tag = element.tag.split('}')[-1]
+                for attribute in xlsx.REQUIRED_ATTRIBUTES.get(tag, ()):
+                    key = f'{{{RELS}}}{attribute[2:]}' if attribute.startswith('r:') else attribute
+                    self.assertIn(key, element.attrib, (name, tag, attribute))
+                    seen.add(tag)
+                for key, value in element.attrib.items():
+                    allowed = (value in constants or computed.fullmatch(value)
+                               or value.startswith('http://schemas.openxmlformats.org/')
+                               or value.startswith('application/') or key.endswith('}space'))
+                    self.assertTrue(allowed, (name, tag, key))
+        self.assertEqual(seen, set(xlsx.REQUIRED_ATTRIBUTES))  # every listed element is written
+
+    def test_column_d_is_as_wide_as_its_longest_value_and_no_wider_than_30(self):
+        cases = ((['999999999999999', None], 17), (['12345678', '1'], 10), (['1'], 8), ([None], 11),
+                 (['1' * 40], 30), (['10000000000000000'], 19))
+        for units, width in cases:
+            with self.subTest(units=units):
+                enc = self.document()
+                round_ = r.write_round(enc, codes=[r.row('45385', 'ready', units=int(u) if u else None) for u in units])
+                for number in range(1, len(units) + 1):
+                    self.approve(round_, f'L{number}', self.reviewer)
+                content, _, _ = self.made(enc)
+                col = ET.fromstring(parts_of(content)['xl/worksheets/sheet1.xml']).findall(f'.//{{{MAIN}}}col')[3]
+                self.assertEqual((col.get('min'), col.get('width')), ('4', str(width)))
+        self.assertEqual([xlsx.units_width(n) for n in (0, 6, 7, 15, 28, 29, 99)], [8, 8, 9, 17, 30, 30, 30])
+
+
+class TypesTests(XlsxCase):
+    def test_no_formula_anywhere_and_every_cell_an_inline_string_or_a_number(self):
+        self.standard()
+        content, _, _ = self.made()
+        for name, data in parts_of(content).items():
+            self.assertFalse([element for element in ET.fromstring(data).iter() if element.tag.split('}')[-1] == 'f'],
+                             name)
+        for name in ('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'):
+            for cell in ET.fromstring(parts_of(content)[name]).iter(f'{{{MAIN}}}c'):
+                children = [child.tag.split('}')[1] for child in cell]
+                if cell.get('t') == 'inlineStr':
+                    self.assertIn(cell.get('s'), ('1', '2'))
+                    self.assertEqual(children, ['is'])
+                    self.assertEqual([child.tag.split('}')[1] for child in cell[0]], ['t'])
+                else:
+                    self.assertEqual(set(cell.attrib), {'r', 's'})
+                    self.assertEqual((cell.get('s'), children), ('3', ['v']))
+                    self.assertRegex(cell[0].text, NUMBER)
+        codes = rows_of(cells_of(content)['Approved codes'])
+        self.assertTrue(all(row['B'][0] == 'text' for number, row in codes.items() if number >= 5 and 'B' in row))
+        self.assertEqual([codes[n]['B'][1] for n in range(5, 10)], ['45385', '00811', '0001U', 'G0438', '45380'])
+        self.assertEqual([codes[n]['D'] for n in range(5, 10)],
+                         [('number', '1', 3), ('text', 'Not given', 2), ('number', '0', 3),
+                          ('number', '999999999999999', 3), ('text', '1000000000000000', 2)])
+        self.assertEqual(codes[8]['C'], ('text', '=1+1', 2))  # text, never a formula
+
+
+class ValuesTests(XlsxCase):
+    def test_every_cell_is_its_fields_printed_form(self):
+        self.standard()
+        content, report, items = self.made()
+        self.assert_cells(content, report, items)
+        codes = rows_of(cells_of(content)['Approved codes'])
+        self.assertEqual(codes[5]['K'], ('text', 'Evidence 01', 2))
+        self.assertEqual(codes[6]['K'], ('text', 'No excerpt', 2))
+        self.assertEqual(codes[6]['F'], ('text', 'Reviewbot (automated agent)', 2))
+        self.assertEqual(codes[6]['H'], ('text', physician_report.AGENT_LINE, 2))
+        self.assertNotIn('H', codes[5])  # a human's approval: no cell
+        self.assertEqual([codes[n]['C'][1] for n in range(5, 10)], ['none', 'not given', '25, 59', '=1+1', 'not given'])
+
+    def test_planted_names_and_modifiers_read_back_exactly_as_the_pdf_prints_them(self):
+        self.standard()
+        for value in PLANTED:
+            with self.subTest(value=value):
+                def plant(snap, round_, value=value):
+                    snap['items'][0]['modifiers'] = [value]
+                    snap['items'][0]['decided'].reviewer.display_name = value
+                    snap['generated_by'] = value
+                content, report, items = self.made(change=plant)
+                self.assertEqual(xlsx.problems(content), ())
+                self.assert_cells(content, report, items)
+        expect = {'_x0041_': '_x0041_', '_x005F_x0041_': '_x005F_x0041_', 'a\tb\r\nc': 'a b c',
+                  ' lead and trail ': 'lead and trail', '=HYPERLINK("http://x")': '=HYPERLINK("http://x")',
+                  '<&>': '<&>', '\U0001F600': '\U0001F600', '​': 'Unnamed member'}
+        for value, shown in expect.items():
+            with self.subTest(read=value):
+                def name(snap, round_, value=value):
+                    snap['items'][0]['decided'].reviewer.display_name = value
+                content, _, _ = self.made(change=name)
+                self.assertEqual(rows_of(cells_of(content)['Approved codes'])[5]['F'], ('text', shown, 2))
+                raw = parts_of(content)['xl/worksheets/sheet1.xml'].decode('utf-8')
+                if value == '_x005F_x0041_':
+                    self.assertIn('_x005F_x005F_x005F_x0041_', raw)  # the lookahead escape, not R4's (D-X-13)
+
+    def test_white_space_reads_as_the_pdf_prints_it_and_a_document_shaped_modifier_travels_exactly(self):
+        self.standard()
+        expect = {0: '59', 1: '25, 59', 2: 'a b', 3: 'a  b'}
+        for index, modifiers in enumerate(WHITE_SPACE + (DOCUMENT_SHAPED,)):
+            with self.subTest(modifiers=modifiers):
+                def plant(snap, round_, modifiers=modifiers):
+                    snap['items'][0]['modifiers'] = list(modifiers)
+                content, report, items = self.made(change=plant)
+                self.assert_cells(content, report, items)
+                shown = rows_of(cells_of(content)['Approved codes'])[5]['C'][1]
+                self.assertEqual(shown, expect.get(index, '59, pt ZZPATIENTZZ DOB 02/01/1960 MRN 4471'))
+                self.assertEqual('Line L1 · Modifiers: ' + shown, words(pdf.clean_text(report.rows[0].details[1])))
+        for sheet in cells_of(content).values():
+            for ref, (kind, value, _) in sheet.items():
+                if kind == 'text':
+                    self.assertEqual(value, words(value), ref)
+                    self.assertNotIn('  ', value, ref)
+                    self.assertEqual(value, value.strip(' '), ref)
+
+    def test_words_is_reportlabs_own_strip_and_split(self):
+        for text in (' a  b ', 'a  b', ' a', 'a  b', '\t59\n', '', '   ', 'a​b', 'a　b'):
+            self.assertEqual(xlsx.words(text), ' '.join(rl_split(rl_strip(text))), repr(text))
+
+
+class CharactersTests(XlsxCase):
+    def test_what_xml_forbids_is_u_fffd_and_about_says_so(self):
+        self.standard()
+        for value in ('￾', '￿', '\ud800'):
+            with self.subTest(value=repr(value)):
+                def plant(snap, round_, value=value):
+                    snap['items'][0]['modifiers'] = [f'x{value}y']
+                content, _, _ = self.made(change=plant)
+                self.assertEqual(rows_of(cells_of(content)['Approved codes'])[5]['C'][1], 'x�y')
+                about = rows_of(cells_of(content)['About this file'])
+                labels = [row['A'][1] for _, row in sorted(about.items())]
+                self.assertEqual(labels[labels.index('Characters') + 1], 'Evidence')
+                characters = next(row for row in about.values() if row['A'][1] == 'Characters')
+                self.assertEqual(characters['B'], ('text', CHARACTERS, 2))
+        content, _, _ = self.made()
+        labels = [row['A'][1] for row in rows_of(cells_of(content)['About this file']).values()]
+        self.assertNotIn('Characters', labels)  # nothing replaced: no row
+
+
+class LengthTests(XlsxCase):
+    def test_a_cell_of_32767_units_is_whole_and_one_more_unit_refuses_the_file(self):
+        self.standard()
+        for value, refused in (('x' * 32767, False), ('x' * 32768, True), ('x' * 32766 + '\U0001F600', True),
+                               ('x' * 32765 + '\U0001F600', False), (' ' + 'y' * 32767 + ' ', False)):
+            with self.subTest(length=len(value), refused=refused):
+                def plant(snap, round_, value=value):
+                    snap['items'][0]['modifiers'] = [value]
+                report, items = self.built(change=plant)
+                if refused:
+                    with self.assertRaises(xlsx.Refused) as caught:
+                        xlsx.write(report, items)
+                    self.assertEqual(caught.exception.args, ('cell-too-long',))
+                    continue
+                content = xlsx.write(report, items)
+                self.assertEqual(xlsx.problems(content), ())
+                self.assert_cells(content, report, items)  # every cell exactly its printed form: nothing cut
+                self.assertEqual(rows_of(cells_of(content)['Approved codes'])[5]['C'][1], value.strip(' '))
+
+
+class EndsTests(XlsxCase):
+    def test_the_marker_opens_and_closes_each_sheet_and_rows_1_to_4_hold_the_title_an_empty_row_and_the_headers(self):
+        self.standard()
+        content, report, _ = self.made()
+        parts = parts_of(content)
+        workbook = ET.fromstring(parts['xl/workbook.xml'])
+        self.assertEqual(tuple(sheet.get('name') for sheet in workbook.iter(f'{{{MAIN}}}sheet')), xlsx.SHEET_NAMES)
+        self.assertEqual(xlsx.SHEET_NAMES, ('Approved codes', 'About this file'))
+        for name, cells in cells_of(content).items():
+            rows = rows_of(cells)
+            with self.subTest(sheet=name):
+                self.assertEqual(rows[min(rows)], {'A': ('text', SYNTHETIC, 1)})
+                self.assertEqual(rows[max(rows)], {'A': ('text', SYNTHETIC, 1)})
+        codes = rows_of(cells_of(content)['Approved codes'])
+        scope = dict((label, value) for label, value, _ in report.scope)
+        self.assertTrue(codes[2]['A'][1].endswith(f' · Prepared {scope["Prepared"]}'))  # the table says when (C2-2)
+        self.assertEqual(codes[2]['A'][1], f'Approved CPT codes · {report.header_suffix} · Prepared {scope["Prepared"]}')
+        self.assertNotIn(3, codes)  # row 3 holds no cell, so Sort and Filter find the table alone (C1-4)
+        self.assertEqual([codes[4][letter][1] for letter in 'ABCDEFGHIJK'], list(HEADERS))
+        self.assertTrue(all(cell[2] == 1 for cell in codes[4].values()))
+        self.assertEqual(codes[5]['B'][1], '45385')
+        self.assertNotIn(len(report.rows) + 5, codes)  # one empty row before the closing marker
+        pane = ET.fromstring(parts['xl/worksheets/sheet1.xml']).find(f'.//{{{MAIN}}}pane')
+        self.assertEqual(pane.attrib, {'ySplit': '4', 'topLeftCell': 'A5', 'activePane': 'bottomLeft', 'state': 'frozen'})
+        self.assertIsNone(ET.fromstring(parts['xl/worksheets/sheet2.xml']).find(f'.//{{{MAIN}}}pane'))
+
+
+class FieldAccountingTests(TestCase):
+    def test_every_report_and_row_field_is_placed_checked_used_or_left_out_exactly_once(self):
+        report_lists = (xlsx.REPORT_PLACED, xlsx.REPORT_CHECKED, xlsx.REPORT_USED, xlsx.REPORT_LEFT_OUT)
+        row_lists = (xlsx.ROW_PLACED, xlsx.ROW_CHECKED, xlsx.ROW_LEFT_OUT)
+        for lists, kind in ((report_lists, pdf.PhysicianReport), (row_lists, pdf.CodeRow)):
+            with self.subTest(kind=kind.__name__):
+                named = [name for names in lists for name in names]
+                self.assertEqual(len(named), len(set(named)), 'a field is in two lists')
+                self.assertEqual(set(named), {field.name for field in dataclasses.fields(kind)})
+        self.assertIn('header_title', xlsx.REPORT_LEFT_OUT)  # the title (D-X-6)
+        self.assertIn('identity_line', xlsx.REPORT_LEFT_OUT)
+        self.assertIn('evidence', xlsx.ROW_LEFT_OUT)  # the quotations (D-X-5)
+        self.assertIn('note', xlsx.ROW_LEFT_OUT)  # the reason
+
+
+class ShapeCheckTests(XlsxCase):
+    def assert_refused(self, report, items, name):
+        with self.assertRaises(xlsx.Refused) as caught:
+            xlsx.write(report, items)
+        self.assertEqual(caught.exception.args, (name,))
+        self.assertIn(name, xlsx.PROBLEMS)
+
+    def test_each_assumption_broken_once_refuses_the_file_with_its_name(self):
+        self.standard()
+        report, items = self.built()
+        xlsx.write(report, items)  # the control: as built, it is made
+        first, agent = report.rows[0], report.rows[1]
+
+        def row(index, **changes):
+            rows = list(report.rows)
+            rows[index] = dataclasses.replace(rows[index], **changes)
+            return dataclasses.replace(report, rows=tuple(rows))
+        cases = [
+            (dataclasses.replace(report, kind=pdf.DRAFT), 'report-not-approved'),
+            (dataclasses.replace(report, rows=()), 'report-has-no-rows'),
+            (dataclasses.replace(report, rows=report.rows[:-1]), 'rows-do-not-match-items'),
+            (dataclasses.replace(report, review_title='What still needs your decision'), 'report-holds-draft-parts'),
+            (dataclasses.replace(report, review_items=('Question',)), 'report-holds-draft-parts'),
+            (dataclasses.replace(report, notes=('A note.',)), 'report-holds-draft-parts'),
+            (row(0, code='45386'), 'code-differs'),
+            (row(0, units='2'), 'units-differ'),
+            (row(1, units='1'), 'units-differ'),
+            (row(0, caption='CPT suggestion'), 'caption-differs'),
+            (row(0, status='Rejected'), 'status-differs'),
+            # text appended to each rebuilt string, or inserted inside one (C1-2)
+            (row(0, label=first.label + ' for A'), 'label-differs'),
+            (row(0, details=(first.details[0] + ' · first approval', first.details[1])), 'approval-time-differs'),
+            (row(0, details=(first.details[0], first.details[1] + ' · Diagnoses A, B')), 'line-and-modifiers-differ'),
+            (row(0, details=(first.details[0], first.details[1].replace(' · ', ' · Diagnoses A · ', 1))),
+             'line-and-modifiers-differ'),
+            (row(0, details=first.details + (physician_report.AGENT_LINE,)), 'agent-marking-differs'),
+            (row(1, details=agent.details[:2]), 'agent-marking-differs'),
+            (row(1, details=agent.details[:2] + ('Agent-executed review',)), 'agent-marking-differs'),
+            (row(0, details=first.details + ('Pointer A',)), 'agent-marking-differs'),
+            (row(0, evidence_ref='Evidence 02'), 'evidence-ref-differs'),
+            (dataclasses.replace(report, strip=report.strip[:4]), 'strip-differs'),
+            (dataclasses.replace(report, strip=(pdf.LabelledValue('Patient', 'X'),) + report.strip[1:]), 'strip-differs'),
+            (dataclasses.replace(report, record=report.record[:1]), 'record-differs'),
+            (dataclasses.replace(report, record=report.record + (pdf.LabelledValue('Diagnoses', 'A'),)), 'record-differs'),
+            (dataclasses.replace(report, scope=report.scope[:4]), 'scope-differs'),
+            (dataclasses.replace(report, scope=report.scope[:4] + (('Report format', 'DOCX · x', False),)),
+             'report-format-differs'),
+            (dataclasses.replace(report, metrics=report.metrics[:2]), 'metrics-differ'),
+            (dataclasses.replace(report, metrics=(('09', 'Approved codes'),) + report.metrics[1:]), 'metrics-differ'),
+            (dataclasses.replace(report, metrics=report.metrics[:1] + (('x', 'Not approved, not listed'),)
+                                 + report.metrics[2:]), 'metrics-differ'),
+        ]
+        for broken, name in cases:
+            with self.subTest(name=name):
+                self.assert_refused(broken, items, name)
+
+    def test_a_row_whose_code_units_or_agent_marking_differs_from_its_item_refuses_the_file(self):
+        self.standard()
+        report, items = self.built()
+
+        def item(index, **changes):
+            changed = [dict(entry) for entry in items]
+            changed[index].update(changes)
+            return changed
+        flipped = copy.copy(items[0]['decided'])
+        flipped.reviewer_kind = models.User.AGENT
+        rejected = copy.copy(items[0]['decided'])
+        rejected.action = models.CodeDecision.REJECT
+        for changed, name in ((item(0, code='45386'), 'code-differs'), (item(0, units=2), 'units-differ'),
+                              (item(1, units=1), 'units-differ'), (item(0, decided=flipped), 'agent-marking-differs'),
+                              (item(0, decided=None), 'line-not-approved'),
+                              (item(0, decided=rejected), 'line-not-approved'),
+                              (item(0, line='L9'), 'line-and-modifiers-differ'),
+                              (item(0, modifiers=['59']), 'line-and-modifiers-differ'),
+                              (items + [items[0]], 'rows-do-not-match-items')):
+            with self.subTest(name=name):
+                self.assert_refused(report, changed, name)
+        renamed = copy.copy(items[0]['decided'])
+        renamed.reviewer = copy.copy(renamed.reviewer)
+        renamed.reviewer.display_name = 'Dr. Renamed'
+        self.assert_refused(report, item(0, decided=renamed), 'label-differs')
+        moved = copy.copy(items[0]['decided'])
+        moved.created_at = items[0]['decided'].created_at.replace(year=2025)
+        self.assert_refused(report, item(0, decided=moved), 'approval-time-differs')
+
+
+class CodePointTests(TestCase):
+    def test_every_code_point_becomes_legal_xml_changes_only_what_the_pdf_cannot_draw_and_words_is_reportlabs(self):
+        illegal, drawn, split = [], [], []
+        for point in range(0x110000):
+            ch = chr(point)
+            spaced = xlsx.words(pdf.clean_text(ch))
+            safe = xlsx.xml_safe(spaced)
+            if not XML_CHARS.fullmatch(safe):
+                illegal.append(point)
+            if safe != spaced and pdf.displayable(safe) != pdf.displayable(spaced):
+                drawn.append(point)
+            framed = f'a{ch}b'
+            if xlsx.words(framed) != ' '.join(rl_split(rl_strip(framed))):
+                split.append(point)
+        self.assertEqual((illegal, drawn, split), ([], [], []))
+        self.assertEqual([xlsx.xml_safe(chr(point)) for point in (0xD800, 0xDFFF, 0xFFFE, 0xFFFF, 0xFFFD, 0x41)],
+                         ['�', '�', '�', '�', '�', 'A'])
+
+
+class PhiTests(XlsxCase):
+    def test_no_title_and_no_file_name_in_any_part_or_cell(self):
+        self.standard()
+        content, report, _ = self.made()
+        self.assertIn(TITLE, report.header_title)  # the control: the report carries both
+        self.assertIn(FILE_NAME, dict((label, value) for label, value, _ in report.scope)['Source document'])
+        for name, data in parts_of(content).items():
+            for word in (TITLE, 'ZZFILEZZ'):
+                self.assertNotIn(word.encode(), data, (name, word))
+        for sheet in cells_of(content).values():
+            for ref, (_, value, _) in sheet.items():
+                self.assertNotIn('ZZTITLEZZ', str(value), ref)
+                self.assertNotIn('ZZFILEZZ', str(value), ref)
+
+
+class GateTests(XlsxCase):
+    def test_a_good_file_has_no_problem_and_each_planted_problem_is_named(self):
+        self.standard()
+        good, report, _ = self.made()
+        self.assertEqual(xlsx.problems(good), ())
+        self.assertEqual(xlsx.problems(rezip(good)), ())  # the control: packed again unchanged, still good
+        sheet1, sheet2, styles = 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml', 'xl/styles.xml'
+        last = len(report.rows) + 6
+        last_row = f'<row r="{last}"><c r="A{last}" s="1" t="inlineStr"><is><t xml:space="preserve">{SYNTHETIC}</t></is></c></row>'
+        cases = [
+            (planted(good, sheet1, HEAD, HEAD + '<!DOCTYPE worksheet>'), 'doctype-or-entity'),
+            (planted(good, sheet2, HEAD, HEAD + '<!DOCTYPE w [<!ENTITY x "y">]>'), 'doctype-or-entity'),
+            (planted(good, sheet1, '<c r="A5" s="3"><v>1</v></c>', '<c r="A5" s="3"><f>1+1</f><v>1</v></c>'), 'formula'),
+            (rezip(good, add=[('xl/sharedStrings.xml', b'<sst/>')]), 'parts-differ'),
+            (rezip(good, add=[('docProps/core.xml', b'<coreProperties/>')]), 'parts-differ'),
+            (rezip(good, drop=['xl/styles.xml']), 'parts-differ'),
+            (planted(good, sheet1, '<c r="B5" s="2" t="inlineStr"><is><t xml:space="preserve">45385</t></is></c>',
+                     '<c r="B5" s="2" t="s"><v>0</v></c>'), 'cell-type'),
+            (planted(good, sheet1, '<c r="B5" s="2" t="inlineStr"><is><t xml:space="preserve">45385</t></is></c>',
+                     '<c r="B5" s="2" t="str"><v>45385</v></c>'), 'cell-type'),
+            (planted(good, sheet1, '<c r="B5" s="2" t="inlineStr"><is><t xml:space="preserve">45385</t></is></c>',
+                     '<c r="B5" s="2" t="inlineStr"><is/></c>'), 'cell-type'),
+            (planted(good, sheet1, '<c r="A5" s="3"><v>1</v></c>', '<c r="A5" s="3"><v>01</v></c>'), 'cell-type'),
+            (planted(good, sheet1, '<c r="A5" s="3"><v>1</v></c>', '<c r="A5" s="2"><v>1</v></c>'), 'cell-style'),
+            (planted(good, sheet1, '<row r="2">', '<row r="9">'), 'row-order'),
+            (planted(good, sheet1, '<c r="B5" s="2"', '<c r="B6" s="2"'), 'cell-reference'),
+            (planted(good, styles, '<cellXfs count="4">', '<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" '
+                                                           'borderId="0" xfId="0"/>'), 'styles-count'),
+            (good[:len(good) // 2], 'not-a-zip'),
+            (b'%PDF-1.7 not a workbook', 'not-a-zip'),
+            (rezip(good, deflate=[sheet1]), 'entry-not-stored'),
+            (rezip(good, when=(2026, 11, 26, 18, 40, 0)), 'entry-time-differs'),
+            (planted(good, sheet1, last_row, ''), 'synthetic-marker'),
+            (planted(good, sheet2, f'<t xml:space="preserve">{SYNTHETIC}</t></is></c></row><row r="2">',
+                     '<t xml:space="preserve">Synthetic data</t></is></c></row><row r="2">'), 'synthetic-marker'),
+            (planted(good, sheet1, '<sheetView tabSelected="1" workbookViewId="0">', '<sheetView tabSelected="1">'),
+             'attribute-missing'),
+            (planted(good, sheet2, ' footer="0.3"', ''), 'attribute-missing'),
+            (planted(good, sheet2, f'<ignoredErrors><ignoredError sqref="A1:B{max(rows_of(cells_of(good)["About this file"]))}" '
+                                   'numberStoredAsText="1"/></ignoredErrors>', ''), 'ignored-errors'),
+            (planted(good, sheet1, 'topLeftCell="A5"', 'topLeftCell="A2"'), 'pane'),
+            (planted(good, sheet1, f'<dimension ref="A1:K{last}"/>', '<dimension ref="A1:K3"/>'), 'dimension'),
+            (planted(good, 'xl/workbook.xml', 'name="About this file"', 'name="Sheet2"'), 'sheet-names'),
+            (planted(good, sheet1, '<sheetFormatPr defaultRowHeight="15"/>', ''), 'child-order'),
+            (planted(good, sheet1, '>45385<', '>' + 'x' * 32768 + '<'), 'cell-text-too-long'),
+            (planted(good, sheet1, '>45385<', '>45385<</'), 'not-xml'),
+            (rezip(good, replace={sheet2: parts_of(good)[sheet2].replace(b'Synthetic', b'Synth\xffetic', 1)}), 'not-utf8'),
+        ]
+        for content, name in cases:
+            with self.subTest(name=name):
+                found = xlsx.problems(content)
+                self.assertIn(name, found)
+                self.assertLessEqual(set(found), set(xlsx.PROBLEMS))
+        self.assertEqual(xlsx.problems(None), ('not-a-zip',))
+        self.assertEqual(xlsx.problems('PK\x03\x04'), ('not-a-zip',))
+
+    def test_the_gate_matches_parsed_tags_never_bytes(self):
+        self.standard()
+        good, _, _ = self.made()
+        self.assertIn(b'<f', parts_of(good)['xl/styles.xml'])  # <font> and <fill>: a byte search would refuse it
+        self.assertEqual(xlsx.problems(good), ())
+
+
+class LoggedTests(TestCase):
+    def test_what_is_logged_is_a_fixed_name_or_a_type_never_a_value(self):
+        self.assertEqual(xlsx.logged_name(xlsx.Refused('cell-too-long')), 'cell-too-long')
+        self.assertEqual(xlsx.logged_name(xlsx.Refused('label-differs')), 'label-differs')
+        self.assertEqual(xlsx.logged_name(xlsx.Refused('ZZTITLEZZ')), 'Refused')  # a name outside PROBLEMS
+        self.assertEqual(xlsx.logged_name(xlsx.Refused()), 'Refused')
+        self.assertEqual(xlsx.logged_name(xlsx.Refused('cell-too-long', 'ZZTITLEZZ')), 'Refused')
+        self.assertEqual(xlsx.logged_name(xlsx.Refused(['cell-too-long'])), 'Refused')
+        self.assertEqual(xlsx.logged_name(KeyError('ZZTITLEZZ')), 'KeyError')
+        self.assertEqual(xlsx.logged_name(ValueError('ZZFILEZZ.pdf')), 'ValueError')
+        self.assertEqual(len(xlsx.PROBLEMS), len(set(xlsx.PROBLEMS)))
+        self.assertTrue(all(re.fullmatch('[a-z0-9-]+', name) for name in xlsx.PROBLEMS))
