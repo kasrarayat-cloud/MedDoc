@@ -584,6 +584,38 @@ class ExcelTests(ExportCase):
                                  f'Approved Excel file made by {label}.'])
 
 
+class ReadersMeetTheWriterTests(ExportCase):
+    """X-15 (C3-2, C3-8): the scan's Excel reader runs on the writer's own bytes, made through the API, so it cannot
+    drift from the writer behind a stand-in of its own. No file is written."""
+
+    def made(self, client=None):
+        self.approve('45385')
+        row = self.export('approved', 'xlsx', client=client).json()
+        return self.download(row, client=client).content
+
+    def test_the_scans_reader_reads_the_writers_file_whole_and_finds_nothing_in_it(self):
+        sc = r.scan_customer()
+        content = self.made()
+        self.assertTrue(sc.is_xlsx(content, physician_xlsx.MEDIA_TYPE, 'xlsx'))
+        self.assertTrue(sc.is_xlsx(content))  # by its contents alone, too
+        reading = sc.read_xlsx(content)
+        self.assertEqual(reading.sheets, list(physician_xlsx.SHEET_NAMES))
+        self.assertIn(('Approved codes', 'B5', '45385'), reading.cells)
+        self.assertIn(('Approved codes', 'A1', 'Synthetic data · Not for billing or claims'), reading.cells)
+        ctx = sc.scan_context(sc.quotations(self.client.get(f'/api/encounters/{self.enc.pk}').json()))
+        self.assertEqual(sc.scan_xlsx(reading, ctx, 'approved.xlsx'), [])
+
+    def test_a_denied_word_in_a_members_name_is_found_in_exactly_the_cells_that_print_it(self):
+        sc = r.scan_customer()
+        models.User.objects.filter(pk=self.reviewer.pk).update(display_name='Dr. Tokens')  # it approves the code
+        content = self.made(client=self.client_for(self.viewer))  # another member makes the file (its Prepared)
+        reading = sc.read_xlsx(content)
+        about = next(ref for sheet, ref, text in reading.cells if sheet == 'About this file' and text == 'Approved by')
+        hits = {(hit['id'], hit['where']) for hit in sc.scan_xlsx(reading, sc.scan_context(), 'approved.xlsx')}
+        self.assertEqual(hits, {('token', 'approved.xlsx Approved codes F5'),
+                                ('token', f'approved.xlsx About this file B{about[1:]}')})
+
+
 class ReuseTests(ExportCase):
     """Release 1, C5: asking again for a report that is still current returns the stored copy (200, one export.reused
     row), so clicks stop piling up copies of PHI; a new decision makes the next request render a fresh one. The lock

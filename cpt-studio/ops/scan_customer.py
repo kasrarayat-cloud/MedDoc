@@ -37,7 +37,13 @@ links, retrieval logs and rule ids out of every customer screen, API response an
                                          or a quotation) - and its document information values; never its raw bytes
                                          (its trailer /ID is 32 hex characters; its streams are compressed). A PDF that
                                          cannot be read, or that holds what the scan does not read (bookmarks, a form,
-                                         page labels, annotations, an image ...), fails the scan; it never passes
+                                         page labels, annotations, an image ...), fails the scan; it never passes. An
+                                         Excel file (listed as xlsx, served as the spreadsheet type, or a zip holding
+                                         xl/workbook.xml: owner direction D437) as its two sheet names and the text of
+                                         every cell, each scanned whole, read from its seven known parts only - never
+                                         its zip's bytes; one that cannot be read, or holds any other part, a DOCTYPE or
+                                         ENTITY, a formula, a hyperlink or a cell neither an inline string nor a number,
+                                         fails the scan
     GET every /ops/ URL of it            each must answer 404 to this session (the operator console's pages)
     GET every removed URL of it          each must answer 404 (the earlier trace and operator API, for everyone)
   POST /logout/ and GET /api/session     the session must then be refused (verify_login.py's sign-out proof)
@@ -75,6 +81,8 @@ import secrets
 import sys
 import time
 import unicodedata
+import xml.etree.ElementTree as ElementTree
+import zipfile
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -527,6 +535,123 @@ def scan_pdf(reading: PdfReading, ctx: ScanContext, name: str, hits: list | None
     return hits
 
 
+# --- an Excel export (owner direction D437): the text of its cells, never its zip's bytes ------------------------------
+
+XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+# The seven parts CPT Studio's Excel file is made of (studio/physician_xlsx.py PARTS), and what each may hold: anything
+# else - document properties, shared strings, comments, a drawing, an external link, a macro project, custom XML,
+# printer settings, a calculation chain, defined names, a header or footer, a number format - is something this scan
+# does not read, so the file fails it, as a PDF holding what the scan does not read does.
+XLSX_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+XLSX_SHEETS = ('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')
+XLSX_PARTS = {
+    '[Content_Types].xml': ('Types', ('Default', 'Override')),
+    '_rels/.rels': ('Relationships', ('Relationship',)),
+    'xl/workbook.xml': ('workbook', ('bookViews', 'sheets')),
+    'xl/_rels/workbook.xml.rels': ('Relationships', ('Relationship',)),
+    'xl/styles.xml': ('styleSheet', ('fonts', 'fills', 'borders', 'cellStyleXfs', 'cellXfs', 'cellStyles')),
+    XLSX_SHEETS[0]: ('worksheet', ('dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'pageMargins',
+                                   'ignoredErrors')),
+    XLSX_SHEETS[1]: ('worksheet', ('dimension', 'sheetViews', 'sheetFormatPr', 'cols', 'sheetData', 'pageMargins',
+                                   'ignoredErrors')),
+}
+_XLSX_ESCAPED = re.compile('_x([0-9A-Fa-f]{4})_')  # SpreadsheetML's escaped character, as a spreadsheet reads it
+_XLSX_NUMBER = re.compile('-?[0-9]+(?:\\.[0-9]+)?(?:[Ee][+-]?[0-9]+)?')
+
+
+@dataclass
+class XlsxReading:
+    sheets: list  # the workbook's sheet names, in order
+    cells: list   # (sheet name, reference, text) of every cell, in order: an inline string's text decoded, a number
+
+
+def _local(tag) -> str:
+    return tag.rsplit('}', 1)[-1] if isinstance(tag, str) else ''
+
+
+def is_xlsx(body: bytes, content_type: str = '', fmt=None) -> bool:
+    """A download is read as an Excel file when it is listed as one (fmt xlsx), served as one, or is a zip holding
+    xl/workbook.xml - before the text path, so an Excel file is never read as its zip's bytes."""
+    if fmt == 'xlsx' or (content_type or '').split(';', 1)[0].strip().lower() == XLSX_TYPE:
+        return True
+    if not body.startswith(b'PK\x03\x04'):
+        return False
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            return 'xl/workbook.xml' in archive.namelist()
+    except Exception:  # noqa: BLE001 - not a readable zip: not one by its contents (listed or served as one it still is)
+        return False
+
+
+def read_xlsx(body: bytes) -> XlsxReading:
+    """The sheet names and every cell of an Excel export, read from its seven known parts only (XLSX_PARTS), each part
+    checked to hold only the children this scan reads. Unreadable when it is not a zip that reads whole, holds a part
+    the scan does not read or lacks one, holds a DOCTYPE or an ENTITY (refused before any parsing), a part that is not
+    UTF-8 XML, a formula, a hyperlink, or a cell that is neither an inline string nor a number: a scan problem, never a
+    pass. The message says why, never with the file's words."""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(body))
+    except Exception:  # noqa: BLE001 - whatever zipfile raises, the file was not read
+        raise Unreadable('it is not a zip that can be read') from None
+    with archive:
+        names = archive.namelist()
+        unknown = [name for name in names if name not in XLSX_PARTS]
+        if unknown or len(names) != len(set(names)) or set(names) != set(XLSX_PARTS):
+            raise Unreadable(f'it holds {len(unknown)} part(s) this scan does not read and '
+                             f'{len(set(XLSX_PARTS) - set(names))} of its seven parts are missing')
+        try:
+            damaged = archive.testzip() is not None
+        except Exception:  # noqa: BLE001 - an entry that cannot be read whole is a damaged zip
+            damaged = True
+        if damaged:
+            raise Unreadable('an entry of its zip could not be read whole')
+        roots = {}
+        for name, (root_tag, children) in XLSX_PARTS.items():
+            data = archive.read(name)
+            if b'<!DOCTYPE' in data or b'<!ENTITY' in data:
+                raise Unreadable(f'{name} holds a DOCTYPE or an ENTITY, which this scan does not read')
+            try:
+                data.decode('utf-8')
+                root = ElementTree.fromstring(data)
+            except (UnicodeDecodeError, ElementTree.ParseError):
+                raise Unreadable(f'{name} is not UTF-8 XML') from None
+            if _local(root.tag) != root_tag or any(_local(child.tag) not in children for child in root):
+                raise Unreadable(f'{name} holds what this scan does not read')
+            roots[name] = root
+    sheets = [sheet.get('name') or '' for sheet in roots['xl/workbook.xml'].iter(f'{{{XLSX_MAIN}}}sheet')]
+    if len(sheets) != len(XLSX_SHEETS):
+        raise Unreadable(f'its workbook names {len(sheets)} sheet(s), not the {len(XLSX_SHEETS)} this scan reads')
+    cells = []
+    for sheet, name in zip(sheets, XLSX_SHEETS):
+        for element in roots[name].iter():
+            if _local(element.tag) == 'f':
+                raise Unreadable(f'{name} holds a formula')
+            if _local(element.tag) in ('hyperlinks', 'hyperlink'):
+                raise Unreadable(f'{name} holds a hyperlink')
+        for cell in roots[name].iter(f'{{{XLSX_MAIN}}}c'):
+            if cell.get('t') == 'inlineStr':
+                text = ''.join(item.text or '' for item in cell.iter(f'{{{XLSX_MAIN}}}t'))  # every <t>, runs included
+            elif cell.get('t') is None and _XLSX_NUMBER.fullmatch((cell.findtext(f'{{{XLSX_MAIN}}}v') or '').strip()):
+                text = cell.findtext(f'{{{XLSX_MAIN}}}v').strip()
+            else:
+                raise Unreadable(f'{name} holds a cell of a type this scan does not read')
+            cells.append((sheet, cell.get('r') or '?', _XLSX_ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), text)))
+    return XlsxReading(sheets, cells)
+
+
+def scan_xlsx(reading: XlsxReading, ctx: ScanContext, name: str, hits: list | None = None) -> list:
+    """An Excel export as read_xlsx read it: each sheet name, then each cell whole, as a reader sees it (visible), on the
+    file surface, named '<name> <sheet> <reference>'. Nothing is set aside as the document's own words: the file places
+    no quotation, so every cell is the product's words, a member's name, a code, a date, a count or the coding review's
+    modifiers as written - read whole, as the page's JSON reads a modifier (NEVER_QUOTED)."""
+    hits = [] if hits is None else hits
+    for index, sheet in enumerate(reading.sheets, start=1):
+        scan_text(_squeezed(visible(sheet)), ctx, 'file', f'{name} sheet {index} name', hits, quotable=False)
+    for sheet, ref, text in reading.cells:
+        scan_text(_squeezed(visible(text)), ctx, 'file', f'{name} {sheet} {ref}', hits, quotable=False)
+    return hits
+
+
 def scan_headers(headers, ctx: ScanContext, where: str, hits: list | None = None) -> list:
     hits = [] if hits is None else hits
     items = headers.items() if isinstance(headers, dict) else headers
@@ -830,6 +955,17 @@ class Scanner:
         return login.check(check_id, 'hard', True, f'GET {url}: read as a PDF, {len(reading.pages)} page(s) of text and '
                                                    f'{len(reading.metadata)} document information value(s) scanned')
 
+    def xlsx(self, body: bytes, ctx: ScanContext, name: str, check_id: str, url: str) -> dict:
+        """An Excel export read and scanned (read_xlsx, scan_xlsx): the check that says it was read, or why it was
+        not."""
+        try:
+            reading = read_xlsx(body)
+        except Unreadable as exc:
+            return login.check(check_id, 'hard', False, f'GET {url}: {exc}; it was not scanned')
+        scan_xlsx(reading, ctx, name, self.hits['file'])
+        return login.check(check_id, 'hard', True, f'GET {url}: read as an Excel file, {len(reading.cells)} cell(s) of '
+                                                   f'{len(reading.sheets)} sheet(s) scanned')
+
     def encounter(self, encounter_id: str, operator_dir: Path | None) -> dict:
         short = encounter_id[:8]
         operator, trace = None, None
@@ -873,6 +1009,8 @@ class Scanner:
                 name = f'{report.get("kind")}.{report.get("fmt")}'
                 if report.get('fmt') == 'pdf' or is_pdf(got.body, got.content_type):
                     self.checks.append(self.pdf(got.body, ctx, name, f'report.{short}.{name}.text', url))
+                elif is_xlsx(got.body, got.content_type, report.get('fmt')):  # before the text path (D-X-21)
+                    self.checks.append(self.xlsx(got.body, ctx, name, f'report.{short}.{name}.cells', url))
                 else:
                     scan_file(got.body.decode('utf-8', 'replace'), ctx, name, report.get('fmt', 'txt'), self.hits['file'])
         wrong = []
