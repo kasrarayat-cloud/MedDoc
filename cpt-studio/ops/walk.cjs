@@ -2904,6 +2904,28 @@ function undoProblems(before, after, code) {
   return problems;
 }
 
+// What is wrong with the export dialog's options as the page drew them for `enc` (EXCEL-SPEC 3.4; the Excel lane's
+// refutation round 1, page-2); [] when nothing is: the draft group has no Excel button, the approved group holds the one
+// Excel button there is, and on a document without an approved line that button is disabled. `groups` is each
+// .export-group's buttons in order, {kind, fmt, xlsx (the .export-xlsx class), disabled}: read by exportPdf, which every
+// export step goes through, a draft's on a document with no approval included.
+function exportOptionsProblems(groups, enc) {
+  if (!Array.isArray(groups) || !groups.every(Array.isArray)) return ['the dialog\'s options were not read'];
+  const excel = item => item.xlsx === true || item.fmt === 'xlsx';
+  const problems = [];
+  const draft = groups.filter(group => group.some(item => item.kind === 'draft' && item.fmt === 'pdf'));
+  if (draft.some(group => group.some(excel))) problems.push('the draft group has an Excel button');
+  const buttons = groups.flat().filter(excel);
+  const approved = groups.find(group => group.some(item => item.kind === 'approved' && item.fmt === 'pdf')) || [];
+  const own = approved.filter(item => item.xlsx === true && item.kind === 'approved' && item.fmt === 'xlsx');
+  if (buttons.length !== 1 || own.length !== 1) {
+    problems.push(`${buttons.length} Excel button(s), ${own.length} of them the approved group's own, not the one`);
+  } else if (enc?.readiness?.approved !== true && own[0].disabled !== true) {
+    problems.push('the Excel button is enabled on a document without an approved line');
+  }
+  return problems;
+}
+
 // What is wrong with the JSON the page posted for a download of ``kind`` (FIX-SPEC-2 section 5: {kind, fmt, round}, the
 // round the page shows - so the server can refuse one made from a coding review the member never saw); [] when nothing is.
 function exportRequestProblems(body, enc, kind, fmt = 'pdf') {
@@ -2976,6 +2998,9 @@ async function keepDownload(download, file) {
 async function exportPdf(page, ctx, enc, kind, outDir) {
   await page.locator('[data-action="export"]').first().click();
   await page.locator('#exportDialog[open]').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
+  const options = await page.locator('#exportOptions .export-group').evaluateAll(groups => groups.map(group =>
+    [...group.querySelectorAll('[data-export-kind], .export-xlsx')].map(item => ({ kind: item.getAttribute('data-export-kind'),
+      fmt: item.getAttribute('data-export-fmt'), xlsx: item.classList.contains('export-xlsx'), disabled: item.disabled === true }))));
   const option = page.locator(`#exportOptions .export-pdf[data-export-kind="${kind}"][data-export-fmt="pdf"]`);
   if (await option.isDisabled()) {
     await page.keyboard.press('Escape');
@@ -3001,7 +3026,7 @@ async function exportPdf(page, ctx, enc, kind, outDir) {
   const pages = reading.error ? [] : pdfPageLines(reading).map(lines => lines.join('\n'));
   const result = { kind, fmt: 'pdf', status: response.status(), filename: report?.filename ?? null, body,
     suggested: download.suggestedFilename(), path: path.relative(ctx.out, file), sha256: sha256(bytes), size: bytes.length,
-    pages, text: pages.join('\n'), read_error: reading.error || null };
+    pages, text: pages.join('\n'), read_error: reading.error || null, options };
   if (typeof report?.download_url === 'string') {
     const again = await page.request.get(new URL(report.download_url, ctx.base).href, { headers: { ...CLIENT_HEADERS }, timeout: UI_TIMEOUT_MS });
     const second = await again.body();
@@ -3397,6 +3422,9 @@ function exportChecks(item, enc, label) {
   const codes = label === 'approved' ? (enc.codes || []).filter(code => code.decision?.action === 'approve') : enc.codes || [];
   const absent = codes.filter(code => !(item.text || '').includes(String(code.code))).map(code => code.code);
   out.push(check(`export.${label}.codes`, absent.length === 0, absent.length ? `missing ${absent.join(', ')}` : `names its ${codes.length} code(s)`));
+  const drawn = exportOptionsProblems(item.options, enc);
+  out.push(check(`export.${label}.options`, drawn.length === 0, drawn.length ? drawn.join('; ')
+    : `the draft group has no Excel button; the approved group's one is ${enc?.readiness?.approved === true ? 'offered' : 'disabled: no approved line'}`));
   return out;
 }
 
@@ -3719,7 +3747,7 @@ module.exports = {
   pngBlocks, measureSeen, pagesToRead, readPdfPages, documentReading, redrawChecks, chooseQuotes,
   servedRow, decisionRequestProblems, approvalProblems, undo, undoRequestProblems, undoProblems, exportPdf, pdfPageLines, REPORT_STATUS, RUNNING_LINES,
   BROWSER_DOWNLOADS, privateFolder, browserOptions, keepDownload,
-  exportRequestProblems, exportXlsx, xlsxProblems, xlsxChecks, xlsxSkip, XLSX_HEADERS, XLSX_MAX_DOCUMENTS, zipEntries, sheetCells,
+  exportRequestProblems, exportOptionsProblems, exportXlsx, xlsxProblems, xlsxChecks, xlsxSkip, XLSX_HEADERS, XLSX_MAX_DOCUMENTS, zipEntries, sheetCells,
   activityNaming, opsChecks, exportChecks, summarize, documentResult,
   checkedOrigin, adminOriginOf, cookieNames, controlChecks, redirectsToOpsSignIn, OPS_SIGN_IN, REFUSED_SENTENCE, CSRF_FIELD,
   healthDigest, healthRecord, healthChecks, HEALTH_DIGEST_PREFIX, stayIfAsked, servedCsrfName, releaseAnswersDigest,

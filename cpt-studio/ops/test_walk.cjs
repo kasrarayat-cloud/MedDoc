@@ -1471,6 +1471,12 @@ test('the review dialog is driven through the page itself, in a browser', async 
     // what the page and the download did is held here
     const checks = Object.fromEntries(walk.exportChecks(download, enc, 'draft').map(item => [item.id, item.status]));
     assert.deepEqual([checks['export.draft'], checks['export.draft.request'], checks['export.draft.same_bytes']], ['pass', 'pass', 'pass']);
+    // the shipped page on a document with no approved line (X1-9, page-2): the draft group has no Excel button, and the
+    // approved group's is there and disabled
+    assert.equal(enc.readiness.approved, false);
+    assert.equal(checks['export.draft.options'], 'pass');
+    assert.deepEqual(download.options.map(group => group.map(item => `${item.kind} ${item.fmt}${item.disabled ? ' disabled' : ''}`)),
+      [['draft pdf'], ['approved pdf disabled', 'approved xlsx disabled']]);
   });
   // the Undo of a decided line through the page (tests/fixtures/customer/encounter-reviewed.json): its request names the
   // decision the page shows, and the preview, as the server, accepts only that one
@@ -2349,13 +2355,20 @@ const APPROVED_PAGES = reportPages('approved', [
     '“Cold forceps biopsies were taken from the antrum.”', 'Page 1', 'Reason: EGD with biopsy is documented.', 'REVIEW SCOPE',
     'Report format   PDF · cpt-studio-customer-export@3', 'A record of saved approvals.']]);
 
+// The export dialog's options as exportPdf reads them, each .export-group's buttons, as the page draws them for a document
+// with (`approved`) or without an approved line: the draft group its PDF, the approved group its PDF and its Excel file.
+function drawnOptions(approved) {
+  return [[{ kind: 'draft', fmt: 'pdf', xlsx: false, disabled: false }],
+    [{ kind: 'approved', fmt: 'pdf', xlsx: false, disabled: !approved }, { kind: 'approved', fmt: 'xlsx', xlsx: true, disabled: !approved }]];
+}
+
 // A report of ``kind`` as exportPdf gives it: made (201), saved as a .pdf, posted for round 1, the same bytes fetched
-// again, and read as ``pages``.
+// again, read as ``pages``, and the dialog's options as drawn for encounter()'s readiness (no approved line).
 function downloaded(kind, pages) {
   const filename = `CPT-Studio-${kind}-r1-20261120T100600.pdf`;
   return { kind, fmt: 'pdf', status: 201, filename, suggested: filename, size: 57686, sha256: 'a'.repeat(64),
     refetch: { status: 200, sha256: 'a'.repeat(64), size: 57686 }, body: { kind, fmt: 'pdf', round: 1 },
-    pages, text: pages.join('\n'), read_error: null };
+    pages, text: pages.join('\n'), read_error: null, options: drawnOptions(false) };
 }
 
 test('an export is a .pdf read page by page, every page marked synthetic with its status, the same bytes twice, naming its codes', () => {
@@ -2398,6 +2411,38 @@ test('an export is a .pdf read page by page, every page marked synthetic with it
   const short = DRAFT_PAGES.map(text => text.split('\n').filter(line => !line.includes('00731')).join('\n'));
   assert.deepEqual(failed(walk.exportChecks(downloaded('draft', short), enc, 'draft')), ['export.draft.codes']);
   assert.deepEqual(failed(walk.exportChecks({ kind: 'draft', error: 'the export option is disabled' }, enc, 'draft')), ['export.draft']);
+});
+
+test('X1-9 (page-2): the walk reads the export dialog on every export - the draft group has no Excel button, and without an approved line the Excel button is there and disabled', () => {
+  const none = encounter();
+  const some = encounter({ readiness: { draft: true, approved: true, blockers: [] } });
+  assert.deepEqual(walk.exportOptionsProblems(drawnOptions(false), none), []);
+  assert.deepEqual(walk.exportOptionsProblems(drawnOptions(true), some), []);
+  assert.deepEqual(walk.exportOptionsProblems([...drawnOptions(false), []], none), [], 'the earlier downloads\' group holds no button');
+  const excel = (kind, disabled) => ({ kind, fmt: 'xlsx', xlsx: true, disabled });
+  const [draft, approved] = drawnOptions(false);
+  const planted = {
+    'an Excel button in the draft group': [[...draft, excel('approved', true)], approved],
+    'a draft Excel button': [[...draft, excel('draft', true)], approved],
+    'the Excel button enabled without an approved line': [draft, [approved[0], excel('approved', false)]],
+    'no Excel button': [draft, [approved[0]]],
+    'two Excel buttons': [draft, [...approved, excel('approved', true)]],
+    'an Excel button without its class': [draft, [approved[0], { ...excel('approved', true), xlsx: false }]],
+    'the Excel button outside the approved group': [draft, [approved[0]], [excel('approved', true)]],
+  };
+  for (const [label, groups] of Object.entries(planted)) {
+    assert.notEqual(walk.exportOptionsProblems(groups, none).length, 0, label);
+  }
+  assert.match(walk.exportOptionsProblems(planted['an Excel button in the draft group'], none).join(), /draft group has an Excel button/);
+  assert.match(walk.exportOptionsProblems(planted['the Excel button enabled without an approved line'], none).join(), /enabled on a document without an approved line/);
+  assert.deepEqual(walk.exportOptionsProblems(drawnOptions(true), none), ['the Excel button is enabled on a document without an approved line']);
+  assert.deepEqual(walk.exportOptionsProblems(undefined, none), ['the dialog\'s options were not read']);
+  // its check runs on every PDF export: a draft's on a document with no approval too
+  const enc = encounter();
+  const checks = items => Object.fromEntries(walk.exportChecks(items, enc, 'draft').map(item => [item.id, item.status]));
+  assert.equal(checks(downloaded('draft', DRAFT_PAGES))['export.draft.options'], 'pass');
+  assert.equal(checks({ ...downloaded('draft', DRAFT_PAGES), options: planted['the Excel button enabled without an approved line'] })['export.draft.options'], 'fail');
+  assert.equal(checks({ ...downloaded('draft', DRAFT_PAGES), options: undefined })['export.draft.options'], 'fail');
 });
 
 test('a downloaded PDF is read as each page\'s lines, held to the status and synthetic words the server\'s report draws', async () => {
