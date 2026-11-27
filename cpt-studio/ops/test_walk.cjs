@@ -2093,6 +2093,87 @@ test('the walk makes one Excel file a run: on the first document whose approved 
   assert.equal(run(1, [true])[0], null);
 });
 
+test('X1-8 (phileak-2): a download is kept as one copy, moved inside --out, readable by its owner only, in folders of its owner only', async () => {
+  const out = scratch();
+  const before = process.umask(0o002);  // the host's: a file Chromium makes is 0664 under it
+  try {
+    const run = walk.privateFolder(path.join(out, 'run'));
+    const folder = walk.privateFolder(path.join(run, 'Synthetic EGD and colonoscopy reviewed'));
+    assert.deepEqual([run, folder].map(dir => fs.statSync(dir).mode & 0o777), [0o700, 0o700]);
+    fs.chmodSync(run, 0o775);  // an --out made earlier by someone else's umask is made private again
+    walk.privateFolder(run);
+    assert.equal(fs.statSync(run).mode & 0o777, 0o700);
+    const options = walk.browserOptions(run);
+    assert.deepEqual(options, { headless: true, downloadsPath: path.join(run, walk.BROWSER_DOWNLOADS) });
+    assert.equal(fs.statSync(options.downloadsPath).mode & 0o777, 0o700);
+    // the browser's own file, as Chromium leaves it: moved to its name, never copied, and made 0600
+    const browserCopy = path.join(options.downloadsPath, '375e0986-0baa-433b-ae5a-037c4639d3fc');
+    fs.writeFileSync(browserCopy, 'synthetic placeholder bytes, not a workbook', { mode: 0o664 });
+    fs.chmodSync(browserCopy, 0o664);
+    const kept = path.join(folder, 'f6000000-0000-4000-8000-000000000001-approved.xlsx');
+    await walk.keepDownload({ path: async () => browserCopy }, kept);
+    assert.equal(fs.existsSync(browserCopy), false, 'moved, never copied');
+    assert.deepEqual(fs.readdirSync(options.downloadsPath), []);
+    assert.equal(fs.readFileSync(kept, 'utf8'), 'synthetic placeholder bytes, not a workbook');
+    assert.equal(fs.statSync(kept).mode & 0o777, 0o600);
+  } finally {
+    process.umask(before);
+  }
+  // main launches the browser so, makes --out and each document's folder so, and keeps both downloads so
+  const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
+  assert.match(source, /\n  privateFolder\(opts\.out\);\n/);
+  assert.match(source, /chromium\.launch\(browserOptions\(opts\.out\)\)/);
+  assert.match(source, /ctx\.docDir = privateFolder\(path\.join\(opts\.out, safeName\(doc\.title\)\)\);/);
+  assert.equal((source.match(/await keepDownload\(download, file\);/g) || []).length, 2);
+  assert.equal((source.match(/saveAs\(/g) || []).length, 0, 'no download is copied out of the browser');
+});
+
+test('X1-8 (phileak-2): in a browser launched as main launches it, each download is one file, inside --out, at 0600, with no copy left in Playwright\'s own folder', async t => {
+  if (!fs.existsSync(path.join(walk.PLAYWRIGHT, 'package.json'))) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { chromium } = require(walk.PLAYWRIGHT);
+  const port = await freePort();
+  const server = childProcess.spawn(process.execPath, [path.join(__dirname, 'dev_preview_server.cjs'), `--port=${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => server.kill('SIGTERM'));
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('the preview server did not start')), 15000);
+    server.stdout.on('data', chunk => { if (String(chunk).includes('CPT Studio dev preview')) { clearTimeout(timer); resolve(); } });
+    server.once('exit', code => reject(new Error(`the preview server exited ${code}`)));
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const out = walk.privateFolder(path.join(scratch(), 'out'));
+  const artifacts = () => new Set(fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('playwright-artifacts-')));
+  const earlier = artifacts();
+  const browser = await chromium.launch(walk.browserOptions(out));
+  t.after(() => browser.close());
+  const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const reviewedId = 'f6000000-0000-4000-8000-000000000001';  // tests/fixtures/customer/encounter-reviewed.json
+  const reviewed = await (await page.request.get(`${base}/api/encounters/${reviewedId}`, { headers: walk.CLIENT_HEADERS })).json();
+  await page.goto(`${base}/#doc/${reviewedId}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(count => document.querySelectorAll('ol#codesList > li.code-row').length === count, reviewed.codes.length, { timeout: 15000 });
+  const docDir = walk.privateFolder(path.join(out, 'Synthetic EGD and colonoscopy reviewed'));
+  const pdf = await walk.exportPdf(page, { base, out }, reviewed, 'approved', docDir);
+  const xlsx = await walk.exportXlsx(page, { base, out }, reviewed, docDir);
+  assert.deepEqual([pdf.status, xlsx.status], [201, 201]);
+  const everyFile = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory()
+    ? everyFile(path.join(dir, entry.name)) : [path.join(dir, entry.name)]));
+  const digest = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  for (const made of [pdf, xlsx]) {
+    const file = path.join(out, made.path);
+    assert.equal(fs.statSync(file).mode & 0o777, 0o600, `${made.path}: readable by its owner only`);
+    assert.deepEqual(everyFile(out).filter(item => digest(item) === made.sha256), [file], `${made.path}: one copy in --out`);
+  }
+  assert.deepEqual(fs.readdirSync(path.join(out, walk.BROWSER_DOWNLOADS)), [], 'the browser\'s copies were moved, not copied');
+  // while the browser is still open, the folder Playwright made for this launch holds neither file
+  const mine = [...artifacts()].filter(name => !earlier.has(name)).map(name => path.join(os.tmpdir(), name));
+  const held = mine.flatMap(dir => (fs.existsSync(dir) ? everyFile(dir) : [])).filter(item => [pdf.sha256, xlsx.sha256].includes(digest(item)));
+  assert.deepEqual(held, [], 'a copy outside --out');
+  await context.close();
+});
+
 test('the readers that run in the page are self-contained functions', () => {
   for (const reader of [walk.readEncounterDom, walk.collectDomStrings, walk.readViewer, walk.readPdfPage, walk.readTextFrame, walk.canvasBlocks,
     walk.seenGeometry, walk.scrollViewerTo, walk.fetchView, walk.pageScale, libraryReading]) {
@@ -2370,7 +2451,8 @@ test('the walk names the current customer build and refuses to upload unless pai
   assert.deepEqual(walk.CLIENT_HEADERS, { 'X-CPT-Studio-Client': 'customer-2026-11-26' });
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
   assert.ok(source.includes("const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-11-26' };"));
-  assert.ok(source.includes('chromium.launch({ headless: true })'));
+  assert.ok(source.includes('chromium.launch(browserOptions(opts.out))'));  // headless, its downloads inside --out (X1-8)
+  assert.equal(walk.browserOptions(scratch()).headless, true);
   const session = { can_review: true, acknowledgement: 'I reviewed this code against the document.' };
   assert.deepEqual(walk.sessionProblems(session, { allowLiveProvider: true }), []);
   assert.match(walk.sessionProblems(session, { allowLiveProvider: false }).join(), /--allow-live-provider/);

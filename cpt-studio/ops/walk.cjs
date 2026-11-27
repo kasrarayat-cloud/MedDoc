@@ -2945,6 +2945,31 @@ function pdfPageLines(reading) {
   });
 }
 
+// Where the browser writes each download, inside --out (EXCEL-SPEC 2.9; the Excel lane's refutation round 1,
+// phileak-2): a run killed before a download is moved leaves the browser's copy among the files the close-out shreds,
+// never in Playwright's temporary folder outside every reap.
+const BROWSER_DOWNLOADS = 'browser-downloads';
+
+// A folder of the run's evidence, made and kept readable by its owner only: every file the walk saves is a filled
+// export by posture.
+function privateFolder(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+  return dir;
+}
+
+// How main launches the browser for a run into `out`: headless, its downloads written inside --out.
+function browserOptions(out) {
+  return { headless: true, downloadsPath: privateFolder(path.join(out, BROWSER_DOWNLOADS)) };
+}
+
+// A download kept as the one copy the run makes of it: the browser's own file moved to `file` - never copied, so no
+// second copy is left to be unlinked unshredded - and readable by its owner only.
+async function keepDownload(download, file) {
+  fs.renameSync(await download.path(), file);
+  fs.chmodSync(file, 0o600);
+}
+
 // The report of ``kind`` downloaded through the export dialog, as a member downloads it: its PDF button (the approved
 // report's Excel file is exportXlsx's), the request the page posted, the file saved and read by the walk's own PDF
 // reading, page by page, and the stored copy fetched again.
@@ -2969,7 +2994,7 @@ async function exportPdf(page, ctx, enc, kind, outDir) {
     body = null;
   }
   const file = path.join(outDir, `${safeName(enc.id)}-${kind}.pdf`);
-  await download.saveAs(file);
+  await keepDownload(download, file);
   const bytes = fs.readFileSync(file);
   await page.keyboard.press('Escape');
   const reading = await readDocument(bytes);
@@ -3091,7 +3116,7 @@ function xlsxSkip(documents, made, pdfPassed) {
 }
 
 // The approved report's Excel file downloaded through the export dialog as a member downloads it: its button, the request
-// the page posted, the file saved beside the PDFs (a filled export by posture, reaped with them: EXCEL-SPEC 2.9), read by
+// the page posted, the file kept beside the PDFs (a filled export by posture, reaped with them: EXCEL-SPEC 2.9), read by
 // xlsxProblems, and the stored copy fetched again.
 async function exportXlsx(page, ctx, enc, outDir) {
   await page.locator('[data-action="export"]').first().click();
@@ -3114,7 +3139,7 @@ async function exportXlsx(page, ctx, enc, outDir) {
     body = null;
   }
   const file = path.join(outDir, `${safeName(enc.id)}-approved.xlsx`);
-  await download.saveAs(file);
+  await keepDownload(download, file);
   const bytes = fs.readFileSync(file);
   await page.keyboard.press('Escape');
   const result = { kind: 'approved', fmt: 'xlsx', status: response.status(), filename: report?.filename ?? null, body,
@@ -3593,7 +3618,7 @@ async function main(argv) {
     process.stderr.write(`walk: ${error.message}\n${USAGE}\n`);
     return 2;
   }
-  fs.mkdirSync(opts.out, { recursive: true });
+  privateFolder(opts.out);
   const evidenceFile = path.join(opts.out, 'evidence.json');
   const forms = [...new Set(secretForms(creds.password))].sort((a, b) => b.length - a.length);
   const print = text => process.stdout.write(scrubSecret(text, forms));
@@ -3608,7 +3633,7 @@ async function main(argv) {
     credentials: { username: creds.username, file_mode: creds.mode },
     session: null, health: null, control: null, idle_stays: 0, run_checks: [], documents: [], summary: null, run_error: null,
   };
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(browserOptions(opts.out));
   evidence.environment.browser = browser.version();
   const context = await browser.newContext({ acceptDownloads: true, viewport: VIEWPORTS.desktop });
   const page = await context.newPage();
@@ -3652,8 +3677,7 @@ async function main(argv) {
         print(`${evidence.run_error}\n`);
         break;
       }
-      ctx.docDir = path.join(opts.out, safeName(doc.title));
-      fs.mkdirSync(ctx.docDir, { recursive: true });
+      ctx.docDir = privateFolder(path.join(opts.out, safeName(doc.title)));
       print(`${doc.name} ... `);
       const record = await verifyDocument(page, ctx, { anonymous }, doc);
       evidence.documents.push(record);
@@ -3694,6 +3718,7 @@ module.exports = {
   readViewer, readPdfPage, canvasBlocks, seenGeometry, scrollViewerTo, fetchView, pageScale, readTextFrame, decodePng,
   pngBlocks, measureSeen, pagesToRead, readPdfPages, documentReading, redrawChecks, chooseQuotes,
   servedRow, decisionRequestProblems, approvalProblems, undo, undoRequestProblems, undoProblems, exportPdf, pdfPageLines, REPORT_STATUS, RUNNING_LINES,
+  BROWSER_DOWNLOADS, privateFolder, browserOptions, keepDownload,
   exportRequestProblems, exportXlsx, xlsxProblems, xlsxChecks, xlsxSkip, XLSX_HEADERS, XLSX_MAX_DOCUMENTS, zipEntries, sheetCells,
   activityNaming, opsChecks, exportChecks, summarize, documentResult,
   checkedOrigin, adminOriginOf, cookieNames, controlChecks, redirectsToOpsSignIn, OPS_SIGN_IN, REFUSED_SENTENCE, CSRF_FIELD,
