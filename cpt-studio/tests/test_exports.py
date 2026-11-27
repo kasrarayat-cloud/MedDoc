@@ -748,8 +748,9 @@ class ReuseTests(ExportCase):
 class LimitTests(ExportCase):
     """Release 1, C5 (owner decision D8): 10 reports per member in 10 minutes, 60 per practice in an hour, 30 uploads per
     member in 10 minutes; over a limit the answer is 429 rate_limited with Retry-After, and the first refusal of a window
-    writes one SecurityEvent. Only a report actually made counts (lead ruling 2026-11-24): the stored copy answered
-    again, and a refusal, count toward no limit and are never refused by one."""
+    writes one SecurityEvent. A copy current at the request's first look (lead ruling 2026-11-24), and a refusal found
+    by that look, count toward no limit and are never refused by one; a request that sets out to make a report has
+    been counted whatever then answers it (EXCEL-SPEC D-X-28; the Excel lane's refutation round 1, X1-10, X1-14)."""
 
     def ready(self, number):
         """Another document of the practice with a finished round, so asking for its report makes one."""
@@ -857,6 +858,22 @@ class LimitTests(ExportCase):
         again = counters()
         self.assertEqual(self.make(self.client).status_code, 200)  # the control: current at its first look
         self.assertEqual(counters(), again)
+
+    def test_the_guides_and_exports_create_say_what_the_limits_count(self):
+        """The Excel lane's refutation round 1 (X1-14, after X1-10): release 1 wrote "only a report actually made counts"
+        in API.md, ARCHITECTURE.md and exports.create's docstring, but C5 counts a request once it sets out to make a
+        report, whatever then answers it - the copy another request made meanwhile (record-5), NotMade (D-X-28), a
+        refusal found under the document's lock (record-4). Each now says so, and none says the old sentence."""
+        guides = {name: ' '.join((settings.BASE_DIR / name).read_text(encoding='utf-8').split())
+                  for name in ('API.md', 'ARCHITECTURE.md')}
+        guides['exports.create'] = ' '.join(exports.create.__doc__.split())
+        for name, text in guides.items():
+            with self.subTest(guide=name):
+                self.assertNotIn('actually made counts', text)
+                self.assertNotIn('A refusal (409) is never counted.', text)
+        self.assertIn('or a refusal found under that lock (`409`)', guides['API.md'])
+        self.assertIn('or a refusal (409) found under the lock', guides['ARCHITECTURE.md'])
+        self.assertIn('a refusal (409) or NotMade (EXCEL-SPEC D-X-28)', guides['exports.create'])
 
     @override_settings(EXPORT_LIMIT_PER_MEMBER=(1, 600))
     def test_a_refused_request_counts_toward_no_limit(self):

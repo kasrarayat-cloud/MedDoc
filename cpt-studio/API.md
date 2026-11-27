@@ -43,8 +43,11 @@ reload by the client header (below) before any of these is read, so it never rea
   same documents in the same order, is counted on that record. A re-open of the in-page view answered `304` is recorded
   too, as shown from the page's memory (R2-15).
 - **Limits** (release 1, C5): 10 reports made per member in 10 minutes and 60 per practice in an hour, 30 uploads per
-  member in 10 minutes. Only a report actually made counts. The stored copy answered again (200) counts toward no limit
-  and is never refused by one, and neither is a refused request. Over a limit, any of these calls answers
+  member in 10 minutes. A report request counts once it sets out to make a report - its first look finds no current
+  copy - whatever then answers it: the report made, the copy another request made while it waited for the document's
+  lock (`200`), a report that cannot be made (`503`, EXCEL-SPEC D-X-28) or a refusal found under that lock (`409`).
+  One answered from a copy current at its first look (`200`), or refused before it (`400`, `409`), counts toward no
+  limit and is never refused by one. Over a limit, any of these calls answers
   `429 {"error": "rate_limited", "retry_after": <seconds>}`, with the same number in `Retry-After`; the page words it
   itself. Release 2 (R2-21): 120 later list pages and searches per member a minute (a first page and the Overview are
   not counted); over it the same `429`, with nothing read or recorded.

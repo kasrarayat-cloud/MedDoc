@@ -218,12 +218,13 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
     (409, changed) for another round; NotReady when it is not available now; NotMade when the file cannot be made
     (nothing stored).
 
-    ``charge`` (release 1, C5; lead ruling 2026-11-24: only a report actually made counts toward the limits) is called
-    once a request is found to make a new report, before it is rendered and outside any transaction, so studio.rate's
-    counter is never held under the document's lock. It counts the request or raises, and then nothing is made. A
-    report still current is answered first, read without a lock, so it is never counted. A refusal (409) is never
-    counted either. The made path re-checks everything under the document's lock: a copy that another request made
-    meanwhile is answered as the stored copy, and this request has then been counted once."""
+    ``charge`` (release 1, C5; lead ruling 2026-11-24: a copy still current counts toward no limit) is called once a
+    request is found to make a new report, before it is rendered and outside any transaction, so studio.rate's counter
+    is never held under the document's lock. It counts the request or raises, and then nothing is made. A report
+    still current is answered first, read without a lock, so it is never counted, and nor is a refusal (409) found by
+    that read. The made path re-checks everything under the document's lock, and the request has been counted once
+    whatever then answers it: the report made, a copy that another request made meanwhile (answered as the stored
+    copy), a refusal (409) or NotMade (EXCEL-SPEC D-X-28)."""
     if not makes(kind, fmt):
         raise ValueError(FORMAT_REQUIRED)
     if charge is not None:

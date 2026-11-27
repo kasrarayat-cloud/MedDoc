@@ -286,10 +286,13 @@ since; `customer.export_current`, the page's own rule) returns the stored copy -
 instead of rendering another, and a new decision makes the next request render a fresh one. The lock is the document's
 row alone (`select_for_update(of=('self',))`). Reports made are limited to 10 per member in 10 minutes and 60 per
 practice in an hour, and uploads to 30 per member in 10 minutes (`studio.rate`; 429 `rate_limited` with `Retry-After`;
-the first refusal of a window writes a `SecurityEvent`). Only a report actually made counts (lead ruling 2026-11-24).
-`exports.create` answers a current stored copy from a read without a lock, before anything is counted. It calls the
-API's `charge` only when it is about to render a new report, outside any transaction, so the counter is never held under
-the document's lock. A refusal (409) is never counted. Encrypting `ExportArtifact.content` (F1's reports half) is release 1b
+the first refusal of a window writes a `SecurityEvent`). A copy still current counts toward no limit (lead ruling
+2026-11-24): `exports.create` answers it from a read without a lock, before anything is counted. It calls the API's
+`charge` only when that read finds none and the request sets out to render a new report, outside any transaction, so
+the counter is never held under the document's lock; the request has then been counted whatever answers it - the
+report made, the copy another request made meanwhile, a report that cannot be made (EXCEL-SPEC D-X-28) or a refusal
+(409) found under the lock. A refusal found by the first read (409) is never counted. Encrypting
+`ExportArtifact.content` (F1's reports half) is release 1b
 (D402): not built.
 
 The physician PDF is made from the snapshot every customer export has been made from (`exports.snapshot`):
