@@ -108,8 +108,8 @@ PROBLEMS = (
     # the gate's closed world (refutation round 1, record-2, record-3, opens-0)
     'zip-not-canonical', 'constant-part-differs', 'namespace', 'comment-or-instruction', 'element-unexpected',
     'attribute-unexpected', 'text-unexpected', 'cell-text-escape', 'not-canonical',
-    # the closed world's rows (the round's check, X1-11)
-    'row-numbers',
+    # the closed world's rows and their cells (the round's check, X1-11)
+    'row-numbers', 'cell-unexpected',
 )
 
 # The attributes each element must carry (EXCEL-SPEC 3.2.4): the writer writes them, the gate checks them, and
@@ -453,10 +453,11 @@ def write(report, items) -> bytes:
 # _package lays it out; the five parts that never vary the design's own bytes, pinned here by digest (a comparison with
 # _constant_parts() would compare the writer with itself, and pass a writer whose constant changed); each worksheet
 # holding only MAIN's elements where the writer puts them, with exactly the attributes and values it writes - its rows
-# numbered as _Layout numbers a sheet of as many rows (the round's check, X1-11) - no namespace but the two it
-# declares, no comment, instruction or stray text, and its bytes its tree written as the writer writes one. Beside
-# them, the checks of what the file holds (no formula, a string or a number in every cell, the order of rows and
-# cells, the used range, the frozen pane, the markers) name their own problems.
+# numbered as _Layout numbers a sheet of as many rows, and each row's cells only in the columns, of the types and in
+# the styles _Layout gives that row (the round's check, X1-11) - no namespace but the two it declares, no comment,
+# instruction or stray text, and its bytes its tree written as the writer writes one. Beside them, the checks of what
+# the file holds (no formula, a string or a number in every cell, the order of rows and cells, the used range, the
+# frozen pane, the markers) name their own problems.
 # A fresh render of the same snapshot compared with the stored bytes was weighed and not built: the writer is
 # deterministic, but a second render runs the same code, so it can fail only on a writer that is not, never on one that
 # is wrong - and a wrong writer is the only way a shape outside this world reaches the gate.
@@ -483,6 +484,10 @@ _TEXT_STYLE = re.compile(f'[{BOLD}{TEXT}]')
 # How many rows _Layout writes on About: 21 (the marker, the report's facts by check()'s labels, Evidence and the
 # closing three), one more for a Review type and one more for the Characters row.
 ABOUT_ROWS = (21, 22, 23)
+# The cells _Layout writes, by (t, s): a text cell in bold, a text cell, a number (X1-11, one level down from the rows).
+_BOLD_CELL, _TEXT_CELL, _NUMBER_CELL = ('inlineStr', str(BOLD)), ('inlineStr', str(TEXT)), (None, str(NUMBER))
+_CODE_CELLS = {'A': (_NUMBER_CELL,), 'D': (_NUMBER_CELL, _TEXT_CELL),
+               **{column: (_TEXT_CELL,) for column in 'BCEFGHIJK'}}
 
 
 def _local(tag) -> str:
@@ -590,6 +595,28 @@ def _row_numbers(first: bool, count: int) -> tuple | None:
     if first:
         return (1, 2, *range(4, count + 1), count + 2) if count >= 5 else None
     return (*range(1, count - 2), count - 1, count, count + 1) if count in ABOUT_ROWS else None
+
+
+def _row_cells(first: bool, count: int, index: int) -> tuple:
+    """({column: the cells, by (t, s), the writer may put there}, the columns it always fills) for the row at
+    ``index`` of a worksheet of ``count`` rows, as _Layout writes it (X1-11). A text cell whose text is empty is left
+    out, so only a number is always written: No. on a code row, and About's two counts (rows 9 and 10, after the
+    marker, the three report pairs and the strip's four)."""
+    if index in (0, count - 1):  # the markers, whose text the marker check reads
+        return {'A': (_BOLD_CELL,)}, set()
+    if first:
+        if index == 1:  # the title
+            return {'A': (_TEXT_CELL,)}, set()
+        if index == 2:  # the headers
+            return dict.fromkeys('ABCDEFGHIJK', (_BOLD_CELL,)), set()
+        return _CODE_CELLS, {'A'}
+    if index == count - 3:  # the closing title
+        return {'A': (_BOLD_CELL,)}, set()
+    if index == count - 2:  # the closing text
+        return {'A': (_TEXT_CELL,)}, set()
+    if index in (8, 9):  # the two counts
+        return {'A': (_BOLD_CELL,), 'B': (_NUMBER_CELL,)}, {'B'}
+    return {'A': (_BOLD_CELL,), 'B': (_TEXT_CELL,)}, set()  # a label and its value
 
 
 def _shaped(element, shape, add) -> None:
@@ -740,6 +767,17 @@ def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
     numbers = _row_numbers(first, len(rows))  # held to the writer's own numbering, never only to an ascending one
     if numbers is None or [row.get('r') for row in rows] != [str(number) for number in numbers]:
         add('row-numbers')
+    for index, row in enumerate(rows):  # each cell only in a column the writer fills in that row, as it writes it there
+        allowed, always = _row_cells(first, len(rows), index)
+        filled = set()
+        for cell in row:
+            ref = _REF.fullmatch(cell.get('r') or '')
+            column = ref.group(1) if ref else ''
+            filled.add(column)
+            if (cell.get('t'), cell.get('s')) not in allowed.get(column, ()):
+                add('cell-unexpected')
+        if not always <= filled:
+            add('cell-unexpected')
     last_row = int(tail.get('r')) if tail is not None and _DIGITS.fullmatch(tail.get('r') or '') else used[1]
     _shaped(sheet, _skeleton(first, last_row), add)
     dimension = sheet.find(_main('dimension'))

@@ -1105,6 +1105,54 @@ class RowNumberTests(XlsxCase):
         self.assertEqual(xlsx.problems(good), ())  # the control
 
 
+class RowCellTests(XlsxCase):
+    """The closed world one level down from the rows (X1-11): each row's cells only in the columns _Layout fills in that
+    row, each of the type and in the style it writes there - a code, a modifier or a reviewer always text, so a code
+    keeps its leading zeros (D437 (e)); No. and About's two counts always numbers, and always there; headers, labels and
+    markers bold - so a cell the writer never puts in its row, or one of another type or style, is refused for that
+    alone. A text cell may be absent (the writer leaves one out when its text prints nothing): which values a row holds
+    is the agreement tests' to hold (5.3), not the gate's."""
+
+    def test_a_cell_the_writer_never_puts_in_its_row_or_never_so_is_refused_for_that_alone(self):
+        self.standard()
+        good, report, _ = self.made()
+        sheet1, sheet2 = 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'
+        about = parts_of(good)[sheet2].decode('utf-8')
+
+        def cell(ref):  # a cell of About as the writer wrote it
+            return re.search(rf'<c r="{ref}"[^>]*>.*?</c>', about).group(0)
+        about_rows = rows_of(cells_of(good)['About this file'])
+        last = max(about_rows)
+        evidence = next(number for number, row in about_rows.items() if row['A'][1] == 'Evidence')
+        self.assertEqual([about_rows[9]['B'][0], about_rows[10]['B'][0]], ['number', 'number'])  # the two counts
+        text = '<c r="{}" s="{}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>'
+        b5 = text.format('B5', 2, '45385')
+        cases = [
+            ('a cell beside the title', sheet1, '</t></is></c></row><row r="4">',
+             '</t></is></c>' + text.format('B2', 2, 'ZZTITLEZZ') + '</row><row r="4">'),
+            ('a code written as a number', sheet1, b5, '<c r="B5" s="3"><v>45385</v></c>'),
+            ('a code with leading zeros written as a number (00811 as 811)', sheet1, text.format('B6', 2, '00811'),
+             '<c r="B6" s="3"><v>811</v></c>'),
+            ('No. written as text', sheet1, '<c r="A5" s="3"><v>1</v></c>', text.format('A5', 2, '1')),
+            ('No. left out', sheet1, '<c r="A5" s="3"><v>1</v></c>', ''),
+            ('a header not bold', sheet1, text.format('A4', 1, 'No.'), text.format('A4', 2, 'No.')),
+            ('a code in bold', sheet1, b5, text.format('B5', 1, '45385')),
+            ('the title in bold', sheet1, '<row r="2"><c r="A2" s="2"', '<row r="2"><c r="A2" s="1"'),
+            ('a count written as text', sheet2, cell('B9'), text.format('B9', 2, '5')),
+            ('a count left out', sheet2, cell('B10'), ''),
+            ('a value written as a number', sheet2, cell('B2'), '<c r="B2" s="3"><v>1</v></c>'),
+            ('a label not bold', sheet2, cell(f'A{evidence}'), cell(f'A{evidence}').replace(' s="1" ', ' s="2" ')),
+            ('a cell beside the closing text', sheet2, cell(f'A{last - 1}') + '</row>',
+             cell(f'A{last - 1}') + text.format(f'B{last - 1}', 2, 'ZZTITLEZZ') + '</row>'),
+        ]
+        self.assertEqual(xlsx.problems(good), ())  # the control
+        for label, part, old, new in cases:
+            with self.subTest(plant=label):
+                content = planted(good, part, old, new)
+                self.assertNotEqual(content, good)
+                self.assertEqual(xlsx.problems(content), ('cell-unexpected',))
+
+
 class LoggedTests(TestCase):
     def test_what_is_logged_is_a_fixed_name_or_a_type_never_a_value(self):
         self.assertEqual(xlsx.logged_name(xlsx.Refused('cell-too-long')), 'cell-too-long')
