@@ -4355,7 +4355,7 @@ function drawExportOptions(focus = null) {
   const held = active?.dataset?.exportKind && box.contains?.(active) ? [active.dataset.exportKind, active.dataset.exportFmt] : null;
   const lost = !active || active === document.body;
   const making = state.making;
-  const waits = exporting.loading || (making && making.encounter !== exporting.encounter) ? { kind: null, fmt: null } : making;
+  const waits = exporting.loading || (making ? making.encounter !== exporting.encounter : state.pending.has('export')) ? { kind: null, fmt: null } : making;
   const made = state.made?.encounter === exporting.encounter ? state.made : null;
   const html = exportOptions(dialogDoc(exporting), waits, made);
   if (html !== exporting.drawn) {
@@ -4509,8 +4509,8 @@ function saveLinked(link) {
 
 // POST reports {kind, fmt, round}: the round the export dialog was opened on. While it runs every option waits and the
 // one chosen says it is being prepared, as the status does; the file is said to be ready, and downloaded, only once the
-// server has made it (201). The options then come back - the one just used a moment later (holdMade) - and the dialog
-// lists the new file once the page has read the document again. A refusal that says what is missing (its readiness
+// server has made it (201). The options wait until its download has ended, then come back - the one just used a moment
+// later (holdMade) - and the dialog lists the new file once the page has read the document again. A refusal that says what is missing (its readiness
 // blockers), or that the file could not be made, is shown in the dialog with the options back, so the member can try
 // again (as a notice when the dialog was closed meanwhile); any other conflict means the coding review changed under the
 // dialog, so the dialog closes and the page reads the document again and says so (rereadAfterRefusal). A dialog opened
@@ -4577,7 +4577,10 @@ function generateReport(kind, fmt) {
       if (shown()) showError('exportError', error.message);
       else if (error.status !== 401) toast(error.message);
     }
-  }).then(() => (refused ? rereadAfterRefusal(exporting.encounter) : undefined));
+  }).then(() => {
+    drawExportOptions([kind, fmt]);
+    return refused ? rereadAfterRefusal(exporting.encounter) : undefined;
+  });
 }
 
 // --- automatic sign-out after inactivity, and at the session's cap (B5) -------------------------------------------

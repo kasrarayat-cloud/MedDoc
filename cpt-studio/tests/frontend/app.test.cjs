@@ -3281,6 +3281,67 @@ test('Download Excel posts {kind: "approved", fmt: "xlsx", round} once, says the
   });
 });
 
+// A fetch that holds the bytes of `address`, a file the page saves, until the test releases them: held[0]() lets them
+// through.
+function holdDownload(address) {
+  const reply = global.fetch;
+  const held = [];
+  global.fetch = (url, init = {}) => {
+    const answer = reply(url, init);
+    return url === address ? new Promise(resolve => { held.push(() => resolve(answer)); }) : answer;
+  };
+  return held;
+}
+
+test('X1-6 (page-0): while a file just made downloads every option waits and the status says so; then the other approved file is offered, and pressed it posts', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const address = `/api/encounters/${reviewed.id}`;
+  const made = fmt => {
+    const id = `f6100000-0000-4000-8000-0000000000${fmt === 'pdf' ? 'e1' : 'e2'}`;
+    return { id, kind: 'approved', fmt, filename: `CPT-Studio-approved-r2-20261126T18400${fmt === 'pdf' ? 1 : 2}.${fmt}`,
+      generated_at: '2026-11-26T18:40:01Z', download_url: `/api/reports/${id}/download`, current: true };
+  };
+  const reports = (method, url) => method === 'POST' && url === `${address}/reports`;
+  const states = element => controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => [`${kind} ${fmt}`, disabled]);
+  const words = { pdf: 'PDF', xlsx: 'Excel file' };
+  for (const [first, second] of [['pdf', 'xlsx'], ['xlsx', 'pdf']]) {
+    await withPage({ answers: [{ match: reports, status: 201, body: made(first) }, { match: reports, status: 201, body: made(second) }] }, async ({ calls, element }) => {
+      const held = holdDownload(made(first).download_url);
+      Object.assign(app.state, { session, doc: reviewed, route: null });
+      click('[data-action]', { action: 'export' });
+      click('[data-export-kind]', { exportKind: 'approved', exportFmt: first });
+      await settle(() => held.length === 1);
+      // made (201), its bytes on the way: both approved buttons wait, and the draft's, the status saying the file is
+      // ready and downloading - so no option is drawn free whose press the running download would drop
+      assert.deepEqual(states(element), [['draft pdf', true], ['approved pdf', true], ['approved xlsx', true]], `${first}: every option waits`);
+      assert.equal(element('#exportStatus').textContent, `Your ${words[first]} is ready. Downloading ${made(first).filename}.`);
+      assert.deepEqual(calls.filter(call => call.download), []);
+      held[0]();
+      await settle(() => calls.some(call => call.download) && !states(element)[first === 'pdf' ? 2 : 1][1]);
+      // the download has ended: the other approved file is offered, the one just made waits a moment (L5-1)
+      assert.deepEqual(states(element), [['draft pdf', false], ['approved pdf', first === 'pdf'], ['approved xlsx', first === 'xlsx']]);
+      assert.equal(element('#exportError').hidden, true);
+      click('[data-export-kind]', { exportKind: 'approved', exportFmt: second });
+      await settle(() => calls.filter(call => call.download).length === 2);
+      assert.deepEqual(posted(calls).map(call => call.body), [{ kind: 'approved', fmt: first, round: 2 }, { kind: 'approved', fmt: second, round: 2 }]);
+      assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [made(first).filename, made(second).filename]);
+      assert.equal(element('#exportStatus').textContent, `Your ${words[second]} is ready. Downloading ${made(second).filename}.`);
+    });
+  }
+  // a download that fails: the options come back all the same (the file just made waits a moment), the dialog saying why
+  await withPage({ answers: [{ match: reports, status: 201, body: made('pdf') },
+    { match: (method, url) => url === made('pdf').download_url, status: 429, type: 'text/html', body: '<html>429</html>', headers: { 'Retry-After': '60' } }] }, async ({ element }) => {
+    Object.assign(app.state, { session, doc: reviewed, route: null });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'pdf' });
+    await settle(() => element('#exportError').hidden === false && !states(element)[2][1]);
+    assert.deepEqual(states(element), [['draft pdf', false], ['approved pdf', true], ['approved xlsx', false]]);
+    assert.equal(app.state.pending.has('export'), false);
+  });
+});
+
 test('an Excel file asked of a server of another build is the update notice in the dialog: nothing is made, read again or downloaded', async () => {
   const session = fixture('session.json');
   const reviewed = fixture('encounter-reviewed.json');
