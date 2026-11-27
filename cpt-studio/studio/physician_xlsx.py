@@ -65,9 +65,12 @@ ABOUT_WIDTHS = (34, 100)
 # Keyed to what decides the numbering and what both files print (refutation round 1, exact-0): the report reference
 # names the document and its coding review, and the lines in order give each code its number there - so every PDF the
 # sentence names numbers each line as this file does. The Approval record (a count and a minute) named another code's.
+# The order is column A's numbers, which move with their rows, and a hidden row still counts (round 2, exact-1): Sort
+# and Filter change the rows' order and which are shown, so "in this order" named no PDF, or an earlier one.
 EVIDENCE_NOTE = ("Quotations and reasons are not in this file. Column K's evidence numbers refer to any approved PDF "
-                 "that prints this file's report reference and whose codes table names exactly column I's lines, in "
-                 "this order (the Line under each code); that PDF prints any quotation that was saved.")
+                 "that prints this file's report reference and whose codes table names exactly column I's lines (the "
+                 "Line under each code), taken in the order of column A's numbers and counting any row a filter hides; "
+                 "that PDF prints any quotation that was saved.")
 CHARACTERS_NOTE = ("Some cannot be held in a spreadsheet and are shown as �; CPT Studio's saved record keeps every "
                    'character')
 MODIFIERS_PREFIX = 'Modifiers: '

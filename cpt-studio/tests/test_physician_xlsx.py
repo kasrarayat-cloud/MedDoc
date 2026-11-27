@@ -49,8 +49,9 @@ SYNTHETIC = 'Synthetic data · Not for billing or claims'
 HEADERS = ('No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
            'Review type', 'Line', 'Encounter', 'Evidence in the PDF')
 EVIDENCE = ("Quotations and reasons are not in this file. Column K's evidence numbers refer to any approved PDF that "
-            "prints this file's report reference and whose codes table names exactly column I's lines, in this order "
-            "(the Line under each code); that PDF prints any quotation that was saved.")
+            "prints this file's report reference and whose codes table names exactly column I's lines (the Line under "
+            "each code), taken in the order of column A's numbers and counting any row a filter hides; that PDF prints "
+            "any quotation that was saved.")
 CHARACTERS = ("Some cannot be held in a spreadsheet and are shown as �; CPT Studio's saved record keeps every "
               'character')
 # Planted into a member's name and a modifier (EXCEL-SPEC 5.1): formula starters, white space at the ends, SpreadsheetML's
@@ -1591,10 +1592,12 @@ class TickingClock:
 class EvidenceSentenceTests(XlsxCase):
     """About's Evidence sentence names the PDFs its numbers refer to (refutation round 1, exact-0; the re-tester's three
     probes, here on a patched clock): an approved PDF that prints the file's report reference and whose codes table
-    names exactly column I's lines, in that order. Approve L1, make the approved PDF, undo L1, approve L2, then make the
-    Excel file and the approved PDF again - all through the API and, but in the control, within one UTC minute, where
-    the Approval record (a count and a minute) the sentence used to name reads the same in both PDFs. Every PDF the
-    sentence names must number row 5's line as its Evidence 01, with that line's quotation."""
+    names exactly column I's lines, taken in the order of column A's numbers and counting any row a filter hides (round
+    2, exact-1: Sort and Filter change the order and which rows show, and column A moves with its row). Approve L1, make
+    the approved PDF, undo L1, approve L2, then make the Excel file and the approved PDF again - all through the API and,
+    but in the control, within one UTC minute, where the Approval record (a count and a minute) the sentence used to
+    name reads the same in both PDFs. Every PDF the sentence names must number row 5's line as its Evidence 01, with
+    that line's quotation; and, sorted or filtered, every row's number its own code's entry."""
 
     LINE = re.compile(r'Line (L\d+) · Modifiers')
     QUOTES = {'L1': 'ALPHAQUOTE cold snare removal', 'L2': 'BRAVOQUOTE separate lesion removal'}
@@ -1639,12 +1642,30 @@ class EvidenceSentenceTests(XlsxCase):
     def text_of(self, data: bytes) -> str:
         return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
 
-    def named(self, book, pdf_text) -> bool:
-        """Whether the sentence names this PDF: it prints the file's report reference, and its codes table names exactly
-        column I's lines, in order."""
+    def table(self, book) -> list:
+        """The codes table's rows as Sort and Filter take them - row 4's headers over one row per code - each
+        {column: value}, in the order the file holds them."""
         codes = rows_of(cells_of(book)['Approved codes'])
-        lines = [codes[number]['I'][1] for number in sorted(codes) if number >= 5 and 'I' in codes[number]]
+        return [{letter: cell[1] for letter, cell in codes[number].items()} for number in sorted(codes)
+                if number >= 5 and 'I' in codes[number]]
+
+    def named_by(self, book, rows, pdf_text) -> bool:
+        """Whether the sentence names this PDF, for the table's ``rows`` however a member has sorted them and whichever a
+        filter hides: the PDF prints the file's report reference, and its codes table names exactly column I's lines of
+        every row, in the order of column A's numbers."""
+        lines = [row['I'] for row in sorted(rows, key=lambda row: int(row['A']))]
         return self.about_of(book)['Report reference'] in pdf_text and self.LINE.findall(pdf_text) == lines
+
+    def named(self, book, pdf_text) -> bool:
+        return self.named_by(book, self.table(book), pdf_text)
+
+    def entry(self, text, number) -> str:
+        """The PDF's evidence entry numbered ``number`` ('01'), up to the next entry: its code and its quotation."""
+        heads = list(re.finditer(r'(?<!\S)(\d\d) (\S+) / Approved by', text))
+        found = [index for index, head in enumerate(heads) if head.group(1) == number]
+        self.assertEqual(len(found), 1, number)
+        end = heads[found[0] + 1].start() if found[0] + 1 < len(heads) else len(text)
+        return text[heads[found[0]].start():end]
 
     def assert_named_pdfs_number_row_5s_line(self, book, texts):
         codes = rows_of(cells_of(book)['Approved codes'])
@@ -1660,7 +1681,10 @@ class EvidenceSentenceTests(XlsxCase):
 
     def test_the_sentence_names_the_numbering_s_own_keys_never_the_approval_record(self):
         self.assertIn("this file's report reference", xlsx.EVIDENCE_NOTE)
-        self.assertIn("names exactly column I's lines, in this order", xlsx.EVIDENCE_NOTE)
+        self.assertIn("names exactly column I's lines", xlsx.EVIDENCE_NOTE)
+        # the order a sort cannot change, and the rows a filter hides (round 2, exact-1)
+        self.assertIn("taken in the order of column A's numbers and counting any row a filter hides", xlsx.EVIDENCE_NOTE)
+        self.assertNotIn('in this order', xlsx.EVIDENCE_NOTE)
         self.assertNotIn('Approval record', xlsx.EVIDENCE_NOTE)
 
     def test_two_codes_swapped_within_one_minute_only_the_pdf_that_numbers_them_so_is_named(self):
@@ -1689,3 +1713,82 @@ class EvidenceSentenceTests(XlsxCase):
         texts = [self.text_of(first), self.text_of(second)]
         self.assertNotIn(self.about_of(book)['Approval record'], texts[0])  # here even the old key told them apart
         self.assertEqual(self.assert_named_pdfs_number_row_5s_line(book, texts), [texts[1]])
+
+    # Round 2's exact-1: the table sorted or filtered as Excel does it (recalled, not measured: no Excel or LibreOffice
+    # here) - Sort moves each row whole, its number in column A with it; Filter hides rows and moves none.
+    THREE = {'L1': '45385', 'L2': '45380', 'L3': '00811'}
+    THREE_QUOTES = {'L1': 'XRAYQUOTE first lesion removed with a snare', 'L2': 'YANKEEQUOTE second lesion biopsied',
+                    'L3': 'ZULUQUOTE sedation given by the team'}
+
+    def three(self, quoted):
+        r.write_round(self.enc, codes=[r.row(self.THREE[line], 'ready', evidence=[]) for line in self.THREE],
+                      citations={line: [{'text': self.THREE_QUOTES[line], 'page': 2, 'source': 'reader'}]
+                                 for line in quoted})
+        return TickingClock((timezone.now() + timedelta(minutes=2)).replace(second=1, microsecond=0))
+
+    def approve_line(self, line):
+        self.assertEqual(self.decide(self.enc, line, self.THREE[line], 'approve').status_code, 201)
+
+    def assert_own_entries(self, rows, text):
+        """Each row's K followed into the PDF: its own code's entry, under its own line's quotation (or No excerpt)."""
+        for row in rows:
+            if row['K'] != 'No excerpt':
+                number = row['K'][len('Evidence '):]
+                entry = self.entry(text, number)
+                self.assertTrue(entry.startswith(f"{number} {row['B']} / Approved by"), entry[:40])
+                self.assertIn(self.THREE_QUOTES[row['I']], entry)
+
+    def test_sorted_on_cpt_code_the_sentence_still_names_the_pdf_made_with_the_file(self):
+        """Sorted A to Z on column B, column I reads L3, L2, L1 where the PDF prints L1, L2, L3, so column I read top to
+        bottom names no PDF; taken in column A's order it names the PDF made with the file, and every row's number is
+        its own code's entry there."""
+        clock = self.three(('L1', 'L2', 'L3'))
+        with mock.patch.object(timezone, 'now', side_effect=clock):
+            for line in self.THREE:
+                self.approve_line(line)
+            book, made_with_it = self.make('xlsx'), self.make('pdf')
+        text = self.text_of(made_with_it)
+        self.assertEqual(self.about_of(book)['Evidence'], xlsx.EVIDENCE_NOTE)
+        self.assertTrue(self.named(book, text))  # the control: as made
+        shown = sorted(self.table(book), key=lambda row: row['B'])
+        self.assertEqual([row['I'] for row in shown], ['L3', 'L2', 'L1'])
+        self.assertNotEqual([row['I'] for row in shown], self.LINE.findall(text))  # top to bottom: no PDF named
+        self.assertTrue(self.named_by(book, shown, text))
+        self.assert_own_entries(shown, text)
+
+    def filtered(self, quoted):
+        """(the Excel file, the earlier PDF's text, the later PDF's text): L2 and L3 approved and an approved PDF made;
+        then L1 approved and the file and a second approved PDF made - one report reference for all three."""
+        clock = self.three(quoted)
+        with mock.patch.object(timezone, 'now', side_effect=clock):
+            self.approve_line('L2')
+            self.approve_line('L3')
+            earlier = self.make('pdf')
+            self.approve_line('L1')
+            book, later = self.make('xlsx'), self.make('pdf')
+        return book, self.text_of(earlier), self.text_of(later)
+
+    def assert_only_the_later_pdf_is_named(self, book, earlier, later, shown):
+        """The rows a filter shows are exactly the earlier PDF's lines, where row L2's Evidence 02 is another code's
+        entry; counting the hidden row, the sentence names the later PDF alone, which numbers every row as its own."""
+        rows = self.table(book)
+        reference = self.about_of(book)['Report reference']
+        self.assertTrue(reference in earlier and reference in later)
+        self.assertEqual([row['I'] for row in shown], self.LINE.findall(earlier))  # the defect's window
+        l2 = next(row for row in rows if row['I'] == 'L2')
+        self.assertEqual((l2['B'], l2['K']), ('45380', 'Evidence 02'))
+        self.assertTrue(self.entry(earlier, '02').startswith('02 00811 / Approved by'))  # another code's entry there
+        self.assertEqual([text for text in (earlier, later) if self.named_by(book, rows, text)], [later])
+        self.assert_own_entries(rows, later)
+
+    def test_filtered_on_column_i_the_sentence_counts_the_hidden_row_and_names_only_the_later_pdf(self):
+        book, earlier, later = self.filtered(('L1', 'L2', 'L3'))
+        shown = [row for row in self.table(book) if row['I'] != 'L1']
+        self.assert_only_the_later_pdf_is_named(book, earlier, later, shown)
+
+    def test_filtered_to_the_rows_with_evidence_the_sentence_still_names_only_the_later_pdf(self):
+        """The re-tester's variant: L1 has no quotation, and the filter on column K shows the rows with evidence."""
+        book, earlier, later = self.filtered(('L2', 'L3'))
+        rows = self.table(book)
+        self.assertEqual([row['K'] for row in rows], ['No excerpt', 'Evidence 02', 'Evidence 03'])
+        self.assert_only_the_later_pdf_is_named(book, earlier, later, [row for row in rows if row['K'] != 'No excerpt'])
