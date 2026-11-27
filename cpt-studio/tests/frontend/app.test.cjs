@@ -5958,6 +5958,62 @@ test('X1-7 (page-1): bytes that arrive once the page has ended are never made a 
   });
 });
 
+test('X1-12: every R2-18 end lets go of the files the page saved - the viewer\'s download refused (401, 403), a refused document, a late 404 to a route left, a refused frame, pagehide, the idle end, another tab, the API\'s 401 and 403, the sign-out form - and any other answer keeps them', async () => {
+  const saved = ['blob:https://cpt.test/excel-1', 'blob:https://cpt.test/pdf-1'];
+  const doc = fixture('encounter-ready.json');
+  const view = `/api/encounters/${doc.id}/original?view=1`;
+  const frame = status => ({ tagName: 'IFRAME', id: 'quoteFrame', dataset: {}, contentWindow: { performance: { getEntriesByType: () => [{ responseStatus: status }] } } });
+  const download = () => app.downloadDocument(view, new AbortController().signal, () => {}).catch(() => {});
+  const viewAnswered = (status, body) => [{ match: (method, url) => url === view, status, body }];
+  const refusedDocument = () => [{ match: (method, url) => url === `/api/encounters/${doc.id}`, status: 404, body: { error: 'Not found.' } }];
+  const cases = [
+    ['a 401 at the viewer\'s download', true, viewAnswered(401, { error: 'signed_out', reason: 'idle' }), download],
+    ['a forced password change at the viewer\'s download (403)', true, viewAnswered(403, { error: 'password_change_required' }), download],
+    ['a refused document (404)', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: doc.id }, routeSerial: 61 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a late 404 to a route left, which spares the view the route shown opens', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: OTHER_ID }, routeSerial: 62 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a refused frame (401)', true, [], () => app.noteRefusedFrame(frame(401))],
+    ['a refused frame (403)', true, [], () => app.noteRefusedFrame(frame(403))],
+    ['pagehide', true, [], () => app.forgetMemory(new Event('pagehide'))],
+    ['the idle end', true, [], () => { Object.assign(app.idle, { deadline: Date.now() - 1, gone: false }); app.scheduleIdle(); }],
+    ['another tab\'s sign-out', true, [], () => { Object.assign(app.idle, { gone: false, session: 'tag-a' }); app.receiveSession({ type: 'signed-out', reason: 'idle', session: 'tag-a' }); }],
+    ['a 401 met through the API', true, [{ match: () => true, status: 401, body: { error: 'signed_out', reason: 'idle' } }],
+      () => { app.idle.gone = false; return app.api('/api/encounters').catch(() => {}); }],
+    ['a forced password change met through the API', true, [{ match: () => true, status: 403, body: { error: 'password_change_required' } }],
+      () => app.api('/api/encounters').catch(() => {})],
+    ['the viewer\'s download answered 503: no end', false, viewAnswered(503, { error: 'Unavailable.' }), download],
+    ['a frame refused at the front door (429): no end', false, [], () => app.noteRefusedFrame(frame(429))],
+  ];
+  for (const [what, end, answers, run] of cases) {
+    await withSignedInPage({ answers }, async () => {
+      const revoked = [];
+      URL.revokeObjectURL = value => revoked.push(value);
+      app.state.objectUrls = new Set(saved);
+      app.state.leaving = false;
+      try {
+        await run();
+        await settle(() => false);
+        assert.deepEqual([revoked.sort(), [...app.state.objectUrls]], end ? [saved, []] : [[], saved], what);
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+  // the sign-out form, sent by the member: its listener is an end too
+  await withTimerPage({}, PAGE_SECONDS, async ({ element }) => {
+    const listeners = {};
+    element('#signoutForm').addEventListener = (type, fn) => { listeners[type] = fn; };
+    app.startIdleWatch();
+    const revoked = [];
+    URL.revokeObjectURL = value => revoked.push(value);
+    app.state.objectUrls = new Set(saved);
+    listeners.submit();
+    assert.deepEqual([revoked.sort(), [...app.state.objectUrls]], [saved, []], 'the sign-out form');
+  });
+});
+
 test('R2-18, R2-10: a forced password change met at a download the page saves holds: no worker is made ready ahead after it', async () => {
   const working = fakeLibrary();
   const original = `/api/encounters/${UUID}/original`;

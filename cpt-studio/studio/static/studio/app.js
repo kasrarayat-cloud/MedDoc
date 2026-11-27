@@ -3156,8 +3156,8 @@ function takeWorker(viewer, address, loading) {
 }
 
 // R2-18: at every end - sign-out, idle, cap, a 401, another tab, a forced password change, a refused document,
-// pagehide - the early view, the kept copies (overwritten), the hints and the worker made ready ahead go; the view
-// `opening` keeps its early view, its copy and its own opening (pagehide's Event is no view).
+// pagehide - the early view, the kept copies (overwritten), the hints, the worker made ready ahead and the saved files'
+// addresses go; the view `opening` keeps its early view, its copy and its own opening (pagehide's Event is no view).
 function forgetMemory(opening = '') {
   const spared = typeof opening === 'string' ? opening : '';
   if (!spared) state.wipes += 1;
@@ -3169,6 +3169,7 @@ function forgetMemory(opening = '') {
   }
   state.viewHints.clear();
   endStandby();
+  releaseObjectUrls();
 }
 
 // Draws the PDF of a document viewed as one into #documentViewer (after a full redraw of the review page).
@@ -4440,8 +4441,8 @@ function startDownload(url, filename) {
 // refusal (the front door's limit, 429; a session that ended; any answer but 2xx) is seen and said in plain words instead
 // of going unread to the browser's downloads while the page says the file is downloading (refutation r2, finding 21).
 // It is then saved from the answer's bytes, a Blob - which the browser may keep on disk, so a file up to the bundle limit
-// is not held in the page twice - under its own name. The address goes a minute later or at an end (releaseObjectUrls),
-// and none is made after one. Resolves once the browser has the file; rejects with an ApiError that says why it has not.
+// is not held in the page twice - under its own name. The address goes a minute later or at an end (R2-18), and none
+// is made after one. Resolves once the browser has the file; rejects with an ApiError that says why it has not.
 async function saveDownload(url, filename) {
   let response;
   try {
@@ -4456,7 +4457,6 @@ async function saveDownload(url, filename) {
   if (response.status === 403) {
     forgetMemory();  // a forced password change: an end (R2-18), as at the view's download
     state.standbyOn = false;  // it holds: no worker made ready ahead again (R2-10)
-    releaseObjectUrls();
   }
   if (!response.ok) throw new ApiError(await downloadRefusal(response), response.status);
   const blob = await response.blob();
@@ -4653,7 +4653,6 @@ function clearScreen() {
   closeViewer();
   forgetMemory();
   closeList();
-  releaseObjectUrls();
   closeDocumentDialogs();
   state.doc = null;
   state.docKey = '';
