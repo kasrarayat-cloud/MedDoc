@@ -275,6 +275,21 @@ def planted(content: bytes, part: str, old: str, new: str) -> bytes:
     return rezip(content, replace={part: text.replace(old, new).encode('utf-8')})
 
 
+CELL_XML = re.compile(r'<c r="([A-Z]+[0-9]+)"[^>]*>.*?</c>')
+
+
+def without_cells(content: bytes, part: str, refs) -> bytes:
+    """``content`` with the cells ``refs`` of ``part`` left out, each found by its reference and asserted to occur
+    exactly once and to be gone afterwards: every other byte the writer's own."""
+    text = parts_of(content)[part].decode('utf-8')
+    for ref in refs:
+        found = [match.group(0) for match in CELL_XML.finditer(text) if match.group(1) == ref]
+        assert len(found) == 1 and text.count(found[0]) == 1, (part, ref, len(found))
+        text = text.replace(found[0], '', 1)
+        assert ref not in [match.group(1) for match in CELL_XML.finditer(text)], (part, ref)
+    return rezip(content, replace={part: text.encode('utf-8')})
+
+
 class XlsxCase(r.CustomerCase, TestCase):
     """A document titled ZZTITLEZZ whose upload is ZZFILEZZ.pdf, coded in rounds written as studio.jobs stores them, its
     approvals saved as studio.decisions saves them; each report is built as exports.render_xlsx builds it."""
@@ -1102,7 +1117,8 @@ class RowNumberTests(XlsxCase):
             'no empty row after the title': (codes, [1, 2, 3, 4, 5, 6, 7, 8, 10], None),
             'no empty row before the closing marker': (codes, [1, 2, 4, 5, 6, 7, 8, 9, 10], None),
             'numbered from 2': (codes, [2, 3, 5, 6, 7, 8, 9, 10, 12], None),
-            'no code row': ([*codes[:3], codes[-1]], [1, 2, 4, 6], None),
+            # with no D cell left, D as wide as the writer makes it for none (3.2.3: 8), so the rows alone differ (X2-2)
+            'no code row': ([*codes[:3], codes[-1]], [1, 2, 4, 6], 'no units'),
             "About's empty row moved up a row": (notes, [*range(1, 19), 20, 21, 22, 23], 'about'),
             'About with no empty row': (notes, list(range(1, 23)), 'about'),
             'About two rows short (20, numbered as the writer would)': ([*notes[:16], *notes[18:]], [*range(1, 18), 19, 20, 21],
@@ -1115,7 +1131,12 @@ class RowNumberTests(XlsxCase):
                 if sheet == 'about':
                     content = xlsx._package(parts[self.SHEET1], resheeted(sheet2, rows, numbers).encode('utf-8'))
                 else:
-                    content = xlsx._package(resheeted(sheet1, rows, numbers).encode('utf-8'), parts[self.SHEET2])
+                    plant = resheeted(sheet1, rows, numbers)
+                    if sheet == 'no units':
+                        old = '<col min="4" max="4" width="18" customWidth="1"/>'
+                        assert plant.count(old) == 1, plant.count(old)
+                        plant = plant.replace(old, '<col min="4" max="4" width="8" customWidth="1"/>')
+                    content = xlsx._package(plant.encode('utf-8'), parts[self.SHEET2])
                 self.assertNotEqual(content, good)
                 self.assertEqual(xlsx.problems(content), ('row-numbers',))
         self.assertEqual(xlsx.problems(good), ())  # the control
@@ -1126,8 +1147,10 @@ class RowCellTests(XlsxCase):
     row, each of the type and in the style it writes there - a code, a modifier or a reviewer always text, so a code
     keeps its leading zeros (D437 (e)); No. and About's two counts always numbers, and always there; headers, labels and
     markers bold - so a cell the writer never puts in its row, or one of another type or style, is refused for that
-    alone. A text cell may be absent (the writer leaves one out when its text prints nothing): which values a row holds
-    is the agreement tests' to hold (5.3), not the gate's."""
+    alone. And every cell the writer always writes is required (refutation round 2, gate-0: a file with no CPT codes was
+    stored and served): only a cell whose saved free text can print nothing may be absent - a code row's modifiers (C),
+    its member's name (F) and its agent marking (H), and About's Approved by value - as the writer leaves one out then.
+    Which values a row holds is the agreement tests' to hold (5.3), not the gate's."""
 
     def test_a_cell_the_writer_never_puts_in_its_row_or_never_so_is_refused_for_that_alone(self):
         self.standard()
@@ -1167,6 +1190,154 @@ class RowCellTests(XlsxCase):
                 content = planted(good, part, old, new)
                 self.assertNotEqual(content, good)
                 self.assertEqual(xlsx.problems(content), ('cell-unexpected',))
+
+    def test_every_cell_left_out_alone_is_refused_but_saved_free_text_the_writer_leaves_out_too(self):
+        """Each cell of the writer's own file left out on its own (round 2, gate-0): refused, but for the cells the
+        writer itself leaves out when their saved text prints nothing, which pass."""
+        self.standard()
+        good, _, _ = self.made()
+        cells = cells_of(good)
+        about = rows_of(cells['About this file'])
+        self.assertEqual(about[12]['A'][1], 'Approved by')  # list index 11: after the marker and eleven fixed rows
+        optional = {('About this file', 'B12')} | {('Approved codes', f'{letter}{number}')
+                                                   for number in range(5, 10) for letter in 'CFH'}
+        parts = dict(zip(xlsx.SHEET_NAMES, ('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')))
+        passed = []
+        for sheet, sheet_cells in cells.items():
+            for ref in sheet_cells:
+                with self.subTest(sheet=sheet, cell=ref):
+                    found = xlsx.problems(without_cells(good, parts[sheet], [ref]))
+                    if (sheet, ref) in optional:
+                        self.assertEqual(found, ())
+                        passed.append(ref)
+                    else:
+                        self.assertIn('cell-unexpected', found)
+        # every optional cell the file holds was tried: Approved by, C and F on five rows, H on the agent's two
+        self.assertEqual(sorted(passed), sorted(['B12', *[f'{letter}{n}' for n in range(5, 10) for letter in 'CF'],
+                                                 'H6', 'H8']))
+
+    def test_cells_the_writer_always_writes_left_out_together_are_refused_for_that_alone(self):
+        """Round 2's gate-0 plants (the finding's seven and its re-tester's), each the writer's own file but for the
+        cells left out: refused with cell-unexpected alone - every code row reduced to No. with D's width too, since no D
+        cell is left (gate-2)."""
+        self.standard()
+        good, _, _ = self.made()
+        codes, about = rows_of(cells_of(good)['Approved codes']), rows_of(cells_of(good)['About this file'])
+        row = {cells['A'][1]: number for number, cells in about.items()}
+        pairs = sorted(number for number, cells in about.items() if 'B' in cells)
+        counts = [number for number in pairs if about[number]['B'][0] == 'number']
+        self.assertEqual(counts, [9, 10])
+        sheet1, sheet2 = 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'
+        plants = {
+            'every CPT code, B5 to B9: a file with no codes': (sheet1, [f'B{n}' for n in range(5, 10)]),
+            'B5 alone': (sheet1, ['B5']),
+            'K5 alone': (sheet1, ['K5']),
+            'the header B4': (sheet1, ['B4']),
+            "About's Report reference value": (sheet2, [f'B{row["Report reference"]}']),
+            "About's Evidence sentence": (sheet2, [f'B{row["Evidence"]}']),
+            "About's Evidence label": (sheet2, [f'A{row["Evidence"]}']),
+            'every header but No.': (sheet1, [f'{letter}4' for letter in 'BCDEFGHIJK']),
+            'every label of an About pair': (sheet2, [f'A{n}' for n in pairs]),
+            'every About value but the two counts': (sheet2, [f'B{n}' for n in pairs if n not in counts]),
+            'column G of every code row': (sheet1, [f'G{n}' for n in range(5, 10)]),
+        }
+        self.assertEqual(xlsx.problems(good), ())  # the control
+        for label, (part, refs) in plants.items():
+            with self.subTest(plant=label):
+                self.assertEqual(xlsx.problems(without_cells(good, part, refs)), ('cell-unexpected',))
+        reduced = without_cells(good, sheet1, [f'{letter}{n}' for n in range(5, 10) for letter in 'BCDEFGHIJK'
+                                               if letter in codes[n]])
+        self.assertEqual(xlsx.problems(reduced), ('cell-unexpected', 'attribute-unexpected'))
+
+    def test_the_writers_own_files_that_leave_saved_free_text_out_pass(self):
+        """The saved states in which the writer itself leaves a cell out (round 2, gate-0's re-test): a modifier the
+        coding review wrote that prints nothing - U+1680 between zero-width spaces, kept by the real stage - and a
+        member whose name prints nothing - U+1680 three times, which only an operator can set. The gate passes both."""
+        ogham, zero_width = ' ', '​'
+        modifier = zero_width + ogham + zero_width
+        enc = self.started(title=TITLE)
+        round_ = self.code_round(enc, reader=f.reader_result([f.code('45385', 'ready', modifiers=[modifier])]),
+                                 checker=f.checker_result([r.review('L1', '45385', 'agree')]))
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual(round_.codes[0]['modifiers'], [modifier])  # kept by the real stage
+        self.approve(round_, 'L1', self.reviewer)
+        content, _, _ = self.made(enc)
+        self.assertEqual(''.join(sorted(rows_of(cells_of(content)['Approved codes'])[5])), 'ABDEFGIJK')  # no C
+        self.assertEqual(xlsx.problems(content), ())
+        models.User.objects.filter(pk=self.reviewer.pk).update(display_name=ogham * 3)
+        self.reviewer.refresh_from_db()
+        enc = self.document()
+        self.one(enc)
+        content, _, _ = self.made(enc)
+        about = rows_of(cells_of(content)['About this file'])
+        self.assertEqual(''.join(sorted(rows_of(cells_of(content)['Approved codes'])[5])), 'ABCDEGIJK')  # no F
+        self.assertEqual((about[12]['A'][1], sorted(about[12])), ('Approved by', ['A']))  # the label, no value
+        self.assertEqual(xlsx.problems(content), ())
+
+    def test_through_the_api_a_writer_that_leaves_every_code_out_makes_nothing(self):
+        """End to end (round 2, gate-0, where such a file was stored and served): a writer whose file holds no CPT code
+        is answered 503, with nothing stored and no export.created row."""
+        self.standard()
+        real = xlsx.write
+
+        def no_codes(report, items):
+            return without_cells(real(report, items), 'xl/worksheets/sheet1.xml',
+                                 [f'B{n}' for n in range(5, 5 + len(report.rows))])
+        client = self.client_for(self.reviewer)
+        with mock.patch.object(xlsx, 'write', side_effect=no_codes) as written:
+            made = client.post(f'/api/encounters/{self.enc.pk}/reports', data=json.dumps(
+                {'kind': 'approved', 'fmt': 'xlsx', 'round': state.latest_round(self.enc).number}),
+                content_type='application/json')
+        self.assertEqual(written.call_count, 1)
+        self.assertEqual(made.status_code, 503, made.content)
+        self.assertFalse(models.ExportArtifact.objects.filter(encounter=self.enc).exists())
+        self.assertFalse(models.AuditEvent.objects.filter(encounter=self.enc, event='export.created').exists())
+
+
+class UnitsWidthGateTests(XlsxCase):
+    """Column D's width in the gate (refutation round 2, gate-2): exactly the width the writer computes from the same
+    file's D cells - 3.2.3's longest value plus two, at least 8 and at most 30 - never a range, so a file whose D is wider
+    or narrower than its own values is refused for that alone, every other byte of it the writer's own."""
+
+    D_COLUMN = re.compile(r'<col min="4" max="4" width="([0-9]+)" customWidth="1"/>')
+
+    def width_of(self, content) -> str:
+        return self.D_COLUMN.search(parts_of(content)['xl/worksheets/sheet1.xml'].decode('utf-8')).group(1)
+
+    def rewidened(self, content, width) -> bytes:
+        old = f'<col min="4" max="4" width="{self.width_of(content)}" customWidth="1"/>'
+        return planted(content, 'xl/worksheets/sheet1.xml', old, f'<col min="4" max="4" width="{width}" customWidth="1"/>')
+
+    def test_every_width_but_the_one_its_d_cells_give_is_refused(self):
+        self.standard()
+        good, _, _ = self.made()
+        self.assertEqual(self.width_of(good), '18')  # D9 is the sixteen digits of 10**15, written as text, plus two
+        for width in [*map(str, range(41)), '18.0', '018', ' 18', '18 ']:
+            with self.subTest(width=width):
+                self.assertEqual(xlsx.problems(self.rewidened(good, width)),
+                                 () if width == '18' else ('attribute-unexpected',))
+
+    def test_the_width_is_its_own_d_cells_in_every_shape_the_writer_makes(self):
+        for label, units, width in (('one digit', 1, '8'), ('no units: Not given', None, '11'),
+                                    ('eight digits', 12345678, '10'), ('fifteen digits, a number', 10 ** 15 - 1, '17'),
+                                    ('forty digits, text', 10 ** 39, '30')):
+            with self.subTest(shape=label):
+                enc = self.document()
+                self.one(enc, units=units)
+                content, _, _ = self.made(enc)
+                self.assertEqual(self.width_of(content), width)  # min(30, max(8, longest + 2)), written out
+                self.assertEqual(xlsx.problems(content), ())
+                for other in ('8', '17', '30'):
+                    if other != width:
+                        self.assertEqual(xlsx.problems(self.rewidened(content, other)), ('attribute-unexpected',))
+
+    def test_the_widest_value_changed_with_the_width_left_is_refused(self):
+        self.standard()
+        good, _, _ = self.made()
+        shorter = planted(good, 'xl/worksheets/sheet1.xml', '<t xml:space="preserve">1000000000000000</t>',
+                          '<t xml:space="preserve">100000000000000</t>')  # D9 one digit shorter: D's longest is 15
+        self.assertEqual(xlsx.problems(shorter), ('attribute-unexpected',))
+        self.assertEqual(xlsx.problems(self.rewidened(shorter, '17')), ())  # as wide as the writer makes 15 digits
 
 
 class LoggedTests(TestCase):

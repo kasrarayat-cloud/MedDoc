@@ -454,10 +454,11 @@ def write(report, items) -> bytes:
 # _constant_parts() would compare the writer with itself, and pass a writer whose constant changed); each worksheet
 # holding only MAIN's elements where the writer puts them, with exactly the attributes and values it writes - its rows
 # numbered as _Layout numbers a sheet of as many rows, and each row's cells only in the columns, of the types and in
-# the styles _Layout gives that row (the round's check, X1-11) - no namespace but the two it declares, no comment,
-# instruction or stray text, and its bytes its tree written as the writer writes one. Beside them, the checks of what
-# the file holds (no formula, a string or a number in every cell, the order of rows and cells, the used range, the
-# frozen pane, the markers) name their own problems.
+# the styles _Layout gives that row (the round's check, X1-11), every cell it always writes there present and column
+# D as wide as the writer makes it for the D cells the sheet holds (round 2, gate-0 and gate-2) - no namespace but the
+# two it declares, no comment, instruction or stray text, and its bytes its tree written as the writer writes one.
+# Beside them, the checks of what the file holds (no formula, a string or a number in every cell, the order of rows
+# and cells, the used range, the frozen pane, the markers) name their own problems.
 # A fresh render of the same snapshot compared with the stored bytes was weighed and not built: the writer is
 # deterministic, but a second render runs the same code, so it can fail only on a writer that is not, never on one that
 # is wrong - and a wrong writer is the only way a shape outside this world reaches the gate.
@@ -478,7 +479,6 @@ _CENTRAL_ENTRY = struct.Struct('<4sHHHHHHIIIHHHHHII')
 _END_RECORD = struct.Struct('<4sHHHHIIH')
 ZIP_VERSION, ZIP_MADE_BY, ZIP_MODE = 20, (3 << 8) | 20, 0o600 << 16
 ZIP_DOS_TIME, ZIP_DOS_DATE = 0, (1 << 5) | 1  # ZIP_TIME, 1980-01-01 00:00:00, as a zip stores it
-_UNITS_WIDTH = re.compile('[89]|[12][0-9]|30')  # column D's width: units_width's 8 to 30
 _ROW_NUMBER = re.compile('[1-9][0-9]*')
 _TEXT_STYLE = re.compile(f'[{BOLD}{TEXT}]')
 # How many rows _Layout writes on About: 21 (the marker, the report's facts by check()'s labels, Evidence and the
@@ -488,6 +488,10 @@ ABOUT_ROWS = (21, 22, 23)
 _BOLD_CELL, _TEXT_CELL, _NUMBER_CELL = ('inlineStr', str(BOLD)), ('inlineStr', str(TEXT)), (None, str(NUMBER))
 _CODE_CELLS = {'A': (_NUMBER_CELL,), 'D': (_NUMBER_CELL, _TEXT_CELL),
                **{column: (_TEXT_CELL,) for column in 'BCEFGHIJK'}}
+# What the writer always writes there (refutation round 2, gate-0): every column of a code row but C, F and H, whose
+# text is saved free text that can print nothing; and About's row whose value it may leave out (_row_cells).
+_CODE_ROW_ALWAYS = frozenset('ABDEGIJK')
+_APPROVED_BY = 11
 
 
 def _local(tag) -> str:
@@ -566,11 +570,11 @@ def _attributes(element, wanted, add) -> None:
         add('attribute-unexpected')
 
 
-def _skeleton(first: bool, last_row: int) -> tuple:
+def _skeleton(first: bool, last_row: int, units: str = '') -> tuple:
     """A worksheet as the writer writes it but for its rows: (MAIN's tag, its attributes, its children - None for
-    sheetData, whose rows _rows_shape reads)."""
+    sheetData, whose rows _rows_shape reads); ``units`` is column D's width, as _units_width reads it from the rows."""
     used = f'A1:{"K" if first else "B"}{last_row}'
-    cols = tuple(('col', (('min', str(n)), ('max', str(n)), ('width', _UNITS_WIDTH if width is None else str(width)),
+    cols = tuple(('col', (('min', str(n)), ('max', str(n)), ('width', units if width is None else str(width)),
                           ('customWidth', '1')), ())
                  for n, width in enumerate(WIDTHS if first else ABOUT_WIDTHS, start=1))
     view = (('sheetView', (('tabSelected', '1'), ('workbookViewId', '0')), (
@@ -586,6 +590,24 @@ def _skeleton(first: bool, last_row: int) -> tuple:
         ('ignoredErrors', (), (('ignoredError', (('sqref', used), ('numberStoredAsText', '1')), ()),))))
 
 
+def _units_width(rows) -> str:
+    """Column D's width as the writer computes it (_Layout.codes, units_width) from this sheet's own D cells, so it is
+    the width of exactly these values and no other (refutation round 2, gate-2): the longest of the code rows' - between
+    the headers and the closing marker - a number's digits or a text cell's text as the writer wrote it."""
+    longest = 0
+    for row in rows[3:-1]:
+        for cell in row:
+            ref = _REF.fullmatch(cell.get('r') or '')
+            if ref is None or ref.group(1) != 'D':
+                continue
+            if 't' in cell.attrib:
+                value = decoded(cell.findtext(f'{_main("is")}/{_main("t")}') or '')
+            else:
+                value = cell.findtext(_main('v')) or ''
+            longest = max(longest, len(value))
+    return str(units_width(longest))
+
+
 def _row_numbers(first: bool, count: int) -> tuple | None:
     """The numbers _Layout gives the rows of a worksheet that has ``count`` of them, None for a count it never writes
     (the round's check, X1-11). The codes sheet, with at least one code: 1 and 2 (the marker, the title), 4 to
@@ -599,24 +621,28 @@ def _row_numbers(first: bool, count: int) -> tuple | None:
 
 def _row_cells(first: bool, count: int, index: int) -> tuple:
     """({column: the cells, by (t, s), the writer may put there}, the columns it always fills) for the row at
-    ``index`` of a worksheet of ``count`` rows, as _Layout writes it (X1-11). A text cell whose text is empty is left
-    out, so only a number is always written: No. on a code row, and About's two counts (rows 9 and 10, after the
-    marker, the three report pairs and the strip's four)."""
+    ``index`` of a worksheet of ``count`` rows, as _Layout writes it (X1-11). The writer leaves a text cell out only
+    when its text prints nothing, which only saved free text can do (U+1680 is ink to pdf.blank and white space to
+    ReportLab's strip and split): a code row's modifiers (C), its member's name (F) and its agent marking, which a
+    human's approval leaves empty (H); and About's Approved by value, members' names (row 12, after the marker, the
+    three report pairs, the strip's four, the two counts and the latest approval). Every other cell it writes is always
+    there - the constants, the codes, the times, the lines, the references, the counts - so the gate requires it
+    (refutation round 2, gate-0: a file with no CPT codes was stored and served)."""
     if index in (0, count - 1):  # the markers, whose text the marker check reads
-        return {'A': (_BOLD_CELL,)}, set()
+        return {'A': (_BOLD_CELL,)}, {'A'}
     if first:
         if index == 1:  # the title
-            return {'A': (_TEXT_CELL,)}, set()
+            return {'A': (_TEXT_CELL,)}, {'A'}
         if index == 2:  # the headers
-            return dict.fromkeys('ABCDEFGHIJK', (_BOLD_CELL,)), set()
-        return _CODE_CELLS, {'A'}
+            return dict.fromkeys('ABCDEFGHIJK', (_BOLD_CELL,)), set('ABCDEFGHIJK')
+        return _CODE_CELLS, _CODE_ROW_ALWAYS
     if index == count - 3:  # the closing title
-        return {'A': (_BOLD_CELL,)}, set()
+        return {'A': (_BOLD_CELL,)}, {'A'}
     if index == count - 2:  # the closing text
-        return {'A': (_TEXT_CELL,)}, set()
+        return {'A': (_TEXT_CELL,)}, {'A'}
     if index in (8, 9):  # the two counts
-        return {'A': (_BOLD_CELL,), 'B': (_NUMBER_CELL,)}, {'B'}
-    return {'A': (_BOLD_CELL,), 'B': (_TEXT_CELL,)}, set()  # a label and its value
+        return {'A': (_BOLD_CELL,), 'B': (_NUMBER_CELL,)}, {'A', 'B'}
+    return {'A': (_BOLD_CELL,), 'B': (_TEXT_CELL,)}, {'A'} if index == _APPROVED_BY else {'A', 'B'}  # label, value
 
 
 def _shaped(element, shape, add) -> None:
@@ -779,7 +805,7 @@ def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
         if not always <= filled:
             add('cell-unexpected')
     last_row = int(tail.get('r')) if tail is not None and _DIGITS.fullmatch(tail.get('r') or '') else used[1]
-    _shaped(sheet, _skeleton(first, last_row), add)
+    _shaped(sheet, _skeleton(first, last_row, _units_width(rows) if first else ''), add)
     dimension = sheet.find(_main('dimension'))
     covered = _range(dimension.get('ref')) if dimension is not None else None
     if covered is None or covered[0] < used[0] or covered[1] < used[1]:
