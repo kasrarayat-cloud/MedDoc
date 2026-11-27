@@ -102,11 +102,13 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
 - Downloads: while the server makes the file, every option of the export dialog waits (disabled), the chosen one says
   so ("Preparing PDF…" on a PDF button, with `aria-busy`) and `#exportStatus` says the file is being prepared. Only the
   server's 201 makes the page say the file is ready ("Your PDF is ready. Downloading <filename>.") and start the
-  download; the options then come back, and once the page has read the document again the dialog lists the new file
-  under "Earlier downloads". A refusal with blockers, or a PDF that could not be made (503, "The PDF could not be made.
+  download; the options wait until the download has ended, then come back, and once the page has read the document
+  again the dialog lists the new file under "Earlier downloads". A refusal with blockers, or a PDF that could not be made (503, "The PDF could not be made.
   Nothing was saved. Try again."), shows the server's sentence in `#exportError` and gives the options back for a
   retry (a notice instead when the dialog was closed meanwhile); nothing is said to be ready and nothing is downloaded.
-  The dialog opened again while a file is being made says so and its options wait until it is made.
+  The dialog opened again while a file is being made or downloads says so, its options waiting until the download
+  has ended: on the file's own document that it is being prepared, or ready and downloading; on another document
+  "Another download is still on its way. Wait a moment, then choose again."
 - One gesture makes one file: the second click of a double click (`event.detail` > 1) is not a choice, and once a file
   is made its option waits (disabled) for at least a second and until the dialog has been drawn from the document read
   again; then it is offered again, with the focus back on it when nothing else holds the focus.

@@ -1478,6 +1478,26 @@ test('the review dialog is driven through the page itself, in a browser', async 
     assert.deepEqual(download.options.map(group => group.map(item => `${item.kind} ${item.fmt}${item.disabled ? ' disabled' : ''}`)),
       [['draft pdf'], ['approved pdf disabled', 'approved xlsx disabled']]);
   });
+  // the whole dialog is read (the Excel lane's refutation round 2, page-2): an enabled Excel button drawn outside every
+  // group - here outside #exportOptions, which the page's drawing never rewrites - is read as a list of its own, and fails
+  await t.test('an Excel button anywhere else in the dialog is read, and a stray one fails the options check', async () => {
+    await page.goto(`${base}/#doc/${id}`, { waitUntil: 'domcontentloaded' });
+    await page.reload({ waitUntil: 'domcontentloaded' });  // a page of its own: the draft just made waits no more
+    await page.waitForFunction(count => document.querySelectorAll('ol#codesList > li.code-row').length === count, enc.codes.length, { timeout: 15000 });
+    await page.evaluate(() => {
+      const stray = Object.assign(document.createElement('button'), { type: 'button', className: 'button secondary export-xlsx', textContent: 'Download Excel' });
+      Object.assign(stray.dataset, { exportKind: 'approved', exportFmt: 'xlsx' });
+      document.querySelector('#exportDialog').append(stray);
+    });
+    const out = scratch();
+    const download = await walk.exportPdf(page, { base, out }, enc, 'draft', out);
+    assert.equal(download.status, 201);
+    assert.deepEqual(download.options.map(group => group.map(item => `${item.kind} ${item.fmt}${item.disabled ? ' disabled' : ''}`)),
+      [['draft pdf'], ['approved pdf disabled', 'approved xlsx disabled'], ['approved xlsx']]);
+    const checks = Object.fromEntries(walk.exportChecks(download, enc, 'draft').map(item => [item.id, item.status]));
+    assert.equal(checks['export.draft.options'], 'fail');
+    assert.deepEqual(walk.exportOptionsProblems(download.options, enc), ['2 Excel button(s), 1 of them the approved group\'s own, not the one']);
+  });
   // the Undo of a decided line through the page (tests/fixtures/customer/encounter-reviewed.json): its request names the
   // decision the page shows, and the preview, as the server, accepts only that one
   await t.test('DECISION IDS: the page\'s Undo names the decision it undoes', async () => {
@@ -2411,6 +2431,32 @@ test('an export is a .pdf read page by page, every page marked synthetic with it
   const short = DRAFT_PAGES.map(text => text.split('\n').filter(line => !line.includes('00731')).join('\n'));
   assert.deepEqual(failed(walk.exportChecks(downloaded('draft', short), enc, 'draft')), ['export.draft.codes']);
   assert.deepEqual(failed(walk.exportChecks({ kind: 'draft', error: 'the export option is disabled' }, enc, 'draft')), ['export.draft']);
+});
+
+test('X2-7 (round 2, page-3): every document\'s folder is a child of --out itself - a --docs file named \'...pdf\' (its title \'..\') or \'..pdf\' (\'.\') among them - so no download lands outside --out and --out\'s parent keeps its mode', () => {
+  const dir = scratch();
+  const docs = path.join(dir, 'docs');
+  fs.mkdirSync(docs);
+  const names = ['...pdf', '...txt', '...docx', '..pdf', '....pdf', '..x.pdf', 'Synthetic control.txt'];
+  for (const name of names) fs.writeFileSync(path.join(docs, name), 'synthetic placeholder, not a document\n');
+  const out = path.join(dir, 'walk-out');
+  fs.mkdirSync(out);
+  fs.chmodSync(dir, 0o755);
+  walk.privateFolder(out);
+  const documents = walk.documentsOf(docs, { serviceDate: '2026-11-20', insurance: 'commercial' });
+  assert.deepEqual(documents.map(doc => doc.title).sort(), ['.', '..', '..', '..', '...', '..x', 'Synthetic control']);
+  for (const doc of documents) {
+    const folder = walk.privateFolder(path.join(out, walk.safeName(doc.title)));  // as main makes it (pinned above)
+    assert.equal(path.dirname(folder), out, doc.name);
+    assert.ok(![out, dir].includes(path.resolve(folder)), doc.name);
+  }
+  assert.equal(fs.statSync(dir).mode & 0o777, 0o755, '--out\'s parent keeps its mode');
+  // the rule, whatever a name: '.' and '..' are the only names that leave the folder, and neither is ever given
+  for (const name of ['', '.', '..', '...', '..x', 'x..', '. .', '/', '../x', 'a/../..', '.'.repeat(81), 'Müller ..']) {
+    const safe = walk.safeName(name);
+    assert.ok(!['.', '..'].includes(safe) && !safe.includes('/') && safe.length > 0, JSON.stringify(name));
+  }
+  assert.deepEqual(['.', '..', '...', '..x'].map(walk.safeName), ['document', 'document', '...', '..x']);
 });
 
 test('X1-9 (page-2): the walk reads the export dialog on every export - the draft group has no Excel button, and without an approved line the Excel button is there and disabled', () => {

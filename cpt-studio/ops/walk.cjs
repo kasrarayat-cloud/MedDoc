@@ -196,8 +196,12 @@ function pathnameOf(url) {
   }
 }
 
+// A name made safe for one folder or file of the run's evidence. It never holds a '/', so only '.' and '..' - the two
+// names a path joins to the folder itself or the one above it - could leave --out, and they become 'document': a
+// --docs file named '...pdf' (title '..') put its downloads in --out's parent and made that parent private (the Excel
+// lane's refutation round 2, page-3).
 function safeName(name) {
-  return String(name).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) || 'document';
+  return String(name).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80).replace(/^\.\.?$/, '') || 'document';
 }
 
 function isLoopback(host) {
@@ -2907,8 +2911,9 @@ function undoProblems(before, after, code) {
 // What is wrong with the export dialog's options as the page drew them for `enc` (EXCEL-SPEC 3.4; the Excel lane's
 // refutation round 1, page-2); [] when nothing is: the draft group has no Excel button, the approved group holds the one
 // Excel button there is, and on a document without an approved line that button is disabled. `groups` is each
-// .export-group's buttons in order, {kind, fmt, xlsx (the .export-xlsx class), disabled}: read by exportPdf, which every
-// export step goes through, a draft's on a document with no approval included.
+// .export-group's buttons in order, {kind, fmt, xlsx (the .export-xlsx class), disabled}, and then, as a list of its own,
+// every option anywhere else in the dialog (round 2, page-2: a second Excel button drawn outside the groups was never
+// read): read by exportPdf, which every export step goes through, a draft's on a document with no approval included.
 function exportOptionsProblems(groups, enc) {
   if (!Array.isArray(groups) || !groups.every(Array.isArray)) return ['the dialog\'s options were not read'];
   const excel = item => item.xlsx === true || item.fmt === 'xlsx';
@@ -2998,9 +3003,14 @@ async function keepDownload(download, file) {
 async function exportPdf(page, ctx, enc, kind, outDir) {
   await page.locator('[data-action="export"]').first().click();
   await page.locator('#exportDialog[open]').waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
-  const options = await page.locator('#exportOptions .export-group').evaluateAll(groups => groups.map(group =>
-    [...group.querySelectorAll('[data-export-kind], .export-xlsx')].map(item => ({ kind: item.getAttribute('data-export-kind'),
-      fmt: item.getAttribute('data-export-fmt'), xlsx: item.classList.contains('export-xlsx'), disabled: item.disabled === true }))));
+  const options = await page.locator('#exportDialog').evaluate(dialog => {
+    const controls = '[data-export-kind], [data-export-fmt], .export-xlsx';
+    const read = item => ({ kind: item.getAttribute('data-export-kind'), fmt: item.getAttribute('data-export-fmt'),
+      xlsx: item.classList.contains('export-xlsx'), disabled: item.disabled === true });
+    const groups = [...dialog.querySelectorAll('#exportOptions .export-group')].map(group => [...group.querySelectorAll(controls)].map(read));
+    const outside = [...dialog.querySelectorAll(controls)].filter(item => !item.closest('#exportOptions .export-group')).map(read);
+    return outside.length ? [...groups, outside] : groups;
+  });
   const option = page.locator(`#exportOptions .export-pdf[data-export-kind="${kind}"][data-export-fmt="pdf"]`);
   if (await option.isDisabled()) {
     await page.keyboard.press('Escape');
@@ -3746,7 +3756,7 @@ module.exports = {
   readViewer, readPdfPage, canvasBlocks, seenGeometry, scrollViewerTo, fetchView, pageScale, readTextFrame, decodePng,
   pngBlocks, measureSeen, pagesToRead, readPdfPages, documentReading, redrawChecks, chooseQuotes,
   servedRow, decisionRequestProblems, approvalProblems, undo, undoRequestProblems, undoProblems, exportPdf, pdfPageLines, REPORT_STATUS, RUNNING_LINES,
-  BROWSER_DOWNLOADS, privateFolder, browserOptions, keepDownload,
+  BROWSER_DOWNLOADS, privateFolder, browserOptions, keepDownload, safeName,
   exportRequestProblems, exportOptionsProblems, exportXlsx, xlsxProblems, xlsxChecks, xlsxSkip, XLSX_HEADERS, XLSX_MAX_DOCUMENTS, zipEntries, sheetCells,
   activityNaming, opsChecks, exportChecks, summarize, documentResult,
   checkedOrigin, adminOriginOf, cookieNames, controlChecks, redirectsToOpsSignIn, OPS_SIGN_IN, REFUSED_SENTENCE, CSRF_FIELD,

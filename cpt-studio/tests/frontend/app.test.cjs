@@ -265,7 +265,7 @@ async function withPage({ elements = {}, answers = [] } = {}, fn) {
   global.location = { hash: '', assign(url) { calls.push({ assign: url }); } };
   global.window = { scrollY: 0, scrollTo() {}, matchMedia: () => ({ matches: false }) };
   const kept = ['doc', 'session', 'route', 'routeSerial', 'review', 'answers', 'leaving', 'outdated', 'docKey', 'viewerKey', 'selectedQuote', 'clock', 'reconnecting', 'ack',
-    'exporting', 'making', 'made', 'madeRead', 'rereading', 'rereadAfter', 'sessionReadAt', 'standbyOn', 'standbyFails', 'pdfStandby', 'pdfStarted',
+    'exporting', 'making', 'saving', 'made', 'madeRead', 'rereading', 'rereadAfter', 'sessionReadAt', 'standbyOn', 'standbyFails', 'pdfStandby', 'pdfStarted',
     'list'];
   const before = Object.fromEntries(kept.map(key => [key, app.state[key]]));
   const idleBefore = { ...app.idle };  // the idle timer's state is the page's too (B5)
@@ -3443,7 +3443,7 @@ test('the export dialog opened again while a file is made says so and waits; on 
       const waiting = controlsOf(element('#exportOptions').innerHTML);
       assert.deepEqual(waiting.map(([, , disabled]) => disabled), Array(3).fill(true), 'every option waits');
       if (elsewhere) {
-        assert.equal(element('#exportStatus').textContent, 'Another download is still being prepared. Wait a moment, then choose again.');
+        assert.equal(element('#exportStatus').textContent, 'Another download is still on its way. Wait a moment, then choose again.');
         assert.deepEqual(waiting.filter(([, , , busy]) => busy), [], 'no option here is said to be prepared');
       } else {
         assert.equal(element('#exportStatus').textContent, 'Your PDF is being prepared. The download starts when it is ready.');
@@ -6011,6 +6011,147 @@ test('X1-12: every R2-18 end lets go of the files the page saved - the viewer\'s
     app.state.objectUrls = new Set(saved);
     listeners.submit();
     assert.deepEqual([revoked.sort(), [...app.state.objectUrls]], [saved, []], 'the sign-out form');
+  });
+});
+
+test('X2-7 (round 2, page-0): a dialog opened again while a file just made downloads says so - its own document\'s that the file is ready and downloading, past the page\'s own read and the hold; another document\'s that a download is on its way - then each says its own sentence and offers its options', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${reviewed.id}`;
+  const made = { id: 'f6100000-0000-4000-8000-0000000000f1', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261127T040001.xlsx',
+    generated_at: '2026-11-27T04:00:01Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000f1/download', current: true };
+  const after = { ...clone(reviewed), reports: [made, ...clone(reviewed.reports)] };
+  const disabled = element => controlsOf(element('#exportOptions').innerHTML).map(([, , off]) => off);
+  for (const elsewhere of [false, true]) {
+    await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: made },
+      ...[1, 2, 3].map(() => ({ match: (method, url) => method === 'GET' && url === address, status: 200, body: after }))] }, async ({ calls, element }) => {
+      const held = holdDownload(made.download_url);
+      Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 77, docKey: '', viewerKey: app.viewerKey(reviewed) });
+      click('[data-action]', { action: 'export' });
+      click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+      await settle(() => held.length === 1 && calls.some(call => call.method === 'GET' && call.url === address));
+      element('#exportDialog').close();
+      if (elsewhere) Object.assign(app.state, { exporting: null, doc: ready, route: null });
+      click('[data-action]', { action: 'export' });
+      const sentence = elsewhere ? 'Another download is still on its way. Wait a moment, then choose again.'
+        : `Your Excel file is ready. Downloading ${made.filename}.`;
+      assert.equal(element('#exportStatus').textContent, sentence, `${elsewhere ? 'another' : 'its own'} document's dialog says why its options wait`);
+      assert.deepEqual(disabled(element), [true, true, true]);
+      if (!elsewhere) await app.loadDocument(reviewed.id, 77, false);  // a read of the document shown, in the window
+      t.mock.timers.tick(app.MADE_HOLD_MS);
+      await settle(() => false);
+      assert.equal(element('#exportStatus').textContent, sentence, 'still so, past the read and the hold');
+      assert.deepEqual([disabled(element), calls.filter(call => call.download)], [[true, true, true], []]);
+      held[0]();
+      await settle(() => calls.some(call => call.download) && !app.state.pending.has('export'));
+      // the download has ended: the dialog says its own sentence again and offers what its document allows
+      assert.equal(element('#exportStatus').textContent, app.exportStatusText(elsewhere ? ready : app.state.doc));
+      assert.deepEqual(disabled(element), elsewhere ? [false, true, true] : [false, false, false]);
+      assert.equal(app.state.saving, null);
+    });
+  }
+  // another document's dialog opened while the file is still made stays open into its download: on its way, then its own
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: made }] }, async ({ calls, element }) => {
+    const held = holdDownload(made.download_url);
+    const reply = global.fetch;
+    let release = null;
+    global.fetch = (url, init = {}) => (init.method === 'POST' ? new Promise(resolve => { release = () => resolve(reply(url, init)); }) : reply(url, init));
+    Object.assign(app.state, { session, doc: reviewed, route: null });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    element('#exportDialog').close();
+    Object.assign(app.state, { exporting: null, doc: ready });
+    click('[data-action]', { action: 'export' });
+    assert.equal(element('#exportStatus').textContent, 'Another download is still on its way. Wait a moment, then choose again.', 'while it is made');
+    release();
+    await settle(() => held.length === 1 && app.state.making === null);
+    assert.equal(element('#exportStatus').textContent, 'Another download is still on its way. Wait a moment, then choose again.', 'made, downloading');
+    assert.deepEqual(disabled(element), [true, true, true]);
+    held[0]();
+    await settle(() => calls.some(call => call.download) && !app.state.pending.has('export'));
+    assert.equal(element('#exportStatus').textContent, app.exportStatusText(ready));
+    assert.deepEqual(disabled(element), [false, true, true]);
+  });
+});
+
+test('X2-7 (round 2, page-1): bytes on their way when any of R2-18\'s other ends is met are never made a file - no address, no download, nothing said of a session ended - and with no end, or a 429 at another download, the file is saved', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const address = `/api/reports/${UUID}/download`;
+  const another = '/api/reports/f6100000-0000-4000-8000-0000000000f9/download';
+  const doc = fixture('encounter-ready.json');
+  const view = `/api/encounters/${doc.id}/original?view=1`;
+  const frame = status => ({ tagName: 'IFRAME', id: 'quoteFrame', dataset: {}, contentWindow: { performance: { getEntriesByType: () => [{ responseStatus: status }] } } });
+  const download = () => app.downloadDocument(view, new AbortController().signal, () => {}).catch(() => {});
+  const viewAnswered = (status, body) => [{ match: (method, url) => url === view, status, body }];
+  const refusedDocument = () => [{ match: (method, url) => url === `/api/encounters/${doc.id}`, status: 404, body: { error: 'Not found.' } }];
+  const cases = [
+    ['a forced password change at another download (403)', true, [{ match: (method, url) => url === another, status: 403, body: { error: 'password_change_required' } }],
+      () => app.saveDownload(another, '').catch(() => {})],
+    ['a refused document (404)', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: doc.id }, routeSerial: 61 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a late 404 to a route left, which spares the view the route shown opens', true, refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: OTHER_ID }, routeSerial: 62 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a 401 at the viewer\'s download', true, viewAnswered(401, { error: 'signed_out', reason: 'idle' }), download],
+    ['a forced password change at the viewer\'s download (403)', true, viewAnswered(403, { error: 'password_change_required' }), download],
+    ['a refused frame (401)', true, [], () => app.noteRefusedFrame(frame(401))],
+    ['a refused frame (403)', true, [], () => app.noteRefusedFrame(frame(403))],
+    ['pagehide', true, [], () => app.forgetMemory(new Event('pagehide'))],
+    ['no end', false, [], () => {}],
+    ['a 429 at another download: no end', false, [{ match: (method, url) => url === another, status: 429, type: 'text/html', body: '<html>429</html>', headers: { 'Retry-After': '60' } }],
+      () => app.saveDownload(another, '').catch(() => {})],
+  ];
+  for (const [what, end, answers, run] of cases) {
+    await withSignedInPage({ answers }, async ({ calls }) => {
+      const made = [];
+      URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+      app.state.leaving = false;
+      app.state.objectUrls = new Set();
+      try {
+        const held = holdDownload(address);
+        const saving = app.saveDownload(address, 'CPT-Studio-approved-r2-20261127T040005.xlsx');
+        await settle(() => held.length === 1);
+        await run();
+        await settle(() => false);
+        held[0]();
+        if (end) {
+          await assert.rejects(saving, error => error.message === 'The download could not be started. Try again.' && error.status !== 401, what);
+          assert.deepEqual([made.length, calls.filter(call => call.download).map(call => call.filename), [...app.state.objectUrls]], [0, [], []],
+            `${what}: no address, no download`);
+        } else {
+          await saving;
+          assert.deepEqual([made.length, calls.filter(call => call.download).map(call => call.filename)],
+            [1, ['CPT-Studio-approved-r2-20261127T040005.xlsx']], what);
+        }
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+  // through the dialog: the Excel file is made (201), the page's own read of the document is refused (404), an end, and
+  // then the bytes arrive: nothing is made or downloaded, and nothing says the session ended
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const report = { id: 'f6100000-0000-4000-8000-0000000000f8', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261127T040008.xlsx',
+    generated_at: '2026-11-27T04:00:08Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000f8/download', current: true };
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${reviewed.id}/reports`, status: 201, body: report },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${reviewed.id}`, status: 404, body: { error: 'Not found.' } }] }, async ({ calls, element }) => {
+    const made = [];
+    URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+    const held = holdDownload(report.download_url);
+    const wipes = app.state.wipes;
+    Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 98, docKey: '', viewerKey: app.viewerKey(reviewed) });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    await settle(() => held.length === 1 && app.state.wipes > wipes);
+    held[0]();
+    await settle(() => !app.state.pending.has('export'));
+    assert.deepEqual([made.length, calls.filter(call => call.download)], [0, []]);
+    assert.equal(app.state.leaving, false);
+    for (const id of ['#exportError', '#toast', '#exportStatus']) assert.doesNotMatch(element(id).textContent || '', /session has ended/i, id);
+    app.state.objectUrls = new Set();
   });
 });
 
