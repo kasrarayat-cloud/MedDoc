@@ -609,6 +609,17 @@ class PreCommitHookTests(SimpleTestCase):
         self.stage(repo, 'conflict.txt', HOOK_MARKER)
         self.assertIn(b"git diff --name-only --diff-filter=U     # the authority, never '| tail'\n", self.hook(repo).stderr)
 
+    def test_agents_md_s_allowlist_table_holds_the_hook_s_rows(self):
+        """Round 2, hook-7: AGENTS.md's table, which says it is the hook's list, had lost a row (the rebuild fixture) and
+        spelled the three folder rows as no engine the hook uses matches them. It is held to the hook's rows, in its
+        order and as written - AGENTS.md's own rule: if the two disagree, the hook is right and the table is stale."""
+        text = (HOOK_REPOSITORY / 'AGENTS.md').read_text(encoding='utf-8')
+        table = re.search(r'(?ms)^#### The fixture allowlist is ONE list.*?^\| Allowed \| Why \|\n\|---\|---\|\n(.*?)\n\n', text)
+        self.assertIsNotNone(table, 'the table was not found')
+        rows = re.findall(r'(?m)^\| `([^`]+)` \|', table.group(1))
+        self.assertEqual(len(rows), len(table.group(1).splitlines()))  # every row of the table read
+        self.assertEqual(rows, [pattern for pattern, _ in allowlist_rows(HOOK_FILE.read_text(encoding='utf-8'))])
+
     def test_the_hook_is_executable_and_committed_executable(self):
         self.assertTrue(os.access(HOOK_FILE, os.X_OK))
         inside = subprocess.run([self.git, 'rev-parse', '--is-inside-work-tree'], cwd=HOOK_REPOSITORY, capture_output=True,

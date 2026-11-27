@@ -1185,18 +1185,25 @@ unreachable objects until its own GC.
 #### The fixture allowlist is ONE list, and it lives in the hook
 
 `scripts/hooks/pre-commit` is the single source of truth for what may be a
-tracked `.docx`/`.pdf`. Nothing else gets a vote, and a sweep that "decides" a
-file is fine without checking that list is guessing. As of 2026-07-28 it is:
+tracked `.docx`/`.pdf` - or another office document, which the hook knows by
+its bytes; no spreadsheet ever (D437). Nothing else gets a vote, and a sweep
+that "decides" a file is fine without checking that list is guessing. As of
+2026-11-27 its rows are these, in its order and written as it matches them: a
+`case` pattern, whose `*` also crosses `/`, so a folder row needs at least one
+folder between `src/` and `__fixtures__/` (`src/__fixtures__/x.pdf` is refused).
+`apps/transcribe-md` was retired on 2026-09-17 (`0354cbb9f`), so its four rows
+admit nothing the tree holds today.
 
 | Allowed | Why |
 |---|---|
 | `WM IOV Template.docx` | the customer's BLANK form — recorded decision, see "Tracked fixtures" |
+| `rebuild/documents/__fixtures__/Colonoscopy_Operative_Template.docx` | owner-supplied BLANK original, structurally inspected 2026-09-21: no patient values (`96f6a0917`) |
 | `colon_blank_answers.pdf` | committed blank form |
 | `apps/transcribe-md/src/lib/template-twin/colon-operative-note/colon-operative-note.docx` | SLICE-0 (#317) — the colon OPERATIVE NOTE native DOCX twin authored from the blank above; 17 empty controls, no patient data; pinned |
 | `docs/qa-reports/comprehensive-audit-20260514T030426Z.pdf` | **adjudicated 2026-08-03** — 17-page code/logic audit report, NO clinical content, predates the hook |
-| `apps/transcribe-md/tests/e2e/fixtures/**` | committed E2E fixtures |
-| `apps/transcribe-md/src/**/__tests__/__fixtures__/**` | committed unit fixtures |
-| `apps/transcribe-md/src/**/__fixtures__/**` | committed unit fixtures |
+| `apps/transcribe-md/tests/e2e/fixtures/*` | committed E2E fixtures |
+| `apps/transcribe-md/src/*/__tests__/__fixtures__/*` | committed unit fixtures |
+| `apps/transcribe-md/src/*/__fixtures__/*` | committed unit fixtures |
 
 Every one of these is BLANK, a sample input, or an adjudicated non-clinical report. **They must survive every future
 sweep** — a sweep that eats the blank fixtures breaks the twin work, which is
