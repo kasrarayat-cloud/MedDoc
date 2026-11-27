@@ -33,10 +33,14 @@ from tests.support import rounds as r
 
 TITLE, FILE_NAME = 'ZZTITLEZZ', 'ZZFILEZZ.pdf'
 NOW = datetime(2026, 11, 26, 18, 40, 0, tzinfo=dt_timezone.utc)
-# How far each approval a test saves is from the one before (refutation round 1, exact-1): another minute and another
-# hour, from 22:07 UTC, so a fixture's approvals cross midnight UTC on one Pacific day - a time taken from another row,
-# from the clock or in another zone shows in column G, which the PDF prints on each row.
-APPROVAL_STEP = timedelta(hours=1, minutes=1, seconds=1)
+# How far each approval a test saves is from the one before (refutation rounds 1 and 2, exact-1 and exact-0): another
+# minute, another hour and seconds either side of :30, from 22:07:11 UTC on the 2nd of a month (approval_start), and the
+# fixtures approve out of row order, so on any date the suite runs a time taken from another row, from the clock, in
+# another zone, rounded to the minute or with its day zero-padded shows in column G, which the PDF prints on each row.
+APPROVAL_STEP = timedelta(hours=1, minutes=1, seconds=31)
+STANDARD_ORDER = ('L3', 'L5', 'L1', 'L4', 'L2')  # the order standard() approves its five lines in
+AGREEMENT_ORDER = ('L4', 'L1', 'L6', 'L2', 'L5', 'L3')  # 5.3.3's six
+PACIFIC_ORDER = ('L3', 'L1', 'L5', 'L2', 'L4')  # the Pacific test's five
 PACIFIC = ZoneInfo('America/Los_Angeles')
 MONTH_WORDS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
 MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
@@ -156,6 +160,20 @@ def utc_words(moment) -> str:
     return f'{moment.day} {MONTH_WORDS[moment.month - 1]} {moment.year}, {moment:%H:%M} UTC'
 
 
+def approval_start(now):
+    """When a test's first approval is saved: 22:07:11 UTC on the 2nd of the month that holds ``now`` less 40 days, so
+    every approval precedes any file a test makes at ``now``, each falls on the 2nd or the 3rd, and the date the suite
+    runs on changes nothing a fixture shows (refutation round 2, exact-0)."""
+    day = (now - timedelta(days=40)).astimezone(dt_timezone.utc).date().replace(day=2)
+    return datetime(day.year, day.month, day.day, 22, 7, 11, tzinfo=dt_timezone.utc)
+
+
+def saved_at(decision):
+    """When ``decision`` was saved, read back from its row in the database: the oracle's own source for column G, never
+    the report's words or the writer's."""
+    return models.CodeDecision.objects.values_list('created_at', flat=True).get(pk=decision.pk)
+
+
 def pdf_rows(text: str) -> list:
     """The approved PDF's codes table as its text reads, one segment per row in order: from a row's 'NN <code> Approved
     code' to the next row's, the last up to the approval record's heading - so a check of one row never reads another's."""
@@ -196,7 +214,7 @@ def expected_cells(report, items) -> dict:
             text(codes, f'D{at}', row.units)
         text(codes, f'E{at}', present(strip['Date of service']))
         text(codes, f'F{at}', physician_report._label(item['decided'].reviewer))
-        text(codes, f'G{at}', physician_report.when(item['decided'].created_at))
+        text(codes, f'G{at}', utc_words(saved_at(item['decided'])))  # the test's own words for the saved time
         if len(row.details) == 3:
             text(codes, f'H{at}', row.details[2])
         text(codes, f'I{at}', item['line'])
@@ -264,9 +282,7 @@ class XlsxCase(r.CustomerCase, TestCase):
     def setUp(self):
         super().setUp()
         self.enc = self.document()
-        # three days back, so every approval is saved before any file a test makes now
-        day = (timezone.now() - timedelta(days=3)).astimezone(dt_timezone.utc).date()
-        self.approval_clock = datetime(day.year, day.month, day.day, 22, 7, 11, tzinfo=dt_timezone.utc) - APPROVAL_STEP
+        self.approval_clock = approval_start(timezone.now()) - APPROVAL_STEP
 
     def document(self):
         enc = f.encounter(self.ws, self.reviewer, service_date='2026-11-02', insurance='medicare', title=TITLE)
@@ -284,8 +300,8 @@ class XlsxCase(r.CustomerCase, TestCase):
 
     def standard(self, enc=None):
         """Five approved lines - codes 45385, 00811, 0001U, G0438, 45380; units 1, none, 0, fifteen 9s and 10**15;
-        modifiers [], none, ['25', '59'], ['=1+1'], none - approved by a human and an agent (a mixed review), and a line
-        awaiting an answer, left out."""
+        modifiers [], none, ['25', '59'], ['=1+1'], none - approved by a human and an agent (a mixed review), out of row
+        order (STANDARD_ORDER), and a line awaiting an answer, left out."""
         round_ = r.write_round(enc or self.enc, codes=[
             r.row('45385', 'ready', units=1, modifiers=[]),
             r.row('00811', 'ready', units=None, modifiers=None, evidence=[]),
@@ -294,9 +310,9 @@ class XlsxCase(r.CustomerCase, TestCase):
             r.row('45380', 'ready', units=10 ** 15, modifiers=None),
             r.row('43239', 'needs_answer', units=1)],
             citations={'L1': [{'text': 'removed with a cold snare', 'page': 2, 'source': 'reader'}]})
-        for line, user in (('L1', self.reviewer), ('L2', self.agent), ('L3', self.reviewer), ('L4', self.agent),
-                           ('L5', self.reviewer)):
-            self.approve(round_, line, user)
+        users = {'L1': self.reviewer, 'L2': self.agent, 'L3': self.reviewer, 'L4': self.agent, 'L5': self.reviewer}
+        for line in STANDARD_ORDER:
+            self.approve(round_, line, users[line])
         return round_
 
     def one(self, enc=None, *, units=1, modifiers=(), user=None, code='45385'):
@@ -1213,9 +1229,11 @@ class AgreementTests(XlsxCase):
             r.row('45378', 'ready', units=1, modifiers=['a  b']),
             r.row('43239', 'needs_answer', units=1)],
             citations={'L1': [{'text': 'removed with a cold snare', 'page': 2, 'source': 'reader'}]})
-        for line, user in (('L1', self.reviewer), ('L2', self.agent), ('L3', self.reviewer), ('L4', self.agent),
-                           ('L5', self.reviewer), ('L6', self.reviewer)):
-            self.approve(round_, line, user)
+        users = {'L1': self.reviewer, 'L2': self.agent, 'L3': self.reviewer, 'L4': self.agent, 'L5': self.reviewer,
+                 'L6': self.reviewer}
+        for line in AGREEMENT_ORDER:
+            self.approve(round_, line, users[line])
+        by_line = dict(models.CodeDecision.objects.filter(round=round_).values_list('line', 'created_at'))
         moment = timezone.now() + timedelta(minutes=5)  # two requests, no decision between, one Prepared time
         with mock.patch.object(timezone, 'now', return_value=moment):
             _, pdf_data = self.make(self.enc, 'pdf')
@@ -1237,6 +1255,10 @@ class AgreementTests(XlsxCase):
                         # gives it back as a plain space (measured with pypdf): read so, it is the same word form
                         shown = words(pdf.displayable(value).replace('\u00a0', ' '))
                     self.assertIn(shown, text if letter in 'EJ' else own[number - 5])
+        # each G cell is its own line's saved time, in the test's own words (refutation round 2, exact-0)
+        self.assertEqual([codes[n]['I'][1] for n in range(5, 11)], [f'L{n}' for n in range(1, 7)])
+        self.assertEqual([codes[n]['G'][1] for n in range(5, 11)],
+                         [utc_words(by_line[codes[n]['I'][1]]) for n in range(5, 11)])
         self.assertEqual([codes[n]['C'][1] for n in range(5, 11)], ['none', 'not given', '59', '25, 59', 'a b',
                                                                     'a  b'])
         # the sheet-only words: row 2 (a join of three PDF strings), the headers, the labels of the values the PDF
@@ -1263,15 +1285,18 @@ class AgreementTests(XlsxCase):
                     self.assertIn(label.upper(), text.upper())
 
     def test_each_row_s_approval_time_is_its_own_in_utc_as_its_pdf_row_prints_it_in_any_zone(self):
-        """Column G (refutation round 1, exact-1): five approvals each a minute and an hour from the one before, across
-        midnight UTC on one Pacific day; both files made with Django's zone and the process's TZ set to Pacific time.
-        Each G cell is its own row's approval, in UTC, exactly as that row of the PDF prints it."""
+        """Column G (refutation rounds 1 and 2, exact-1 and exact-0): five approvals each a minute and an hour from the
+        one before, saved out of row order, across midnight UTC on one Pacific day; both files made with Django's zone
+        and the process's TZ set to Pacific time. Each G cell is its own line's approval, in UTC, in the test's own words,
+        exactly as that row of the PDF prints it."""
         codes = ('45385', '45380', '43239', '45378', '0001U')
         round_ = r.write_round(self.enc, codes=[r.row(code, 'ready') for code in codes])
-        for number, user in enumerate((self.reviewer, self.agent, self.reviewer, self.reviewer, self.agent), start=1):
-            self.approve(round_, f'L{number}', user)
-        moments = list(models.CodeDecision.objects.filter(round=round_).order_by('sequence')
-                       .values_list('created_at', flat=True))
+        users = {'L1': self.reviewer, 'L2': self.agent, 'L3': self.reviewer, 'L4': self.reviewer, 'L5': self.agent}
+        for line in PACIFIC_ORDER:
+            self.approve(round_, line, users[line])
+        by_line = dict(models.CodeDecision.objects.filter(round=round_).values_list('line', 'created_at'))
+        moments = [by_line[f'L{number}'] for number in range(1, 6)]  # row n's own line's saved time, in row order
+        self.assertNotEqual(moments, sorted(moments))  # saved out of row order: another row's time shows
         utc = [moment.astimezone(dt_timezone.utc) for moment in moments]
         self.assertEqual(len({(moment.date(), moment.hour, moment.minute) for moment in utc}), 5)  # five minutes, hours
         self.assertEqual(len({moment.hour for moment in utc}), 5)
@@ -1293,7 +1318,9 @@ class AgreementTests(XlsxCase):
         own = pdf_rows(self.pdf_text(pdf_data))
         rows = rows_of(cells_of(xlsx_data)['Approved codes'])
         self.assertEqual([rows[number]['B'][1] for number in range(5, 10)], list(codes))
-        self.assertEqual([rows[number]['G'][1] for number in range(5, 10)], [utc_words(moment) for moment in moments])
+        self.assertEqual([rows[number]['I'][1] for number in range(5, 10)], [f'L{number}' for number in range(1, 6)])
+        self.assertEqual([rows[number]['G'][1] for number in range(5, 10)],
+                         [utc_words(by_line[rows[number]['I'][1]]) for number in range(5, 10)])
         for index, moment in enumerate(moments):
             with self.subTest(row=index + 5):
                 self.assertIn(utc_words(moment), own[index])  # the PDF prints it on that row ...
@@ -1348,6 +1375,33 @@ class AgreementTests(XlsxCase):
         text = self.pdf_text(self.make(self.enc, 'pdf')[1])
         self.assertIn(f'Approved by {self.reviewer.label()}', text)
         self.assertEqual(text.count(physician_report.AGENT_LINE), 2)  # its row, and the record's Review type
+
+
+class ApprovalClockTests(TestCase):
+    """The fixtures' approval clock on every date the suite may run (refutation round 2, exact-0: a zero-padded day was
+    caught only on some dates, a rounded minute and another row's time on none). For each hour of a year from today's
+    date: every approval precedes the run by weeks; each falls on a day of one digit, so a zero-padded day shows; some
+    of the first five has seconds past :30, so a time rounded to the minute shows; each fixture's order gives some row a
+    time that is not the n-th earliest, so a row given another row's time shows; and the Pacific test's spread holds."""
+
+    def test_on_every_date_each_wrong_form_of_column_g_shows_and_every_approval_precedes_the_run(self):
+        start = datetime.combine(timezone.now().date(), datetime.min.time(), tzinfo=dt_timezone.utc)
+        for hours in range(366 * 24):
+            run = start + timedelta(hours=hours)
+            moments = [approval_start(run) + number * APPROVAL_STEP for number in range(6)]
+            self.assertLess(max(moments), run - timedelta(days=30), run)
+            self.assertTrue(all(moment.day < 10 for moment in moments), run)
+            self.assertTrue(any(moment.second >= 30 for moment in moments[:5]), run)
+            for order in (STANDARD_ORDER, AGREEMENT_ORDER, PACIFIC_ORDER):
+                own = dict(zip(order, moments))
+                rows = [own[f'L{number}'] for number in range(1, len(order) + 1)]
+                self.assertNotEqual([utc_words(moment) for moment in rows],
+                                    [utc_words(moment) for moment in sorted(rows)], (run, order))
+            pacific = moments[:5]
+            self.assertEqual(len({(moment.date(), moment.hour, moment.minute) for moment in pacific}), 5, run)
+            self.assertEqual(len({moment.hour for moment in pacific}), 5, run)
+            self.assertEqual(len({moment.date() for moment in pacific}), 2, run)
+            self.assertEqual(len({moment.astimezone(PACIFIC).date() for moment in pacific}), 1, run)
 
 
 class TickingClock:
