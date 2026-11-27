@@ -997,6 +997,114 @@ class ClosedWorldGateTests(XlsxCase):
         self.assertEqual(set(xlsx.CONSTANT_PART_SHA256), set(real()))
 
 
+SHEET_ROW = re.compile(r'<row r="([0-9]+)">(.*?)</row>')
+
+
+def sheet_rows(sheet: str) -> list:
+    """A worksheet's rows as the writer wrote them: (number, its cells' XML), in order."""
+    return [(int(number), cells) for number, cells in SHEET_ROW.findall(sheet)]
+
+
+def resheeted(sheet: str, rows, numbers) -> str:
+    """``sheet`` holding the rows ``rows`` (cells' XML, as sheet_rows reads them) numbered ``numbers`` in order, each
+    cell's reference moving with its row, and the used range (the dimension and the ignored error) following the last
+    row - all written as the writer writes them, so the plant is the writer's file but for which rows it holds and how
+    they are numbered."""
+    assert len(rows) == len(numbers), (len(rows), len(numbers))
+    data = ''.join(f'<row r="{number}">' + re.sub(r'(<c r="[A-Z]+)[0-9]+"', rf'\g<1>{number}"', cells) + '</row>'
+                   for (_, cells), number in zip(rows, numbers))
+    start, end = sheet.index('<sheetData>') + len('<sheetData>'), sheet.index('</sheetData>')
+    out = sheet[:start] + data + sheet[end:]
+    used = re.search(r'<dimension ref="(A1:[A-Z])([0-9]+)"/>', out)
+    old = f'"{used.group(1)}{used.group(2)}"'
+    assert out.count(old) == 2, out.count(old)  # the dimension and the ignored error
+    return out.replace(old, f'"{used.group(1)}{numbers[-1]}"')
+
+
+class RowNumberTests(XlsxCase):
+    """The closed world's rows (the Excel lane's round-1 check, X1-11): the gate holds each worksheet's row numbers to
+    the writer's own numbering for its row count - the codes sheet 1, 2, 4 to R and R + 2 for its R rows, with at least
+    one code; About 1 to R - 3 and R - 1 to R + 1, with 21 to 23 rows - never only to rows that go up. A file numbered
+    otherwise, with About a row count the writer never writes, or with no code row, is refused for that alone, every
+    other byte of it the writer's own (packed by the writer's own _package)."""
+    SHEET1, SHEET2 = 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'
+
+    def numbers_of(self, content) -> list:
+        parts = parts_of(content)
+        return [tuple(number for number, _ in sheet_rows(parts[name].decode('utf-8'))) for name in (self.SHEET1, self.SHEET2)]
+
+    def test_every_file_the_writer_makes_is_numbered_as_the_gate_holds_it(self):
+        def forbidden(snap, round_):  # a character XML forbids: About gains its Characters row
+            snap['items'][0]['modifiers'] = ['x￾y']
+        many = [r.row(code, 'ready', units=1) for code in ('45385', '45380', '00811', '0001U', 'G0438', '43239') * 2]
+        cases = []
+        for label, write, change, about in (
+                ('one code, approved by a member', lambda enc: self.one(enc), None, 21),
+                ('one code, approved by the agent (a Review type row)', lambda enc: self.one(enc, user=self.agent), None, 22),
+                ('one code, a character XML forbids (the Characters row)', lambda enc: self.one(enc), forbidden, 22),
+                ('five codes, a mixed review', lambda enc: self.standard(enc), None, 22),
+                ('five codes, a mixed review and a character XML forbids', lambda enc: self.standard(enc), forbidden, 23),
+                ('twelve codes', lambda enc: r.write_round(enc, codes=many), None, 21)):
+            enc = self.document()
+            round_ = write(enc)
+            if label == 'twelve codes':
+                for line in range(1, 13):
+                    self.approve(round_, f'L{line}', self.reviewer)
+            cases.append((label, enc, change, about))
+        seen = set()
+        for label, enc, change, about in cases:
+            with self.subTest(shape=label):
+                content, report, _ = self.made(enc, change=change)
+                self.assertEqual(xlsx.problems(content), ())
+                codes, notes = self.numbers_of(content)
+                count = len(report.rows)
+                self.assertEqual(codes, (1, 2, *range(4, count + 5), count + 6))  # 3.2.4's LAST = N + 6
+                self.assertEqual(codes, xlsx._row_numbers(True, len(codes)))
+                self.assertEqual(len(notes), about)
+                self.assertEqual(notes, xlsx._row_numbers(False, len(notes)))
+                seen.add(len(notes))
+        self.assertEqual(seen, set(xlsx.ABOUT_ROWS))  # every About count the gate admits is one the writer makes
+
+    def test_rows_the_writer_never_numbers_so_are_refused_for_that_alone(self):
+        self.standard()
+        good, report, _ = self.made()
+        parts = parts_of(good)
+        sheet1, sheet2 = parts[self.SHEET1].decode('utf-8'), parts[self.SHEET2].decode('utf-8')
+        codes, notes = sheet_rows(sheet1), sheet_rows(sheet2)
+        self.assertEqual([number for number, _ in codes], [1, 2, 4, 5, 6, 7, 8, 9, 11])
+        self.assertEqual([number for number, _ in notes], [*range(1, 20), 21, 22, 23])  # a mixed review: 22 rows
+        self.assertEqual(xlsx._package(parts[self.SHEET1], parts[self.SHEET2]), good)  # the writer's own packing
+        self.assertEqual(resheeted(sheet1, codes, [number for number, _ in codes]), sheet1)  # the helper changes nothing else
+        self.assertEqual(resheeted(sheet2, notes, [number for number, _ in notes]), sheet2)
+        pair = notes[-5]  # a label and its value after the two counts (Report reference): the same cells again
+        cases = {
+            # the round's check's three plants: each passed the gate at a921da4eb
+            'a gap between two codes (the last moved to 12, the close to 14)': (codes, [1, 2, 4, 5, 6, 7, 8, 12, 14], None),
+            'the last code a million rows down': (codes, [1, 2, 4, 5, 6, 7, 8, 1_000_000, 1_000_002], None),
+            "the closing row past Excel's last row (1,048,576)": (codes, [1, 2, 4, 5, 6, 7, 8, 9, 1_048_577], None),
+            'the headers in row 3, the empty row after them': (codes, [1, 2, 3, 5, 6, 7, 8, 9, 11], None),
+            'no empty row after the title': (codes, [1, 2, 3, 4, 5, 6, 7, 8, 10], None),
+            'no empty row before the closing marker': (codes, [1, 2, 4, 5, 6, 7, 8, 9, 10], None),
+            'numbered from 2': (codes, [2, 3, 5, 6, 7, 8, 9, 10, 12], None),
+            'no code row': ([*codes[:3], codes[-1]], [1, 2, 4, 6], None),
+            "About's empty row moved up a row": (notes, [*range(1, 19), 20, 21, 22, 23], 'about'),
+            'About with no empty row': (notes, list(range(1, 23)), 'about'),
+            'About two rows short (20, numbered as the writer would)': ([*notes[:16], *notes[18:]], [*range(1, 18), 19, 20, 21],
+                                                                       'about'),
+            'About two rows over (24, numbered as the writer would)': ([*notes[:18], pair, pair, *notes[18:]],
+                                                                      [*range(1, 22), 23, 24, 25], 'about'),
+        }
+        for label, (rows, numbers, sheet) in cases.items():
+            with self.subTest(plant=label):
+                if sheet == 'about':
+                    content = xlsx._package(parts[self.SHEET1], resheeted(sheet2, rows, numbers).encode('utf-8'))
+                else:
+                    content = xlsx._package(resheeted(sheet1, rows, numbers).encode('utf-8'), parts[self.SHEET2])
+                self.assertNotEqual(content, good)
+                self.assertEqual(xlsx.problems(content), ('row-numbers',))
+        self.assertEqual(xlsx.problems(good), ())  # the control
+
+
 class LoggedTests(TestCase):
     def test_what_is_logged_is_a_fixed_name_or_a_type_never_a_value(self):
         self.assertEqual(xlsx.logged_name(xlsx.Refused('cell-too-long')), 'cell-too-long')

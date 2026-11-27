@@ -108,6 +108,8 @@ PROBLEMS = (
     # the gate's closed world (refutation round 1, record-2, record-3, opens-0)
     'zip-not-canonical', 'constant-part-differs', 'namespace', 'comment-or-instruction', 'element-unexpected',
     'attribute-unexpected', 'text-unexpected', 'cell-text-escape', 'not-canonical',
+    # the closed world's rows (the round's check, X1-11)
+    'row-numbers',
 )
 
 # The attributes each element must carry (EXCEL-SPEC 3.2.4): the writer writes them, the gate checks them, and
@@ -450,10 +452,11 @@ def write(report, items) -> bytes:
 # and refuses everything else, rather than looking for shapes it knows to be bad: the zip laid out byte for byte as
 # _package lays it out; the five parts that never vary the design's own bytes, pinned here by digest (a comparison with
 # _constant_parts() would compare the writer with itself, and pass a writer whose constant changed); each worksheet
-# holding only MAIN's elements where the writer puts them, with exactly the attributes and values it writes, no
-# namespace but the two it declares, no comment, instruction or stray text, and its bytes its tree written as the writer
-# writes one. Beside them, the checks of what the file holds (no formula, a string or a number in every cell, the order
-# of rows and cells, the used range, the frozen pane, the markers) name their own problems.
+# holding only MAIN's elements where the writer puts them, with exactly the attributes and values it writes - its rows
+# numbered as _Layout numbers a sheet of as many rows (the round's check, X1-11) - no namespace but the two it
+# declares, no comment, instruction or stray text, and its bytes its tree written as the writer writes one. Beside
+# them, the checks of what the file holds (no formula, a string or a number in every cell, the order of rows and
+# cells, the used range, the frozen pane, the markers) name their own problems.
 # A fresh render of the same snapshot compared with the stored bytes was weighed and not built: the writer is
 # deterministic, but a second render runs the same code, so it can fail only on a writer that is not, never on one that
 # is wrong - and a wrong writer is the only way a shape outside this world reaches the gate.
@@ -477,6 +480,9 @@ ZIP_DOS_TIME, ZIP_DOS_DATE = 0, (1 << 5) | 1  # ZIP_TIME, 1980-01-01 00:00:00, a
 _UNITS_WIDTH = re.compile('[89]|[12][0-9]|30')  # column D's width: units_width's 8 to 30
 _ROW_NUMBER = re.compile('[1-9][0-9]*')
 _TEXT_STYLE = re.compile(f'[{BOLD}{TEXT}]')
+# How many rows _Layout writes on About: 21 (the marker, the report's facts by check()'s labels, Evidence and the
+# closing three), one more for a Review type and one more for the Characters row.
+ABOUT_ROWS = (21, 22, 23)
 
 
 def _local(tag) -> str:
@@ -573,6 +579,17 @@ def _skeleton(first: bool, last_row: int) -> tuple:
         ('sheetFormatPr', (('defaultRowHeight', '15'),), ()), ('cols', (), cols), ('sheetData', (), None),
         ('pageMargins', margins, ()),
         ('ignoredErrors', (), (('ignoredError', (('sqref', used), ('numberStoredAsText', '1')), ()),))))
+
+
+def _row_numbers(first: bool, count: int) -> tuple | None:
+    """The numbers _Layout gives the rows of a worksheet that has ``count`` of them, None for a count it never writes
+    (the round's check, X1-11). The codes sheet, with at least one code: 1 and 2 (the marker, the title), 4 to
+    ``count`` (the headers, then one row per code) and ``count`` + 2 (the closing marker) - row 3 and the row before the
+    marker are its empty rows. About, with ABOUT_ROWS rows: 1 to ``count`` - 3, then ``count`` - 1 to ``count`` + 1 (the
+    closing title, text and marker, after its one empty row)."""
+    if first:
+        return (1, 2, *range(4, count + 1), count + 2) if count >= 5 else None
+    return (*range(1, count - 2), count - 1, count, count + 1) if count in ABOUT_ROWS else None
 
 
 def _shaped(element, shape, add) -> None:
@@ -718,6 +735,11 @@ def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
         if element.tail or (element.text and element.tag not in (_main('t'), _main('v'))):
             add('text-unexpected')
     head, tail, texts, used = _cells(sheet, add)
+    table = sheet.find(_main('sheetData'))
+    rows = [] if table is None else list(table)
+    numbers = _row_numbers(first, len(rows))  # held to the writer's own numbering, never only to an ascending one
+    if numbers is None or [row.get('r') for row in rows] != [str(number) for number in numbers]:
+        add('row-numbers')
     last_row = int(tail.get('r')) if tail is not None and _DIGITS.fullmatch(tail.get('r') or '') else used[1]
     _shaped(sheet, _skeleton(first, last_row), add)
     dimension = sheet.find(_main('dimension'))
