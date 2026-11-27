@@ -4,7 +4,8 @@ over 0x7f anywhere in it, a tab, a line feed, a double quote, a backslash - lets
 into a blocked name is refused as an addition is; a spreadsheet is refused wherever it is, the fixture folders' globs
 included, while every row of the allowlist (read from the hook itself, never retyped here) still admits its own fixtures;
 trailing dots, spaces and control characters hide no extension; a list git cannot give refuses the commit. The
-conflict-marker check reads the same list, and every staged blob whole.
+conflict-marker check reads its names the same way, and every blob the commit stores - a rename and a type change too,
+whole, from the index (a staged file since deleted on disk included), a name with a colon still a path (X1-13).
 
 Each case is a fresh copy of one repository holding the hook, the ruling check it calls and an empty ledger, with no
 global or system git configuration read and no ALLOW_* variable set. Every staged file is a synthetic placeholder, never
@@ -229,7 +230,7 @@ class PreCommitHookTests(SimpleTestCase):
                           f'exec {self.git} "$@"\n', encoding='utf-8')
         script.chmod(0o755)
         path = f'{wrapper}{os.pathsep}{os.environ.get("PATH", "")}'
-        for failing, expected in (('ACR', 3), ('ACM', 3), ('none', 0)):
+        for failing, expected in (('ACR', 3), ('ACMRT', 3), ('none', 0)):
             with self.subTest(failing=failing):
                 repo = self.repository()
                 self.stage(repo, 'notes.txt')
@@ -272,6 +273,78 @@ class PreCommitHookTests(SimpleTestCase):
                 self.assertEqual(result.returncode, expected, result.stderr[-400:])
                 if expected:
                     self.assertIn(b'BLOCKED: a conflict marker is staged.', result.stderr)
+
+    def test_a_rename_a_type_change_a_file_gone_from_disk_and_a_name_with_a_colon_are_read_for_markers(self):
+        """X1-13 (the round-1 check's finding 4): the conflict check reads every blob the commit stores, from the
+        index - a rename (moved with a marker added, or a pure move of a file that holds one), a type change (a symlink
+        become a file), a staged file since deleted on disk, and a name that starts with a digit 0-3 and a colon, which
+        ':<name>' read as another stage of another path. A clean one of each, and a gitlink (no blob), still pass."""
+        lines = b''.join(b'synthetic line %d\n' % number for number in range(40))
+
+        def committed(repo, name, data):  # committed first, past the hook
+            self.stage(repo, name, data)
+            self.git_in(repo, 'commit', '-q', '--no-verify', '-m', 'before')
+
+        def moved(data, appended):
+            def case(repo):
+                committed(repo, 'orig.txt', data)
+                self.git_in(repo, 'mv', '--', 'orig.txt', 'renamed.txt')
+                if appended:
+                    with (repo / 'renamed.txt').open('ab') as out:
+                        out.write(appended)
+                    self.git_in(repo, 'add', '--', 'renamed.txt')
+                return b'R100' if not appended else b'R'
+            return case
+
+        def retyped(data):
+            def case(repo):
+                (repo / 'target.txt').write_bytes(b'synthetic target\n')
+                (repo / 'link.txt').symlink_to('target.txt')
+                self.git_in(repo, 'add', '--', 'target.txt', 'link.txt')
+                self.git_in(repo, 'commit', '-q', '--no-verify', '-m', 'a symlink')
+                (repo / 'link.txt').unlink()
+                (repo / 'link.txt').write_bytes(data)
+                self.git_in(repo, 'add', '--', 'link.txt')
+                return b'T'
+            return case
+
+        def gone(repo):  # staged, then deleted from the working tree alone
+            self.stage(repo, 'gone.txt', HOOK_MARKER)
+            (repo / 'gone.txt').unlink()
+            return b'A'
+
+        def named(name, data):
+            def case(repo):
+                self.stage(repo, name, data)
+                return b'A'
+            return case
+
+        def gitlink(repo):  # a nested repository staged as a gitlink, its one commit's message a marker line
+            inner = repo / 'inner'
+            inner.mkdir()
+            self.git_in(inner, 'init', '-q', '.')
+            self.git_in(inner, 'commit', '-q', '--allow-empty', '-m', '=======')
+            self.git_in(repo, 'add', '--', 'inner')
+            return b'A'
+
+        clean = b'no marker here\n'
+        cases = [('a rename with a marker added', moved(lines, HOOK_MARKER), 1),
+                 ('a pure rename of a file that holds a marker', moved(lines + HOOK_MARKER, b''), 1),
+                 ('a symlink become a file with a marker', retyped(HOOK_MARKER), 1),
+                 ('a staged file deleted on disk', gone, 1)]
+        cases += [(f'the name {name!r}', named(name, HOOK_MARKER), 1) for name in ('0:y.txt', '1:x.txt', '2:z.txt', '3:w.txt')]
+        cases += [('a clean rename', moved(lines, b''), 0), ('a rename with a clean line added', moved(lines, clean), 0),
+                  ('a symlink become a clean file', retyped(clean), 0), ("the name '1:clean.txt', clean", named('1:clean.txt', clean), 0),
+                  ('a gitlink', gitlink, 0)]
+        for label, make, expected in cases:
+            with self.subTest(case=label):
+                repo = self.repository()
+                shape = make(repo)
+                listed = self.git_in(repo, 'diff', '--cached', '--name-status').stdout
+                self.assertTrue(listed.startswith(shape), listed)  # git saw the shape the case names
+                result = self.hook(repo)
+                self.assertEqual(result.returncode, expected, result.stderr[-400:])
+                self.assertEqual(b'BLOCKED: a conflict marker is staged.' in result.stderr, bool(expected), result.stderr[-400:])
 
     def test_the_hook_is_executable_and_committed_executable(self):
         self.assertTrue(os.access(HOOK_FILE, os.X_OK))

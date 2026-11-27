@@ -80,20 +80,27 @@ set -euo pipefail
 # it anyway.
 #
 # Staged content only, so an untracked scratch file with markers is not this
-# hook's business.
+# hook's business - and ALL of it: every blob the commit stores, read from the
+# index, never the working tree. An addition, a copy, a change, a RENAME (a
+# moved file can change as it moves, and a pure move still stores its blob
+# under a new name) and a TYPE CHANGE (a symlink become a file); a staged file
+# since deleted on disk is read too. A rename passed when only ACM was read
+# (the Excel lane's refutation round 1, X1-13).
 # ============================================================================
 names=$(mktemp "$(git rev-parse --git-path pre-commit-names.XXXXXX)")
 trap 'rm -f "$names"' EXIT
 
 conflicted=""
-git diff --cached --name-only -z --diff-filter=ACM > "$names"
+git diff --cached --name-only -z --diff-filter=ACMRT > "$names"
 while IFS= read -r -d '' f || [ -n "$f" ]; do
-    [ -f "$f" ] || continue
     # ^<<<<<<< / ^>>>>>>> / a bare ^======= line — the three git writes. grep -c
     # reads the whole blob: with grep -q, git show died of SIGPIPE on a blob
     # larger than a pipe holds, and pipefail read that as no marker (a staged
-    # 4 MB file with a marker in its first line passed).
-    if [ "$(git show ":$f" 2>/dev/null | grep -cE '^(<<<<<<< |>>>>>>> |=======$)')" != 0 ]; then
+    # 4 MB file with a marker in its first line passed). ":0:$f" is the path's
+    # stage 0, so a colon in the name stays part of the path: ":$f" read
+    # '1:x.txt' as stage 1 of 'x.txt', found nothing and passed it. A gitlink is
+    # no blob: git show refuses it, and it counts as no marker.
+    if [ "$(git show ":0:$f" 2>/dev/null | grep -cE '^(<<<<<<< |>>>>>>> |=======$)')" != 0 ]; then
         conflicted="$conflicted  $(printf '%q' "$f")
 "
     fi
