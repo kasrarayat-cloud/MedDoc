@@ -18,6 +18,7 @@ import subprocess
 from datetime import timedelta
 from unittest import mock
 
+from django.apps import apps
 from django.conf import settings
 from django.db.models import Sum
 from django.test import TestCase, override_settings
@@ -338,6 +339,24 @@ class TxtAndCsvTests(ExportCase):
                 self.assertEqual(self.client_for(self.outsider).get(report['download_url']).status_code, 404)
 
 
+# What a request refused with NotMade leaves as it found (refutation round 1, record-1): every audit, read and export
+# table, by count and by content row by row; every other table of the app, by count; and the limit table moved only by
+# the charge D-X-28 keeps (assert_only_charged).
+NOT_MADE_RECORD_TABLES = (models.AuditEvent, models.SecurityEvent, models.DisposalEvent, models.AccessRecord,
+                          models.AccessRecordRepeat, models.ExportArtifact, models.ReportArtifact)
+
+
+def tables_now() -> tuple:
+    """(each record table's rows, every other table's count, the limit table's windows) as the database holds them."""
+    contents = {model._meta.label: list(model._base_manager.order_by('pk').values())
+                for model in NOT_MADE_RECORD_TABLES}
+    counts = {model._meta.label: model._base_manager.count() for model in apps.get_models(include_auto_created=True)
+              if model not in NOT_MADE_RECORD_TABLES and model is not models.RateWindow}
+    limits = {(row.scope, row.key, row.window_start): (row.count, row.last_at)
+              for row in models.RateWindow.objects.all()}
+    return contents, counts, limits
+
+
 def counters():
     """How many reports each export limit has counted, over every window (studio.rate's rows)."""
     return {scope: models.RateWindow.objects.filter(scope=scope).aggregate(total=Sum('count'))['total'] or 0
@@ -382,6 +401,18 @@ class ExcelTests(ExportCase):
     object, stored once with its sha256 and one export.created naming its writer, served exactly as stored with the
     spreadsheet type, reused per format and per writer, counted as a PDF is, and refused - nothing stored, no row
     written - when it cannot be made, the log naming only a fixed reason or an error's type."""
+
+    def assert_only_charged(self, before, after):
+        """Nothing a refused request could write was written: every record table the same, row for row, every other
+        table the same size, and the limit table moved only by the charge D-X-28 keeps - one more on the member's export
+        window and one more on the practice's, nothing else."""
+        self.assertEqual(after[0], before[0])
+        self.assertEqual(after[1], before[1])
+        self.assertEqual(set(before[2]) - set(after[2]), set())
+        moved = sorted((key[0], before[2].get(key, (0, None))[0], value[0]) for key, value in after[2].items()
+                       if before[2].get(key) != value)
+        self.assertEqual([(scope, then + 1) for scope, then, _ in moved], [(scope, now) for scope, _, now in moved])
+        self.assertEqual([scope for scope, _, _ in moved], ['export.member', 'export.workspace'])
 
     def test_the_approved_excel_file_is_made_and_stored_once_with_one_row_naming_its_writer(self):
         self.approve('45385')
@@ -530,8 +561,10 @@ class ExcelTests(ExportCase):
         cases += [(mock.patch.object(physician_xlsx, 'write', return_value=content), name) for content, name in bad]
         for patcher, logged in cases:
             with self.subTest(logged=logged):
+                before = tables_now()
                 with patcher, self.assertLogs('studio.exports', 'ERROR') as logs:
                     refused = self.export('approved', 'xlsx')
+                self.assert_only_charged(before, tables_now())
                 self.assertEqual((refused.status_code, refused.json()), (503, {'error': exports.XLSX_NOT_MADE,
                                                                                'details': {}}))
                 self.assertEqual(len(logs.output), 1)
@@ -541,8 +574,10 @@ class ExcelTests(ExportCase):
         long = self.encounter(title='Synthetic note with a long modifier')  # a saved cell over 32,767 units
         r.write_round(long, codes=[r.row('45385', 'ready', modifiers=['x' * 32768])])
         self.assertEqual(self.decide(long, 'L1', '45385', 'approve').status_code, 201)
+        before = tables_now()
         with self.assertLogs('studio.exports', 'ERROR') as logs:
             refused = self.post(f'/api/encounters/{long.pk}/reports', {'kind': 'approved', 'fmt': 'xlsx', 'round': 1})
+        self.assert_only_charged(before, tables_now())
         self.assertEqual((refused.status_code, refused.json()['error']), (503, exports.XLSX_NOT_MADE))
         self.assertTrue(logs.output[0].endswith(': cell-too-long'), logs.output)
         self.assertFalse(Export.objects.filter(fmt='xlsx').exists())
@@ -555,9 +590,11 @@ class ExcelTests(ExportCase):
         request that ends in NotMade has been counted - and with it the member's next report of the window is refused."""
         self.approve('45385')
         with mock.patch.object(timezone, 'now', return_value=rate.window_start(600) + timedelta(seconds=601)):
+            before = tables_now()
             with mock.patch.object(physician_xlsx, 'write', side_effect=physician_xlsx.Refused('cell-too-long')), \
                     self.assertLogs('studio.exports', 'ERROR'):
                 self.assertEqual(self.export('approved', 'xlsx').status_code, 503)
+            self.assert_only_charged(before, tables_now())
             self.assertEqual(self.export('approved').status_code, 429)  # the one report of the window was spent
         self.assertFalse(Export.objects.exists())
 
