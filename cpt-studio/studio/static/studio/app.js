@@ -4339,13 +4339,11 @@ function dialogDoc(exporting) {
   return state.doc?.id === exporting.encounter && roundNumber(state.doc) === exporting.round ? state.doc : exporting.doc;
 }
 
-// Draws the export dialog's options from the read it shows (dialogDoc), with the file being made, if any; on another
-// document's dialog, that file makes every option wait without naming one. `focus` ([kind, fmt]) is the option to give
-// the focus once drawn when the focus was lost meanwhile (a disabled button cannot hold it); else an option that held
-// the focus keeps it, as drawn again.
-// While the page loads the latest, every option waits without naming one; a file just made of this document makes its
-// option wait (state.made). Markup the same as drawn is not drawn again, so a read that changes nothing in the dialog
-// takes no option from under the focus.
+// Draws the export dialog's options from the read it shows (dialogDoc). The file being made says so; every option waits,
+// none named, while another document's file is made, a file made is still downloading or the page loads the latest; a
+// file just made of this document makes its option wait (state.made). `focus` ([kind, fmt]) takes the focus once drawn
+// if it was lost (a disabled button cannot hold it); a held focus stays. Markup the same as drawn is not drawn again, so
+// a read that changes nothing takes no option from under the focus.
 function drawExportOptions(focus = null) {
   const exporting = state.exporting;
   if (!exporting) return;
@@ -4442,8 +4440,8 @@ function startDownload(url, filename) {
 // refusal (the front door's limit, 429; a session that ended; any answer but 2xx) is seen and said in plain words instead
 // of going unread to the browser's downloads while the page says the file is downloading (refutation r2, finding 21).
 // It is then saved from the answer's bytes, a Blob - which the browser may keep on disk, so a file up to the bundle limit
-// is not held in the page twice - under its own name. The address goes a minute later, or when the page leaves
-// (releaseObjectUrls). Resolves once the browser has the file; rejects with an ApiError that says why it has not.
+// is not held in the page twice - under its own name. The address goes a minute later or at an end (releaseObjectUrls),
+// and none is made after one. Resolves once the browser has the file; rejects with an ApiError that says why it has not.
 async function saveDownload(url, filename) {
   let response;
   try {
@@ -4458,9 +4456,12 @@ async function saveDownload(url, filename) {
   if (response.status === 403) {
     forgetMemory();  // a forced password change: an end (R2-18), as at the view's download
     state.standbyOn = false;  // it holds: no worker made ready ahead again (R2-10)
+    releaseObjectUrls();
   }
   if (!response.ok) throw new ApiError(await downloadRefusal(response), response.status);
-  const address = URL.createObjectURL(await response.blob());
+  const blob = await response.blob();
+  if (state.leaving || idle.gone) throw new ApiError('Your session has ended. Sign in again.', 401);
+  const address = URL.createObjectURL(blob);
   if (!(state.objectUrls instanceof Set)) state.objectUrls = new Set();
   state.objectUrls.add(address);
   startDownload(address, typeof filename === 'string' && filename ? filename : savedName(response));

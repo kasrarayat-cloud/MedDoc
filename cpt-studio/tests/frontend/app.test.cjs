@@ -5880,6 +5880,76 @@ test('R2-18: a forced password change met at a download the page saves - the ori
   });
 });
 
+test('X1-7 (phileak-4, page-1): a forced password change met at a download lets go of every file the page saved before it; the front door\'s 429 keeps them', async () => {
+  const address = `/api/reports/${UUID}/download`;
+  const saved = ['blob:https://cpt.test/excel-1', 'blob:https://cpt.test/pdf-1'];
+  const cases = [[{ status: 403, body: { error: 'password_change_required' } }, saved],
+    [{ status: 429, type: 'text/html', body: '<html>429 Too Many Requests</html>', headers: { 'Retry-After': '60' } }, []]];
+  for (const [answer, gone] of cases) {
+    await withPage({ answers: [{ match: (method, url) => url === address, ...answer }] }, async ({ calls }) => {
+      const revoked = [];
+      URL.revokeObjectURL = value => revoked.push(value);
+      app.state.objectUrls = new Set(saved);
+      try {
+        await assert.rejects(app.saveDownload(address, ''), { status: answer.status });
+        assert.deepEqual(revoked.sort(), gone, `${answer.status}: the addresses let go`);
+        assert.deepEqual([...app.state.objectUrls], answer.status === 403 ? [] : saved);
+        assert.deepEqual(calls.filter(call => call.download || call.assign), [], `${answer.status}: nothing saved, the page stays`);
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+});
+
+test('X1-7 (page-1): bytes that arrive once the page has ended are never made a file - no address, no download - whether its own read ended it or another tab did', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const address = `/api/reports/${UUID}/download`;
+  for (const end of ['leaving', 'gone', 'none']) {
+    await withPage({}, async ({ calls }) => {
+      const made = [];
+      URL.createObjectURL = blob => { made.push(blob); return 'blob:test'; };
+      const held = holdDownload(address);
+      const saving = app.saveDownload(address, 'CPT-Studio-approved-r2-20261126T184005.xlsx');
+      await settle(() => held.length === 1);
+      if (end === 'leaving') app.state.leaving = true;
+      if (end === 'gone') app.idle.gone = true;
+      held[0]();
+      if (end === 'none') {  // the control: bytes that arrive before any end are saved
+        await saving;
+        assert.equal(made.length, 1);
+        assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), ['CPT-Studio-approved-r2-20261126T184005.xlsx']);
+      } else {
+        await assert.rejects(saving, { status: 401 });
+        assert.deepEqual([made, calls.filter(call => call.download)], [[], []], `${end}: nothing made, nothing given to the browser`);
+      }
+      app.state.objectUrls = new Set();
+    });
+  }
+  // through the dialog: the Excel file is made (201), the page's own read is answered 401 and the page leaves, then the
+  // bytes arrive
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const report = { id: 'f6100000-0000-4000-8000-0000000000e7', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261126T184007.xlsx',
+    generated_at: '2026-11-26T18:40:07Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000e7/download', current: true };
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${reviewed.id}/reports`, status: 201, body: report },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${reviewed.id}`, status: 401, body: { error: 'Sign in to continue.' } }] }, async ({ calls }) => {
+    const made = [];
+    URL.createObjectURL = blob => { made.push(blob); return 'blob:test'; };
+    const held = holdDownload(report.download_url);
+    Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 97, docKey: '', viewerKey: app.viewerKey(reviewed) });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    await settle(() => held.length === 1 && app.state.leaving === true);
+    assert.ok(calls.some(call => typeof call.assign === 'string' && call.assign.startsWith('/login/')), 'the page left for the sign-in');
+    held[0]();
+    await settle(() => !app.state.pending.has('export'));
+    assert.deepEqual([made, calls.filter(call => call.download)], [[], []]);
+    app.state.objectUrls = new Set();
+  });
+});
+
 test('R2-18, R2-10: a forced password change met at a download the page saves holds: no worker is made ready ahead after it', async () => {
   const working = fakeLibrary();
   const original = `/api/encounters/${UUID}/original`;
