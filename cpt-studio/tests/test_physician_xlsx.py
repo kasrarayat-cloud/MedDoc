@@ -9,6 +9,7 @@ is logged; then (5.3) the file against the approved PDF made from the same saved
 written to disk."""
 import copy
 import dataclasses
+import hashlib
 import io
 import json
 import os
@@ -436,7 +437,7 @@ class StructureTests(XlsxCase):
         content, _, _ = self.made()
         self.assertEqual(set(xlsx.REQUIRED_ATTRIBUTES), {
             'dimension', 'sheetView', 'sheetFormatPr', 'col', 'pageMargins', 'ignoredError', 'sheet', 'cellStyle',
-            'Relationship', 'Default', 'Override', 'pane', 'selection', 'row', 'c', 'xf'})
+            'Relationship', 'Default', 'Override', 'pane', 'selection', 'row', 'c', 'xf', 'sz', 'name', 'family'})
         self.assertEqual(xlsx.REQUIRED_ATTRIBUTES['pageMargins'], ('left', 'right', 'top', 'bottom', 'header', 'footer'))
         self.assertEqual(xlsx.REQUIRED_ATTRIBUTES['sheet'], ('name', 'sheetId', 'r:id'))
         seen = set()
@@ -824,6 +825,176 @@ class GateTests(XlsxCase):
         good, _, _ = self.made()
         self.assertIn(b'<f', parts_of(good)['xl/styles.xml'])  # <font> and <fill>: a byte search would refuse it
         self.assertEqual(xlsx.problems(good), ())
+
+
+def repacked(content: bytes, *, comment=b'', extra=b'') -> bytes:
+    """``content``'s parts packed again as the writer packs them, but with a zip comment, or an extra field on every
+    entry (local and central): the bytes a container plant needs."""
+    parts = parts_of(content)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for name, data in parts.items():
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type, info.external_attr, info.create_system, info.extra = (
+                zipfile.ZIP_STORED, 0o600 << 16, 3, extra)
+            archive.writestr(info, data)
+        archive.comment = comment
+    return buffer.getvalue()
+
+
+class ClosedWorldGateTests(XlsxCase):
+    """The gate as a closed world (refutation round 1: record-2, record-3, opens-0): every file a finding planted, each
+    asserted applied and still a readable zip of well-formed parts, is refused with the problem that names its kind -
+    a foreign namespace anywhere, a hidden row or column, a width or a view the writer never writes, a constant part
+    changed, a zip comment, an extra field, bytes after the end, a comment, stray text, a run the writer would have
+    escaped, another serialization of the same tree - and the writer's own file passes."""
+
+    def setUp(self):
+        super().setUp()
+        self.standard()
+        self.good, self.report, _ = self.made()
+
+    def plant(self, part, old, new):
+        return planted(self.good, part, old, new)
+
+    def assert_refused(self, cases):
+        self.assertEqual(xlsx.problems(self.good), ())  # the control: the writer's own file
+        for label, content, names in cases:
+            with self.subTest(plant=label):
+                self.assertNotEqual(content, self.good)  # the plant applied
+                with zipfile.ZipFile(io.BytesIO(content)) as archive:  # still a zip whose parts all parse
+                    self.assertIsNone(archive.testzip())
+                    for info in archive.infolist():
+                        ET.fromstring(archive.read(info))
+                found = xlsx.problems(content)
+                self.assertLessEqual(set(names), set(found), found)
+                self.assertLessEqual(set(found), set(xlsx.PROBLEMS))
+
+    def test_a_cell_row_or_value_of_another_namespace_is_refused_however_it_is_declared(self):
+        sheet1, b5 = 'xl/worksheets/sheet1.xml', '<c r="B5" s="2" t="inlineStr"><is><t xml:space="preserve">45385</t></is></c>'
+        foreign = 'xmlns:o="urn:probe"'
+        self.assert_refused([
+            ('is and t foreign', self.plant(sheet1, b5, f'<c r="B5" s="2" t="inlineStr"><o:is {foreign}><o:t>45385</o:t></o:is></c>'),
+             ('namespace', 'cell-type')),
+            ('the cell foreign', self.plant(sheet1, b5, f'<o:c {foreign} r="B5" s="2" t="inlineStr"><is><t xml:space="preserve">45385</t></is></o:c>'),
+             ('namespace', 'cell-reference')),
+            ('a number cell\'s v foreign', self.plant(sheet1, '<c r="A5" s="3"><v>1</v></c>', f'<c r="A5" s="3"><o:v {foreign}>1</o:v></c>'),
+             ('namespace', 'cell-type')),
+            ('the row foreign', planted(self.plant(sheet1, '<row r="5">', f'<o:row {foreign} r="5">'), sheet1,
+                                        '</row><row r="6">', '</o:row><row r="6">'), ('namespace', 'row-order')),
+            ('a default namespace declared again', self.plant(sheet1, b5, '<c r="B5" s="2" t="inlineStr"><is xmlns="urn:probe"><t>45385</t></is></c>'),
+             ('namespace', 'cell-type')),
+            ('t alone foreign', self.plant(sheet1, b5, f'<c r="B5" s="2" t="inlineStr"><is><o:t {foreign}>45385</o:t></is></c>'),
+             ('namespace', 'cell-type')),
+            ('an attribute of another namespace', self.plant(sheet1, '<c r="B5" s="2" t="inlineStr">', f'<c r="B5" s="2" t="inlineStr" o:x="1" {foreign}>'),
+             ('namespace',)),
+            ('an xml: attribute, which needs no declaration', self.plant(sheet1, '<c r="B5" s="2" t="inlineStr">',
+                                                                          '<c r="B5" s="2" t="inlineStr" xml:lang="en">'),
+             ('namespace', 'attribute-unexpected')),
+            # MAIN's own names under a prefix of their own: SpreadsheetML reads them as the same cell, but the writer
+            # never declares one, and the closed world refuses what the writer does not write
+            ('MAIN under another prefix', self.plant(sheet1, b5, f'<c r="B5" s="2" t="inlineStr"><x:is xmlns:x="{MAIN}"><x:t xml:space="preserve">45385</x:t></x:is></c>'),
+             ('namespace', 'not-canonical')),
+        ])
+
+    def test_what_hides_a_value_or_changes_how_it_shows_is_refused(self):
+        sheet1, sheet2 = 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml'
+        workbook, rels, styles = 'xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/styles.xml'
+        hyperlink = f'{RELS}/hyperlink'
+        self.assert_refused([
+            ('row 5 hidden', self.plant(sheet1, '<row r="5">', '<row r="5" hidden="1">'), ('attribute-unexpected',)),
+            ('column B hidden', self.plant(sheet1, '<col min="2" max="2" width="11" customWidth="1"/>',
+                                           '<col min="2" max="2" width="11" customWidth="1" hidden="1"/>'), ('attribute-unexpected',)),
+            ('column C zero wide', self.plant(sheet1, '<col min="3" max="3" width="16" customWidth="1"/>',
+                                              '<col min="3" max="3" width="0" customWidth="1"/>'), ('attribute-unexpected',)),
+            ('column A 300 wide', self.plant(sheet1, '<col min="1" max="1" width="6" customWidth="1"/>',
+                                             '<col min="1" max="1" width="300" customWidth="1"/>'), ('attribute-unexpected',)),
+            ('column B over column C', self.plant(sheet1, '<col min="2" max="2" width="11"', '<col min="2" max="3" width="11"'),
+             ('attribute-unexpected',)),
+            ('another view', self.plant(sheet1, '<sheetView tabSelected="1" workbookViewId="0">', '<sheetView tabSelected="1" workbookViewId="3">'),
+             ('attribute-unexpected',)),
+            ('sheet 2 selected too', self.plant(sheet2, '<sheetView workbookViewId="0"/>', '<sheetView tabSelected="1" workbookViewId="0"/>'),
+             ('attribute-unexpected',)),
+            ('the selection inside the frozen rows', self.plant(sheet1, 'activeCell="A5" sqref="A5"', 'activeCell="A1" sqref="A1"'),
+             ('attribute-unexpected',)),
+            ('an empty row', self.plant(sheet1, '</row><row r="4">', '</row><row r="3"/><row r="4">'), ('element-unexpected',)),
+            ('sheet 2 hidden', self.plant(workbook, 'sheetId="2" r:id="rId2"/>', 'sheetId="2" r:id="rId2" state="hidden"/>'),
+             ('constant-part-differs',)),
+            ('a defined name', self.plant(workbook, '</sheets></workbook>', '</sheets><definedNames><definedName name="z">'
+                                          'HYPERLINK("https://example.invalid/")</definedName></definedNames></workbook>'),
+             ('constant-part-differs',)),
+            ('an external link', self.plant(rels, '</Relationships>', f'<Relationship Id="rId4" Type="{hyperlink}" '
+                                            'Target="https://example.invalid/?q=ZZTITLEZZ" TargetMode="External"/></Relationships>'),
+             ('constant-part-differs',)),
+            ('numbers shown as dates', self.plant(styles, '<xf numFmtId="1" fontId="0"', '<xf numFmtId="14" fontId="0"'),
+             ('constant-part-differs',)),
+            ('text without its quote prefix', self.plant(styles, 'borderId="0" xfId="0" quotePrefix="1"/>', 'borderId="0" xfId="0"/>'),
+             ('constant-part-differs',)),
+            ('a macro workbook', self.plant('[Content_Types].xml', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.'
+                                            'main+xml', 'application/vnd.ms-excel.sheet.macroEnabled.main+xml'),
+             ('constant-part-differs',)),
+            ('sheet 2 not overridden', self.plant('[Content_Types].xml', '<Override PartName="/xl/worksheets/sheet2.xml" ContentType='
+                                                  '"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>', ''),
+             ('constant-part-differs',)),
+            ('a relationship to a missing part', self.plant(rels, 'Target="worksheets/sheet2.xml"', 'Target="worksheets/sheet9.xml"'),
+             ('constant-part-differs',)),
+            ('the sheets swapped', self.plant(rels, f'Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{RELS}/worksheet" '
+                                              'Target="worksheets/sheet2.xml"', f'Target="worksheets/sheet2.xml"/><Relationship '
+                                              f'Id="rId2" Type="{RELS}/worksheet" Target="worksheets/sheet1.xml"'),
+             ('constant-part-differs',)),
+            ('another relationship id', self.plant(workbook, 'r:id="rId2"', 'r:id="rId7"'), ('constant-part-differs',)),
+            ('a size with no value', self.plant(styles, '<font><sz val="11"/>', '<font><sz/>'), ('constant-part-differs', 'attribute-missing')),
+            ('a font with no name', self.plant(styles, '<font><sz val="11"/><name val="Calibri"/>', '<font><sz val="11"/><name/>'),
+             ('constant-part-differs', 'attribute-missing')),
+            ('a font with no family', self.plant(styles, '<name val="Calibri"/><family val="2"/></font><font><b/>',
+                                                 '<name val="Calibri"/><family/></font><font><b/>'), ('constant-part-differs', 'attribute-missing')),
+            ('a font past the list', self.plant(styles, '<xf numFmtId="0" fontId="1"', '<xf numFmtId="0" fontId="9"'), ('constant-part-differs',)),
+            ('a count that is not the fonts\'', self.plant(styles, '<fonts count="2">', '<fonts count="5">'), ('constant-part-differs',)),
+        ])
+
+    def test_a_byte_of_the_container_the_writer_never_writes_is_refused(self):
+        self.assertEqual(xlsx.problems(repacked(self.good)), ())  # the control: packed again the writer's way, still good
+        self.assert_refused([
+            ('a zip comment', repacked(self.good, comment=b'ZZTITLEZZ ZZFILEZZ.pdf'), ('zip-not-canonical',)),
+            ('an extra field', repacked(self.good, extra=b'\x99\x99\x09\x00ZZTITLEZZ'), ('zip-not-canonical',)),
+            ('bytes after the end', self.good + b'ZZTITLEZZ', ('zip-not-canonical',)),
+        ])
+
+    def test_a_comment_stray_text_an_unescaped_run_or_another_serialization_is_refused(self):
+        sheet1 = 'xl/worksheets/sheet1.xml'
+        self.assert_refused([
+            ('a comment', self.plant(sheet1, '</row><row r="5">', '</row><!-- ZZTITLEZZ --><row r="5">'),
+             ('comment-or-instruction', 'not-canonical')),
+            ('an instruction', self.plant(sheet1, '</row><row r="5">', '</row><?probe ZZTITLEZZ?><row r="5">'),
+             ('comment-or-instruction', 'not-canonical')),
+            ('text inside a row', self.plant(sheet1, '<row r="5">', '<row r="5">ZZTITLEZZ'), ('text-unexpected',)),
+            ('white space between rows', self.plant(sheet1, '</row><row r="5">', '</row>\n  <row r="5">'),
+             ('text-unexpected', 'not-canonical')),
+            ('a run the writer escapes', self.plant(sheet1, '>45385<', '>45385_x0001_<'), ('cell-text-escape',)),
+            ('a character reference', self.plant(sheet1, '>45385<', '>&#x34;5385<'), ('not-canonical',)),
+            ('single quotes', self.plant(sheet1, '<row r="5">', "<row r='5'>"), ('not-canonical',)),
+            ('an end tag for an empty element', self.plant(sheet1, '<sheetFormatPr defaultRowHeight="15"/>',
+                                                           '<sheetFormatPr defaultRowHeight="15"></sheetFormatPr>'), ('not-canonical',)),
+        ])
+
+    def test_a_writer_whose_constant_part_changed_makes_a_file_the_gate_refuses(self):
+        """opens-0 W1: the writer's own output, with a constant part changed in the writer, is refused - the gate holds
+        the design's bytes by digest, so it never compares the writer with itself."""
+        real = xlsx._constant_parts
+
+        def template():
+            parts = real()
+            parts['[Content_Types].xml'] = parts['[Content_Types].xml'].replace('sheet.main+xml', 'template.main+xml')
+            return parts
+        report, items = self.built()
+        with mock.patch.object(xlsx, '_constant_parts', side_effect=template):
+            changed = xlsx.write(report, items)
+        self.assertIn(b'template.main+xml', parts_of(changed)['[Content_Types].xml'])
+        self.assertEqual(xlsx.problems(changed), ('constant-part-differs',))
+        for name, data in real().items():  # the pins are the writer's parts today
+            with self.subTest(part=name):
+                self.assertEqual(hashlib.sha256(data.encode('utf-8')).hexdigest(), xlsx.CONSTANT_PART_SHA256[name])
+        self.assertEqual(set(xlsx.CONSTANT_PART_SHA256), set(real()))
 
 
 class LoggedTests(TestCase):

@@ -20,16 +20,22 @@ inline string with a quote prefix and no formula exists anywhere; numbers are on
 and About's two counts, so a code keeps its leading zeros. Seven parts, no metadata part, the zip's entries stored with
 a fixed time: the same report gives the same bytes, and nothing reads the clock, the locale or the time zone.
 
-problems() is the gate every made file passes before it is stored (exports.render_xlsx). It and Refused answer fixed
-names from PROBLEMS, never a value. This module reads only the report and the snapshot items it is given, calls nothing
-outside the process and writes nothing; at import it only defines constants.
+problems() is the gate every made file passes before it is stored (exports.render_xlsx): a closed world, which
+accepts only the package this writer makes - the zip laid out as _package lays it out, the five constant parts the
+design's bytes (pinned by digest), each worksheet only the elements, attributes, values and namespaces the writer
+writes, in its own serialization - and refuses everything else. It and Refused answer fixed names from PROBLEMS, never
+a value. This module reads only the report and the snapshot items it is given, calls nothing outside the process and
+writes nothing; at import it only defines constants.
 """
 from __future__ import annotations
 
+import hashlib
 import io
 import re
+import struct
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from xml.sax.saxutils import escape
 
 from reportlab.platypus.paragraph import split as _rl_split, strip as _rl_strip
@@ -99,6 +105,9 @@ PROBLEMS = (
     'not-utf8', 'not-xml', 'root-differs', 'child-order', 'formula', 'cell-type', 'cell-style', 'row-order',
     'cell-reference', 'dimension', 'styles-count', 'attribute-missing', 'pane', 'ignored-errors',
     'cell-text-too-long', 'sheet-names', 'synthetic-marker', 'unreadable',
+    # the gate's closed world (refutation round 1, record-2, record-3, opens-0)
+    'zip-not-canonical', 'constant-part-differs', 'namespace', 'comment-or-instruction', 'element-unexpected',
+    'attribute-unexpected', 'text-unexpected', 'cell-text-escape', 'not-canonical',
 )
 
 # The attributes each element must carry (EXCEL-SPEC 3.2.4): the writer writes them, the gate checks them, and
@@ -106,6 +115,7 @@ PROBLEMS = (
 REQUIRED_ATTRIBUTES = {
     # marked required by ECMA-376 (recalled, not measured)
     'dimension': ('ref',), 'sheetView': ('workbookViewId',), 'sheetFormatPr': ('defaultRowHeight',),
+    'sz': ('val',), 'name': ('val',), 'family': ('val',),
     'pageMargins': ('left', 'right', 'top', 'bottom', 'header', 'footer'), 'ignoredError': ('sqref',),
     'sheet': ('name', 'sheetId', 'r:id'), 'cellStyle': ('xfId',), 'Relationship': ('Id', 'Type', 'Target'),
     'Default': ('Extension', 'ContentType'), 'Override': ('PartName', 'ContentType'),
@@ -436,6 +446,38 @@ def write(report, items) -> bytes:
 
 
 # --- the gate: what every made file is checked for before it is stored ------------------------------------------------
+# A closed world (refutation round 1: record-2, record-3, opens-0). The gate accepts only the package this writer makes
+# and refuses everything else, rather than looking for shapes it knows to be bad: the zip laid out byte for byte as
+# _package lays it out; the five parts that never vary the design's own bytes, pinned here by digest (a comparison with
+# _constant_parts() would compare the writer with itself, and pass a writer whose constant changed); each worksheet
+# holding only MAIN's elements where the writer puts them, with exactly the attributes and values it writes, no
+# namespace but the two it declares, no comment, instruction or stray text, and its bytes its tree written as the writer
+# writes one. Beside them, the checks of what the file holds (no formula, a string or a number in every cell, the order
+# of rows and cells, the used range, the frozen pane, the markers) name their own problems.
+# A fresh render of the same snapshot compared with the stored bytes was weighed and not built: the writer is
+# deterministic, but a second render runs the same code, so it can fail only on a writer that is not, never on one that
+# is wrong - and a wrong writer is the only way a shape outside this world reaches the gate.
+
+XML_SPACE = '{http://www.w3.org/XML/1998/namespace}space'
+# The five constant parts' sha256, so a change to any of them is made deliberately in two places (and with WRITER,
+# D-X-29); tests/test_physician_xlsx.py holds _constant_parts() to these.
+CONSTANT_PART_SHA256 = {
+    '[Content_Types].xml': '6da75d1af62ca7e29ac4d531247ee1f2d075cdd69f20010a9fd85e6ece51e2e7',
+    '_rels/.rels': '9f96bb683e71c45171c7ae310bf6c37fb5a834bb9738497ac7084c42ac9c2d9a',
+    'xl/workbook.xml': 'b671e2c8de1343cabf37054878e998227a7e8122007a1279e5fc9df0bb387c87',
+    'xl/_rels/workbook.xml.rels': '2a97d1a56a4698cb1e2290e1a7a60392e23e65adae18ab2d99e2e682486ecf3a',
+    'xl/styles.xml': '5b529111427ae0e4f3c0077594286a679f9980635e550fc13ede4fb6561554d6',
+}
+# _package's zip, as zipfile writes it: version 2.0, made on Unix, stored, dated ZIP_TIME, the writer's mode.
+_LOCAL_ENTRY = struct.Struct('<4sHHHHHIIIHH')
+_CENTRAL_ENTRY = struct.Struct('<4sHHHHHHIIIHHHHHII')
+_END_RECORD = struct.Struct('<4sHHHHIIH')
+ZIP_VERSION, ZIP_MADE_BY, ZIP_MODE = 20, (3 << 8) | 20, 0o600 << 16
+ZIP_DOS_TIME, ZIP_DOS_DATE = 0, (1 << 5) | 1  # ZIP_TIME, 1980-01-01 00:00:00, as a zip stores it
+_UNITS_WIDTH = re.compile('[89]|[12][0-9]|30')  # column D's width: units_width's 8 to 30
+_ROW_NUMBER = re.compile('[1-9][0-9]*')
+_TEXT_STYLE = re.compile(f'[{BOLD}{TEXT}]')
+
 
 def _local(tag) -> str:
     return tag.rsplit('}', 1)[-1] if isinstance(tag, str) else ''
@@ -445,21 +487,170 @@ def _attribute(name: str) -> str:
     return f'{{{RELS}}}{name[2:]}' if name.startswith('r:') else name
 
 
+def _main(name: str) -> str:
+    return f'{{{MAIN}}}{name}'
+
+
+def _laid_out(content: bytes) -> bool:
+    """Whether ``content`` is laid out exactly as _package lays out the seven parts: from its first byte, each part's
+    local entry (stored, dated ZIP_TIME, no extra field, no data descriptor, its own CRC), then the central directory
+    naming the same entries with the writer's mode and no extra field or comment, then the end record with no comment,
+    ending the file - so no byte is anywhere the writer puts none (a comment, an extra field, a gap, bytes after the
+    end)."""
+    offset, entries = 0, []
+    for name in PARTS:
+        if offset + _LOCAL_ENTRY.size > len(content):
+            return False
+        (signature, version, flags, method, dos_time, dos_date, crc, size, length, name_length,
+         extra_length) = _LOCAL_ENTRY.unpack_from(content, offset)
+        start = offset + _LOCAL_ENTRY.size + name_length + extra_length
+        body = content[start:start + size]
+        if ((signature, version, flags, method, dos_time, dos_date, extra_length, length)
+                != (b'PK\x03\x04', ZIP_VERSION, 0, 0, ZIP_DOS_TIME, ZIP_DOS_DATE, 0, size)
+                or content[offset + _LOCAL_ENTRY.size:start] != name.encode('ascii')
+                or len(body) != size or zlib.crc32(body) != crc):
+            return False
+        entries.append((name.encode('ascii'), offset, crc, size))
+        offset = start + size
+    directory = offset
+    for raw_name, local, crc, size in entries:
+        if offset + _CENTRAL_ENTRY.size > len(content):
+            return False
+        fields = _CENTRAL_ENTRY.unpack_from(content, offset)
+        end = offset + _CENTRAL_ENTRY.size + fields[10]
+        wanted = (b'PK\x01\x02', ZIP_MADE_BY, ZIP_VERSION, 0, 0, ZIP_DOS_TIME, ZIP_DOS_DATE, crc, size, size,
+                  0, 0, 0, 0, ZIP_MODE, local)
+        if fields[:10] + fields[11:] != wanted or content[offset + _CENTRAL_ENTRY.size:end] != raw_name:
+            return False
+        offset = end
+    return (len(content) == offset + _END_RECORD.size and _END_RECORD.unpack_from(content, offset)
+            == (b'PK\x05\x06', 0, 0, len(PARTS), len(PARTS), offset - directory, directory, 0))
+
+
+def _declarations(data: bytes) -> tuple:
+    """(every namespace a part declares, as (prefix, uri, on its root), in order; whether it holds a comment or a
+    processing instruction) - neither of which a parsed tree shows."""
+    declared, aside, started = [], False, False
+    for event, payload in ET.iterparse(io.BytesIO(data), events=('start', 'start-ns', 'comment', 'pi')):
+        if event == 'start-ns':
+            declared.append((*payload, not started))
+        elif event == 'start':
+            started = True
+        else:
+            aside = True
+    return declared, aside
+
+
+def _attributes(element, wanted, add) -> None:
+    """``element`` carries exactly ``wanted`` - (name, a value or a pattern) pairs - in that order: a missing one is
+    attribute-missing; another, another order or another value is attribute-unexpected."""
+    names = [name for name, _ in wanted]
+    if any(name not in element.attrib for name in names):
+        add('attribute-missing')
+    present = [(name, value) for name, value in element.attrib.items() if name in names]
+    expected = [(name, want) for name, want in wanted if name in element.attrib]
+    if (len(present) != len(element.attrib) or [name for name, _ in present] != [name for name, _ in expected]
+            or not all(want.fullmatch(value) if isinstance(want, re.Pattern) else value == want
+                       for (_, value), (_, want) in zip(present, expected))):
+        add('attribute-unexpected')
+
+
+def _skeleton(first: bool, last_row: int) -> tuple:
+    """A worksheet as the writer writes it but for its rows: (MAIN's tag, its attributes, its children - None for
+    sheetData, whose rows _rows_shape reads)."""
+    used = f'A1:{"K" if first else "B"}{last_row}'
+    cols = tuple(('col', (('min', str(n)), ('max', str(n)), ('width', _UNITS_WIDTH if width is None else str(width)),
+                          ('customWidth', '1')), ())
+                 for n, width in enumerate(WIDTHS if first else ABOUT_WIDTHS, start=1))
+    view = (('sheetView', (('tabSelected', '1'), ('workbookViewId', '0')), (
+        ('pane', (('ySplit', '4'), ('topLeftCell', 'A5'), ('activePane', 'bottomLeft'), ('state', 'frozen')), ()),
+        ('selection', (('pane', 'bottomLeft'), ('activeCell', 'A5'), ('sqref', 'A5')), ())))
+        if first else ('sheetView', (('workbookViewId', '0'),), ()))
+    margins = (('left', '0.7'), ('right', '0.7'), ('top', '0.75'), ('bottom', '0.75'), ('header', '0.3'),
+               ('footer', '0.3'))
+    return ('worksheet', (), (
+        ('dimension', (('ref', used),), ()), ('sheetViews', (), (view,)),
+        ('sheetFormatPr', (('defaultRowHeight', '15'),), ()), ('cols', (), cols), ('sheetData', (), None),
+        ('pageMargins', margins, ()),
+        ('ignoredErrors', (), (('ignoredError', (('sqref', used), ('numberStoredAsText', '1')), ()),))))
+
+
+def _shaped(element, shape, add) -> None:
+    """``element`` is ``shape``'s: its tag, exactly its attributes, and exactly its children, each shaped in turn."""
+    tag, attributes, children = shape
+    if element.tag != _main(tag):
+        add('element-unexpected')
+        return
+    _attributes(element, attributes, add)
+    if children is None:
+        _rows_shape(element, add)
+        return
+    if len(element) != len(children):
+        add('element-unexpected')
+    for child, expected in zip(element, children):
+        _shaped(child, expected, add)
+
+
+def _rows_shape(data, add) -> None:
+    """sheetData holds rows of cells only, as the writer writes them: a row its number alone; a text cell its reference,
+    a text style and t="inlineStr" and one <is> holding one <t xml:space="preserve">; a number cell its reference and
+    the number style and one <v>."""
+    for row in data:
+        if row.tag != _main('row') or not len(row):
+            add('element-unexpected')
+            continue
+        _attributes(row, (('r', _ROW_NUMBER),), add)
+        for cell in row:
+            if cell.tag != _main('c'):
+                add('element-unexpected')
+                continue
+            text = 't' in cell.attrib
+            _attributes(cell, (('r', _REF), ('s', _TEXT_STYLE), ('t', 'inlineStr')) if text
+                        else (('r', _REF), ('s', str(NUMBER))), add)
+            inner = list(cell)
+            if [child.tag for child in inner] != [_main('is' if text else 'v')]:
+                add('element-unexpected')
+                continue
+            _attributes(inner[0], (), add)
+            if text:
+                shown = list(inner[0])
+                if [child.tag for child in shown] != [_main('t')]:
+                    add('element-unexpected')
+                    continue
+                _attributes(shown[0], ((XML_SPACE, 'preserve'),), add)
+                inner = shown
+            if len(inner[0]):
+                add('element-unexpected')
+
+
+def _written(element, root: bool = True) -> str:
+    """``element`` as the writer writes an element of a worksheet: MAIN's names unprefixed, its attributes in order
+    (xml:space as such), its text escaped as escape() escapes it, an element with no text and no child closed on
+    itself; the root declares MAIN and the relationships namespace, as _worksheet does."""
+    attributes = (f' xmlns="{MAIN}" xmlns:r="{RELS}"' if root else '') + ''.join(
+        f' {"xml:space" if name == XML_SPACE else name}="{escape(value, {chr(34): "&quot;"})}"'
+        for name, value in element.attrib.items())
+    inner = (escape(element.text) if element.text else '') + ''.join(_written(child, False) for child in element)
+    tag = _local(element.tag)
+    return f'<{tag}{attributes}>{inner}</{tag}>' if inner else f'<{tag}{attributes}/>'
+
+
 def _cells(sheet, add) -> tuple:
     """(first row, last row, every cell's decoded text by reference) of a worksheet's sheetData, after its order, types
-    and styles are checked; the used range as (last column number, last row)."""
-    data = sheet.find(f'{{{MAIN}}}sheetData')
+    and styles are checked; the used range as (last column number, last row). Every tag is compared with MAIN's: an
+    element of another namespace is not SpreadsheetML's, whatever its local name."""
+    data = sheet.find(_main('sheetData'))
     rows = [] if data is None else list(data)
     texts, last_row, last_col, previous = {}, 0, 0, 0
     for row in rows:
         number = row.get('r')
-        if _local(row.tag) != 'row' or not number or not _DIGITS.fullmatch(number) or int(number) <= previous:
+        if row.tag != _main('row') or not number or not _DIGITS.fullmatch(number) or int(number) <= previous:
             add('row-order')
             continue
         previous, column_before = int(number), 0
         for cell in row:
             ref = _REF.fullmatch(cell.get('r') or '')
-            if _local(cell.tag) != 'c' or ref is None or ref.group(2) != number:
+            if cell.tag != _main('c') or ref is None or ref.group(2) != number:
                 add('cell-reference')
                 continue
             column = _column_number(ref.group(1))
@@ -469,19 +660,21 @@ def _cells(sheet, add) -> tuple:
             last_row, last_col = max(last_row, int(number)), max(last_col, column)
             kind, style, children = cell.get('t'), cell.get('s'), list(cell)
             if kind == 'inlineStr':
-                inline = children[0] if len(children) == 1 and _local(children[0].tag) == 'is' else None
+                inline = children[0] if len(children) == 1 and children[0].tag == _main('is') else None
                 shown = list(inline) if inline is not None else []
-                if len(shown) != 1 or _local(shown[0].tag) != 't' or len(shown[0]) or not shown[0].text:
+                if len(shown) != 1 or shown[0].tag != _main('t') or len(shown[0]) or not shown[0].text:
                     add('cell-type')
                     continue
                 if style not in (str(BOLD), str(TEXT)):
                     add('cell-style')
                 text = decoded(shown[0].text)
+                if _ESCAPE_RUN.sub('_x005F_', text) != shown[0].text:  # a run the writer would have escaped
+                    add('cell-text-escape')
                 if utf16_units(text) > CELL_LIMIT:
                     add('cell-text-too-long')
                 texts[cell.get('r')] = text
             elif kind is None:
-                value = children[0] if len(children) == 1 and _local(children[0].tag) == 'v' else None
+                value = children[0] if len(children) == 1 and children[0].tag == _main('v') else None
                 if value is None or len(value) or not _NUMBER.fullmatch(value.text or ''):
                     add('cell-type')
                     continue
@@ -513,34 +706,45 @@ def _marker(row, texts) -> bool:
     return ref == f'A{row.get("r")}' and texts.get(ref) == physician_report.SYNTHETIC_FOOTER
 
 
-def _worksheet_problems(sheet, first: bool, add) -> None:
-    if [child.tag for child in sheet] != [f'{{{MAIN}}}{name}' for name in WORKSHEET_CHILDREN]:
+def _worksheet_problems(sheet, data: bytes, first: bool, add) -> None:
+    if [child.tag for child in sheet] != [_main(name) for name in WORKSHEET_CHILDREN]:
         add('child-order')
     if any(_local(element.tag) == 'f' for element in sheet.iter()):
         add('formula')
+    for element in sheet.iter():
+        if not element.tag.startswith(f'{{{MAIN}}}') or any(
+                name.startswith('{') and name != XML_SPACE for name in element.attrib):
+            add('namespace')
+        if element.tail or (element.text and element.tag not in (_main('t'), _main('v'))):
+            add('text-unexpected')
     head, tail, texts, used = _cells(sheet, add)
-    dimension = sheet.find(f'{{{MAIN}}}dimension')
+    last_row = int(tail.get('r')) if tail is not None and _DIGITS.fullmatch(tail.get('r') or '') else used[1]
+    _shaped(sheet, _skeleton(first, last_row), add)
+    dimension = sheet.find(_main('dimension'))
     covered = _range(dimension.get('ref')) if dimension is not None else None
     if covered is None or covered[0] < used[0] or covered[1] < used[1]:
         add('dimension')
-    ignored = sheet.findall(f'{{{MAIN}}}ignoredErrors/{{{MAIN}}}ignoredError')
+    ignored = sheet.findall(f'{_main("ignoredErrors")}/{_main("ignoredError")}')
     if not ignored or not any(_range(item.get('sqref')) == used and item.get('numberStoredAsText') == '1'
                               for item in ignored):
         add('ignored-errors')
     if first:
-        pane = sheet.find(f'{{{MAIN}}}sheetViews/{{{MAIN}}}sheetView/{{{MAIN}}}pane')
+        pane = sheet.find(f'{_main("sheetViews")}/{_main("sheetView")}/{_main("pane")}')
         if pane is None or (pane.get('state'), pane.get('ySplit'), pane.get('topLeftCell')) != ('frozen', '4', 'A5'):
             add('pane')
     if not (_marker(head, texts) and _marker(tail, texts)) or head is tail:
         add('synthetic-marker')
+    if data != (HEAD + _written(sheet)).encode('utf-8'):
+        add('not-canonical')
 
 
 def _inspect(content, add) -> None:
     if not isinstance(content, (bytes, bytearray)) or not bytes(content[:4]) == b'PK\x03\x04':
         add('not-a-zip')
         return
+    content = bytes(content)
     try:
-        archive = zipfile.ZipFile(io.BytesIO(bytes(content)))
+        archive = zipfile.ZipFile(io.BytesIO(content))
     except (zipfile.BadZipFile, OSError, ValueError, EOFError):
         add('not-a-zip')
         return
@@ -553,6 +757,8 @@ def _inspect(content, add) -> None:
                 add('entry-not-stored')
             if info.date_time != ZIP_TIME:
                 add('entry-time-differs')
+        if not _laid_out(content):
+            add('zip-not-canonical')
         try:
             damaged = archive.testzip() is not None
         except Exception:  # noqa: BLE001 - an entry that cannot be read is a damaged zip
@@ -560,12 +766,15 @@ def _inspect(content, add) -> None:
         if damaged:
             add('zip-damaged')
             return
-        roots = {}
+        roots, raw = {}, {}
         for info in infos:
             data = archive.read(info)
             if b'<!DOCTYPE' in data or b'<!ENTITY' in data:
                 add('doctype-or-entity')
                 continue
+            if info.filename in CONSTANT_PART_SHA256 and hashlib.sha256(data).hexdigest() != CONSTANT_PART_SHA256[
+                    info.filename]:
+                add('constant-part-differs')
             try:
                 data.decode('utf-8')
             except UnicodeDecodeError:
@@ -573,8 +782,15 @@ def _inspect(content, add) -> None:
                 continue
             try:
                 roots[info.filename] = ET.fromstring(data)
+                declared, aside = _declarations(data)
             except ET.ParseError:
                 add('not-xml')
+                continue
+            raw[info.filename] = data
+            if aside:
+                add('comment-or-instruction')
+            if info.filename.startswith('xl/worksheets/') and declared != [('', MAIN, True), ('r', RELS, True)]:
+                add('namespace')
     for name, root in roots.items():
         if root.tag != ROOTS.get(name):
             add('root-differs')
@@ -584,24 +800,25 @@ def _inspect(content, add) -> None:
                 add('attribute-missing')
     styles = roots.get('xl/styles.xml')
     if styles is not None:
-        if [child.tag for child in styles] != [f'{{{MAIN}}}{name}' for name in STYLE_CHILDREN]:
+        if [child.tag for child in styles] != [_main(name) for name in STYLE_CHILDREN]:
             add('child-order')
-        formats = styles.find(f'{{{MAIN}}}cellXfs')
+        formats = styles.find(_main('cellXfs'))
         if formats is None or formats.get('count') != '4' or len(formats) != 4:
             add('styles-count')
     workbook = roots.get('xl/workbook.xml')
-    names = tuple(sheet.get('name') for sheet in workbook.iter(f'{{{MAIN}}}sheet')) if workbook is not None else ()
+    names = tuple(sheet.get('name') for sheet in workbook.iter(_main('sheet'))) if workbook is not None else ()
     if names != SHEET_NAMES:
         add('sheet-names')
     for index, name in enumerate(('xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml')):
         if name in roots and roots[name].tag == ROOTS[name]:
-            _worksheet_problems(roots[name], index == 0, add)
+            _worksheet_problems(roots[name], raw[name], index == 0, add)
 
 
 def problems(content) -> tuple:
     """The gate (EXCEL-SPEC 3.2.5): the fixed names of what is wrong with ``content`` as this writer's file, () when
-    nothing is. It matches parsed tags, never bytes (a byte search for '<f' would match <font> and <fill>), and it
-    never answers a value."""
+    nothing is - a closed world, so () means the package is exactly one this writer makes (the section's comment says
+    what is compared). It matches parsed tags and laid-out bytes, never a byte search for a name (one for '<f' would
+    match <font> and <fill>), and it never answers a value."""
     found = []
 
     def add(name):
