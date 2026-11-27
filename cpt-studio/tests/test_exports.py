@@ -8,15 +8,19 @@ CSV exports an earlier release stored, still listed and served exactly as stored
 what refuses it and what is logged then. The PDF's layout and wording in depth have their own modules:
 tests/test_physician_report.py and tests/test_physician_report_scan.py; the Excel file's, tests/test_physician_xlsx.py.
 Synthetic data only."""
+import contextlib
 import dataclasses
 import hashlib
 import inspect
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 from unittest import mock
 
 from django.apps import apps
@@ -340,22 +344,49 @@ class TxtAndCsvTests(ExportCase):
                 self.assertEqual(self.client_for(self.outsider).get(report['download_url']).status_code, 404)
 
 
-# What a request refused with NotMade leaves as it found (refutation round 1, record-1): every audit, read and export
-# table, by count and by content row by row; every other table of the app, by count; and the limit table moved only by
-# the charge D-X-28 keeps (assert_only_charged).
-NOT_MADE_RECORD_TABLES = (models.AuditEvent, models.SecurityEvent, models.DisposalEvent, models.AccessRecord,
-                          models.AccessRecordRepeat, models.ExportArtifact, models.ReportArtifact)
+# What a request refused with NotMade leaves as it found (refutation rounds 1 and 2, record-1 and gate-1): every table
+# of the app by a fingerprint of its rows' content, so a row changed in place, or deleted with another added, shows as
+# surely as a row added; the originals store - the one folder the app keeps files in (studio.storage) - by its listing,
+# each file by its sha256; and the limit table moved only by the charge D-X-28 keeps (assert_only_charged). The
+# request itself runs in fresh_folders, so a made file kept anywhere else on disk shows too.
+def _fingerprinted(value):
+    """A row's value as its fingerprint reads it: bytes by their sha256, anything else JSON does not hold as text."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return 'sha256:' + hashlib.sha256(bytes(value)).hexdigest()
+    return str(value)
 
 
 def tables_now() -> tuple:
-    """(each record table's rows, every other table's count, the limit table's windows) as the database holds them."""
-    contents = {model._meta.label: list(model._base_manager.order_by('pk').values())
-                for model in NOT_MADE_RECORD_TABLES}
-    counts = {model._meta.label: model._base_manager.count() for model in apps.get_models(include_auto_created=True)
-              if model not in NOT_MADE_RECORD_TABLES and model is not models.RateWindow}
+    """({every table but the limit table: (its row count, the sha256 of its rows in key order)}, the originals store's
+    listing, the limit table's windows) as the database and the store hold them."""
+    tables = {}
+    for model in apps.get_models(include_auto_created=True):
+        if model is models.RateWindow:
+            continue
+        rows = list(model._base_manager.order_by('pk').values())
+        content = json.dumps(rows, sort_keys=True, default=_fingerprinted).encode('utf-8')
+        tables[model._meta.label] = (len(rows), hashlib.sha256(content).hexdigest())
     limits = {(row.scope, row.key, row.window_start): (row.count, row.last_at)
               for row in models.RateWindow.objects.all()}
-    return contents, counts, limits
+    return tables, stored_files(), limits
+
+
+def stored_files() -> dict:
+    """The originals store as a listing: every path under it, a file by its sha256, a folder as one."""
+    root = Path(settings.ORIGINALS_DIR)
+    return {str(path.relative_to(root)): hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else 'folder'
+            for path in sorted(root.rglob('*'))} if root.exists() else {}
+
+
+@contextlib.contextmanager
+def fresh_folders(test):
+    """The request inside runs with an empty state folder and an empty temporary folder of its own, and must leave both
+    empty, so a made file kept on disk outside the store shows there (refutation round 2, gate-1). Fresh rather than
+    listed: the suite runs its modules side by side, sharing the run's state and temporary folders."""
+    with tempfile.TemporaryDirectory() as state_dir, tempfile.TemporaryDirectory() as temp_dir:
+        with override_settings(STATE_DIR=Path(state_dir)), mock.patch.object(tempfile, 'tempdir', temp_dir):
+            yield
+        test.assertEqual((os.listdir(state_dir), os.listdir(temp_dir)), ([], []), 'a file kept on disk')
 
 
 def counters():
@@ -404,9 +435,10 @@ class ExcelTests(ExportCase):
     written - when it cannot be made, the log naming only a fixed reason or an error's type."""
 
     def assert_only_charged(self, before, after):
-        """Nothing a refused request could write was written: every record table the same, row for row, every other
-        table the same size, and the limit table moved only by the charge D-X-28 keeps - one more on the member's export
-        window and one more on the practice's, nothing else."""
+        """Nothing a refused request could write was written: every table the same, by its rows' content (an update in
+        place or a delete and an insert included), the originals store the same, file for file, and the limit table
+        moved only by the charge D-X-28 keeps - one more on the member's export window and one more on the practice's,
+        nothing else. With fresh_folders around the request: nothing kept anywhere on disk."""
         self.assertEqual(after[0], before[0])
         self.assertEqual(after[1], before[1])
         self.assertEqual(set(before[2]) - set(after[2]), set())
@@ -563,7 +595,7 @@ class ExcelTests(ExportCase):
         for patcher, logged in cases:
             with self.subTest(logged=logged):
                 before = tables_now()
-                with patcher, self.assertLogs('studio.exports', 'ERROR') as logs:
+                with patcher, fresh_folders(self), self.assertLogs('studio.exports', 'ERROR') as logs:
                     refused = self.export('approved', 'xlsx')
                 self.assert_only_charged(before, tables_now())
                 self.assertEqual((refused.status_code, refused.json()), (503, {'error': exports.XLSX_NOT_MADE,
@@ -576,7 +608,7 @@ class ExcelTests(ExportCase):
         r.write_round(long, codes=[r.row('45385', 'ready', modifiers=['x' * 32768])])
         self.assertEqual(self.decide(long, 'L1', '45385', 'approve').status_code, 201)
         before = tables_now()
-        with self.assertLogs('studio.exports', 'ERROR') as logs:
+        with fresh_folders(self), self.assertLogs('studio.exports', 'ERROR') as logs:
             refused = self.post(f'/api/encounters/{long.pk}/reports', {'kind': 'approved', 'fmt': 'xlsx', 'round': 1})
         self.assert_only_charged(before, tables_now())
         self.assertEqual((refused.status_code, refused.json()['error']), (503, exports.XLSX_NOT_MADE))
@@ -584,6 +616,32 @@ class ExcelTests(ExportCase):
         self.assertFalse(Export.objects.filter(fmt='xlsx').exists())
         self.assertFalse(models.AuditEvent.objects.filter(event='export.created').exists())
         self.assertEqual(self.export('approved', 'xlsx').status_code, 201)  # the control: unpatched, it is made
+
+    def test_the_refusal_tests_instruments_each_fail_on_what_they_are_for(self):
+        """The positive control of tables_now, stored_files and fresh_folders (refutation round 2, gate-1, where a
+        count-only reading could not fail): a row changed in place, a row deleted with another added, a file left in the
+        store, and a file kept in the fresh state folder or in a temporary file, each seen."""
+        before = tables_now()
+        models.Encounter.objects.filter(pk=self.enc.pk).update(state='failed')  # in place: the count is the same
+        self.assertNotEqual(tables_now()[0]['studio.Encounter'], before[0]['studio.Encounter'])
+        self.assertEqual(tables_now()[0]['studio.Encounter'][0], before[0]['studio.Encounter'][0])
+        beat = models.WorkerBeat.objects.create(name='x2-control-1', beat_at=timezone.now())
+        middle = tables_now()
+        models.WorkerBeat.objects.filter(pk=beat.pk).delete()
+        models.WorkerBeat.objects.create(name='x2-control-2', beat_at=beat.beat_at)  # one out, one in: the same count
+        self.assertNotEqual(tables_now()[0]['studio.WorkerBeat'], middle[0]['studio.WorkerBeat'])
+        self.assertEqual(tables_now()[0]['studio.WorkerBeat'][0], middle[0]['studio.WorkerBeat'][0])
+        kept = Path(settings.ORIGINALS_DIR, 'synthetic-instrument-control.bin')
+        kept.write_bytes(b'synthetic')
+        try:
+            self.assertEqual(set(stored_files()) - set(middle[1]), {'synthetic-instrument-control.bin'})
+        finally:
+            kept.unlink()
+        for keep in (lambda: Path(settings.STATE_DIR, 'kept.bin').write_bytes(b'synthetic'),
+                     lambda: tempfile.NamedTemporaryFile(delete=False).close()):
+            with self.subTest(kept=keep), self.assertRaisesMessage(AssertionError, 'a file kept on disk'):
+                with fresh_folders(self):
+                    keep()
 
     @override_settings(EXPORT_LIMIT_PER_MEMBER=(1, 600))
     def test_a_refused_excel_request_is_counted_as_a_failed_pdf_is(self):
@@ -593,7 +651,7 @@ class ExcelTests(ExportCase):
         with mock.patch.object(timezone, 'now', return_value=rate.window_start(600) + timedelta(seconds=601)):
             before = tables_now()
             with mock.patch.object(physician_xlsx, 'write', side_effect=physician_xlsx.Refused('cell-too-long')), \
-                    self.assertLogs('studio.exports', 'ERROR'):
+                    fresh_folders(self), self.assertLogs('studio.exports', 'ERROR'):
                 self.assertEqual(self.export('approved', 'xlsx').status_code, 503)
             self.assert_only_charged(before, tables_now())
             self.assertEqual(self.export('approved').status_code, 429)  # the one report of the window was spent
