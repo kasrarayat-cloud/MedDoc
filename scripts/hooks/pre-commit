@@ -14,22 +14,33 @@
 # A tracked clinical file is not a mistake you fix later. This hook is the
 # cheapest place to stop it.
 #
-# WHAT IT BLOCKS: newly ADDED .docx / .pdf outside the fixture allowlist, and
+# WHAT IT BLOCKS: a staged .docx / .pdf outside the fixture allowlist, and
 # (owner direction D437, 2026-11-26) every spreadsheet: .xlsx, .xlsm, .xltx,
-# .ods and .fods - CPT Studio's approved-codes Excel file is a filled export,
-# and a LibreOffice read-back of one writes flat ODS. A spreadsheet is refused
-# before the allowlist is read, so no row of it - an exact name or a fixture
-# folder's glob, both written for blank .docx and .pdf forms - admits one. The
-# extension is matched WITHOUT REGARD TO CASE (walk-good.Xlsx is blocked as
-# walk-good.xlsx is; .docx and .pdf likewise, stricter than the two exact cases
-# this hook first had), once any trailing dots, spaces and control characters
-# are dropped (Windows drops them: 'x.xlsx.' saves as x.xlsx); the allowlist's
-# exact names are still compared exactly. A RENAME or a COPY counts as added:
-# its new name is what history then holds ('git mv walk-good.bin
-# walk-good.xlsx' was a rename, and passed when only additions were read).
-# CSV is not blocked - the tree's own data is CSV (EXCEL-SPEC X-12) - so a CSV
-# view of a filled export is shredded where it was made, never committed.
-# Modifications to already-tracked allowlisted fixtures are fine.
+# .xltm, .xlsb, .xls, .ods, .ots, .fods and .numbers - CPT Studio's
+# approved-codes Excel file is a filled export, and a LibreOffice read-back of
+# one writes flat ODS. A staged file is read for WHAT IT IS too, by its bytes,
+# whatever its name (the Excel lane's refutation, round 2): a zip that holds a
+# workbook's parts (OOXML's xl/workbook, an ODF spreadsheet's mimetype) is a
+# spreadsheet, and any other office container - an OOXML package (its
+# [Content_Types].xml part), an ODF package (its mimetype part) or an OLE2
+# compound file (Excel 97-2003, Word, PowerPoint) - is a document, held to the
+# allowlist as a .docx is: 'approved.xlsx.crdownload', 'approved.bak' and a
+# workbook saved as .xls are what they are. A spreadsheet is refused before the
+# allowlist is read, so no row of it - an exact name or a fixture folder's
+# glob, both written for blank .docx and .pdf forms - admits one, and no
+# variable does. The extension is matched WITHOUT REGARD TO CASE
+# (walk-good.Xlsx is blocked as walk-good.xlsx is; .docx and .pdf likewise,
+# stricter than the two exact cases this hook first had), once any trailing
+# dots, spaces and control characters are dropped (Windows drops them:
+# 'x.xlsx.' saves as x.xlsx); the allowlist's exact names are still compared
+# exactly. EVERY STAGED FILE is read but a deletion: an addition, a copy, a
+# RENAME (its new name is what history then holds: 'git mv walk-good.bin
+# walk-good.xlsx' passed when only additions were read), a CHANGE (a workbook
+# let in once is never refilled unread) and a TYPE CHANGE (a symlink become a
+# file). CSV is not blocked - the tree's own data is CSV (EXCEL-SPEC X-12) -
+# so a CSV view of a filled export is shredded where it was made, never
+# committed. Changes to the allowlisted fixtures are fine, and removing a
+# stray with 'git rm' is never refused.
 #
 # EVERY STAGED NAME IS READ AS STORED, NUL-separated (git diff -z), never as
 # git prints it: by default git C-quotes a path holding a byte over 0x7f, a
@@ -38,6 +49,12 @@
 # lane's refutation, round 1). The list is written to a file in this
 # repository's own git directory under set -e, so a list git cannot give stops
 # the commit: never a pipe or a process substitution whose failure nobody sees.
+#
+# EVERY STAGED BLOB IS READ BY ITS OBJECT ID, from git's own record of the
+# staged entry (git diff --raw), never through a revision built from its name:
+# ':0:<name>' read a name that ends '-g<hex>' as git describe's output and
+# showed that commit instead (round 2). A blob that cannot be read refuses the
+# commit: a doubt is never a pass.
 #
 # The allowlist is BLANK FORMS and TEST FIXTURES only. The distinction that
 # matters is FILLED vs BLANK, not file type — a blank form is a fixture, a
@@ -48,11 +65,28 @@
 # a setup command is a guard that is off. To wire it by hand:
 #     git config core.hooksPath scripts/hooks
 #
-# Deliberate exception, when you are certain the file is blank:
-#     ALLOW_CLINICAL_DOC=1 git commit …
+# Deliberate exception, when you are certain the file is blank and have read
+# it: declare why, in words - a reason of 12 or more characters, as
+# DECLARE_CANCELLATION takes one, never a bare value such as 1:
+#     ALLOW_CLINICAL_DOC='the blank intake form, read and adjudicated' git commit …
+# It admits the documents its refusal lists, and says so; never a spreadsheet.
 # ============================================================================
 
 set -euo pipefail
+
+# A DECLARED REASON, as DECLARE_CANCELLATION takes one (scripts/lib/inflight.sh,
+# inflight_declaration_ok; tests/test_pre_commit_hook.py holds the two to the
+# same verdicts): 12 or more characters, and never a bare token - 1, true, yes,
+# y, on, force, skip - nor 0, no or nothing, which are under 12. Any non-empty
+# value opened the conflict door, 0 and no included (round 2). An audit trail's
+# why is somebody's words or nothing.
+declared() {
+    local reason=${1:-}
+    case "${reason,,}" in
+        ''|1|true|yes|y|on|force|skip) return 1 ;;
+    esac
+    [ "${#reason}" -ge 12 ]
+}
 
 # ============================================================================
 # A CONFLICT MARKER MUST NOT REACH A COMMIT.
@@ -81,72 +115,118 @@ set -euo pipefail
 #
 # Staged content only, so an untracked scratch file with markers is not this
 # hook's business - and ALL of it: every blob the commit stores, read from the
-# index, never the working tree. An addition, a copy, a change, a RENAME (a
-# moved file can change as it moves, and a pure move still stores its blob
-# under a new name) and a TYPE CHANGE (a symlink become a file); a staged file
-# since deleted on disk is read too. A rename passed when only ACM was read
-# (the Excel lane's refutation round 1, X1-13).
+# index by its object id, never the working tree and never a revision built
+# from a name. An addition, a copy, a change, a RENAME (a moved file can change
+# as it moves, and a pure move still stores its blob under a new name) and a
+# TYPE CHANGE (a symlink become a file); a staged file since deleted on disk is
+# read too. A rename passed when only ACM was read (the Excel lane's refutation
+# round 1, X1-13), and a name ending '-g<hex>' passed its markers when its blob
+# was read as ':0:<name>' (round 2).
 # ============================================================================
 names=$(mktemp "$(git rev-parse --git-path pre-commit-names.XXXXXX)")
 trap 'rm -f "$names"' EXIT
 
-conflicted=""
-git diff --cached --name-only -z --diff-filter=ACMRT > "$names"
-while IFS= read -r -d '' f || [ -n "$f" ]; do
-    # ^<<<<<<< / ^>>>>>>> / a bare ^======= line — the three git writes. grep -c
-    # reads the whole blob: with grep -q, git show died of SIGPIPE on a blob
-    # larger than a pipe holds, and pipefail read that as no marker (a staged
-    # 4 MB file with a marker in its first line passed). ":0:$f" is the path's
-    # stage 0, so a colon in the name stays part of the path: ":$f" read
-    # '1:x.txt' as stage 1 of 'x.txt', found nothing and passed it. A gitlink is
-    # no blob: git show refuses it, and it counts as no marker.
-    if [ "$(git show ":0:$f" 2>/dev/null | grep -cE '^(<<<<<<< |>>>>>>> |=======$)')" != 0 ]; then
+# Every entry the commit stores but a deletion, as git records it: NUL-separated
+# raw records, each ':<old mode> <new mode> <old id> <new id> <status>' and then
+# its path; a rename or a copy is listed as the addition of its new name.
+git diff --cached --raw -z --no-abbrev --no-renames --diff-filter=ACMRT > "$names"
+
+conflicted="" unread=""
+while IFS= read -r -d '' meta; do
+    IFS= read -r -d '' f || exit 1  # a record without its path: a list that cannot be read refuses
+    read -r _ mode _ blob _ <<< "$meta"
+    [ "$mode" = 160000 ] && continue  # a gitlink is a commit of another repository, not a blob
+    if [ "$(git cat-file -t "$blob" 2>/dev/null)" != blob ]; then
+        unread="$unread  $(printf '%q' "$f")
+"
+        continue
+    fi
+    # ^<<<<<<< / ^>>>>>>> / a bare ^======= line, with a CR before the line's
+    # end or without one - the three git writes, in a CRLF file too (a lone
+    # '=======' followed by CR passed, round 2). grep -c reads the whole blob:
+    # with grep -q, the read died of SIGPIPE on a blob larger than a pipe
+    # holds, and pipefail read that as no marker (a staged 4 MB file with a
+    # marker in its first line passed).
+    if [ "$(git cat-file blob "$blob" | grep -cE $'^(<<<<<<< |>>>>>>> |=======\r?$)')" != 0 ]; then
         conflicted="$conflicted  $(printf '%q' "$f")
 "
     fi
 done < "$names"
+
+# The refusals print their prose from quoted here-documents, so no word of it is
+# ever run: an unquoted one ran the backticks it held as a command substitution
+# on every refusal (round 2).
+if [ -n "$unread" ]; then
+    {
+        printf '\n  BLOCKED: a staged file cannot be read.\n\n%s\n' "$unread"
+        cat <<'MSG'
+  This hook reads every blob the commit stores, by its id. One it cannot read
+  is a doubt, and a doubt refuses the commit: check the object store
+  ('git fsck'), then stage the file again.
+
+MSG
+    } >&2
+    exit 1
+fi
 if [ -n "$conflicted" ]; then
-    cat >&2 <<MSG
-
-  BLOCKED: a conflict marker is staged.
-
-$conflicted
+    {
+        printf '\n  BLOCKED: a conflict marker is staged.\n\n%s\n' "$conflicted"
+        cat <<'MSG'
   These files carry '<<<<<<<', '=======' or '>>>>>>>' at the start of a line.
   A merge was left unresolved, or its conflict list was truncated by the
   reader. Resolve them — and remember that in this repository a ledger or
   schema conflict is a UNION, not a choice:
 
-      git diff --name-only --diff-filter=U     # the authority, never `| tail`
+      git diff --name-only --diff-filter=U     # the authority, never '| tail'
 
   ⚠️ A UNION IS VERIFIED BY 'git diff --numstat' SHOWING 0 REMOVED, not by
   reading the merged file. A section that survived and a section that was
   re-added look identical.
 
   If a file legitimately contains such a line (a test fixture ABOUT conflict
-  markers, documentation quoting one):
-      ALLOW_CONFLICT_MARKER=1 git commit …
+  markers, documentation quoting one), declare why - a reason of 12 or more
+  characters, never a bare value such as 1:
+      ALLOW_CONFLICT_MARKER='a test fixture about conflict markers' git commit …
 MSG
-    [ -n "${ALLOW_CONFLICT_MARKER:-}" ] || exit 1
-    echo "  ⚠️ ALLOW_CONFLICT_MARKER set — proceeding." >&2
+    } >&2
+    declared "${ALLOW_CONFLICT_MARKER:-}" || exit 1
+    printf '  ⚠️ ALLOW_CONFLICT_MARKER declared: %s — proceeding.\n' "$ALLOW_CONFLICT_MARKER" >&2
 fi
 
 # ── THE RECORD-FIRST CURE — a ruling cited in source must already be recorded ──
 #
-# ⚠️ IT RUNS FIRST, AND DELIBERATELY ABOVE THE `ALLOW_CLINICAL_DOC` EXIT. The two
+# ⚠️ IT RUNS FIRST, AND DELIBERATELY ABOVE THE `ALLOW_CLINICAL_DOC` DOOR. The two
 # guards answer different questions and must not share an escape hatch: if this
-# sat below that line, `ALLOW_CLINICAL_DOC=1` — whose name promises one thing —
+# sat below that door, `ALLOW_CLINICAL_DOC` — whose name promises one thing —
 # would silently disable BOTH. That is how a guard stops guarding without anyone
 # deciding to switch it off. This check has its own door, named for its own job.
 "$(dirname "${BASH_SOURCE[0]}")/../check-ruling-recorded.sh" || exit 1
 
-[ "${ALLOW_CLINICAL_DOC:-}" = "1" ] && exit 0
+# WHAT A STAGED FILE IS, by its bytes: 'spreadsheet', 'document' or nothing (see
+# WHAT IT BLOCKS above). A symlink's or a gitlink's entry holds no file's bytes.
+# Its first bytes are read as output, never by an exit status: head closes the
+# pipe early, and under pipefail that is a failure (SIGPIPE), not an answer. A
+# zip stores its parts' names as written, so they are found in its bytes.
+contents() {
+    local mode=$1 blob=$2 magic
+    case "$mode" in 100644|100755) ;; *) return 0 ;; esac
+    magic=$(git cat-file blob "$blob" 2>/dev/null | head -c 8 | od -An -tx1 | tr -d ' \n' || true)
+    case "$magic" in
+        d0cf11e0a1b11ae1) echo document; return 0 ;;  # an OLE2 compound file
+        504b0304*) ;;                                 # a zip
+        *) return 0 ;;
+    esac
+    if [ "$(git cat-file blob "$blob" | LC_ALL=C grep -caE 'xl/workbook\.|application/vnd\.oasis\.opendocument\.spreadsheet')" != 0 ]; then
+        echo spreadsheet
+    elif [ "$(git cat-file blob "$blob" | LC_ALL=C grep -caE '\[Content_Types\]\.xml|application/vnd\.oasis\.opendocument\.')" != 0 ]; then
+        echo document
+    fi
+}
 
-# Only ADDED files, a rename or a copy counted as added (its new name is what
-# history then holds) - edits of existing fixtures are not the risk.
-git diff --cached --name-only -z --diff-filter=ACR > "$names"
-
-blocked=""
-while IFS= read -r -d '' f || [ -n "$f" ]; do
+blocked="" sheets=""
+while IFS= read -r -d '' meta; do
+  IFS= read -r -d '' f || exit 1
+  read -r _ mode _ blob _ <<< "$meta"
   # the extension as a file system reads the name: trailing dots, spaces and
   # control characters dropped, then lower-cased
   name=$f
@@ -157,11 +237,17 @@ while IFS= read -r -d '' f || [ -n "$f" ]; do
     esac
   done
   extension=$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]')
+  kind=$(contents "$mode" "$blob")
   case "$extension" in
-    # every spreadsheet, before the allowlist is read: none is ever a fixture
-    xlsx|xlsm|xltx|ods|fods) blocked="${blocked}  $(printf '%q' "$f")
+    xlsx|xlsm|xltx|xltm|xlsb|xls|ods|ots|fods|numbers) kind=spreadsheet ;;
+    docx|pdf) [ "$kind" = spreadsheet ] || kind=document ;;
+  esac
+  case "$kind" in
+    # every spreadsheet, by its name or its bytes, before the allowlist is read:
+    # none is ever a fixture
+    spreadsheet) sheets="${sheets}  $(printf '%q' "$f")
 "; continue ;;
-    docx|pdf) ;;
+    document) ;;
     *) continue ;;
   esac
 
@@ -207,29 +293,52 @@ while IFS= read -r -d '' f || [ -n "$f" ]; do
 "
 done < "$names"
 
-[ -z "$blocked" ] && exit 0
+[ -z "$blocked$sheets" ] && exit 0
 
-cat >&2 <<MSG
+if [ -n "$sheets" ]; then
+  {
+    printf '\n  BLOCKED: a spreadsheet is staged.\n\n%s\n' "$sheets"
+    [ -z "$blocked" ] || printf '  And outside the allowlist of blank forms and fixtures:\n\n%s\n' "$blocked"
+    cat <<'MSG'
+  A spreadsheet - by its name (.xlsx, .xlsm, .xltx, .xltm, .xlsb, .xls, .ods,
+  .ots, .fods, .numbers) or by its bytes, whatever its name - is never
+  committed, wherever it is and whatever it holds: no allowlist row and no
+  variable admits one (D437). CPT Studio's approved-codes Excel file is a
+  filled export. If one lands in a commit it cannot be removed with 'git rm' —
+  the blob stays reachable in history, on every clone and on the remote, and
+  clearing it costs a filter-repo rewrite and a force-push over a protected
+  branch. Unstage it, and shred it where it was made.
 
-  BLOCKED: a clinical document is being added to the repository.
+MSG
+  } >&2
+  exit 1
+fi
 
-${blocked}
+if declared "${ALLOW_CLINICAL_DOC:-}"; then
+  printf '\n  ⚠️ ALLOW_CLINICAL_DOC declared: %s\n  Admitted outside the allowlist:\n\n%s\n' \
+    "$ALLOW_CLINICAL_DOC" "$blocked" >&2
+  exit 0
+fi
+
+{
+  printf '\n  BLOCKED: a clinical document is being added to the repository.\n\n%s\n' "$blocked"
+  cat <<'MSG'
   A FILLED document is never a fixture. If one lands in a commit it cannot be
   removed with 'git rm' — the blob stays reachable in history, on every clone
   and on the remote, and clearing it costs a filter-repo rewrite and a
   force-push over a protected branch. That has happened once already.
 
-  A spreadsheet (.xlsx, .xlsm, .xltx, .ods, .fods) is never committed,
-  wherever it is and whatever it holds: no allowlist row admits one (D437).
-
-  If this is genuinely a BLANK form or a test fixture (a .docx or a .pdf), put
-  it under one of:
+  If this is genuinely a BLANK form or a test fixture (a .docx, a .pdf or
+  another office document), read it - its content, not its name - and add a
+  row for it to the allowlist in scripts/hooks/pre-commit, or put it under one
+  of the allowlist's folders:
       apps/transcribe-md/tests/e2e/fixtures/
-      apps/transcribe-md/src/**/__fixtures__/
-  and add it to the allowlist in scripts/hooks/pre-commit.
+      apps/transcribe-md/src/<folder>/__fixtures__/
 
-  If you are certain and this is a one-off:
-      ALLOW_CLINICAL_DOC=1 git commit …
+  If you are certain and this is a one-off, declare why - a reason of 12 or
+  more characters, never a bare value such as 1:
+      ALLOW_CLINICAL_DOC='the blank intake form, read and adjudicated' git commit …
 
 MSG
+} >&2
 exit 1

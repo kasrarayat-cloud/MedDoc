@@ -7,15 +7,27 @@ trailing dots, spaces and control characters hide no extension; a list git canno
 conflict-marker check reads its names the same way, and every blob the commit stores - a rename and a type change too,
 whole, from the index (a staged file since deleted on disk included), a name with a colon still a path (X1-13).
 
+Round 2 (X2-5): every blob is read by its object id, so a name shaped like git describe's output is a path, never a
+revision; a blob that cannot be read refuses; a lone '=======' in a CRLF file is a marker; every staged file but a
+deletion is read for documents too - a change and a type change of a tracked workbook included - and for what its bytes
+are, whatever its name: an OOXML or ODF package or an OLE2 file is an office document, held to the allowlist, and one
+holding a workbook's parts is a spreadsheet, never admitted, beside the five spreadsheet types' five more (.xls .xlsb
+.xltm .ots .numbers); the two doors open only on a declared reason, as DECLARE_CANCELLATION's check takes one, and the
+document door never admits a spreadsheet; a refusal that says a spreadsheet is never committed offers no door; and no
+refusal's words are ever run.
+
 Each case is a fresh copy of one repository holding the hook, the ruling check it calls and an empty ledger, with no
 global or system git configuration read and no ALLOW_* variable set. Every staged file is a synthetic placeholder, never
-a document; everything is written under the test's own temporary folder and removed with it."""
+a document - an office container's parts placeholders too; everything is written under the test's own temporary folder
+and removed with it."""
+import io
 import os
 import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 from django.conf import settings
@@ -25,8 +37,10 @@ HOOK_REPOSITORY = Path(settings.BASE_DIR).resolve().parent
 HOOK_FILE = HOOK_REPOSITORY / 'scripts' / 'hooks' / 'pre-commit'
 HOOK_RULING_CHECK = HOOK_REPOSITORY / 'scripts' / 'check-ruling-recorded.sh'
 HOOK_PLACEHOLDER = b'synthetic placeholder bytes, not a document\n'
-HOOK_SPREADSHEETS = ('xlsx', 'xlsm', 'xltx', 'ods', 'fods')
+HOOK_SPREADSHEETS = ('xlsx', 'xlsm', 'xltx', 'ods', 'fods', 'xltm', 'xlsb', 'xls', 'ots', 'numbers')
 HOOK_DOCUMENTS = ('docx', 'pdf')
+HOOK_REASON = 'a synthetic case of the hook test, read and adjudicated'  # a declared reason: words, 12 or more
+HOOK_BARE = ('', '1', '0', 'no', 'false', 'true', 'TRUE', 'yes', 'Y', 'on', 'force', 'skip', ' ', 'x' * 11)
 # Every shape of path git C-quotes by default (core.quotePath): a byte over 0x7f in the name, or only in a folder; a
 # typographic apostrophe; an emoji; a double quote; a backslash; a tab; a line feed.
 HOOK_QUOTED_SHAPES = ('José García visit.{}', 'Müller-approved.{}', 'nested/Zoë/CPT-Studio-approved-r2-20261126T184005.{}',
@@ -44,6 +58,34 @@ def hook_environment(home, **extra) -> dict:
                GIT_COMMITTER_EMAIL='hook-test@example.invalid')
     env.update(extra)
     return env
+
+
+def hook_container(kind: str) -> bytes:
+    """A synthetic office container whose parts are placeholders, never a document: an OOXML workbook or word document
+    (deflated, as Excel and Word write them, so only the parts' names can be read in its bytes), an ODF spreadsheet or
+    text document (its mimetype first and stored, as ODF requires), or an OLE2 compound file's header."""
+    if kind == 'ole2':
+        return bytes.fromhex('d0cf11e0a1b11ae1') + HOOK_PLACEHOLDER
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        if kind.startswith('odf-'):
+            archive.writestr(zipfile.ZipInfo('mimetype'), f'application/vnd.oasis.opendocument.{kind[4:]}')
+            archive.writestr('content.xml', HOOK_PLACEHOLDER)
+        else:
+            archive.writestr('[Content_Types].xml', HOOK_PLACEHOLDER)
+            archive.writestr({'ooxml-workbook': 'xl/workbook.xml', 'ooxml-word': 'word/document.xml'}[kind],
+                             HOOK_PLACEHOLDER)
+    return buffer.getvalue()
+
+
+def hook_zip(names, size=0) -> bytes:
+    """A plain zip - no office package's parts - of placeholder entries, the first ``size`` bytes long if given."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as archive:
+        for name in names:
+            archive.writestr(name, HOOK_PLACEHOLDER * (size // len(HOOK_PLACEHOLDER) + 1) if size else HOOK_PLACEHOLDER)
+            size = 0
+    return buffer.getvalue()
 
 
 def allowlist_rows(hook_text: str) -> list:
@@ -142,8 +184,9 @@ class PreCommitHookTests(SimpleTestCase):
             self.stage(repo, name)
         refused = self.hook(repo)
         self.assertEqual(refused.returncode, 1)
-        self.assertIn(b'BLOCKED: a clinical document is being added', refused.stderr)
-        self.assertIn(b'no allowlist row admits one', refused.stderr)
+        self.assertIn(b'BLOCKED: a spreadsheet is staged.', refused.stderr)
+        self.assertIn(b'no allowlist row and no\n  variable admits one', refused.stderr)
+        self.assertNotIn(b'ALLOW_', refused.stderr)  # it says never: it offers no door
 
     def test_trailing_dots_spaces_and_control_characters_hide_no_extension(self):
         names = ('x.xlsx ', 'x.xlsx.', 'x.ods. .', 'x.pdf..', 'x.docx\t', 'x.xltx\n', 'x.fods\x7f', 'colon_blank_answers.pdf ',
@@ -226,15 +269,18 @@ class PreCommitHookTests(SimpleTestCase):
         wrapper = Path(tempfile.mkdtemp(dir=self.scratch.name))
         script = wrapper / 'git'
         script.write_text('#!/usr/bin/env bash\n'
-                          'for argument in "$@"; do [ "$argument" = "--diff-filter=${HOOK_TEST_FAIL:-none}" ] && exit 3; done\n'
+                          'for argument in "$@"; do [ "$argument" = "${HOOK_TEST_FAIL:-none}" ] && exit 3; done\n'
                           f'exec {self.git} "$@"\n', encoding='utf-8')
         script.chmod(0o755)
         path = f'{wrapper}{os.pathsep}{os.environ.get("PATH", "")}'
-        for failing, expected in (('ACR', 3), ('ACMRT', 3), ('none', 0)):
+        # one list now, read by both checks (X2-5); and a blob git cannot give is a doubt, which refuses
+        for failing, expected in (('--diff-filter=ACMRT', 3), ('cat-file', 1), ('none', 0)):
             with self.subTest(failing=failing):
                 repo = self.repository()
                 self.stage(repo, 'notes.txt')
-                self.assertEqual(self.hook(repo, PATH=path, HOOK_TEST_FAIL=failing).returncode, expected)
+                result = self.hook(repo, PATH=path, HOOK_TEST_FAIL=failing)
+                self.assertEqual(result.returncode, expected, result.stderr[-400:])
+                self.assertEqual(b'BLOCKED: a staged file cannot be read.' in result.stderr, failing == 'cat-file')
         repo = self.repository()
         self.stage(repo, 'notes.txt')
         result = subprocess.run([self.bash, 'scripts/hooks/pre-commit'], cwd=repo, capture_output=True,
@@ -264,7 +310,11 @@ class PreCommitHookTests(SimpleTestCase):
         filler = b'synthetic filler line\n' * 200_000  # 4.4 MB, past what a pipe holds
         cases = [('conflict-é.txt', HOOK_MARKER, 1), ('conflict file.txt', HOOK_MARKER, 1), ('conflict.txt', HOOK_MARKER, 1),
                  ('tab\tconflict.txt', b'text\n=======\n', 1), ('clean-é.txt', b'no marker here\n', 0),
-                 ('large.txt', HOOK_MARKER + filler, 1), ('large-clean.txt', filler, 0)]
+                 ('large.txt', HOOK_MARKER + filler, 1), ('large-clean.txt', filler, 0),
+                 # a CRLF file (round 2, hook-5): a lone separator left by a half-resolved conflict, all three, none
+                 ('crlf-separator.txt', b'text\r\n=======\r\n', 1),
+                 ('crlf-all-three.txt', b'<<<<<<< HEAD\r\nours\r\n=======\r\ntheirs\r\n>>>>>>> side\r\n', 1),
+                 ('crlf-clean.txt', b'no marker here\r\n========\r\n= ======\r\n', 0)]
         for name, data, expected in cases:
             with self.subTest(name=name):
                 repo = self.repository()
@@ -345,6 +395,219 @@ class PreCommitHookTests(SimpleTestCase):
                 result = self.hook(repo)
                 self.assertEqual(result.returncode, expected, result.stderr[-400:])
                 self.assertEqual(b'BLOCKED: a conflict marker is staged.' in result.stderr, bool(expected), result.stderr[-400:])
+
+    def test_a_name_shaped_like_git_describe_output_is_read_by_its_blob(self):
+        """Round 2, hook-0: git resolves ':0:<name>' as a revision before it reads the index, so a name ending in -g<hex>
+        that abbreviates one object - git describe's shape - read that object: a staged marker passed, and a clean file
+        was refused for another blob's markers. Each case first asserts git still misreads the name (the re-tester's
+        cases)."""
+        clean = b'no marker here\n'
+        env = hook_environment(self.home)
+        cases = (('VERSION-v2.1-3-g{head7}', HOOK_MARKER, 1), ('release-g{head7}~0', HOOK_MARKER, 1),
+                 ('dir/sub/build-g{head}', HOOK_MARKER, 1), ('notes-g{tree7}', HOOK_MARKER, 1),
+                 ('notes-g{other7}', clean, 0))
+        for template, data, expected in cases:
+            with self.subTest(template=template):
+                repo = self.repository()
+                head = self.git_in(repo, 'rev-parse', 'HEAD').stdout.decode().strip()
+                tree = self.git_in(repo, 'rev-parse', 'HEAD^{tree}').stdout.decode().strip()
+                other = subprocess.run([self.git, 'hash-object', '-w', '--stdin'], cwd=repo, env=env, check=True,
+                                       capture_output=True,
+                                       input=b'<<<<<<< a\nx\n=======\ny\n>>>>>>> b\n').stdout.decode().strip()
+                name = template.format(head7=head[:7], head=head, tree7=tree[:7], other7=other[:7])
+                self.stage(repo, name, data)
+                staged = self.git_in(repo, 'ls-files', '-s', '-z').stdout.split(b'\0')
+                blob = next(row.split(b' ')[1] for row in staged if row.endswith(b'\t' + name.encode()))
+                misread = self.git_in(repo, 'rev-parse', f':0:{name}').stdout.strip()
+                self.assertNotEqual(misread, blob)  # git still misreads this name, so the case still tests it
+                result = self.hook(repo)
+                self.assertEqual(result.returncode, expected, result.stderr[-400:])
+                self.assertEqual(b'BLOCKED: a conflict marker is staged.' in result.stderr, bool(expected),
+                                 result.stderr[-400:])
+
+    def test_a_blob_that_cannot_be_read_refuses_the_commit(self):
+        """A staged blob the object store no longer holds (its loose object removed after git add): a doubt, refused -
+        never read as a blob without a marker or a document."""
+        for name in ('notes.txt', 'approved.xlsx', 'blank.docx'):
+            with self.subTest(name=name):
+                repo = self.repository()
+                self.stage(repo, name)
+                blob = self.git_in(repo, 'rev-parse', f':0:{name}').stdout.decode().strip()
+                (repo / '.git' / 'objects' / blob[:2] / blob[2:]).unlink()
+                self.assertNotEqual(self.git_in(repo, 'cat-file', '-t', blob, check=False).returncode, 0)
+                result = self.hook(repo, ALLOW_CLINICAL_DOC=HOOK_REASON, ALLOW_CONFLICT_MARKER=HOOK_REASON)
+                self.assertEqual(result.returncode, 1, result.stderr[-400:])
+                self.assertIn(b'BLOCKED: a staged file cannot be read.', result.stderr)
+
+    def test_only_a_declared_reason_opens_either_door_as_declare_cancellation_s_check_takes_one(self):
+        """Round 2, hook-6: ALLOW_CONFLICT_MARKER opened on any non-empty value, 0 and no included. Both doors now open on
+        a declared reason alone - 12 or more characters, never a bare token - and on exactly the values
+        scripts/lib/inflight.sh's inflight_declaration_ok, DECLARE_CANCELLATION's check, takes; an opened door says
+        what it admitted and why."""
+        library = HOOK_REPOSITORY / 'scripts' / 'lib' / 'inflight.sh'
+        values = (*HOOK_BARE, HOOK_REASON, 'x' * 12, '1' * 12, 'yes yes yes ', 'é' * 12)
+        opened = []
+        for value in values:
+            with self.subTest(value=value):
+                theirs = value != '' and subprocess.run(
+                    [self.bash, '-c', '. "$1" && inflight_declaration_ok "$2"', 'inflight', str(library), value],
+                    env=hook_environment(self.home), capture_output=True).returncode == 0
+                repo = self.repository()
+                self.stage(repo, 'conflict.txt', HOOK_MARKER)
+                conflict = self.hook(repo, ALLOW_CONFLICT_MARKER=value)
+                self.assertIn(b'BLOCKED: a conflict marker is staged.', conflict.stderr)
+                repo = self.repository()
+                self.stage(repo, 'unlisted-blank-form.docx')
+                document = self.hook(repo, ALLOW_CLINICAL_DOC=value)
+                self.assertEqual((conflict.returncode == 0, document.returncode == 0), (theirs, theirs),
+                                 (conflict.stderr[-300:], document.stderr[-300:]))
+                self.assertEqual((conflict.returncode, document.returncode), (0, 0) if theirs else (1, 1))
+                if theirs:
+                    opened.append(value)
+                    self.assertIn(f'ALLOW_CONFLICT_MARKER declared: {value}'.encode(), conflict.stderr)
+                    self.assertIn(f'ALLOW_CLINICAL_DOC declared: {value}'.encode(), document.stderr)
+                    self.assertIn(b'unlisted-blank-form.docx', document.stderr)
+        self.assertEqual(opened, [HOOK_REASON, 'x' * 12, '1' * 12, 'yes yes yes ', 'é' * 12])  # both verdicts were met
+
+    def test_a_spreadsheet_is_never_admitted_and_a_refusal_that_says_never_offers_no_door(self):
+        """Round 2, hook-1: the refusal said a spreadsheet is never committed, then offered ALLOW_CLINICAL_DOC=1, which
+        committed it. The document door now never admits a spreadsheet - by its name or its bytes - and a refusal that
+        says never offers no door; the door admits the documents it lists, saying so."""
+        workbook = hook_container('ooxml-workbook')
+        cases = (([('approved.xlsx', HOOK_PLACEHOLDER)], 1), ([('approved.bin', workbook)], 1),
+                 ([('blank-form.docx', HOOK_PLACEHOLDER), ('approved.xlsx', HOOK_PLACEHOLDER)], 1),
+                 ([('blank-form.docx', HOOK_PLACEHOLDER)], 0), ([('blank-form.bin', hook_container('ooxml-word'))], 0))
+        for staged, expected in cases:
+            with self.subTest(staged=[name for name, _ in staged]):
+                repo = self.repository()
+                for name, data in staged:
+                    self.stage(repo, name, data)
+                result = self.hook(repo, ALLOW_CLINICAL_DOC=HOOK_REASON)
+                self.assertEqual(result.returncode, expected, result.stderr[-400:])
+                for name, _ in staged:
+                    self.assertIn(name.encode(), result.stderr)
+                if expected:
+                    self.assertIn(b'BLOCKED: a spreadsheet is staged.', result.stderr)
+                    self.assertIn(b'is never\n  committed', result.stderr)
+                    self.assertNotIn(b'ALLOW_', result.stderr)  # it says never: no door is offered
+                else:
+                    self.assertIn(f'ALLOW_CLINICAL_DOC declared: {HOOK_REASON}'.encode(), result.stderr)
+                    self.assertIn(b'Admitted outside the allowlist', result.stderr)
+                    self.assertNotIn(b'never committed', result.stderr.replace(b'\n  ', b' '))
+        repo = self.repository()  # without the door, a document's refusal offers it, and says no "never"
+        self.stage(repo, 'blank-form.docx')
+        refused = self.hook(repo)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn(b'BLOCKED: a clinical document is being added', refused.stderr)
+        self.assertIn(b"ALLOW_CLINICAL_DOC='", refused.stderr)
+        self.assertNotIn(b'never committed', refused.stderr.replace(b'\n  ', b' '))
+
+    def test_a_tracked_workbook_changed_or_retyped_is_refused_and_one_removed_is_not(self):
+        """Round 2, hook-1 and hook-2: a document or a workbook let in once - past the hook, as a door, --no-verify or a
+        clone without the hook can - passed every later change (M) unread, and a symlink or a gitlink under a blocked
+        name become a file (T) passed too. Every staged file but a deletion is read now; removing a stray with git rm
+        is never refused, and a change to an allowlisted fixture or a text file still passes."""
+        def committed(repo, name, data=HOOK_PLACEHOLDER):  # past the hook
+            self.stage(repo, name, data)
+            self.git_in(repo, 'commit', '-q', '--no-verify', '-m', 'let in past the hook')
+
+        def changed(repo, name):
+            committed(repo, name)
+            self.stage(repo, name, HOOK_PLACEHOLDER + b'filled in later\n')
+            return b'M'
+
+        def from_symlink(repo, name):
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).symlink_to('target.txt')
+            (repo / 'target.txt').write_bytes(HOOK_PLACEHOLDER)
+            self.git_in(repo, 'add', '--', name, 'target.txt')
+            self.git_in(repo, 'commit', '-q', '--no-verify', '-m', 'a symlink')
+            (repo / name).unlink()
+            self.stage(repo, name)
+            return b'T'
+
+        def from_gitlink(repo, name):
+            head = self.git_in(repo, 'rev-parse', 'HEAD').stdout.decode().strip()
+            self.git_in(repo, 'update-index', '--add', '--cacheinfo', f'160000,{head},{name}')
+            self.git_in(repo, 'commit', '-q', '--no-verify', '-m', 'a gitlink')
+            self.stage(repo, name)
+            return b'T'
+
+        blocked = ('approved.xlsx', 'approved.xlsm', 'approved.xltx', 'approved.ods', 'approved.fods', 'approved.xls',
+                   'approved.docx', 'approved.pdf', 'Müller-approved.XLSX', 'apps/transcribe-md/tests/e2e/fixtures/filled.xlsx')
+        allowed = ('WM IOV Template.docx', 'apps/transcribe-md/tests/e2e/fixtures/sample-form.docx', 'notes.txt')
+        for names, expected in ((blocked, 1), (allowed, 0)):
+            for name in names:
+                for make in (changed, from_symlink, from_gitlink):
+                    with self.subTest(name=name, shape=make.__name__):
+                        repo = self.repository()
+                        status = make(repo, name)
+                        listed = self.git_in(repo, 'diff', '--cached', '--name-status').stdout
+                        self.assertTrue(listed.startswith(status + b'\t'), listed)  # git saw the shape the case names
+                        result = self.hook(repo)
+                        self.assertEqual(result.returncode, expected, result.stderr[-400:])
+        for name in ('approved.xlsx', 'approved.docx'):  # removing a stray, however it got in, is never refused
+            with self.subTest(removed=name):
+                repo = self.repository()
+                committed(repo, name)
+                self.git_in(repo, 'rm', '-q', '--', name)
+                self.assertTrue(self.git_in(repo, 'diff', '--cached', '--name-status').stdout.startswith(b'D\t'))
+                self.assertEqual(self.hook(repo).returncode, 0)
+
+    def test_an_office_container_is_what_its_bytes_say_whatever_its_name(self):
+        """Round 2, hook-3: the export's own bytes passed under a download's or a backup's name, and a workbook saved
+        as .xls or .xlsb passed. A staged file is what its bytes are: an OOXML workbook or an ODF spreadsheet is a
+        spreadsheet, never admitted, at any name; an OOXML word document, an ODF text or an OLE2 file is a document,
+        held to the allowlist as a .docx is; a plain zip, an image, a large file and a text that quotes the parts' names
+        are none of these."""
+        sheets = {kind: hook_container(kind) for kind in ('ooxml-workbook', 'odf-spreadsheet')}
+        documents = {kind: hook_container(kind) for kind in ('ooxml-word', 'odf-text', 'ole2')}
+        names = ('CPT-Studio-approved-r2-20261126T184000.xlsx.crdownload', 'approved.xlsx.part', 'approved.xlsx~',
+                 'approved.xlsx.bak', 'approved.xlsx.zip', 'approved', 'nested/dir/visit.bin', 'Müller-approved.dat')
+        refused = [(f'{kind}/{name}', data) for name in names for kind, data in {**sheets, **documents}.items()]
+        exact, folder = 'WM IOV Template.docx', 'apps/transcribe-md/tests/e2e/fixtures/sample-form.docx'
+        refused += [(name, data) for name in (exact, folder) for data in sheets.values()]  # a workbook at a fixture's name
+        got = self.verdicts(refused)
+        self.assertEqual({name: code for name, code in got.items() if code != 1}, {})
+        admitted = [(name, data) for name in (exact, folder) for data in documents.values()]
+        admitted += [('archive.zip', hook_zip(['notes.txt', 'image.png'])), ('large.zip', hook_zip(['big.bin'], 1 << 20)),
+                     ('image.png', b'\x89PNG\r\n\x1a\n' + HOOK_PLACEHOLDER * 30_000),
+                     ('notes.txt', b'[Content_Types].xml xl/workbook.xml application/vnd.oasis.opendocument.spreadsheet\n'),
+                     ('large.bin', HOOK_PLACEHOLDER * 30_000)]
+        got = self.verdicts(admitted)
+        self.assertEqual({name: code for name, code in got.items() if code != 0}, {})
+        # the door admits a document by its bytes, and never a spreadsheet by its bytes
+        self.assertEqual(self.verdicts([('approved.bin', documents['ooxml-word'])], ALLOW_CLINICAL_DOC=HOOK_REASON),
+                         {'approved.bin': 0})
+        self.assertEqual(self.verdicts([('approved.bin', sheets['ooxml-workbook'])], ALLOW_CLINICAL_DOC=HOOK_REASON),
+                         {'approved.bin': 1})
+
+    def test_no_refusal_s_words_are_ever_run(self):
+        """Round 2, hook-4: the conflict refusal's here-document was unquoted, so the backticks around '| tail' ran as a
+        command substitution on every refusal - a bash syntax error printed and the advice cut short. Every refusal now
+        prints its words as written: none holds a backtick, none runs, and the advice line is whole."""
+        wrapper = Path(tempfile.mkdtemp(dir=self.scratch.name))
+        (wrapper / 'git').write_text('#!/usr/bin/env bash\n[ "$1" = cat-file ] && exit 3\n'
+                                     f'exec {self.git} "$@"\n', encoding='utf-8')
+        (wrapper / 'git').chmod(0o755)
+        unreadable = {'PATH': f'{wrapper}{os.pathsep}{os.environ.get("PATH", "")}'}
+        refusals = ((('conflict.txt', HOOK_MARKER), {}, b'BLOCKED: a conflict marker is staged.'),
+                    (('approved.xlsx', HOOK_PLACEHOLDER), {}, b'BLOCKED: a spreadsheet is staged.'),
+                    (('blank-form.docx', HOOK_PLACEHOLDER), {}, b'BLOCKED: a clinical document is being added'),
+                    (('notes.txt', HOOK_PLACEHOLDER), unreadable, b'BLOCKED: a staged file cannot be read.'))
+        for (name, data), extra, headline in refusals:
+            with self.subTest(refusal=headline):
+                repo = self.repository()
+                self.stage(repo, name, data)
+                result = self.hook(repo, **extra)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(headline, result.stderr)
+                for ran in (b'`', b'command substitution', b'syntax error', b'command not found'):
+                    self.assertNotIn(ran, result.stderr)
+                self.assertIsNone(re.search(rb': line [0-9]+: ', result.stderr), result.stderr)  # bash's own words
+        repo = self.repository()
+        self.stage(repo, 'conflict.txt', HOOK_MARKER)
+        self.assertIn(b"git diff --name-only --diff-filter=U     # the authority, never '| tail'\n", self.hook(repo).stderr)
 
     def test_the_hook_is_executable_and_committed_executable(self):
         self.assertTrue(os.access(HOOK_FILE, os.X_OK))

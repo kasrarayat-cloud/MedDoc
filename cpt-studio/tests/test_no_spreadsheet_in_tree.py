@@ -1,7 +1,8 @@
 """No spreadsheet is ever part of the tree (owner direction D437; EXCEL-SPEC X-12, D-X-25): the approved report's Excel
 file is a filled export, PHI by posture whether synthetic or not (AGENTS.md, close-out hygiene), so no file of a
-spreadsheet type - xlsx, xlsm, xltx, ods or fods, in any case - is in cpt-studio/, and scripts/hooks/pre-commit refuses to
-add one. The walk skips what the tree's other walk skips (tests/test_cux_client_contract.py, imported, never retyped),
+spreadsheet type - xlsx, xlsm, xltx, ods or fods, and since the Excel lane's refutation round 2 (X2-5) xltm, xlsb, xls,
+ots and numbers, in any case - is in cpt-studio/, and scripts/hooks/pre-commit refuses to stage one (it reads a staged
+file's bytes too). The walk skips what the tree's other walk skips (tests/test_cux_client_contract.py, imported, never retyped),
 the sealed acceptance folder among them, and reads names only, never a file's contents."""
 import os
 import tempfile
@@ -13,7 +14,7 @@ from django.test import SimpleTestCase
 from tests.test_cux_client_contract import NOT_THE_TREES_OWN_FILES, SEALED_FOLDERS
 
 ROOT = Path(settings.BASE_DIR)
-SPREADSHEET_TYPES = ('.xlsx', '.xlsm', '.xltx', '.ods', '.fods')
+SPREADSHEET_TYPES = ('.xlsx', '.xlsm', '.xltx', '.ods', '.fods', '.xltm', '.xlsb', '.xls', '.ots', '.numbers')  # the hook's
 
 
 def names_in(root) -> list:
@@ -35,11 +36,12 @@ class NoSpreadsheetInTheTreeTests(SimpleTestCase):
         # the control, outside the tree: the same walk over a scratch folder of empty files must find each one
         with tempfile.TemporaryDirectory() as scratch:
             for name in ('walk-good.Xlsx', 'macro.XLSM', 'template.xltx', 'readback.ODS', 'flat.fods', 'notes.txt',
-                         'data.csv', 'report.pdf'):
+                         'data.csv', 'report.pdf', 'legacy.XLS', 'binary.xlsb', 'macro.xltm', 'template.ots', 'sheet.numbers'):
                 (Path(scratch) / name).touch()
             (Path(scratch) / 'nested').mkdir()
             (Path(scratch) / 'nested' / 'copy.xlsx').touch()
-            self.assertEqual(spreadsheets_in(scratch), ['flat.fods', 'macro.XLSM', 'nested/copy.xlsx', 'readback.ODS',
+            self.assertEqual(spreadsheets_in(scratch), ['binary.xlsb', 'flat.fods', 'legacy.XLS', 'macro.XLSM', 'macro.xltm',
+                                                        'nested/copy.xlsx', 'readback.ODS', 'sheet.numbers', 'template.ots',
                                                         'template.xltx', 'walk-good.Xlsx'])
 
     def test_no_spreadsheet_is_in_the_tree(self):
