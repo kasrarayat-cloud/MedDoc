@@ -2533,6 +2533,14 @@ test('the tally and the export dialog never claim an approval the server did not
   assert.equal(dom(app.reportItem({ filename: 'x.txt', download_url: 'javascript:alert(1)', current: true })).one('a'), null);
 });
 
+test('X1-10 (page-3): readinessText is the review bar\'s line, and its comment says so; the export dialog says exportStatusText', () => {
+  const source = fs.readFileSync(BUNDLE, 'utf8');
+  assert.ok(source.includes('// What the review bar says can be downloaded now.\nfunction readinessText(doc) {'));
+  assert.ok(!source.includes('What the export dialog says can be downloaded now.'));
+  assert.match(source, /function reviewBar\([^)]*\) \{[\s\S]*?readinessText\(/);
+  assert.equal((source.match(/readinessText\(/g) || []).length, 2, 'defined, and drawn by the review bar alone');
+});
+
 test('the page offers a download whenever the server allows one: a finished review with no codes can still be downloaded as a draft', () => {
   const doc = fixture('encounter-no-codes.json');
   assert.deepEqual([doc.codes.length, doc.reports.length, doc.readiness.draft, doc.readiness.approved], [0, 0, true, false]);

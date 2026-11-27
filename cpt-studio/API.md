@@ -244,8 +244,10 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 `{"kind": "draft|approved", "fmt": "pdf|xlsx", "round": 2}` - `round` is the round number the page shows ->
 `201 {id, kind, fmt, filename, generated_at, download_url, current}`, or `200` with the same shape when a report of that
 round, kind and format is still current (made from the latest round, no decision on it since): the stored copy is
-returned, not made again, and an `export.reused` audit row records the request (release 1, C5). The stored copy
-counts toward no limit; a report that then cannot be made has been counted, as a refused PDF is (EXCEL-SPEC D-X-28).
+returned, not made again, and an `export.reused` audit row records the request (release 1, C5). A copy current when
+the request is first read counts toward no limit; a request answered with the copy another request made while it waited
+for the document's lock (`200`) has been counted, and so has a report that then cannot be made, as a refused PDF is
+(EXCEL-SPEC D-X-28).
 A report is recorded as a read when it is downloaded (`member.report_download`). The file is named
 `CPT-Studio-<kind>-r<round>-<UTC time>.pdf`, or `.xlsx` for the approved report's Excel file. A new report is the
 draft or the approved PDF (owner direction 2026-11-21) or the approved report's Excel file (owner direction D437,

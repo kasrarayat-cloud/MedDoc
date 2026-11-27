@@ -673,6 +673,37 @@ class XlsxReaderTests(unittest.TestCase):
         self.assertEqual(len(sc.read_xlsx(good).cells), len(XLSX_CODES) + len(XLSX_ABOUT))  # the control
 
 
+class SwitchBackRunbookTests(unittest.TestCase):
+    """Refutation round 1, rollback-1 (X1-10): once release 2.1 has stored an approved Excel file, release 2's and release
+    1's own scan fail customer.contract.<id> on each document holding one, by design (EXCEL-SPEC 3.7). INSTALL.md says
+    so where it tells the operator to run that pair's own tools after a switch-back, and how that failure is judged; the
+    reason it quotes is the one this scan's own shape check gives under release 1's report formats."""
+
+    def test_install_md_names_the_expected_red_and_its_one_difference_as_the_scan_words_it(self):
+        guide = ' '.join((HERE / 'INSTALL.md').read_text(encoding='utf-8').split())
+        self.assertIn('and pass against it on a database that holds no Excel export', guide)
+        self.assertNotIn('and pass against it (measured in round 2', guide)
+        for said in ('**Excel files and an earlier pair\'s own scan** (EXCEL-SPEC 3.7;', 'a switch-back to release 2 or release 1',
+                     'fails `customer.contract.<id>` hard for each document holding one',
+                     '`$.reports[<n>].fmt: "xlsx" is not one of txt|csv|pdf`', '`report.<id>.approved.xlsx` and `scan.file`',
+                     'accepts each such failure only when its reason reads `1 difference(s)` and names that one difference',
+                     'a second difference in the same check, a failure on a document not listed, or any other failed check '
+                     'is a finding'):
+            self.assertIn(said, guide)
+        # the reason as the scan words it, under release 1's (and release 2's) report formats
+        earlier = json.loads(json.dumps(sc.CONTRACT['types']))
+        earlier['report']['keys']['fmt'] = {'enum': ['txt', 'csv', 'pdf']}
+        report = {'id': PDF_ID, 'kind': 'approved', 'fmt': 'pdf', 'filename': 'CPT-Studio-approved-r1-20261126T184000.pdf',
+                  'generated_at': '2026-11-26T18:40:00Z', 'download_url': f'/api/reports/{PDF_ID}/download', 'current': True}
+        excel = {**report, 'id': APPROVED_ID, 'fmt': 'xlsx', 'filename': 'CPT-Studio-approved-r1-20261126T184001.xlsx',
+                 'download_url': f'/api/reports/{APPROVED_ID}/download'}
+        found = sc.shape_problems({'reports': [report, excel]}, {'keys': {'reports': {'items': {'ref': 'report'}}}},
+                                  types=earlier)
+        self.assertEqual(found, ['$.reports[1].fmt: "xlsx" is not one of txt|csv|pdf'])
+        self.assertEqual(sc.shape_problems({'reports': [report, excel]}, {'keys': {'reports': {'items': {'ref': 'report'}}}}),
+                         [])  # the control: this release's contract lists xlsx
+
+
 # --- a loopback stand-in for the customer surface ------------------------------------------------------------------
 
 class StubSite:

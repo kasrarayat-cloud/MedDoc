@@ -1207,7 +1207,7 @@ function exportOffered(doc) {
   return readiness.draft === true || readiness.approved === true || objects(doc?.reports).length > 0;
 }
 
-// What the export dialog says can be downloaded now.
+// What the review bar says can be downloaded now.
 function readinessText(doc) {
   const readiness = record(doc?.readiness);
   if (readiness.approved === true) return 'The approved report can be downloaded as a PDF. It lists only approved codes.';

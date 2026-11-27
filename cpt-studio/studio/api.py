@@ -492,8 +492,10 @@ def create_report(request, encounter_id):
     it, or 200 the stored copy when that report is still current (exports.create, release 1 C5: 400 for any pair but a
     draft or approved PDF and the approved Excel file, exports.makes, D437; 409 when that round is not the latest; 503
     when the file cannot be made, nothing stored). Any member may (owner decision D8: viewers keep making reports),
-    within the member's and the practice's limits (429), which count each report a request sets out to make - one that
-    then cannot be made included (D-X-28) - and never a stored copy answered again (lead ruling 2026-11-24)."""
+    within the member's and the practice's limits (429), which count each request that sets out to make a report - one
+    that then cannot be made (D-X-28), and one answered with the copy another request made while it waited for the
+    document's lock (exports.create), included - and never one answered from a copy current at its first look (lead
+    ruling 2026-11-24)."""
     data = _payload(request)
     encounter, _ = scoped_encounter(request.user, encounter_id)
     kind, fmt, round_number = data.get('kind'), data.get('fmt'), data.get('round')
@@ -503,8 +505,8 @@ def create_report(request, encounter_id):
         raise ApiError(400, exports.ROUND_REQUIRED)
 
     def charge():
-        """A report about to be made counts toward the member's and the practice's limits; a reused one never does
-        (exports.create calls this only on the made path)."""
+        """A request about to make a report counts toward the member's and the practice's limits; one answered from a
+        copy current at its first look never does (exports.create calls this only once that look found none)."""
         _limited(request, EXPORT_MEMBER_SCOPE, request.user.pk, settings.EXPORT_LIMIT_PER_MEMBER,
                  workspace_id=encounter.workspace_id)
         _limited(request, EXPORT_WORKSPACE_SCOPE, encounter.workspace_id, settings.EXPORT_LIMIT_PER_WORKSPACE,

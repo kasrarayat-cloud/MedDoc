@@ -10,6 +10,7 @@ tests/test_physician_report.py and tests/test_physician_report_scan.py; the Exce
 Synthetic data only."""
 import dataclasses
 import hashlib
+import inspect
 import io
 import json
 import re
@@ -25,7 +26,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from pypdf import PdfReader
 
-from studio import audit, decisions, exports, models, physician_report, physician_xlsx, rate, state
+from studio import api, audit, decisions, exports, models, physician_report, physician_xlsx, rate, state
 from tests.support import rounds as r
 
 Export = models.ExportArtifact
@@ -827,6 +828,35 @@ class LimitTests(ExportCase):
             self.assertEqual(models.AuditEvent.objects.filter(event='export.reused').count(), 12)
             self.assertFalse(models.SecurityEvent.objects.filter(event='export.rate_limited').exists())
             self.assert_limited(self.make(self.client, self.ready(1)))  # the second report made is the one refused
+
+    def test_a_copy_another_request_made_meanwhile_is_answered_and_counted_as_the_api_says(self):
+        """Refutation round 1, record-5 (X1-10): a request that finds no current copy at its first look is counted, and
+        when another request makes the report while it waits for the document's lock it answers that copy (200) - so the
+        limits count it, as create_report's docstring and API.md now say; one answered at its first look never counts."""
+        said = ' '.join(api.create_report.__doc__.split())
+        self.assertIn("one answered with the copy another request made while it waited for the document's lock", said)
+        self.assertIn('never one answered from a copy current at its first look', said)
+        self.assertNotIn('never a stored copy answered again', said)
+        self.assertNotIn('a reused one never does', inspect.getsource(api.create_report))
+        guide = ' '.join((settings.BASE_DIR / 'API.md').read_text(encoding='utf-8').split())
+        self.assertIn("a request answered with the copy another request made while it waited for the document's lock "
+                      '(`200`) has been counted', guide)
+        self.assertNotIn('The stored copy counts toward no limit;', guide)
+        real, made = rate.hit, []
+
+        def hit(scope, key, **kwargs):  # this request's first count: another member makes the report meanwhile
+            if not made:
+                made.append(exports.create(self.enc, self.viewer, 'draft', 'pdf', round_number=self.round.number))
+            return real(scope, key, **kwargs)
+        before = counters()
+        with mock.patch.object(rate, 'hit', side_effect=hit):
+            answer = self.make(self.client)
+        self.assertEqual((answer.status_code, answer.json()['id']), (200, str(made[0].pk)))
+        self.assertEqual(counters(), {scope: count + 1 for scope, count in before.items()})  # answered as stored, counted
+        self.assertEqual(models.AuditEvent.objects.filter(event='export.reused').count(), 1)
+        again = counters()
+        self.assertEqual(self.make(self.client).status_code, 200)  # the control: current at its first look
+        self.assertEqual(counters(), again)
 
     @override_settings(EXPORT_LIMIT_PER_MEMBER=(1, 600))
     def test_a_refused_request_counts_toward_no_limit(self):
