@@ -289,10 +289,11 @@ decision, round or state and sends nothing to the coding service. Format `cpt-st
   insurance, specialty, encounter, the two counts, the approval record, the coding review, Prepared, the report format
   "Excel · cpt-studio-customer-export@3", the report reference) and a sentence on where the evidence is. Every text
   cell is a string, never a formula; dates and times are the PDF's words. It holds no document title, uploaded file
-  name, quotation or reason: the encounter reference ties it to its PDF. A report the sheet cannot carry exactly, or a
-  cell over 32,767 characters, is refused (the 503 above), never cut or guessed. Its `export.created` row names its
-  writer, and a stored Excel file is reused only while that is the current writer, so a writer fix reaches every stored
-  file on its next request.
+  name, quotation or reason: its report reference and its lines tie it to its PDF (every approved PDF that prints the
+  same reference and names the same lines in the same order numbers its evidence as column K does). A report the sheet
+  cannot carry exactly, or a cell over 32,767 characters, is refused (the 503 above), never cut or guessed. Its
+  `export.created` row names its writer, and a stored Excel file is reused only while that is the current writer, so a
+  writer fix reaches every stored file on its next request.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
 

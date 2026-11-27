@@ -36,8 +36,9 @@ RELS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 SYNTHETIC = 'Synthetic data · Not for billing or claims'
 HEADERS = ('No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved by', 'Approved at (UTC)',
            'Review type', 'Line', 'Encounter', 'Evidence in the PDF')
-EVIDENCE = ("Quotations and reasons are not in this file. Column K's evidence numbers refer to the approved PDF whose "
-            "Approval record reads exactly as this file's; that PDF prints any quotation that was saved.")
+EVIDENCE = ("Quotations and reasons are not in this file. Column K's evidence numbers refer to any approved PDF that "
+            "prints this file's report reference and whose codes table names exactly column I's lines, in this order "
+            "(the Line under each code); that PDF prints any quotation that was saved.")
 CHARACTERS = ("Some cannot be held in a spreadsheet and are shown as �; CPT Studio's saved record keeps every "
               'character')
 # Planted into a member's name and a modifier (EXCEL-SPEC 5.1): formula starters, white space at the ends, SpreadsheetML's
@@ -951,3 +952,119 @@ class AgreementTests(XlsxCase):
         text = self.pdf_text(self.make(self.enc, 'pdf')[1])
         self.assertIn(f'Approved by {self.reviewer.label()}', text)
         self.assertEqual(text.count(physician_report.AGENT_LINE), 2)  # its row, and the record's Review type
+
+
+class TickingClock:
+    """timezone.now for a test: each read is one millisecond after the last, from ``start``, so every saved time follows
+    the one before (a decision made after a file is after it, as on a real clock) and the minute is the one chosen."""
+
+    def __init__(self, start):
+        self.at = start
+
+    def __call__(self):
+        self.at += timedelta(milliseconds=1)
+        return self.at
+
+
+@override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))
+class EvidenceSentenceTests(XlsxCase):
+    """About's Evidence sentence names the PDFs its numbers refer to (refutation round 1, exact-0; the re-tester's three
+    probes, here on a patched clock): an approved PDF that prints the file's report reference and whose codes table
+    names exactly column I's lines, in that order. Approve L1, make the approved PDF, undo L1, approve L2, then make the
+    Excel file and the approved PDF again - all through the API and, but in the control, within one UTC minute, where
+    the Approval record (a count and a minute) the sentence used to name reads the same in both PDFs. Every PDF the
+    sentence names must number row 5's line as its Evidence 01, with that line's quotation."""
+
+    LINE = re.compile(r'Line (L\d+) · Modifiers')
+    QUOTES = {'L1': 'ALPHAQUOTE cold snare removal', 'L2': 'BRAVOQUOTE separate lesion removal'}
+
+    def setUp(self):
+        super().setUp()
+        self.client = self.client_for(self.reviewer)
+
+    def make(self, fmt):
+        number = state.latest_round(self.enc).number
+        made = self.client.post(f'/api/encounters/{self.enc.pk}/reports', data=json.dumps(
+            {'kind': 'approved', 'fmt': fmt, 'round': number}), content_type='application/json')
+        self.assertEqual(made.status_code, 201, made.content)  # made, never a stored copy answered again
+        got = self.client.get(made.json()['download_url'])
+        self.assertEqual(got.status_code, 200)
+        return got.content
+
+    def sequence(self, codes, *, new_minute=False):
+        """(the first PDF, the Excel file, the second PDF) of the swap, each through the API on a ticking clock."""
+        quotes = {line: [{'text': quote, 'page': 2, 'source': 'reader'}] for line, quote in self.QUOTES.items()}
+        r.write_round(self.enc, codes=[r.row(code, 'ready', modifiers=modifiers) for code, modifiers in codes],
+                      citations=quotes)
+        clock = TickingClock((timezone.now() + timedelta(minutes=2)).replace(second=1, microsecond=0))
+        with mock.patch.object(timezone, 'now', side_effect=clock):
+            self.assertEqual(self.decide(self.enc, 'L1', codes[0][0], 'approve').status_code, 201)
+            first = self.make('pdf')
+            if new_minute:
+                clock.at += timedelta(minutes=1)
+            self.assertEqual(self.decide(self.enc, 'L1', codes[0][0], 'revoke').status_code, 201)
+            self.assertEqual(self.decide(self.enc, 'L2', codes[1][0], 'approve').status_code, 201)
+            book, second = self.make('xlsx'), self.make('pdf')
+        moments = list(models.CodeDecision.objects.filter(encounter=self.enc).values_list('created_at', flat=True))
+        moments += list(models.ExportArtifact.objects.filter(encounter=self.enc).values_list('created_at', flat=True))
+        minutes = {moment.astimezone(dt_timezone.utc).replace(second=0, microsecond=0) for moment in moments}
+        self.assertEqual(len(minutes), 2 if new_minute else 1)
+        return first, book, second
+
+    def about_of(self, book) -> dict:
+        rows = rows_of(cells_of(book)['About this file']).values()
+        return {row['A'][1]: row.get('B', (None, None))[1] for row in rows}
+
+    def text_of(self, data: bytes) -> str:
+        return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+
+    def named(self, book, pdf_text) -> bool:
+        """Whether the sentence names this PDF: it prints the file's report reference, and its codes table names exactly
+        column I's lines, in order."""
+        codes = rows_of(cells_of(book)['Approved codes'])
+        lines = [codes[number]['I'][1] for number in sorted(codes) if number >= 5 and 'I' in codes[number]]
+        return self.about_of(book)['Report reference'] in pdf_text and self.LINE.findall(pdf_text) == lines
+
+    def assert_named_pdfs_number_row_5s_line(self, book, texts):
+        codes = rows_of(cells_of(book)['Approved codes'])
+        code, line, number = codes[5]['B'][1], codes[5]['I'][1], codes[5]['K'][1]
+        self.assertEqual(number, 'Evidence 01')
+        named = [text for text in texts if self.named(book, text)]
+        self.assertTrue(named, 'the sentence names no PDF at all')
+        for text in named:
+            self.assertEqual(re.findall(r'(?<!\S)01 (\S+) / Approved by', text), [code])
+            self.assertIn(self.QUOTES[line], text)
+            self.assertNotIn(self.QUOTES['L1' if line == 'L2' else 'L2'], text)
+        return named
+
+    def test_the_sentence_names_the_numbering_s_own_keys_never_the_approval_record(self):
+        self.assertIn("this file's report reference", xlsx.EVIDENCE_NOTE)
+        self.assertIn("names exactly column I's lines, in this order", xlsx.EVIDENCE_NOTE)
+        self.assertNotIn('Approval record', xlsx.EVIDENCE_NOTE)
+
+    def test_two_codes_swapped_within_one_minute_only_the_pdf_that_numbers_them_so_is_named(self):
+        first, book, second = self.sequence([('45385', ()), ('45380', ())])
+        codes = rows_of(cells_of(book)['Approved codes'])
+        self.assertEqual([codes[5][letter][1] for letter in 'BCIK'], ['45380', 'none', 'L2', 'Evidence 01'])
+        about = self.about_of(book)
+        self.assertEqual(about['Evidence'], xlsx.EVIDENCE_NOTE)
+        texts = [self.text_of(first), self.text_of(second)]
+        # the defect's own window: the Approval record reads the same in both PDFs, and the first numbers 45385 as 01
+        self.assertTrue(all(about['Approval record'] in text for text in texts))
+        self.assertEqual(re.findall(r'(?<!\S)01 (\S+) / Approved by', texts[0]), ['45385'])
+        self.assertEqual(self.assert_named_pdfs_number_row_5s_line(book, texts), [texts[1]])
+
+    def test_one_code_on_two_lines_within_one_minute_the_line_tells_the_pdfs_apart(self):
+        first, book, second = self.sequence([('45385', ()), ('45385', ('59',))])
+        codes = rows_of(cells_of(book)['Approved codes'])
+        self.assertEqual([codes[5][letter][1] for letter in 'BCIK'], ['45385', '59', 'L2', 'Evidence 01'])
+        texts = [self.text_of(first), self.text_of(second)]
+        self.assertEqual(re.findall(r'(?<!\S)01 (\S+) / Approved by', texts[0]), ['45385'])  # the same code at 01 ...
+        self.assertIn(self.QUOTES['L1'], texts[0])  # ... with the other line's quotation
+        self.assertEqual(self.assert_named_pdfs_number_row_5s_line(book, texts), [texts[1]])
+
+    def test_control_a_new_minute_between_the_files_the_sentence_still_names_only_the_second_pdf(self):
+        first, book, second = self.sequence([('45385', ()), ('45380', ())], new_minute=True)
+        texts = [self.text_of(first), self.text_of(second)]
+        self.assertNotIn(self.about_of(book)['Approval record'], texts[0])  # here even the old key told them apart
+        self.assertEqual(self.assert_named_pdfs_number_row_5s_line(book, texts), [texts[1]])

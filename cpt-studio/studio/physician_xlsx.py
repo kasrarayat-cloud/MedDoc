@@ -9,8 +9,9 @@ Refused, and studio.exports answers that the file could not be made and stores n
 What it holds: on its first sheet, "Approved codes", one row per approved code in the PDF's order and words (rows 1 to
 4 frozen: the synthetic marker, the title row with the Prepared time, an empty row, the headers); on its second, "About
 this file", the report's facts with the PDF's own labels. What it never holds: the document's title, the uploaded
-file's name, a quotation or a reason (D-X-5, D-X-6); the encounter reference ties it to its PDF. "Synthetic data · Not
-for billing or claims" is the first and the last row of each sheet, as the PDF prints it on every page.
+file's name, a quotation or a reason (D-X-5, D-X-6); its report reference and its lines tie it to its PDF.
+"Synthetic data · Not for billing or claims" is the first and the last row of each sheet, as the PDF prints it on every
+page.
 
 A text cell is the PDF's printed form of its value: clean_text, then the white space a ReportLab Paragraph prints
 (ReportLab's own strip and split, so the two cannot drift), then only the characters XML 1.0 forbids replaced by U+FFFD
@@ -55,8 +56,12 @@ HEADERS = ('No.', 'CPT code', 'Modifiers', 'Units', 'Date of service', 'Approved
            'Review type', 'Line', 'Encounter', 'Evidence in the PDF')
 WIDTHS = (6, 11, 16, None, 16, 28, 22, 56, 7, 11, 18)  # None: column D's width follows its values (units_width)
 ABOUT_WIDTHS = (34, 100)
-EVIDENCE_NOTE = ("Quotations and reasons are not in this file. Column K's evidence numbers refer to the approved PDF "
-                 "whose Approval record reads exactly as this file's; that PDF prints any quotation that was saved.")
+# Keyed to what decides the numbering and what both files print (refutation round 1, exact-0): the report reference
+# names the document and its coding review, and the lines in order give each code its number there - so every PDF the
+# sentence names numbers each line as this file does. The Approval record (a count and a minute) named another code's.
+EVIDENCE_NOTE = ("Quotations and reasons are not in this file. Column K's evidence numbers refer to any approved PDF "
+                 "that prints this file's report reference and whose codes table names exactly column I's lines, in "
+                 "this order (the Line under each code); that PDF prints any quotation that was saved.")
 CHARACTERS_NOTE = ("Some cannot be held in a spreadsheet and are shown as �; CPT Studio's saved record keeps every "
                    'character')
 MODIFIERS_PREFIX = 'Modifiers: '
