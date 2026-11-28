@@ -77,8 +77,8 @@ VERSION_COPIES = (
 # (studio.client_contract): a report's download and the in-page view of the original (api_view(contract=False)), and the
 # record bundle (studio.bundle_api, release 1's D2). ContractTests proves the server serves each without the header
 # (the view's own 404 for an id that is not there, never the 409), so OneValueTests lets the walk fetch these, and only
-# these, without CLIENT_HEADERS, as the browser does (release 3: lane M's walk fetches the bundle that way). {id} is the
-# path's id.
+# these, without CLIENT_HEADERS, as the browser does (no call of the walk's goes without it today: lane M's 5c045eb21
+# names the build on its bundle request too). {id} is the path's id.
 DOWNLOADS = ('/api/reports/{id}/download', '/api/encounters/{id}/original', '/api/encounters/{id}/bundle')
 
 
