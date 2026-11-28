@@ -427,11 +427,12 @@ def search_encounters(request):
 def encounter_detail(request, encounter_id):
     """The document as the page shows it, recorded as member.detail on every call - except the page's poll while coding
     runs (X-CPT-Poll: 1), which writes at most one row per sign-in and document a minute (read_audit.detail_seen_recently;
-    TEC-9 (4))."""
+    TEC-9 (4)). Who opens it is the request's user, already read by the sign-in: the actions offered need it (an agent
+    is never offered an approval the decision refuses, release 3's decisions-6 U-FIX) and read no statement for it."""
     encounter, membership = _scoped(request, encounter_id, read_audit.MEMBER_DETAIL)
     if not (request_meta.is_poll(request) and read_audit.detail_seen_recently(request, encounter.pk)):
         _recorded(request, read_audit.MEMBER_DETAIL, workspace_id=encounter.workspace_id, encounter_ids=[encounter.pk])
-    return JsonResponse(customer.encounter_json(encounter, membership))
+    return JsonResponse(customer.encounter_json(encounter, membership, user=request.user))
 
 
 # release 3 (R3-14; ruling D-X-64): api._service_date reads an empty value as no date, which a correction may not be

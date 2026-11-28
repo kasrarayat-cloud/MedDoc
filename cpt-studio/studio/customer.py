@@ -848,7 +848,12 @@ def _modifiers(value) -> Optional[list]:
     return [item for item in value if item.strip()]
 
 
-def code_json(row, index, decision, can_review: bool) -> dict:
+def code_json(row, index, decision, can_review: bool, *, user=None, round_=None, withdrawn=None) -> dict:
+    """One code line as the page shows it. ``user``, ``round_`` and ``withdrawn`` (release 3, the lead's decisions-5
+    L-12 and decisions-6 U-FIX): who opens the page, the round the line is of and the withdrawn found answers' ids the
+    page has already read, passed on to decisions.allowed_actions - which never offers an agent the approval
+    decisions.record refuses on a round carrying a found answer CPT Studio withdrew; without them, release 2's list (the
+    exports, which offer no action)."""
     status = row.get('status')
     return {'line': row.get('line'), 'code': row.get('code'),
             'units': row.get('units') if type(row.get('units')) is int and row['units'] >= 0 else None,
@@ -856,7 +861,9 @@ def code_json(row, index, decision, can_review: bool) -> dict:
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
             'reason': _shown_or(row.get('reason'), ''), 'second_check': check_json(row),
             'question': _shown_question(row.get('question')), 'quotes': quotes(row, index),
-            'decision': decision_json(decision), 'allowed_actions': decisions.allowed_actions(row, decision, can_review)}
+            'decision': decision_json(decision),
+            'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
+                                                         withdrawn=withdrawn)}
 
 
 def line_rows(round_) -> list:
@@ -865,12 +872,14 @@ def line_rows(round_) -> list:
             and isinstance(row.get('code'), str) and row.get('status') in CODE_STATUS_LABELS]
 
 
-def round_rows(round_, current, can_review: bool) -> list:
-    """The code lines of a done round (its stored order), each with its current decision; [] for any other round."""
+def round_rows(round_, current, can_review: bool, *, user=None, withdrawn=None) -> list:
+    """The code lines of a done round (its stored order), each with its current decision; [] for any other round.
+    ``user`` and ``withdrawn``: code_json's, for the lines of ``round_``."""
     if round_ is None or round_.state != Round.DONE:
         return []
     index = citation_index(round_)
-    return [code_json(row, index, current.get(row['line']), can_review) for row in line_rows(round_)]
+    return [code_json(row, index, current.get(row['line']), can_review, user=user, round_=round_, withdrawn=withdrawn)
+            for row in line_rows(round_)]
 
 
 def questions_json(round_, diagnosis_codes=None) -> list:
@@ -1250,15 +1259,20 @@ def cpt_reference(row, fact, rechecked) -> Optional[dict]:
     return {'text': CPT_LINE_FACT.format(written=row['code'], dotted=fact['dotted'])}
 
 
-def diagnosis_json(row, index, decision, can_review: bool, letter, reference, title) -> dict:
+def diagnosis_json(row, index, decision, can_review: bool, letter, reference, title, *, user=None, round_=None,
+                   withdrawn=None) -> dict:
     """One diagnosis as the page shows it (R3-15), decided as a code line is (its line names its decision; R3-9).
-    ``can_review``: whether the member may act on it - a reviewer; never the live ICD-10 setting (U-Q1, decisions-3)."""
+    ``can_review``: whether the member may act on it - a reviewer; never the live ICD-10 setting (U-Q1, decisions-3).
+    ``user``, ``round_`` and ``withdrawn``: code_json's - no approval offered to an agent on a round carrying a found
+    answer CPT Studio withdrew (decisions-5 L-12, decisions-6)."""
     status = row.get('status')
     return {'line': row['line'], 'letter': letter, 'code': row['code'], 'title': title,
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
             'reason': _shown_or(row.get('reason'), ''), 'second_check': check_json(row),
             'question': _shown_question(row.get('question')), 'quotes': quotes(row, index), 'reference': reference,
-            'decision': decision_json(decision), 'allowed_actions': decisions.allowed_actions(row, decision, can_review)}
+            'decision': decision_json(decision),
+            'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
+                                                         withdrawn=withdrawn)}
 
 
 class CodedRound(NamedTuple):
@@ -1269,7 +1283,8 @@ class CodedRound(NamedTuple):
     releases: dict
 
 
-def coded_round(round_, current, can_review: bool, *, savepoint: bool = False) -> CodedRound:
+def coded_round(round_, current, can_review: bool, *, savepoint: bool = False, user=None,
+                withdrawn=None) -> CodedRound:
     """The page's code rows and diagnoses of ``round_`` (R3-15): release 2's code rows (round_rows), each with its
     pointers, the second check's where they differ and its CPT-line fact; and the round's diagnoses, each with its
     letter, its official-list note and its own decision. Shown, and decided, by the round's own ICD-10 mode
@@ -1279,8 +1294,10 @@ def coded_round(round_, current, can_review: bool, *, savepoint: bool = False) -
     on can always be finished - the live setting governs only the rounds made from now on, and nothing here reads it.
     Every stored state checked again on reading - the diagnoses' and the CPT lines' facts - is checked in one statement
     (recheck_codes, in a savepoint of its own with ``savepoint``), and only when there is one. The reports, the bundle
-    and the practice export read the same, so every note is computed as the page computes it (R3-17, D-F-40)."""
-    codes = round_rows(round_, current, can_review)
+    and the practice export read the same, so every note is computed as the page computes it (R3-17, D-F-40).
+    ``user`` and ``withdrawn`` (the page's: who opens it and the withdrawn found answers' ids it has read) go with
+    ``round_`` to every line's and diagnosis's allowed actions (code_json; decisions-5 L-12, decisions-6)."""
+    codes = round_rows(round_, current, can_review, user=user, withdrawn=withdrawn)
     if round_ is None or round_.state != Round.DONE or round_icd10_mode(round_) is None:
         return CodedRound([{**code, 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
                            for code in codes], [], {})
@@ -1305,14 +1322,14 @@ def coded_round(round_, current, can_review: bool, *, savepoint: bool = False) -
     for row in stored:
         note = reference_json(row, rechecked)
         diagnoses.append(diagnosis_json(row, index, current.get(row['line']), can_decide, letters.get(row['line']),
-                                        note.reference, note.title))
+                                        note.reference, note.title, user=user, round_=round_, withdrawn=withdrawn))
         releases.setdefault(row['line'], note.release)
     return CodedRound(out, diagnoses, releases)
 
 
-def coded_rows(round_, current, can_review: bool, *, savepoint: bool = False) -> tuple:
+def coded_rows(round_, current, can_review: bool, *, savepoint: bool = False, user=None, withdrawn=None) -> tuple:
     """(codes, diagnoses) the page shows: coded_round's."""
-    view = coded_round(round_, current, can_review, savepoint=savepoint)
+    view = coded_round(round_, current, can_review, savepoint=savepoint, user=user, withdrawn=withdrawn)
     return view.codes, view.diagnoses
 
 
@@ -1342,6 +1359,31 @@ def found_records(encounter) -> FoundRecord:
     return FoundRecord(rows, actions)
 
 
+def withdrawn_ids(found: FoundRecord) -> set:
+    """The ids, in canonical form, of the encounter's found answers CPT Studio withdrew - each with a WITHDRAWN act,
+    whatever came after it (lane A's jobs.ever_withdrawn) - from the found answers the page has already read (``found``:
+    found_records): no statement. What the page gives lane A's rule (jobs.automatic_carries_withdrawn) for the stopped
+    round (withdrawn_stop) and for the actions it offers (decisions.allowed_actions)."""
+    return {str(key) for key, acts in found.actions.items() if any(act.action == WITHDRAWN for act in acts)}
+
+
+def acting(membership, found: FoundRecord, user=None) -> tuple:
+    """(user, withdrawn): what the actions offered on a round's lines and diagnoses are asked with besides the round
+    (code_json; decisions.allowed_actions - no approval for an agent on a round carrying a found answer CPT Studio
+    withdrew, the lead's decisions-5 L-12 and decisions-6 U-FIX). ``withdrawn``: withdrawn_ids of the found answers
+    already read. ``user``: who opens the page, as the caller holds it - the API gives the request's user, which the
+    sign-in has already read, so the detail and its poll read no statement for it (D-F-23: at most 22 and 19, met
+    exactly by a document with found answers and a note checked again); else the member's user, read - one statement -
+    only where it can change what is offered: a reviewer (a viewer is offered nothing) on a document with a withdrawn
+    found answer (with none, an agent's list is a person's); None for a reader holding no user (the practice export's).
+    The page (encounter_json) and record.json's rounds (record_bundle) both read it, so the latest round's actions
+    there stay the page's."""
+    withdrawn = withdrawn_ids(found)
+    if user is None and membership.can_review and withdrawn:
+        user = getattr(membership, 'user', None)
+    return user, withdrawn
+
+
 def withdrawn_stop(round_, found: FoundRecord) -> bool:
     """Whether ``round_``, the latest, was stopped - cancelled - carrying a found answer CPT Studio withdrew: lane A's
     jobs.automatic_carries_withdrawn, the rule by which jobs.resume never resumes such a round (the lead's decisions-3
@@ -1352,7 +1394,7 @@ def withdrawn_stop(round_, found: FoundRecord) -> bool:
     name, so a rule renamed fails loudly rather than offering a Resume that is refused."""
     if round_ is None or round_.state != Round.CANCELLED:
         return False
-    withdrawn = {str(key) for key, acts in found.actions.items() if any(act.action == WITHDRAWN for act in acts)}
+    withdrawn = withdrawn_ids(found)
     return bool(withdrawn) and bool(jobs.automatic_carries_withdrawn(round_, withdrawn))
 
 
@@ -1623,7 +1665,7 @@ def activity_json(encounter, read=None) -> list:
 
 # --- the encounter ------------------------------------------------------------------------------------------------------------
 
-def encounter_json(encounter, membership, *, now=None) -> dict:
+def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     """GET /api/encounters/<id> (BUILD-SPEC 6). Release 2 (R2-25): the latest round is read once, and its decisions once
     (state.decisions_of), so the state, the codes' decisions and the exports' current marks are of one reading: the state
     is state.derive's (compute's rules) over those decisions, and an export is earlier than the round's newest decision,
@@ -1637,7 +1679,12 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     date are shown by the latest round's own ICD-10 mode, and its diagnoses are decided by it too; the live setting
     governs only the rounds made from now on - the date's correction, which a send carries into the next round (U-Q1,
     decisions-3). A latest round stopped with a found answer CPT Studio withdrew is shown as a failed round, read from
-    the found answers already read (withdrawn_stop: no statement; the lead's decisions-4 A-Q3)."""
+    the found answers already read (withdrawn_stop: no statement; the lead's decisions-4 A-Q3). The actions offered on
+    the round's lines and diagnoses are decisions.allowed_actions' given who opens the page, the round and the withdrawn
+    ids already read, so an agent is never offered the approval decisions.record refuses on a round carrying a found
+    answer CPT Studio withdrew (the lead's decisions-5 L-12, decisions-6 U-FIX). ``user``: who opens the page, when the
+    caller holds it - the API's request user, already read, so no statement is added (acting); else the member's user
+    is read, one statement, only for a reviewer on a document with a withdrawn found answer."""
     now = now or timezone.now()
     can_review = bool(membership.can_review)
     round_ = state.latest_round(encounter)
@@ -1653,7 +1700,8 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     running = jobs.busy(encounter) if round_ is not None or (icd10_on and can_review) else False
     found = found_records(encounter) if round_ is not None else NO_FOUND
     read = activity_read(encounter)
-    codes, diagnoses = coded_rows(round_, current, can_review)
+    user, withdrawn = acting(membership, found, user)  # who opens the page, and the withdrawn ids already read
+    codes, diagnoses = coded_rows(round_, current, can_review, user=user, withdrawn=withdrawn)
     dates_shown = icd10_on or round_icd10_mode(round_) is not None  # a round coded with ICD-10 on keeps its date
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),
