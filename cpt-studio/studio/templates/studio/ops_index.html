@@ -4,6 +4,7 @@
 <h1>Encounters</h1>
 <p class="lead">Every workspace, most recently updated first ({{ rows|length }} of {{ total }} shown; at most {{ limit }}). Coding mode on this web process: <code>{{ mode }}</code> (the worker's own mode is the worker's).</p>
 
+<p class="muted"><a href="/ops/answers/holds">Answer holds</a>: hold the document search, withdraw the found answers used since a day, and list the documents resting on them.</p>
 {% if holds %}
 <section class="card hold" aria-labelledby="holds-title">
 <div class="card-head"><h2 id="holds-title">Standing holds</h2></div>

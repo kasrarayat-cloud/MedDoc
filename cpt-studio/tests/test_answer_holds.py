@@ -135,6 +135,19 @@ class KillSwitchTests(KillSwitchCase):
         self.assertEqual((operator.clean_withdraw_since(''), operator.clean_withdraw_since('  ')), (None, None))
         self.assertEqual(operator.clean_withdraw_since(today.isoformat()), today)
 
+    def test_the_consoles_first_page_links_the_holds_page_whether_or_not_a_hold_stands(self):
+        # the lead's decision A-Q1 of 2026-11-28: one line of ops_index.html, outside both branches of its standing holds
+        link = f'<a href="{HOLDS}">Answer holds</a>'
+        page = self.ops.get('/ops/').content.decode()
+        self.assertIn('No hold stands', page)
+        self.assertIn(link, page)
+        reader = models.ProviderRun.objects.get(encounter=self.done(title='Synthetic held note'), purpose=jobs.READER)
+        models.InterpreterHold.objects.create(reason='auth', http_status=401, vendor_status='authentication_error',
+                                              violations=[], run=reader)
+        page = self.ops.get('/ops/').content.decode()
+        self.assertIn('Release every standing hold', page)
+        self.assertIn(link, page)
+
 
 # --- the holds page's list --------------------------------------------------------------------------------------------------
 
