@@ -331,8 +331,9 @@ class HoldLockTests(KillSwitchCase):
         with CaptureQueriesContext(connection) as queries, self.assertRaises(operator.WithdrawalOwed):
             operator.release_answer_holds(user=self.operator_user, note='Synthetic: checked.')
         sql = [query['sql'] for query in queries.captured_queries]
-        exclusive = next(index for index, text in enumerate(sql) if 'pg_advisory_xact_lock(' in text)
-        read = next(index for index, text in enumerate(sql) if 'FROM "studio_answerhold"' in text)
+        exclusive = next((index for index, text in enumerate(sql) if 'pg_advisory_xact_lock(' in text), None)
+        read = next((index for index, text in enumerate(sql) if 'FROM "studio_answerhold"' in text), None)
+        self.assertIsNotNone(exclusive, 'the release took no exclusive lock')
         self.assertLess(exclusive, read)  # the holds are read under the hold's exclusive lock
         self.assertFalse(models.AnswerHoldRelease.objects.exists())
         self.assertTrue(jobs.answer_hold_stands())
@@ -1006,8 +1007,8 @@ class RoundCardDateTests(r.CustomerCase, TestCase):
             context={**second.context, jobs.ICD10_KEY: 'on', jobs.CORRECTED_DATE_KEY: '2026-10-30'})
         second.refresh_from_db()
         view = operator.round_view(second, content=True)
-        self.assertEqual((view['service_date'], view['service_date_corrected']), ('2026-11-02', '2026-10-30'))
-        self.assertIsNone(operator.round_view(first, content=True)['service_date_corrected'])
+        self.assertEqual((view.get('service_date'), view.get('service_date_corrected')), ('2026-11-02', '2026-10-30'))
+        self.assertIsNone(operator.round_view(first, content=True).get('service_date_corrected'))
         closed = operator.round_view(second)
         self.assertEqual({'service_date', 'service_date_corrected'} & set(closed), set())
         client = ops.admin_client(r.f.user('platform-operator'))
