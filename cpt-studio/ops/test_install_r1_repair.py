@@ -876,6 +876,11 @@ class ManageArgumentTests(unittest.TestCase):
                         'reset_passwords', 'by', 'review_by', 'regrant', 'command', 'username', 'address',
                         'reason_file', 'approved_by', 'execute', 'workspace_id', 'encounter_id', 'dispose_step',
                         'ledger_file', 'plan_id', 'all_human_accounts',
+                        'access',  # Dictation Studio (DS-4): dictation-access's on or off
+                        # Dictation (DS-21, V1-D-10): the speech and note modes and authorities; dictation-hold and
+                        # dictation-reconcile's arguments
+                        'speech_mode', 'speech_authorization_ref', 'note_mode', 'note_authorization_ref',
+                        'account', 'release', 'run_id',
                         # release 3 (D-X-49): two per pinned ICD-10-CM release, so a new release needs no edit here
                         *{name for version in install.ICD10CM_FILES for name in install.icd10cm_arguments(version)}}
         with mock.patch('sys.stderr', io.StringIO()), mock.patch.object(install, 'argument_problem', return_value=''):

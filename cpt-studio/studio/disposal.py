@@ -104,6 +104,9 @@ from psycopg import pq
 
 from . import console, jobs, models, session_store, sessions, storage
 from .maintenance import hashed_signin_name
+from dictation import audio_store as dictation_store  # Dictation Studio (DS-8): its files, its tables, its queue
+from dictation import models as dictation_models
+from dictation import sweeps as dictation_sweeps
 
 log = logging.getLogger(__name__)
 
@@ -161,6 +164,13 @@ DISPOSAL_TABLES = (
 KEPT_MODELS = {
     models.Encounter: 'the tombstone: title and values blanked, pointers null, destroyed_at set',
     models.AuditEvent: 'OWNER DECISION D25 (recommended): the audit rows hold no PHI and stay beside the tombstone',
+    # Dictation Studio (DS-8; V1-D-22): every model with a path to Workspace is in a disposal list or here too
+    models.Membership: "a whole practice's memberships are turned off, never deleted: audit rows name the people (D1)",
+    dictation_models.DictationAccess: "the practice's Dictation switch, an operator's append-only acts holding ids, a "
+                                      "person's name and the reason's sha256: kept as the audit rows are",
+    dictation_models.VendorCopyDeletion: "V1-D-22: the queue of the speech vendor's copies holds ids only and is never "
+                                         'deleted; the certificate counts its rows',
+    dictation_models.VendorCopyDeletionDone: "V1-D-22: each queue row's done mark, kept with its row",
 }
 CANNOT_REACH = (
     "Anthropic's copies of what was sent for coding, until its 30-day retention ends, unless zero data retention was "
@@ -174,7 +184,19 @@ CANNOT_REACH = (
     'name the document ids, who read them and when. Values and hashes, not the documents\' text, but not "no trace".',
     'A practice export made before the destruction (export_workspace) links each document id to its title, until that '
     'copy is destroyed under the termination runbook.',
+    # Dictation Studio (V1-D-22), verbatim; ELEVENLABS_COPIES and ANTHROPIC_NOTE_COPIES below name them
+    "ElevenLabs' copies of this practice's dictations, each recording and its transcript in the account's "
+    'speech-to-text history: each transcript we can name is deleted by us after our audio is deleted, where the '
+    "vendor-copy setting allows it, and kept until the owner's go where it does not; whether that delete also "
+    "removes the vendor's recording is not confirmed; those of the dictations this certificate covers that were not "
+    'yet deleted when it was made are counted on it; a send whose outcome was never known, that ended in a server '
+    'error, or whose answer could not be read may have left copies we cannot name; its debugging and moderation '
+    'logs may still keep related data, and deleted items stay in its backups up to 30 days.',
+    "Anthropic's copies of what was sent to write a note (each confirmed transcript, every Write again and Try "
+    'again included, whether the note was signed, discarded or never finished), until its 30-day retention ends, '
+    'unless zero data retention was expressly authorized.',
 )
+ELEVENLABS_COPIES, ANTHROPIC_NOTE_COPIES = CANNOT_REACH[-2:]
 MISFILED_REMINDER = ('A single misfiled document also starts the incident procedure and the breach assessment (ORG-18 '
                      "(3)): record it in the incident log and tell the practice whose document it was.")
 
@@ -552,8 +574,10 @@ def scope_rows(model, scope):
 
 
 def row_counts(scope) -> dict:
-    """{table: rows in scope} for every table of DISPOSAL_TABLES."""
-    return {model._meta.db_table: scope_rows(model, scope).count() for model, _ in DISPOSAL_TABLES}
+    """{table: rows in scope} for every table of DISPOSAL_TABLES, and of Dictation's (DICTATION_TABLES, DS-8)."""
+    counts = {model._meta.db_table: scope_rows(model, scope).count() for model, _ in DISPOSAL_TABLES}
+    counts.update({model._meta.db_table: dictation_rows(model, scope).count() for model in dictation_models_listed()})
+    return counts
 
 
 def named_in_scope(scope) -> set:
@@ -579,7 +603,7 @@ def leftover_names(scope) -> set:
     for files in events.values_list('files', flat=True):
         for name in [*((files or {}).get('remaining_names') or ()), *((files or {}).get('names') or ())]:
             try:
-                os.lstat(storage.stored_path(name))
+                os.lstat(disk_path(name))
             except FileNotFoundError:
                 continue
             except storage.StoreRefused:
@@ -595,7 +619,7 @@ def scope_files(scope) -> list:
     the folder that is not a regular file, and for any name outside the practice's own folder: a row of one practice that
     names another's file is a corrupted or crafted row, and the other practice's file is never destroyed for it."""
     names = named_in_scope(scope) | leftover_names(scope)
-    foreign = [name for name in names if not storage.in_practice_folder(scope.workspace_id, name)]
+    foreign = [name for name in names if not own_file(scope.workspace_id, name)]
     if foreign:
         raise Refused(f'{len(foreign)} file name(s) in scope lie outside the practice\'s own folder, or are no stored '
                       'file\'s name; nothing was destroyed.')
@@ -606,6 +630,7 @@ def scope_files(scope) -> list:
                 raise Refused(f"The practice's folder holds an entry that is not a stored file ({kind}); it was left "
                               'as it is, and nothing was destroyed.')
             names.add(f'{scope.workspace_id}/{name}')
+    names.update(dictation_file_names(scope))  # DS-8: the dictations' files, by 'dictation/...' name
     return sorted(names)
 
 
@@ -614,7 +639,7 @@ def manifest(names) -> list:
     entries = []
     for name in names:
         try:
-            path = storage.stored_path(name)
+            path = disk_path(name)
             size, digest = storage.file_digest(path)
         except FileNotFoundError:
             size, digest = None, ''
@@ -649,6 +674,200 @@ def file_counts(entries) -> dict:
             'missing': len(entries) - len(present)}
 
 
+# --- Dictation Studio's rows and files (DS-8; revision 5's V1-D-22) -------------------------------------------------------
+# A practice's scope covers every dictation of it; a document's, the dictations it became (DictationLink, to a revision
+# of the document), found before anything is deleted. Their tables (dictation.sweeps.TABLES: children first, each with
+# its path to its Dictation) and, for a whole practice only, the names to print (DICTATION_PRACTICE_TABLES) are deleted
+# in the disposal's transaction; one VendorCopyDeletion row is written there for each speech run that holds a
+# transcription_id; their files - every entry under STATE_DIR/dictation/<practice>/ for a practice, each of its
+# dictations' folders for a document - join the manifest as 'dictation/<practice>/<dictation>/<file>' and are deleted
+# after the commit beside the originals, the practice's dictation folder proved empty and removed.
+DICTATION_TABLES = dictation_sweeps.TABLES
+DICTATION_PRACTICE_TABLES = ((dictation_models.PrintName, 'membership__workspace'),)
+DICTATION_FILE_PREFIX = 'dictation/'
+
+
+def dictation_models_listed() -> list:
+    """Every Dictation model a disposal deletes, in its order: the dictations' tables, then the practice's."""
+    return [model for model, _ in DICTATION_TABLES] + [model for model, _ in DICTATION_PRACTICE_TABLES]
+
+
+def dictation_ids(scope):
+    """The dictations ``scope`` covers, as a query of their ids: a practice's every one, a document's those it became."""
+    if scope.kind == WORKSPACE:
+        found = dictation_models.Dictation.objects.filter(workspace_id=scope.workspace_id)
+    else:
+        found = dictation_models.Dictation.objects.filter(link__revision__encounter__in=scope.encounters())
+    return found.values('pk')
+
+
+def dictation_rows(model, scope, ids=None):
+    """The rows of ``model`` (a Dictation model a disposal deletes) in ``scope``; ``ids``: the dictations, as found
+    before the deletes (the links that lead a document to its dictations are deleted with them)."""
+    practice = dict(DICTATION_PRACTICE_TABLES)
+    if model in practice:
+        if scope.kind != WORKSPACE:
+            return model._base_manager.none()
+        return model._base_manager.filter(**{practice[model]: scope.workspace_id})
+    path = dict(DICTATION_TABLES)[model]
+    ids = dictation_ids(scope) if ids is None else ids
+    return model._base_manager.filter(**({f'{path}__in': ids} if path else {'pk__in': ids}))
+
+
+def _delete_dictation_rows(scope, ids) -> dict:
+    """In the disposal's transaction: the queue rows of the speech runs that hold a transcription_id (V1-D-22), then
+    every Dictation table's rows in scope, one raw statement each; {table: rows deleted}."""
+    dictation_sweeps.queue_vendor_copies(ids, dictation_models.VendorCopyDeletion.DISPOSAL)
+    deleted = dictation_sweeps.delete_dictations(ids, DICTATION_TABLES)
+    for model, _ in DICTATION_PRACTICE_TABLES:
+        deleted[model._meta.db_table] = 0
+        if scope.kind == WORKSPACE:
+            query = dictation_rows(model, scope).values('pk').query
+            subquery, params = query.sql_with_params()
+            quote = connection.ops.quote_name
+            with connection.cursor() as cursor:
+                cursor.execute(f'DELETE FROM {quote(model._meta.db_table)} WHERE {quote(model._meta.pk.column)} IN '
+                               f'({subquery})', params)
+                deleted[model._meta.db_table] = cursor.rowcount
+    return deleted
+
+
+def _dictation_left(scope, ids) -> dict:
+    """{table: rows still there} of the Dictation tables, by the dictations found before the deletes."""
+    return {model._meta.db_table: dictation_rows(model, scope, ids).count() for model in dictation_models_listed()}
+
+
+def _dictation_parts(name):
+    """(practice, dictation, file) of a 'dictation/<practice>/<dictation>/<file>' name, the ids canonical; else
+    storage.StoreRefused (the refusal every reader of a name already handles)."""
+    parts = name.split('/') if isinstance(name, str) and '\x00' not in name else []
+    if len(parts) != 4 or parts[0] != 'dictation' or parts[3] in ('', '.', '..'):
+        raise storage.StoreRefused('not a dictation file name')
+    for part in parts[1:3]:
+        try:
+            if str(uuid.UUID(part)) != part:
+                raise ValueError
+        except ValueError:
+            raise storage.StoreRefused('not a dictation file name') from None
+    return parts[1], parts[2], parts[3]
+
+
+def is_dictation_file(name) -> bool:
+    return isinstance(name, str) and name.startswith(DICTATION_FILE_PREFIX)
+
+
+def disk_path(name):
+    """The path of a file a disposal names: an original's (storage.stored_path), or a dictation file's, inside
+    STATE_DIR/dictation, its practice's and its dictation's folders checked never to be links (storage.StoreRefused)."""
+    if not is_dictation_file(name):
+        return storage.stored_path(name)
+    practice, dictation, file_name = _dictation_parts(name)
+    folder = dictation_store.root_path() / practice / dictation
+    for part in (folder.parent.parent, folder.parent, folder):  # the store's root, the practice's, the dictation's
+        try:
+            if os.path.islink(part):
+                raise storage.StoreRefused('a symbolic link')
+        except OSError:
+            raise storage.StoreRefused('a folder that cannot be looked at') from None
+    return folder / file_name
+
+
+def own_file(workspace_id, name) -> bool:
+    """Whether ``name`` is one of practice ``workspace_id``'s own files: an original in its folder
+    (storage.in_practice_folder), or a dictation file under its own dictation folder."""
+    if not is_dictation_file(name):
+        return storage.in_practice_folder(workspace_id, name)
+    try:
+        practice, _, _ = _dictation_parts(name)
+        disk_path(name)
+    except storage.StoreRefused:
+        return False
+    return practice == str(workspace_id)
+
+
+def _delete_disk_file(name) -> bool:
+    """Remove the file ``name`` names (storage.delete_stored for an original): True when one was removed."""
+    if not is_dictation_file(name):
+        return storage.delete_stored(name)
+    path = disk_path(name)
+    try:
+        if not os.path.isfile(path) or os.path.islink(path):
+            raise storage.StoreRefused('not a stored file')
+        os.unlink(path)
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def dictation_file_names(scope) -> set:
+    """Every Dictation file in scope, by its 'dictation/...' name: each entry of a practice's dictation folder, or of a
+    document's dictations' folders, and each file a row names. Refused - nothing is destroyed that the command does not
+    understand - for an entry that is not a regular file in a dictation's folder, or that is not a dictation's folder in
+    the practice's."""
+    ids = sorted(str(pk) for pk in dictation_ids(scope).values_list('pk', flat=True))
+    practice = str(scope.workspace_id)
+    names = set()
+    for entry in dictation_store.stored_entries(scope.workspace_id):
+        if scope.kind != WORKSPACE and entry.dictation not in ids:
+            continue  # a document's disposal reads its own dictations' folders only
+        if entry.dictation is None or entry.kind != 'file':
+            raise Refused("The practice's dictation folder holds an entry that is not a stored file; it was left as it "
+                          'is, and nothing was destroyed.')
+        names.add(f'dictation/{practice}/{entry.dictation}/{entry.name}')
+    folder = dictation_store.root_path() / practice
+    if scope.kind == WORKSPACE and folder.is_dir() and not folder.is_symlink():
+        for dictation in folder.iterdir():
+            try:
+                if str(uuid.UUID(dictation.name)) != dictation.name:
+                    raise ValueError
+            except ValueError:
+                raise Refused("The practice's dictation folder holds a folder that is no dictation's; it was left as it "
+                              'is, and nothing was destroyed.') from None
+    named = dictation_sweeps.named_files([uuid.UUID(pk) for pk in ids])
+    names.update(f'dictation/{practice}/{dictation}/{name}' for dictation, name in named if name)
+    return names
+
+
+def _dictation_folders_left(scope, names) -> list:
+    """After the files are deleted: each dictation folder of the scope emptied is removed (a whole practice's own
+    folder too, once empty), and every file still in them is named as left."""
+    practice = str(scope.workspace_id)
+    folder = dictation_store.root_path() / practice
+    if scope.kind == WORKSPACE:
+        dictations = sorted(path.name for path in folder.iterdir()) if folder.is_dir() and not folder.is_symlink() else []
+    else:
+        dictations = sorted({_dictation_parts(name)[1] for name in names if is_dictation_file(name)})
+    left = []
+    for dictation in dictations:
+        path = folder / dictation
+        entries = storage.folder_entries(path)
+        left += [f'dictation/{practice}/{dictation}/{name}' for name, _ in entries]
+        if not entries and path.is_dir() and not path.is_symlink():
+            storage.remove_empty_folder(path)
+    if scope.kind == WORKSPACE and not storage.folder_entries(folder) and folder.is_dir() and not folder.is_symlink():
+        storage.remove_empty_folder(folder)
+    return left
+
+
+def vendor_copy_counts(scope, dictation_ids_removed=()) -> dict:
+    """V1-D-22's certificate counts, in the disposal's scope (a practice's by its id; a document's by the dictations it
+    removed, read before its commit): the deletes confirmed (a row with its done row) and the copies left, by the kinds a
+    row can record - 'no_id' (may be at the vendor), 'waiting' under DICTATION_VENDOR_DELETE 'hold', 'not_confirmed'
+    under 'delete'. A zero left only when every row has its done row."""
+    from django.conf import settings
+    rows = dictation_models.VendorCopyDeletion.objects.all()
+    if scope.kind == WORKSPACE:
+        rows = rows.filter(workspace_id=scope.workspace_id)
+    else:
+        rows = rows.filter(dictation_id__in=list(dictation_ids_removed))
+    confirmed = rows.filter(done__isnull=False).count()
+    left = rows.filter(done__isnull=True)
+    no_id, named = left.filter(no_id=True).count(), left.filter(no_id=False).count()
+    hold = settings.DICTATION_VENDOR_DELETE == 'hold'
+    return {'confirmed': confirmed, 'left': no_id + named, 'no_id': no_id, 'waiting': named if hold else 0,
+            'not_confirmed': 0 if hold else named}
+
+
 # --- the refusals ----------------------------------------------------------------------------------------------------------
 
 def open_work(scope, *, holds_only=False) -> list:
@@ -657,6 +876,15 @@ def open_work(scope, *, holds_only=False) -> list:
     ``holds_only``: the holds alone - a replay, which runs only while the worker is stopped, so a queued or running row of
     a restored database is no work in progress and is destroyed with the rest."""
     found = []
+    jobs_, runs_, holds_ = (dictation_models.DictationJob, dictation_models.DictationRun, dictation_models.DictationHold)
+    dictation_checks = (  # Dictation Studio (DS-8): its work and holds in scope, refused the same way
+        (dictation_rows(jobs_, scope).filter(state__in=(jobs_.QUEUED, jobs_.RUNNING)),
+         'dictation job(s) are queued or running'),
+        (dictation_rows(runs_, scope).filter(state__in=(runs_.RESERVED, runs_.SENDING)),
+         'dictation send(s) are reserved or in flight'),
+        (dictation_rows(holds_, scope).filter(release__isnull=True),
+         'dictation hold(s) set by its runs still stand; release them first'),
+    )
     checks = (
         (scope_rows(models.Job, scope).filter(state__in=(models.Job.QUEUED, models.Job.RUNNING)),
          'job(s) are queued or running'),
@@ -669,7 +897,7 @@ def open_work(scope, *, holds_only=False) -> list:
         (scope_rows(models.ProviderHold, scope).filter(release__isnull=True),
          'provider hold(s) set by its runs still stand; release them first'),
     )
-    for rows, words in checks[3:] if holds_only else checks:
+    for rows, words in (checks[3:] + dictation_checks[2:]) if holds_only else (checks + dictation_checks):
         count = rows.count()
         if count:
             found.append(f'{count} {words}.')
@@ -680,6 +908,7 @@ def outside_references(scope) -> list:
     """Every foreign key of any model whose rows outside the scope point at a row the disposal would delete (ORG-18
     (1)), as (table, column, rows). The tombstones are in scope: their pointers are nulled in the same transaction."""
     deleted = {model: scope_rows(model, scope).values('pk') for model, _ in DISPOSAL_TABLES}
+    deleted.update({model: dictation_rows(model, scope).values('pk') for model in dictation_models_listed()})  # DS-8
     found = []
     for model in apps.get_models():
         for fk in model._meta.concrete_fields:
@@ -824,6 +1053,7 @@ class Outcome:
     committed: str = ''  # the id of the run's 'committed' DisposalEvent, written with the deletion
     step: str = 'files'  # the step after the commit under way
     encounter_ids: tuple = ()  # the documents the transaction destroyed (a whole practice: those it locked)
+    dictation_ids: tuple = ()  # the dictations it destroyed (DS-8), read before its commit: a document's certificate counts
     # the run's final DisposalEvent was sent to be written (_record): whether it was is then not known, and _run never
     # sends it twice
     recording: bool = False
@@ -934,6 +1164,7 @@ def _vacuum(tables) -> str:
 
 def touched_tables(scope) -> list:
     tables = [model._meta.db_table for model, _ in DISPOSAL_TABLES] + [Encounter._meta.db_table]
+    tables += [model._meta.db_table for model in dictation_models_listed()]  # DS-8
     if scope.kind == WORKSPACE:
         tables += [models.Membership._meta.db_table, models.User._meta.db_table, models.LoginAttempt._meta.db_table,
                    'django_session']
@@ -959,9 +1190,9 @@ def _remove_files(scope, outcome) -> None:
     for name in names:
         if STOP_SIGNAL_HOLD.pending is not None:
             break
-        folders.add(storage.stored_path(name).parent)
+        folders.add(disk_path(name).parent)
         try:
-            if storage.delete_stored(name):
+            if _delete_disk_file(name):
                 outcome.files_deleted += 1
         except (OSError, storage.StoreRefused) as exc:
             _problem(outcome, 'delete', exc)  # counted below as left
@@ -970,7 +1201,7 @@ def _remove_files(scope, outcome) -> None:
     left = []
     for name in names:
         try:
-            os.lstat(storage.stored_path(name))
+            os.lstat(disk_path(name))
         except FileNotFoundError:
             continue
         left.append(name)
@@ -980,6 +1211,7 @@ def _remove_files(scope, outcome) -> None:
         left += [f'{scope.workspace_id}/{name}' for name, _ in entries if f'{scope.workspace_id}/{name}' not in names]
         if not entries:
             storage.remove_empty_folder(folder)
+    left += _dictation_folders_left(scope, names)  # DS-8: the dictations' folders, emptied and removed
     outcome.remaining_names = sorted(set(left))
     outcome.files_remaining = len(outcome.remaining_names)
 
@@ -990,7 +1222,7 @@ def _left_on_disk(scope, outcome) -> list:
     left = set(outcome.remaining_names)
     for entry in outcome.entries:
         try:
-            os.lstat(storage.stored_path(entry['name']))
+            os.lstat(disk_path(entry['name']))
         except FileNotFoundError:
             continue
         except Exception:  # noqa: BLE001 - what cannot be checked counts as left
@@ -1001,6 +1233,12 @@ def _left_on_disk(scope, outcome) -> list:
             left.update(f'{scope.workspace_id}/{name}'
                         for name, _ in storage.folder_entries(storage.workspace_folder(scope.workspace_id)))
         except Exception:  # noqa: BLE001 - the folder cannot be read: its problem is recorded already
+            pass
+        try:  # DS-8: whatever is still in the practice's dictation folder
+            left.update(f'dictation/{entry.practice}/{entry.dictation}/{entry.name}' if entry.dictation
+                        else f'dictation/{scope.workspace_id}/{entry.name}'
+                        for entry in dictation_store.stored_entries(scope.workspace_id))
+        except Exception:  # noqa: BLE001 - as above
             pass
     return sorted(left)
 
@@ -1104,24 +1342,28 @@ def destroy(scope, *, expected=None, holds_only=False, close=False, record=None)
             if reasons:
                 raise Refused(*reasons)
             rows, entries = row_counts(scope), manifest(names)
+            dictations = list(dictation_ids(scope).values_list('pk', flat=True))  # DS-8: fixed before any delete
             if expected is not None and (rows != expected['rows'] or len(locked) != expected['documents']
                                          or manifest_digest(entries) != expected['digest']):
                 raise Refused('The plan is stale: rows or files in scope changed since it was made. Make a new plan.')
             now = timezone.now()
             tombstones = _tombstone(scope, now)  # first: the encounter rows stop pointing at what is deleted next
             deleted = {model._meta.db_table: _delete_rows(model, scope) for model, _ in DISPOSAL_TABLES}
+            deleted.update(_delete_dictation_rows(scope, dictations))  # DS-8, with the vendor copies' queue rows
             accounts = _close_accounts(scope.workspace_id) if scope.kind == WORKSPACE else {}
             with connection.cursor() as cursor:
                 cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')  # every deferred check now, before the commit
                 cursor.execute('SET CONSTRAINTS ALL DEFERRED')  # and the default again for the rest of the transaction
             left = {table: count for table, count in row_counts(scope).items() if count}
+            left.update({table: count for table, count in _dictation_left(scope, dictations).items() if count})
             current = set(Encounter._base_manager.filter(pk__in=scope.encounters()).values_list('pk', flat=True))
             if left or current != set(locked):
                 raise Refused('Rows in scope remained after the deletes; nothing was destroyed.')
             committed = DisposalEvent.objects.create(**_committed_fields(scope, deleted, tombstones, accounts, entries,
                                                                          record or {}))
             outcome = Outcome(deleted=deleted, tombstones=tombstones, accounts=accounts, entries=entries,
-                              committed=str(committed.pk), encounter_ids=scope.encounter_ids)
+                              committed=str(committed.pk), encounter_ids=scope.encounter_ids,
+                              dictation_ids=tuple(dictations))
             # the block's last statement: whatever raises from here on is the commit, and no stop signal does
             marks['committing'] = STOP_SIGNAL_HOLD.hold()
         marks['committed'] = True  # the commit returned: the rows are destroyed
@@ -1154,7 +1396,8 @@ def destroy(scope, *, expected=None, holds_only=False, close=False, record=None)
                                     rows_destroyed=UNKNOWN, problems=[f'commit: {type(exc).__name__}'],
                                     remaining_names=left, files_remaining=len(left),
                                     interrupted=None if isinstance(exc, Exception) else exc,
-                                    committed=str(committed.pk), encounter_ids=scope.encounter_ids)) from exc
+                                    committed=str(committed.pk), encounter_ids=scope.encounter_ids,
+                                    dictation_ids=tuple(dictations))) from exc
 
 
 def _attempt(scope, **options) -> Outcome:
@@ -1223,9 +1466,16 @@ def _event_fields(scope, outcome, *, reason, by, approved_by, authorization_ref,
         kept = None
         if not isinstance(exc, Exception) and outcome.interrupted is None:
             outcome.interrupted = exc
+    try:  # V1-D-22: the vendor copies' counts, beside the audit rows', failing the same way
+        copies = vendor_copy_counts(scope, outcome.dictation_ids)
+    except BaseException as exc:  # noqa: BLE001 - as the audit count: recorded, never a number, an interrupt kept
+        _problem(outcome, 'counts', exc)
+        copies = None
+        if not isinstance(exc, Exception) and outcome.interrupted is None:
+            outcome.interrupted = exc
     stage = DisposalEvent.COMPLETED if outcome.complete else DisposalEvent.FAILED
     counts = {'rows_destroyed': outcome.rows_destroyed, 'deleted': outcome.deleted, 'tombstones': outcome.tombstones,
-              'documents': len(ids), 'audit_rows_kept': kept, **outcome.accounts}
+              'documents': len(ids), 'audit_rows_kept': kept, 'vendor_copies': copies, **outcome.accounts}
     if outcome.remaining_rows:
         counts['remaining'] = outcome.remaining_rows
     if outcome.problems:
@@ -1327,6 +1577,7 @@ def certificate_text(values, *, ledger='', unrecorded='could not be written') ->
                                            sorted((counts.get('deleted') or {}).items())) or 'none'),
              f'Tombstones kept: {len(ids)} document row(s), title and values blanked; audit rows kept: '
              f'{counts.get("audit_rows_kept", 0)} (OWNER DECISION D25)',
+             *vendor_copy_lines(counts),
              f'Files deleted: {files.get("deleted", 0)} of {files.get("files", 0)} ({files.get("bytes", 0)} bytes; '
              f'{files.get("missing", 0)} already missing); remaining: {files.get("remaining", 0)}; manifest sha256 '
              f'{values.get("manifest_digest", "")}']
@@ -1355,6 +1606,22 @@ def certificate_text(values, *, ledger='', unrecorded='could not be written') ->
         lines.append(MISFILED_REMINDER)
     lines.append('Ledger line (dispose --replay-ledger): ' + (ledger or 'none: the event could not be written'))
     return '\n'.join(lines)
+
+
+def vendor_copy_lines(counts) -> list:
+    """V1-D-22: the certificate's line of the speech vendor's copies (none for an event written before Dictation, which
+    has no such count): the deletes confirmed and the copies left, by kind; 'not known' for both when the count failed
+    (stored null), never a number."""
+    if 'vendor_copies' not in counts:
+        return []
+    copies = counts['vendor_copies']
+    if not isinstance(copies, dict):
+        return ['ElevenLabs transcripts of the dictations this covers: deletes confirmed not known; copies left not '
+                'known (the count failed)']
+    return [f'ElevenLabs transcripts of the dictations this covers: {copies.get("confirmed", 0)} delete(s) confirmed; '
+            f'{copies.get("left", 0)} copy or copies left ({copies.get("no_id", 0)} may be at the vendor, no id to '
+            f'delete them by; {copies.get("waiting", 0)} waiting for the owner\'s go to delete; '
+            f'{copies.get("not_confirmed", 0)} not yet confirmed deleted)']
 
 
 # --- the ledger ----------------------------------------------------------------------------------------------------------
