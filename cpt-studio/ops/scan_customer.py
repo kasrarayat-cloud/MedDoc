@@ -47,7 +47,7 @@ same list, and this module's tests run its vectors) - and an /api/ answer's ETag
 allowed; release 2's in-page view carries one, R2-15): anything else, a hash above all (API.md), is a hard header hit,
 as the walk reads it; a static file's own validators are WhiteNoise's and are not read - and every payload is held to
 ops/verification/customer-contract.json
-- the Fable coding build's customer contract (client contract customer-2026-11-26); the Django suite holds the server to
+- the Fable coding build's customer contract (client contract customer-2026-11-28); the Django suite holds the server to
 the same file through this module's readers (tests/test_api_customer.py). A string that is one of the encounter's own
 quotations - the passages of its document its codes cite - is not scanned. --operator-json DIR adds an operator view's
 own identifiers, read by the paths the denylist names (deny_value_paths; files <encounter id>.json and, optionally,
