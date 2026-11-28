@@ -28,7 +28,7 @@ from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from studio import jobs, models, operator
+from studio import console, jobs, models, operator
 from studio.fable import answers as fable_answers
 from studio.fable import client as fable_client
 from studio.fable import pricing, prompts
@@ -59,6 +59,10 @@ CHECKER_STUDIO = f.checker_result([f.review('45385', 'agree', line='L1'),
                                    f.review('45380', 'agree', line='L2', status='needs_answer'),
                                    f.review('43239', 'agree', line='L3', status='needs_answer')])
 NO_QUESTION = f.reader_result([f.code('45385', 'ready')])
+# a reader asking q2's words, which round 1 never asked: only rule 3 keeps an automatic round's search from it (lane
+# INT's refutation round 1, falsegreen-2 - rule 5 already takes q1 asked again)
+NEVER_ASKED = f.reader_result([f.code('45385', 'ready'), f.code('45380', 'needs_answer', question=Q2)],
+                              questions=[{'question': Q2, 'affects': ['45380']}])
 NO_QUESTION_CHECKER = f.checker_result([f.review('45385', 'agree', line='L1')])
 
 
@@ -407,17 +411,23 @@ class RuleTests(StepCase):
         self.assert_done_unsearched(round_, fake)
 
     def test_an_automatic_round_never_searches(self):
-        # rule 3: a round with automatic_from is never searched (no chain), whatever it asks
-        fake = self.fake(answer_finder=finder(), answer_checker=checker())
-        first, _ = self.code(fake)
-        automatic = jobs.start_round(self.enc, self.rev, Round.ANSWERS, self.user)
-        Round.objects.filter(pk=automatic.pk).update(automatic_from=first)
-        fake = self.fake(answer_finder=finder(), answer_checker=checker())
-        self.run_next()
-        automatic.refresh_from_db()
-        self.assertEqual(automatic.state, Round.DONE)
-        self.assertEqual(fake.roles(), ['reader', 'checker'])
-        self.assertIsNone(automatic.answer_result)
+        # rule 3: a round with automatic_from is never searched (no chain), whatever it asks - q1 again, which rule 5
+        # takes too (this revision's search already read it), and a question round 1 never asked, which rule 3 alone
+        # takes (lane INT's refutation round 1, falsegreen-2: with q1 alone the test passed with rule 3 deleted)
+        for name, reader in (('asked again', READER), ('never asked', NEVER_ASKED)):
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                fake = self.fake(answer_finder=finder(), answer_checker=checker())
+                first, _ = self.code(fake)
+                automatic = jobs.start_round(self.enc, self.rev, Round.ANSWERS, self.user)
+                Round.objects.filter(pk=automatic.pk).update(automatic_from=first)
+                fake = self.fake(reader=reader, answer_finder=finder(), answer_checker=checker())
+                self.run_next()
+                automatic.refresh_from_db()
+                self.assertEqual(automatic.state, Round.DONE)
+                self.assertEqual(fake.roles(), ['reader', 'checker'])
+                self.assertIsNone(automatic.answer_result)
 
 
 # --- the paths: all found, some, none, and the replies read strictly (R3-10, R3-11; D-X-61, D-X-83) -----------------
@@ -822,18 +832,37 @@ class SearchedCountTests(StepCase):
                  ('the check malformed', finder(),
                   f.succeeded(r.answer_checker_message([r.verdict('q1')], sections=malformed_checker))),
                  ('a hold at the acceptance', finder(), checker_then_hold))
-        for name, finder_answer, checker_answer in cases:
-            with self.subTest(case=name):
-                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
-                self.rev = f.upload(self.enc, self.user)
-                fake = self.fake(answer_finder=finder_answer, answer_checker=checker_answer)
-                round_, job = self.code(fake)
-                self.assertEqual((round_.state, job.state), (Round.DONE, Job.SUCCEEDED))
-                self.assertIn('answer_finder', fake.roles())  # the finder's send was made or attempted
-                self.assertEqual(self.searched()['questions'], 0)
-                self.assertEqual(job.result['answers']['questions'], 0)
-                self.assertNotIn(customer.SEARCHED_NONE_TEXT, self.sentences())
-                self.assertFalse([text for text in self.sentences() if 'found answers to' in text])
+        # lane INT's refutation round 1, falsegreen-0: with one question, a proposal, its row reaches no result without
+        # a verdict, so the per-row count is 0 whatever the reply-level zeroes say; a second question the finder reads
+        # as not documented reaches its outcome by itself, so only those zeroes (jobs._reached: the search ended early,
+        # the check's reply not read exactly) keep these counts at 0
+        two = (r.found('q1'), r.found('q2', 'not_documented', answer='', value=''))
+
+        def two_then_stop(request):
+            jobs.stop_encounter(self.enc, self.user)
+            return finder(*two)
+        exact_no_answer = f.succeeded(f.message([f.text_block('\nVERIFY q1\n'),
+                                                 f.text_block('It holds.', [f.page_cite(QUOTE, 1)]),
+                                                 f.text_block('\nEND\n')]))
+        two_questions = (('two questions: a stop before the check', two_then_stop, checker()),
+                         ('two questions: the check of unknown outcome', finder(*two), unknown()),
+                         ('two questions: the check refused (429)', finder(*two),
+                          refused_with(anthropic.RateLimitError, 429, 'rate_limit_error')),
+                         ('two questions: the check read exactly, with no final answer', finder(*two), exact_no_answer))
+        # the two-question cases first: the last case leaves its answer hold standing, which skips every later step
+        for checker_, listed in ((CHECKER_Q2, two_questions), (CHECKER, cases)):
+            for name, finder_answer, checker_answer in listed:
+                with self.subTest(case=name):
+                    self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                    self.rev = f.upload(self.enc, self.user)
+                    fake = self.fake(checker_=checker_, answer_finder=finder_answer, answer_checker=checker_answer)
+                    round_, job = self.code(fake)
+                    self.assertEqual((round_.state, job.state), (Round.DONE, Job.SUCCEEDED))
+                    self.assertIn('answer_finder', fake.roles())  # the finder's send was made or attempted
+                    self.assertEqual(self.searched()['questions'], 0)
+                    self.assertEqual(job.result['answers']['questions'], 0)
+                    self.assertNotIn(customer.SEARCHED_NONE_TEXT, self.sentences())
+                    self.assertFalse([text for text in self.sentences() if 'found answers to' in text])
 
     def test_a_search_that_reached_its_result_says_so(self):
         from studio import customer
@@ -1056,6 +1085,12 @@ class NeverResendTests(StepCase):
         self.assertEqual(jobs.spent_usd(self.rev), sum((jobs._held_cost(run) for run in runs), Decimal(0)))
         self.assertEqual(jobs.spent_usd(self.rev), 4 * pricing.cost_usd(f.usage()))
         self.assertEqual(sorted(run.purpose for run in operator.round_runs(round_)), sorted(jobs.PURPOSES))
+        # the console's Spending page (studio/console.py, spending: jobs.PURPOSES) counts the same four runs at their
+        # priced cost and sets none apart as an earlier request (lane INT's refutation round 1, money-1: no test read
+        # the page while an answer run existed, so a narrowed purposes list passed every module)
+        figures = console.spending()
+        self.assertEqual((figures['total']['runs'], figures['total']['cost'], figures['other_runs']),
+                         (4, 4 * pricing.cost_usd(f.usage()), 0))
         finder_run = self.answer_runs(round_)[0]
         Run.objects.filter(pk=finder_run.pk).update(state=Run.SENDING)
         Round.objects.filter(pk=round_.pk).update(state=Round.RUNNING, created_at=timezone.now() - jobs.timedelta(days=1))
@@ -1107,7 +1142,8 @@ class AutomaticRoundTests(StepCase):
     def test_the_automatic_round_searches_nothing_and_carries_the_found_block(self):
         self.fake(answer_finder=finder(), answer_checker=checker())
         first, _ = self.code()
-        fake = self.fake(answer_finder=finder(), answer_checker=checker())  # its reader still asks q1
+        # its reader asks a question round 1 never asked (falsegreen-2): only rule 3 keeps the search from it
+        fake = self.fake(reader=NEVER_ASKED, answer_finder=finder(), answer_checker=checker())
         self.run_next()
         automatic = Round.objects.get(encounter=self.enc, number=2)
         self.assertEqual(automatic.state, Round.DONE)
@@ -2181,11 +2217,14 @@ from tests.support import found_answers as fa  # noqa: E402
 
 class TypedAnswerRaceTests(fa.FoundAnswersMixin, r.CustomerCase, TransactionTestCase):
     """His "Use" put the found answer F in force; round 2 asks q2. He types his answer to q2 - its round 3 snapshots the
-    found answers in force (jobs.context_snapshot) - while an operator sets a hold withdrawing F. The member's act takes
-    the encounter's row before its snapshot, and the withdrawal takes the rows of the encounters it withdraws from after
-    writing its acts and before it reads the queue (jobs.cancel_withdrawn_rounds), so the two are serialized either way
-    round: an answer in flight commits first, and the withdrawal cancels the round it queued with F; an answer that
-    comes after waits for the withdrawal and its round reads F withdrawn. Each order is forced through the database's
+    found answers in force (jobs.context_snapshot) - while an operator sets a hold withdrawing F. With F in force his
+    send takes the answer hold's lock, shared, before the encounter's row (decisions.record_answers, guess-0), and the
+    hold and its withdrawal take it exclusive (operator.set_answer_hold, run_withdrawal), so that lock serializes the
+    two either way round: an answer in flight commits first, and the withdrawal cancels the round it queued with F; an
+    answer that comes after waits for the withdrawal and its round reads F withdrawn. The encounter rows
+    jobs.cancel_withdrawn_rounds locks before it reads the queue serialize the acts that take no hold lock - a corrected
+    date sent alone (the third test; lane INT's refutation round 1, falsegreen-3: these two pass with that row lock
+    removed), Resume and Retry (tests.test_answer_holds.WithdrawalRaceTests). Each order is forced through the database's
     own lock waits (pg_blocking_pids), never a sleep inside a transaction. Lane A2's repair round 2 (D-X-95): round 2 is
     made without the found block, as release 2's web makes a round after a switch-back - a round whose context carried
     F would see F replaced by any answer to it -, and q2 names another line and code than F's question in other words,
@@ -2274,6 +2313,54 @@ class TypedAnswerRaceTests(fa.FoundAnswersMixin, r.CustomerCase, TransactionTest
         self.assertEqual(models.Job.objects.get(idempotency_key=f'code:{third.pk}').error, jobs.WITHDRAWN_JOB_ERROR)
         self.assertFalse(models.Job.objects.filter(encounter=self.enc, state=models.Job.QUEUED).exists())
         self.assertIsNone(jobs.claim_next())  # nothing the worker could code with the withdrawn answer
+
+    def test_a_corrected_date_alone_in_flight_takes_no_hold_lock_and_the_encounters_row_serializes_it(self):
+        # lane INT's refutation round 1, falsegreen-3: a corrected date sent alone takes no hold lock, so only the
+        # encounter rows the withdrawal locks before it reads the queue keep it from missing the round the act queues
+        # with F: the act holds the row and has snapshotted F in force; the withdrawal waits for that row, then cancels
+        # the round once the act commits
+        read, go = threading.Event(), threading.Event()
+        real = jobs.context_snapshot
+
+        def snapshot_then_wait(encounter):
+            context = real(encounter)
+            if threading.current_thread().name == 'answer':
+                read.set()  # the act holds the encounter's row and has snapshotted F in force
+                go.wait(30)
+            return context
+
+        def corrected_date():
+            return decisions.record_changes(self.enc, self.reviewer, decisions.AnswerSend([], [], [], '2026-10-30'))
+
+        def waited():
+            import time
+            deadline = time.monotonic() + 20.0
+            while time.monotonic() < deadline:
+                if self.waits_for('withdrawal', 'answer'):
+                    return True
+                if self.results.get('withdrawal'):
+                    return False  # it finished without waiting
+                time.sleep(0.02)
+            return False
+        threads = []
+        with override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',)), \
+                mock.patch.object(jobs, 'context_snapshot', side_effect=snapshot_then_wait):
+            try:
+                threads.append(self.start('answer', corrected_date))
+                self.assertTrue(read.wait(20), 'the act never snapshotted the found answers in force')
+                threads.append(self.start('withdrawal', self.withdraw))
+                serialized = waited()
+            finally:
+                go.set()
+                for thread in threads:
+                    thread.join(30)
+        self.assertEqual([self.results[name][0] for name in ('answer', 'withdrawal')], ['done', 'done'], self.results)
+        third = self.third()
+        self.assertEqual(jobs.found_named(third), {str(self.row.pk)})  # it snapshotted F in force ...
+        self.assertEqual(third.state, Round.CANCELLED)  # ... and the withdrawal, which waited for it, cancelled it
+        self.assertEqual(models.Job.objects.get(idempotency_key=f'code:{third.pk}').error, jobs.WITHDRAWN_JOB_ERROR)
+        self.assertIsNone(jobs.claim_next())  # nothing the worker could code with the withdrawn answer
+        self.assertTrue(serialized, 'the withdrawal never waited for the encounter row the act held')
 
     def test_an_answer_after_the_withdrawal_waits_for_it_and_its_round_reads_f_withdrawn(self):
         locked, go = threading.Event(), threading.Event()

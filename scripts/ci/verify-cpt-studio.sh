@@ -245,6 +245,8 @@ release3_pins=(
   tests.test_answer_step.AutomaticRoundTests.test_the_console_labels_the_automatic_round
   tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued_with_f
   tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_after_the_withdrawal_waits_for_it_and_its_round_reads_f_withdrawn
+  # lane INT's refutation round 1, falsegreen-3: the encounter-row lock the withdrawal takes, for an act with no hold lock
+  tests.test_answer_step.TypedAnswerRaceTests.test_a_corrected_date_alone_in_flight_takes_no_hold_lock_and_the_encounters_row_serializes_it
   # every category (the owner's D459; the lead's D-X-92): the scope 'all' - what release 3 installs - is every workspace
   # category, present and future, and nothing else; under it a neurosurgery, an orthopedic-surgery and a later
   # category's practice are coded with ICD-10 and the answer step and shown both; a scope of gastroenterology alone
