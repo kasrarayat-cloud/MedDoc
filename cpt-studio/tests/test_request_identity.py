@@ -446,7 +446,9 @@ RELEASE_3_BLOBS = {
     # (lane A, refutation round 1: a send of the answers endpoint waits for an unknown outcome's reconcile,
     # A-r1-idempotent-0, and the correction in force sent again alone is a page left open, A-r1-idempotent-3; it was
     # cbb89bbe)
-    'studio/decisions.py': '65ab3f4106a678bd4ae0a5a1bfbba2f75d0abc5a',
+    # (lane A, repair round 2, 2026-11-28: that refusal only when the latest round was coded with the correction - the
+    # round the send would start reads exactly what it read -, A-r2-clinical-3; no request's bytes move; it was 65ab3f41)
+    'studio/decisions.py': 'f5a4f6b659dae80c87be01cf00747aec72578a88',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)

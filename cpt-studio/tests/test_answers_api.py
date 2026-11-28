@@ -385,6 +385,30 @@ class CorrectedDateTests(AnswersCase):
         self.assertEqual(models.Encounter.objects.get(pk=self.enc.pk).user_values['service_date_corrected'],
                          '2026-10-29')
 
+    @override_settings(AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_the_correction_in_force_reaches_a_latest_round_coded_without_it(self):
+        # refutation round 2 (A-r2-clinical-3): the refusal above is for a page left open - a latest round coded with the
+        # correction; a latest round made while ICD-10 was off (or by release 2's web after a switch-back) was coded
+        # without it, so the same date sent alone is no stale page: it starts the round that carries the correction,
+        # writing neither the value nor its audit row again
+        with override_settings(ICD10='on'):
+            self.accepted(self.enc, {'service_date': '2026-10-30'})
+            self.finish(self.enc)
+        with override_settings(ICD10='off'):
+            third = r.write_round(self.enc, codes=[r.row('45385', 'ready')])  # done, asking nothing
+        self.assertEqual(third.context, {'service_date': '2026-11-02', 'insurance': 'medicare', 'answers': []})
+        with override_settings(ICD10='on'):
+            self.assertEqual(self.accepted(self.enc, {'service_date': '2026-10-30'})['number'], 4)
+            fourth = state.latest_round(self.enc)
+            self.assertEqual(fourth.context, {**third.context, 'icd10': 'on', 'service_date_corrected': '2026-10-30'})
+            self.assertEqual(models.AuditEvent.objects.filter(encounter=self.enc,
+                                                              event='encounter.service_date_corrected').count(), 1)
+            self.assertEqual(models.Encounter.objects.get(pk=self.enc.pk).user_values['service_date_corrected'],
+                             '2026-10-30')
+            # coded with it now: the same date sent alone again is a page left open
+            self.finish(self.enc)
+            self.refused(self.enc, {'service_date': '2026-10-30'}, 409, decisions.ROUND_CHANGED)
+
 
 def unknown_send(round_, purpose=jobs.READER):
     """A send of ``round_`` that may have reached the vendor with no outcome known and no operator's reconcile (FIX-SPEC
