@@ -563,12 +563,17 @@ class DrainTests(WorkerCase):
 
     @override_settings(DICTATION_VENDOR_DELETE='delete')
     def test_no_delete_is_ever_sent_for_a_no_id_row(self):
-        self.recorded()
+        dictation, _ = self.recorded()
         self.tick(fake.FakeTransport('server_500'))
         self.assertEqual(Copy.objects.filter(no_id=True).count(), 1)
+        # and a no_id row that (wrongly) carries an id is still never sent: the mark decides, not the id's absence
+        Copy.objects.create(account=Run.ELEVENLABS, transcription_id='synthNOID00000000001', no_id=True,
+                            workspace_id=self.workspace.pk, dictation_id=dictation.pk, run_id=uuid.uuid4(),
+                            origin=Copy.WORKER)
         sender = fake.FakeTransport()
         self.tick(sender)
         self.assertEqual(sender.deletes, [])
+        self.assertFalse(dm.VendorCopyDeletionDone.objects.exists())
 
     @override_settings(DICTATION_VENDOR_DELETE='delete')
     def test_an_answer_that_confirms_nothing_leaves_the_row_and_a_key_that_cannot_delete_ends_the_tick(self):
