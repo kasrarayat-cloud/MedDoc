@@ -391,8 +391,8 @@ class PathTests(StepCase):
         self.assertEqual(round_.state, Round.DONE)
         self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
         self.assertFalse(Found.objects.filter(round=round_).exists())
-        self.assertEqual(self.searched(), {'round': str(round_.pk), 'number': 1, 'questions': 1, 'accepted': 0,
-                                           'rows': 0, 'reason': 'unreadable'})
+        self.assertEqual(self.searched(), {'round': str(round_.pk), 'number': 1, 'questions': 0, 'accepted': 0,
+                                           'rows': 0, 'reason': 'unreadable'})  # no result read: none claimed
         self.assertEqual((round_.answer_result['skipped'], round_.answer_result['rows']), ('unreadable', 0))
 
     def test_a_malformed_finder_reply_writes_no_row_and_sends_no_checker(self):
@@ -537,7 +537,7 @@ class EndsEarlyTests(StepCase):
                 fake = self.fake(answer_finder=outcome, answer_checker=checker())
                 round_, _ = self.code(fake)
                 self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
-                self.assert_done_with_its_questions(round_, reason, questions=1)
+                self.assert_done_with_its_questions(round_, reason)  # no reply read: no result claimed
 
     def test_a_stop_before_the_finders_send_ends_the_step_and_the_round_is_done(self):
         def checker_then_stop(request):
@@ -558,7 +558,7 @@ class EndsEarlyTests(StepCase):
         fake = self.fake(answer_finder=finder_then_stop, answer_checker=checker())
         round_, _ = self.code(fake)
         self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
-        self.assert_done_with_its_questions(round_, 'stopped', questions=1)
+        self.assert_done_with_its_questions(round_, 'stopped')  # its proposal never checked: no result claimed
         row = Found.objects.get(round=round_)  # the finder's read is kept, its proposal not used without the checker
         self.assertEqual((row.accepted, row.reason), (False, fable_answers.NOT_CHECKED))
 
@@ -573,14 +573,14 @@ class EndsEarlyTests(StepCase):
         with jobs.worker_stop_signal(stop.is_set):
             round_, _ = self.code(fake)
         self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
-        self.assert_done_with_its_questions(round_, 'stopping', questions=1)
+        self.assert_done_with_its_questions(round_, 'stopping')
 
     def test_an_exception_inside_the_step_never_fails_the_round(self):
         fake = self.fake(answer_finder=finder(), answer_checker=checker())
         with mock.patch.object(jobs.fable_answers, 'structural', side_effect=RuntimeError('synthetic defect')):
             round_, job = self.code(fake)
         self.assertEqual(job.state, Job.SUCCEEDED)
-        self.assert_done_with_its_questions(round_, 'error', questions=1)
+        self.assert_done_with_its_questions(round_, 'error')
 
     def test_a_write_the_guard_cannot_make_either_is_left_to_the_sweep_never_failed(self):
         # D-X-60: an exception after the combination is written never makes the round FAILED - not even when the
@@ -603,6 +603,98 @@ class EndsEarlyTests(StepCase):
         self.assertEqual(round_.state, Round.DONE)
         self.assertEqual(resumed.roles(), [])  # every paid read reused: nothing sent again
         self.assertEqual(Found.objects.filter(round=round_).count(), 1)
+
+
+# --- what answers.searched's count claims (lane A2's refutation round 1: compliance-0, guess-4, stop-1) ---------------
+
+class _Response:
+    def __init__(self, status):
+        self.status_code, self.headers, self.request = status, {'request-id': 'req_synthetic_error'}, object()
+
+
+def refused_with(cls, status, error_type):
+    """The outcome of an HTTP error the API answers a send with, built as studio.fable.client builds it."""
+    return fable_client.status_outcome(cls(f'Error code: {status}', response=_Response(status),
+                                           body={'type': 'error', 'error': {'type': error_type, 'message': 'synthetic'}}),
+                                       latency_ms=10.0)
+
+
+def no_fence():
+    return f.succeeded(f.message([f.text_block('I read the document.\n'), f.text_block('It says so.')]))
+
+
+@SHOW
+class SearchedCountTests(StepCase):
+    """answers.searched's questions - what the member's activity reads (studio.customer: "The coding review found
+    answers to n of m questions in the document.", or "... looked for the answers in the document and found none.") -
+    counts the askable questions only when the search reached its result for them (jobs._reached): the finder's reply
+    read exactly and, when it proposed an answer, the answer checker's too, the search not ended early, nothing held
+    at the acceptance. Otherwise 0, and no sentence claims a result the search never reached."""
+
+    def sentences(self):
+        from studio import customer
+        return [item['text'] for item in customer.activity_json(self.enc)]
+
+    def test_a_search_that_reached_no_result_claims_none(self):
+        from studio import customer
+
+        def finder_then_stop(request):
+            jobs.stop_encounter(self.enc, self.user)
+            return finder()
+
+        def checker_then_hold(request):
+            models.AnswerHold.objects.create(note='Synthetic hold while the checker sent.', set_by=self.user)
+            return checker()
+        malformed_finder = [f.text_block('\n**ANSWER q1**\n'), f.text_block('It says so.', [f.page_cite(QUOTE, 1)]),
+                            f.text_block('\nEND\n')]
+        malformed_checker = [f.text_block('\nVERIFY Q1\n'), f.text_block('It holds.', [f.page_cite(QUOTE, 1)]),
+                             f.text_block('\nEND\n')]
+        cases = (('never sent', fable_client._not_sent('synthetic: no client could be made'), None),
+                 ('rate limited (429)', refused_with(anthropic.RateLimitError, 429, 'rate_limit_error'), None),
+                 ('overloaded (529)', refused_with(anthropic.OverloadedError, 529, 'overloaded_error'), None),
+                 ('too large (413)', refused_with(anthropic.RequestTooLargeError, 413, 'request_too_large'), None),
+                 ('server error (500)', refused_with(anthropic.InternalServerError, 500, 'api_error'), None),
+                 ('unknown', unknown(), None),
+                 ('cut short', f.succeeded(f.message([f.text_block('cut')], stop='max_tokens')), None),
+                 ('declined', f.succeeded(f.message([f.text_block('No.')], stop='refusal')), None),
+                 ('unreadable', no_fence(), None),
+                 ('malformed', f.succeeded(r.finder_message([r.found('q1')], sections=malformed_finder)), None),
+                 ('a stop before the check', finder_then_stop, checker()),
+                 ('the check of unknown outcome', finder(), unknown()),
+                 ('the check unreadable', finder(), no_fence()),
+                 ('the check malformed', finder(),
+                  f.succeeded(r.answer_checker_message([r.verdict('q1')], sections=malformed_checker))),
+                 ('a hold at the acceptance', finder(), checker_then_hold))
+        for name, finder_answer, checker_answer in cases:
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                fake = self.fake(answer_finder=finder_answer, answer_checker=checker_answer)
+                round_, job = self.code(fake)
+                self.assertEqual((round_.state, job.state), (Round.DONE, Job.SUCCEEDED))
+                self.assertIn('answer_finder', fake.roles())  # the finder's send was made or attempted
+                self.assertEqual(self.searched()['questions'], 0)
+                self.assertEqual(job.result['answers']['questions'], 0)
+                self.assertNotIn(customer.SEARCHED_NONE_TEXT, self.sentences())
+                self.assertFalse([text for text in self.sentences() if 'found answers to' in text])
+
+    def test_a_search_that_reached_its_result_says_so(self):
+        from studio import customer
+
+        none = 'The coding review looked for the answers in the document and found none.'
+        self.assertEqual(customer.SEARCHED_NONE_TEXT, none)
+        for name, finder_answer, checker_answer, sentence in (
+                ('not documented', finder(r.found('q1', 'not_documented', answer='', value='')), None, none),
+                ('the checker disagreed', finder(), checker(r.verdict('q1', 'disagree', alone=False)), none),
+                ('found', finder(), checker(),
+                 'The coding review found answers to 1 of 1 question in the document.')):
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                self.fake(answer_finder=finder_answer, answer_checker=checker_answer)
+                self.code()
+                self.assertEqual(self.searched()['questions'], 1)
+                self.assertIn(sentence, self.sentences())
 
 
 # --- the answer hold, read again before the acceptance (R3-13; D-F-36) ------------------------------------------------
