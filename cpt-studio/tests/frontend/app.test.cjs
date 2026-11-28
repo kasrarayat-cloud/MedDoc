@@ -9411,3 +9411,43 @@ test('R3: a diagnosis is approved with the diagnosis attestation, a code with th
     assert.notEqual(session.diagnosis_acknowledgement, session.acknowledgement);
   });
 });
+
+test('R3 (D-X-72): the preview plays the answer step and takes the answers POST as the server does, a send with no typed answer included', () => {
+  const asking = preview.releaseThreeAsking();
+  assert.deepEqual(contractProblems(asking, CONTRACT.encounter, 'asking'), []);
+  assert.deepEqual(asking.questions.map(question => question.found?.state), ['found', 'conflicting', 'not_found']);
+  assert.equal(asking.questions[1].found.options.length, 2);
+  const note = preview.SYNTHETIC_DOCUMENTS['synthetic-colonoscopy-note.txt'].pages[0];
+  for (const question of asking.questions) for (const quote of question.found.quotes) assert.ok(note.includes(quote.text), 'a passage of the played document');
+  const answering = preview.answeringStage();
+  assert.deepEqual(contractProblems(answering, CONTRACT.encounter, 'answering'), []);
+  assert.deepEqual([answering.progress.phase, answering.progress.busy], ['answering', true]);
+  const automatic = preview.automaticAnswers({ answers: [], started: Date.parse('2026-11-20T10:00:00Z') });
+  assert.deepEqual(automatic.map(item => [item.kind, item.by, item.withdrawn]), [['found', 'CPT Studio', null], ['found', 'CPT Studio', '2026-11-20T10:00:00Z']]);
+  const session = fixture('session.json');
+  const answer = body => preview.answersAnswer(asking, body, session);
+  const [first, second, third] = asking.questions;
+  const ok = [201, { round: { number: 2, trigger: 'answers', finished_at: null, automatic: false } }];
+  assert.deepEqual(answer({ answers: [] }), [400, { error: 'Write an answer to at least one question.', details: {} }]);
+  assert.deepEqual(answer({ answers: [{ question_id: third.id, text: 'Not recorded.' }] }), ok, 'release 2\'s send');
+  assert.deepEqual(answer({ answers: [], found: [{ found_answer: first.found.id, use: true }] }), ok, 'a found answer used, no typed answer');
+  assert.deepEqual(answer({ found: [{ found_answer: second.found.id, use: true }] }), [409, { error: preview.CHANGED, details: {} }], 'a conflict is never "used"');
+  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: second.found.options[1].choice, chosen_from: second.found.id }] }), ok);
+  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: `${second.found.options[1].choice} (edited)`, chosen_from: second.found.id }] })[0], 400);
+  assert.deepEqual(answer({ service_date: '2026-11-07' }), ok);
+  assert.deepEqual(answer({ service_date: '2026-11-7' })[0], 400);
+  assert.deepEqual(preview.answersAnswer({ ...asking, can_correct_date: false }, { service_date: '2026-11-07' }, session)[0], 400);
+  const earlier = { ...asking, questions: [], answers: automatic };
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[1].id, text: 'Done.' }] }, session), ok, 'a withdrawn answer keeps Change');
+  assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[0].id, use: false }] }, session), ok, 'Not right alone');
+  assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[1].id, use: false }] }, session)[0], 409, 'a withdrawn answer is not in force');
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id, text: '  ' }] }, session)[0], 400);
+  preview.flags.hold = true;
+  try {
+    assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: true }] }), [409, { error: preview.HOLD, details: {} }]);
+    assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: false }] }), ok, 'the hold pauses "Use" only');
+  } finally {
+    preview.flags.hold = false;
+  }
+  assert.equal(preview.HOLD, R3_HOLD);
+});
