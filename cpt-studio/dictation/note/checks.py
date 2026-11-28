@@ -678,8 +678,8 @@ class Evaluation:
                 return all(any(owner[1] == item_id for owner in sentence_claims[p]) for p in run)
             runs = [_ranked(occurrences(self.transcript, source), [in_scope, lambda run: all(p in claimed for p in run)])
                     for source in answer['sources']]
-            self.writer_facts.append({'fact': answer['fact'], 'item': item_id, 'status': answer['status'],
-                                      'runs': runs, 'missing': answer['missing']})
+            self.writer_facts.append({'fact': answer['fact'], 'item': item_id, 'number': answer['item_number'],
+                                      'status': answer['status'], 'runs': runs, 'missing': answer['missing']})
 
     # --- the acts
     def _sentence_or_fail(self, sentence_id):

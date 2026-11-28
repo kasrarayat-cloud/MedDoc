@@ -45,6 +45,11 @@ class PartitionMixin:
                 self.assertTrue(entry.decision is not None or f'entry:{entry.id}' in open_ids, entry.id)
         review = evaluation.review()
         self.assertEqual(sorted(p for shown in review['not_in_note'] for p in shown['positions']), sorted(listed))
+        marked = {word['position']: word for line in review['transcript'] for word in line['words']}
+        for shown in review['not_in_note']:  # each listed word is struck through at its place, in its entry
+            for position in shown['positions']:
+                self.assertEqual((marked[position]['entry'], marked[position]['printed']), (shown['id'], False))
+        self.assertEqual({p for p, word in marked.items() if word['printed']}, printed)
         shown_printed = {p for section in review['sections'] for item in section['items']
                          for sentence in item['sentences'] for p in sentence['positions']}
         self.assertEqual(shown_printed, printed)
