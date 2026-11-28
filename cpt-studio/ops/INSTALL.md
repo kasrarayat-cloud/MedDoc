@@ -2072,6 +2072,88 @@ The Django suite inside the image needs a disposable PostgreSQL:
 from a temporary directory). The installed containers keep `/tmp` `noexec`;
 LibreOffice runs from `/usr/bin` and `/usr/lib/libreoffice`.
 
+## The ICD-10-CM lists: the `icd10cm` phase and the annual update (release 3)
+
+**What is installed** (RELEASE-3 R3-2 to R3-5; D-F-2, D-F-3): the three official
+ICD-10-CM releases QuillMD also holds, copied from the same official CDC and CMS
+archives with the same pins into CPT Studio's own tables (`DiagnosisRelease`,
+`DiagnosisCode`, migration 0022) by its own importer. `ICD10CM_FILES` pins each
+archive's literal URL, size and sha256, its two members (the codes file and the
+order file) with theirs, its counts, and its own addenda delta against the
+release before it:
+
+| release | in force for | archive | rows (valid + headers) |
+|---|---|---|---|
+| FY2026-October | 2025-10-01 to 2026-03-31 | CDC's FY2026 code descriptions | 98,186 (74,719 + 23,467) |
+| FY2026-April | 2026-04-01 to 2026-09-30 | CMS's April 1, 2026 code descriptions | 98,186 (74,719 + 23,467) |
+| FY2027 | 2026-10-01 to 2027-09-30 | CDC's FY2027 code descriptions | 98,403 (74,879 + 23,524) |
+
+That is 294,775 rows, and one SecurityEvent `reference.icd10cm_imported` per
+release (version, counts, hashes, URL): an import belongs to no workspace, so it
+is never an AuditEvent. A date of service selects the release with the latest
+start among those whose window holds it; a date outside every window selects
+none, never the nearest year.
+
+**The phase, after `app`.** Download the three archives from their literal URLs
+(9.1 step 4), check each against its pins, keep the download receipts, then:
+
+```bash
+bash scripts/run-ruled-mutation.sh --declaration "$DECL" -- \
+  python3 -B cpt-studio/ops/install.py --phase icd10cm --revision "$REV" --receipts "$RECEIPTS" \
+    --icd10cm-fy2026-october-zip <abs> --icd10cm-fy2026-october-retrieved-at <ISO-8601 with offset> \
+    --icd10cm-fy2026-april-zip <abs> --icd10cm-fy2026-april-retrieved-at <ISO-8601 with offset> \
+    --icd10cm-fy2027-zip <abs> --icd10cm-fy2027-retrieved-at <ISO-8601 with offset>
+```
+
+Before anything is copied or run, each archive must be an absolute path to a
+regular file, not a link, of its pinned size and sha256, and each download time
+an ISO-8601 time with its offset, not in the future; then `manage migrate
+--check` must pass with this revision's image (0022 is among its migrations: run
+`app` first). Release by release, in that order, the archive is copied into the
+files volume as `reference/<sha256>.zip` and imported by `manage import_icd10cm`
+in a one-shot with that volume read-only. The importer refuses, writing nothing,
+anything that is not the pinned release (the archive, both members, both files'
+layouts, the counts, the delta), and the phase holds its answer to the pins as
+well. Last, `manage import_icd10cm --read-back`, which writes nothing, names the
+release 2025-09-30, 2025-10-01, 2026-04-01, 2026-10-01 and 2027-10-01 each
+select - none, FY2026-October, FY2026-April, FY2027, none - and any other
+answer stops the phase; its lines land in the receipt (`read_back_lines`), which
+the post-check reads. The phase is idempotent: a release imported already with
+the same pins is verified row by row and nothing is written (`written` 0 in the
+receipt). Until it has run, a round coded with ICD-10 on says the lists are not
+installed yet; the page checks that state again when it is read, so it shows the
+real state once they are.
+
+**The staleness warning.** The daily maintenance writes `icd10cm_releases`,
+`icd10cm_days_left` and `icd10cm_stale` into its `maintenance.daily` record:
+`icd10cm_stale` is 1 from 60 days before the newest release's fiscal year ends
+while no successor is installed. The console's front page shows it from that
+record (no query of the lists), and says "ICD-10-CM lists: none installed" when
+no release is. Without the next release, every date of service after its end
+reads "No installed ICD-10-CM release covers <date>": visible, but with no facts.
+
+**The annual update**, for each October release (an April update only when CDC
+or CMS issue one; neither lists one for 2027 as of 2026-11-26):
+
+1. Download the release's code-descriptions archive from its literal URL on CDC's
+   (https://www.cdc.gov/nchs/icd/icd-10-cm/files.html) or CMS's page - never a URL
+   derived from the year: CMS has changed a URL's shape between years - and note
+   its size, its sha256, its two members' paths and hashes, and the download time.
+2. Check it, writing nothing: `manage import_icd10cm --check` with its pins
+   (`--zip`, `--release`, `--fiscal-year`, `--effective-start`, `--url`,
+   `--archive-size`, `--archive-sha256`, `--codes-member`, `--codes-sha256`,
+   `--order-member`, `--order-sha256`, `--valid-count`, `--header-count`,
+   `--retrieved-at`) and `--expected-delta <added>,<removed>,<revised>` from the
+   release's own addenda, on a scratch database or the test instance holding the
+   installed releases. Its delta against the release before it must equal the
+   addenda's counts.
+3. Add the release to `ICD10CM_FILES` (its pins, counts and delta) and its
+   boundary to `ICD10CM_READ_BACK` (30 September the old release, 1 October the
+   new) in a reviewed PR: data only.
+4. Install it before 1 October through the ruled-act door, with its archive and
+   download time beside the others' (`--icd10cm-<release>-zip`,
+   `--icd10cm-<release>-retrieved-at`); the read-back confirms the boundary.
+
 ## Known limits
 
 - admin.quillmd.com's HTTP-01 challenge is answered by QuillMD's :80 block:
