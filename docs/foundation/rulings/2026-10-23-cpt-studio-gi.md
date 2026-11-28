@@ -6453,3 +6453,43 @@ his contradicting change, whichever round it came from. One agent (test for shap
 integrated refutation pass attacks it with the finished diff.
 
 (Copied from the lead's decisions files named above, by their sha256, on 2026-11-28 by session 799ffbc5, the lead.)
+
+### Session record, 2026-11-28 (799ffbc5) — release 3: D-X-101 to D-X-104 (the lead's decisions-14), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` by lane INT's repair round 1 (a subagent of the lead's session
+799ffbc5), in its first commit and before any change that depends on them, after the integrated refutation pass,
+round 1 (`d8d2e0086`). D-X-101 amends D-X-74 (b)'s and R3-7's example sentence for a CPT line whose code also reads
+as an ICD-10-CM code (FEATURES-SPEC 2.8's list with it); D-X-74 (b) stands as written above, as history. Nothing
+above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-14.md` (`115faa1af8ab9cb403d0babba2c02fe34874023c56f8ca0ee5d5d3eed0640f69`).
+
+#### `R3-LEAD-DECISIONS-14.md`, copied verbatim
+
+# Release 3: the lead's decisions, 14 (2026-11-28 ~22:40Z, after the integrated refutation pass, round 1). Wins where earlier differ.
+
+The integrated pass (laneINT/REFUTE-INT-R1-FINDINGS.json): L-GUESS + L-COMPLIANCE found NOTHING across the finished diff
+and in non-GI workspaces; 2 HIGH, 7 MEDIUM (three of them one item), 3 LOW elsewhere. All are repaired on the
+integration branch in one round, then one checker.
+
+**D-X-101 · A CPT line that also reads as an ICD-10-CM code is described truly (coding-0, HIGH).** HCPCS Level II codes
+share the dotless ICD-10-CM shape, so "not a CPT or HCPCS code" can be false. CPT_LINE_FACT becomes: "{written} also
+reads as ICD-10-CM {dotted}; if it was meant as a diagnosis, it belongs with the diagnoses." No code list (D358), no
+status changes; the page, both PDFs and record.json take the same words. Spec 2.8's list is amended by this ruling.
+
+**D-X-102 · A switch-back never hands release 2 a resumable round coded with an ICD-10 mode (records-0, HIGH).** The
+switch-back's close (CLOSE_STAGES) treats such rounds as release 3's: release 2 offers Retry (a fresh round in its own
+shape), never a Resume that reuses DX reads; the X7/close record counts them.
+
+**D-X-103 · A switch forward re-judges what release 2's web recorded (records-1).** Answers the practice typed on release
+2's web after a switch-back take the found answers they answer out of force by D-X-95, recorded by CHANGED acts, before
+the first coder request on release 3 again (the verifier's replace_unjudged shape), so every reader agrees.
+
+**D-X-104 · The rest, as each verifier's fix says:** D-X-93's repo half (ICD10CM_PARTIAL_STOP and INSTALL.md's ICD-10-CM
+section and their pinned tests, true whatever ICD10's value: rerun at once, ICD10 never switched off in an incident,
+rounds coded meanwhile listed by id); the structural pair S1 bookable in the paid ledger (money-0); the chosen passage's
+whitespace normalised where release 2 would read it (records-3); and the test-only fixes (falsegreen-0, -2, -3,
+money-1).
+
+(Copied from the lead's decisions file named above, by its sha256, on 2026-11-28 by lane INT's repair round 1 for
+session 799ffbc5, the lead.)
