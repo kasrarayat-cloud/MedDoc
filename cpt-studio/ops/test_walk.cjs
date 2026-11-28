@@ -2823,7 +2823,7 @@ test('release 3 (decisions-3 M-Q2): the walk downloads no bundle on live - the p
   // the step itself: on live no request is made and it is a skip, never a pass; on the test instance the route is asked
   const asked = [];
   const page = { request: { get: async (url, options) => {
-    asked.push([url, options.maxRedirects]);
+    asked.push([url, options.maxRedirects, options.headers]);
     return { status: () => 404, headers: () => ({ 'content-type': 'application/json' }), body: async () => Buffer.alloc(0) };
   } } };
   const enc = encounter();
@@ -2837,7 +2837,8 @@ test('release 3 (decisions-3 M-Q2): the walk downloads no bundle on live - the p
   assert.deepEqual(walk.i7Of({ checks: [...live.checks, { id: 'scan.bundle', status: 'skip', reason: '' }] }).record_json,
     { ran: false, failed: [] });
   const instance = await walk.readBundle(page, ctxAt('http://127.0.0.1:9941'), enc);
-  assert.deepEqual(asked, [[`http://127.0.0.1:9941/api/encounters/${WALKED_ID}/bundle`, 0]]);
+  // named with the client build, as every direct /api/ call of the walk is (tests/test_cux_client_contract.py)
+  assert.deepEqual(asked, [[`http://127.0.0.1:9941/api/encounters/${WALKED_ID}/bundle`, 0, walk.CLIENT_HEADERS]]);
   assert.deepEqual(failed(instance.checks), ['bundle.fetched']);
   assert.deepEqual(instance.bundle, { live: false, status: 404, bytes: 0 });
   // and the walk's bundle step is that function's, with nothing fetched beside it
@@ -3217,4 +3218,74 @@ test('release 3 (R3-18): the scorer\'s reading of a PDF is the walk\'s own - the
   await assert.rejects(walk.writeReading(null, enc, doc, dir), /EEXIST/);  // written once, never over an earlier reading
   assert.match((await walk.writeReading(null, { document: { view_media_type: 'text/plain' } }, { ...doc, ext: '.txt' }, dir)).skipped, /not a PDF/);
   assert.equal(walk.parseArgs([...REQUIRED, '--readings', dir]).readings, dir);
+});
+
+// Runs ``fn`` with ``document`` as the page's global, as page.waitForFunction runs its function in the page.
+function inPage(document, fn) {
+  const saved = globalThis.document;
+  globalThis.document = document;
+  try {
+    return fn();
+  } finally {
+    if (saved === undefined) delete globalThis.document;
+    else globalThis.document = saved;
+  }
+}
+
+test('release 3 (D-X-72): the walk reads the page as it draws the round served - a page still drawing an earlier round is reloaded once, never read stale', async () => {
+  const id = 'f6300000-0000-4000-8000-000000000001';
+  const enc = { id, progress: { phase: 'done' }, codes: [{ code: '45385' }, { code: '45380' }], round: { number: 4, trigger: 'answers', automatic: true } };
+  // a fake page: its address, the round its heading draws (a reload draws ``latest``), and each call it is asked
+  const fakePage = (drawsRound, url = `${BASE}/#doc/${id}`, latest = 4, phase = 'done', rows = 2) => {
+    const state = { drawsRound, calls: [] };
+    const document = {
+      querySelector: selector => (selector === 'section.progress-panel' ? { getAttribute: name => (name === 'data-phase' ? phase : null) } : null),
+      querySelectorAll: selector => {
+        if (selector === 'ol#codesList > li.code-row') return Array.from({ length: rows }, () => ({}));
+        if (selector === '.review-meta > span') return [{ textContent: 'Ready for approval' }, { textContent: `Coding review ${state.drawsRound}, after your answers` }];
+        return [];
+      },
+    };
+    state.document = document;
+    state.page = {
+      url: () => url,
+      goto: async () => { state.calls.push('goto'); },
+      reload: async () => { state.calls.push('reload'); state.drawsRound = latest; },
+      waitForFunction: async (fn, arg, options) => {
+        state.calls.push(`wait ${options.timeout}`);
+        if (!inPage(document, () => fn(arg))) throw new Error(`timed out after ${options.timeout} ms`);
+      },
+      evaluate: async fn => (fn === walk.collectDomStrings ? [] : { round: state.drawsRound }),
+    };
+    return state;
+  };
+  const ctx = () => ({ base: BASE, scan: walk.scanContext({}), hits: { json: [], header: [], dom: [], file: [], bundle: [] } });
+  assert.equal(walk.ROUND_DRAWN_MS, 6000);
+  // on the document, still drawing round 3 (the automatic round 4 was played without the page): reloaded once, then read
+  const stale = fakePage(3);
+  assert.deepEqual(await walk.viewFor(stale.page, ctx(), enc), { round: 4 });
+  assert.deepEqual(stale.calls, ['wait 6000', 'reload', 'wait 90000']);
+  // drawing the round served: read as it is, never reloaded
+  const fresh = fakePage(4);
+  assert.deepEqual(await walk.viewFor(fresh.page, ctx(), enc), { round: 4 });
+  assert.deepEqual(fresh.calls, ['wait 6000', 'wait 90000']);
+  // on another address: taken to the document, which reads what it draws - no reload
+  const elsewhere = fakePage(4, `${BASE}/#documents`);
+  assert.deepEqual(await walk.viewFor(elsewhere.page, ctx(), enc), { round: 4 });
+  assert.deepEqual(elsewhere.calls, ['goto', 'wait 90000']);
+  // the number is read whole ("Coding review 40" is not round 4); a page that never draws it is read after the wait,
+  // and its checks then fail, as before
+  const forty = fakePage(40, `${BASE}/#doc/${id}`, 40);
+  assert.deepEqual(await walk.viewFor(forty.page, ctx(), enc), { round: 40 });
+  assert.deepEqual(forty.calls, ['wait 6000', 'reload', 'wait 90000']);
+  // an encounter with no round number is held to its phase and its code rows only, as before
+  const unnumbered = fakePage(3);
+  await walk.viewFor(unnumbered.page, ctx(), { ...enc, round: null });
+  assert.deepEqual(unnumbered.calls, ['wait 90000']);
+  // the phase and the code rows still decide first
+  assert.equal(inPage(fakePage(4).document, () => walk.pageDrawsRound(['done', 2, 4])), true);
+  assert.equal(inPage(fakePage(4).document, () => walk.pageDrawsRound(['done', 2, 3])), false);
+  assert.equal(inPage(fakePage(4, undefined, 4, 'answering').document, () => walk.pageDrawsRound(['done', 2, 4])), false);
+  assert.equal(inPage(fakePage(4, undefined, 4, 'done', 1).document, () => walk.pageDrawsRound(['done', 2, 4])), false);
+  assert.equal(inPage(fakePage(4).document, () => walk.pageDrawsRound(['done', 2, null])), true);
 });
