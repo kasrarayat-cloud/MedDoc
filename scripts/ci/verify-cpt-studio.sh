@@ -92,7 +92,10 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # Playwright is not installed, as on this runner, and a skip for any other reason fails here, so no test leaves the
 # gate by being skipped. Nor by failing as TODO: '# todo 0' is required and no line may carry a TODO directive
 # (refutation round 1, gates[0]). Where Playwright is installed the same file is the local browser gate (at least 104
-# tests, none failed, none skipped: a release gate, run on the host).
+# tests, none failed, none skipped: a release gate, run on the host). Release 3 (D-X-76): the non-browser floor rises
+# with every non-browser test the walk gains - 60 with the shared quote-match vectors, which hold the walk's copy of
+# the viewer's rule to the file the evaluation scorer is held to (FEATURES-SPEC R3-18), and which is named here so it
+# cannot leave the gate by vanishing; the browser gate's floor (F14) is at least 105 plus every new walk test.
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -100,9 +103,10 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 59 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 60 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
+      || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
       || ! grep -qE "^ok [0-9]+ - every /ops/ path is 404 to the customer and never 200 to nobody, its POSTs with the session's CSRF token$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2

@@ -2262,3 +2262,21 @@ test('the walk evidence names the workspace and specialty the session served, wi
   assert.ok(source.includes('evidence.session = ctx.session ? { workspace: ctx.session.workspace?.name ?? null,'));
   assert.ok(source.includes('specialty: ctx.session.workspace?.specialty ?? null,'));
 });
+
+// The shared quote-match vectors (FEATURES-SPEC R3-18; lane M): the scorer's "located" (ops/eval/quote_match.py) and
+// the walk's own copy of the viewer's rule are held to one file, so the scorer cannot drift from the viewer's "found",
+// which every browser walk holds the walk's copy to. A case changes only with the rule, and both readers with it.
+test('the shared quote-match vectors: the walk\'s own copy of the viewer\'s rule gives every case\'s answer', () => {
+  const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, 'eval', 'testvectors', 'quote-match.json'), 'utf8'));
+  assert.equal(vectors.schema, 'cpt-studio-quote-match-vectors@1');
+  assert.ok(vectors.text.length >= 15 && vectors.pages.length >= 30);
+  for (const item of vectors.text) {
+    assert.deepEqual(walk.findPassagesText(item.source, item.passage), item.found, item.id);
+  }
+  for (const item of vectors.pages) {
+    const models = new Map(item.pages.map((items, index) => [index + 1, walk.pageModel(index + 1, items)]));
+    const result = walk.ownSearch(item.quote, models, item.pages.length);
+    assert.deepEqual({ status: result.status, count: result.count, scope: result.scope, case_blind: result.caseBlind, pages: result.pages },
+      { status: item.status, count: item.count, scope: item.scope, case_blind: item.case_blind, pages: item.pages_marked }, item.id);
+  }
+});
