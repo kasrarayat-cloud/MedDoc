@@ -25,12 +25,23 @@ coded again as a new round of the current revision (jobs.retry); so is an encoun
 the earlier system - once its queued jobs of the earlier system's kinds, which today's worker never runs, are retired.
 
 Nothing here reads the document or changes a code: the codes are Fable's (BUILD-SPEC section 0).
+
+Diagnoses (release 3, R3-9; D430). A round coded with ICD-10 on has diagnosis lines (CodingRound.diagnoses: D1..Dn,
+E1..Ek), decided one by one exactly as code lines are - the same CodeDecision table, sequence, undo rule and allowed
+actions (ready and needs_review decidable; needs_answer answered first; not_supported never; a code no CodeDecision can
+hold never: D-F-51) - with their own attestation (DIAGNOSIS_ACKNOWLEDGEMENTS, served by the session as
+diagnosis_acknowledgement): an approval of a diagnosis line carries the diagnosis attestation, of a code line the code
+attestation, never the other. On real documents (settings.SYNTHETIC_ONLY off) a person approves: an automated agent's
+approval of a diagnosis, or of any line of a round whose context carried found answers (lane A's 'found'), is refused,
+403, "On real documents a person approves this." (D-F-37; tested under override_settings, D-X-70). No approval is
+refused for what the official list says of a code (D-F-4): the doctor decides.
 """
 from __future__ import annotations
 
 import re
 import uuid
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -43,8 +54,10 @@ ACTIONS = (APPROVE, REJECT, REVOKE)
 DECIDABLE = ('ready', 'needs_review')
 MAX_NOTE_CHARS = 2000
 MAX_ANSWERS = 50
-CODE_CHARS = 8  # CodeDecision.code holds at most this many characters
-LINE_CHARS = 4  # and CodeDecision.line this many (L1..L999, M1..M999)
+# what a CodeDecision can hold (release 3: kept in studio.state, which derive reads too and which cannot import this
+# module, validate-coding risk 1; the names stay here for every reader of them)
+CODE_CHARS, LINE_CHARS = state.CODE_CHARS, state.LINE_CHARS
+decidable_code = state.decidable_code
 # PostgreSQL text cannot hold NUL, and a lone surrogate cannot be encoded at all.
 UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
 
@@ -60,6 +73,18 @@ ACKNOWLEDGEMENTS = {
               'supports this code as a service performed at this encounter. The coding review can be wrong. This '
               'agent-executed synthetic review is not clinical approval or billing advice.'),
 }
+# Release 3 (R3-9): the attestation an approval of a diagnosis line carries, for the approver's kind - the exact text
+# (the session serves it as diagnosis_acknowledgement; lane U).
+DIAGNOSIS_ACKNOWLEDGEMENTS = {
+    'human': ("I read the whole source document, not only the quoted passages, and the treating provider's "
+              'documentation supports this diagnosis for this encounter. The coding review can be wrong. This synthetic '
+              'review is not clinical approval or billing advice.'),
+    'agent': ("I am an automated agent. I read the whole source document, not only the quoted passages, and the "
+              "treating provider's documentation supports this diagnosis for this encounter. The coding review can be "
+              'wrong. This agent-executed synthetic review is not clinical approval or billing advice.'),
+}
+# Release 3 (D-F-37): the sentence of the refusal of an automated agent's approval on real documents
+PERSON_APPROVES = 'On real documents a person approves this.'
 
 ROUND_CHANGED = 'This coding review has changed. Reload to see the latest.'
 NOT_IN_ROUND = 'That code is not part of this coding review. Reload to see the latest.'
@@ -88,14 +113,10 @@ def acknowledgement_for(user) -> str:
     return ACKNOWLEDGEMENTS.get(getattr(user, 'actor_kind', ''), '')
 
 
-def decidable_code(row) -> str:
-    """The code a decision on ``row`` (a round's code row) is recorded under, or '' when none can be: its code and its
-    line must both fit a CodeDecision."""
-    code = row.get('code') if isinstance(row, dict) else None
-    line = row.get('line') if isinstance(row, dict) else None
-    if not (isinstance(line, str) and line.strip() and len(line) <= LINE_CHARS):
-        return ''
-    return code if isinstance(code, str) and code.strip() and len(code) <= CODE_CHARS else ''
+def diagnosis_acknowledgement_for(user) -> str:
+    """The exact attestation an approval of a diagnosis line by ``user`` carries (release 3, R3-9; '' for an unknown
+    kind, which can then approve nothing)."""
+    return DIAGNOSIS_ACKNOWLEDGEMENTS.get(getattr(user, 'actor_kind', ''), '')
 
 
 def allowed_actions(row, decision, can_review: bool) -> list:
@@ -132,7 +153,9 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
     """Record ``action`` on line ``line`` (holding ``code``) of round ``round_number`` - the round the page showed,
     which must be the encounter's latest and done - by ``user`` (BUILD-SPEC 6; FIX-SPEC 1); an undo names the decision
     it undoes (``decision``: the id the page shows, which must be the line's current decision; FIX-SPEC-2 section 5).
-    Refused otherwise."""
+    The line is one of the round's code lines or, from release 3, its diagnosis lines (R3-9), and an approval carries
+    the attestation of its kind; on real documents an agent's approval of a diagnosis, or of any line of a round whose
+    context carried found answers, is refused (D-F-37). Refused otherwise."""
     if not isinstance(action, str) or action not in ACTIONS:
         raise Refused(400, 'Choose approve, reject or undo.')
     if not isinstance(code, str) or not code:
@@ -151,9 +174,12 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
         if round_ is None or round_.state != Round.DONE or round_.number != round_number:
             raise Refused(409, ROUND_CHANGED)
         rows = [item for item in round_.codes or () if isinstance(item, dict) and item.get('line') == line]
-        if len(rows) != 1 or rows[0].get('code') != code:
+        # release 3 (R3-9): or one of its diagnosis lines - the same table, sequence and undo rule
+        diagnoses = [item for item in (round_.diagnoses if isinstance(round_.diagnoses, list) else ())
+                     if isinstance(item, dict) and item.get('line') == line]
+        if len(rows) + len(diagnoses) != 1 or (rows + diagnoses)[0].get('code') != code:
             raise Refused(409, NOT_IN_ROUND)
-        row = rows[0]
+        row = (rows + diagnoses)[0]
         current = state.current_decisions(round_).get(line)
         if action == REVOKE and (current is None or str(current.pk) != decision):
             raise Refused(409, ROUND_CHANGED)  # the page showed a decision that is no longer this line's current one
@@ -162,7 +188,11 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
             if current is not None:
                 raise Refused(409, DECIDED_ALREADY)
             raise Refused(409, NOT_DECIDABLE.get(row.get('status'), 'This code cannot be decided here.'))
-        if action == APPROVE and (not acknowledgement or acknowledgement != acknowledgement_for(user)):
+        if (action == APPROVE and not settings.SYNTHETIC_ONLY and user.actor_kind == models.User.AGENT
+                and (diagnoses or (isinstance(round_.context, dict) and round_.context.get('found')))):
+            raise Refused(403, PERSON_APPROVES)  # release 3 (D-F-37): on real documents a person approves
+        attestation = diagnosis_acknowledgement_for(user) if diagnoses else acknowledgement_for(user)
+        if action == APPROVE and (not acknowledgement or acknowledgement != attestation):
             raise Refused(400, ATTESTATION_REFUSED)
         decision = Decision.objects.create(
             encounter=locked, round=round_, line=line, code=code, action=action, reviewer=user,
