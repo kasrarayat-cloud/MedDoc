@@ -677,16 +677,18 @@ class XlsxReaderTests(unittest.TestCase):
 
 
 class SwitchBackRunbookTests(unittest.TestCase):
-    """Refutation round 1, rollback-1 (X1-10): once release 2.1 has stored an approved Excel file, release 2's and release
-    1's own scan fail customer.contract.<id> on each document holding one, by design (EXCEL-SPEC 3.7). INSTALL.md says
-    so where it tells the operator to run that pair's own tools after a switch-back, and how that failure is judged; the
-    reason it quotes is the one this scan's own shape check gives under release 1's report formats."""
+    """Refutation round 1, rollback-1 (X1-10): once release 3, which ships the Excel download (owner D455, D456; X-D4-3),
+    has stored an approved Excel file, release 2's and release 1's own scan fail customer.contract.<id> on each document
+    holding one, by design (EXCEL-SPEC 3.7). INSTALL.md says so where it tells the operator to run that pair's own tools
+    after a switch-back, and how that failure is judged; the reason it quotes is the one this scan's own shape check
+    gives under release 1's report formats."""
 
     def test_install_md_names_the_expected_red_and_its_one_difference_as_the_scan_words_it(self):
         guide = ' '.join((HERE / 'INSTALL.md').read_text(encoding='utf-8').split())
         self.assertIn('and pass against it on a database that holds no Excel export', guide)
         self.assertNotIn('and pass against it (measured in round 2', guide)
         for said in ('**Excel files and an earlier pair\'s own scan** (EXCEL-SPEC 3.7;', 'a switch-back to release 2 or release 1',
+                     'Once release 3, which ships the Excel download (owner D455, D456), has stored an approved Excel file',
                      'fails `customer.contract.<id>` hard for each document holding one',
                      '`$.reports[<n>].fmt: "xlsx" is not one of txt|csv|pdf`', '`report.<id>.approved.xlsx` and `scan.file`',
                      'accepts each such failure only when its reason reads `1 difference(s)` and names that one difference',
