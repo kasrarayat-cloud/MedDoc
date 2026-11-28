@@ -295,6 +295,13 @@ class RuleTests(StepCase):
             round_, _ = self.code(fake)
         self.assert_done_unsearched(round_, fake)
 
+    def test_rules_that_cannot_be_read_skip_the_step_and_never_fail_the_round(self):
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, 'answer_runs', side_effect=RuntimeError('synthetic defect')):
+            round_, job = self.code(fake)
+        self.assertEqual(job.state, Job.SUCCEEDED)
+        self.assert_done_unsearched(round_, fake)
+
     def test_an_automatic_round_never_searches(self):
         # rule 3: a round with automatic_from is never searched (no chain), whatever it asks
         fake = self.fake(answer_finder=finder(), answer_checker=checker())
@@ -837,6 +844,16 @@ class AutomaticRoundTests(StepCase):
                 self.assertFalse(Action.objects.filter(found_answer__round__encounter=self.enc).exists())
                 if name in ('held', 'ceiling'):
                     self.assertTrue(Found.objects.get(round=first).accepted)  # accepted, and still no automatic round
+
+    def test_an_automatic_round_that_cannot_be_queued_keeps_the_rows_and_starts_none(self):
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, '_automatic_over_ceiling', side_effect=DatabaseError('synthetic: lost')):
+            first, job = self.code()
+        self.assertEqual((first.state, job.state), (Round.DONE, Job.SUCCEEDED))
+        self.assertTrue(Found.objects.get(round=first).accepted)  # the search is kept
+        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+        self.assertFalse(Action.objects.exists())
+        self.assertEqual(self.searched()['accepted'], 1)
 
     def test_the_rule_is_never_vacuous(self):
         # D-X-62: all([]) is True - a round with no question, or a search with no accepted row, starts nothing

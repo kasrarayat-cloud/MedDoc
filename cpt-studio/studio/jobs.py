@@ -805,8 +805,13 @@ def _code(job, round_):
             'codes': len(combined['codes'])}
     done = {**done, 'diagnoses': len(found['diagnoses'])} if icd10 else done
     # release 3 (R3-11; D-X-60): the answer step's rules, read before any write - a round that skips the step is
-    # written once, done, exactly as release 2 writes it
-    plan = _answer_plan(job, round_, combined['questions'], list(combined['codes']) + list(found.get('diagnoses') or []))
+    # written once, done, exactly as release 2 writes it; rules that cannot be read skip it too (fail closed: no search)
+    try:
+        plan = _answer_plan(job, round_, combined['questions'],
+                            list(combined['codes']) + list(found.get('diagnoses') or []))
+    except Exception:  # noqa: BLE001 - logged; the step is skipped, never the round failed for it
+        log.exception('the answer step\'s rules could not be read for round %s; it is not searched', round_.pk)
+        plan = None
     if plan is None:
         _update_round(round_, **written, state=Round.DONE, error='', failure_kind='', finished_at=timezone.now())
         audit.record(encounter.workspace, 'coding.round_done', encounter=encounter, round=str(round_.pk), **round_done)
@@ -1084,7 +1089,12 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
         audit.record(encounter.workspace, 'coding.round_done', encounter=encounter, round=str(round_.pk), **round_done)
         automatic = None
         if not guard and plan.mode == AUTO_ANSWER_AUTOMATIC and automatic_due(round_, rows):
-            automatic = _queue_automatic_round(job, round_, locked)
+            try:
+                with transaction.atomic():  # a savepoint: a failure starts no automatic round and keeps the rows
+                    automatic = _queue_automatic_round(job, round_, locked)
+            except Exception:  # noqa: BLE001 - logged; the member's next act starts the next round
+                log.exception('the automatic round after round %s could not be queued; none was', round_.pk)
+                automatic = None
     return {'answers': {'questions': asked, 'accepted': accepted, 'rows': len(rows), 'skipped': record['skipped'],
                         'automatic_round': str(automatic.pk) if automatic is not None else None}}
 
