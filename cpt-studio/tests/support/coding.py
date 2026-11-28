@@ -1,5 +1,14 @@
 """Synthetic factories for the coding path's tests (studio.fable, studio.jobs, studio.state). Synthetic text only; no
-real document, no network."""
+real document, no network.
+
+Release 3 (lane C; D-X-55): the fake coder is a written contract every lane's tests share. It knows the system texts the
+coding path sends and routes each send to one of four roles by its system text alone - the reader (release 2's
+READER_SYSTEM and release 3's READER_SYSTEM_DX), the checker (CHECKER_SYSTEM, CHECKER_SYSTEM_DX), and lane A's finder
+and answer checker (studio.fable.answers' FINDER_SYSTEM and ANSWER_CHECKER_SYSTEM, read from that module once it exists)
+- and a send whose system text it does not know raises UnknownSystem, which is no Exception, so studio.jobs._send
+cannot record it as an unknown outcome and the test errors (a finder answered with the checker's message would read as
+unreadable, and a test expecting "no found answer" would pass for the wrong reason: validate-coding A13). Lane A uses
+these files and adds to them only after lane C has merged, naming each addition in its report."""
 from __future__ import annotations
 
 import itertools
@@ -16,11 +25,18 @@ _counter = itertools.count(1)
 PDF_BYTES = b'%PDF-1.7\n% synthetic test bytes, never parsed by the coding step\n%%EOF\n'
 NOTE = ('SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFindings: one 6 mm polyp in the sigmoid '
         'colon, removed by cold snare.\nPlan: follow up per pathology.')
+# release 3 (D-F-55): the category slug in which the features act by default (settings.FEATURE_SPECIALTIES, lane F),
+# and the two that keep both features off
+GI, NEUROSURGERY, ORTHOPEDICS = 'gastroenterology', 'neurosurgery', 'orthopedic-surgery'
 
 
-def workspace(name='Synthetic practice'):
+def workspace(name='Synthetic practice', slug='synthetic-coding'):
+    """A practice of the category ``slug``: 'synthetic-coding' (no specialty: both release-3 features off, whatever the
+    settings say), or a specialty's slug (GI, NEUROSURGERY, ORTHOPEDICS) - its category found, or made as provisioning
+    names it."""
+    names = {GI: 'Gastroenterology', NEUROSURGERY: 'Neurosurgery', ORTHOPEDICS: 'Orthopedic Surgery'}
     category, _ = models.Category.objects.get_or_create(
-        slug='synthetic-coding', defaults={'name': 'Synthetic coding', 'profiles_version': 'synthetic@1'})
+        slug=slug, defaults={'name': names.get(slug, 'Synthetic coding'), 'profiles_version': 'synthetic@1'})
     return models.Workspace.objects.create(name=name, category=category)
 
 
@@ -90,9 +106,37 @@ def fenced(result):
     return f'\n\n```json\n{json.dumps(result, indent=1)}\n```\n'
 
 
-def reader_result(codes, *, questions=(), problems=()):
-    return {'document_kind': 'synthetic colonoscopy report', 'services_found': ['colonoscopy with polypectomy'],
-            'codes': list(codes), 'documentation_problems': list(problems), 'questions': list(questions)}
+def reader_result(codes, *, questions=(), problems=(), diagnoses=None):
+    """A reader's final JSON; with ``diagnoses`` (release 3, R3-6), its "diagnoses" list too - without it, release 2's
+    shape exactly."""
+    out = {'document_kind': 'synthetic colonoscopy report', 'services_found': ['colonoscopy with polypectomy'],
+           'codes': list(codes), 'documentation_problems': list(problems), 'questions': list(questions)}
+    if diagnoses is not None:
+        out['diagnoses'] = list(diagnoses)
+    return out
+
+
+DX_QUOTE = 'a 6 mm sessile polyp'  # the quote the DX sections cite (tests.support.rounds), apart from the code lines'
+
+
+def diagnosis(code='K63.5', status='ready', *, reason='The provider states it.', question_ids=(), evidence=None):
+    """One diagnosis as the reader writes it with ICD-10 on (R3-6). Synthetic: the code is a test value, not advice."""
+    return {'code': code, 'status': status, 'reason': reason,
+            'evidence': evidence if evidence is not None else [{'quote': DX_QUOTE, 'page': 1}],
+            'question_ids': list(question_ids)}
+
+
+def pointed(code_row, *pointers):
+    """A reader's code (code()) with its diagnosis pointers as written (R3-6: "diagnosis_pointers")."""
+    return {**code_row, 'diagnosis_pointers': list(pointers)}
+
+
+def dx_review(line, code='K63.5', verdict='agree', *, status='ready', reason='The provider states it.',
+              correct_code=None, question_ids=()):
+    """A checker's diagnosis review naming the reader's diagnosis line it reviews (R3-6: "diagnosis_reviews")."""
+    return {'line': line, 'code': code, 'verdict': verdict, 'correct_code': correct_code or code,
+            'correct_status': status, 'reason': reason, 'evidence': [{'quote': DX_QUOTE, 'page': 1}],
+            'question_ids': list(question_ids)}
 
 
 def code(code='45385', status='ready', *, units=1, modifiers=(), reason='The note documents it.', question=None):
@@ -109,8 +153,15 @@ def review(code='45385', verdict='agree', *, line=None, reason='Supported as lis
     return {'line': line, **out} if line is not None else out
 
 
-def checker_result(reviews, *, missed=(), questions=()):
-    return {'reviews': list(reviews), 'missed_codes': list(missed), 'questions': list(questions)}
+def checker_result(reviews, *, missed=(), questions=(), diagnosis_reviews=None, missed_diagnoses=None):
+    """A checker's final JSON; with ``diagnosis_reviews`` or ``missed_diagnoses`` (release 3, R3-6), those lists too -
+    without them, release 2's shape exactly."""
+    out = {'reviews': list(reviews), 'missed_codes': list(missed), 'questions': list(questions)}
+    if diagnosis_reviews is not None:
+        out['diagnosis_reviews'] = list(diagnosis_reviews)
+    if missed_diagnoses is not None:
+        out['missed_diagnoses'] = list(missed_diagnoses)
+    return out
 
 
 def reader_message(result, *, used=None, stop='end_turn'):
@@ -144,17 +195,55 @@ def succeeded(msg):
 
 
 COUNTED = 4_000  # a FakeCoder's free token count of any request, unless it is given another
+READER_ROLE, CHECKER_ROLE, FINDER_ROLE, ANSWER_CHECKER_ROLE = 'reader', 'checker', 'answer_finder', 'answer_checker'
+ROLES = (READER_ROLE, CHECKER_ROLE, FINDER_ROLE, ANSWER_CHECKER_ROLE)
+
+
+class UnknownSystem(BaseException):
+    """A send whose system text the fake coder does not know (D-X-55). No Exception, on purpose: studio.jobs._send
+    records whatever Exception a coder raises as an unknown outcome, which would turn a misrouted send into a failed
+    round a test could mistake for the behaviour it expects."""
+
+
+def _answer_systems() -> dict:
+    """{system text: role} of lane A's two sends (release 3, R3-10: studio.fable.answers' FINDER_SYSTEM and
+    ANSWER_CHECKER_SYSTEM), read from that module when it exists; {} before it does, when nothing sends them. Only the
+    module's own absence is tolerated: an error inside it, or a missing name, raises."""
+    try:
+        from studio.fable import answers
+    except ModuleNotFoundError as exc:
+        if exc.name != 'studio.fable.answers':
+            raise
+        return {}
+    return {answers.FINDER_SYSTEM: FINDER_ROLE, answers.ANSWER_CHECKER_SYSTEM: ANSWER_CHECKER_ROLE}
+
+
+def systems() -> dict:
+    """{system text: role} of every send of the coding path (D-X-55): release 2's two, release 3's two ICD-10 texts, and
+    lane A's two once its module exists."""
+    return {prompts.READER_SYSTEM: READER_ROLE, prompts.READER_SYSTEM_DX: READER_ROLE,
+            prompts.CHECKER_SYSTEM: CHECKER_ROLE, prompts.CHECKER_SYSTEM_DX: CHECKER_ROLE, **_answer_systems()}
+
+
+def role_of(system) -> str:
+    """The role of a send by its system text alone; UnknownSystem for a text the coding path never sends."""
+    role = systems().get(system) if isinstance(system, str) else None
+    if role is None:
+        raise UnknownSystem(f'no role sends this system text (its first 60 characters: {str(system)[:60]!r})')
+    return role
 
 
 class FakeCoder:
-    """Stands in for the live coder: ``reader`` and ``checker`` are Outcomes, or callables of the request returning
-    one. Records every call as (role, request). Like the live coder it counts a request's input tokens before the send
-    (``counted``: the count, None for a count that failed, or an exception the count raises); records every request it
-    counted in ``counts``."""
+    """Stands in for the live coder: ``reader``, ``checker``, ``answer_finder`` and ``answer_checker`` are Outcomes, or
+    callables of the request returning one. Each send goes to the role its system text names (role_of: a text it does
+    not know raises UnknownSystem; a known role given no answer raises AssertionError, as release 2's fake did, which
+    studio.jobs._send records as an unknown outcome). Records every call as (role, request). Like the live coder it counts a request's input tokens before the send (``counted``: the count, None for a
+    count that failed, or an exception the count raises); records every request it counted in ``counts``."""
     mode, endpoint = 'test', fable_client.ENDPOINT
 
-    def __init__(self, reader=None, checker=None, counted=COUNTED):
-        self.answers = {'reader': reader, 'checker': checker}
+    def __init__(self, reader=None, checker=None, counted=COUNTED, *, answer_finder=None, answer_checker=None):
+        self.answers = {READER_ROLE: reader, CHECKER_ROLE: checker, FINDER_ROLE: answer_finder,
+                        ANSWER_CHECKER_ROLE: answer_checker}
         self.calls, self.counted, self.counts = [], counted, []
 
     def count_input_tokens(self, request):
@@ -164,7 +253,7 @@ class FakeCoder:
         return self.counted
 
     def send(self, request):
-        role = 'reader' if request.stored['system'] == prompts.READER_SYSTEM else 'checker'
+        role = role_of(request.stored['system'])
         self.calls.append((role, request))
         answer = self.answers[role]
         if answer is None:

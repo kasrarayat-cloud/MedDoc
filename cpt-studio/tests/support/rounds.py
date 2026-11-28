@@ -93,6 +93,128 @@ def checker_message(result, *, sections=None, used=None, stop='end_turn'):
     return f.message(blocks, used=used, stop=stop)
 
 
+def dx_reader_message(result, *, sections=None, used=None, stop='end_turn', end=True):
+    """A reader answer with ICD-10 on (release 3, R3-6): one section per code under its marker (LINE L<n> <code>), then
+    one per diagnosis under its own (DX D<n> <code>, in the order of its "diagnoses" list; an item that is no object
+    with a code gets none), each citing the document - a code's section the code lines' quote, a diagnosis's
+    tests.support.coding.DX_QUOTE - then END (unless ``end`` is False) and the final JSON. ``sections`` replaces the
+    analysis blocks."""
+    blocks = [f.text_block('I read the whole note.\n')]
+    if sections is None:
+        for number, item in enumerate(result.get('codes', []), start=1):
+            blocks.append(f.text_block(f"\nLINE L{number} {item['code']}\n"))
+            blocks.append(f.text_block('The polyp was removed by snare.', [f.page_cite('removed by cold snare', 1)]))
+        for number, item in enumerate(result.get('diagnoses', []), start=1):
+            if isinstance(item, dict) and isinstance(item.get('code'), str):
+                blocks.append(f.text_block(f"\nDX D{number} {item['code']}\n"))
+                blocks.append(f.text_block('The provider states the finding.', [f.page_cite(f.DX_QUOTE, 1)]))
+        if end:
+            blocks.append(f.text_block('\nEND\n'))
+    else:
+        blocks += list(sections)
+    blocks.append(f.text_block(f.fenced(result)))
+    return f.message(blocks, used=used, stop=stop)
+
+
+def dx_checker_message(result, *, sections=None, used=None, stop='end_turn', end=True):
+    """A checker answer with ICD-10 on (release 3, R3-6): sections REVIEW <its line> <code> and MISSED M<k> <code> as
+    checker_message writes them, then DXREVIEW <its line> <code> per diagnosis review (one naming no line is marked D0,
+    which is no line) and DXMISSED E<k> <code> per missed diagnosis, each citing the document, then END (unless ``end``
+    is False) and the final JSON."""
+    blocks = [f.text_block('I read the whole note first.\n')]
+    if sections is None:
+        for item in result.get('reviews', []):
+            line = item.get('line') if isinstance(item.get('line'), str) else 'L0'
+            blocks.append(f.text_block(f"\nREVIEW {line} {item['code']}\n"))
+            blocks.append(f.text_block('The snare removal is documented.', [f.page_cite('cold snare', 2)]))
+        for number, item in enumerate(result.get('missed_codes', []), start=1):
+            blocks.append(f.text_block(f"\nMISSED M{number} {item['code']}\n"))
+            blocks.append(f.text_block('The snare removal is documented.', [f.page_cite('cold snare', 2)]))
+        for item in result.get('diagnosis_reviews', []):
+            if isinstance(item, dict) and isinstance(item.get('code'), str):
+                line = item.get('line') if isinstance(item.get('line'), str) else 'D0'
+                blocks.append(f.text_block(f"\nDXREVIEW {line} {item['code']}\n"))
+                blocks.append(f.text_block('The provider states the finding.', [f.page_cite(f.DX_QUOTE, 2)]))
+        for number, item in enumerate(result.get('missed_diagnoses', []), start=1):
+            if isinstance(item, dict) and isinstance(item.get('code'), str):
+                blocks.append(f.text_block(f"\nDXMISSED E{number} {item['code']}\n"))
+                blocks.append(f.text_block('The provider states the finding.', [f.page_cite(f.DX_QUOTE, 2)]))
+        if end:
+            blocks.append(f.text_block('\nEND\n'))
+    else:
+        blocks += list(sections)
+    blocks.append(f.text_block(f.fenced(result)))
+    return f.message(blocks, used=used, stop=stop)
+
+
+# Lane A's two replies (release 3, R3-10; D-X-59's grammar), built here for every lane's tests (D-X-55): the finder's
+# sections under a line that holds exactly ANSWER <its question id>, the answer checker's under VERIFY <its question id>,
+# each then END and the final JSON. Synthetic text only.
+def found(question_id='q1', outcome='answered', *, answer='Yes: the polyp was removed by cold snare.', value='yes',
+          read='page 1'):
+    """One finder proposal as R3-10's JSON gives it."""
+    return {'question_id': question_id, 'outcome': outcome, 'answer': answer, 'value': value, 'read': read}
+
+
+def finder_message(answers, *, cites=None, sections=None, used=None, stop='end_turn'):
+    """A finder answer: one section per proposal (ANSWER <question_id>), citing ``cites[question_id]`` (citation
+    objects, tests.support.coding.page_cite or char_cite) - by default one page citation for an "answered" or
+    "conflicting" outcome and none for the others - then END and the final JSON {"answers": [...]}."""
+    blocks = [f.text_block('I read every page of the document.\n')]
+    if sections is None:
+        for item in answers:
+            ident = item.get('question_id')
+            default = [f.page_cite('removed by cold snare', 1)] if item.get('outcome') in ('answered', 'conflicting') else []
+            blocks.append(f.text_block(f'\nANSWER {ident}\n'))
+            blocks.append(f.text_block('The document states it.', (cites or {}).get(ident, default)))
+        blocks.append(f.text_block('\nEND\n'))
+    else:
+        blocks += list(sections)
+    blocks.append(f.text_block(f.fenced({'answers': list(answers)})))
+    return f.message(blocks, used=used, stop=stop)
+
+
+def verdict(question_id='q1', verdict_='agree', *, alone=True, reason='The passage states it by itself.'):
+    """One answer-checker verdict as R3-10's JSON gives it."""
+    return {'question_id': question_id, 'verdict': verdict_, 'alone': alone, 'reason': reason}
+
+
+def answer_checker_message(verdicts, *, sections=None, used=None, stop='end_turn'):
+    """An answer checker's answer: one section per verdict (VERIFY <question_id>), citing the document, then END and
+    the final JSON {"verdicts": [...]}."""
+    blocks = [f.text_block('I read each passage alone, then the whole document.\n')]
+    if sections is None:
+        for item in verdicts:
+            blocks.append(f.text_block(f"\nVERIFY {item.get('question_id')}\n"))
+            blocks.append(f.text_block('Nothing in the document contradicts it.', [f.page_cite('removed by cold snare', 1)]))
+        blocks.append(f.text_block('\nEND\n'))
+    else:
+        blocks += list(sections)
+    blocks.append(f.text_block(f.fenced({'verdicts': list(verdicts)})))
+    return f.message(blocks, used=used, stop=stop)
+
+
+# A reader and checker pair with ICD-10 on (release 3, lane C): L1 45385 pointing to D1 and D2, L2 45380 needing an
+# answer and pointing to D2; D1 Z12.11 (agreed), D2 K63.5 (disputed by the second check); E1 K57.30, missed by the reader;
+# the second check points L1 to D1, E1 and D2 (correct_diagnosis_pointers, kept beside the reader's). Synthetic codes,
+# for the shape only - never coding advice. Stored rows: D1 ready, D2 needs_review, E1 needs_review.
+READER_DX = f.reader_result(
+    [f.pointed(f.code('45385', 'ready', reason='A 6 mm sigmoid polyp was removed by cold snare.'), 'D1', 'D2'),
+     f.pointed(f.code('45380', 'needs_answer', question='Was a biopsy taken from a separate site?',
+                      reason='A biopsy may have been taken.'), 'D2')],
+    questions=[{'question': 'Was a biopsy taken from a separate site?', 'affects': ['45380']}],
+    problems=['The note is not signed.'],
+    diagnoses=[f.diagnosis('Z12.11', 'ready', reason='The visit is a screening colonoscopy.'),
+               f.diagnosis('K63.5', 'ready', reason='A polyp of the colon is stated.')])
+CHECKER_DX = f.checker_result(
+    [{**review('L1', '45385', 'agree', reason='The snare removal is documented.'),
+      'correct_diagnosis_pointers': ['D1', 'E1', 'D2']},
+     review('L2', '45380', 'agree', status='needs_answer')],
+    diagnosis_reviews=[f.dx_review('D1', 'Z12.11', 'agree'),
+                       f.dx_review('D2', 'K63.5', 'disagree', reason='The pathology is not final in this document.')],
+    missed_diagnoses=[f.diagnosis('K57.30', 'ready', reason='Diverticulosis is stated in the impression.')])
+
+
 # A reader and checker pair for a done round: a ready code, a code needing an answer, a code the checker disputes and
 # a code the checker added; quotes cited on pages 1 and 2. Lines: L1 45385, L2 45380, L3 43239, L4 43251, M1 45378.
 READER = f.reader_result(
