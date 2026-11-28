@@ -253,3 +253,58 @@ class FakeLanes:
     @property
     def files(self):
         return sorted(os.listdir(self.directory.name))
+
+
+# --- the routes, through the gate -------------------------------------------------------------------------------------
+
+CLEAN_TEXTS = ['Colonoscopy with cold snare polypectomy.', 'Screening, average risk.',
+               'Moderate sedation from 9:02 to 9:20.',
+               'In the sigmoid colon a 5 mm polyp was removed with a cold snare.']
+
+
+def clean_answer(**changes):
+    """A colonoscopy draft every check passes: each segment one sentence of its section, each fact dictated in place."""
+    sections = {'procedure': [[sentence(src('S1'))]], 'indication': [[sentence(src('S2'))]],
+                'sedation': [[sentence(src('S3'))]], 'findings': [[sentence(src('S4'))]]}
+    facts = [fact('indication_type', 'dictated', src('S2', 'Screening,')),
+             fact('sedation_time', 'dictated', src('S3', 'from 9:02 to 9:20.')),
+             fact('lesion_site', 'dictated', src('S4', 'In the sigmoid colon'), item=1),
+             fact('lesion_action', 'dictated', src('S4', 'removed with a cold snare.'), item=1)]
+    made = answer(changes.pop('sections', sections), facts=changes.pop('facts', facts),
+                  set_aside=changes.pop('set_aside', ()), fits=changes.pop('fits', True),
+                  better=changes.pop('better', ''))
+    assert not changes, changes
+    return made
+
+
+def make_route_case():
+    """The base of lane N's route tests (made by a function so this module defines no TestCase of its own)."""
+    from django.test import TestCase, override_settings
+
+    from dictation.note import compose
+
+    @override_settings(DICTATION='on', ROOT_URLCONF='tests.dictation_note_urls')
+    class NoteRouteCase(TestCase):
+        def setUp(self):
+            self.lanes = FakeLanes(self)
+            self.workspace = ds.practice()
+            self.user, self.membership = ds.reviewer(self.workspace, name_to_print=NAME)
+            self.client.force_login(self.user)
+
+        def post(self, dictation, route, body):
+            return self.client.post(f'/api/dictations/{dictation.pk}/{route}', data=json.dumps(body),
+                                    content_type='application/json')
+
+        def payload(self, dictation):
+            return compose.review_payload(dm.Dictation.objects.get(pk=dictation.pk))
+
+        def act(self, dictation, op, *, status=200):
+            draft = self.payload(dictation)['draft']
+            response = self.post(dictation, 'note', {'draft': draft, 'op': op})
+            self.assertEqual(response.status_code, status, response.content)
+            return response.json()
+
+        def refusal(self, response):
+            return response.json().get('details', {}).get('refusal')
+
+    return NoteRouteCase

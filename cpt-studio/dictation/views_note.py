@@ -331,5 +331,5 @@ def _sign(request, dictation_id, membership, shown, stored) -> dict:
     audit.record(membership.workspace, 'dictation.signed', actor=request.user, dictation=str(dictation.pk),
                  signature=str(signature.pk), files=len(files))
     audit.record(membership.workspace, 'dictation.handed_off', encounter=revision.encounter, actor=request.user,
-                 dictation=str(dictation.pk), signature=str(signature.pk), revision=revision.pk)
+                 dictation=str(dictation.pk), signature=str(signature.pk), revision=str(revision.pk))
     return _answer(dictation, signature)
