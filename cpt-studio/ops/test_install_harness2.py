@@ -466,7 +466,8 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0015_inventory_appraisal', '0016_fable_coding',
                                                                 '0017_r1_security', '0018_r1_availability',
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
-                                                                '0021_r2_round_sweep'])
+                                                                '0021_r2_round_sweep',
+                                                                '0024_r3_round_answers'])
         for name, model, indexes in (('0019_r2_document_lists', 'encounter', 2), ('0020_r2_run_lookups', 'providerrun', 2),
                                      ('0021_r2_round_sweep', 'codinground', 1)):
             self.assertEqual(migrations['after_baseline'][name],
@@ -500,6 +501,11 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                 'CodeDecision: a new table no older revision reads',
                                                 'ExportArtifact: a new table no older revision reads',
                                                 'codinground: a constraint on a table this migration creates']})
+        # release 3, lane A (FEATURES-SPEC R3-11 to R3-13 and section 6; D-F-22; ruling D-X-51 (c)): 0024 adds two
+        # nullable columns to studio_codinground - the search's record and the automatic round's origin - read safe
+        self.assertEqual(migrations['after_baseline']['0024_r3_round_answers'],
+                         {'safe': True, 'why': ['codinground.answer_result: nullable',
+                                                'codinground.automatic_from: nullable']})
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 

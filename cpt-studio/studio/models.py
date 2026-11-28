@@ -1101,6 +1101,15 @@ class CodingRound(models.Model):
     # file or a paste, and while nothing was converted.
     view_pdf_storage_name = models.CharField(max_length=200, null=True, blank=True)
     view_pdf_sha256 = models.CharField(max_length=64, null=True, blank=True)
+    # Release 3 (FEATURES-SPEC R3-11 to R3-13; D-F-22; migration 0024): what the answer step recorded of the document
+    # search - both replies as read, each question's reason and why it did not run or ended early
+    # (studio.fable.answers.result_record) - which is content, read by an operator only through the console's content
+    # opening; and the round an automatic round was started from (policy P1, R3-12: its trigger is 'answers'), null for
+    # a round a member started. Both nullable with no database default, so release 2's web and worker, which never name
+    # them, leave them NULL (ops/install.py migration_verdict: "nullable"). No foreign key to the answer runs: they are
+    # found by scope -> 'round' and purpose, as the coder's runs are.
+    answer_result = models.JSONField(null=True, blank=True)
+    automatic_from = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
 
     class Meta:
         ordering = ['number']

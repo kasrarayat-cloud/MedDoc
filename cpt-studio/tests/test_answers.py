@@ -16,7 +16,7 @@ import hashlib
 import json
 import re
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
 from studio import models
 from studio.fable import answers
@@ -613,3 +613,33 @@ class RenderingTests(SimpleTestCase):
                 self.assertEqual(answers.options(row), [])  # none is an option: every passage is help
         unpaged = {'outcome': answers.CONFLICTING, 'quotes': [passage(TITLE), passage(BIOPSY)]}
         self.assertEqual(answers.options(unpaged), [f'The document says: «{TITLE}»', f'The document says: «{BIOPSY}»'])
+
+
+# --- the storage (R3-13; migrations 0024 to 0028) ---------------------------------------------------------------------------
+
+class StorageCase(TestCase):
+    def setUp(self):
+        self.ws = f.workspace()
+        self.usr = f.member(self.ws)
+        self.enc = f.encounter(self.ws, self.usr)
+        self.rev = f.paste(self.enc, self.usr, NOTE)
+        self.round = models.CodingRound.objects.create(encounter=self.enc, revision=self.rev, number=1,
+                                                       trigger=models.CodingRound.UPLOAD, context={},
+                                                       state=models.CodingRound.DONE)
+
+
+class RoundColumnsTests(StorageCase):
+    """0024: the search's record and the automatic round's origin on the round, nullable with no database default."""
+
+    def test_a_round_written_as_release_2_writes_it_leaves_both_columns_empty(self):
+        stored = models.CodingRound.objects.filter(pk=self.round.pk).values('answer_result', 'automatic_from').get()
+        self.assertEqual(stored, {'answer_result': None, 'automatic_from': None})
+
+    def test_an_automatic_round_names_its_origin_and_the_record_is_kept_as_written(self):
+        record = answers.result_record(skipped='hold')
+        automatic = models.CodingRound.objects.create(encounter=self.enc, revision=self.rev, number=2,
+                                                      trigger=models.CodingRound.ANSWERS, context={},
+                                                      automatic_from=self.round, answer_result=record)
+        automatic.refresh_from_db()
+        self.assertEqual((automatic.automatic_from_id, automatic.answer_result), (self.round.pk, record))
+        self.assertEqual(automatic.trigger, models.CodingRound.ANSWERS)  # no new trigger value: no choices change
