@@ -1,5 +1,33 @@
 # RULINGS INDEX — every war-room decision, one line each
 
+<!-- READ-PROTOCOL: OVERSIZE - this file exceeds the 150,000-character tool read
+     limit. A plain read is TRUNCATED, and what it drops is the END of the file:
+     the newest rows, which are appended after "What is NOT in here". GREP by a
+     ruling's number or a title's words, in BOTH paths, then READ BY LINE RANGE
+     around the hit. Asserted by scripts/check-read-budget.sh; remove this banner
+     in the commit that brings the file back under the limit, never before. -->
+
+> ⚠️ **SUPERSEDED 2026-11-28: THE BLOCK BELOW SAYS "READ IT WHOLE — IT FITS".
+> IT NO LONGER FITS.** This index measured 150,533 characters at CPT Studio
+> release 2's head (`a680d837`), already over the 150,000-character read limit,
+> and release 3's rulings record took it past 153,000, before this notice. A
+> plain read now stops short of the newest rows, and nothing says so. Until the
+> split below:
+>
+> - **grep by number or by title**, in both paths: a ruling's `#N`, or a CPT
+>   Studio decision's `Dnnn`, `D-F-nn` or `D-X-nn`:
+>
+>       grep -n '<what you want>' docs/foundation/RULINGS.md docs/foundation/rulings/*.md
+>
+> - **read by line range**: open the lines around the hit (a read with an
+>   offset and a limit, or `sed -n '<from>,<to>p'`), never the whole file.
+>
+> **A proper split is a separate docs change after CPT Studio release 3**, the
+> release-3 lead's decision of 2026-11-28 (its write phase's answers, F-Q1). That
+> change removes this notice and the comment above in the same commit. The block
+> below is kept exactly as written: in this programme the correction is the
+> point.
+
 
 
 > **THIS FILE IS THE INDEX. READ IT WHOLE — IT FITS.**
