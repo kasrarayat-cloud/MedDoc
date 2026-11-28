@@ -189,7 +189,9 @@ class ReleaseTwoParityTests(TestCase):
     def test_the_oracle_is_release_2s_own_files(self):
         for name, blob in BLOBS.items():
             self.assertEqual(_blob_id((FIXTURES / f'{name}.txt').read_bytes()), blob)
-        self.assertNotIn('release_3', oracle('exports').snapshot.__code__.co_names)  # release 2's, not today's
+        # release 2's snapshot, not today's: only today's reads what release 3 adds
+        self.assertNotIn('release_3_snapshot', oracle('exports').snapshot.__code__.co_names)
+        self.assertIn('release_3_snapshot', exports.snapshot.__code__.co_names)
 
 
 # --- what a report adds (R3-17) ---------------------------------------------------------------------------------------------
