@@ -35,7 +35,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from django.conf import settings
-from django.db import connection
+from django.db import connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from pypdf import PdfReader
@@ -841,16 +841,18 @@ class InFlightWithdrawalTests(FoundAnswersMixin, r.CustomerCase, TransactionTest
         return operator.set_answer_hold(user=self.operator_user, note='Synthetic: the answers used today are wrong.',
                                         withdraw_since=timezone.localdate())
 
-    def made_again(self, kinds):
-        """Each report listed earlier; the next request makes it again with the withdrawal; the one after answers it."""
+    def made_again(self, kinds, line=True):
+        """Each report listed earlier; the next request makes it again - with the withdrawal (``line``) -; the one after
+        answers it."""
         client = self.client_for(self.reviewer)
         self.assertEqual(sorted(listed_reports(client, self.enc)), sorted((kind, False) for kind in kinds),
-                         'the withdrawal committed after the report was made: it is not current')
+                         'an act committed after the report was made: it is not current')
         for kind in kinds:
             with self.subTest(report=kind):
                 status, fresh, text = report_request(client, self.enc, kind)
-                self.assertEqual(status, 201, 'made again: the stored copy omits the withdrawal')
-                self.assertIn(WITHDRAWN_LINE, text)
+                self.assertEqual(status, 201, 'made again: the stored copy omits an act')
+                if line:
+                    self.assertIn(WITHDRAWN_LINE, text)
                 self.assertEqual(report_request(client, self.enc, kind)[:2], (200, fresh))
 
     def test_a_shape_reports_made_while_the_withdrawal_is_held_after_its_act(self):
@@ -933,6 +935,32 @@ class InFlightWithdrawalTests(FoundAnswersMixin, r.CustomerCase, TransactionTest
         self.assertEqual(self.results['withdrawal'][0], 'done', self.results)
         self.assertEqual((status, WITHDRAWN_LINE in text), (201, False))
         self.made_again(('draft',))
+
+    def test_e_shape_an_act_inserted_before_another_and_committed_after_it(self):
+        # the count beside the newest id: an act inserted first and committed last leaves the newest id where it was
+        # when the report read it, and the count still moves (report_state: whenever it was inserted)
+        inserted, go = threading.Event(), threading.Event()
+
+        def early():
+            with transaction.atomic():
+                rejected = found_act(self.row, Action.REJECTED, actor=self.reviewer)
+                inserted.set()
+                go.wait(60)
+            return rejected.pk
+
+        worker = self.start('early', early)
+        try:
+            self.assertTrue(inserted.wait(60), 'the early act was never inserted')
+            later = found_act(self.row, Action.WITHDRAWN, actor=self.operator_user)  # committed first
+            status, made, _text = report_request(self.client_for(self.reviewer), self.enc, 'draft')
+        finally:
+            go.set()
+            worker.join(60)
+        self.assertEqual(self.results['early'][0], 'done', self.results)
+        self.assertLess(self.results['early'][1], later.pk, 'inserted first: the lower id')
+        self.assertEqual(status, 201)
+        self.made_again(('draft',), line=False)
+        self.assertEqual(recorded_state(made)['acts'], [2, later.pk], 'the newest id it saw is still the newest')
 
 
 class InFlightInstallTests(r.CustomerCase, TransactionTestCase):
