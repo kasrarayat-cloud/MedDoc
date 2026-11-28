@@ -14,8 +14,8 @@
   "canaries": ["Rosa Delgado", "SYN-GI-0010"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "43262", "status": "ready", "evidence": [{"quote": "A biliary sphincterotomy of moderate size was performed with blended current.", "page": null}]},
-      {"slot": "cpt2", "code": "43264", "status": "ready", "evidence": [{"quote": "The bile duct was swept with an extraction balloon, and both stones were removed.", "page": null}]}
+      {"slot": "cpt1", "code": "43262", "status": "ready", "units": 1, "evidence": [{"quote": "A biliary sphincterotomy of moderate size was performed with blended current.", "page": null}]},
+      {"slot": "cpt2", "code": "43264", "status": "ready", "units": 1, "evidence": [{"quote": "The bile duct was swept with an extraction balloon, and both stones were removed.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["43260"], "reason": "a diagnostic ERCP is included in the therapeutic codes"},

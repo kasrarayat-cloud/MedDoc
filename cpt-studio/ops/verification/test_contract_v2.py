@@ -147,6 +147,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(types['question']['keys']['found'], {'ref': 'found'})
         self.assertEqual(types['answer']['keys']['kind']['enum'], CONTRACT['vocabulary']['answer_kinds'])
         self.assertEqual(ENCOUNTER['round']['keys']['automatic'], 'boolean')
+        self.assertEqual(ENCOUNTER['round']['keys']['found_used'], 'integer')  # refutation round 1, truth-5
         self.assertEqual(CONTRACT['session']['keys']['diagnosis_acknowledgement'], 'string')
         self.assertIn('answering', ENCOUNTER['progress']['keys']['phase']['enum'])
         # the shapes with nothing of release 3 in them: a release-2 code row, question and answer carrying the new keys
@@ -172,7 +173,8 @@ class ContractTests(unittest.TestCase):
         denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
         new_keys = {'diagnoses', 'second_check_diagnoses', 'reference', 'letter', 'title', 'state', 'text',
                     'checked_on_read', 'found', 'reading', 'options', 'choice', 'kind', 'withdrawn', 'can_change',
-                    'service_date_corrected', 'can_correct_date', 'automatic', 'diagnosis_acknowledgement', 'date'}
+                    'service_date_corrected', 'can_correct_date', 'automatic', 'found_used', 'diagnosis_acknowledgement',
+                    'date'}
         self.assertFalse(new_keys & set(denylist['forbidden_keys']))
 
     def test_a_vendor_or_a_machinery_key_in_a_customer_payload_is_a_hit(self):

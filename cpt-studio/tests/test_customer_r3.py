@@ -18,6 +18,8 @@ Retry and no Resume (A-Q3). The lead's decisions-6 U-FIX (decisions-5 L-12/A-15)
 found answer CPT Studio withdrew is offered no approval, over lane A's real rows and rule (WithdrawnRoundActionTests,
 which need lane A's head). Synthetic data only.
 """
+import io
+import json
 import tempfile
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
@@ -26,13 +28,17 @@ from types import SimpleNamespace
 from unittest import mock
 
 from django.db import DatabaseError, connection
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from pypdf import PdfReader
 
-from studio import customer, decisions, jobs, models, record_bundle
+from studio import customer, decisions, exports, jobs, models, operator, record_bundle, state
 from studio.fable import client as fable_client
+from studio.fable import result as fable_result
 from tests.support import coding as f
 from tests.support import rounds as r
+from tests.support import found_answers as fa
 from tests.support.found_answers import Action, FoundAnswersMixin, act
 from tests.test_read_audit import member_client
 
@@ -212,6 +218,66 @@ class DiagnosisTests(SimpleTestCase):
         self.assertEqual((codes[3]['diagnoses'], codes[3]['second_check_diagnoses']),
                          ([{'letter': 'C', 'line': 'E1', 'code': 'K21.00'}], None))
         self.assertEqual(len(codes[1]['diagnoses']), 2, 'nothing is capped or dropped')
+
+    def test_a_pointer_is_read_as_lane_c_reads_it_and_a_single_value_is_one_pointer(self):
+        # refutation round 1, contract-0 and truth-2: lane C's one reading of a pointer (fable.result.resolve_pointers:
+        # white space and letter case aside; a single value read as a list of one), the console's too
+        # (dangling_pointers) - the page looked a pointer up by its exact text, and dropped a single value
+        stored = [dx('D1', 'K63.5'), dx('D2', 'Z12.11'), dx('E1', 'K21.00', listed_by='checker')]
+        round_ = coded([cpt('L1', '45385', pointers=['d1', 'D2 ', ' e1'], check_pointers=['D1', 'D2', 'E1']),
+                        cpt('L2', '45380', pointers='D1', check_pointers='d2'),
+                        cpt('L3', '45378', pointers=['x9', 'D1'], check_pointers=['X9 ', 'd1'])], stored)
+        codes, _diagnoses, _check = self.rows(round_)
+        a, b, c = ({'letter': 'A', 'line': 'D1', 'code': 'K63.5'}, {'letter': 'B', 'line': 'D2', 'code': 'Z12.11'},
+                   {'letter': 'C', 'line': 'E1', 'code': 'K21.00'})
+        self.assertEqual((codes[0]['diagnoses'], codes[0]['second_check_diagnoses']), ([a, b, c], None),
+                         'named as written another way: the same diagnoses, so no second check beside them')
+        self.assertEqual((codes[1]['diagnoses'], codes[1]['second_check_diagnoses']), ([a], [b]), 'one each, and they differ')
+        self.assertEqual((codes[2]['diagnoses'], codes[2]['second_check_diagnoses']),
+                         ([{'letter': None, 'line': 'x9', 'code': None}, a], None), 'the same pointer naming none, kept as written')
+        # the reader's pointers that name no diagnosis are the console's, no more and no fewer
+        console = [(item['item'], item['pointer']) for item in fable_result.dangling_pointers(round_.codes, stored)
+                   if item['whose'] != 'second check']
+        self.assertEqual([(code['line'], pointer['line']) for code in codes for pointer in code['diagnoses']
+                          if pointer['code'] is None], console)
+
+    def test_a_diagnosis_review_no_line_holds_says_how_it_reaches_each_line(self):
+        # refutation round 1, truth-0: D-X-52 sends every D and E line to review for each diagnosis review no D line holds;
+        # lane C counts them on each D line (second_check['unplaced']). Each D line says how: named by its line or its code
+        # but not both (release 2's words), reached by one naming another diagnosis line (release 2's words, joined), or
+        # by one naming none of them - never "names none of these lines" of a review that names one
+        stored = [dx('D1', 'K21.0'), dx('D2', 'K63.5'), dx('D3', 'Z12.11'), dx('E1', 'K57.30', listed_by='checker')]
+        for row in stored[:3]:
+            row['second_check'] = {'agrees': None, 'verdict': None, 'reason': None, 'reviews': 0, 'unplaced': 1}
+        reviews = {'its line, another code': {'line': 'D1', 'code': 'K21.00', 'reason': 'R.'},
+                   'another line': {'line': 'd2', 'code': 'K21.00', 'reason': 'R.'},
+                   'its code, no line': {'line': 'D7', 'code': 'K210', 'reason': 'R.'},
+                   'no line, no code': {'line': 'D7', 'code': 'Z99.99', 'reason': 'R.'},
+                   'the second check\'s line': {'line': 'E1', 'code': 'K57.31', 'reason': 'R.'}}
+        expected = {'its line, another code': customer.UNMATCHED_CHECK, 'another line': customer.REACHED_CHECK,
+                    'its code, no line': customer.UNMATCHED_CHECK, 'no line, no code': customer.UNPLACED_CHECK,
+                    'the second check\'s line': customer.REACHED_CHECK}
+        for name, review in reviews.items():
+            with self.subTest(review=name):
+                round_ = coded([], [dict(row) for row in stored])
+                round_.checker_result = {'diagnosis_reviews': [review]}
+                _codes, diagnoses, _check = self.rows(round_)
+                self.assertEqual(diagnoses[0]['second_check'], {'agrees': None, 'reason': expected[name]})
+        self.assertEqual(customer.REACHED_CHECK, 'The second check made a comment that could not be tied to one line, '
+                                                 'so this code needs your review.', "release 2's own words")
+        # beside a line's own verdict, each sentence follows it
+        round_ = coded([], [dict(row) for row in stored])
+        round_.diagnoses[0] = {**stored[0], 'second_check': {'agrees': True, 'verdict': 'agree', 'reason': 'Agreed.',
+                                                             'reviews': 1, 'unplaced': 3}}
+        round_.checker_result = {'diagnosis_reviews': [reviews['another line'], reviews['its code, no line'],
+                                                       reviews['no line, no code']]}
+        _codes, diagnoses, _check = self.rows(round_)
+        self.assertEqual(diagnoses[0]['second_check']['reason'], ' '.join(
+            ['Agreed.', customer.ALSO_UNMATCHED, customer.REACHED_CHECK, customer.ALSO_UNPLACED]))
+        # a row whose stored count is not the reviews read now keeps lane C's count, read as before
+        round_.diagnoses[0]['second_check']['unplaced'] = 5
+        _codes, diagnoses, _check = self.rows(round_)
+        self.assertEqual(diagnoses[0]['second_check']['reason'], 'Agreed. ' + customer.ALSO_UNPLACED)
 
     def test_a_stored_note_is_shown_as_stored_and_nothing_is_checked_again(self):
         stored = [dx('D1', 'K21.0', ref=reference('header', 'A category in FY2027, not valid for submission. Valid codes '
@@ -604,27 +670,32 @@ class WithdrawnStopTests(SimpleTestCase):
         rule.assert_not_called()
 
     def test_it_is_shown_as_a_failed_round_with_its_sentence_and_release_2s_retry_never_resume(self):
+        # release 2's Retry exactly as decisions.retry_offered offers it, from what the page has read (retry_now; RetryNowTests
+        # holds the two equal over real rows): no job running, and no send of the round awaiting an operator's reconcile -
+        # retry_offered itself is never asked again, which read the withdrawn ids and the job a second time (refutation
+        # round 1, contract-1: the page's statements)
         encounter = SimpleNamespace(stopped_at=None)
         round_ = SimpleNamespace(state=Round.CANCELLED, reader_result=None, checker_result=None, started_at=T0,
-                                 finished_at=T0 + timedelta(minutes=1), error='')
-        for offered in (True, False):
-            with self.subTest(retry_offered=offered), \
-                    mock.patch.object(decisions, 'retry_offered', return_value=offered) as offer, \
-                    mock.patch.object(jobs, 'awaiting_reconcile', return_value=False):
-                shown = customer.progress_json(encounter, round_, True, T0, running=False, withdrawn=True)
+                                 finished_at=T0 + timedelta(minutes=1), error='', failure_kind='')
+        for running, reconcile in ((False, False), (False, True), (True, False)):
+            with self.subTest(running=running, awaiting_reconcile=reconcile), \
+                    mock.patch.object(decisions, 'retry_offered') as offer, \
+                    mock.patch.object(jobs, 'awaiting_reconcile', return_value=reconcile):
+                shown = customer.progress_json(encounter, round_, True, T0, running=running, withdrawn=True)
                 self.assertEqual((shown['phase'], shown['error'], shown['message']),
                                  ('failed', {'text': 'Stopped: an answer it used was withdrawn.'}, ''))
                 self.assertEqual((shown['busy'], shown['can_stop'], shown['can_resume'], shown['can_retry']),
-                                 (False, False, False, offered))
-                offer.assert_called_once_with(encounter, round_)
-        with mock.patch.object(decisions, 'retry_offered', return_value=True), \
+                                 (False, False, False, not running and not reconcile))
+                offer.assert_not_called()
+        with mock.patch.object(decisions, 'retry_offered') as offer, \
                 mock.patch.object(jobs, 'awaiting_reconcile', return_value=False):
             viewer = customer.progress_json(encounter, round_, False, T0, running=False, withdrawn=True)
             self.assertEqual((viewer['can_resume'], viewer['can_retry']), (False, False), 'a viewer acts on nothing')
-            # the control: the same round stopped otherwise is release 2's, with Resume
+            # the control: the same round stopped otherwise is release 2's, with Resume, and never retried
             other = customer.progress_json(encounter, round_, True, T0, running=False)
-        self.assertEqual((other['phase'], other['error'], other['message'], other['can_resume']),
-                         ('stopped', None, customer.INTERRUPTED_MESSAGE, True))
+            offer.assert_not_called()
+        self.assertEqual((other['phase'], other['error'], other['message'], other['can_resume'], other['can_retry']),
+                         ('stopped', None, customer.INTERRUPTED_MESSAGE, True, False))
 
 
 class EncounterTests(r.CustomerCase, TestCase):
@@ -735,8 +806,9 @@ class EncounterTests(r.CustomerCase, TestCase):
             offered = decisions.retry_offered(enc, round_)  # Retry's own rule, over the same double
         sc = r.scan_customer()
         self.assertEqual(sc.shape_problems(payload, sc.CONTRACT['encounter']), [])
-        self.assertEqual(asked[0], (round_.pk, ({str(row.pk)},), {}), "the page's own question, with the ids it read")
-        self.assertEqual([pk for pk, _args, _kwargs in asked], [round_.pk] * 2, "then Retry's, of the same round")
+        # asked once, by the page, with the ids it read: Retry's answer comes from that answer (retry_now), never from
+        # lane A's rule asked again without them (refutation round 1, contract-1: one statement more)
+        self.assertEqual(asked, [(round_.pk, ({str(row.pk)},), {})], "the page's own question, with the ids it read")
         progress = payload['progress']
         self.assertEqual((payload['state'], progress['phase'], progress['error'], progress['message']),
                          ('stopped', 'failed', {'text': customer.WITHDRAWN_STOP_TEXT}, ''))
@@ -835,6 +907,109 @@ class WithdrawnRoundActionTests(FoundAnswersMixin, r.CustomerCase, TestCase):
                          (auto.number, record['document']['codes'], record['document']['diagnoses']))
         self.assertEqual({item['line']: item['allowed_actions'] for item in latest['codes'] + latest['diagnoses']},
                          {**dict.fromkeys(both, ['reject']), 'L1': ['revoke']})
+
+
+class RetryNowTests(FoundAnswersMixin, r.CustomerCase, TestCase):
+    """Refutation round 1, contract-1 (spec 2.2, D-F-23, F13): the page's Retry (progress.can_retry) is
+    decisions.retry_offered's answer in every state, from what the page has read (customer.retry_now) - so the lead's
+    decisions-4 A-Q3 page, a round cancelled carrying a found answer CPT Studio withdrew, reads within 22 and 19
+    statements, as do a round a member stopped carrying a found answer and a failed round carrying one (worst-case
+    documents: pasted, lane A's real rows and its real withdrawal). Truth-5: the round says how many found answers it
+    was coded with, a withdrawn one included."""
+
+    def detail_and_poll(self, enc) -> tuple:
+        """The statements of the page's GET as the reviewer opens it at the cpt door, then of its poll."""
+        member = member_client(self.reviewer)
+        url = f'/api/encounters/{enc.pk}'
+        with CaptureQueriesContext(connection) as detail:
+            self.assertEqual(member.get(url).status_code, 200)
+        with CaptureQueriesContext(connection) as poll:
+            self.assertEqual(member.get(url, HTTP_X_CPT_POLL='1').status_code, 200)  # within the minute: no row
+        return len(detail.captured_queries), len(poll.captured_queries)
+
+    def page(self, enc) -> dict:
+        response = self.client_for(self.reviewer).get(f'/api/encounters/{enc.pk}')
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return response.json()
+
+    def withdrawn_queue(self):
+        """The A-Q3 page as the real paths reach it: round 1 done with its found answer, the automatic round 2 queued
+        with its job, then CPT Studio's withdrawal (lane A's operator.set_answer_hold), which cancels round 2."""
+        enc, first, row = self.searched()
+        auto = self.automatic(enc, first, row, state_=Round.QUEUED)
+        operator.set_answer_hold(user=f.user(), note='Synthetic: held.',  # an operator: no member of the practice
+                                 withdraw_since=timezone.localdate())
+        auto.refresh_from_db()
+        self.assertEqual(auto.state, Round.CANCELLED)
+        return enc
+
+    def stopped_carrying(self):
+        """A member's Stop of the automatic round 2, queued with its job, carrying a found answer nobody withdrew."""
+        enc, first, row = self.searched()
+        self.automatic(enc, first, row, state_=Round.QUEUED)
+        self.assertEqual(self.client_for(self.reviewer).post(f'/api/encounters/{enc.pk}/stop').status_code, 200)
+        self.assertEqual(state.latest_round(enc).state, Round.CANCELLED)
+        return enc
+
+    def failed_carrying(self, **failed):
+        enc, first, row = self.searched()
+        auto = self.automatic(enc, first, row, state_=Round.FAILED)
+        if failed:
+            Round.objects.filter(pk=auto.pk).update(**failed)
+        return enc
+
+    def test_retry_is_retry_offered_in_every_state(self):
+        def queued_job(enc):
+            jobs.enqueue(jobs.CODE, encounter=enc, revision=enc.current_revision, key=f'synthetic:{enc.pk}',
+                         requested_by=self.reviewer)
+            return enc
+        cases = [('a cancelled round carrying a withdrawn found answer (A-Q3)', self.withdrawn_queue, True),
+                 ('a round a member stopped, carrying a found answer', self.stopped_carrying, False),
+                 ('a failed round carrying a found answer', self.failed_carrying, True),
+                 ('a round failed at the spending ceiling', lambda: self.failed_carrying(failure_kind=jobs.CEILING),
+                  False),
+                 ('a failed round while a job of the document is queued', lambda: queued_job(self.failed_carrying()),
+                  False),
+                 ('a done round', lambda: self.searched()[0], False),
+                 ('a queued round', self.started, False),
+                 ('an earlier review', self.encounter, True)]
+        for name, made, expected in cases:
+            with self.subTest(state=name):
+                enc = made()
+                shown = self.page(enc)['progress']['can_retry']
+                self.assertEqual((shown, decisions.retry_offered(enc, state.latest_round(enc))), (expected, expected))
+        # a send of the round awaiting an operator's reconcile: both wait for it
+        for enc in (self.withdrawn_queue(), self.failed_carrying()):
+            with self.subTest(state='awaiting a reconcile'), mock.patch.object(jobs, 'awaiting_reconcile', return_value=True):
+                self.assertEqual((self.page(enc)['progress']['can_retry'],
+                                  decisions.retry_offered(enc, state.latest_round(enc))), (False, False))
+
+    def test_the_a_q3_page_a_stopped_round_and_a_failed_round_read_within_their_statement_gates(self):
+        aq3 = self.withdrawn_queue()
+        progress = self.page(aq3)['progress']
+        self.assertEqual((progress['phase'], progress['error'], progress['can_retry'], progress['can_resume']),
+                         ('failed', {'text': customer.WITHDRAWN_STOP_TEXT}, True, False))
+        for name, enc in (('A-Q3', aq3), ('stopped, carrying a found answer', self.stopped_carrying()),
+                          ('failed, carrying a found answer', self.failed_carrying())):
+            with self.subTest(document=name):
+                detail, poll = self.detail_and_poll(enc)
+                self.assertLessEqual(detail, 22, 'D-F-23: a detail read at most 22 statements')
+                self.assertLessEqual(poll, 19, 'D-F-23: a poll at most 19')
+
+    def test_the_round_says_how_many_found_answers_it_was_coded_with_a_withdrawn_one_included(self):
+        enc, first, row = self.searched()
+        other = fa.found(first, 'q2')
+        auto = self.automatic(enc, first, row, other)  # its context names both
+        before = self.page(enc)['round']
+        self.assertEqual((before['automatic'], before['found_used']), (True, 2))
+        act(other, Action.WITHDRAWN, actor=f.user('platform-operator'))  # CPT Studio withdraws one: no round starts
+        after = self.page(enc)
+        self.assertEqual(after['round']['found_used'], 2, 'a withdrawal changes no round: the count is what it used')
+        self.assertEqual(sorted(item['withdrawn'] is not None for item in after['answers'] if item['kind'] == 'found'),
+                         [False, True])
+        used = exports.snapshot(enc, auto, {}, exports.APPROVED, self.reviewer, timezone.now())['release_3']['used']
+        self.assertEqual(len([entry for entry in used if entry['kind'] == 'found']), 2, "the approved report's count")
+        self.assertEqual(customer.round_json(first)['found_used'], 0, 'a round coded with none')
 
 
 class RecheckSavepointTests(TestCase):
@@ -945,6 +1120,177 @@ class LaneCWriterTests(TestCase):
                          'its status unchanged (D-F-41)')
 
 
+GI_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
+
+
+@GI_ON
+class MemberViewTests(TestCase):
+    """Refutation round 1 (truth-0, contract-0, truth-2, truth-1, contract-2): what a member of a GI practice with ICD-10
+    on sees through the API - the page (GET), both PDF reports, the draft's snapshot and record.json - of a document
+    coded through the shipped job path (lane C's real writer, the fake coder answering its reader and checker; lane R's
+    lists as the test database holds them: none installed). Needs lanes F's, R's, C's and A's heads (merged)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def document(self):
+        """A new GI document (an uploaded PDF) of a practice of its own, and its reviewer: no coding round yet."""
+        ws = f.workspace('GI practice', slug=f.GI)
+        user = f.member(ws)
+        enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare')
+        f.upload(enc, user)
+        return enc, user
+
+    def coded(self, reader, checker):
+        """Round 1 of a new GI document coded through the shipped job path: (the document, its reviewer, the round)."""
+        enc, user = self.document()
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+        round_ = jobs.start_round(enc, enc.current_revision, Round.UPLOAD, user)
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        enc.refresh_from_db()
+        self.assertEqual((round_.state, customer.round_icd10_mode(round_)), (Round.DONE, 'on'))
+        return enc, user, round_
+
+    def client_of(self, user):
+        client = Client()
+        client.force_login(user)
+        return client
+
+    def page(self, enc, user):
+        response = self.client_of(user).get(f'/api/encounters/{enc.pk}')
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return response.json()
+
+    def post(self, enc, user, action, body):
+        return self.client_of(user).post(f'/api/encounters/{enc.pk}/{action}', data=json.dumps(body),
+                                         content_type='application/json')
+
+    def approve(self, enc, user, line, code):
+        """An approval as the page sends it: a diagnosis's with the diagnosis attestation, a code's with its own."""
+        ack = decisions.diagnosis_acknowledgement_for(user) if line[0] in 'DE' else r.ACKNOWLEDGEMENTS['human']
+        made = self.post(enc, user, 'decisions', {'round': state.latest_round(enc).number, 'line': line, 'code': code,
+                                                  'action': 'approve', 'note': '', 'acknowledgement': ack})
+        self.assertEqual(made.status_code, 201, made.content[:300])
+
+    def report(self, enc, user, kind):
+        """The PDF report of ``kind`` made through the API and downloaded: its text, white space squeezed."""
+        made = self.post(enc, user, 'reports', {'kind': kind, 'fmt': 'pdf', 'round': state.latest_round(enc).number})
+        self.assertEqual(made.status_code, 201, made.content[:300])
+        data = self.client_of(user).get(made.json()['download_url']).content
+        return ' '.join(' '.join(page.extract_text() or '' for page in PdfReader(io.BytesIO(data)).pages).split())
+
+    def record(self, enc, user):
+        membership = models.Membership.objects.select_related('workspace', 'workspace__category').get(
+            user=user, workspace=enc.workspace)
+        return record_bundle.record_json(enc, membership)
+
+    def test_a_pointer_in_another_letter_case_or_with_white_space_names_its_diagnosis_everywhere(self):
+        # contract-0 and truth-2: the reader writes L1's pointers 'd1' and 'D2 ' (lane C keeps them as written and its one
+        # reading resolves both), the second check D1 and D2 - the same diagnoses
+        reader = f.reader_result([f.pointed(f.code('45385'), 'd1', 'D2 ')],
+                                 diagnoses=[f.diagnosis('K63.5'), f.diagnosis('Z12.11')])
+        checker = f.checker_result([{**r.review('L1', '45385'), 'correct_diagnosis_pointers': ['D1', 'D2']}],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'Z12.11')])
+        enc, user, round_ = self.coded(reader, checker)
+        self.assertEqual(round_.codes[0]['diagnosis_pointers'], ['d1', 'D2 '], 'lane C keeps them as written')
+        self.assertEqual(fable_result.dangling_pointers(round_.codes, round_.diagnoses), [], "the console's reading")
+        named = [{'letter': 'A', 'line': 'D1', 'code': 'K63.5'}, {'letter': 'B', 'line': 'D2', 'code': 'Z12.11'}]
+        page = self.page(enc, user)
+        self.assertEqual((page['codes'][0]['diagnoses'], page['codes'][0]['second_check_diagnoses']), (named, None))
+        for line, code in (('L1', '45385'), ('D1', 'K63.5'), ('D2', 'Z12.11')):
+            self.approve(enc, user, line, code)
+        for kind in ('draft', 'approved'):
+            with self.subTest(report=kind):
+                text = self.report(enc, user, kind)
+                self.assertIn('Diagnoses: A K63.5 · B Z12.11', text)
+                self.assertNotIn('names no diagnosis', text)
+                self.assertNotIn('Second check suggests', text)
+                self.assertNotIn('not approved', text)
+        record = self.record(enc, user)
+        self.assertEqual([(code['diagnoses'], code['second_check_diagnoses']) for code in record['rounds'][-1]['codes']],
+                         [(named, None)])
+        self.assertEqual(record['document']['codes'][0]['diagnoses'], named)
+
+    def test_a_single_pointer_is_one_and_the_second_check_differs_only_by_what_it_names(self):
+        # truth-2's second shape: a pointer written as one value (lane C reads it as a list of one) was dropped
+        reader = f.reader_result([f.pointed(f.code('45385'), 'd1'), {**f.code('45380'), 'diagnosis_pointers': 'D1'}],
+                                 diagnoses=[f.diagnosis('K63.5'), f.diagnosis('Z12.11')])
+        checker = f.checker_result([{**r.review('L1', '45385'), 'correct_diagnosis_pointers': ['D1']},
+                                    {**r.review('L2', '45380'), 'correct_diagnosis_pointers': 'D2'}],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'Z12.11')])
+        enc, user, round_ = self.coded(reader, checker)
+        a, b = {'letter': 'A', 'line': 'D1', 'code': 'K63.5'}, {'letter': 'B', 'line': 'D2', 'code': 'Z12.11'}
+        page = self.page(enc, user)
+        self.assertEqual([(code['diagnoses'], code['second_check_diagnoses']) for code in page['codes']],
+                         [([a], None), ([a], [b])])
+        self.assertIn('Diagnoses: A K63.5 Second check suggests: B Z12.11', self.report(enc, user, 'draft'))
+
+    def test_a_diagnosis_review_no_line_holds_is_a_note_everywhere_and_each_line_says_how_it_was_reached(self):
+        # truth-0: three diagnosis reviews lane C cannot place - D1's label with another code, D2's label with D3's code
+        # (a label swap), and a line no diagnosis has. Each reason is a note on the page, in the draft report and in
+        # record.json; each D line says how they reach it, never that a review naming it names none of the lines
+        reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K21.0'), f.diagnosis('K63.5'),
+                                                              f.diagnosis('Z12.11')])
+        reviews = [f.dx_review('D1', 'K21.00', 'disagree', reason='DX-ALPHA: the report states esophagitis.'),
+                   f.dx_review('D2', 'Z12.11', 'agree', reason='DX-BRAVO: a screening colonoscopy.'),
+                   f.dx_review('D7', 'K57.30', 'agree', reason='DX-DELTA: diverticulosis is stated.')]
+        enc, user, round_ = self.coded(reader, f.checker_result([r.review('L1', '45385')], diagnosis_reviews=reviews))
+        self.assertEqual([row['second_check']['unplaced'] for row in round_.diagnoses], [3, 3, 3], 'lane C: unplaced')
+        notes = [f"{customer.UNPLACED_NOTE}: {review['reason']}" for review in reviews]
+        page = self.page(enc, user)
+        self.assertEqual(page['notes'][-3:], notes)
+        # D1 is named by DX-ALPHA, D2 by DX-BRAVO, D3's code by DX-BRAVO: each named by its line or its code, not both
+        self.assertEqual({item['line']: item['second_check'] for item in page['diagnoses']},
+                         dict.fromkeys(['D1', 'D2', 'D3'], {'agrees': None, 'reason': customer.UNMATCHED_CHECK}))
+        snap = exports.snapshot(enc, round_, state.current_decisions(round_), exports.DRAFT, user, timezone.now())
+        self.assertEqual(snap['notes'][-3:], notes)
+        text = self.report(enc, user, 'draft')
+        for review in reviews:
+            self.assertIn(review['reason'], text)
+        record = self.record(enc, user)
+        self.assertEqual((record['document']['notes'][-3:], record['rounds'][-1]['notes'][-3:]), (notes, notes))
+        # one review naming D1 with another code: D2 is reached by it; one naming no line reaches both as none of them
+        for written, sentences in ((f.dx_review('D1', 'K21.00', 'disagree', reason='DX-ECHO.'),
+                                    [customer.UNMATCHED_CHECK, customer.REACHED_CHECK]),
+                                   (f.dx_review('D7', 'K57.30', reason='DX-FOXTROT.'),
+                                    [customer.UNPLACED_CHECK, customer.UNPLACED_CHECK])):
+            with self.subTest(review=written['reason']):
+                reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K21.0'), f.diagnosis('K63.5')])
+                enc, user, _round = self.coded(reader, f.checker_result([r.review('L1', '45385')],
+                                                                         diagnosis_reviews=[written]))
+                page = self.page(enc, user)
+                self.assertEqual([item['second_check']['reason'] for item in page['diagnoses']], sentences)
+                self.assertEqual(page['notes'][-1], f"{customer.UNPLACED_NOTE}: {written['reason']}")
+
+    def test_an_earlier_review_offers_no_correction_of_the_date_which_its_endpoint_refuses_there(self):
+        # truth-1 and contract-2: the correction goes into the next round, which codes the latest round's revision
+        # (D-X-64); a document with no coding round has none, and lane A's endpoint refuses it (409 "has changed")
+        enc, user = self.document()  # a revision and no coding round: a record of the earlier system
+        page = self.page(enc, user)
+        self.assertEqual((page['state'], page['round'], page['can_correct_date']), ('earlier', None, False))
+        sent = self.post(enc, user, 'answers', {'answers': [], 'service_date': '2026-10-01'})
+        self.assertEqual((sent.status_code, sent.json()['error']), (409, decisions.ROUND_CHANGED), 'why it is not offered')
+        # the control: a document of a practice like it with a coding round offers the correction, and takes it
+        coded, member = self.document()
+        r.write_round(coded, codes=[r.row('45385', 'ready')])
+        self.assertIs(self.page(coded, member)['can_correct_date'], True)
+        taken = self.post(coded, member, 'answers', {'answers': [], 'service_date': '2026-10-01'})
+        self.assertEqual(taken.status_code, 201, taken.content[:300])
+
+
 def release_3_payload():
     """A detail payload's release-3 fields, each holding the shape the contract gives it (R3-15), with the document's own
     words in its passages - what ops/scan_customer.py reads on the deployed site."""
@@ -1038,6 +1384,27 @@ class DenylistTests(SimpleTestCase):
         self.assertEqual({hit['where'] for hit in hits}, {'$.answers[0].reading'})
         self.assertTrue(sc.NEVER_QUOTED.search('$.questions[3].found.reading'))
         self.assertIsNone(sc.NEVER_QUOTED.search('$.questions[3].found.quotes[0].text'))
+
+    def test_a_model_written_pointer_or_code_is_scanned_whole_even_when_a_passage_holds_its_words(self):
+        # refutation round 1, contract-6 (release 2's SEC-S4 shape on release 3's new fields): a pointer's line and code,
+        # a diagnosis's code and a question's codes are served as the coding review wrote them, never as the document's
+        # words, so a passage holding the same word sets none of them aside - as a modifier and a reading already are
+        sc = r.scan_customer()
+        cited = planted(release_3_payload(), ('diagnoses', 0, 'quotes', 0, 'text'), 'Dr. Claude Example removed the polyp.')
+        for path, value in ((('codes', 0, 'diagnoses', 0, 'line'), 'Claude'), (('codes', 0, 'diagnoses', 0, 'code'), 'Claude'),
+                            (('codes', 0, 'second_check_diagnoses', 0, 'line'), 'Claude'),
+                            (('codes', 0, 'second_check_diagnoses', 0, 'code'), 'Claude'),
+                            (('diagnoses', 0, 'code'), 'Claude'), (('questions', 0, 'codes'), ['Claude'])):
+            target = where(path) + ('[0]' if isinstance(value, list) else '')
+            with self.subTest(path=target):
+                payload = planted(cited, path, value)
+                self.assertEqual({hit['where'] for hit in sc.scan_json(payload, sc.scan_context(sc.quotations(payload)))},
+                                 {target})
+                self.assertTrue(sc.NEVER_QUOTED.search(target))
+        for passage in ('$.codes[0].quotes[0].text', '$.diagnoses[0].quotes[0].text', '$.questions[0].found.quotes[0].text',
+                        '$.questions[0].found.options[0].text', '$.questions[0].found.options[0].choice',
+                        '$.answers[0].quotes[0].text', '$.answers[0].answer'):
+            self.assertIsNone(sc.NEVER_QUOTED.search(passage), f'{passage}: a passage stays set aside')
 
     def test_a_chosen_passage_is_set_aside_inside_its_rendering_and_nowhere_else(self):
         sc = r.scan_customer()

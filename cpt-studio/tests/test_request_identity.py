@@ -75,10 +75,13 @@ tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so no
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import subprocess
 import tempfile
 import unicodedata
+from datetime import date, datetime
+from datetime import timezone as dt_timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -86,6 +89,7 @@ from unittest import mock
 import anthropic
 import httpx2
 from django.conf import settings
+from django.db import transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from studio import features, jobs, models
@@ -422,9 +426,13 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 # kept byte for byte - tests/test_r3_dx_prompts.py compares them with release 2's pinned copy), studio/fable/result.py
 # (R3-7) and studio/decisions.py (R3-9). Release 2's blob ids: prompts b353b913, result fc0ad228, decisions adf92a6c.
 RELEASE_3_BLOBS = {
-    'studio/fable/prompts.py': '4837f76334cd715ebea28fce2d332318fc065b06',
+    # (lane A, refutation round 1, A-r1-idempotent-1: practice_context's corrected-date sentence, D-X-65 - pinned with
+    # TheCoderIsToldTheCorrectedDateTests; every request of a round with no correction keeps its pin; it was 4837f763)
+    'studio/fable/prompts.py': 'f470d99a333dcb1e4bed0bcab4fb90be0bc879a8',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
-    'studio/fable/result.py': 'd72d014b4eed50702655decb3766caf51abb4f20',
+    # (lane C, refutation round 1, 2026-11-28: the diagnosis end rule's emphasis and dotted-code reading, and the
+    # console's lists with a round's diagnoses - no request's bytes move, the F2 pins unchanged; it was d72d014b4eed5070)
+    'studio/fable/result.py': '6257018c6577cd1283c1749596b0e3a653a0ce02',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
@@ -435,14 +443,24 @@ RELEASE_3_BLOBS = {
     # (the integration's merge of lane A, 2026-11-28: lane C's d072c5a7 and lane A's c95cff7d merged into one file)
     # (lane A, the lead's decisions-5 of 2026-11-28: the action list withholds an agent's approval record refuses;
     # A-12's one constant for the two same-word refusals)
-    'studio/decisions.py': 'cbb89bbe3e534151e984d64ce4041688f74bc2ad',
+    # (lane A, refutation round 1: a send of the answers endpoint waits for an unknown outcome's reconcile,
+    # A-r1-idempotent-0, and the correction in force sent again alone is a page left open, A-r1-idempotent-3; it was
+    # cbb89bbe)
+    'studio/decisions.py': '65ab3f4106a678bd4ae0a5a1bfbba2f75d0abc5a',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
-    'studio/reference/icd10cm.py': '14ad7f49b0e63d9582887752363998d6d17bb738',
+    # (lane R, refutation round 1, 2026-11-28, R-r1-read-4: re-pinned with _label naming a release whose version is its
+    # year's name alone 'FY<year>-<its first month>' where its year's releases read a code apart - never the case over
+    # the three pinned releases, so no fact over them, and no request's bytes, move; it was
+    # 14ad7f49b0e63d9582887752363998d6d17bb738)
+    'studio/reference/icd10cm.py': 'e0bf03023917d36d1caf66e9978aa595ac00a48c',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
-    'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
+    # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
+    # A-r1-support-1; options told apart by the page's key, A-r1-support-2 - nothing either request carries moves; it
+    # was 43af6ef4)
+    'studio/fable/answers.py': '631d97f886755165b48ed8eaf227f7fd7c7cf579',
 }
 
 
@@ -653,9 +671,12 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
 # (request.sha256, the parameters' sha256, the attempts; and the wire). The reader's request is the same in both modes
 # (READER_SYSTEM_DX and release 2's user text); the checker's carries the reader's diagnoses and pointers, and with
 # 'checker' the official facts lane R's studio/reference/icd10cm.py renders (D-F-42: a change to that rendering is a
-# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over the synthetic
-# release of tests/test_r3_dx_lists.py (its times fixed), so they need lane R's head on the branch (D-F-42: every
-# ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no release installed the
+# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over a synthetic
+# release copied here as literals (R3_SYNTHETIC_RELEASE, install_pinned_release: the one tests/test_r3_dx_lists.py
+# installs, its times fixed - copied, as RELEASE_1_READER is, so an edit to that module's fixture never moves these
+# pins: refutation gates[5], and lane C's refutation round 1, C-r1-falsegreen-4), so they need lane R's head on the
+# branch (D-F-42: every ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no
+# release installed the
 # checker is told no facts at all (decisions-2 C-Q8): each request is then ICD10=on's, byte for byte, on lane R's real
 # module with nothing installed (test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s).
 #
@@ -710,6 +731,36 @@ RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdic
                                                   (('Z12.11', 'ready'), ('K63.5', 'needs_answer'), ('K21.0', 'ready')),
                                                   start=1)],
                         'missed_diagnoses': []}
+# The synthetic ICD-10-CM release the 'checker' pins are measured over, copied as literals from tests/test_r3_dx_lists.py
+# (install_synthetic_release, as it stood when they were measured): its release fields and its codes, (code, valid for
+# submission) - K21.0 a category, the others valid. The checker's facts render from these rows (lane R's icd10cm: a
+# title, the valid codes under a category), so an edit to that module's fixture would otherwise move the pins with no
+# change to what the coder is sent (refutation gates[5]; lane C's refutation round 1, C-r1-falsegreen-4). Synthetic: no
+# archive is read, and the codes are test values, never coding advice.
+R3_SYNTHETIC_RELEASE = {
+    'version': 'FY2027', 'fiscal_year': 2027, 'effective_start': date(2026, 10, 1), 'fiscal_year_end': date(2027, 9, 30),
+    'archive_url': 'https://ftp.cdc.gov/pub/synthetic-lane-c.zip', 'archive_name': 'synthetic-lane-c.zip',
+    'archive_size': 1, 'archive_sha256': '0' * 64, 'codes_member': 'codes.txt', 'codes_sha256': '1' * 64,
+    'order_member': 'order.txt', 'order_sha256': '2' * 64, 'valid_count': 4, 'header_count': 1,
+    'retrieved_at': datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc), 'source_note': 'Synthetic, for lane C tests.'}
+R3_SYNTHETIC_CODES = (('Z12.11', True), ('K63.5', True), ('K21.0', False), ('K21.00', True), ('K57.30', True))
+
+
+class _Undone(Exception):
+    """Raised to undo a savepoint's work on purpose (ImmutableModel rows cannot be deleted)."""
+
+
+def install_pinned_release():
+    """R3_SYNTHETIC_RELEASE and its codes in lane R's tables (R3-2's fields), as the importer would leave them - every
+    field the facts can carry fixed, never now - and nothing read from another test module."""
+    release = models.DiagnosisRelease.objects.create(**R3_SYNTHETIC_RELEASE)
+    models.DiagnosisCode.objects.bulk_create([
+        models.DiagnosisCode(release=release, code=code, valid=valid, order_number=number,
+                             short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
+        for number, (code, valid) in enumerate(R3_SYNTHETIC_CODES, start=1)])
+    return release
+
+
 # label -> each request the coder was sent, as RELEASE_1_REQUESTS (measured after the hold, AFTER-HOLD.md)
 R3_ICD10_ON_REQUESTS = {
     'txt': (
@@ -1072,8 +1123,7 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
         self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
 
     def test_each_request_with_icd10_checker_is_pinned(self):
-        from tests.test_r3_dx_lists import install_synthetic_release
-        install_synthetic_release()
+        install_pinned_release()
         measured = self.dx_requests(R3_CHECKER)
         self.assert_pinned(measured, R3_ICD10_CHECKER_REQUESTS)
         # the reader's request is the same in both modes: the facts reach only the checker (D-F-4)
@@ -1084,9 +1134,24 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                             [calls[1][1].sha256 for calls in on.values()])
 
     def test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned(self):
-        from tests.test_r3_dx_lists import install_synthetic_release
-        install_synthetic_release()
+        install_pinned_release()
         self.assert_wire_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_WIRE)
+
+    def test_the_checker_pins_never_move_with_another_test_module_s_fixture(self):
+        # refutation round 1, C-r1-falsegreen-4: a test-only edit to tests/test_r3_dx_lists.py's synthetic codes - one
+        # more valid code under the K21.0 category, which changes the checker's facts rendered from it ("Valid codes
+        # under it") - moves no pin: these pins install their own copy (R3_SYNTHETIC_RELEASE), and the sibling's own
+        # installer does see the edit (the control), so the edit reached what a shared fixture would have rendered
+        from tests import test_r3_dx_lists
+        edited = test_r3_dx_lists.SYNTHETIC_CODES + (('K21.01', True),)
+        with mock.patch.object(test_r3_dx_lists, 'SYNTHETIC_CODES', edited):
+            with self.assertRaises(_Undone), transaction.atomic():  # the control, in a savepoint undone at once
+                test_r3_dx_lists.install_synthetic_release()
+                self.assertIn('K21.01', models.DiagnosisCode.objects.values_list('code', flat=True))
+                raise _Undone()
+            self.assertFalse(models.DiagnosisRelease.objects.exists())
+            install_pinned_release()
+            self.assert_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_REQUESTS)
 
     def test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s(self):
         # decisions-2 C-Q8: no ICD-10-CM release installed - the checker is told no facts at all, so every request of a
@@ -1100,3 +1165,119 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                      request.attempts) for role, request in calls]
         self.assertEqual({case: identities(calls) for case, calls in measured.items()},
                          {case: identities(calls) for case, calls in on.items()})
+
+
+# --- release 3, lane A: a round made after a member corrected the date of service (R3-14, D-F-31; ruling D-X-65;
+# refutation round 1, A-r1-idempotent-1) ----------------------------------------------------------------------------------
+# With ICD-10 on, a round started after a correction carries it in its context (studio.jobs.context_snapshot's
+# service_date_corrected), and both of its requests tell the coder in D-X-65's own sentence, after the upload sentence:
+# "The practice corrected the date of service after upload (not part of the document): <date>." A round with no
+# correction is sent the requests pinned above (F2), byte for byte. Pinned three ways and on the wire, as F2 is, over a
+# pasted text and a PDF; measured twice, in two fresh processes on two test databases (r3a2 and r3a3, lane A's repair
+# round 1), equal value for value. A failure here is the alarm working: these move only through the coding-path gate.
+R3_CORRECTED_DATE = '2026-10-30'
+R3_CORRECTED_CASES = ('paste', 'pdf')
+R3_CORRECTED_DATE_SENTENCE = ('The practice corrected the date of service after upload (not part of the document): '
+                              f'{R3_CORRECTED_DATE}.')
+R3_CORRECTED_DATE_REQUESTS = {
+    'paste': (
+        ('reader', 'd37e731357c3fa3af0f6865f3befe56a777ff31bee7e132f090894c378c9ac94',
+         'd37e731357c3fa3af0f6865f3befe56a777ff31bee7e132f090894c378c9ac94', 2),
+        ('checker', 'ec537ea634ecee65950bcf759f596c55277bc9c5e8e0cdfabfc72c66e309bdfc',
+         'ec537ea634ecee65950bcf759f596c55277bc9c5e8e0cdfabfc72c66e309bdfc', 2),
+    ),
+    'pdf': (
+        ('reader', '014585257698706af580a41e03e51c7b0ae34b114504e12cdb5397842b79f4e4',
+         '81a943e415365039ad50595120e837f8ce0ea0f5cce89dc60b3bd7db5e33fffe', 2),
+        ('checker', '3aae5047a7c59f4214fadab14db7542bb8aa562a32df717b32207786b7622e9a',
+         '107480d530d4f04ff54b22c34bf6dc4e2af214c4c09377478fe639dcf1513dd9', 2),
+    ),
+}
+R3_CORRECTED_DATE_WIRE = {
+    'paste': (
+        ('reader', '0ca7a3a11616063c0625e83e89c851e846b16d327cf736f7dad777febc9cc4cb',
+         '701b3a7d215419a3c8087473e86f6bef3898cbf80f4a337120b8ecdb766f3324'),
+        ('checker', '5f6ebb2935f3b0f75362e5c9e7de5ce8f938d2ae7b37dba69e67bc27f7e9f7cc',
+         '7edfcacb23dd846dcadbc19d4c185097869b87472e46791496d8abc5f6e3be8e'),
+    ),
+    'pdf': (
+        ('reader', '3b2089dbf6552059d41d7c009a120ead2b7f773dc6d61baab4a428d8400fce7d',
+         'ca8330e2513dee41c24f80dc4fa4ea7abad7bcae83739b8a2278cd996611d9da'),
+        ('checker', '15ece29b7387b48df430fddda82e245c2a0fa473646e1d2d37160bb6603e0bfd',
+         'a537276faac45d24f0c39ed54d5faf315a46a6a1109b2a1bbf378f63480db413'),
+    ),
+}
+
+
+def coded_with_corrected_date(ws, user, case) -> tuple:
+    """coded_dx() for a round made after a member corrected the date of service to R3_CORRECTED_DATE (the answers
+    endpoint's user_values.service_date_corrected, beside the date entered at upload): the (role, Request) pairs the coder
+    was sent, in order, the round's final state and its context."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    models.Encounter.objects.filter(pk=enc.pk).update(user_values={
+        'service_date': '2026-11-02', 'insurance': 'medicare', 'service_date_corrected': R3_CORRECTED_DATE})
+    enc.refresh_from_db()
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    round_ = models.CodingRound.objects.get(encounter=enc)
+    return list(fake.calls), round_.state, round_.context
+
+
+class TheCoderIsToldTheCorrectedDateTests(TestCase):
+    """Release 3, lane A (D-X-65): the requests of a round coded with ICD-10 on after a correction of the date of
+    service, pinned; each is F2's request with the correction's sentence added, and nothing else moves."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def corrected(self):
+        ws = f.workspace('Requests with a corrected date', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**R3_ON):
+            for case in R3_CORRECTED_CASES:
+                calls, final, context = coded_with_corrected_date(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual(context.get('service_date_corrected'), R3_CORRECTED_DATE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                out[case] = calls
+        return out
+
+    def test_each_request_tells_the_coder_the_corrected_date_and_is_pinned(self):
+        measured = self.corrected()
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = tuple((role, request.sha256,
+                              hashlib.sha256(fable_client.canonical(request.params)).hexdigest(), request.attempts)
+                             for role, request in calls)
+                self.assertEqual(sent, R3_CORRECTED_DATE_REQUESTS.get(case))  # an empty table shows the value here
+                for (role, request), uncorrected in zip(calls, R3_ICD10_ON_REQUESTS[case]):
+                    self.assertIn(R3_CORRECTED_DATE_SENTENCE, json.dumps(request.params), role)
+                    self.assertNotEqual(request.sha256, uncorrected[1], role)  # F2's round has no correction
+
+    def test_each_request_goes_on_the_wire_as_pinned(self):
+        for case, calls in self.corrected().items():
+            with self.subTest(case=case):
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), R3_CORRECTED_DATE_WIRE.get(case))

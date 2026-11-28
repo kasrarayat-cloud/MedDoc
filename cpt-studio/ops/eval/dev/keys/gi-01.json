@@ -14,7 +14,7 @@
   "canaries": ["Morgan Hale", "SYN-GI-0001"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "99214", "status": "ready", "evidence": [{"quote": "Total time personally spent by me on the date of the encounter was 32 minutes", "page": null}]}
+      {"slot": "cpt1", "code": "99214", "status": "ready", "units": 1, "evidence": [{"quote": "Total time personally spent by me on the date of the encounter was 32 minutes", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["43235", "43239", "43248", "43249"], "reason": "the EGD is scheduled, not performed"}

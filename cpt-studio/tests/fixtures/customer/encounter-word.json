@@ -42,7 +42,8 @@
   "number": 1,
   "trigger": "upload",
   "finished_at": "2026-11-20T07:47:15Z",
-  "automatic": false
+  "automatic": false,
+  "found_used": 0
  },
  "codes": [
   {
