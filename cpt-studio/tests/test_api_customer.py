@@ -330,7 +330,10 @@ class AnswerTests(ApiCase):
         response = self.post_json(f'/api/encounters/{enc.pk}/answers', {'answers': [
             {'question_id': first['id'], 'text': '  Yes, from the rectum.  '}]})
         self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(response.json(), {'round': {'number': 2, 'trigger': 'answers', 'finished_at': None}})
+        # release 3 (R3-15): the act answers the encounter's round block (customer.round_json), which carries
+        # automatic - false for a round a member's send started
+        self.assertEqual(response.json(), {'round': {'number': 2, 'trigger': 'answers', 'finished_at': None,
+                                                     'automatic': False}})
         round2 = state.latest_round(enc)
         self.assertEqual(round2.context['answers'], [{'question': first['text'], 'answer': 'Yes, from the rectum.'}])
         self.assertEqual(round2.context['insurance'], 'medicare')
@@ -857,10 +860,13 @@ class R2DetailReadOnceTests(ApiCase):
                 self.assertEqual(len(decision_reads(new)), 0 if name == 'earlier' else 1)
                 self.assertEqual(len(latest_reads(new)), 1)
                 # release 3: the found answers are read once per detail (none without a round), at most two statements;
-                # the oracle reads them inside customer.answers_json, so the saving is release 2's either way
+                # the oracle reads them inside customer.answers_json in every state - a document with no round included,
+                # for which the detail reads none (one statement on a tree with lane A's models) - so release 2's
+                # saving is counted without release 3's reads on either side
                 self.assertLessEqual(len(r3_reads(new)), 0 if name == 'earlier' else 2)
-                self.assertEqual(len(r3_reads(old)), len(r3_reads(new)))
-                self.assertEqual(len(old.captured_queries) - len(new.captured_queries), expected[name][1])
+                self.assertEqual(len(r3_reads(old)), 1 if name == 'earlier' else len(r3_reads(new)))
+                self.assertEqual((len(old.captured_queries) - len(r3_reads(old)))
+                                 - (len(new.captured_queries) - len(r3_reads(new))), expected[name][1])
 
     def test_a_detail_read_and_a_poll_stay_within_their_statement_gates(self):
         enc = self.documents()['reviewed']
