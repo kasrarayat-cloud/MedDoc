@@ -756,6 +756,19 @@ class AutomaticRoundTests(StepCase):
                                           'automatic': True, 'automatic_from': str(first.pk)})
         self.assertEqual(job.result['answers']['automatic_round'], str(automatic.pk))
 
+    def test_the_console_labels_the_automatic_round(self):
+        from tests.support import operator as ops
+        from tests.test_frontend import PLAIN_STATIC  # the console names its fonts by the static tag (R2-26)
+        self.enterContext(override_settings(STORAGES=PLAIN_STATIC))
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        automatic = Round.objects.get(encounter=self.enc, number=2)
+        self.assertEqual(operator.round_view(automatic)['automatic_after'], 1)
+        self.assertIsNone(operator.round_view(first)['automatic_after'])
+        page = ops.admin_client(f.user('platform-operator')).get(f'/ops/encounters/{self.enc.pk}').content.decode()
+        self.assertIn('Round 2 · answers · automatic, after round 1 · queued', page)
+        self.assertIn('Round 1 · upload · done', page)
+
     def test_the_automatic_round_searches_nothing_and_carries_the_found_block(self):
         self.fake(answer_finder=finder(), answer_checker=checker())
         first, _ = self.code()

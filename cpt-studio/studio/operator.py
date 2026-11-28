@@ -399,7 +399,11 @@ def round_view(round_, *, content=False) -> dict:
     codes = [item for item in round_.codes or () if isinstance(item, dict)]
     questions = [item for item in round_.questions or () if isinstance(item, dict)]
     view = {'round': round_, 'cost': cost, 'unpriced': unpriced, 'runs': [run_view(run, content=content) for run in runs],
-            'answer_count': len(answers), 'code_count': len(codes), 'question_count': len(questions)}
+            'answer_count': len(answers), 'code_count': len(codes), 'question_count': len(questions),
+            # release 3 (R3-12): an automatic round is labelled "automatic, after round N" wherever rounds and their runs
+            # are listed - N its round's number (one statement, for an automatic round only)
+            'automatic_after': (models.CodingRound.objects.filter(pk=round_.automatic_from_id)
+                                .values_list('number', flat=True).first() if round_.automatic_from_id else None)}
     if not content:
         return view
     done = round_.state == models.CodingRound.DONE
