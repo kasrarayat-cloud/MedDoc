@@ -445,8 +445,11 @@ class CloseOnTheDatabaseTests(FableRows):
                                         'it was switched back', ['extract', 'predict'])
         (image, env, body, params), kwargs = script.call_args
         self.assertEqual((image, body), (IMAGE, install.CLOSE_STAGES))
-        self.assertEqual(sorted(params), ['code_note', 'failed_note', 'kinds', 'note', 'since'])
+        self.assertEqual(sorted(params), ['code_note', 'failed_note', 'icd10_rounds_read', 'kinds', 'note', 'since'])
         self.assertEqual(params['kinds'], ['extract', 'predict'])
+        # the lead's D-X-102: kinds not read from a next image of this design (a plain list) say it reads no round's
+        # ICD-10 mode, so the close fails a resumable round coded with one (tests/test_r3_switch_back.py)
+        self.assertIs(params['icd10_rounds_read'], False)
         self.assertIn('a Resume continues it', params['code_note'])
         self.assertIn('Its round is closed as failed', params['failed_note'])
         self.assertNotIn('Resume', params['failed_note'])

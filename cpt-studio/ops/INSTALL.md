@@ -1294,7 +1294,17 @@ the coder's effort), so after a settings change it returns the earlier image
 with the new value. The way back is the reverse change by the same procedure;
 for the auto-answer, the hold first, at once. A `switch-back` to release 2
 shows neither feature only because release 2 reads none of the four
-(FEATURES-SPEC 9.7).
+(FEATURES-SPEC 9.7). Its close fails every round coded with an ICD-10 mode
+that is its document's latest and stands stopped or queued - a member's Stop,
+a round the close itself cancels, a queue left - so release 2 offers Retry, a
+fresh round in its own shape, never a Resume that would reuse the round's
+diagnosis reads (release 2 reads no `DX` section, and would file the
+diagnoses' passages under the last CPT line); the close's answer counts them
+as `icd10_failed` (the lead's D-X-102). It asks the image of the pair it
+returns to whether its `studio.jobs` reads a round's ICD-10 mode
+(`UNRUNNABLE_STAGES`' `icd10_rounds`): an undo to a pair of this design or
+later keeps such rounds resumable, and one whose image cannot be asked fails
+them, the safe side.
 The `switch-back` receipt records the four it gave the earlier pair as
 `features`, as the `app` receipt does: in the receipt of a success, and in
 that of a failure from B2 on, the step that starts the earlier web (a refusal
@@ -1600,7 +1610,7 @@ the earlier image only for what that pair reads of its own.
 |---|---|---|---|
 | `INSTALL_COUNTS` | this revision's (new) | `app`, after migrate, before the switch | rewritten: encounters (and those coded), jobs by kind and state, provider runs by purpose and state, unknown and in-flight runs, the four tables, standing holds; never a refusal |
 | `V1_ROWS` | this revision's | `app`, before the switch | kept (reads legacy rows only; models kept) |
-| `UNRUNNABLE_STAGES` | this revision's, and the next worker's (`stage_kinds_of`) | `app`; every undo | body kept (every revision's `jobs.STAGES`); `app` records it and no longer refuses on it |
+| `UNRUNNABLE_STAGES` | this revision's, and the next worker's (`stage_kinds_of`) | `app`; every undo | body kept (every revision's `jobs.STAGES`); `app` records it and no longer refuses on it; release 3 adds `icd10_rounds`, whether that image's `studio.jobs` reads a round's ICD-10 mode (D-X-102) |
 | `RECOMPUTE_STATES` | this revision's | `app` S6 and the swap; an undo that keeps this revision | rewritten: `studio.state.refresh` for encounters with a coding round, every other state left |
 | `UNDO_HAZARDS_READ`, `TOUCHED_SINCE_READ` | this revision's | `switch-back`, `rollback-app`, the app undos | rewritten: `unknown` coding runs only; the four tables among the records touched |
 | `CLOSE_STAGES` | this revision's (the revision undone) | B4 and B7, `rollback-app`, the app undos | rewritten: (a) above; its answer's `relabel` and `hazards` |

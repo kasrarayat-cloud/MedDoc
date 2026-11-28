@@ -258,6 +258,16 @@ release3_pins=(
   tests.test_features.SettingsTests.test_the_scope_takes_all_alone_as_every_category
   tests.test_features.SettingsTests.test_the_scope_refuses_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member
   tests.test_features.SpecialtyParityTests.test_all_is_no_specialtys_slug
+  # the switch-back (the lead's D-X-102; lane INT's refutation round 1, records-0): the close never hands release 2 a
+  # resumable round coded with an ICD-10 mode - failed, so release 2 offers Retry, never a Resume reusing its
+  # diagnosis reads, which release 2's reader files under the last CPT line; a pair of this design keeps them
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_a_stopped_round_coded_with_icd10_is_failed_so_release_2_offers_retry
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_a_round_the_close_itself_cancels_is_failed_too
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_a_close_for_a_pair_that_reads_the_icd10_mode_keeps_both_resumable
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_only_the_latest_resumable_round_coded_with_icd10_is_failed
+  tests.test_r3_switch_back.ReleaseTwoReadsNoDxSectionTests.test_release_2s_reader_files_a_stored_dx_answers_diagnosis_passages_under_the_last_cpt_line
+  tests.test_r3_switch_back.TheNextPairsReadingTests.test_this_designs_image_says_it_reads_a_rounds_icd10_mode
+  tests.test_r3_switch_back.TheNextPairsReadingTests.test_stage_kinds_of_hands_the_close_the_flag_and_fails_closed
   # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values,
   # and a chosen passage, each on its own line (guess-3, compliance-1); the search's count claiming only a result it
   # reached (compliance-0, guess-4, stop-1); rule 5 never searching a question again - in force, already read on the

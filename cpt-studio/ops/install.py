@@ -3610,6 +3610,15 @@ print(ANSWER + json.dumps({'reads': reads}))
 #     member's Stop) is failed with the note too, its round left stopped, since an earlier revision counts such a job as
 #     a stage it cannot run (its UNRUNNABLE_STAGES), and its installer's app refuses on one (the rollback rehearsal on
 #     e426c747c7b7's own code, ops/INSTALL.md);
+#   - the lead's D-X-102 (lane INT's refutation round 1, records-0): when the next worker runs coding jobs but its
+#     studio.jobs reads no round's ICD-10 mode (P['icd10_rounds_read'] not true: release 2, or any pair whose image could
+#     not be asked - fail closed), every round coded with an ICD-10 mode (context 'icd10' 'on' or 'checker') that is its
+#     encounter's latest and stands cancelled or queued - a member's Stop, the stale sweep's or this close's own cancel,
+#     a queue left - is failed ('failed', or the kind its own stage would have given it), and a coding job still open
+#     on it closed with P['failed_note']: such a pair offers Retry, a fresh round in its own shape, never a Resume that
+#     reuses the round's diagnosis reads, which its reader files under the last CPT line (its result.py reads no DX
+#     section). Counted as 'icd10_failed'. A pair whose image reads the mode (this design or later) resumes them as
+#     this revision would;
 #   - every coding run still reserved or sending whose round has no open job (an orphan its stage left) is settled the
 #     same way, so the next pair never meets a coding run in flight;
 #   - every stage of another kind the next worker does not run that is queued, running, or cancelled as its encounter's
@@ -3667,6 +3676,7 @@ def latest_stage(job):  # its revision's newest stage, of its encounter's curren
 closed, kinds, encounters, counted = 0, set(), set(), {'unknown': 0, 'not_sent': 0}
 stopped, failed, unknown_jobs, retired, rounds = 0, 0, 0, 0, {'cancelled': 0, 'failed': 0}
 code_failed = 0  # coding jobs whose round a send of it failed: the round failed with that send's kind
+cancelled_here = set()  # the rounds this close cancelled for a Resume (D-X-102 may fail them after)
 with transaction.atomic():
     coding = Job.objects.select_for_update().filter(kind=CODE, state__in=(Job.QUEUED, Job.RUNNING))
     if CODE in kept:  # the next worker runs coding jobs: only this pair's own are closed
@@ -3699,10 +3709,36 @@ with transaction.atomic():
         if round_ is not None and round_.state in (Round.QUEUED, Round.RUNNING):
             Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, kind), 'finished_at': now})
             rounds['failed' if kind else 'cancelled'] += 1
+            if not kind:
+                cancelled_here.add(round_.pk)
         job.finished_at = now
         job.save(update_fields=['state', 'error', 'finished_at'])
         closed, encounters = closed + 1, encounters | {str(job.encounter_id)}
         kinds.add(job.kind)
+    icd10_failed = 0
+    if CODE in kept and P.get('icd10_rounds_read') is not True:  # D-X-102: fail closed when the next image was not read
+        resumable = (Round.objects.select_for_update().filter(state__in=(Round.CANCELLED, Round.QUEUED))
+                     .filter(**{f'context__{jobs.ICD10_KEY}__in': list(jobs.ICD10_MODES)}).order_by('created_at', 'pk'))
+        for round_ in resumable:
+            if jobs.latest_round(round_.encounter) != round_:
+                continue  # a Resume continues the latest round only
+            sent, unsent = settle(Run.objects.filter(purpose__in=list(jobs.PURPOSES), scope__round=str(round_.pk)))
+            counted['unknown'] += sent
+            counted['not_sent'] += unsent
+            kind = jobs.abandoned_outcome(round_) or jobs.FAILED
+            Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, kind), 'finished_at': now})
+            if round_.pk in cancelled_here:  # closed by this close: 'rounds' says how it ends, failed
+                rounds['cancelled'], rounds['failed'] = rounds['cancelled'] - 1, rounds['failed'] + 1
+            for job in Job.objects.select_for_update().filter(kind=CODE, encounter_id=round_.encounter_id,
+                                                              state__in=(Job.QUEUED, Job.RUNNING)):
+                named = job_round(job)
+                if named is not None and named.pk == round_.pk:
+                    job.state = Job.UNKNOWN if kind == jobs.UNKNOWN else Job.FAILED
+                    job.error, job.finished_at = failed_note, now
+                    job.save(update_fields=['state', 'error', 'finished_at'])
+                    closed, kinds = closed + 1, kinds | {job.kind}
+            icd10_failed += 1
+            encounters.add(str(round_.encounter_id))
     if CODE not in kept:
         # a coding job a member stopped (cancelled) that is its revision's latest stage is one an earlier revision counts
         # as a stage it cannot run (its UNRUNNABLE_STAGES), and its installer's app refuses on one: failed too, with the
@@ -3755,7 +3791,7 @@ print(ANSWER + json.dumps({'closed': closed, 'kinds': sorted(kinds), 'encounters
                            'runs_unknown': counted['unknown'], 'runs_not_sent': counted['not_sent'],
                            'stopped': stopped, 'unknown': unknown_jobs, 'code_failed': code_failed,
                            'retired': retired, 'failed': failed,
-                           'rounds': rounds,
+                           'rounds': rounds, 'icd10_failed': icd10_failed,
                            'hazards': dict(sorted(hazards.items())), 'relabel': sorted(coded | swept)}))
 '''
 # The stages this image's worker cannot run (a kind its STAGES does not know) that are queued, running, or cancelled
@@ -3763,7 +3799,9 @@ print(ANSWER + json.dumps({'closed': closed, 'kinds': sorted(kinds), 'encounters
 # kind, ends on one (migrate-3): stage_kinds_of reads its kinds from its own image with this. This revision's own app
 # phase reads it before the switch and refuses nothing for it (phase_app): its worker claims only the kinds of its own
 # STAGES (studio.jobs.claim_next), its startup sweep settles every running stage of any kind, and a member's Review
-# again retires a stage of the earlier pipeline left queued (studio.decisions.retry).
+# again retires a stage of the earlier pipeline left queued (studio.decisions.retry). Release 3 (the lead's D-X-102):
+# and 'icd10_rounds', whether that image's studio.jobs reads a round's ICD-10 mode (its round_icd10: this design or
+# later) - what stage_kinds_of hands an undo's close, which otherwise fails every resumable round coded with one.
 UNRUNNABLE_STAGES = '''
 from studio import jobs, models
 Job, known, stuck = models.Job, sorted(jobs.STAGES), []
@@ -3776,7 +3814,8 @@ for pk, kind, state, revision_id, encounter_id in rows:
             or not models.Encounter.objects.filter(pk=encounter_id, current_revision_id=revision_id).exists()):
         continue
     stuck.append(kind)
-print(ANSWER + json.dumps({'known': known, 'stuck': len(stuck), 'kinds': sorted(set(stuck))}))
+print(ANSWER + json.dumps({'known': known, 'stuck': len(stuck), 'kinds': sorted(set(stuck)),
+                           'icd10_rounds': hasattr(jobs, 'round_icd10')}))
 '''
 # The stored state of every encounter this revision codes, recomputed with its own derivation (studio.state.refresh)
 # once its pair has replaced the one before (phase_app; refutation p1, migrate-2: no action recomputes it until one
@@ -4403,7 +4442,9 @@ def close_undone_stages(image_id, env_bytes, since, revision, reason, kinds) -> 
     (an earlier revision's installer refuses on one) - and every open stage of another kind the next worker does not
     run is closed as failed with the revision named; the provider runs they left unsettled are settled. The answer's
     'hazards' name what the next pair would still act on wrongly (UNDO_HAZARDS), and its 'relabel' the encounters whose
-    stored state that pair is to derive (put_back_states)."""
+    stored state that pair is to derive (put_back_states). Release 3 (the lead's D-X-102): ``kinds`` as stage_kinds_of
+    gives them (StageKinds) say whether the next pair reads a round's ICD-10 mode; when it does not, or that was not
+    read, every resumable round coded with one is failed for that pair's Retry ('icd10_failed')."""
     note = (f'Closed by the installer: {reason} (revision {revision[:12]}), so this stage will not run. Upload the '
             'document again to process it.')
     code_note = (f'Stopped by the installer: {reason} (revision {revision[:12]}). Its round reads stopped; a Resume '
@@ -4413,20 +4454,38 @@ def close_undone_stages(image_id, env_bytes, since, revision, reason, kinds) -> 
                    'its outcome unknown - an operator reconciles that one before anyone sends the round again.')
     return app_script(image_id, env_bytes, CLOSE_STAGES, {'since': since.isoformat(), 'note': note,
                                                           'code_note': code_note, 'failed_note': failed_note,
-                                                          'kinds': sorted(kinds)},
+                                                          'kinds': sorted(kinds),
+                                                          'icd10_rounds_read': getattr(kinds, 'icd10_rounds_read',
+                                                                                       False) is True},
                       what=f'Closing the stages revision {revision[:12]} left open')
+
+
+class StageKinds(list):
+    """The stage kinds a next worker runs (a list, as stage_kinds_of has always given them), and whether its image's
+    studio.jobs reads a round's ICD-10 mode (``icd10_rounds_read``: UNRUNNABLE_STAGES' 'icd10_rounds', true only when
+    that image said so - the lead's D-X-102, fail closed). close_undone_stages reads the flag from the kinds it is
+    given; any other list - the fewest kinds an undo assumes, a stand-in's - reads as False, so the close then fails
+    every resumable round coded with an ICD-10 mode rather than hand it to a pair that would resume it in its own
+    shape."""
+
+    def __init__(self, kinds=(), icd10_rounds_read=False):
+        super().__init__(kinds)
+        self.icd10_rounds_read = icd10_rounds_read is True
 
 
 def stage_kinds_of(image_id, env_bytes) -> list:
     """The stage kinds the worker of ``image_id`` runs - its own jobs.STAGES, read by UNRUNNABLE_STAGES in that image -
-    or COMMON_STAGE_KINDS when it cannot be asked (no image id, or no answer): an undo then closes more, never less."""
+    or COMMON_STAGE_KINDS when it cannot be asked (no image id, or no answer): an undo then closes more, never less.
+    Release 3 (the lead's D-X-102): a StageKinds, which also says whether that image reads a round's ICD-10 mode
+    (False when it cannot be asked)."""
     if isinstance(image_id, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', image_id):
         try:
-            return sorted(app_script(image_id, env_bytes, UNRUNNABLE_STAGES, {},
-                                     what='Reading the stage kinds the next worker runs')['known'])
+            answer = app_script(image_id, env_bytes, UNRUNNABLE_STAGES, {},
+                                what='Reading the stage kinds the next worker runs')
+            return StageKinds(sorted(answer['known']), answer.get('icd10_rounds') is True)
         except Exception:  # noqa: BLE001 — an undo never stops on this read; it assumes the fewest kinds instead
             pass
-    return list(COMMON_STAGE_KINDS)
+    return StageKinds(COMMON_STAGE_KINDS)
 
 
 def undo_hazards(image_id, env_bytes, revision) -> dict:
@@ -4440,7 +4499,9 @@ def undo_hazards(image_id, env_bytes, revision) -> dict:
 # (CLOSE_STAGES) removes no row and writes only the rounds it closes.
 FOUR_TABLES_KEPT = ('no row of the four new tables is deleted; closed rounds are marked cancelled (a round whose '
                     'request was in flight, or whose send is unknown or failed, is marked failed, as the worker\'s own '
-                    'stale sweep marks it); answers, code decisions, exports and finished rounds are not written')
+                    'stale sweep marks it, and a stopped or queued round coded with ICD-10 is marked failed for an '
+                    'earlier revision that reads no ICD-10 mode, so it offers Retry and never resumes it); answers, '
+                    'code decisions, exports and finished rounds are not written')
 
 
 def coding_note(image_id, env_bytes, revision) -> dict:
