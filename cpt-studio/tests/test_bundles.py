@@ -26,7 +26,7 @@ from unittest import mock
 
 from django.core.management import CommandError, call_command
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from studio import audit, bundle_api, jobs, models, rate, read_audit, record_bundle, storage
@@ -490,3 +490,20 @@ class ReleaseThreeFoundRecordTests(TestCase):
         self.assertEqual((out[1]['reading'], out[2]['reading'], out[2]['quotes']), (None, None, []))
         self.assertEqual(out[0]['acts'], [{'action': 'used', 'by': 'Reviewer', 'at': customer.iso(now)}])
         self.assertEqual(out[0]['quotes'], [{'text': 'The cecum was reached.', 'page': 3}])
+
+
+class ReleaseThreeLabelTests(SimpleTestCase):
+    """The lead's U-Q3 and M-Q3: record.json and the practice export carry their labels always (U-Q4: @1), and the
+    customer denylist allows exactly these two, so the walk's scan and ops/scan_customer.py read them as labels, never
+    as an id; a later label is a hit until the denylist allows it too (the list's vectors hold both readers to it)."""
+
+    def test_the_record_and_practice_export_labels_are_allowed_and_a_later_one_is_not(self):
+        sc = rounds.scan_customer()
+        self.assertLessEqual({record_bundle.FORMAT, record_bundle.PRACTICE_FORMAT}, set(rounds.denylist()['allowed']))
+        for label in (record_bundle.FORMAT, record_bundle.PRACTICE_FORMAT):
+            with self.subTest(label=label):
+                self.assertEqual(sc.scan_json({'format': label}, sc.scan_context()), [])
+                name, number = label.rsplit('@', 1)
+                later = f'{name}@{int(number) + 1}'
+                self.assertEqual({hit['id'] for hit in sc.scan_json({'format': later}, sc.scan_context())},
+                                 {'versioned_id'}, 'the control: a label the denylist does not allow is an id')
