@@ -82,18 +82,25 @@ def crafted_checker_message(checker):
 
 def ended(message):
     """(``message`` with each line release 3's diagnosis reading takes for a section's end - result._DX_MARKER_LIKE: a
-    D or E label after a marker word, a line label after DX - written as END, how many lines were rewritten). Release
-    2's reading of the rewritten message is what release 3's reading with ICD-10 on must give: the wider end rule is
-    the one difference, and it only ever ends a section (a quote then goes to the document, never to another line)."""
-    count, blocks = 0, []
+    D or E label after a marker word, a line label after DX - written as END, the lines rewritten). Release 2's reading
+    of the rewritten message is what release 3's reading with ICD-10 on must give: the wider end rule is the one
+    difference, and it only ever ends a section (a quote then goes to the document, never to another line). Which
+    lines it rewrites is asserted by the test against a fixed set, so a rule widened in result.py cannot pass by also
+    widening this transform."""
+    taken, blocks = [], []
     for block in message['content']:
         if block.get('type') == 'text' and isinstance(block.get('text'), str):
             lines = block['text'].split('\n')
             rewritten = ['END' if result._DX_MARKER_LIKE.match(line) else line for line in lines]
-            count += sum(old != new for old, new in zip(lines, rewritten))
+            taken += [old for old, new in zip(lines, rewritten) if old != new]
             block = {**block, 'text': '\n'.join(rewritten)}
         blocks.append(block)
-    return {**message, 'content': blocks}, count
+    return {**message, 'content': blocks}, taken
+
+
+# the only lines of the corpus the wider rule may take for a section's end: CHECKER_EDGES' D-labelled review, filed in
+# "reviews" (its REVIEW marker, as the two builders and the crafted sections write it)
+MAY_END = {'REVIEW D1 K63.5'}
 
 
 def corpus():
@@ -130,8 +137,9 @@ class ReplayParityTests(SimpleTestCase):
                 (ended_reader, in_reader), (ended_checker, in_checker) = ended(reader_message), ended(checker_message)
                 self.assertEqual(result.citations(reader_message, checker_message, diagnoses=True),
                                  old.citations(ended_reader, ended_checker))  # ICD-10 on: release 2's, those lines ended
+                self.assertLessEqual(set(in_reader + in_checker), MAY_END)  # never a LEFT_ALONE line, never another
                 if in_reader + in_checker:
-                    rewritten += in_reader + in_checker
+                    rewritten += len(in_reader + in_checker)
                 else:
                     untouched += 1
                     self.assertEqual(result.citations(reader_message, checker_message, diagnoses=True), cited)

@@ -20,6 +20,7 @@ from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result as fable_result
 from tests.support import coding as f
+from tests.support import release2
 from tests.support import rounds as r
 
 Round, Run = models.CodingRound, models.ProviderRun
@@ -111,6 +112,21 @@ class IcdOffTests(DiagnosisJobCase):
                 self.assertNotIn('diagnoses', done.data)
         self.check.assert_not_called()  # no lookup for a round coded with ICD-10 off
         self.facts.assert_not_called()
+
+    def test_icd10_off_reads_an_unasked_diagnosis_answer_as_release_2_reads_it(self):
+        # a reader that writes diagnoses, pointers and DX sections though it was never asked: release 2's reading,
+        # exactly - no diagnosis stored, no pointer on a code line, the DX section's quote where release 2 files it
+        with OFF:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev)
+        old = release2.module('result')
+        reader_msg, checker_msg = r.dx_reader_message(r.READER_DX), r.dx_checker_message(r.CHECKER_DX)
+        reader, checker = old.read_reader(reader_msg), old.read_checker(checker_msg)
+        self.assertIsNone(round_.diagnoses)
+        self.assertEqual(round_.codes, old.combine(reader, checker)['codes'])
+        self.assertFalse(any('diagnosis_pointers' in row for row in round_.codes))
+        self.assertEqual(round_.citations, old.citations(reader_msg, checker_msg))
+        self.check.assert_not_called()
 
 
 class IcdOnTests(DiagnosisJobCase):
