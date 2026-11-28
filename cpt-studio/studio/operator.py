@@ -855,9 +855,11 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     round started after a found answer was rejected, changed or withdrawn rests on it no longer, and one started before
     still does. Each row, ids and counts only: the document's id and short reference, its practice's id, its latest
     round's number and state, how many found answers used since that day the round rests on, how many of those are
-    withdrawn now, and ``person``: whether that round carries a withdrawn found answer, whoever started it, so that only a
-    person may approve its lines (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 and A-Q1); the latest rounds
-    newest first, at most ``limit``. ``total``: how many documents there are. A destroyed
+    withdrawn now, ``person``: whether that round carries a withdrawn found answer, whoever started it, so that only a
+    person may approve its lines (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 and A-Q1), and
+    ``agent_approvals``: on a round so marked, how many of its lines stand approved by an agent - approvals recorded
+    before the withdrawal, which stand and are listed here for a person, never revoked (standing_agent_approvals; the
+    lead's decision A-Q2), 0 on any other round; the latest rounds newest first, at most ``limit``. ``total``: how many documents there are. A destroyed
     document keeps no found answer (its disposal removes them) and is never listed."""
     Action = models.FoundAnswerAction
     used, practice = {}, {}
@@ -887,12 +889,35 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     # the lead's decisions A-Q4 and A-Q1: a round carrying a withdrawn found answer - cancelled by the withdrawal while
     # queued, still running (it finishes), or done - is named for a person, by the rule studio.decisions.record applies
     ever = jobs.ever_withdrawn({found for round_, _ in shown for found in jobs.found_named(round_)})
+    person = {round_.pk: jobs.carries_withdrawn(round_, ever) for round_, _ in shown}
+    approved = standing_agent_approvals([round_ for round_, _ in shown if person[round_.pk]])
     rows = [{'encounter_id': round_.encounter_id, 'reference': short_reference(round_.encounter_id),
              'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'state': round_.state,
              'used': len(ids), 'withdrawn': sum(1 for found in ids if last_acts.get(found) == Action.WITHDRAWN),
-             'person': jobs.carries_withdrawn(round_, ever)}
+             'person': person[round_.pk], 'agent_approvals': approved.get(round_.pk, 0)}
             for round_, ids in shown]
     return rows, len(resting)
+
+
+def standing_agent_approvals(rounds) -> dict:
+    """{round id: how many of its lines stand approved by an agent} of ``rounds``: each line's current decision
+    (studio.state.current_of - the latest by sequence, a revoke leaving none) an approval by an automated agent; a round
+    with none is left out. The holds list counts them on a round carrying a withdrawn found answer: an agent's approvals
+    recorded before the withdrawal stand - the withdrawal revokes nothing - and are listed for a person (the lead's
+    decision A-Q2 of decisions-4). One statement; none for no rounds."""
+    Decision = models.CodeDecision
+    decisions_of = {}
+    if rounds:
+        for decision in (Decision.objects.filter(round_id__in=[round_.pk for round_ in rounds])
+                         .only('round', 'line', 'action', 'reviewer_kind', 'sequence').order_by('round_id', 'sequence')):
+            decisions_of.setdefault(decision.round_id, []).append(decision)
+    counts = {}
+    for key, decisions in decisions_of.items():
+        count = sum(1 for decision in state.current_of(decisions).values()
+                    if decision.action == Decision.APPROVE and decision.reviewer_kind == models.User.AGENT)
+        if count:
+            counts[key] = count
+    return counts
 
 
 def _withdrawn_by(holds) -> dict:

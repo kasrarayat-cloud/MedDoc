@@ -48,7 +48,7 @@
 </section>
 
 <h2>Documents resting on found answers</h2>
-<p class="muted">The documents whose latest round was coded with a found answer used on or after the day given, each by its short reference: ids and counts only. Showing the list records which documents it showed. "A person only" marks a round carrying a withdrawn found answer, automatic or started by the doctor: no agent may approve its codes, and it is never resumed (a cancelled one can be tried again).</p>
+<p class="muted">The documents whose latest round was coded with a found answer used on or after the day given, each by its short reference: ids and counts only. Showing the list records which documents it showed. "A person only" marks a round carrying a withdrawn found answer, automatic or started by the doctor: no agent may approve its codes, and it is never resumed (a cancelled one can be tried again). Codes an agent approved before the withdrawal stand - nothing revokes them - and are counted beside the mark, for a person to review.</p>
 <form class="inline" method="get" action="/ops/answers/holds">
   <label>Used on or after (UTC) <input type="date" name="since" value="{{ since|date:'Y-m-d' }}"></label>
   <button type="submit" class="secondary">Show</button>
@@ -62,7 +62,7 @@
     <tr><td class="mono"><a href="/ops/encounters/{{ row.encounter_id }}">{{ row.reference }}</a></td>
         <td class="mono muted">{{ row.workspace_id }}</td><td class="num">#{{ row.round }} <span class="muted mono">{{ row.state }}</span></td>
         <td class="num">{{ row.used }}</td><td class="num">{{ row.withdrawn }}</td>
-        <td>{% if row.person %}<span class="flag warn">A person only</span>{% endif %}</td></tr>
+        <td>{% if row.person %}<span class="flag warn">A person only</span>{% if row.agent_approvals %} <span class="muted">{{ row.agent_approvals }} code{{ row.agent_approvals|pluralize }} approved by an agent</span>{% endif %}{% endif %}</td></tr>
   {% empty %}
     <tr><td colspan="6" class="muted">No document's latest round rests on a found answer used since {{ since|date:"Y-m-d" }}.</td></tr>
   {% endfor %}

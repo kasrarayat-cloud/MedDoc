@@ -17,7 +17,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import decisions, jobs, models, operator, read_audit
+from studio import decisions, jobs, models, operator, read_audit, state
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.support.found_answers import (BIOPSY, CODES, READING, Action, FoundAnswersMixin, Round, act, acts,
@@ -433,6 +433,42 @@ class WithdrawnRoundApprovalTests(KillSwitchCase):
                           mine_enc.pk: (2, Round.DONE, 1, True)})  # his own round alike (A-Q1 of decisions-4)
         page = self.ops.get(f'{HOLDS}?since={since.isoformat()}').content.decode()
         self.assertEqual(page.count('<span class="flag warn">A person only</span>'), 2)
+
+    def test_an_agents_approvals_made_before_the_withdrawal_stand_and_the_list_counts_them_for_a_person(self):
+        # the lead's decision A-Q2 of decisions-4: they are listed for a person ("A person only"), never revoked
+        today = timezone.localdate()
+        enc, round_, row = self.searched()
+        auto = self.automatic(enc, round_, row)  # done: L1 45385 and L2 45380, ready
+        self.assertEqual(self.approve(enc, self.agent, 'agent').status_code, 201)  # nothing withdrawn yet: allowed
+        self.assertEqual(self.approve(enc, self.reviewer, 'human', line='L2', code='45380').status_code, 201)
+        # his own round, whose agent's approval a person undid: nothing of it stands
+        mine_enc, _mine_from, mine_row = self.searched(title='Synthetic member note')
+        self.members_round(mine_enc, mine_row)
+        self.assertEqual(self.approve(mine_enc, self.agent, 'agent').status_code, 201)
+        undone = str(models.CodeDecision.objects.get(encounter=mine_enc).pk)
+        self.assertEqual(self.decide(mine_enc, 'L1', '45385', 'revoke', decision=undone).status_code, 201)
+        # a round whose found answer was used the day before, which the withdrawal leaves alone: not counted
+        kept_enc, kept_from, kept_row = self.searched(title='Synthetic kept note')
+        self.automatic(kept_enc, kept_from, kept_row, at=day_start(today) - timedelta(hours=1))
+        self.assertEqual(self.approve(kept_enc, self.agent, 'agent').status_code, 201)
+        decided = list(models.CodeDecision.objects.order_by('sequence').values_list('pk', 'action', 'reviewer_kind'))
+        states = {pk: models.Encounter.objects.get(pk=pk).state for pk in (enc.pk, mine_enc.pk, kept_enc.pk)}
+        self.landed(self.hold(note='Synthetic: the answers used today are wrong.', withdraw_since=today.isoformat()),
+                    'done', 'answers-held')
+        self.assertEqual([acts(item)[-1][0] for item in (row, mine_row, kept_row)],
+                         [Action.WITHDRAWN, Action.WITHDRAWN, Action.USED_AUTO])
+        # the withdrawal revoked nothing: the same decisions, the same current ones, the same states
+        self.assertEqual(
+            list(models.CodeDecision.objects.order_by('sequence').values_list('pk', 'action', 'reviewer_kind')), decided)
+        self.assertEqual({line: (item.action, item.reviewer_kind) for line, item in state.current_decisions(auto).items()},
+                         {'L1': ('approve', 'agent'), 'L2': ('approve', 'human')})
+        self.assertEqual({pk: models.Encounter.objects.get(pk=pk).state for pk in states}, states)
+        since = today - timedelta(days=1)
+        rows, _total = operator.resting_on_found(since)
+        self.assertEqual({item['encounter_id']: (item['person'], item['agent_approvals']) for item in rows},
+                         {enc.pk: (True, 1), mine_enc.pk: (True, 0), kept_enc.pk: (False, 0)})
+        page = self.ops.get(f'{HOLDS}?since={since.isoformat()}').content.decode()
+        self.assertEqual(page.count('1 code approved by an agent'), 1)
 
 
 # --- the purposes' labels (D-X-68) ----------------------------------------------------------------------------------------

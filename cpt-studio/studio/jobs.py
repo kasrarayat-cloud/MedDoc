@@ -383,9 +383,10 @@ def answer_hold_stands() -> bool:
 # RUNNING one finishes - a stage is never stopped past a send it may have made - and the holds page names it for a
 # person (studio.operator.resting_on_found). A round carrying a withdrawn answer is never resumed (resume) but may be
 # retried as a new round (retryable; A-Q3), and no agent ever approves one of its lines (studio.decisions.record),
-# whatever SYNTHETIC_ONLY says. A found answer once withdrawn stays withdrawn: a release reinstates none, and only a
-# member's change can follow it, which ends its latest act's being "withdrawn" - so the rule reads whether a WITHDRAWN
-# act exists, never only the latest act.
+# whatever SYNTHETIC_ONLY says. Approvals an agent recorded before the withdrawal stand - nothing revokes them - and the
+# holds page counts them for a person (studio.operator.standing_agent_approvals; A-Q2). A found answer once withdrawn
+# stays withdrawn: a release reinstates none, and only a member's change can follow it, which ends its latest act's
+# being "withdrawn" - so the rule reads whether a WITHDRAWN act exists, never only the latest act.
 
 WITHDRAWN_JOB_ERROR = 'Cancelled: a found answer its round carried was withdrawn.'
 
