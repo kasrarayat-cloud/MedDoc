@@ -859,8 +859,9 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     person may approve its lines (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 and A-Q1), and
     ``agent_approvals``: on a round so marked, how many of its lines stand approved by an agent - approvals recorded
     before the withdrawal, which stand and are listed here for a person, never revoked (standing_agent_approvals; the
-    lead's decision A-Q2), 0 on any other round; the latest rounds newest first, at most ``limit``. ``total``: how many documents there are. A destroyed
-    document keeps no found answer (its disposal removes them) and is never listed."""
+    lead's decision A-Q2), 0 on any other round; the latest rounds newest first, at most ``limit``. ``total``: how
+    many documents there are. A destroyed document keeps no found answer (its disposal removes them) and is never
+    listed."""
     Action = models.FoundAnswerAction
     used, practice = {}, {}
     for found_id, encounter_id, workspace_id in (
