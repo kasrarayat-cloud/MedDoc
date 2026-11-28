@@ -997,3 +997,131 @@ class StopSignalTests(SimpleTestCase):
     def test_the_stale_seconds_cover_a_rounds_four_sends(self):
         self.assertEqual(jobs.CODE_STALE_SECONDS, 5400)  # D-F-20; ops/test_install_coding.py holds the rule
         self.assertEqual(jobs.stale_threshold(jobs.CODE), 5400)
+
+
+# --- a typed answer racing a withdrawal, now that a round's context names the found answers in force (lane A's
+# refutation round 1, A-r1-withdraw-1's W3; R3-12, R3-13) -------------------------------------------------------------
+
+from django.db import connection  # noqa: E402 - this section's own imports
+from django.test import TransactionTestCase  # noqa: E402
+
+from studio import decisions  # noqa: E402
+from tests.support import found_answers as fa  # noqa: E402
+
+
+class TypedAnswerRaceTests(fa.FoundAnswersMixin, r.CustomerCase, TransactionTestCase):
+    """His "Use" put the found answer F in force; round 2, coded with F in its context, asks q2. He types his answer to
+    q2 - its round 3 snapshots the found answers in force (jobs.context_snapshot) - while an operator sets a hold
+    withdrawing F. The member's act takes the encounter's row before its snapshot, and the withdrawal takes the rows of
+    the encounters it withdraws from after writing its acts and before it reads the queue (jobs.cancel_withdrawn_rounds),
+    so the two are serialized either way round: an answer in flight commits first, and the withdrawal cancels the round
+    it queued with F; an answer that comes after waits for the withdrawal and its round reads F withdrawn. Each order is
+    forced through the database's own lock waits (pg_blocking_pids), never a sleep inside a transaction."""
+
+    def setUp(self):
+        super().setUp()
+        self.operator_user = r.f.user('platform-operator')
+        self.enc, self.first, self.row = self.searched()
+        fa.act(self.row, Action.USED, actor=self.reviewer)  # his "Use": F in force
+        self.second = r.write_round(self.enc, codes=fa.CODES, questions=fa.QUESTIONS, trigger=Round.ANSWERS)
+        self.assertEqual(jobs.found_named(self.second), {str(self.row.pk)})  # round 2 was coded with F
+        self.results, self.pids = {}, {}
+
+    def start(self, name, act):
+        def run():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT pg_backend_pid()')
+                    self.pids[name] = cursor.fetchone()[0]
+                self.results[name] = ('done', act())
+            except BaseException as exc:  # noqa: BLE001 - kept for the assertions
+                self.results[name] = ('raised', exc)
+            finally:
+                connection.close()
+        thread = threading.Thread(target=run, name=name, daemon=True)
+        thread.start()
+        return thread
+
+    def waits_for(self, waiter, holder) -> bool:
+        if waiter not in self.pids or holder not in self.pids:
+            return False
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT %s::int = ANY(pg_blocking_pids(%s::int))', [self.pids[holder], self.pids[waiter]])
+            return bool(cursor.fetchone()[0])
+
+    def until(self, condition, message, timeout=20.0):
+        import time
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if condition():
+                return
+            time.sleep(0.02)
+        self.fail(message)
+
+    def answer(self):
+        return decisions.record_answers(self.enc, self.reviewer, [(fa.qid(self.second, 'q2'), 'Yes, it was reached.')])
+
+    def withdraw(self):
+        return operator.set_answer_hold(user=self.operator_user, note='Synthetic: the answers used today are wrong.',
+                                        withdraw_since=timezone.localdate())
+
+    def third(self):
+        return Round.objects.get(encounter=self.enc, number=3)
+
+    def test_an_answer_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued_with_f(self):
+        read, go = threading.Event(), threading.Event()
+        real = jobs.found_answers_in_force
+
+        def read_then_wait(encounter_id):
+            found = real(encounter_id)
+            if threading.current_thread().name == 'answer':
+                read.set()  # the answer holds the encounter's row and has read F in force
+                go.wait(30)
+            return found
+
+        threads = []
+        with mock.patch.object(jobs, 'found_answers_in_force', side_effect=read_then_wait):
+            try:
+                threads.append(self.start('answer', self.answer))
+                self.assertTrue(read.wait(20), 'the answer never read the found answers in force')
+                threads.append(self.start('withdrawal', self.withdraw))
+                self.until(lambda: self.waits_for('withdrawal', 'answer'), 'the withdrawal never waited for the answer')
+            finally:
+                go.set()
+                for thread in threads:
+                    thread.join(30)
+        self.assertEqual([self.results[name][0] for name in ('answer', 'withdrawal')], ['done', 'done'], self.results)
+        third = self.third()
+        self.assertEqual(jobs.found_named(third), {str(self.row.pk)})  # it committed first, with F ...
+        self.assertEqual(third.state, Round.CANCELLED)  # ... and the withdrawal cancelled it with its job
+        self.assertEqual(models.Job.objects.get(idempotency_key=f'code:{third.pk}').error, jobs.WITHDRAWN_JOB_ERROR)
+        self.assertFalse(models.Job.objects.filter(encounter=self.enc, state=models.Job.QUEUED).exists())
+        self.assertIsNone(jobs.claim_next())  # nothing the worker could code with the withdrawn answer
+
+    def test_an_answer_after_the_withdrawal_waits_for_it_and_its_round_reads_f_withdrawn(self):
+        locked, go = threading.Event(), threading.Event()
+        real = jobs.cancel_withdrawn_rounds
+
+        def cancel_then_wait(withdrawn):
+            cancelled = real(withdrawn)
+            if threading.current_thread().name == 'withdrawal':
+                locked.set()  # its acts written, the encounters' rows locked and the queue read; not committed
+                go.wait(30)
+            return cancelled
+
+        threads = []
+        with mock.patch.object(jobs, 'cancel_withdrawn_rounds', side_effect=cancel_then_wait):
+            try:
+                threads.append(self.start('withdrawal', self.withdraw))
+                self.assertTrue(locked.wait(20), 'the withdrawal never locked the encounters')
+                threads.append(self.start('answer', self.answer))
+                self.until(lambda: self.waits_for('answer', 'withdrawal'), 'the answer never waited for the withdrawal')
+            finally:
+                go.set()
+                for thread in threads:
+                    thread.join(30)
+        self.assertEqual([self.results[name][0] for name in ('withdrawal', 'answer')], ['done', 'done'], self.results)
+        third = self.third()
+        self.assertEqual(third.state, Round.QUEUED)
+        self.assertEqual(jobs.found_named(third), set())  # it read F withdrawn: its context names no found answer
+        self.assertNotIn('found', third.context)
