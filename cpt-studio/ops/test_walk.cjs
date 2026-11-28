@@ -3137,3 +3137,23 @@ test('release 3 in a browser: the page\'s answer step is read as drawn - its tit
   const seen = await walk.answeringOnPage(page, ctx, enc);
   assert.deepEqual(walk.answeringChecks(seen, ['answering']).map(item => item.status), ['pass'], JSON.stringify(seen));
 });
+
+test('release 3 (R3-18): the scorer\'s reading of a PDF is the walk\'s own - the items as the viewer is given them - written once, never for a text', async () => {
+  const bytes = pdfOf([lines(REPORT), lines(REPORT.slice(1))]);
+  const document = walk.scorerDocument(await walk.readDocument(bytes));
+  assert.equal(document.kind, 'pdf');
+  assert.equal(document.pages.length, 2);
+  assert.ok(document.pages[0].map(item => item.str).join(' ').replace(/\s+/g, ' ').includes(REPORT[2]));
+  for (const item of document.pages.flat()) assert.deepEqual(Object.keys(item).sort(), ['hasEOL', 'str', 'transform', 'width']);
+  assert.throws(() => walk.scorerDocument({ error: 'the PDF library refused it (InvalidPDFException)' }), /refused/);
+  const dir = scratch();
+  const doc = { title: 'gi-03', ext: '.pdf', data: bytes };
+  const enc = { document: { view_media_type: 'application/pdf', view_url: '/api/encounters/x/original?view=1' } };
+  const made = await walk.writeReading(null, enc, doc, dir);
+  assert.equal(made.pages, 2);
+  assert.deepEqual(JSON.parse(fs.readFileSync(made.file, 'utf8')), document);
+  assert.equal(fs.statSync(made.file).mode & 0o777, 0o600);
+  await assert.rejects(walk.writeReading(null, enc, doc, dir), /EEXIST/);  // written once, never over an earlier reading
+  assert.match((await walk.writeReading(null, { document: { view_media_type: 'text/plain' } }, { ...doc, ext: '.txt' }, dir)).skipped, /not a PDF/);
+  assert.equal(walk.parseArgs([...REQUIRED, '--readings', dir]).readings, dir);
+});

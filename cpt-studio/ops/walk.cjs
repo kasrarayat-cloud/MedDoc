@@ -160,7 +160,7 @@ const REVIEW_DIALOG = { dialog: '#reviewDialog', label: '#reviewAcknowledgement'
 const USAGE = 'usage: walk.cjs --base-url URL --credentials FILE --docs DIR_OR_FILE --out DIR '
   + '[--deadline-seconds N] [--allow-live-provider] [--service-date YYYY-MM-DD] '
   + '[--insurance medicare|medicaid|commercial|unknown] [--workspace NAME] [--admin-url URL] '
-  + '[--hold-answers | --encounter UUID --answers FILE] [--change-found]\n'
+  + '[--hold-answers | --encounter UUID --answers FILE] [--change-found] [--readings DIR]\n'
   + '       walk.cjs --practice-export DIR --evidence WALK_EVIDENCE.json --out DIR [--docs DIR_OR_FILE] '
   + '[--scan-evidence SCAN_EVIDENCE.json]';
 // Release 3 (FEATURES-SPEC R3-15 to R3-18; rulings D-X-72 to D-X-76): the page's diagnoses, its answers found in the
@@ -311,10 +311,10 @@ function warn(id, reason, data) {
 function parseArgs(argv) {
   const flags = new Set(['allow-live-provider', 'hold-answers', 'change-found']);
   const values = new Set(['base-url', 'credentials', 'docs', 'out', 'deadline-seconds', 'service-date', 'insurance',
-    'workspace', 'admin-url', 'release', 'answers', 'encounter', 'practice-export', 'evidence', 'scan-evidence']);
+    'workspace', 'admin-url', 'release', 'answers', 'encounter', 'practice-export', 'evidence', 'scan-evidence', 'readings']);
   const opts = { deadlineSeconds: DEFAULT_DEADLINE_SECONDS, allowLiveProvider: false, serviceDate: null,
     insurance: 'commercial', workspace: null, adminUrl: null, release: null, holdAnswers: false, changeFound: false,
-    answers: null, encounter: null, practiceExport: null, evidence: null, scanEvidence: null, mode: 'upload' };
+    answers: null, encounter: null, practiceExport: null, evidence: null, scanEvidence: null, readings: null, mode: 'upload' };
   for (let i = 0; i < argv.length; i += 1) {
     if (!argv[i].startsWith('--')) throw new UsageError(`unexpected argument ${argv[i]}`);
     const [name, inline] = argv[i].slice(2).split(/=(.*)/s);
@@ -377,7 +377,8 @@ function parseArgs(argv) {
 // aside; --scan-evidence names ops/scan_customer.py's evidence for the same encounters (the PDF reports' wording).
 function practiceExportArgs(opts) {
   const signs = [['base-url', opts.baseUrl], ['credentials', opts.credentials], ['answers', opts.answers],
-    ['encounter', opts.encounter], ['admin-url', opts.adminUrl], ['release', opts.release], ['workspace', opts.workspace]];
+    ['encounter', opts.encounter], ['admin-url', opts.adminUrl], ['release', opts.release], ['workspace', opts.workspace],
+    ['readings', opts.readings]];
   for (const [name, given] of signs) {
     if (given !== undefined && given !== null) {
       throw new UsageError(`--${name} is not read with --practice-export: the export is read where it was written`);
@@ -4257,6 +4258,32 @@ async function runPracticeExport(opts) {
   return evidence.i7_passed ? 0 : 1;
 }
 
+// --- the scorer's reading of a PDF (R3-18: score.py --document) ----------------------------------------------------
+
+// The scorer's --document for a PDF view, from the walk's own reading of it with the viewer's pinned library:
+// {kind: 'pdf', pages: [[{str, transform, width, hasEOL}, ...], ...]}, the items exactly as the viewer is given them
+// (ops/eval/quote_match.py reads them as the walk does); an Error for a reading that failed.
+function scorerDocument(reading) {
+  if (!isObject(reading) || reading.error || !Array.isArray(reading.pages)) {
+    throw new Error(reading?.error || 'the document was not read');
+  }
+  return { kind: 'pdf', pages: reading.pages.map(page => (Array.isArray(page?.items) ? page.items : [])
+    .map(item => ({ str: item.str, transform: item.transform, width: item.width, hasEOL: item.hasEOL === true }))) };
+}
+
+// With --readings DIR, the walk writes the scorer's --document of each walked document whose view is a PDF (its own
+// upload's bytes, else - a Word file - the PDF the view serves, fetched in the page with the member's session): DIR/
+// <title>.reading.json, written once (0600). It holds the document's words: for a gate document DIR is inside the seal.
+// A text or pasted document needs none (the scorer reads its text from the export).
+async function writeReading(page, enc, doc, dir) {
+  if (enc?.document?.view_media_type !== 'application/pdf') return { skipped: 'the view is not a PDF: the scorer reads the text from the export' };
+  const document = scorerDocument(await documentReading(page, enc, doc.ext === '.pdf' ? doc.data : null));
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${safeName(doc.title)}.reading.json`);
+  fs.writeFileSync(file, `${JSON.stringify(document)}\n`, { mode: 0o600, flag: 'wx' });
+  return { file, pages: document.pages.length };
+}
+
 // --- what I7 and A5 read of a document's checks ----------------------------------------------------------------------
 
 // Whether a check id names one of ``prefixes`` (a round-2 or approved check named so too): a prefix ending in '.' names
@@ -4327,8 +4354,8 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
   const record = { file: doc.name, format: doc.ext.slice(1), sha256: doc.sha256, size: doc.size, service_date: doc.serviceDate,
     insurance: doc.insurance, encounter_id: null, mode, result: null, reasons: [], checks: [], phases: [], rounds: [],
     answered: null, answers_file: null, found_change: null, approved: null, diagnosis_approved: null, bundle: null,
-    answering: null, diagnoses_seen: 0, downloads: [], viewport: null, encounter: null, i7: null, error: null,
-    started_at: isoNow(), finished_at: null };
+    answering: null, diagnoses_seen: 0, document_reading: null, downloads: [], viewport: null, encounter: null, i7: null,
+    error: null, started_at: isoNow(), finished_at: null };
   const add = (...items) => record.checks.push(...items);
   const step = async (name, run) => {
     try {
@@ -4420,6 +4447,14 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).map(entry => ({ ...entry, id: `round2.${entry.id}` })));
   };
   if (enc) {
+    // release 3 (R3-18): the scorer's --document of a PDF, where --readings names a folder
+    await step('reading', async () => {
+      if (!opts.readings) return;
+      const made = await writeReading(page, enc, doc, opts.readings);
+      record.document_reading = made.file ? { file: made.file, pages: made.pages } : null;
+      add(made.skipped ? skip('reading.written', made.skipped)
+        : check('reading.written', made.pages > 0, `the scorer's reading of the PDF: ${made.pages} page(s), written to ${made.file}`));
+    });
     await step('quotes', async () => {
       // every quote chosen through the page: its words marked on its page (or, from it, onto the next), or the note says
       // they could not be found; nothing marked on another page (quoteMarkChecks)
@@ -4711,7 +4746,8 @@ async function main(argv) {
       insurance: opts.insurance, workspace: opts.workspace, release: opts.release, docs: path.resolve(opts.docs),
       // release 3: the mode, and the answers file's path - never its answers
       mode: opts.mode, hold_answers: opts.holdAnswers, change_found: opts.changeFound, encounter: opts.encounter,
-      answers: opts.answers === null ? null : path.resolve(opts.answers) },
+      answers: opts.answers === null ? null : path.resolve(opts.answers),
+      readings: opts.readings === null ? null : path.resolve(opts.readings) },
     environment: { node: process.version, playwright: require(path.join(PLAYWRIGHT, 'package.json')).version, browser: null,
       denylist: denylist().schema, contract: contract().schema },
     credentials: { username: creds.username, file_mode: creds.mode },
@@ -4821,7 +4857,7 @@ module.exports = {
   readAnswersFile, sendAnswersFile, answersFileRequestProblems, answersFileRoundProblems, foundToChange, changeFoundAnswer,
   changeRequestProblems, changeRecordProblems, readZip, fetchBundle, recordDocumentProblems, recordRoundProblems,
   bundleChecks, namesCheck, i7Of, a5Of, filesUnder, sumsProblems, exportDocumentProblems, practiceExportChecks, walkI7,
-  scanEvidenceI7, runPracticeExport,
+  scanEvidenceI7, runPracticeExport, scorerDocument, writeReading,
 };
 
 if (require.main === module) {
