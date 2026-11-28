@@ -151,6 +151,11 @@ class IcdOnTests(DiagnosisJobCase):
         self.assertEqual([lookup['lines'] for lookup in lookups], [{'D1': 'Z12.11', 'D2': 'K63.5'}, {'E1': 'K57.30'}])
         self.assertEqual(round_.diagnosis_reference['service_date_used'], '2026-10-05')
         self.assertEqual(round_.diagnosis_reference['cpt_lines'], {})
+        # the DX sections' quotes are filed under their D and E lines (C-25), never under a code line
+        self.assertEqual([(item['text'], item['source']) for item in round_.citations['D2']],
+                         [(f.DX_QUOTE, 'reader'), (f.DX_QUOTE, 'checker')])
+        self.assertEqual([item['text'] for item in round_.citations['E1']], [f.DX_QUOTE])
+        self.assertNotIn(f.DX_QUOTE, [item['text'] for item in round_.citations['L1'] + round_.citations['L2']])
         self.assertEqual([call.args for call in self.check.call_args_list],
                          [(['Z12.11', 'K63.5'], date(2026, 10, 5)), (['K57.30'], date(2026, 10, 5))])
         done = self.round_done(enc)
