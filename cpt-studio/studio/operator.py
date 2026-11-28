@@ -607,9 +607,44 @@ def index(request):
                       count=len(rows))
     return render(request, 'studio/ops_index.html', {
         'rows': rows, 'total': listed.count(), 'limit': LIST_LIMIT, 'holds': holds_view(),
+        'icd10cm': icd10cm_lists_view(),  # release 3, lane R (R3-4, D-X-50)
         'closed': models.Workspace.objects.filter(closed_at__isnull=False).count(),
         'error': ERRORS.get(request.GET.get('error', '')), 'done': DONE.get(request.GET.get('done', '')),
         'release': settings.RELEASE_SHA, 'mode': settings.CODING_MODE, 'section': 'encounters'})
+
+
+def icd10cm_lists_view() -> dict:
+    """The ICD-10-CM lists' line on the front page (release 3, R3-4; D-X-50), read from the last daily maintenance
+    record (studio.maintenance.icd10cm_staleness) - one statement, never a query of the lists themselves: {'sentence',
+    'warn', 'at'}. A warning when the newest release ends within the staleness window with no successor installed, when
+    none is installed, or when the daily run could not read them. Counts only."""
+    from . import maintenance  # here, as studio.jobs reads it: maintenance reads modules this one reads too
+    daily = (models.SecurityEvent.objects.filter(event=maintenance.DAILY_EVENT).order_by('-created_at', '-pk')
+             .values('created_at', 'data').first())
+    if daily is None:
+        return {'sentence': 'ICD-10-CM lists: no daily maintenance has run yet, so their state is not known.',
+                'warn': False, 'at': None}
+    data = daily['data'] if isinstance(daily['data'], dict) else {}
+    releases, days, stale = (data.get(key) for key in ('icd10cm_releases', 'icd10cm_days_left', 'icd10cm_stale'))
+    failed = data.get('failed') if isinstance(data.get('failed'), list) else []
+    if maintenance.ICD10CM_STEP in failed:
+        return {'sentence': 'ICD-10-CM lists: the last daily maintenance could not read them.', 'warn': True,
+                'at': daily['created_at']}
+    if type(releases) is not int:
+        return {'sentence': 'ICD-10-CM lists: not read by a daily maintenance yet.', 'warn': False,
+                'at': daily['created_at']}
+    if releases == 0:
+        return {'sentence': 'ICD-10-CM lists: none installed.', 'warn': True, 'at': daily['created_at']}
+    installed = f'ICD-10-CM lists: {releases} release{"" if releases == 1 else "s"} installed'
+    if type(days) is not int:
+        return {'sentence': f'{installed}.', 'warn': False, 'at': daily['created_at']}
+    when = f'ends in {days} days' if days >= 0 else f'ended {-days} days ago'
+    if stale == 1:
+        return {'sentence': f'{installed}; the newest {when} and no successor is installed (staleness count: 1). '
+                            'Install the next release before 1 October (ops/INSTALL.md, The ICD-10-CM lists).',
+                'warn': True, 'at': daily['created_at']}
+    return {'sentence': f'{installed}; the newest {when} (staleness count: 0).', 'warn': False,
+            'at': daily['created_at']}
 
 
 @operator_view

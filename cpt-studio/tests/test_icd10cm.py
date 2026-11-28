@@ -16,6 +16,9 @@ read-back) runs on a scratch database and on the test instance, never in the sui
 - The importer and its command (R3-3, D-X-48, D-X-49), written new: R3-3's refusals, each leaving nothing written.
 - The ICD gate (D-X-46), the companion of tests/test_no_rule_engine.py's: no product module holds a table of
   ICD-10-CM codes; and the pinned module reads nothing at import and holds no importer.
+- The staleness warning (R3-4, D-X-50): the daily record counts it from 60 days before the newest release ends with
+  no successor installed; the operator console's front page shows it from that record, never a query of the lists,
+  and says when none is installed.
 """
 import ast
 import copy
@@ -34,15 +37,18 @@ from unittest import mock
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
-from django.db import IntegrityError, connection, transaction
-from django.test import SimpleTestCase, TestCase
+from django.db import DatabaseError, IntegrityError, connection, transaction
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
-from studio import jobs, maintenance, models
+from studio import jobs, maintenance, models, security_events
 from studio.management.commands import import_icd10cm, provision
 from studio.reference import icd10cm, icd10cm_import
 from tests.support import coding as f
+from tests.support import operator as ops
 from tests.support import rounds as r
+from tests.test_frontend import PLAIN_STATIC
+from tests.test_maintenance import OriginalsCase
 
 STUDIO = Path(settings.BASE_DIR) / 'studio'
 FIXTURES = Path(settings.BASE_DIR) / 'tests' / 'fixtures'
@@ -925,3 +931,132 @@ class IcdGateTests(SimpleTestCase):
         public = sorted(node.name for node in tree.body if isinstance(node, ast.FunctionDef) and not node.name.startswith('_'))
         self.assertEqual(public, ['check_codes', 'checker_facts', 'not_checked', 'recheck', 'release_for'])
         self.assertTrue(hasattr(icd10cm_import, 'import_release') and not hasattr(icd10cm, 'import_release'))
+
+
+# --- R3-4, D-X-50: the staleness warning ------------------------------------------------------------------------------------
+
+THREE = ((FY26_OCT, 2026, date(2025, 10, 1)), (FY26_APR, 2026, date(2026, 4, 1)), (FY27, 2027, date(2026, 10, 1)))
+STALE_COUNTS = ('icd10cm_releases', 'icd10cm_days_left', 'icd10cm_stale')
+
+
+def installed_windows(*releases):
+    """DiagnosisRelease rows for (version, fiscal year, effective start): their windows alone, which is all the warning
+    reads."""
+    for version, fiscal_year, start in releases:
+        release_row(version=version, fiscal_year=fiscal_year, effective_start=start,
+                    fiscal_year_end=date(fiscal_year, 9, 30)).save()
+
+
+def noon(day) -> datetime:
+    return datetime(day.year, day.month, day.day, 12, tzinfo=dt_timezone.utc)
+
+
+class StalenessTests(TestCase):
+    def test_the_count_is_1_from_sixty_days_before_the_newest_release_ends_with_no_successor(self):
+        """R3-4's acceptance (2027-08-01, the clock passed: 1, and not with FY2028 installed); R-12's mutant, the warning
+        at 59 days, fails the 2027-08-01 row."""
+        self.assertEqual(maintenance.icd10cm_staleness(noon(date(2027, 8, 1))),
+                         {'icd10cm_releases': 0, 'icd10cm_days_left': None, 'icd10cm_stale': 0})
+        installed_windows(*THREE)
+        for day, days_left, stale in ((date(2027, 8, 1), 60, 1), (date(2027, 7, 31), 61, 0), (date(2026, 12, 1), 303, 0),
+                                      (date(2027, 9, 30), 0, 1), (date(2027, 10, 5), -5, 1)):
+            with self.subTest(day=day.isoformat()):
+                self.assertEqual(maintenance.icd10cm_staleness(noon(day)),
+                                 {'icd10cm_releases': 3, 'icd10cm_days_left': days_left, 'icd10cm_stale': stale})
+        installed_windows(('FY2028', 2028, date(2027, 10, 1)))  # its successor installed: no warning
+        with self.assertNumQueries(1):
+            self.assertEqual(maintenance.icd10cm_staleness(noon(date(2027, 8, 1))),
+                             {'icd10cm_releases': 4, 'icd10cm_days_left': 426, 'icd10cm_stale': 0})
+        self.assertEqual(maintenance.ICD10CM_STALE_DAYS, 60)
+
+
+class StalenessRecordTests(OriginalsCase, TestCase):
+    def run_daily(self, now):
+        with tempfile.TemporaryDirectory() as scratch, mock.patch('tempfile.gettempdir', return_value=scratch):
+            counts = maintenance.run_daily(now)
+        return counts, models.SecurityEvent.objects.get(event=maintenance.DAILY_EVENT)
+
+    def test_the_daily_record_holds_the_lists_counts(self):
+        installed_windows(*THREE)
+        counts, event = self.run_daily(noon(date(2027, 8, 1)))
+        expected = {'icd10cm_releases': 3, 'icd10cm_days_left': 60, 'icd10cm_stale': 1}
+        self.assertEqual({key: event.data[key] for key in STALE_COUNTS}, expected)
+        self.assertEqual({key: counts[key] for key in STALE_COUNTS}, expected)
+        self.assertEqual(event.data['failed'], [])
+
+    def test_a_failed_read_of_the_lists_is_named_and_the_other_steps_still_run(self):
+        with mock.patch.object(maintenance, 'icd10cm_staleness', side_effect=DatabaseError('synthetic')), \
+                self.assertLogs('studio.maintenance', 'ERROR') as logged:
+            _, event = self.run_daily(noon(date(2027, 8, 1)))
+        self.assertIn('the daily maintenance step icd10cm_lists failed (DatabaseError)',
+                      [record.getMessage() for record in logged.records])
+        self.assertEqual(event.data['failed'], [maintenance.ICD10CM_STEP])
+        self.assertFalse(set(event.data) & set(STALE_COUNTS))
+        self.assertIn('login_attempts_pruned', event.data)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)  # the console names its fonts by the static tag (R2-26)
+class OpsIndexTests(TestCase):
+    """D-X-50: the operator console's front page shows the count from the last maintenance.daily record."""
+
+    def setUp(self):
+        self.console = ops.admin_client(f.user('icd-lists-operator'))
+
+    def page(self) -> str:
+        response = self.console.get('/ops/')
+        self.assertEqual(response.status_code, 200)
+        return ' '.join(response.content.decode('utf-8').split())
+
+    def daily(self, **data):
+        return security_events.record(maintenance.DAILY_EVENT, failed=data.pop('failed', []), **data)
+
+    def test_no_daily_record_yet(self):
+        page = self.page()
+        self.assertIn('<section class="card" aria-labelledby="icd10cm-title">', page)
+        self.assertIn('ICD-10-CM lists: no daily maintenance has run yet, so their state is not known.', page)
+
+    def test_a_record_from_before_release_3_counts_nothing_of_the_lists(self):
+        self.daily(session_links_pruned=0)
+        self.assertIn('ICD-10-CM lists: not read by a daily maintenance yet.', self.page())
+
+    def test_none_installed_is_said_and_warned(self):
+        self.daily(icd10cm_releases=0, icd10cm_days_left=None, icd10cm_stale=0)
+        page = self.page()
+        self.assertIn('<section class="card hold" aria-labelledby="icd10cm-title">', page)
+        self.assertIn('ICD-10-CM lists: none installed.', page)
+
+    def test_a_stale_count_is_warned_with_its_days(self):
+        self.daily(icd10cm_releases=3, icd10cm_days_left=60, icd10cm_stale=1)
+        page = self.page()
+        self.assertIn('<section class="card hold" aria-labelledby="icd10cm-title">', page)
+        self.assertIn('ICD-10-CM lists: 3 releases installed; the newest ends in 60 days and no successor is installed '
+                      '(staleness count: 1).', page)
+
+    def test_a_list_in_date_is_said_plainly_and_an_ended_one_warned(self):
+        self.daily(icd10cm_releases=4, icd10cm_days_left=426, icd10cm_stale=0)
+        page = self.page()
+        self.assertIn('<section class="card" aria-labelledby="icd10cm-title">', page)
+        self.assertIn('ICD-10-CM lists: 4 releases installed; the newest ends in 426 days (staleness count: 0).', page)
+
+    def test_an_ended_release_is_warned(self):
+        self.daily(icd10cm_releases=1, icd10cm_days_left=-5, icd10cm_stale=1)
+        self.assertIn('ICD-10-CM lists: 1 release installed; the newest ended 5 days ago and no successor is installed',
+                      self.page())
+
+    def test_a_read_the_daily_run_could_not_make_is_warned(self):
+        self.daily(failed=[maintenance.ICD10CM_STEP])
+        page = self.page()
+        self.assertIn('<section class="card hold" aria-labelledby="icd10cm-title">', page)
+        self.assertIn('ICD-10-CM lists: the last daily maintenance could not read them.', page)
+
+    def test_the_last_record_is_read_and_the_lists_never_are(self):
+        older = self.daily(icd10cm_releases=3, icd10cm_days_left=400, icd10cm_stale=0)
+        self.daily(icd10cm_releases=3, icd10cm_days_left=60, icd10cm_stale=1)
+        with connection.cursor() as cursor:  # the older one a day older, so the order reads no tie
+            cursor.execute(f'UPDATE {models.SecurityEvent._meta.db_table} SET created_at = created_at - interval '
+                           "'1 day' WHERE id = %s", [older.pk])
+        with CaptureQueriesContext(connection) as queries:
+            page = self.page()
+        self.assertIn('(staleness count: 1)', page)
+        self.assertNotIn('(staleness count: 0)', page)
+        self.assertFalse([query['sql'] for query in queries.captured_queries if 'studio_diagnosis' in query['sql']])
