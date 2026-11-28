@@ -47,6 +47,9 @@ require_ran "$log" 'CPT Studio Django tests'
 # judged by its summary - a bare 'OK' rules out a failure, an error, a skip, an expected failure and an unexpected
 # success - and each pinned test by its id being in the log: a docstring or a test's own output moves its status off
 # the id's line (refutation round 1, gates[4]).
+# Release 3 (the lead's decisions-4 and -5, every lane's pin tests): beside release 2's five, lane C's diagnosis
+# request pins and their guard, lane F's flags-off pins held in a practice inside the features' scope (lane F
+# NEEDS 20) and lane A's corrected-date pins (lane A NEEDS 26).
 require_request_identity() {  # <log>
   local pinned
   for pinned in TheCoderIsSentWhatRelease1SentTests.test_the_settings_are_those_the_pins_were_measured_at \
@@ -59,7 +62,13 @@ require_request_identity() {  # <log>
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_goes_on_the_wire_as_pinned \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_is_pinned \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned \
-      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s; do
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_the_checker_pins_never_move_with_another_test_module_s_fixture \
+      TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_is_release_1_s \
+      TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s \
+      TheCoderIsSentWhatRelease1SentTests.test_each_clean_word_file_in_the_features_scope_is_sent_as_release_1_sent_it \
+      TheCoderIsToldTheCorrectedDateTests.test_each_request_tells_the_coder_the_corrected_date_and_is_pinned \
+      TheCoderIsToldTheCorrectedDateTests.test_each_request_goes_on_the_wire_as_pinned; do
     if ! grep -qF "(tests.test_request_identity.$pinned)" "$1" || ! grep -qx 'OK' "$1"; then
       echo "The request identity pin (R2-3): $pinned did not run and pass, or a test of it failed or was skipped." >&2
       exit 1
@@ -109,6 +118,93 @@ release3_pins=(
   tests.test_features.OnlyFeaturesReadsTheSwitchesTests.test_the_reader_finds_every_form_a_read_takes
   tests.test_features.OnlyFeaturesReadsTheSwitchesTests.test_the_reader_finds_the_reads_in_studio_features
   tests.test_features.OnlyFeaturesReadsTheSwitchesTests.test_no_other_module_reads_the_switches_or_their_scope
+  # lane C (refutation round 1; lane C NEEDS, "The lead" 1): an answer with no diagnosis section reads as release
+  # 2 reads it, the facts follow the round's own mode across a flag change and a resume, the state counts the
+  # diagnosis lines, an agent's diagnosis approval on real documents, the console's lists with a round's diagnoses
+  tests.test_r3_dx_parity.ReplayParityTests.test_every_answer_without_a_diagnosis_section_reads_as_release_2_reads_it
+  tests.test_r3_dx_job.RoundModeTests.test_a_reader_never_sent_is_sent_as_first_built_after_the_flag_moves
+  tests.test_r3_dx_job.RoundModeTests.test_the_facts_follow_the_round_s_own_mode_across_a_resume
+  tests.test_r3_dx_decisions.StateWithDiagnosesTests.test_a_checker_found_diagnosis_counts_as_a_code_line
+  tests.test_r3_dx_decisions.StateWithDiagnosesTests.test_the_state_reads_a_diagnosis_s_final_status_not_its_listed_one
+  tests.test_r3_dx_decisions.AgentOnRealDocumentsTests.test_an_agents_diagnosis_approval_is_refused_on_real_documents_and_accepted_on_synthetic_ones
+  tests.test_r3_dx_result.ConsoleListTests.test_an_id_a_diagnosis_line_defines_names_a_question_and_a_reference_to_it_is_never_listed
+  tests.test_r3_dx_result.ConsoleListTests.test_what_diagnosis_lines_and_reviews_name_that_is_no_question_is_listed
+  tests.test_r3_dx_result.ConsoleListTests.test_a_checker_reference_to_an_id_only_a_diagnosis_review_defines_is_never_listed
+  tests.test_r3_dx_result.ConsoleListTests.test_shared_ids_count_the_ids_diagnosis_lines_and_reviews_define
+  # lane C (refutation round 2, D-X-83; lane C NEEDS, "The lead" 4): the diagnosis section reader fails closed, and
+  # a round coded with ICD-10 off reads as release 2 after the flag goes on
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_the_exact_answers_read_and_file_under_their_lines
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_one_planted_case_per_normalization_leaves_the_sections_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_a_repeated_or_out_of_order_marker_leaves_the_sections_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_a_marker_naming_another_line_or_code_leaves_the_sections_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_the_checker_s_unread_sections_leave_the_whole_round_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_prose_led_by_no_section_s_word_keeps_the_sections_read
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_every_line_before_the_final_answer_is_read_and_none_after_its_start
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_combine_sends_every_diagnosis_line_to_review_when_the_sections_are_unread
+  tests.test_r3_dx_job.SectionsFailClosedJobTests.test_the_exact_reply_is_read_and_filed
+  tests.test_r3_dx_job.SectionsFailClosedJobTests.test_one_planted_case_per_normalization_sends_every_diagnosis_line_to_review
+  tests.test_r3_dx_job.SectionsFailClosedJobTests.test_the_checker_s_malformed_reply_does_the_same
+  tests.test_r3_dx_job.RoundModeTests.test_a_round_made_with_icd10_off_reads_its_answers_as_release_2_after_the_flag_goes_on
+  tests.test_r3_dx_job.RoundModeTests.test_the_round_s_own_mode_reads_its_diagnosis_sections_across_a_resume
+  # lane A (refutation round 1; lane A NEEDS 26): the answers endpoint waits for a reconcile, a withdrawal's races
+  # with a resume, and no round marked for a person is ever cut from the holds list
+  tests.test_answers_api.ReconcileFirstTests.test_a_corrected_date_waits_for_the_reconcile_as_retry_and_resume_do
+  tests.test_answers_api.ReconcileFirstTests.test_not_right_and_a_change_wait_for_the_reconcile
+  tests.test_answer_holds.WithdrawalRaceTests.test_a_resume_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued
+  tests.test_answer_holds.WithdrawalRaceTests.test_a_resume_after_the_withdrawal_read_its_queue_waits_for_it_and_reads_it
+  tests.test_answer_holds.WithdrawnRoundApprovalTests.test_no_round_marked_for_a_person_is_ever_cut_from_the_list
+  # lane A (refutation round 2, D-X-83; lane A NEEDS 34): the replies' sections are read exactly or not at all, a
+  # release's races with a withdrawal owed, the round card's corrected date, the correction in force reaching a
+  # round coded without it
+  tests.test_answers.SectionGrammarTests.test_prose_naming_a_line_and_a_code_ends_no_section
+  tests.test_answers.SectionGrammarTests.test_a_marker_in_the_wrong_case_or_shape_is_no_section_and_the_reply_files_nothing
+  tests.test_answers.SectionGrammarTests.test_the_control_two_exact_sections_in_order_file_each_question_its_own_passage
+  tests.test_answers.SectionGrammarTests.test_d_x_83_one_planted_case_per_normalization_and_the_reply_files_nothing
+  tests.test_answers.SectionGrammarTests.test_d_x_83_a_repeated_marker_and_markers_out_of_order_file_nothing
+  tests.test_answers.SectionGrammarTests.test_a_repeat_gives_no_question_the_labels_after_it
+  tests.test_answers.SectionGrammarTests.test_every_marker_form_the_refutation_found_makes_the_reply_unusable
+  tests.test_answers.SectionGrammarTests.test_end_written_as_a_model_may_write_it_makes_the_reply_unusable
+  tests.test_answers.SectionGrammarTests.test_a_label_no_line_rule_sees_leaves_its_question_no_section_and_the_reply_files_nothing
+  tests.test_answers.SectionGrammarTests.test_a_shifted_numbering_or_a_question_left_out_files_nothing
+  tests.test_answers.SectionGrammarTests.test_prose_whose_first_word_is_no_section_word_reads_as_prose
+  tests.test_answers.SectionGrammarTests.test_the_cost_is_a_false_refusal_never_a_false_acceptance
+  tests.test_answers.SectionGrammarTests.test_a_heading_a_rule_or_bold_text_inside_a_section_ends_nothing
+  tests.test_answers.SectionGrammarTests.test_end_and_a_fence_end_a_section
+  tests.test_answers.SectionGrammarTests.test_nothing_after_the_final_answer_is_read_as_a_section
+  tests.test_answers.SectionGrammarTests.test_the_checkers_sections_are_its_verify_markers_read_exactly
+  tests.test_answer_holds.ReleaseRaceTests.test_withdraw_them_now_reads_the_hold_again_under_its_lock
+  tests.test_answer_holds.ReleaseRaceTests.test_a_holds_first_withdrawal_reads_the_hold_again_under_its_lock
+  tests.test_answer_holds.HoldLockTests.test_a_release_refuses_while_a_holds_withdrawal_is_owed_and_releases_once_it_has_run
+  tests.test_answer_holds.RoundCardDateTests.test_the_card_names_the_corrected_date_its_round_was_coded_with
+  tests.test_answers_api.CorrectedDateTests.test_the_correction_in_force_reaches_a_latest_round_coded_without_it
+  # lane U (refutation round 1; lane U NEEDS, "The lead" 2): the member's view of diagnoses and pointers, Retry as
+  # retry_offered, a stored report's currency, release 2's bytes for stored rows, the draft's found answers
+  tests.test_customer_r3.MemberViewTests.test_a_pointer_in_another_letter_case_or_with_white_space_names_its_diagnosis_everywhere
+  tests.test_customer_r3.MemberViewTests.test_a_single_pointer_is_one_and_the_second_check_differs_only_by_what_it_names
+  tests.test_customer_r3.MemberViewTests.test_a_diagnosis_review_no_line_holds_is_a_note_everywhere_and_each_line_says_how_it_was_reached
+  tests.test_customer_r3.MemberViewTests.test_an_earlier_review_offers_no_correction_of_the_date_which_its_endpoint_refuses_there
+  tests.test_customer_r3.RetryNowTests.test_retry_is_retry_offered_in_every_state
+  tests.test_customer_r3.RetryNowTests.test_the_a_q3_page_a_stopped_round_and_a_failed_round_read_within_their_statement_gates
+  tests.test_customer_r3.RetryNowTests.test_the_round_says_how_many_found_answers_it_was_coded_with_a_withdrawn_one_included
+  tests.test_physician_report_r3.StoredReportCurrencyTests.test_a_withdrawal_after_a_report_marks_it_earlier_and_the_next_request_prints_it
+  tests.test_physician_report_r3.StoredReportCurrencyTests.test_a_release_installed_after_a_report_whose_note_is_checked_again_marks_it_earlier
+  tests.test_physician_report_r3.ReleaseTwoParityStoredRowsTests.test_a_typed_answer_beside_found_answers_never_shown_is_release_2s_byte_for_byte
+  tests.test_physician_report_r3.ReleaseTwoParityStoredRowsTests.test_the_control_a_found_answer_in_force_is_release_3s
+  tests.test_physician_report_r3.DraftFoundAnswersTests.test_the_draft_lists_what_the_round_offers_only_where_the_page_shows_it
+  # lane U (refutation round 2, D-X-84; lane U NEEDS, "The lead" 6): every report carries the state it was made
+  # from, and a withdrawal or an install in flight never leaves a stale report current
+  tests.test_physician_report_r3.ReportStateTests.test_each_report_records_the_state_it_was_made_from
+  tests.test_physician_report_r3.ReportStateTests.test_a_report_stored_before_its_state_was_recorded_is_judged_by_its_time
+  tests.test_physician_report_r3.ReportStateTests.test_a_state_that_cannot_be_read_makes_the_report_again
+  tests.test_physician_report_r3.DraftAnswerStepTests.test_a_draft_made_before_the_answer_step_is_switched_is_made_again
+  tests.test_physician_report_r3.DraftAnswerStepTests.test_a_switch_that_changes_nothing_a_draft_prints_leaves_it_current
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_a_shape_reports_made_while_the_withdrawal_is_held_after_its_act
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_b_shape_an_untouched_withdrawal_while_the_approved_report_draws
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_b_shape_an_untouched_withdrawal_while_the_draft_draws
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_c_shape_a_withdrawal_committed_between_the_snapshot_and_the_report
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_e_shape_an_act_inserted_before_another_and_committed_after_it
+  tests.test_physician_report_r3.InFlightInstallTests.test_a_shape_a_draft_made_inside_an_open_install
+  tests.test_physician_report_r3.InFlightInstallTests.test_d_shape_an_install_committed_while_the_draft_draws
 )
 require_release3_pins() {  # <log>
   local pinned
