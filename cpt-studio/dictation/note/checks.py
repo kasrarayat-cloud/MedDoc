@@ -468,6 +468,7 @@ class Entry:
     positions: tuple
     writer_id: str = ''
     raw_kept_as: list = dc_field(default_factory=list)
+    used_entry: bool = False     # the part of a set-aside entry a sentence also claimed: N6's "used and set aside"
     kept_as: tuple | None = None
     listed: list = dc_field(default_factory=list)
     used: list = dc_field(default_factory=list)
@@ -624,10 +625,17 @@ class Evaluation:
             if not run:
                 continue  # names no word of the transcript, or only words an earlier entry holds
             taken.update(run)
-            made = Entry(key=(min(run), max(run) + 1), kind=SET_ASIDE, reason=entry['why'], positions=tuple(run),
-                         writer_id=entry['id'], raw_kept_as=list(entry['kept_as']))
-            self.entries.append(made)
-            self.entry_by_key[made.key] = made
+            # the words no sentence prints are one entry (Put it back, Leave it out); the words a sentence also prints
+            # are another (keep them where they print, or leave them out): one act never changes both, so a decision
+            # on what the page shows as "not in the note" never takes a printed word out of its sentence
+            for part, used in (([p for p in run if p not in self.claimed_by_sentence], False),
+                               ([p for p in run if p in self.claimed_by_sentence], True)):
+                if part:
+                    made = Entry(key=(min(part), max(part) + 1), kind=SET_ASIDE, reason=entry['why'],
+                                 positions=tuple(part), writer_id=entry['id'], raw_kept_as=list(entry['kept_as']),
+                                 used_entry=used)
+                    self.entries.append(made)
+                    self.entry_by_key[made.key] = made
         for segment_words in self.transcript.segment_words:
             run = []
             for word in segment_words + [None]:
@@ -773,7 +781,7 @@ class Evaluation:
                 found[2].positions.update(missing)
                 found[2].kept.update(missing)
         elif choice == LEAVE_OUT:
-            if entry.kind == SET_ASIDE:  # none of its words print: a "used and set aside" word leaves its sentence
+            if entry.used_entry:  # "used and set aside": his Leave it out takes those words out of their sentence
                 for sentence in self.dictated():
                     sentence.positions -= own
                     sentence.kept -= own
@@ -881,6 +889,8 @@ class Evaluation:
         if (fact['key'] == SEDATION_TIME and self.template.sedation_line and len(answers) == 1
                 and answers[0]['status'] == 'not_dictated'):
             choices.append(ANSWER_ELSEWHERE)
+        if doctor is not None and doctor[1] == ANSWER_TYPED and self.find_sentence(f't{doctor[0]}') is None:
+            doctor = None  # his typed answer was deleted: the question is asked again
         if doctor is not None:
             return {'state': 'answered', 'reason': doctor[1], 'choices': choices, 'doctor': doctor}
         if not answers:
@@ -1337,9 +1347,9 @@ def validate_op(evaluation: Evaluation, raw) -> tuple:
     if kind == 'keep_own':
         _exact(raw, ('op', 'sentence'))
         _, _, sentence = _sentence(evaluation, raw['sentence'])
-        if sentence.kind != DICTATED:
-            raise OpRefused('choice')
-        _not_held(evaluation, sentence.id)
+        _not_held(evaluation, sentence.id)  # a held sentence refuses every change first (V1-D-20 point 4)
+        if sentence.kind != DICTATED or not any(run is None for run in sentence.sources):
+            raise OpRefused('choice')  # N2's resolution only: the writer's text is shown for a sentence not found
         try:
             text = typed_text(sentence.writer_text)
         except OpRefused:

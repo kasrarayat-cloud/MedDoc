@@ -132,6 +132,10 @@ class CensusTests(PartitionMixin, SimpleTestCase):
                     set_aside = [ns.aside('S1', ' '.join(words[a:b])) for (each, a, b) in runs if each == 'set']
                     evaluation = ns.Session(ns.answer(sections, set_aside=set_aside), [text]).evaluation()
                     self.assertPartition(evaluation)
+                    for sentence in evaluation.dictated():  # every located run carries exactly the cited keys
+                        for run, source in zip(sentence.sources, sentence.raw_sources):
+                            self.assertEqual([evaluation.transcript.words[p].key for p in run],
+                                             [checks.word_key(word) for word in source['words'].split()])
                     claims = evaluation.claims
                     unplaced = {p for e in evaluation.entries if e.kind == checks.UNPLACED for p in e.positions}
                     self.assertEqual(unplaced, {p for p in range(size) if p not in claims}, (text, pattern))
@@ -418,6 +422,40 @@ class ListPlantTests(PartitionMixin, SimpleTestCase):
         self.assertEqual(ns.entry(evaluation, 3, 4).kind, checks.UNPLACED)
         self.assertEqual(ns.entry(evaluation, 0, 1).used, [0])
 
+    def test_a_set_aside_run_partly_printed_is_two_decisions_and_leave_it_out_never_takes_a_printed_word(self):
+        session = self.session({'findings': [[S(src('S1', 'No polyps'))]]}, ['No polyps no'],
+                               [ns.aside('S1', 'polyps no', why='other')])
+        evaluation = session.evaluation()
+        unprinted, printed = ns.entry(evaluation, 2, 3), ns.entry(evaluation, 1, 2)
+        self.assertEqual((unprinted.listed, unprinted.used, printed.listed, printed.used), ([2], [], [], [1]))
+        review = evaluation.review()
+        self.assertEqual([(e['id'], e['words']) for e in review['not_in_note']], [('2:3', 'no')])
+        self.assertEqual([(e['id'], e['words']) for e in review['used_and_set_aside']], [('1:2', 'polyps')])
+        after = session.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'leave_out'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. No polyps.'])  # what he saw struck through stays out
+        self.assertIn('entry:1:2', [item['id'] for item in after.open])     # the printed word is his own act
+        kept = session.do({'op': 'decide', 'start': 1, 'end': 2, 'choice': 'put_back'})
+        self.assertEqual(ns.texts_of(kept, 'findings'), ['1. No polyps.'])
+        self.assertTrue(kept.can_sign())
+        other = self.session({'findings': [[S(src('S1', 'No polyps'))]]}, ['No polyps no'],
+                             [ns.aside('S1', 'polyps no', why='other')])
+        left = other.do({'op': 'decide', 'start': 1, 'end': 2, 'choice': 'leave_out'})
+        self.assertEqual(ns.texts_of(left, 'findings'), ['1. No.'])
+        self.assertPartition(left)
+
+    def test_keep_as_own_is_only_n2s_resolution(self):
+        session = self.session({'findings': [[S(src('S1', 'A polyp.'), text='A large polyp.')],
+                                             [S(src('S2', 'A cyst.'), src('S2', 'in the rectum'),
+                                                text='A cyst somewhere in the rectum.')]]},
+                               ['A polyp.', 'A cyst.'])
+        self.assertEqual(session.refused({'op': 'keep_own', 'sentence': 's1'}), 'choice')
+        evaluation = session.evaluation()
+        self.assertEqual(next(s for sec in evaluation.review()['sections'] for item in sec['items']
+                              for s in item['sentences'] if s['id'] == 's2')['keep_own_text'],
+                         'A cyst somewhere in the rectum.')
+        after = session.do({'op': 'keep_own', 'sentence': 's2'})
+        self.assertEqual(ns.texts_of(after, 'findings'), ['1. A polyp.', '2. A cyst somewhere in the rectum.'])
+
     def test_put_back_offers_both_sides_and_restores_only_the_entrys_own_words(self):
         session = self.session({'findings': [[S(src('S1', 'A polyp.'))], [S(src('S2', 'was clipped.'))]]},
                                ['A polyp.', 'um no bleeding um It was clipped.'],
@@ -455,6 +493,17 @@ class HoldTests(PartitionMixin, SimpleTestCase):
         self.assertEqual(session.refused({'op': 'delete_item', 'item': 'i2'}), 'held')
         moved = session.do({'op': 'move', 'sentence': 's2', 'section': 'impression'})  # moving stays allowed
         self.assertEqual(moved.holds, {'s1': ['2:3'], 's2': ['2:3']})
+
+    def test_keep_as_own_of_a_held_sentence_not_found_is_refused_until_the_entry_is_decided(self):
+        session = ns.Session(ns.answer({'procedure': [[S(src('S1', 'There was'), src('S1', 'perforation.'),
+                                                         src('S1', 'at all'), text='There was no perforation at all.')]]},
+                                       set_aside=[ns.aside('S1', 'no')]), ['There was no perforation.'])
+        self.assertIn('not_found', ns.open_kinds(session.evaluation()))
+        self.assertEqual(session.refused({'op': 'keep_own', 'sentence': 's1'}), 'held')
+        session.do({'op': 'decide', 'start': 2, 'end': 3, 'choice': 'leave_out'})
+        after = session.do({'op': 'keep_own', 'sentence': 's1'})
+        self.assertEqual(ns.texts_of(after, 'procedure'), ['There was no perforation at all.'])
+        self.assertPartition(after)
 
     def test_a_sentence_held_by_two_entries_stays_held_after_one_is_decided(self):
         session = ns.Session(ns.answer({'findings': [[S(src('S1', 'polyps were seen.'))]]},
@@ -653,6 +702,14 @@ class SedationAnswerTests(SimpleTestCase):
         session = ns.Session(no_answer, ['The scope was advanced.'], template=ns.COLONOSCOPY)
         self.assertEqual(session.refused({'op': 'fact', 'fact': 'sedation_time', 'item': '',
                                           'answer': 'sedation_elsewhere'}), 'choice')
+
+    def test_a_deleted_typed_answer_asks_the_question_again(self):
+        session = self.session('not_dictated')
+        after = session.do({'op': 'fact', 'fact': 'indication_type', 'item': '', 'answer': 'typed',
+                            'text': 'Screening.'})
+        self.assertNotIn('indication_type', [item.get('fact') for item in after.open])
+        after = session.do({'op': 'delete', 'sentence': 't1'})
+        self.assertIn('indication_type', [item.get('fact') for item in after.open])
 
     def test_not_done_and_not_applicable_print_the_facts_label(self):
         session = self.session('not_dictated')
