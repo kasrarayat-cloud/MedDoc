@@ -766,6 +766,29 @@ class FoundAnswerActionTests(StorageCase):
         self.assertEqual(Action.objects.get().action, Action.USED)
 
 
+class AnswerFoundKeysTests(StorageCase):
+    """0027: a member's answer names the found answer it replaces, or the one whose passage he chose; release 2's
+    answers name neither."""
+
+    def test_a_members_answer_names_the_found_answer_it_replaces_or_was_chosen_from(self):
+        found = models.FoundAnswer.objects.create(
+            round=self.round, question_key='q1', question=QUESTION, outcome=answers.CONFLICTING,
+            quotes=[passage(TITLE), passage(BIOPSY)], reason=answers.NOT_ANSWERED)
+        plain_answer = models.CodingAnswer.objects.create(encounter=self.enc, round=self.round, question=QUESTION,
+                                                          answer='Yes, from the cecum.', answered_by=self.usr)
+        changed = models.CodingAnswer.objects.create(encounter=self.enc, round=self.round, question=QUESTION,
+                                                     answer='No biopsy was taken.', answered_by=self.usr,
+                                                     replaces_found=found)
+        [choice] = answers.options({'outcome': found.outcome, 'quotes': found.quotes})[1:]
+        chosen = models.CodingAnswer.objects.create(encounter=self.enc, round=self.round, question=QUESTION,
+                                                    answer=choice, answered_by=self.usr, chosen_from=found)
+        stored = {row['pk']: (row['replaces_found'], row['chosen_from']) for row in
+                  models.CodingAnswer.objects.values('pk', 'replaces_found', 'chosen_from')}
+        self.assertEqual(stored, {plain_answer.pk: (None, None), changed.pk: (found.pk, None),
+                                  chosen.pk: (None, found.pk)})
+        self.assertEqual(chosen.answer, f'The document says: «{BIOPSY}»')
+
+
 class AnswerHoldTests(TestCase):
     """0026: the operator's hold stands until its one release; both rows stay (the kill switch, D-F-36)."""
 

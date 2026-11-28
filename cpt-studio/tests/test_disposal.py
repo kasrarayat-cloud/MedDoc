@@ -210,7 +210,8 @@ def legacy(enc, user, marker):
 def found_answer_rows(enc, user, marker):
     """Release 3 (FEATURES-SPEC R3-13, 2.6): the document search's rows on ``enc``'s latest round, in the shapes the answer
     step and the answers endpoint write them, so each of its tables holds rows of the practice to destroy: a FoundAnswer
-    with its located passage, its use by ``user`` and then its change."""
+    with its located passage, its use by ``user`` and then its change, his answer that replaced it and one he chose from
+    its passage (the members' answers that name a found answer, CodingAnswer.replaces_found and chosen_from)."""
     round_ = Round.objects.filter(encounter=enc).latest('number')
     found = models.FoundAnswer.objects.create(
         round=round_, question_key='q1', question=f'ZZ-QUESTION-MARKER {marker}?', outcome='answered',
@@ -219,6 +220,12 @@ def found_answer_rows(enc, user, marker):
         verdict='agree', alone=True, accepted=True, reason='accepted')
     for action in (models.FoundAnswerAction.USED, models.FoundAnswerAction.CHANGED):
         models.FoundAnswerAction.objects.create(found_answer=found, action=action, actor=user)
+    models.CodingAnswer.objects.create(encounter=enc, round=round_, question=found.question,
+                                       answer=f'ZZ-ANSWER-MARKER {marker} changed', answered_by=user,
+                                       replaces_found=found)
+    models.CodingAnswer.objects.create(encounter=enc, round=round_, question=found.question,
+                                       answer=f'The document says: «ZZ-QUOTE-MARKER {marker}» (page 1)',
+                                       answered_by=user, chosen_from=found)
     return found
 
 

@@ -1130,6 +1130,12 @@ class CodingAnswer(ImmutableModel):
     answer = models.TextField()
     answered_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
     answered_at = models.DateTimeField(auto_now_add=True)
+    # Release 3 (FEATURES-SPEC R3-14; D-F-33, D-F-35; migration 0027): the found answer this member's answer replaces (his
+    # Change of it), and the found answer whose passage he chose in a conflict (his answer is then that passage's fixed
+    # rendering, studio.fable.answers.chosen_rendering). Nullable foreign keys with no database default, so release 2's
+    # inserts leave them NULL; both on this one table, with no reverse accessor on FoundAnswer.
+    replaces_found = models.ForeignKey('FoundAnswer', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    chosen_from = models.ForeignKey('FoundAnswer', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
 
     class Meta:
         ordering = ['answered_at']

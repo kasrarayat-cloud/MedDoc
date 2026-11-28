@@ -468,7 +468,7 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
                                                                 '0021_r2_round_sweep',
                                                                 '0024_r3_round_answers', '0025_r3_found_answer',
-                                                                '0026_r3_found_actions'])
+                                                                '0026_r3_found_actions', '0027_r3_answer_replaces'])
         for name, model, indexes in (('0019_r2_document_lists', 'encounter', 2), ('0020_r2_run_lookups', 'providerrun', 2),
                                      ('0021_r2_round_sweep', 'codinground', 1)):
             self.assertEqual(migrations['after_baseline'][name],
@@ -516,6 +516,11 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                          {'safe': True, 'why': ['AnswerHold: a new table no older revision reads',
                                                 'AnswerHoldRelease: a new table no older revision reads',
                                                 'FoundAnswerAction: a new table no older revision reads']})
+        # 0027 adds two nullable keys to FoundAnswer on studio_codinganswer (a member's change, a passage he chose), read
+        # safe
+        self.assertEqual(migrations['after_baseline']['0027_r3_answer_replaces'],
+                         {'safe': True, 'why': ['codinganswer.replaces_found: nullable',
+                                                'codinganswer.chosen_from: nullable']})
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 
