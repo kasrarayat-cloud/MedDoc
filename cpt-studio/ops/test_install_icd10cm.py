@@ -635,21 +635,25 @@ class IcdPhaseTests(TemporaryDirectoryTest):
                 error = self.stopped()
                 self.assertEqual(str(error), f'{step} stopped the phase: {said} The releases imported before it stay '
                                              f'imported (a rerun verifies them and writes nothing). {PARTIAL_STOP}')
-                self.assertEqual((list(error.details['imported']), error.details['stopped_at'], error.output),
+                details = error.details or {}
+                self.assertEqual((list(details.get('imported', ())), details.get('stopped_at'), error.output),
                                  (imported, step, output))
                 for version in imported:  # what each committed, as the importer answered it
                     pinned = self.archives.table[version]
-                    self.assertEqual(error.details['imported'][version]['written'], pinned['valid'] + pinned['headers'])
+                    self.assertEqual(details['imported'][version]['written'], pinned['valid'] + pinned['headers'])
                 if at != ('read-back',):  # nothing ran after the stop
                     self.assertEqual([call for call in self.world.calls if '--read-back' in call[1]], [])
 
     def test_an_unexpected_error_after_the_first_copy_says_it_too_and_keeps_its_traceback(self):
         self.world.raises[('import', 'FY2027')] = RuntimeError('synthetic: a fault in the phase')
-        error = self.stopped()
+        with self.assertRaises(Exception) as caught:
+            self.phase()
+        error = caught.exception
+        self.assertIsInstance(error, install.InstallError)  # not the RuntimeError, which says nothing of the lists
         self.assertEqual(str(error), 'import_icd10cm FY2027 stopped the phase: unexpected RuntimeError; see the '
                                      'failure log. The releases imported before it stay imported (a rerun verifies '
                                      f'them and writes nothing). {PARTIAL_STOP}')
-        self.assertEqual(list(error.details['imported']), ['FY2026-October', 'FY2026-April'])
+        self.assertEqual(list((error.details or {}).get('imported', ())), ['FY2026-October', 'FY2026-April'])
         self.assertIn(b'RuntimeError: synthetic: a fault in the phase', error.output)  # main logs it as the failure
 
     def test_an_interrupt_after_the_first_copy_carries_the_warning_and_what_was_imported_in_its_details(self):
@@ -661,8 +665,8 @@ class IcdPhaseTests(TemporaryDirectoryTest):
             with self.subTest(raised=repr(raised)), self.assertRaises(type(raised)) as caught:
                 self.phase()
             self.assertIs(caught.exception, raised)
-            self.assertEqual({key: (list(value) if key == 'imported' else value)
-                              for key, value in caught.exception.details.items()},
+            details = getattr(caught.exception, 'details', None) or {}
+            self.assertEqual({key: (list(value) if key == 'imported' else value) for key, value in details.items()},
                              {'imported': ['FY2026-October'], 'stopped_at': 'import_icd10cm FY2026-April',
                               'partial': PARTIAL_STOP})
 
@@ -673,10 +677,10 @@ class IcdPhaseTests(TemporaryDirectoryTest):
         self.world.raises[('copy', 'FY2026-April')] = install.InstallError('A root helper failed with exit 1.')
         first = self.stopped()
         again = self.stopped()
-        october = again.details['imported']['FY2026-October']
-        self.assertEqual((first.details['imported']['FY2026-October']['written'] > 0, october['written'],
-                          october['already_loaded']), (True, 0, True))
-        self.assertTrue(str(again).endswith(PARTIAL_STOP))
+        self.assertTrue(str(again).endswith(PARTIAL_STOP), str(again))
+        october = (again.details or {}).get('imported', {}).get('FY2026-October', {})
+        self.assertEqual((first.details['imported']['FY2026-October']['written'] > 0, october.get('written'),
+                          october.get('already_loaded')), (True, 0, True))
 
     def main_receipt(self, *, raises=None):
         """main's exit code and the receipt it wrote for a run of the phase (``raises``: what main raises instead of
@@ -715,17 +719,18 @@ class IcdPhaseTests(TemporaryDirectoryTest):
         self.assertTrue(record['error'].startswith("FY2026-April's copy into the files volume stopped the phase: A "
                                                    'root helper failed with exit 1.'), record['error'])
         self.assertTrue(record['error'].endswith(PARTIAL_STOP), record['error'])
-        self.assertEqual(list(record['details']['imported']), ['FY2026-October'])
-        self.assertEqual(record['details']['imported']['FY2026-October']['written'], rows)
+        imported = (record.get('details') or {}).get('imported', {})
+        self.assertEqual(list(imported), ['FY2026-October'])
+        self.assertEqual(imported['FY2026-October']['written'], rows)
         for raised, code_wanted in ((install.Interrupted('SIGTERM'), 128 + 15), (KeyboardInterrupt(), None)):
             self.world = PhaseWorld(self.archives.table)
             self.world.raises[('import', 'FY2026-April')] = raised
             with self.subTest(raised=repr(raised)):
                 code, record = self.main_receipt(raises=None if code_wanted else KeyboardInterrupt)
                 self.assertEqual((code, record['ok']), (code_wanted, False))
-                self.assertEqual(record['details']['partial'], PARTIAL_STOP)
-                self.assertEqual(record['details']['stopped_at'], 'import_icd10cm FY2026-April')
-                self.assertEqual(list(record['details']['imported']), ['FY2026-October'])
+                details = record.get('details') or {}
+                self.assertEqual((details.get('partial'), details.get('stopped_at'), list(details.get('imported', ()))),
+                                 (PARTIAL_STOP, 'import_icd10cm FY2026-April', ['FY2026-October']))
 
 
 # --- the runbook: ops/INSTALL.md ---------------------------------------------------------------------------------------
