@@ -330,10 +330,12 @@ def _record_hold(run, outcome):
 # The hold's transaction lock closes the gap between a read of "no hold" and the act it allows. Every act that records
 # acts on found answers - a member's use, "Not right" or change, and the automatic round's automatic uses - takes the
 # lock SHARED in its transaction before it locks the encounter or reads the hold; setting a hold takes it EXCLUSIVE, so it
-# waits for every such act in flight to commit and holds new ones until the hold is committed. A withdrawal made in the
-# hold's transaction therefore sees every use recorded before it, and every act after it sees the hold. Acts never wait
-# for each other (the shared mode); the order - this lock, then the encounter's row - is the same everywhere, and the
-# hold's transaction locks no encounter row, so the two cannot deadlock.
+# waits for every such act in flight to commit and holds new ones until the hold is committed. Every act after that
+# reads the hold, and the hold's withdrawal, made once the hold is committed and under the same exclusive lock, sees
+# every use recorded before it (studio.operator.set_answer_hold). Acts never wait for each other (the shared mode). The
+# order - this lock first, then the encounter's row - is the same everywhere: an act waiting for this lock holds no row
+# yet, so the rows a hold's transaction touches (its audit rows name encounters) are never held by an act it waits for,
+# and the two cannot deadlock.
 
 ANSWER_HOLD_LOCK_KEY = 0x435054414E53  # 'CPTANS': apart from PROVIDER_LOCK_KEY's slots and maintenance's key
 

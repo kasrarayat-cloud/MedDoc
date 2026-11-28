@@ -737,7 +737,7 @@ def release_holds(request):
 # nothing else (_fail_closed). Both POSTs are acts: each answers a redirect back to the page with its result's or its
 # refusal's code and records no read. Ids and counts only: a document by its short reference and id, its practice by its
 # id, never a title, a file name or a found answer's words. The hold itself is studio.jobs' (the answer hold): a hold set
-# here takes the hold's lock exclusive, so a withdrawal made with it sees every use recorded before it.
+# here takes the hold's lock exclusive, and so does its withdrawal, which therefore sees every use recorded before it.
 
 ANSWER_HOLDS_URL = '/ops/answers/holds'
 ANSWER_HOLDS_LIST = 'answer_holds'  # the page's ops.list filter "list", apart from the console's first page (none)
@@ -783,7 +783,7 @@ def clean_withdraw_since(value):
 
 
 def withdraw_found_answers(hold, user) -> dict:
-    """The withdrawal of a hold given withdraw_since (R3-13; D-F-36), made in the hold's own transaction after its
+    """The withdrawal of a hold given withdraw_since (R3-13; D-F-36), made once the hold is committed, under the hold's
     exclusive lock (set_answer_hold): every found answer in force - accepted, its latest act a use - whose use was
     recorded on or after the start of that day (UTC) gets a WITHDRAWN act naming ``user``, and each document so touched
     one audit row answers.found_withdrawn {count, hold}. A found answer is in force only while its latest act is a use,
@@ -808,13 +808,19 @@ def withdraw_found_answers(hold, user) -> dict:
 
 
 def set_answer_hold(*, user, note, withdraw_since=None):
-    """Set an answer hold (R3-13) naming ``user``, with ``note`` and, when given, ``withdraw_since``: the AnswerHold row
-    and its withdrawal in one transaction, after the hold's exclusive lock (studio.jobs: the answer hold).
-    (the hold, {encounter id: how many found answers were withdrawn there})."""
+    """Set an answer hold (R3-13) naming ``user``, with ``note`` and, when given, ``withdraw_since``. The AnswerHold row is
+    committed in a transaction of its own, after the hold's exclusive lock (studio.jobs: the answer hold), so the hold
+    stands even if its withdrawal fails; the withdrawal follows in a second transaction under the same lock. Nothing is
+    lost between the two: every use in flight committed before the hold, and every act after it reads the hold, so no
+    use can be recorded in between. (the hold, {encounter id: how many found answers were withdrawn there})."""
     with transaction.atomic():
         jobs.answer_hold_lock(exclusive=True)
         hold = models.AnswerHold.objects.create(note=note, set_by=user, withdraw_since=withdraw_since)
-        withdrawn = withdraw_found_answers(hold, user) if withdraw_since is not None else {}
+    withdrawn = {}
+    if withdraw_since is not None:
+        with transaction.atomic():
+            jobs.answer_hold_lock(exclusive=True)
+            withdrawn = withdraw_found_answers(hold, user)
     return hold, withdrawn
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import timedelta
 from unittest import mock
 
-from django.db import connection
+from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -193,7 +193,7 @@ class HoldsListTests(KillSwitchCase):
 # --- the hold's lock (studio.jobs: the answer hold) ----------------------------------------------------------------------
 
 class HoldLockTests(KillSwitchCase):
-    def test_setting_a_hold_takes_the_lock_exclusive_before_it_writes(self):
+    def test_setting_a_hold_takes_the_lock_exclusive_before_it_writes_and_again_to_withdraw(self):
         with CaptureQueriesContext(connection) as queries:
             operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.')
         sql = [query['sql'] for query in queries.captured_queries]
@@ -201,6 +201,17 @@ class HoldLockTests(KillSwitchCase):
         insert = next(index for index, text in enumerate(sql) if text.startswith('INSERT INTO "studio_answerhold"'))
         self.assertLess(exclusive, insert)
         self.assertIn(str(jobs.ANSWER_HOLD_LOCK_KEY), sql[exclusive])
+        with CaptureQueriesContext(connection) as queries:
+            operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.', withdraw_since=timezone.localdate())
+        self.assertEqual(sum('pg_advisory_xact_lock(' in query['sql'] for query in queries.captured_queries), 2)
+
+    def test_the_hold_stands_even_if_its_withdrawal_fails(self):
+        # the kill switch's first duty is to stop: its withdrawal runs after the hold is committed, never with it
+        with mock.patch.object(operator, 'withdraw_found_answers', side_effect=DatabaseError('synthetic failure')):
+            with self.assertRaises(DatabaseError):
+                operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.',
+                                         withdraw_since=timezone.localdate())
+        self.assertTrue(jobs.answer_hold_stands())
 
 
 class HoldLockGuardTests(SimpleTestCase):
