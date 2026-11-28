@@ -431,7 +431,9 @@ RELEASE_3_BLOBS = {
     # (the integration's merge of lane A, 2026-11-28: lane C's d072c5a7 and lane A's c95cff7d merged into one file)
     'studio/decisions.py': '0beea09a7befd2f966d8d1b38e2502685a39ba53',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
-    'studio/reference/icd10cm.py': '189189774f7fced9292ad2a1e24028f617a78434',
+    # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
+    # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
+    'studio/reference/icd10cm.py': '14ad7f49b0e63d9582887752363998d6d17bb738',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
