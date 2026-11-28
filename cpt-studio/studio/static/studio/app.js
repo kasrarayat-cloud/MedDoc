@@ -77,11 +77,10 @@ const DECISIONS = { approve: ['approved', 'Approved', 'green', 'check'], reject:
 // [action, button kind, label, icon]: the only decision buttons the page draws, each only when the server allows it.
 const ACTION_BUTTONS = [['approve', 'primary', 'Approve', 'check'], ['reject', 'secondary', 'Reject', ''], ['revoke', 'secondary', 'Undo', '']];
 // A line of a coding review: "L1".."Ln" for the codes it listed, in its order, then "M1".."Mk" for the codes the second
-// check added; release 3: "D1".."Dn" for the diagnoses it listed, then "E1".."Ek" for the second check's. A decision
-// names one; a row without one is shown and never decided.
+// check added (D, E: the diagnoses'). A decision names one; a row without one is shown and never decided.
 const LINE = /^[LMDE][1-9][0-9]{0,2}$/;
 const DIAGNOSIS_LINE = /^[DE]/;
-const CODE_CHARS = 8;  // the longest code a decision holds (the server's): a longer one is shown and never decided
+const CODE_CHARS = 8;  // the longest code a decision holds (the server's)
 // The id the server gives a line's current decision (the CodeDecision's own id): what an Undo names, so the server can
 // refuse to undo a decision the member never saw. A decision without one the page can send back is shown, never undone.
 const DECISION_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -101,7 +100,7 @@ const TALLY = [
 ];
 const PHASES = ['queued', 'reading', 'checking', 'answering', 'done', 'failed', 'stopped', 'earlier'];
 const BUSY_PHASES = new Set(['queued', 'reading', 'checking', 'answering']);
-const ANSWERING = 'Looking for answers in the document';  // release 3: the step's one phrase, in both of its places
+const ANSWERING = 'Looking for answers in the document';
 const PHASE_TITLES = {
   queued: 'Waiting to start', reading: 'Reading your document', checking: 'Checking the codes a second time',
   answering: ANSWERING,
@@ -145,7 +144,6 @@ const SEARCH_PAUSE_MS = 300;
 const AUTO_PAGES = 3;
 const LOCAL_SEARCH_MAX = 200;
 const MORE_TEXT = 'Show more documents';
-// Release 3 (R3-16): the diagnoses and the answers found in the document, in spec 2.8's words only.
 const DX_TITLE = 'Diagnoses (ICD-10-CM)';
 const DX_MANY = 'A claim lists at most 12 diagnoses; the biller chooses.';
 const POINTERS_MANY = 'A claim line points to at most 4 diagnoses; the biller chooses.';
@@ -986,12 +984,12 @@ function codesOf(doc) {
   return objects(doc?.codes).filter(code => text(code.code));
 }
 
-// Release 3: the diagnoses (ICD-10-CM) the page shows, in the served order - never among the CPT codes' rows.
+// Release 3: the diagnoses, never among the codes' rows.
 function diagnosesOf(doc) {
   return objects(doc?.diagnoses).filter(item => text(item.code));
 }
 
-// Every row a decision can name, the codes' then the diagnoses': a row's place here names a row the server gave no line.
+// A row's place here names a row without a line.
 function rowsOf(doc) {
   return [...codesOf(doc), ...diagnosesOf(doc)];
 }
@@ -1128,23 +1126,19 @@ function quoteKey(code, index, position, doc) {
   return `${rowRef(code, position, doc)}#${index}`;
 }
 
-// Release 3: the passages found in the document, each source named by its found answer ("found:<id>", the conflict's
-// options among them, in the same places) or by an earlier answer ("answer:<id>"), so a passage keeps its key while
-// the page is redrawn.
+// Release 3: found passages, keyed "found:<id>" or "answer:<id>".
 function foundSources(doc) {
   const sources = questionsOf(doc).map(question => foundOf(question)).filter(Boolean).map(found => [`found:${found.id}`, quotesOf(found)]);
   for (const item of answersOf(doc)) if (UUID.test(item.id ?? '')) sources.push([`answer:${item.id}`, quotesOf(item)]);
   return sources;
 }
 
-// A question's answer found in the document, as the server gives it, or null.
 function foundOf(question) {
   const found = record(question?.found);
   return ['found', 'conflicting', 'not_found'].includes(found.state) && UUID.test(found.id ?? '') ? found : null;
 }
 
-// The passages a conflict offers as options: only when the server offers at least two, each with the exact text a
-// choice of it sends (the server offers all of them or none).
+// A conflict's options: two or more, or none.
 function optionsOf(found) {
   const options = objects(found?.options).filter(option => text(option.text) && typeof option.choice === 'string' && option.choice.trim());
   return options.length >= 2 && options.length === list(found?.options).length ? options : [];
@@ -1198,10 +1192,7 @@ function decisionBody(target, action, acknowledgement = '', note = '') {
 }
 
 // The answers one send carries: every question answered on this page, trimmed, in the order asked - or the sentence
-// that says what is missing. Release 3 (R3-14): also what the member picked of the answers found in the document -
-// "Use" or "Not right" on a question's, a passage chosen in a conflict (its exact text, with chosen_from) or "Not
-// documented" - each change or "Not right" of an earlier found answer, and the corrected date of service. Nothing he
-// did not click is sent: a found answer he left alone is neither used nor rejected (D-F-35).
+// that says what is missing. Release 3 (R3-14): only what he clicked (D-F-35).
 function answersPayload(doc, drafts, picks = null, held = {}) {
   const typed = drafts instanceof Map ? drafts : new Map();
   const picked = picks instanceof Map ? picks : new Map();
@@ -1324,10 +1315,7 @@ const state = {
   keptViews: new Map(), early: null, viewHints: new Map(), wipes: 0,
   // the list on the page (R2-22)
   list: null,
-  // release 3 (R3-16): what the member picked of the answers found in the document (question id -> 'use', 'reject', a
-  // conflict's 'option:<n>', 'Not documented' or 'other'), each change and "Not right" of an earlier found answer, the
-  // corrected date and whether its field is open, and the server's sentence for a refused send (kept across redraws).
-  // Page memory only: wiped at every end and on leaving the document.
+  // release 3 (R3-16): page memory, wiped at every end (forgetPicks)
   picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null,
 };
 
@@ -1335,7 +1323,6 @@ function uiState(overrides = {}) {
   return { open: state.open, answers: state.answers, ack: state.ack, reconnecting: state.reconnecting, nowMs: Date.now(), clock: state.clock, picks: state.picks, changes: state.changes, rejects: state.rejects, date: state.dateDraft, dateOpen: state.dateOpen, note: state.sendNote, ...overrides };
 }
 
-// Release 3: forgets everything the member picked or wrote about found answers and the date (R2-18's wipes).
 function forgetPicks() {
   Object.assign(state, { picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null });
 }
@@ -1436,7 +1423,7 @@ function ackView(ack) {
 
 function reviewMeta(doc) {
   const context = record(doc?.context);
-  // release 3: a corrected date of service is the date (R3-14); the panel under the progress says who corrected it
+  // release 3: a corrected date of service is the date (R3-14)
   const date = formatDate(record(doc?.service_date_corrected).date || context.service_date);
   const items = [date ? `Date of service ${date}` : 'Date of service not entered', insuranceText(context.insurance)];
   const round = record(doc?.round);
@@ -1520,8 +1507,6 @@ function quotesPanel(doc) {
 // --- the progress panel ---
 
 function progressSteps(phase) {
-  // release 3: while the answers are looked for in the document, a step of its own before the last; every other phase
-  // keeps its three
   if (phase === 'answering') return [['reading', 'done'], ['checking', 'done'], ['answering', 'active'], ['finished', 'waiting']].map(([key, stepState]) => ({ key, label: STEP_LABELS[key], state: stepState }));
   const states = lookup(PHASE_STEPS, phase, PHASE_STEPS.queued);
   return states.map((stepState, index) => ({ key: STEP_KEYS[index], label: STEP_LABELS[STEP_KEYS[index]], state: stepState }));
@@ -1595,23 +1580,18 @@ function questionsLead(count, editable, busy) {
   return `${count === 1 ? 'The coding review has one question' : `The coding review has ${count} questions`} about this document. Answer what you can, then send all answers at once.`;
 }
 
-// Release 3: whether a question takes the member's own words - always, but while he uses its found answer, or, for a
-// conflict offered as options, until he picks "Other". His box is never filled for him (D-F-15).
+// Release 3: his box is never filled for him (D-F-15).
 function typesAnswer(found, pick) {
   if (found?.state === 'found') return pick !== 'use';
   if (found?.state === 'conflicting' && optionsOf(found).length) return pick === 'other';
   return true;
 }
 
-// Passages found in the document, each a button that opens its page and marks its words (the viewer's own path).
 function passageList(quotes, owner, doc) {
   return quotes.length ? `<ul class="code-quotes">${quotes.map((quote, index) => `<li><button type="button" class="code-quote" data-quote="${escapeHtml(`${owner}#${index}`)}" data-view-page="${quote.page ?? ''}"${quoteTitle(doc)}>${quoteBody(quote)}</button></li>`).join('')}</ul>` : '';
 }
 
-// Release 3 (R3-16): a question's answer found in the document. Found: the passages, the document's words, then the
-// coding review's reading under its own label, and Use / Not right with neither pressed (D-F-35). Not found: one line.
-// A conflict: its passages as options - only when the server offers at least two that all fit - then "Not documented"
-// and "Other", none checked; otherwise its passages as help, never as options (D-F-33, D-X-66).
+// Release 3 (R3-16): nothing pressed or checked for him (D-F-35, D-F-33, D-X-66).
 function foundBlock(question, index, editable, pick, doc) {
   const found = foundOf(question);
   if (!found) return '';
@@ -1634,8 +1614,7 @@ function foundBlock(question, index, editable, pick, doc) {
     + `</ul>${chosen ? `<p class="found-chosen">${escapeHtml(chosen.choice)}</p>` : ''}</div>`;
 }
 
-// The server's sentence for a refused send, kept across every redraw of the document it was sent on (release 3: the
-// hold's 409 on "Use" among them), in the panel that sent it.
+// A refused send's sentence, kept across redraws.
 function sendNote(doc, ui, place) {
   const note = record(ui.note);
   return note.id === doc?.id && note.place === place ? text(note.text) : '';
@@ -1661,15 +1640,13 @@ function questionsPanel(doc, ui = {}) {
       + (typing ? `<textarea id="${field}" class="question-answer" data-answer="${escapeHtml(question.id)}" rows="3" maxlength="${MAX_ANSWER_CHARS}" placeholder="Your answer">${escapeHtml(draft)}</textarea>` : '')
       + '</li>';
   }).join('');
-  // "Use all found answers" names each found answer of the round, as each "Use" does; it sends nothing by itself
   const useAll = questions.filter(question => foundOf(question)?.state === 'found').length > 1 ? '<button type="button" class="button secondary" data-action="use-all">Use all found answers</button>' : '';
   const note = sendNote(doc, ui, 'answers');
   const send = editable ? `<p class="form-error" id="answersError" role="alert"${note ? '' : ' hidden'}>${escapeHtml(note)}</p><div class="questions-actions">${useAll}<button type="button" class="button primary" id="sendAnswers" data-action="send-answers">Send answers ${icon('arrow')}</button><p>Your answers start a new coding review of the whole document. Its codes replace these when it finishes, and decisions on these codes do not carry over.</p></div>` : '';
   return `<section class="questions-panel" id="questionsPanel" aria-labelledby="questionsTitle"><div class="questions-head">${icon('help')}<div><h2 id="questionsTitle">Questions for you</h2><p>${escapeHtml(questionsLead(questions.length, editable, busy))}</p></div></div><ol class="question-list">${rows}</ol>${send}</section>`;
 }
 
-// Release 3: whether the page holds something "Send changes" sends - a changed found answer with its text, a "Not
-// right", a corrected date - for a member who may send it now (D-X-73).
+// Release 3 (D-X-73).
 function changesWaiting(doc, ui = {}) {
   if (!canReview(doc) || isBusy(doc)) return false;
   const held = { changes: ui.changes, rejects: ui.rejects, date: ui.date };
@@ -1694,8 +1671,7 @@ function answersPanel(doc, ui = {}) {
     const tail = `${by ? `<small>${escapeHtml(by)}</small>` : ''}</li>`;
     if (item.kind === 'chosen') return `${head}<p class="found-label">${escapeHtml(CHOSEN_LABEL)}</p>${passageList(quotesOf(item), `answer:${item.id}`, doc)}<p class="answer-text">${escapeHtml(text(item.answer))}</p>${tail}`;
     if (item.kind !== 'found' || !UUID.test(item.id ?? '')) return `${head}<p class="answer-text">${escapeHtml(text(item.answer))}</p>${tail}`;
-    // a found answer: the document's words, the reading labelled apart; Change (his own words) and Not right while no
-    // job runs; a withdrawn one keeps Change (R3-14, R3-16)
+    // a withdrawn found answer keeps Change (R3-14)
     const reading = text(item.reading);
     const withdrawn = formatDate(String(item.withdrawn ?? '').slice(0, 10));
     const can = editable && item.can_change === true;
@@ -1711,8 +1687,7 @@ function answersPanel(doc, ui = {}) {
   return `<section class="answers-panel" id="answersPanel" aria-labelledby="answersTitle"><h2 id="answersTitle">Earlier answers</h2><p>The coding review reads these with the document.</p><ol class="answer-list">${rows}</ol>${changeable ? sendChanges(doc, ui, 'changes') : ''}</section>`;
 }
 
-// Release 3 (R3-14, R3-16): the date of service a member corrected, who and when, beside the date entered at upload;
-// "Correct the date of service" for an owner or reviewer while no job runs (ICD-10 on: the server says so).
+// Release 3 (R3-14).
 function datePanel(doc, ui = {}) {
   const corrected = record(doc?.service_date_corrected);
   const can = doc?.can_correct_date === true && canReview(doc) && !isBusy(doc);
@@ -1723,7 +1698,7 @@ function datePanel(doc, ui = {}) {
   return `<section class="date-panel" aria-label="${CORRECT_DATE}">${said}${can ? `<button type="button" class="button secondary" data-action="correct-date" aria-expanded="${Boolean(ui.dateOpen)}">${CORRECT_DATE}</button>${field}` : ''}</section>`;
 }
 
-// Release 3 (R3-12): the round the coding review started by itself with the answers it found in the document.
+// Release 3 (R3-12).
 function automaticBanner(doc) {
   const used = answersOf(doc).filter(item => item.kind === 'found' && !item.withdrawn).length;
   if (doc?.round?.automatic !== true || !used) return '';
@@ -1782,15 +1757,12 @@ function codeRow(code, doc, position = 0) {
     + '</li>';
 }
 
-// Release 3 (R3-16): a pointer as a line shows it - the diagnosis's letter (its line from the 13th on) and code - or
-// the line it names when it names no diagnosis.
 function pointerText(pointer) {
   const line = text(pointer.line);
   return text(pointer.code) ? `${text(pointer.letter) || line} ${text(pointer.code)}` : `${line} names no diagnosis`;
 }
 
-// A CPT line's diagnoses as the coding review suggests them, the second check's beside them where they differ, and the
-// fact that its code is an ICD-10-CM code (D-F-41); nothing for a line without them (release 2's line, unchanged).
+// Release 3 (R3-16, D-F-41).
 function pointersLine(code) {
   const mine = objects(code?.diagnoses);
   const theirs = objects(code?.second_check_diagnoses);
@@ -1801,8 +1773,7 @@ function pointersLine(code) {
     + (fact ? `<p class="code-hint">${escapeHtml(fact)}</p>` : '');
 }
 
-// Release 3 (R3-16): one diagnosis, decided as a code line is (its own attestation), with its letter, its official
-// title and the official list's note; a code no decision can hold says so (D-F-51).
+// Release 3 (R3-16, D-F-51): decided as a code line is.
 function diagnosisRow(item, doc, position) {
   const status = shownStatus(item);
   const decision = currentDecision(item);
@@ -1824,11 +1795,10 @@ function diagnosisRow(item, doc, position) {
     + '</li>';
 }
 
-// The "Diagnoses (ICD-10-CM)" section, after the codes and never inside their list; none when there is no diagnosis.
 function diagnosesSection(doc) {
   const items = diagnosesOf(doc);
   if (!items.length) return '';
-  const offset = codesOf(doc).length;  // a row's place counts among every row (rowsOf)
+  const offset = codesOf(doc).length;  // rowsOf's places
   return `<section class="codes-section" id="diagnosesSection" aria-labelledby="diagnosesTitle"><div class="results-topline"><h2 id="diagnosesTitle">${escapeHtml(DX_TITLE)}</h2><span class="small-badge">${items.length}</span></div>`
     + `<ol class="codes-list diagnoses-list" aria-label="${escapeHtml(DX_TITLE)}">${items.map((item, index) => diagnosisRow(item, doc, offset + index)).join('')}</ol>`
     + (items.length > 12 ? `<p class="code-hint">${escapeHtml(DX_MANY)}</p>` : '')
@@ -2837,7 +2807,7 @@ function findQuote(key) {
     const quotes = quotesOf(codes[position]);
     for (let index = 0; index < quotes.length; index += 1) if (quoteKey(codes[position], index, position, state.doc) === key) return { code: codes[position], quote: quotes[index] };
   }
-  // release 3 (D-X-74 (c)): a passage found in the document - a question's, a conflict's option, an earlier answer's
+  // release 3 (D-X-74 (c))
   for (const [owner, quotes] of foundSources(state.doc)) {
     for (let index = 0; index < quotes.length; index += 1) if (`${owner}#${index}` === key) return { code: null, quote: quotes[index] };
   }
@@ -4443,9 +4413,7 @@ function handleDecision(action, line, button) {
 
 // --- answers: typed on the page, sent together ---
 
-// Release 3: one send carries everything the page holds (answersPayload), whichever button sent it - "Send answers",
-// or "Send changes" in the earlier answers or beside the date (D-X-73) - and a refusal's sentence stays in that panel
-// across every redraw of the document (the hold's 409 on "Use" among them).
+// Release 3: one send carries all the page holds (D-X-73).
 function sendAnswers(button) {
   if (!state.doc) return undefined;
   const place = ['changes', 'date'].includes(button?.dataset?.place) ? button.dataset.place : 'answers';
@@ -4467,7 +4435,7 @@ function sendAnswers(button) {
       const count = payload.answers.length;
       await afterChange(count === 1 ? 'Answer sent. A new coding review has started.' : count ? `${count} answers sent. A new coding review has started.` : 'A new coding review has started.');
     } catch (error) {
-      // a send of release 2's shape (typed answers only) is answered as release 2 does
+      // release 2's shape is answered as release 2 does
       const found = payload.found || payload.changes || payload.service_date;
       if (found && error.status === 409 && error.code !== 'client_outdated') state.sendNote = { id: encounter, place, text: error.message };
       showError(errorId, error.message);
@@ -4476,8 +4444,7 @@ function sendAnswers(button) {
   });
 }
 
-// Release 3: what the member picks or writes about found answers and the date redraws the review column alone, so the
-// viewer and the passage marked in it stay as they are.
+// Release 3: the review column alone.
 function redrawColumn() {
   const column = $('#reviewColumn');
   if (!column || !state.doc) return;
@@ -4487,20 +4454,17 @@ function redrawColumn() {
   restoreFocus(keep);
 }
 
-// "Use" or "Not right" on a question's found answer: pressed again, neither (nothing is picked for him).
 function pickFound(question, pick) {
   if (state.picks.get(question) === pick) state.picks.delete(question);
   else state.picks.set(question, pick);
   redrawColumn();
 }
 
-// "Use all found answers": "Use" on each found answer of the round, each named; nothing is sent until he sends.
 function useAllFound() {
   for (const question of questionsOf(state.doc)) if (foundOf(question)?.state === 'found') state.picks.set(question.id, 'use');
   redrawColumn();
 }
 
-// Change on an earlier found answer opens its box (his own words, required to send); pressed again, it closes.
 function toggleChange(id) {
   if (state.changes.has(id)) state.changes.delete(id);
   else state.changes.set(id, '');
@@ -4513,7 +4477,6 @@ function toggleReject(id) {
   redrawColumn();
 }
 
-// "Send changes" shows itself while something is waiting, without a redraw that would take the member's place.
 function showChangesWaiting() {
   const waiting = changesWaiting(state.doc, uiState());
   for (const button of $$('[data-action="send-changes"]')) button.hidden = !waiting;
@@ -4989,7 +4952,7 @@ function clearScreen() {
   state.doc = null;
   state.docKey = '';
   state.viewerKey = '';
-  forgetPicks();  // release 3: the found answers' picks and changes go with the document (its quotes went with it)
+  forgetPicks();  // release 3
   const main = $('#main');
   if (main) main.innerHTML = '';
   for (const dialog of $$('dialog')) {
@@ -5301,7 +5264,6 @@ function onClick(event) {
     generateReport(report.dataset.exportKind, report.dataset.exportFmt);
     return;
   }
-  // release 3: the found answers' picks, Change and Not right of an earlier one
   const picked = target.closest('[data-found-pick]');
   if (picked) {
     pickFound(picked.dataset.question, picked.dataset.foundPick);
@@ -5348,7 +5310,7 @@ function onInput(event) {
   else if (input.matches?.('textarea[data-answer]')) {
     state.answers.set(input.dataset.answer, input.value);
     hideError('answersError');
-  } else if (input.matches?.('input[data-found-choice]')) {  // release 3: a conflict's option, Not documented, Other
+  } else if (input.matches?.('input[data-found-choice]')) {  // release 3
     state.picks.set(input.dataset.foundChoice, input.value);
     redrawColumn();
   } else if (input.matches?.('textarea[data-change]')) {
