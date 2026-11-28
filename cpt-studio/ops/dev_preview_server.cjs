@@ -577,7 +577,7 @@ function played(id, advance) {
     },
     progress: { ...base.progress, started_at: iso(play.started), server_time: iso(now), finished_at: done ? iso(now - 1000) : null },
     round: { number: shownRound(play), trigger: next ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null,
-      automatic: Boolean(play.automatic) },
+      automatic: Boolean(play.automatic), found_used: foundUsed(play) },
     answers: play.automatic ? automaticAnswers(play) : play.answers,
     // release 3: the corrected date once sent; the date correctable while nothing runs
     ...(play.release3 ? { service_date_corrected: play.corrected || null, can_correct_date: done } : {}),
@@ -592,7 +592,22 @@ const R3_NOT_FOUND = 'f9900000-0000-4000-8000-000000000003';
 const R3_AUTO_USED = 'f9900000-0000-4000-8000-000000000004';
 const R3_AUTO_WITHDRAWN = 'f9900000-0000-4000-8000-000000000005';
 const HOLD = 'Answers found in the document are paused; answer the question yourself.';  // the server's, word for word
-const NOT_SAVED = 'This could not be saved. Check the form and try again.';
+// the server's sentences for a malformed send, word for word (studio.decisions FOUND_ITEM and FOUND_TWICE, studio.api
+// CORRECTED_DATE_FORM); a stale page's is CHANGED, studio.decisions.ROUND_CHANGED (the lead's decisions-3 A-Q2;
+// refutation round 1, contract-3)
+const FOUND_ITEM = 'Each found answer is named by its id, with use true or false.';
+const FOUND_TWICE = 'Name each found answer once.';
+const DATE_FORM = 'Service date must be a date in YYYY-MM-DD form.';
+// a date as studio.api._service_date takes one: YYYY-MM-DD and a day of the calendar, year 1 on (date.fromisoformat)
+// (Date.parse is NaN for a month 13 or a day 32, where toISOString would throw; V8 rolls 2026-02-30 over to March)
+const calendarDate = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-01') return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+};
+// the answers found in the document a played round was coded with (customer.round_json's found_used): those in force
+// when it started - the automatic round's two among them, the second withdrawn by CPT Studio only since
+const foundUsed = play => (play.answers || []).filter(item => item.kind === 'found' && !item.withdrawn).length + (play.automatic ? 2 : 0);
 // the passages the release-3 documents quote: the colonoscopy note's own lines (SYNTHETIC_DOCUMENTS), so the page can mark them
 const NOTE_LINES = () => SYNTHETIC_DOCUMENTS['synthetic-colonoscopy-note.txt'].pages[0];
 const choiceOf = quote => (quote.page ? `The document says: «${quote.text}» (page ${quote.page})` : `The document says: «${quote.text}»`);
@@ -644,7 +659,13 @@ function answersAnswer(doc, body, session) {
   const typed = Array.isArray(body?.answers) ? body.answers : [];
   const found = Array.isArray(body?.found) ? body.found : [];
   const changes = Array.isArray(body?.changes) ? body.changes : [];
-  const date = body?.service_date;
+  const date = body?.service_date ?? undefined;  // null is no date, as studio.decisions.release_3_send reads it
+  const chosenOf = answer => answer?.chosen_from ?? undefined;  // nor is a null chosen_from a choice (change_send)
+  // the send's shape first, as studio.api and studio.decisions.change_send check it before anything is read
+  if (date !== undefined && !calendarDate(date)) return [400, { error: DATE_FORM, details: {} }];
+  if (found.some(item => typeof item?.use !== 'boolean' || typeof item?.found_answer !== 'string' || !item.found_answer)) return [400, { error: FOUND_ITEM, details: {} }];
+  const named = [...found, ...changes].map(item => item?.found_answer).concat(typed.map(chosenOf).filter(id => id !== undefined));
+  if (new Set(named).size !== named.length) return [400, { error: FOUND_TWICE, details: {} }];
   if (!typed.length && !found.length && !changes.length && date === undefined) return [400, { error: 'Write an answer to at least one question.', details: {} }];
   const questions = new Map((doc.questions || []).map(question => [question.id, question]));
   const offered = new Map((doc.questions || []).filter(question => question.found).map(question => [question.found.id, question]));
@@ -654,34 +675,36 @@ function answersAnswer(doc, body, session) {
     if (!questions.has(answer?.question_id)) return [409, { error: 'A question is no longer asked. Reload the page.', details: {} }];
     const value = words(answer.text);
     if (!value || [...value].length > MAX_ANSWER_CHARS) return [400, { error: 'Each answer needs text, up to 2,000 characters.', details: {} }];
-    const own = answer.chosen_from === undefined ? null : offered.get(answer.chosen_from);
-    if (answer.chosen_from !== undefined && !(own?.found.state === 'conflicting' && own.found.options.some(option => option.choice === value))) {
-      return [400, { error: NOT_SAVED, details: {} }];
+    const own = chosenOf(answer) === undefined ? null : offered.get(answer.chosen_from);
+    if (chosenOf(answer) !== undefined && !(own?.found.state === 'conflicting' && own.found.options.some(option => option.choice === value))) {
+      return [409, { error: CHANGED, details: {} }];  // not one of the options shown: a stale page (decisions-3 A-Q2)
     }
   }
   for (const item of found) {
     // "Use" names a found answer of this round; "Not right" one of this round's, or an earlier one in force
     const inForce = earlier.has(item?.found_answer) && !earlier.get(item.found_answer).withdrawn;
     const known = offered.get(item?.found_answer)?.found.state === 'found' || (item?.use === false && inForce);
-    if (typeof item?.use !== 'boolean' || !known) return [409, { error: CHANGED, details: {} }];
+    if (!known) return [409, { error: CHANGED, details: {} }];
     if (item.use && flags.hold) return [409, { error: HOLD, details: {} }];
   }
   for (const item of changes) {
     if (earlier.get(item?.found_answer)?.can_change !== true) return [409, { error: CHANGED, details: {} }];
     if (!words(item.text) || [...words(item.text)].length > MAX_ANSWER_CHARS) return [400, { error: 'Each answer needs text, up to 2,000 characters.', details: {} }];
   }
-  if (date !== undefined && (doc.can_correct_date !== true || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) return [400, { error: NOT_SAVED, details: {} }];
+  if (date !== undefined && doc.can_correct_date !== true) return [409, { error: CHANGED, details: {} }];  // ICD-10 off (decisions-3 A-Q2)
+  // the round this send starts is coded with every found answer in force after it (customer.round_json's found_used)
+  const gone = new Set([...found.filter(item => !item.use).map(item => item.found_answer), ...changes.map(item => item.found_answer)]);
+  const used = [...earlier.values()].filter(item => !item.withdrawn && !gone.has(item.id)).length + found.filter(item => item.use).length;
   const play = plays.get(doc.id);
   if (play) {
     const at = iso(Date.now());
     const by = session.user.label;
     const row = (question, answer, extra = {}) => ({ question, answer, by, at, kind: 'practice', id: crypto.randomUUID(), quotes: [], reading: null, withdrawn: null, can_change: false, ...extra });
-    const gone = new Set([...found.filter(item => !item.use).map(item => item.found_answer), ...changes.map(item => item.found_answer)]);
     // a send of release 2's shape plays as release 2's did (its answers alone); a release-3 send keeps the answers in force
     const kept = found.length || changes.length || date !== undefined ? (play.answers || []).filter(item => !gone.has(item.id)) : [];
     play.answers = [...kept,
       ...typed.map(answer => {
-        const option = answer.chosen_from === undefined ? null : offered.get(answer.chosen_from).found.options.find(item => item.choice === words(answer.text));
+        const option = chosenOf(answer) === undefined ? null : offered.get(answer.chosen_from).found.options.find(item => item.choice === words(answer.text));
         return row(questions.get(answer.question_id).text, words(answer.text), option ? { kind: 'chosen', quotes: [{ text: option.text, page: option.page ?? null }] } : {});
       }),
       ...found.filter(item => item.use).map(item => {
@@ -697,7 +720,21 @@ function answersAnswer(doc, body, session) {
     play.reads = 0;
     play.started = Date.now() + 1000;
   }
-  return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false } }];
+  return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false, found_used: used } }];
+}
+
+// POST retry, as studio.api takes it: [status, answer] - the act answers customer.round_json, every key of the contract's
+// round with it (refutation round 1, contract-4); a document that offers Retry is played forward from here, as an upload
+// is: a new coding review of it (an earlier review's first), coded with the found answers in force (none withdrawn)
+function retryAnswer(doc) {
+  if (!doc.progress?.can_retry) return [409, { error: 'This document cannot be retried right now.', details: {} }];
+  const number = (doc.round?.number || 0) + 1;
+  const answers = doc.answers || [];
+  startPlay(doc.id, {
+    at: Date.parse(doc.created_at), answers, round: number, trigger: 'retry', title: doc.title,
+    name: doc.document.name, kind: doc.document.kind, mediaType: doc.document.media_type, size: doc.document.size, context: doc.context,
+  });
+  return [201, { round: { number, trigger: 'retry', finished_at: null, automatic: false, found_used: foundUsed({ answers }) } }];
 }
 
 // POST /__preview__/automatic: the played upload's next coding review is the automatic one (R3-12), numbered one higher
@@ -887,14 +924,8 @@ function handleChange(res, doc, action, body, session) {
   if (action === 'stop') return doc.progress?.can_stop ? json(res, 200, { stopped: true }) : apiError(res, 409, 'Nothing is running for this document.');
   if (action === 'resume') return doc.progress?.can_resume ? json(res, 201, { resumed: true }) : apiError(res, 409, 'There is nothing to resume for this document.');
   if (action === 'retry') {
-    if (!doc.progress?.can_retry) return apiError(res, 409, 'This document cannot be retried right now.');
-    // a new coding review of the document (an earlier review's first): played forward from here, as an upload is
-    const number = (doc.round?.number || 0) + 1;
-    startPlay(doc.id, {
-      at: Date.parse(doc.created_at), answers: doc.answers || [], round: number, trigger: 'retry', title: doc.title,
-      name: doc.document.name, kind: doc.document.kind, mediaType: doc.document.media_type, size: doc.document.size, context: doc.context,
-    });
-    return json(res, 201, { round: { number, trigger: 'retry', finished_at: null } });
+    const [status, payload] = retryAnswer(doc);
+    return json(res, status, payload);
   }
   const [status, payload] = reportAnswer(doc, body);
   return json(res, status, payload);
@@ -1014,4 +1045,5 @@ if (require.main === module) {
 
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
   viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
-  answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays };
+  answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays,
+  retryAnswer };

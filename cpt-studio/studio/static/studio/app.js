@@ -1698,10 +1698,10 @@ function datePanel(doc, ui = {}) {
   return `<section class="date-panel" aria-label="${CORRECT_DATE}">${said}${can ? `<button type="button" class="button secondary" data-action="correct-date" aria-expanded="${Boolean(ui.dateOpen)}">${CORRECT_DATE}</button>${field}` : ''}</section>`;
 }
 
-// Release 3 (R3-12).
+// Release 3 (R3-12): the round's own count of the answers it was coded with, a withdrawn one included.
 function automaticBanner(doc) {
-  const used = answersOf(doc).filter(item => item.kind === 'found' && !item.withdrawn).length;
-  if (doc?.round?.automatic !== true || !used) return '';
+  const used = Number.isInteger(doc?.round?.found_used) ? doc.round.found_used : 0;
+  if (doc?.round?.automatic !== true || used < 1) return '';
   return `<p class="found-banner" role="status">${icon('info')}<span>${escapeHtml(`This coding review used ${plural(used, 'answer', 'answers')} found in the document. You can change any of them below.`)}</span></p>`;
 }
 

@@ -19,6 +19,7 @@ answers and their acts, lane R's check); phase U2's merged-tree cases are listed
 import copy
 import hashlib
 import io
+import json
 import sys
 import types
 import uuid
@@ -28,11 +29,14 @@ from types import SimpleNamespace
 from unittest import mock
 
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from pypdf import PdfReader
 
 from studio import audit, customer, decisions, exports, jobs, models, physician_report, state
+from tests.support import coding as f
+from tests.support import found_answers as fa
 from tests.support import rounds as r
+from tests.support.found_answers import Action, FoundAnswersMixin, act as found_act
 
 Round = models.CodingRound
 DRAFT, APPROVED = exports.DRAFT, exports.APPROVED
@@ -194,6 +198,65 @@ class ReleaseTwoParityTests(TestCase):
         self.assertIn('release_3_snapshot', exports.snapshot.__code__.co_names)
 
 
+class ReleaseTwoParityStoredRowsTests(r.CustomerCase, TestCase):
+    """Refutation round 1, bytes-2 (U-Q4 over stored rows): a typed answer beside found answers the page never shows is
+    release 2's content - the draft and the approved report are release 2's snapshot and bytes, @3 - where the doubles
+    above could not reach exports' rule (no found row, so the typed answers were never read). The control: a found
+    answer in force is release 3's, @4."""
+    Q = 'Were biopsies taken?'
+    NONE = dict(answer='', value='', quotes=[], verdict='', alone=None, accepted=False, reason='not_answered')
+    UNSEEN = {'not in the document': dict(NONE, outcome='not_in_document'),
+              'not documented, asked by an earlier round': dict(NONE, outcome='not_documented'),
+              'a conflict with no located passage': dict(NONE, outcome='conflicting'),
+              'a proposal not confirmed': dict(NONE, outcome='answered', answer='Two biopsies.', value='yes',
+                                               quotes=[{'text': 'Two biopsies were taken.', 'page': 1}],
+                                               verdict='disagree', alone=False, reason='not_agreed')}
+
+    def coded(self, fields, used=False):
+        """Round 1 asking Q, its found answer ``fields``, the practice's typed answer; round 2 done, L1 approved."""
+        enc = self.encounter(pdf=False)
+        first = r.write_round(enc, codes=[r.row('45385', 'ready'), r.row('45380', 'needs_answer', question=self.Q)],
+                              questions=[{'id': 'q1', 'text': self.Q, 'lines': ['L2'], 'source': 'reader'}])
+        row = models.FoundAnswer.objects.create(round=first, question_key='q1', question=self.Q, **fields)
+        if used:
+            models.FoundAnswerAction.objects.create(found_answer=row, action='used', actor=self.reviewer)
+        models.CodingAnswer.objects.create(encounter=enc, round=first, question=self.Q, answer='Yes.',
+                                           answered_by=self.reviewer)
+        second = r.write_round(enc, codes=[r.row('45385', 'ready')], trigger=Round.ANSWERS)
+        self.assertEqual(self.decide(enc, 'L1', '45385', 'approve').status_code, 201)
+        return enc, Round.objects.get(pk=second.pk)
+
+    def reports(self, enc, round_):
+        now = T0 + timedelta(hours=1)
+        current = state.current_decisions(round_)
+        for kind in (DRAFT, APPROVED):
+            yield kind, exports.snapshot(enc, round_, current, kind, self.reviewer, now), current, now
+
+    def test_a_typed_answer_beside_found_answers_never_shown_is_release_2s_byte_for_byte(self):
+        r2_exports, r2_report = oracle('exports'), oracle('physician_report')
+        for name, fields in self.UNSEEN.items():
+            enc, round_ = self.coded(fields)
+            for kind, snap, current, now in self.reports(enc, round_):
+                with self.subTest(found=name, kind=kind):
+                    self.assertIs(snap['release_3']['shown'], False)
+                    expected = r2_exports.snapshot(enc, round_, current, kind, self.reviewer, now)
+                    self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
+                    made = physician_report.render(snap, encounter=enc, round_=round_)
+                    self.assertEqual(made, r2_report.render(expected, encounter=enc, round_=round_))
+                    self.assertIn('cpt-studio-customer-export@3', flat(made))
+
+    def test_the_control_a_found_answer_in_force_is_release_3s(self):
+        accepted = dict(outcome='answered', answer='Two biopsies.', value='yes',
+                        quotes=[{'text': 'Two biopsies were taken.', 'page': 1}], verdict='agree', alone=True,
+                        accepted=True, reason='accepted')
+        enc, round_ = self.coded(accepted, used=True)
+        for kind, snap, _current, _now in self.reports(enc, round_):
+            with self.subTest(kind=kind):
+                self.assertIs(snap['release_3']['shown'], True)
+                self.assertIn('cpt-studio-customer-export@4', flat(physician_report.render(snap, encounter=enc,
+                                                                                           round_=round_)))
+
+
 # --- what a report adds (R3-17) ---------------------------------------------------------------------------------------------
 
 def reference(state_, text, title=None, release=None):
@@ -284,6 +347,8 @@ class Scenario:
         stack.enter_context(mock.patch.object(jobs, 'round_icd10', ROUND_ICD10, create=True))
         stack.enter_context(mock.patch.object(customer, '_icd10cm', self.lists()))
         stack.enter_context(mock.patch.object(customer, 'found_records', return_value=self.found))
+        # the answer step on for the doubled workspace (the draft lists what this round offers only then, as the page)
+        stack.enter_context(mock.patch.object(customer, 'feature_modes', return_value=('on', 'show')))
         stack.enter_context(mock.patch.object(customer, 'workspace_members', return_value={MEMBER.pk}))
         stack.enter_context(mock.patch.object(exports, '_answers_before', return_value=self.answers))
         stack.enter_context(mock.patch.object(exports, '_chosen_codes', return_value={'45380'}))
@@ -459,3 +524,105 @@ class ChosenCodesTests(r.CustomerCase, TestCase):
         answer = typed('Was a biopsy taken?', 'The document says: «No biopsy.» (page 2)', T0, chosen_from=conflict.pk)
         self.assertEqual(exports._chosen_codes(record, [answer]), {'45380'})
         self.assertEqual(exports._chosen_codes(record, [typed('Was a biopsy taken?', 'No.', T0)]), set())
+
+
+class DraftFoundAnswersTests(r.CustomerCase, TestCase):
+    """Refutation round 1, truth-4: the draft lists what the latest round offers of the answers found in the document
+    exactly as the page shows them - only with the answer step on for the workspace (customer.page_questions); with it
+    off, or outside the features' scope, neither the page nor the draft shows them, and the draft stays release 2's
+    (@3). Real rows: a GI and a neurosurgery practice, through the API (exports.create's locked read)."""
+
+    def searched_in(self, slug):
+        """A pasted document of a new practice of category ``slug`` whose round 1 is done, asked lane A's two questions,
+        its found answer to q1 accepted and acted on by nobody: (the document, its reviewer)."""
+        ws = f.workspace(f'Practice {slug}', slug=slug)
+        user = f.member(ws)
+        enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare')
+        f.paste(enc, user)
+        fa.found(r.write_round(enc, codes=fa.CODES, questions=fa.QUESTIONS))
+        return enc, user
+
+    def test_the_draft_lists_what_the_round_offers_only_where_the_page_shows_it(self):
+        for slug, auto_answer, shown in ((f.GI, 'off', False), (f.NEUROSURGERY, 'auto', False), (f.GI, 'show', True)):
+            with self.subTest(practice=slug, auto_answer=auto_answer), override_settings(
+                    ICD10='off', AUTO_ANSWER=auto_answer, FEATURE_SPECIALTIES=('gastroenterology',)):
+                enc, user = self.searched_in(slug)
+                client = self.client_for(user)
+                page = client.get(f'/api/encounters/{enc.pk}').json()
+                self.assertEqual([question['found'] is not None for question in page['questions']], [shown, False])
+                locked = models.Encounter.objects.select_related('workspace__category').get(pk=enc.pk)
+                round_ = state.latest_round(enc)
+                snap = exports.snapshot(locked, round_, {}, DRAFT, user, T0)
+                self.assertEqual(([entry['kind'] for entry in snap['release_3']['found']], snap['release_3']['shown']),
+                                 (['offered'] if shown else [], shown))
+                made = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+                    {'kind': 'draft', 'fmt': 'pdf', 'round': round_.number}), content_type='application/json')
+                self.assertEqual(made.status_code, 201, made.content[:300])
+                text = flat(client.get(made.json()['download_url']).content)
+                self.assertEqual(f'The coding review read this as: {fa.READING}' in text, shown)
+                self.assertIn(exports.FORMAT_VERSION_R3 if shown else exports.FORMAT_VERSION, text)
+
+
+class StoredReportCurrencyTests(FoundAnswersMixin, r.CustomerCase, TestCase):
+    """Refutation round 1, bytes-0: a stored report is answered again only while nothing it prints has changed - a
+    decision on its round (release 1), and since release 3 an act on a found answer of the document (CPT Studio's
+    withdrawal starts no round and records no decision, yet both reports print it, R3-17) and, for a round whose notes
+    are checked again on reading, an ICD-10-CM release installed (D-F-40). The page marks such a report earlier, and the
+    next request makes a fresh one, which a request after it answers again."""
+
+    def listed(self, enc):
+        return sorted((item['kind'], item['current'])
+                      for item in self.client.get(f'/api/encounters/{enc.pk}').json()['reports'])
+
+    def made(self, enc, kind):
+        """(status, the export as answered, its PDF's text) of a request for the ``kind`` report of the round shown."""
+        response = self.client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+            {'kind': kind, 'fmt': 'pdf', 'round': state.latest_round(enc).number}), content_type='application/json')
+        answered = response.json()
+        return response.status_code, answered, flat(self.client.get(answered['download_url']).content)
+
+    def test_a_withdrawal_after_a_report_marks_it_earlier_and_the_next_request_prints_it(self):
+        enc, _first, row = self.searched()
+        self.members_round(enc, row)  # round 2, done: L1 45385, coded with row, which the reviewer used
+        self.assertEqual(self.decide(enc, 'L1', '45385', 'approve').status_code, 201)
+        for kind in ('approved', 'draft'):
+            status, _answered, text = self.made(enc, kind)
+            self.assertEqual(status, 201)
+            self.assertNotIn('Withdrawn by CPT Studio', text)
+        self.assertEqual(self.listed(enc), [('approved', True), ('draft', True)])
+        rounds, decided = models.CodingRound.objects.filter(encounter=enc).count(), models.CodeDecision.objects.count()
+        found_act(row, Action.WITHDRAWN, actor=f.user('platform-operator'))  # CPT Studio's withdrawal
+        self.assertEqual((models.CodingRound.objects.filter(encounter=enc).count(), models.CodeDecision.objects.count()),
+                         (rounds, decided), 'no round started, no decision recorded')
+        self.assertEqual(self.listed(enc), [('approved', False), ('draft', False)])
+        for kind in ('approved', 'draft'):
+            with self.subTest(report=kind):
+                status, fresh, text = self.made(enc, kind)
+                self.assertEqual(status, 201, 'made again: the stored copy omits the withdrawal')
+                self.assertIn('Withdrawn by CPT Studio', text)
+                status, again, _text = self.made(enc, kind)
+                self.assertEqual((status, again['id']), (200, fresh['id']), 'the fresh copy is current: answered again')
+
+    def test_a_release_installed_after_a_report_whose_note_is_checked_again_marks_it_earlier(self):
+        from tests.test_r3_dx_lists import install_synthetic_release  # lane R's synthetic FY2027 (lane C's tests)
+
+        def coded(state_):
+            enc = self.encounter()  # date of service 2026-11-02: in FY2027
+            round_ = r.write_round(enc, codes=[r.row('45385', 'ready')], diagnoses=[r.diagnosis_row(
+                'D1', 'K63.5', 'ready', reference=r.synthetic_fact('K63.5', state_))])
+            Round.objects.filter(pk=round_.pk).update(context={**round_.context, jobs.ICD10_KEY: 'on'})
+            return enc
+        checked_again, stored = coded('not_installed'), coded('valid')
+        status, _answered, text = self.made(checked_again, 'draft')
+        self.assertEqual(status, 201)
+        self.assertIn('not installed yet', text)
+        self.assertEqual(self.made(stored, 'draft')[0], 201)
+        install_synthetic_release()
+        self.assertEqual((self.listed(checked_again), self.listed(stored)), ([('draft', False)], [('draft', True)]),
+                         'only a report whose note was checked again on reading')
+        status, fresh, text = self.made(checked_again, 'draft')
+        self.assertEqual(status, 201, 'made again: the stored copy still says the lists are not installed')
+        self.assertNotIn('not installed yet', text)
+        self.assertIn(customer.CHECKED_ON_OPEN, text)
+        self.assertEqual(self.made(checked_again, 'draft')[:2][0], 200)
+        self.assertEqual(self.made(stored, 'draft')[0], 200, 'a note never checked again: the stored copy stands')
