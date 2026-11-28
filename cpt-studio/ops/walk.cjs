@@ -3715,7 +3715,7 @@ async function main(argv) {
         print(`${evidence.run_error}\n`);
         break;
       }
-      ctx.docDir = privateFolder(path.join(opts.out, safeName(doc.title)));
+      ctx.docDir = privateFolder(path.join(opts.out, 'documents', safeName(doc.title)));  // X3-6: no name meets STOP, evidence.json or browser-downloads
       print(`${doc.name} ... `);
       const record = await verifyDocument(page, ctx, { anonymous }, doc);
       evidence.documents.push(record);

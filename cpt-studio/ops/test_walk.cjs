@@ -2152,7 +2152,8 @@ test('X1-8 (phileak-2): a download is kept as one copy, moved inside --out, read
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
   assert.match(source, /\n  privateFolder\(opts\.out\);\n/);
   assert.match(source, /chromium\.launch\(browserOptions\(opts\.out\)\)/);
-  assert.match(source, /ctx\.docDir = privateFolder\(path\.join\(opts\.out, safeName\(doc\.title\)\)\);/);
+  assert.equal((source.match(/ctx\.docDir = privateFolder\(path\.join\(opts\.out, 'documents', safeName\(doc\.title\)\)\);/g) || []).length, 1);
+  assert.equal((source.match(/ctx\.docDir = /g) || []).length, 1, 'one place makes a document\'s folder (X3-6)');
   assert.equal((source.match(/await keepDownload\(download, file\);/g) || []).length, 2);
   assert.equal((source.match(/saveAs\(/g) || []).length, 0, 'no download is copied out of the browser');
 });
@@ -2436,7 +2437,7 @@ test('an export is a .pdf read page by page, every page marked synthetic with it
   assert.deepEqual(failed(walk.exportChecks({ kind: 'draft', error: 'the export option is disabled' }, enc, 'draft')), ['export.draft']);
 });
 
-test('X2-7 (round 2, page-3): every document\'s folder is a child of --out itself - a --docs file named \'...pdf\' (its title \'..\') or \'..pdf\' (\'.\') among them - so no download lands outside --out and --out\'s parent keeps its mode', () => {
+test('X2-7 (round 2, page-3): every document\'s folder is a child of --out\'s own documents folder (X3-6) - a --docs file named \'...pdf\' (its title \'..\') or \'..pdf\' (\'.\') among them - so no download lands outside --out and --out\'s parent keeps its mode', () => {
   const dir = scratch();
   const docs = path.join(dir, 'docs');
   fs.mkdirSync(docs);
@@ -2449,10 +2450,11 @@ test('X2-7 (round 2, page-3): every document\'s folder is a child of --out itsel
   const documents = walk.documentsOf(docs, { serviceDate: '2026-11-20', insurance: 'commercial' });
   assert.deepEqual(documents.map(doc => doc.title).sort(), ['.', '..', '..', '..', '...', '..x', 'Synthetic control']);
   for (const doc of documents) {
-    const folder = walk.privateFolder(path.join(out, walk.safeName(doc.title)));  // as main makes it (pinned above)
-    assert.equal(path.dirname(folder), out, doc.name);
-    assert.ok(![out, dir].includes(path.resolve(folder)), doc.name);
+    const folder = walk.privateFolder(path.join(out, 'documents', walk.safeName(doc.title)));  // as main makes it (pinned above)
+    assert.equal(path.dirname(folder), path.join(out, 'documents'), doc.name);
+    assert.ok(![out, dir, path.join(out, 'documents')].includes(path.resolve(folder)), doc.name);
   }
+  assert.equal(fs.statSync(path.join(out, 'documents')).mode & 0o777, 0o700, 'the documents folder is its owner\'s only');
   assert.equal(fs.statSync(dir).mode & 0o777, 0o755, '--out\'s parent keeps its mode');
   // the rule, whatever a name: '.' and '..' are the only names that leave the folder, and neither is ever given
   for (const name of ['', '.', '..', '...', '..x', 'x..', '. .', '/', '../x', 'a/../..', '.'.repeat(81), 'Müller ..']) {
@@ -2460,6 +2462,33 @@ test('X2-7 (round 2, page-3): every document\'s folder is a child of --out itsel
     assert.ok(!['.', '..'].includes(safe) && !safe.includes('/') && safe.length > 0, JSON.stringify(name));
   }
   assert.deepEqual(['.', '..', '...', '..x'].map(walk.safeName), ['document', 'document', '...', '..x']);
+});
+
+test('X3-6 (round 3, file-2): a --docs document named as one of the run\'s own names - STOP, evidence.json, browser-downloads, documents - keeps its folder under --out\'s documents folder, so it stops no run, leaves the evidence writable and shares no folder with the browser', () => {
+  const dir = scratch();
+  const docs = path.join(dir, 'docs');
+  fs.mkdirSync(docs);
+  const names = ['STOP.txt', 'STOP.pdf', 'evidence.json.txt', 'evidence.json.pdf', 'browser-downloads.pdf', 'documents.txt', 'Synthetic control.txt'];
+  for (const name of names) fs.writeFileSync(path.join(docs, name), 'synthetic placeholder, not a document\n');
+  const out = walk.privateFolder(path.join(dir, 'walk-out'));
+  const downloads = walk.browserOptions(out).downloadsPath;
+  const documents = walk.documentsOf(docs, { serviceDate: '2026-11-20', insurance: 'commercial' });
+  assert.deepEqual(documents.map(doc => doc.title).sort(),
+    ['STOP', 'STOP', 'Synthetic control', 'browser-downloads', 'documents', 'evidence.json', 'evidence.json']);
+  const folders = documents.map(doc => walk.privateFolder(path.join(out, 'documents', walk.safeName(doc.title))));  // as main makes it (pinned above)
+  // the control: the same names made where the walk made them before X3-6 are the run's own names, and collide
+  const control = walk.privateFolder(path.join(dir, 'before-x3-6'));
+  for (const doc of documents) walk.privateFolder(path.join(control, walk.safeName(doc.title)));
+  assert.equal(walk.stopRequested(control), true, 'the control: a folder named STOP in --out reads as the STOP file');
+  assert.throws(() => walk.writeEvidence(path.join(control, 'evidence.json'), { schema: walk.EVIDENCE_SCHEMA }), { code: 'EISDIR' }, 'the control');
+  // under --out's documents folder: no STOP, the evidence written, the browser's folder its own
+  assert.equal(walk.stopRequested(out), false, 'no document\'s folder reads as the STOP file');
+  walk.writeEvidence(path.join(out, 'evidence.json'), { schema: walk.EVIDENCE_SCHEMA });
+  assert.ok(fs.statSync(path.join(out, 'evidence.json')).isFile(), 'the evidence is a file');
+  assert.deepEqual(fs.readdirSync(downloads), [], 'no document\'s folder is the browser\'s');
+  assert.deepEqual(fs.readdirSync(out).sort(), ['browser-downloads', 'documents', 'evidence.json']);
+  for (const folder of folders) assert.equal(path.dirname(folder), path.join(out, 'documents'), folder);
+  assert.deepEqual(fs.readdirSync(path.join(out, 'documents')).sort(), ['STOP', 'Synthetic_control', 'browser-downloads', 'documents', 'evidence.json']);
 });
 
 test('X1-9 (page-2): the walk reads the export dialog on every export - the draft group has no Excel button, and without an approved line the Excel button is there and disabled', () => {
