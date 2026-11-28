@@ -314,9 +314,13 @@ round).
 - `readiness`: a draft once the latest round is done; the approved export once a code of it is approved; `blockers`
   say why not.
 - `reports[].current` is false for an export made from an earlier round, or before a later decision - or (release 3)
-  before what it prints changed with no decision: an act on a found answer of the document recorded after it (CPT
-  Studio's withdrawal, which starts no round), or an ICD-10-CM release installed after it for a round whose notes are
-  checked again on reading.
+  once what it prints changed with no decision. Each report records the state it was made from (the lead's D-X-84):
+  the acts on the document's found answers, the installed ICD-10-CM releases and, for a draft, whether it listed what
+  its round offers of the answers found; it is current only while that is still the state - so an act on a found answer
+  since (CPT Studio's withdrawal, which starts no round), another release installed for a round whose notes are checked
+  again on reading, or the answer step switched on or off for a draft whose round offers answers found, makes it
+  earlier. States are compared by what was committed, never by time: a withdrawal or an install in flight while the
+  report was made marks it earlier once it commits.
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 

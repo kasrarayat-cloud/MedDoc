@@ -598,6 +598,13 @@ const HOLD = 'Answers found in the document are paused; answer the question your
 const FOUND_ITEM = 'Each found answer is named by its id, with use true or false.';
 const FOUND_TWICE = 'Name each found answer once.';
 const DATE_FORM = 'Service date must be a date in YYYY-MM-DD form.';
+// an answer's or a change's text, and a send with nothing in it, as studio.decisions.answer_items and change_send read
+// them before anything is read (refutation round 2, repairs-5): the server's words, word for word
+const NOT_TEXT = 'An answer must be text.';
+const EMPTY = 'An answer cannot be empty. Write it, or leave that question out.';
+const TOO_LONG = 'An answer can be at most 2,000 characters. Shorten it, then send.';
+const CHANGE_ITEM = 'Each change names the found answer it replaces and gives your answer.';
+const NOTHING = 'Write an answer to at least one question, then send.';
 // a date as studio.api._service_date takes one: YYYY-MM-DD and a day of the calendar, year 1 on (date.fromisoformat)
 // (Date.parse is NaN for a month 13 or a day 32, where toISOString would throw; V8 rolls 2026-02-30 over to March)
 const calendarDate = value => {
@@ -663,18 +670,25 @@ function answersAnswer(doc, body, session) {
   const chosenOf = answer => answer?.chosen_from ?? undefined;  // nor is a null chosen_from a choice (change_send)
   // the send's shape first, as studio.api and studio.decisions.change_send check it before anything is read
   if (date !== undefined && !calendarDate(date)) return [400, { error: DATE_FORM, details: {} }];
+  // each text as _text reads it (absent or null is empty), then trimmed: empty, or over 2,000 characters, is refused
+  const words = value => (typeof value === 'string' ? value.trim() : '');
+  const textRefused = value => (value != null && typeof value !== 'string' ? NOT_TEXT : !words(value) ? EMPTY : [...words(value)].length > MAX_ANSWER_CHARS ? TOO_LONG : null);
+  const typedRefused = typed.map(answer => textRefused(answer?.text)).find(Boolean);
+  if (typedRefused) return [400, { error: typedRefused, details: {} }];
   if (found.some(item => typeof item?.use !== 'boolean' || typeof item?.found_answer !== 'string' || !item.found_answer)) return [400, { error: FOUND_ITEM, details: {} }];
+  for (const item of changes) {
+    if (typeof item?.found_answer !== 'string' || !item.found_answer) return [400, { error: CHANGE_ITEM, details: {} }];
+    if (textRefused(item.text)) return [400, { error: textRefused(item.text), details: {} }];
+  }
   const named = [...found, ...changes].map(item => item?.found_answer).concat(typed.map(chosenOf).filter(id => id !== undefined));
   if (new Set(named).size !== named.length) return [400, { error: FOUND_TWICE, details: {} }];
-  if (!typed.length && !found.length && !changes.length && date === undefined) return [400, { error: 'Write an answer to at least one question.', details: {} }];
+  if (!typed.length && !found.length && !changes.length && date === undefined) return [400, { error: NOTHING, details: {} }];
   const questions = new Map((doc.questions || []).map(question => [question.id, question]));
   const offered = new Map((doc.questions || []).filter(question => question.found).map(question => [question.found.id, question]));
   const earlier = new Map((doc.answers || []).filter(item => item.kind === 'found').map(item => [item.id, item]));
-  const words = value => (typeof value === 'string' ? value.trim() : '');
   for (const answer of typed) {
     if (!questions.has(answer?.question_id)) return [409, { error: 'A question is no longer asked. Reload the page.', details: {} }];
     const value = words(answer.text);
-    if (!value || [...value].length > MAX_ANSWER_CHARS) return [400, { error: 'Each answer needs text, up to 2,000 characters.', details: {} }];
     const own = chosenOf(answer) === undefined ? null : offered.get(answer.chosen_from);
     if (chosenOf(answer) !== undefined && !(own?.found.state === 'conflicting' && own.found.options.some(option => option.choice === value))) {
       return [409, { error: CHANGED, details: {} }];  // not one of the options shown: a stale page (decisions-3 A-Q2)
@@ -689,10 +703,10 @@ function answersAnswer(doc, body, session) {
   }
   for (const item of changes) {
     if (earlier.get(item?.found_answer)?.can_change !== true) return [409, { error: CHANGED, details: {} }];
-    if (!words(item.text) || [...words(item.text)].length > MAX_ANSWER_CHARS) return [400, { error: 'Each answer needs text, up to 2,000 characters.', details: {} }];
   }
   if (date !== undefined && doc.can_correct_date !== true) return [409, { error: CHANGED, details: {} }];  // ICD-10 off (decisions-3 A-Q2)
-  // the round this send starts is coded with every found answer in force after it (customer.round_json's found_used)
+  // the round this send starts is coded with every found answer in force after it (customer.round_json's found_used,
+  // which the server reads from the round's context 'found': lane A's phase A2, R3-12 - a server without it answers 0)
   const gone = new Set([...found.filter(item => !item.use).map(item => item.found_answer), ...changes.map(item => item.found_answer)]);
   const used = [...earlier.values()].filter(item => !item.withdrawn && !gone.has(item.id)).length + found.filter(item => item.use).length;
   const play = plays.get(doc.id);

@@ -9440,7 +9440,8 @@ test('R3 (D-X-72): the preview plays the answer step and takes the answers POST 
   const ok = (used = 0) => [201, { round: { number: 2, trigger: 'answers', finished_at: null, automatic: false, found_used: used } }];
   assert.deepEqual(Object.keys(ok()[1].round).sort(), Object.keys(CONTRACT.encounter.keys.round.keys).sort(), 'every key of the contract\'s round');
   const changed = [409, { error: preview.CHANGED, details: {} }];
-  assert.deepEqual(answer({ answers: [] }), [400, { error: 'Write an answer to at least one question.', details: {} }]);
+  assert.deepEqual(answer({ answers: [] }), [400, { error: 'Write an answer to at least one question, then send.', details: {} }]);
+  assert.deepEqual(answer({}), [400, { error: 'Write an answer to at least one question, then send.', details: {} }], 'the server\'s words (studio.decisions)');
   assert.deepEqual(answer({ answers: [{ question_id: third.id, text: 'Not recorded.' }] }), ok(), 'release 2\'s send');
   assert.deepEqual(answer({ answers: [], found: [{ found_answer: first.found.id, use: true }] }), ok(1), 'a found answer used, no typed answer');
   assert.deepEqual(answer({ found: [{ found_answer: second.found.id, use: true }] }), changed, 'a conflict is never "used"');
@@ -9462,7 +9463,21 @@ test('R3 (D-X-72): the preview plays the answer step and takes the answers POST 
   assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[1].id, text: 'Done.' }] }, session), ok(1), 'a withdrawn answer keeps Change; the one in force stays');
   assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[0].id, use: false }] }, session), ok(), 'Not right alone');
   assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[1].id, use: false }] }, session)[0], 409, 'a withdrawn answer is not in force');
-  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id, text: '  ' }] }, session)[0], 400);
+  // refutation round 2, repairs-5: a text is read before anything else, as studio.decisions.answer_items and change_send
+  // read it - the whole answer, the server's status and words
+  const empty = [400, { error: 'An answer cannot be empty. Write it, or leave that question out.', details: {} }];
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id, text: '  ' }] }, session), empty);
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id }] }, session), empty, 'no text is an empty one');
+  assert.deepEqual(answer({ changes: [{ found_answer: first.found.id, text: '  ' }] }), empty, 'a blank change is refused before what it names is read');
+  assert.deepEqual(answer({ changes: [{ found_answer: first.found.id, text: 'Done.' }] }), changed, 'its control: with text, the answer named cannot change');
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id, text: 'x'.repeat(2001) }] }, session),
+    [400, { error: 'An answer can be at most 2,000 characters. Shorten it, then send.', details: {} }]);
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id, text: 5 }] }, session),
+    [400, { error: 'An answer must be text.', details: {} }]);
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ text: 'Done.' }] }, session),
+    [400, { error: 'Each change names the found answer it replaces and gives your answer.', details: {} }]);
+  assert.deepEqual(answer({ answers: [{ question_id: third.id, text: ' ' }] }), empty, 'a typed answer\'s too');
+  assert.deepEqual(answer({ answers: [{ question_id: 'not-asked', text: ' ' }] }), empty, 'its text before the question it names');
   preview.flags.hold = true;
   try {
     assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: true }] }), [409, { error: preview.HOLD, details: {} }]);
