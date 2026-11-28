@@ -436,10 +436,12 @@ RELEASE_3_BLOBS = {
     # every request of a round with no found answer in force keeps its pin; it was f470d99a)
     'studio/fable/prompts.py': '7727f5550e476425c24ce906c9230fb4371cdf8a',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
-    # (lane C, refutation round 2, 2026-11-28: D-X-83 - the diagnosis section reader fails closed, combine's
-    # sections_read - no request's bytes move, the F2 pins unchanged; it was 6257018c6577cd12, and d72d014b4eed5070
-    # before refutation round 1's emphasis and dotted-code reading and the console's lists with a round's diagnoses)
-    'studio/fable/result.py': 'de78256e742906b798bb69491263d6437bb78b8b',
+    # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
+    # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
+    # request's bytes move, the F2 pins unchanged; it was de78256e742906b7 after refutation round 2's fail-closed
+    # reader, 6257018c6577cd12 before it, and d72d014b4eed5070 before refutation round 1's emphasis and dotted-code
+    # reading and the console's lists with a round's diagnoses)
+    'studio/fable/result.py': 'dce028d5d144b5f7fdf8f7fc1bcb113076c94b2b',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

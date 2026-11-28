@@ -59,14 +59,23 @@ LEFT_ALONE = ('Diagnosis: polyp', 'The diagnosis is K63.5.', 'ICD-10-CM is not c
               'Diagnosis - D3A.020 benign carcinoid of the appendix', 'Diagnosis: E11.9 type 2 diabetes',
               'End-stage renal disease is not documented.', 'Endoscopy reached the cecum.',
               'Reviewed with the attending.', 'Line-by-line reading of the note.',
-              'DXA scan is not part of this visit.')
+              'DXA scan is not part of this visit.',
+              # refutation round 3: what the widened rule (the line folded, hyphens joining words, list letters in
+              # parts, the word written longer) must leave alone
+              'Review-of-systems negative.', 'DX-reviewed by the attending.', 'End-to-end anastomosis was patent.',
+              'X-ray review is not part of this visit.', 'e.g. the polyp was removed whole.',
+              '\u03b1-fetoprotein was normal.', '<b>Impression</b>: two polyps.', 'A-line placement was confirmed.')
 # lines led by a section's word that are no marker (D-X-83: marker-like): with ICD-10 on each ends its section, as END
 # does, whatever follows the word - a code of any letter, a label, prose; release 2 ends only some of them
 MARKER_LED = ('DX: sigmoid polyp, see the impression', 'Dx of a polyp', 'DX: K63.5, the sigmoid polyp',
               'DX: Z1211, encounter for screening', 'DX: D12.5, benign neoplasm of the sigmoid colon',
               'Dx - E11.9 type 2 diabetes', 'DX: M17.11, osteoarthritis of the knee', '**DX**: polyp of the sigmoid',
               'DX: D3A.026, benign carcinoid tumor of the rectum', 'DX M1A.9XX0 chronic gout',
-              'Review of systems is negative.', 'End of the analysis.', '• DX D1 K63.5')
+              'Review of systems is negative.', 'End of the analysis.', '• DX D1 K63.5',
+              # refutation round 3: a hyphen joining the checker's words, a list number of another script, emphasis
+              # inside the word, markup, the word written longer, a label's number after "diagnosis"
+              'DX-REVIEW D1 K63.5', '\u2460 DX D1 K63.5', '**D**X D1 K63.5', '<b>DX D1 K63.5</b>', 'DXREV D1 K63.5',
+              'Diagnosis 1: K63.5', 'D\u2010X D1 K63.5', '&nbsp;DX D1 K63.5')
 # lines release 2 already takes for a section's end, which must end it the same way in both modes
 ENDING = ('# Heading', '**Summary**', '---', 'Line 2 45380', 'END', '```')
 
@@ -102,7 +111,7 @@ def crafted_checker_message(checker):
 
 def ended(message, role, codes):
     """(``message`` with each line release 3's reading with ICD-10 on takes for a section's end written as END - a
-    marker-like line (result._SECTION_LIKE, D-X-83) that is none of the ``role``'s own exact markers for a line of
+    marker-like line (result._section_like_at, D-X-83) that is none of the ``role``'s own exact markers for a line of
     ``codes`` (citations' line codes) nor END (result._place), before the final answer starts -, the lines
     rewritten). Release 2's reading of the rewritten message is what release 3's reading with ICD-10 on must give: the
     marker-like rule is the one difference, and it only ever ends a section (a quote then goes to the document, never
@@ -118,8 +127,12 @@ def ended(message, role, codes):
         if block.get('type') == 'text' and isinstance(block.get('text'), str):
             lines, rewritten, at = block['text'].split('\n'), [], offset
             for line in lines:
+                # the rule as the reader reads it (refutation round 3: the line as written and folded); a line
+                # with another line break inside it would be ended where its marker-like part starts, not at its
+                # start - the corpus holds none, and the transform says so rather than assume it
+                assert not (at < limit and result._SECTION_BREAK.search(line)), repr(line)
                 take = (at < limit and result._place(line, role, codes) is None
-                        and bool(result._SECTION_LIKE.match(line)))
+                        and result._section_like_at(line) is not None)
                 rewritten.append('END' if take else line)
                 at += len(line) + 1
             taken += [old for old, new in zip(lines, rewritten) if old != new]
