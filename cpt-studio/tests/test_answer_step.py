@@ -686,6 +686,45 @@ class EndsEarlyTests(StepCase):
         self.assertEqual(job.state, Job.SUCCEEDED)
         self.assert_done_with_its_questions(round_, 'error')
 
+    @staticmethod
+    def assert_settled_meanwhile_gets_nothing(case):
+        # lane A2's refutation round 1 (stop-0, falsegreen-0): while the answer checker sends, another worker's
+        # startup sweep settles the round (this process runs the job outside _live) - cancelled, or then resumed by
+        # him and finished done by its own job; the step's write finds it no longer running and writes nothing of
+        # the search over it, and starts no automatic round (job.state is not asserted: run_job saves its own over the
+        # sweep's, as release 2 does)
+        for name in ('cancelled', 'resumed and finished'):
+            with case.subTest(settled=name):
+                case.enc = f.encounter(case.ws, case.user, service_date='2026-10-05', insurance='medicare')
+                case.rev = f.upload(case.enc, case.user)
+                seen = {}
+
+                def answer_checker(request, name=name):
+                    jobs.mark_stale(startup=True)
+                    seen['swept'] = Round.objects.get(encounter=case.enc, number=1).state
+                    if name == 'resumed and finished':
+                        jobs.resume(case.enc, case.user)
+                        jobs.run_job(jobs.claim_next())
+                    seen['then'] = Round.objects.get(encounter=case.enc, number=1).state
+                    return checker()
+                fake = case.fake(answer_finder=finder(), answer_checker=answer_checker)
+                round_, job = case.code(fake)
+                case.assertEqual(seen['swept'], Round.CANCELLED)  # the control: settled mid-send
+                expected = Round.CANCELLED if name == 'cancelled' else Round.DONE
+                case.assertEqual(seen['then'], expected)
+                case.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+                case.assertEqual((round_.state, round_.answer_result), (expected, None))
+                case.assertFalse(Found.objects.filter(round=round_).exists())
+                case.assertEqual(case.events('answers.searched'), [])
+                case.assertEqual(len(case.events('coding.round_done')), 0 if name == 'cancelled' else 1)
+                case.assertEqual(Round.objects.filter(encounter=case.enc).count(), 1)
+                case.assertFalse(Job.objects.filter(encounter=case.enc, state=Job.QUEUED).exists())
+                case.assertFalse(Action.objects.filter(found_answer__round__encounter=case.enc).exists())
+                case.assertEqual(job.result['answers'], {'skipped': 'settled', 'rows': 0})
+
+    def test_a_round_settled_while_the_answer_checker_sends_gets_nothing_of_the_step(self):
+        self.assert_settled_meanwhile_gets_nothing(self)
+
     def test_a_write_the_guard_cannot_make_either_is_left_to_the_sweep_never_failed(self):
         # D-X-60: an exception after the combination is written never makes the round FAILED - not even when the
         # guard's own write fails: the round stays running, the stale sweep cancels it, and a Resume finishes it
@@ -829,6 +868,40 @@ class HoldBetweenTests(StepCase):
                                                                                      real_create(**kw))[1]):
             self.code(fake)
         self.assertEqual(order, ['lock', 'row'])
+
+    def test_the_hold_lock_is_taken_before_the_encounters_row_and_the_rows_are_written(self):
+        # lane A2's refutation round 1 (falsegreen-3): the order every act on found answers takes - the hold's lock,
+        # then the encounter's row - so a withdrawal (the lock exclusive, then the rows) and the step never deadlock
+        order = []
+        real_lock, real_locked, real_create = jobs.answer_hold_lock, jobs._locked, Found.objects.create
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        self.start()  # start_round's own row lock, taken before the spies
+        with mock.patch.object(jobs, 'answer_hold_lock', side_effect=lambda **kw: (order.append('lock'),
+                                                                                   real_lock(**kw))[1]), \
+                mock.patch.object(jobs, '_locked', side_effect=lambda enc: (order.append('encounter'),
+                                                                            real_locked(enc))[1]), \
+                mock.patch.object(Found.objects, 'create', side_effect=lambda **kw: (order.append('row'),
+                                                                                     real_create(**kw))[1]):
+            self.run_next()
+        self.assertEqual(order, ['lock', 'encounter', 'row'])
+
+    def test_a_hold_committed_while_the_step_waits_for_the_lock_leaves_nothing_accepted(self):
+        # D-F-36 (lane A2's refutation round 1, falsegreen-4): the hold is read again UNDER the hold's lock - a hold
+        # whose transaction held the lock exclusive when the step asked for it, committed while the step waited, is
+        # seen; a read before the lock would miss it
+        real_lock = jobs.answer_hold_lock
+
+        def hold_then_lock(**kwargs):
+            if not kwargs.get('exclusive'):  # the step's shared request
+                models.AnswerHold.objects.create(note='Synthetic hold committed while the step waited.', set_by=self.user)
+            return real_lock(**kwargs)
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, 'answer_hold_lock', side_effect=hold_then_lock):
+            round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        row = Found.objects.get(round=round_)
+        self.assertEqual((row.accepted, row.reason), (False, fable_answers.HOLD))
+        self.assertEqual(self.searched()['accepted'], 0)
 
 
 # --- never a paid answer read sent twice (D-X-58), and the deciding sends (R3-11) -----------------------------------------
@@ -1079,7 +1152,10 @@ class AutomaticRoundTests(StepCase):
                     if act is not None:
                         act()
                     return checker()
-                ceiling = str(4 * cost + worst + worst / 2) if name == 'ceiling' else None
+                # R3-12 (lane A2's refutation round 1, money-1): spent decides here - the four sends (4 * cost) plus
+                # twice the worst case are over it, twice the worst case alone, or with the reader's and the checker's
+                # sends only, is not
+                ceiling = str(2 * worst + 3 * cost) if name == 'ceiling' else None
                 settings_ = override_settings(DOCUMENT_CEILING_USD=ceiling) if ceiling else override_settings()
                 real_stands = jobs.answer_hold_stands
                 calls = []
@@ -1096,14 +1172,66 @@ class AutomaticRoundTests(StepCase):
                     self.assertTrue(Found.objects.get(round=first).accepted)  # accepted, and still no automatic round
 
     def test_an_automatic_round_that_cannot_be_queued_keeps_the_rows_and_starts_none(self):
-        self.fake(answer_finder=finder(), answer_checker=checker())
-        with mock.patch.object(jobs, '_automatic_over_ceiling', side_effect=DatabaseError('synthetic: lost')):
-            first, job = self.code()
-        self.assertEqual((first.state, job.state), (Round.DONE, Job.SUCCEEDED))
-        self.assertEqual(list(Found.objects.filter(round=first).values_list('accepted', flat=True)), [True])  # kept
-        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
-        self.assertFalse(Action.objects.exists())
-        self.assertEqual(self.searched()['accepted'], 1)
+        # lane A2's refutation round 1 (falsegreen-2): the failure comes once round N+1, its acts and its job are
+        # written - a statement PostgreSQL refuses (it aborts the transaction: only the savepoint keeps round N's
+        # rows), or an exception that refuses nothing (only the savepoint's rollback starts none)
+        from django.db import connection as db_connection
+
+        real = jobs.enqueue
+        for name in ('a statement the database refuses', 'an exception after the writes'):
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                self.fake(answer_finder=finder(), answer_checker=checker())
+                first = self.start()
+
+                def enqueue(kind, name=name, first=first, **kwargs):
+                    made = real(kind, **kwargs)
+                    if kwargs.get('key') != f'code:{first.pk}':  # round N+1's job, written
+                        if name == 'an exception after the writes':
+                            raise RuntimeError('synthetic: after the writes')
+                        with db_connection.cursor() as cursor:
+                            cursor.execute('SELECT 1 / 0')
+                    return made
+                with mock.patch.object(jobs, 'enqueue', new=enqueue):
+                    job = self.run_next()
+                first.refresh_from_db()
+                self.assertEqual((first.state, job.state), (Round.DONE, Job.SUCCEEDED))
+                self.assertEqual(list(Found.objects.filter(round=first).values_list('accepted', flat=True)), [True])
+                self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+                self.assertFalse(Action.objects.filter(found_answer__round__encounter=self.enc).exists())
+                self.assertFalse(Job.objects.filter(encounter=self.enc).exclude(pk=job.pk).exists())
+                self.assertEqual(self.searched()['accepted'], 1)
+                self.assertIsNone(job.result['answers']['automatic_round'])
+
+    def test_a_worst_case_that_cannot_be_read_starts_none(self):
+        # _automatic_over_ceiling fails closed (R3-12; FEATURES-SPEC 2.9; lane A2's refutation round 1, money-2): the
+        # reader run's worst case absent, not a number, NaN, infinite or negative, or its scope not a mapping, counts
+        # as over the ceiling
+        for name, rewrite in (('absent', lambda scope: {k: v for k, v in scope.items() if k != 'worst_usd'}),
+                              ('not a number', lambda scope: {**scope, 'worst_usd': 'twelve dollars'}),
+                              ('NaN', lambda scope: {**scope, 'worst_usd': 'NaN'}),
+                              ('Infinity', lambda scope: {**scope, 'worst_usd': 'Infinity'}),
+                              ('negative', lambda scope: {**scope, 'worst_usd': '-1'}),
+                              ('not a mapping', lambda scope: ['worst_usd'])):
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+
+                def answer_checker(request, rewrite=rewrite):
+                    reader = Run.objects.get(encounter=self.enc, purpose=jobs.READER)
+                    Run.objects.filter(pk=reader.pk).update(scope=rewrite(reader.scope))
+                    return checker()
+                self.fake(answer_finder=finder(), answer_checker=answer_checker)
+                first, job = self.code()
+                self.assertEqual((first.state, job.state), (Round.DONE, Job.SUCCEEDED))
+                self.assertTrue(Found.objects.get(round=first).accepted)
+                self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+                self.assertFalse(Action.objects.filter(found_answer__round__encounter=self.enc).exists())
+        self.assertIs(jobs._automatic_over_ceiling(SimpleNamespace(reader_run_id=None, revision=self.rev)), True)
+
+    def test_a_round_settled_while_the_answer_checker_sends_starts_no_automatic_round(self):
+        EndsEarlyTests.assert_settled_meanwhile_gets_nothing(self)
 
     def test_the_rule_is_never_vacuous(self):
         # D-X-62: all([]) is True - a round with no question, or a search with no accepted row, starts nothing
@@ -1397,8 +1525,15 @@ class StopSignalTests(SimpleTestCase):
         self.assertFalse(jobs.worker_stopping())
 
     def test_the_stale_seconds_cover_a_rounds_four_sends(self):
-        self.assertEqual(jobs.CODE_STALE_SECONDS, 5400)  # D-F-20; ops/test_install_coding.py holds the rule
+        from studio.fable import docx_package
+
+        self.assertEqual(jobs.CODE_STALE_SECONDS, 5400)  # D-F-20
         self.assertEqual(jobs.stale_threshold(jobs.CODE), 5400)
+        # the rule (lane A2's refutation round 1, stop-4; D-X-57: the rule is tested, not the value): a round's four
+        # sends of max_tokens at the slowest rate measured (100 tokens a second), and the document's preparation, fit
+        slowest = 100
+        self.assertLessEqual(4 * fable_client.MAX_TOKENS / slowest + docx_package.CONVERT_SECONDS,
+                             jobs.CODE_STALE_SECONDS)
 
 
 # --- a typed answer racing a withdrawal, now that a round's context names the found answers in force (lane A's

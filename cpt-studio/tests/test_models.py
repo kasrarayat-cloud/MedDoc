@@ -308,9 +308,11 @@ ROUND_KEY_SQL = '"scope" -> \'round\''  # how a lookup of a round's runs names i
 class R3RunPlanTests(TestCase):
     """At 20,000 rounds and 20,000 runs of all four coding purposes (FEATURES-SPEC R3-13, R3-19's plans; F12): every
     lookup of a round's runs reads studio_run_round or studio_run_round3 - the deciding lookups (awaiting_reconcile,
-    abandoned_outcome), the reuse of a paid read (_reused, the coder's and the answer step's), the answer step's own
-    (answer_runs), the console's round card (operator.round_runs) and the stale sweep's settling of an open round's runs
-    (mark_stale) - never a sequential scan of studio_providerrun."""
+    abandoned_outcome), the reuse of a paid read (_reused, the reader's and the checker's), the answer step's own
+    (answer_runs: its reuse of a paid read too), the console's round card (operator.round_runs) and the stale sweep's
+    settling of an open round's runs (mark_stale: its read and its update of the runs in flight on studio_run_in_flight,
+    its abandoned_outcome on studio_run_round) - never a sequential scan of studio_providerrun (lane A2's refutation
+    round 1, falsegreen-6: the claims as the plans read)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -351,7 +353,8 @@ class R3RunPlanTests(TestCase):
     def reads(self, call):
         with CaptureQueriesContext(connection) as seen:
             call()
-        return [item['sql'] for item in seen.captured_queries if 'FROM "studio_providerrun"' in item['sql']
+        return [item['sql'] for item in seen.captured_queries
+                if ('FROM "studio_providerrun"' in item['sql'] or item['sql'].startswith('UPDATE "studio_providerrun"'))
                 and ROUND_KEY_SQL in item['sql']]
 
     def assert_on_a_round_index(self, name, sql, index=None):
@@ -369,7 +372,7 @@ class R3RunPlanTests(TestCase):
                 ('awaiting_reconcile', lambda: jobs.awaiting_reconcile(round_), None),
                 ('abandoned_outcome', lambda: jobs.abandoned_outcome(round_), None),
                 ('_reused (reader)', lambda: jobs._reused(round_, jobs.READER), None),
-                ('_reused (answer finder)', lambda: jobs._reused(round_, jobs.ANSWER_FINDER), 'studio_run_round3'),
+                ('_reused (checker)', lambda: jobs._reused(round_, jobs.CHECKER), None),
                 ('answer_runs', lambda: jobs.answer_runs(round_), 'studio_run_round3'),
                 ('operator.round_runs', lambda: operator.round_runs(round_), 'studio_run_round3')):
             with self.subTest(lookup=name):
@@ -377,13 +380,14 @@ class R3RunPlanTests(TestCase):
                 self.assertEqual(len(found), 1, found)
                 self.assert_on_a_round_index(name, found[0], index)
 
-    def test_the_sweep_settles_an_open_rounds_runs_on_studio_run_round3(self):
+    def test_the_sweep_settles_an_open_rounds_runs_on_an_index(self):
         from datetime import timedelta
         round_ = self.round
         models.CodingRound.objects.filter(pk=round_.pk).update(
             state=models.CodingRound.RUNNING, created_at=timezone.now() - timedelta(days=1))
         found = self.reads(jobs.mark_stale)
-        self.assertTrue(found)
+        # the settle's read and update of the runs in flight, and abandoned_outcome's read: none lost from the watch
+        self.assertEqual(sorted(sql.split(None, 1)[0] for sql in found), ['SELECT', 'SELECT', 'UPDATE'], found)
         for sql in found:
             with self.subTest(sql=sql[:120]):
                 self.assert_on_a_round_index('mark_stale', sql)
