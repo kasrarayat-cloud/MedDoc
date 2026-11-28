@@ -122,14 +122,22 @@ def diagnosis_acknowledgement_for(user) -> str:
     return DIAGNOSIS_ACKNOWLEDGEMENTS.get(getattr(user, 'actor_kind', ''), '')
 
 
-def allowed_actions(row, decision, can_review: bool) -> list:
+def allowed_actions(row, decision, can_review: bool, *, user=None, round_=None, withdrawn=None) -> list:
     """The decisions a member may record on ``row`` now (BUILD-SPEC 6): none without the reviewer role; revoke while a
-    decision stands; approve and reject for a ready or needs_review line; nothing else."""
+    decision stands; approve and reject for a ready or needs_review line; nothing else. Release 3 (the lead's
+    decisions-5, L-12): never approve to an automated agent (``user``) on a round (``round_``, the row's) carrying a
+    found answer an operator withdrew (jobs.automatic_carries_withdrawn; ``withdrawn``: the withdrawn ids the caller has
+    already read, as the page has, else read there) - the approval record refuses, 403 WITHDRAWN_AGENT_REFUSED, so the
+    list and the refusal agree; reject stays his. Nothing is read for a person, or for a round whose context names no
+    found answer. Without ``user`` and ``round_``, release 2's list."""
     if not can_review or not decidable_code(row):
         return []
     if decision is not None:
         return [REVOKE]
     if row.get('status') in DECIDABLE:
+        if (getattr(user, 'actor_kind', None) == models.User.AGENT and round_ is not None
+                and jobs.automatic_carries_withdrawn(round_, withdrawn)):
+            return [REJECT]
         return [APPROVE, REJECT]
     return []
 
@@ -160,7 +168,8 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
     the attestation of its kind; on real documents an agent's approval of a diagnosis, or of any line of a round whose
     context carried found answers, is refused (D-F-37).
     Release 3: an agent never approves a line of a round carrying a found answer an operator withdrew, whoever started
-    the round (403 WITHDRAWN_AGENT_REFUSED; studio.jobs.carries_withdrawn). Refused otherwise."""
+    the round (403 WITHDRAWN_AGENT_REFUSED: the approval allowed_actions withholds from him, given who he is and the
+    round; studio.jobs.automatic_carries_withdrawn). Refused otherwise."""
     if not isinstance(action, str) or action not in ACTIONS:
         raise Refused(400, 'Choose approve, reject or undo.')
     if not isinstance(code, str) or not code:
@@ -196,8 +205,9 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
         if (action == APPROVE and not settings.SYNTHETIC_ONLY and user.actor_kind == models.User.AGENT
                 and (diagnoses or (isinstance(round_.context, dict) and round_.context.get('found')))):
             raise Refused(403, PERSON_APPROVES)  # release 3 (D-F-37): on real documents a person approves
-        if (action == APPROVE and getattr(user, 'actor_kind', None) == models.User.AGENT
-                and jobs.carries_withdrawn(round_)):  # release 3, the lead's decisions A-Q4 and A-Q1: a person approves
+        if action == APPROVE and APPROVE not in allowed_actions(row, current, bool(membership.can_review), user=user,
+                                                                round_=round_):
+            # release 3 (the lead's decisions A-Q4, A-Q1 and decisions-5): a person approves; the list said so too
             raise Refused(403, WITHDRAWN_AGENT_REFUSED)
         attestation = diagnosis_acknowledgement_for(user) if diagnoses else acknowledgement_for(user)
         if action == APPROVE and (not acknowledgement or acknowledgement != attestation):
@@ -351,11 +361,13 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 # answers.found_changed {found_answer} for each change, encounter.service_date_corrected.
 
 ANSWERS_PAUSED = 'Answers found in the document are paused; answer the question yourself.'  # spec 2.8 (D-F-36)
-FOUND_AGENT_REFUSED = 'On real documents a person approves this.'  # spec 2.8 (D-F-37)
+# An agent's found answers or changes on real documents are refused with PERSON_APPROVES, spec 2.8's one sentence for
+# it (D-F-37), the constant record's diagnosis refusal uses: one constant for the two same-word refusals (A-12 of the
+# lead's decisions-5).
 # record's refusal of an agent's approval of a line of a round carrying a found answer an operator withdrew, whoever
-# started it - automatic, or a member's own "Use" (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 of 2026-11-28
-# and A-Q1 of decisions-4): on synthetic documents too, so not FOUND_AGENT_REFUSED's words, which speak of real documents
-# only
+# started it - automatic, or a member's own "Use" (studio.jobs.automatic_carries_withdrawn; the lead's decisions A-Q4 of
+# 2026-11-28 and A-Q1 of decisions-4): on synthetic documents too, so not PERSON_APPROVES' words, which speak of real
+# documents only
 WITHDRAWN_AGENT_REFUSED = 'A person approves this: it was coded with a found answer CPT Studio withdrew.'
 # A malformed send is refused 400 in plain words. A page that no longer matches what the server holds - a chosen passage
 # that is not one of the latest round's options for that question, or a corrected date where ICD-10 is off - gets
@@ -516,7 +528,7 @@ def record_changes(encounter, user, send) -> models.CodingRound:
     Action = models.FoundAnswerAction
     acting = bool(send.found or send.changes)
     if acting and not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT:
-        raise Refused(403, FOUND_AGENT_REFUSED)
+        raise Refused(403, PERSON_APPROVES)
     if send.service_date and not _icd10_on(encounter.workspace):
         raise Refused(409, ROUND_CHANGED)  # the page offered a correction this practice no longer allows (A-Q2)
     with transaction.atomic():
