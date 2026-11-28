@@ -820,7 +820,22 @@ class ScopedLivenessTests(TransactionTestCase):
         coder = threading.Thread(target=house_jobs.work, args=(stopping.is_set,),
                                  kwargs={'poll_seconds': 0.02, 'threads': 1}, name='cpt-studio-coder-test')
         coder.start()
+        self.addCleanup(coder.join, 15)  # cleanups run last-in first-out: the stop below comes first
+        self.addCleanup(stopping.set)
         return coder, claims
+
+    def started(self, stopping, **kwargs):
+        """worker.start, its threads always stopped and joined at the test's end, whatever an assertion does (a failing
+        test never leaves a thread running into the next)."""
+        started = worker.start(stopping, **kwargs)
+
+        def stop_all():
+            started.stop.set()
+            stopping.set()
+            for thread in started:
+                thread.join(15)
+        self.addCleanup(stop_all)
+        return started
 
     def stop_and_check(self, stopping, coder, claims, started):
         self.assertTrue(started.stop.wait(15), 'the dictation loop never stopped')
@@ -851,7 +866,7 @@ class ScopedLivenessTests(TransactionTestCase):
         with mock.patch.object(worker, 'claim_next', side_effect=self.Die()), \
                 mock.patch('dictation.sweeps.run', return_value={}), \
                 self.assertLogs('dictation.worker', 'CRITICAL') as logs:
-            started = worker.start(stopping, threads=1, tick_seconds=0.05, poll_seconds=0.02, start_delay=0)
+            started = self.started(stopping, threads=1, tick_seconds=0.05, poll_seconds=0.02, start_delay=0)
             data = self.stop_and_check(stopping, coder, claims, started)
         self.assertEqual(data['where'], 'thread')
         self.assertTrue(any('the dictation loop stopped: its thread died; restart the worker by hand' in line
@@ -862,7 +877,7 @@ class ScopedLivenessTests(TransactionTestCase):
         coder, claims = self.coder_running(stopping)
         with mock.patch.object(worker, 'tick', side_effect=self.Die()), \
                 self.assertLogs('dictation.worker', 'CRITICAL') as logs:
-            started = worker.start(stopping, threads=1, tick_seconds=0.05, poll_seconds=0.02, start_delay=0)
+            started = self.started(stopping, threads=1, tick_seconds=0.05, poll_seconds=0.02, start_delay=0)
             data = self.stop_and_check(stopping, coder, claims, started)
         self.assertEqual(data['where'], 'loop')
         self.assertTrue(any('its loop died' in line for line in logs.output))
@@ -875,7 +890,7 @@ class ScopedLivenessTests(TransactionTestCase):
             raise RuntimeError('synthetic: every tick fails')
         with mock.patch.object(worker, 'tick', side_effect=failing), \
                 self.assertLogs('dictation.worker', 'ERROR'):
-            started = worker.start(stopping, threads=1, tick_seconds=0.05, poll_seconds=0.02, start_delay=0)
+            started = self.started(stopping, threads=1, tick_seconds=0.05, poll_seconds=0.02, start_delay=0)
             deadline = time.monotonic() + 15
             while len(ticks) < 3 and time.monotonic() < deadline:
                 time.sleep(0.05)
@@ -889,6 +904,47 @@ class ScopedLivenessTests(TransactionTestCase):
         self.assertGreater(later, first)
         self.assertFalse(started.stop.is_set())
         self.assertFalse(house.SecurityEvent.objects.filter(event='dictation.loop_stopped').exists())
+
+
+class StartupOrderTests(TransactionTestCase):
+    """The dictation threads claim nothing until the loop's first tick has run the startup sweep, which settles every
+    running job no thread of this process runs: a job claimed and not yet marked live would otherwise be taken for a
+    dead one and settled while its thread runs it."""
+
+    def test_no_job_is_claimed_before_the_startup_sweep_has_run(self):
+        events, lock, stopping = [], threading.Lock(), threading.Event()
+
+        def stale(now=None, startup=False):
+            with lock:
+                events.append(('stale started', startup))
+            time.sleep(0.4)  # a slow startup sweep: a claim that does not wait would land inside it
+            with lock:
+                events.append(('stale ended', startup))
+            return {'jobs': 0, 'orphans': 0}
+
+        def claim(now=None):
+            with lock:
+                events.append(('claim', None))
+            return None
+        with mock.patch.object(worker, 'mark_stale', side_effect=stale), \
+                mock.patch.object(worker, 'claim_next', side_effect=claim), \
+                mock.patch('dictation.sweeps.run', return_value={}):
+            started = worker.start(stopping, threads=2, tick_seconds=5, poll_seconds=0.02, start_delay=0)
+            try:
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
+                    with lock:
+                        if any(kind == 'claim' for kind, _ in events):
+                            break
+                    time.sleep(0.02)
+            finally:
+                stopping.set()
+                for thread in started:
+                    thread.join(15)
+        kinds = [kind for kind, _ in events]
+        self.assertEqual(events[0], ('stale started', True))
+        self.assertIn('claim', kinds)
+        self.assertLess(kinds.index('stale ended'), kinds.index('claim'))
 
 
 class RunWorkerTests(TransactionTestCase):

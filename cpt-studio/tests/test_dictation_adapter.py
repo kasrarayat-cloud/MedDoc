@@ -16,10 +16,14 @@ import json
 import struct
 from pathlib import Path
 
+from unittest import mock
+
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
-from dictation import jobs
+from dictation import jobs, worker
+from dictation import models as dm
 from dictation.speech import audio, client, contract, elevenlabs, fake
 from tests import dictation_speech_support as speech
 from tests import dictation_support as ds
@@ -424,3 +428,30 @@ class LiveGateTests(TestCase):
         for requester in (agent_user, viewer_user, stranger, inactive, None):
             with self.subTest(requester=getattr(requester, 'username', None)):
                 self.assertEqual(client.live_gate(self.dictation, requester), client.NOT_A_DOCTOR)
+
+
+class CanaryTests(TestCase):
+    """A canary patient name typed on the dictation reaches no field, file name, form value or stored request of the
+    send: build() is given the audio and the options and nothing else (the live transport's headers are held by
+    tests.test_dictation_transport.CanaryThroughALiveSendTests)."""
+
+    def test_the_typed_patient_reaches_nothing_the_vendor_is_sent(self):
+        with override_settings(DICTATION='on'), speech.sealing('off'), speech.memory_store() as store, \
+                mock.patch('dictation.sweeps.run', return_value={}):
+            workspace = ds.practice()
+            _, membership = ds.reviewer(workspace)
+            typed = dict(ds.TYPED, patient=f'{speech.CANARY} Canary', referring_clinician=f'Dr {speech.CANARY}')
+            dictation, _ = speech.recorded(membership, [speech.pcm(16_000)], store=store, typed=typed)
+            sender = fake.FakeTransport()
+            with mock.patch.object(client, 'engine', return_value=sender):
+                worker.tick(timezone.now(), engine=sender)
+        self.assertEqual(len(sender.sent), 1)
+        sent = sender.sent[0]
+        self.assertNotIn(speech.CANARY, json.dumps({key: value for key, value in sent.items() if key != 'data'}))
+        self.assertNotIn(speech.CANARY.encode(), sent['data'])
+        self.assertEqual((sent['file_name'], sent['media_type']), ('dictation.wav', 'audio/wav'))
+        run = dm.DictationRun.objects.get(dictation=dictation)
+        self.assertNotIn(speech.CANARY, json.dumps(run.request_body))
+        self.assertEqual(run.request_body, {**GOLDEN_STORED, 'file': {**GOLDEN_STORED['file'],
+                                                                      'sha256': run.audio_sha256,
+                                                                      'bytes': run.request_body['file']['bytes']}})

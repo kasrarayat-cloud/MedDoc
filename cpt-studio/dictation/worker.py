@@ -6,7 +6,8 @@ V1-D-22). studio/jobs.py is not edited: its patterns are copied here.
   (F2's), the stale sweep, the vendor-copy drain, then a beat of its own WorkerBeat row (studio.jobs.beat with
   name='dictation') - and CONCURRENT_DICTATIONS dictation threads, each claiming one DictationJob at a time. Returns
   the threads run_worker joins (with the loop's own stop as `.stop`). They end when the worker stops (``stopping``) or
-  run_worker's loop has returned (``done``), each after its current job.
+  run_worker's loop has returned (``done``), each after its current job. The dictation threads claim nothing before the
+  loop's first tick has run the startup sweep (a job claimed but not yet marked live must never meet that sweep).
 - tick(now): one pass at ``now``: the sweeps, whatever the switch says; the stale sweep; the drain; and, with
   ``claims``, every claimable job run in this thread (run_worker --once, through drain(), and the tests).
 
@@ -688,7 +689,7 @@ def _stopped(dictation_stop, where: str):
         log.exception('the dictation loop stop could not be recorded')
 
 
-def _loop(should_stop, dictation_stop, tick_seconds, start_delay):
+def _loop(should_stop, dictation_stop, tick_seconds, start_delay, ready):
     try:
         if _wait(start_delay, should_stop):
             return
@@ -702,6 +703,7 @@ def _loop(should_stop, dictation_stop, tick_seconds, start_delay):
                 log.exception('the dictation tick failed; the next tick runs')
                 _close_connection()
             first = False
+            ready.set()  # the startup sweep has run (or failed and been logged): the dictation threads may claim
             house_jobs.beat(name=LOOP_BEAT)
             if _wait(tick_seconds, should_stop):
                 break
@@ -711,10 +713,15 @@ def _loop(should_stop, dictation_stop, tick_seconds, start_delay):
         connection.close()
 
 
-def _job_thread(should_stop, dictation_stop, poll_seconds, start_delay):
+def _job_thread(should_stop, dictation_stop, poll_seconds, start_delay, ready):
     try:
         if _wait(start_delay, should_stop):
             return
+        # no claim before the loop's first tick has run the startup sweep: that sweep settles every running job no thread
+        # of this process runs, and a job claimed but not yet marked live would be taken for a dead one
+        while not ready.is_set():
+            if _wait(0.05, should_stop):
+                return
         while not should_stop():
             try:
                 close_old_connections()
@@ -738,6 +745,7 @@ def start(stopping, *, done=None, threads=None, tick_seconds=None, poll_seconds=
     """Start the dictation loop (see the module); ``stopping`` is the worker's stop event (or a callable), ``done`` an
     event run_worker sets when its own loop has returned. Returns the threads to join, with ``.stop``."""
     dictation_stop = threading.Event()
+    ready = threading.Event()  # set by the loop once its first tick (the startup sweep) has run
 
     def should_stop():
         return _is_set(stopping) or _is_set(done) or dictation_stop.is_set()
@@ -745,10 +753,10 @@ def start(stopping, *, done=None, threads=None, tick_seconds=None, poll_seconds=
     delay = START_DELAY_SECONDS if start_delay is None else start_delay
     started = Started([threading.Thread(target=_loop, name='cpt-studio-dictation-loop',
                                         args=(should_stop, dictation_stop,
-                                              TICK_SECONDS if tick_seconds is None else tick_seconds, delay))])
+                                              TICK_SECONDS if tick_seconds is None else tick_seconds, delay, ready))])
     started.extend(threading.Thread(target=_job_thread, name=f'cpt-studio-dictation-{index}',
                                     args=(should_stop, dictation_stop,
-                                          POLL_SECONDS if poll_seconds is None else poll_seconds, delay))
+                                          POLL_SECONDS if poll_seconds is None else poll_seconds, delay, ready))
                    for index in range(count))
     started.stop = dictation_stop
     for thread in started:
