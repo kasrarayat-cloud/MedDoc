@@ -466,7 +466,12 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0015_inventory_appraisal', '0016_fable_coding',
                                                                 '0017_r1_security', '0018_r1_availability',
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
-                                                                '0021_r2_round_sweep'])
+                                                                '0021_r2_round_sweep', '0023_r3_round_diagnoses'])
+        # release 3 (R3-8, D-X-51): 0023 adds two nullable JSON columns to studio_codinground - a round's diagnoses and
+        # its lookups of the official lists - read safe (ReleaseThreeDiagnosisMigrationTests below pins its shape)
+        self.assertEqual(migrations['after_baseline']['0023_r3_round_diagnoses'],
+                         {'safe': True, 'why': ['codinground.diagnoses: nullable',
+                                                'codinground.diagnosis_reference: nullable']})
         for name, model, indexes in (('0019_r2_document_lists', 'encounter', 2), ('0020_r2_run_lookups', 'providerrun', 2),
                                      ('0021_r2_round_sweep', 'codinground', 1)):
             self.assertEqual(migrations['after_baseline'][name],
@@ -895,6 +900,48 @@ class SentRunsOnTheDatabaseTests(DatabaseTest):
         self.assertEqual((answer['closed'], answer['runs_unknown']), (0, 0))
         self.assertEqual(models.ProviderRun.objects.get(pk=run.pk).state, 'sending')
         self.assertEqual(models.Job.objects.get(pk=job.pk).state, 'running')
+
+
+# --- release 3, lane C: migration 0023 (R3-8, section 6; D-X-51) ----------------------------------------------------
+
+class ReleaseThreeDiagnosisMigrationTests(unittest.TestCase):
+    """0023 adds two nullable JSON columns to studio_codinground and nothing else: read safe by the installer's own gate,
+    one existing table (release 2's rule, which counts tables an operation names), and it follows the migration before
+    it in the folder - release 2's last now, lane R's 0022 once that is on the branch (the merge re-points it)."""
+    NAME = '0023_r3_round_diagnoses'
+    FOLDER = APP_ROOT / 'studio' / 'migrations'
+
+    def source(self):
+        return (self.FOLDER / f'{self.NAME}.py').read_text(encoding='utf-8')
+
+    def test_two_nullable_columns_on_one_table_read_safe(self):
+        from test_install import r2_migration_operations, r2_one_table_problems
+        self.assertEqual(install.migration_verdict(self.source()),
+                         {'safe': True, 'why': ['codinground.diagnoses: nullable',
+                                                'codinground.diagnosis_reference: nullable']})
+        self.assertEqual(r2_migration_operations(self.source()),
+                         [('AddField', 'codinground', False), ('AddField', 'codinground', False)])
+        self.assertEqual(r2_one_table_problems({self.NAME: self.source()}), {})
+        code = '\n'.join(line for line in self.source().splitlines() if not line.lstrip().startswith('#'))
+        self.assertEqual(code.count('field=models.JSONField(blank=True, null=True)'), 2)
+        for word in ('RunSQL', 'RunPython', 'AddIndex', 'AddConstraint', 'default=', 'db_default', 'unique'):
+            with self.subTest(word=word):
+                self.assertNotIn(word, code)
+
+    def test_it_follows_the_migration_before_it_in_the_folder(self):
+        names = sorted(path.stem for path in self.FOLDER.glob('[0-9][0-9][0-9][0-9]_*.py'))
+        before = [name for name in names if name < self.NAME]
+        # 0021 on this branch; 0022_r3_icd10cm once lane R's migration is merged in, so 0023 never sits beside it as a
+        # second leaf of the graph
+        self.assertEqual(ast.literal_eval(self.dependencies()), [('studio', before[-1])])
+        self.assertIn(before[-1], ('0021_r2_round_sweep', '0022_r3_icd10cm'))
+
+    def dependencies(self):
+        tree = ast.parse(self.source())
+        migration = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Migration')
+        value = next(item.value for item in migration.body
+                     if isinstance(item, ast.Assign) and item.targets[0].id == 'dependencies')
+        return ast.unparse(value)
 
 
 if __name__ == '__main__':

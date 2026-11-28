@@ -1081,6 +1081,9 @@ class CodingRound(models.Model):
     trigger = models.CharField(max_length=10, choices=TRIGGERS)
     # {"service_date": str|null, "insurance": "medicare"|"medicaid"|"commercial"|"unknown",
     #  "answers": [{"question": str, "answer": str}]}
+    # release 3 (D-X-54): and "icd10": "on"|"checker" - the ICD-10 mode the round is coded with, fixed when it is made
+    # (studio.jobs.context_snapshot) - only when that mode is not off, so a round coded with ICD-10 off keeps release 2's
+    # context exactly
     context = models.JSONField()
     state = models.CharField(max_length=10, choices=STATES, default=QUEUED)
     reader_run = models.ForeignKey(ProviderRun, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
@@ -1101,6 +1104,14 @@ class CodingRound(models.Model):
     # file or a paste, and while nothing was converted.
     view_pdf_storage_name = models.CharField(max_length=200, null=True, blank=True)
     view_pdf_sha256 = models.CharField(max_length=64, null=True, blank=True)
+    # Release 3 (R3-8, D430; migration 0023): a round coded with ICD-10 on keeps its diagnoses here, never inside
+    # ``codes``, which release 2 reads as procedures - after a switch-back they are simply not shown, never shown as
+    # procedures. diagnoses: the reader's D rows and the checker's E rows (studio.fable.result.combine), each with its
+    # ``reference``, the official list's state for the round's date of service (R3-5); diagnosis_reference: the round's
+    # lookups of the official lists - the date asked about, each lookup's lines and result, and the code lines whose code
+    # reads as an ICD-10-CM code (D-X-74 (b); studio.jobs). Both null for a round coded with ICD-10 off.
+    diagnoses = models.JSONField(null=True, blank=True)
+    diagnosis_reference = models.JSONField(null=True, blank=True)
 
     class Meta:
         ordering = ['number']
