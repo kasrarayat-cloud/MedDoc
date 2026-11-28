@@ -10,8 +10,8 @@ passage answering a neighbouring question all pass the structure, and only the c
 prose naming a line and a code ends nothing; a line whose first word is a section word but which is not exactly a marker
 or END, a repeated marker, or markers that are not the questions given, each once, in their order, make the whole reply
 unusable - no row is written, so nothing is ever filed in part (one planted case per normalization the ruling names).
-Repair round 3 (the check of round 2): a last section no END line or fence closes, a line inside a section naming another
-question by its id, D-X-83's diagnosis words, every line boundary, and the reading derived from D-X-83's
+Repair round 3 (the check of round 2): a last section no END line or fence closes, a line inside a section naming
+another question by its id, D-X-83's diagnosis words, every line boundary, and the reading derived from D-X-83's
 normalizations - one case per shape the check names, in its own placements, one per normalization of the reading, and
 the recorded limit pinned. Synthetic text only; nothing is sent, no database is read.
 """
@@ -517,7 +517,8 @@ def closing_cited(quote):
 def closing_entries(q2='conflicting'):
     answered = q2 == answers.ANSWERED
     return [entry(answer='By hot snare.', value='snare'),
-            entry('q2', outcome=q2, answer='Biopsies were obtained.' if answered else '', value='yes' if answered else '')]
+            entry('q2', outcome=q2, answer='Biopsies were obtained.' if answered else '',
+                  value='yes' if answered else '')]
 
 
 def closing_blocks(q2='conflicting'):
@@ -657,15 +658,17 @@ class SectionGrammarTests(SimpleTestCase):
                          (answers.PROPOSED, answers.NO_CITATION, []))
 
     def test_a_last_section_no_end_line_closes_files_nothing(self):
-        # the check of round 2 (lane A's MEDIUM), its own input: no END line before the closing summary, q2 conflicting -
-        # the head offered the rectal polyp's removal as a third option of the biopsy question; now nothing is filed
+        # the check of round 2 (lane A's MEDIUM), its own input: no END line before the closing summary, q2
+        # conflicting - the head offered the rectal polyp's removal as a third option of the biopsy question; now
+        # nothing is filed
         document = text_document(CLOSING_NOTE)
         finder = closing_reply(*closing_summary())
         read = answers.read_finder(finder, CLOSING_QUESTIONS)
         self.assertEqual((read.malformed, read.cited), (answers.MALFORMED_OPEN, {}))
         self.assertEqual(read.entries, closing_entries())  # its JSON is read and recorded, nothing of it filed
         self.assertEqual(answers.structural(CLOSING_QUESTIONS, read, document), [])
-        self.assertEqual(judge(finder, questions=CLOSING_QUESTIONS, document=document), [])  # the checker agrees with q1
+        # the checker agrees with q1, which the head accepted beside q2's three options
+        self.assertEqual(judge(finder, questions=CLOSING_QUESTIONS, document=document), [])
         record = answers.result_record(finder=read, rows=[])
         self.assertEqual((record['skipped'], record['rows'], record['finder']['malformed']),
                          (answers.MALFORMED, 0, answers.MALFORMED_OPEN))

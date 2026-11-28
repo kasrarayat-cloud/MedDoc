@@ -30,10 +30,11 @@ acceptance below, with its own reason, so each rule has its own test.
 The sections (D-X-59), read exactly or not at all (the lead's D-X-83). The message's text blocks are joined in order and
 read line by line - a line ends at every line boundary str.splitlines reads (a line feed, a carriage return, a line
 tabulation or a form feed, the file, group and record separators, a next-line character, a line or paragraph
-separator), so a marker written after any of them is a line of its own - up to the start of the final answer; nothing at or after it is read as a section. A marker is a line holding exactly
-`ANSWER q<n>` (the finder's) or `VERIFY q<n>` (the checker's): case-sensitive, n a whole number without a leading zero,
-nothing before it and only white space after it; END is a line holding END, white space aside. A section starts at a
-marker and ends at the next marker, at END, at a fence or at the start of the final answer.
+separator), so a marker written after any of them is a line of its own - up to the start of the final answer; nothing
+at or after it is read as a section. A marker is a line holding exactly `ANSWER q<n>` (the finder's) or `VERIFY q<n>`
+(the checker's): case-sensitive, n a whole number without a leading zero, nothing before it and only white space after
+it; END is a line holding END, white space aside. A section starts at a marker and ends at the next marker, at END, at
+a fence or at the start of the final answer.
 
 A line is marker-like when, read as D-X-83 reads a line, its first word is a section word in any letter case. The
 section words are this step's own (ANSWER, VERIFY, END) and, because D-X-83 names them for both readers, the diagnosis
@@ -314,8 +315,9 @@ class Reply(NamedTuple):
 
 
 # The section words (module docstring: the sections; D-X-83): a line whose first word is one of them, read past its
-# emphasis marks and whatever stands before that word, is marker-like - this step's own, and the diagnosis readers' (lane
-# C's DX, DXREVIEW and DXMISSED, prompts.DX_MARK...), which D-X-83 names for both readers and which open no section here
+# emphasis marks and whatever stands before that word, is marker-like - this step's own, and the diagnosis readers'
+# (lane C's DX, DXREVIEW and DXMISSED, prompts.DX_MARK...), which D-X-83 names for both readers and which open no
+# section here
 _SECTION_WORDS = frozenset(word.casefold() for word in (ANSWER_MARK, VERIFY_MARK, END_MARK, prompts.DX_MARK,
                                                          prompts.DX_REVIEW_MARK, prompts.DX_MISSED_MARK))
 # D-X-83's reading of a line (module docstring: the sections), derived from its normalizations - emphasis, bullets,

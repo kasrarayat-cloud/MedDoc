@@ -476,7 +476,9 @@ RELEASE_3_BLOBS = {
     # (lane A, repair round 3, 2026-11-28: D-X-83's reading of a line derived from its normalizations, every line
     # boundary a line's end, and a line inside a section naming another question by its id refusing the reply - the
     # replies are read, never sent, so nothing either request carries moves; it was a8805d05)
-    'studio/fable/answers.py': '0a4bf65db637f5daace98e24098f892feaf69cc7',
+    # (lane A, repair round 3, 2026-11-28: the docstring's and a comment's lines wrapped - no code moves; it was
+    # 0a4bf65d)
+    'studio/fable/answers.py': '9ee65ce64fa2c1dac9a0b8828d72078b082531f6',
 }
 
 
