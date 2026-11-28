@@ -81,11 +81,14 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   (`{kind, fmt, round}`, `fmt` pdf; any other format is refused, 400) and is refused as changed when that is not the
   latest; a PDF that cannot be made is refused (503, nothing stored). A download serves the stored bytes; an export from
   an earlier round, or made before a decision recorded after it on the same round, is marked earlier (`current: false`;
-  the page says "made before a later decision or coding review").
+  the page says "made before a later decision or coding review") - release 3: also one made before CPT Studio withdrew
+  a found answer of the document, or, for a round whose notes are checked again on reading, before an ICD-10-CM release
+  was installed.
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
   CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
-  `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3` and its bytes, which is every report with both
-  features off (tests/test_physician_report_r3.py measures it against release 2's own modules). `@4` adds the Diagnoses
+  `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3` and its bytes, which is every report of a
+  document coded only with both features off (tests/test_physician_report_r3.py measures it against release 2's own
+  modules); turning the features off later does not change a report of a document coded while one was on. `@4` adds the Diagnoses
   (ICD-10-CM) section (letter, code, official title, line, release, status, decision, evidence and the official list's
   note in the page's sentence; the approved report lists the approved diagnoses only, lettered A.. among themselves),
   each code line's letters and the second check's where they differ, its CPT-line fact, and "The order of the diagnoses
@@ -118,15 +121,17 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   change, a Not right or a corrected date with no typed answer, beside the earlier answers and the date, whenever no job
   runs and one waits. A Use refused by the operator's hold says "Answers found in the document are paused; answer the
   question yourself." and keeps saying it across the page's reload. The automatic round's banner: "This coding review
-  used {n} answers found in the document. You can change any of them below."; the progress step "Looking for answers in
-  the document".
+  used {n} answers found in the document. You can change any of them below.", n the round's own count of the answers it
+  was coded with (`round.found_used`), a withdrawn one included; the progress step "Looking for answers in the
+  document".
 - Release 3, diagnoses and the date of service (R3-16; D-X-54, the lead's U-Q1): a round's diagnoses are shown by the
   round's own ICD-10 mode, fixed when the round was made, with their pointers on each code line and the official list's
   note; they are decided as codes are, with the diagnosis attestation. Once ICD-10 is turned off for the workspace, a
   round coded with it on keeps showing them, with their decision buttons, and keeps its corrected date, so the document
   can always be finished; the setting in force governs only the rounds made from then on (decisions-3's U-Q1), and with
   it the date's correction, which goes into the next round. "Correct the date of service" is offered to an owner
-  or a reviewer with ICD-10 on while no job runs; the corrected date reads "Date of service corrected by {who} on
+  or a reviewer with ICD-10 on, on a document with a coding round (never an earlier review), while no job runs; the
+  corrected date reads "Date of service corrected by {who} on
   {date}: {corrected} (entered at upload: {typed})."
 - Decisions: Approve opens the review dialog with the attestation; Reject asks for an optional note; Undo revokes. A
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,

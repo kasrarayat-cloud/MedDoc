@@ -42,7 +42,8 @@
   "number": 2,
   "trigger": "retry",
   "finished_at": "2026-11-20T07:34:40Z",
-  "automatic": false
+  "automatic": false,
+  "found_used": 0
  },
  "codes": [
   {

@@ -136,7 +136,8 @@ class ContractTests(ApiCase):
         self.assertEqual((payload['state'], payload['state_label']), ('awaiting_answer', 'Questions for you'))
         self.assertEqual(payload['progress']['phase'], 'done')
         self.assertEqual(payload['round'], {'number': 1, 'trigger': 'upload',
-                                            'finished_at': payload['progress']['finished_at'], 'automatic': False})
+                                            'finished_at': payload['progress']['finished_at'], 'automatic': False,
+                                            'found_used': 0})
         codes = {code['code']: code for code in payload['codes']}
         self.assertEqual([(code['line'], code['code']) for code in payload['codes']],
                          [('L1', '45385'), ('L2', '45380'), ('L3', '43239'), ('L4', '43251'), ('M1', '45378')])
@@ -331,9 +332,9 @@ class AnswerTests(ApiCase):
             {'question_id': first['id'], 'text': '  Yes, from the rectum.  '}]})
         self.assertEqual(response.status_code, 201, response.content)
         # release 3 (R3-15): the act answers the encounter's round block (customer.round_json), which carries
-        # automatic - false for a round a member's send started
+        # automatic - false for a round a member's send started - and found_used, the found answers it is coded with
         self.assertEqual(response.json(), {'round': {'number': 2, 'trigger': 'answers', 'finished_at': None,
-                                                     'automatic': False}})
+                                                     'automatic': False, 'found_used': 0}})
         round2 = state.latest_round(enc)
         self.assertEqual(round2.context['answers'], [{'question': first['text'], 'answer': 'Yes, from the rectum.'}])
         self.assertEqual(round2.context['insurance'], 'medicare')
@@ -768,6 +769,7 @@ def r3_release_2_view(test, payload) -> dict:
     if view['round'] is not None:
         round_ = dict(view['round'])
         test.assertIs(round_.pop('automatic'), False)
+        test.assertEqual(round_.pop('found_used'), 0)  # release 3 (refutation round 1, truth-5)
         view['round'] = round_
     codes = []
     for code in view['codes']:

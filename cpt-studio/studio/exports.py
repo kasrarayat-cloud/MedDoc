@@ -41,8 +41,14 @@ was coded with (the approved report: found, typed and chosen, with the lines a c
 date of service it was coded with. Every note is computed as the page computes it (customer.coded_round), the stored
 not_checked, not_installed and no_release_for_date states checked again in a savepoint of their own, since the snapshot
 is read inside the export's transaction (D-F-40). What is shown follows the round's own ICD-10 mode, never the live
-setting (U-Q1). A round with none of it - flags off, or no diagnosis and no answer found in the document - gives
-release 2's report exactly, cpt-studio-customer-export@3 and its bytes; FORMAT_VERSION_R3 (@4) only with it (U-Q4).
+setting (U-Q1). A round with none of it - no diagnosis and no answer found in the document, as for a document coded
+only with both flags off - gives release 2's report exactly, cpt-studio-customer-export@3 and its bytes;
+FORMAT_VERSION_R3 (@4) only with it (U-Q4). Turning the flags off later does not make an earlier document's report
+release 2's: a round coded with ICD-10 on keeps its diagnoses, and the answers found stay listed (refutation round 1,
+bytes-3). The draft lists what the latest round offers of the answers found only with the answer step on for the
+workspace, as the page shows it. A stored report is current (customer.export_current) while nothing it prints changed:
+no decision since, and - release 3 - no act on a found answer since (an operator's withdrawal) and, for a round whose
+notes are checked again on reading, no ICD-10-CM release installed since (customer.with_changed_after).
 """
 from __future__ import annotations
 
@@ -187,7 +193,10 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         for item in items:
             lines[item['line']]['chosen'] = item['code'] in chosen
     else:
-        entries = _found_entries(round_, found, answers, members)
+        # what this round offers is the page's only with the answer step on for the workspace (customer.page_questions;
+        # refutation round 1, truth-4); the features are read only when there is a found answer at all
+        offered = bool(found.rows) and customer.feature_modes(encounter.workspace)[1] != customer.OFF
+        entries = _found_entries(round_, found, answers, members, offered=offered)
     shown = bool(base_shown or entries or any(entry['kind'] != 'typed' for entry in used)
                  or any(line['chosen'] for line in lines.values()))
     return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
@@ -233,13 +242,14 @@ def _chosen(answer, found) -> dict:
             'at': answer.answered_at}
 
 
-def _found_entries(round_, found, answers, members) -> list:
+def _found_entries(round_, found, answers, members, offered=True) -> list:
     """The draft's answers found in the document, oldest first, as the page shows them: what this round offers (found,
-    conflicting or not found: its passages and, apart, the coding review's reading of an accepted one); each earlier found
-    answer in force or withdrawn, with its passages, its reading and its acts; each answer chosen between passages, with
-    the passage chosen; and each other found answer acted on - marked not right or changed - by its question and its acts
-    only (the page shows its passages no longer). Nothing a page never shows: no unconfirmed proposal, no question for the
-    practice or the doctor."""
+    conflicting or not found: its passages and, apart, the coding review's reading of an accepted one) - only when
+    ``offered``, the answer step on for the workspace, as the page shows it (customer.page_questions) -; each earlier
+    found answer in force or withdrawn, with its passages, its reading and its acts; each answer chosen between passages,
+    with the passage chosen; and each other found answer acted on - marked not right or changed - by its question and its
+    acts only (the page shows its passages no longer). Nothing a page never shows: no unconfirmed proposal, no question
+    for the practice or the doctor."""
     chosen_from: dict = {}
     for answer in answers:
         if getattr(answer, 'chosen_from_id', None) is not None:
@@ -249,9 +259,10 @@ def _found_entries(round_, found, answers, members) -> list:
         history = found.actions.get(key) or []
         state_ = customer.found_shown_state(row)
         if row.round_id == round_.pk and customer.question_found(row, found.actions) is not None:
-            out.append({'kind': 'offered', 'question': row.question, 'state': state_,
-                        'quotes': customer.found_quotes(row) if state_ != customer.NOT_FOUND else [],
-                        'reading': customer.found_reading(row), 'acts': []})
+            if offered:  # withheld, it falls through to nothing below: nobody acted on it
+                out.append({'kind': 'offered', 'question': row.question, 'state': state_,
+                            'quotes': customer.found_quotes(row) if state_ != customer.NOT_FOUND else [],
+                            'reading': customer.found_reading(row), 'acts': []})
         elif (state_ == customer.FOUND and history and history[-1].action in customer.KEPT_ACTS
               and any(act.action in customer.USES for act in history)):
             out.append({'kind': 'found', 'question': row.question, 'state': state_,
@@ -338,9 +349,11 @@ def render_pdf(snap, encounter, round_) -> bytes:
 
 def current_export(encounter, round_, kind, fmt):
     """The latest stored export of ``round_`` of this kind and format when it is still current
-    (customer.export_current), or None. Its bytes are not read: the caller lists it."""
-    latest = (Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt)
-              .defer('content').order_by('-created_at', '-pk').first())
+    (customer.export_current: release 3's marks - customer.with_changed_after - read in the same statement), or None.
+    Its bytes are not read: the caller lists it."""
+    latest = (customer.with_changed_after(
+        Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt).defer('content'),
+        round_).order_by('-created_at', '-pk').first())
     if latest is None or not customer.export_current(latest, round_.pk, customer.last_decision_at(round_.pk)):
         return None
     return latest
@@ -391,8 +404,9 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
             return _reused(encounter, round_, stored, user, kind, fmt)
         charge()
     with transaction.atomic():
-        # the document's row alone: never its practice's, so a report being made blocks no other work there (UP-4)
-        locked = models.Encounter.objects.select_for_update(of=('self',)).select_related('workspace').get(
+        # the document's row alone: never its practice's, so a report being made blocks no other work there (UP-4); the
+        # workspace's category comes with it, which the draft's features read (release_3_snapshot)
+        locked = models.Encounter.objects.select_for_update(of=('self',)).select_related('workspace__category').get(
             pk=encounter.pk)
         round_, current = _checked(locked, kind, round_number)
         stored = current_export(locked, round_, kind, fmt)
