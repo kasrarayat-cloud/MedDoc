@@ -77,7 +77,10 @@ require_module_passed() {  # <log> <module> <label>
 }
 "$python" -B -m unittest discover -s ops -p 'test_*.py' -v 2>&1 | tee "$log"
 require_ran "$log" 'ops unit tests'
-for module in test_install test_install_coding test_verify_login test_verify_scan_customer; do
+# Release 3 (decisions item 5, F15): ops/eval is a package (its __init__.py), so the same discovery reaches the
+# evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
+# and that module must show a passing test like the others.
+for module in test_install test_install_coding test_verify_login test_verify_scan_customer eval.test_eval; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"
