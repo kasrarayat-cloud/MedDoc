@@ -659,6 +659,17 @@ class AlignmentTests(SimpleTestCase):
         self.assertGreater(sum(1 for word in built['words'] if word['start_ms'] is None), 590)
         self.assertEqual(len(built['words']), 600)
 
+    def test_the_most_segments_the_words_can_hold_are_stored_in_linear_time(self):
+        """65,536 characters of 'a. ' make 21,845 segments: measured 0.19 s here, where a scan of every word for each
+        segment took 15 s. The bound below leaves a margin of more than twenty for a busy host."""
+        import time
+        text = ('a. ' * (views.TRANSCRIPT_CHARS // 3))[:views.TRANSCRIPT_CHARS].strip()
+        started = time.monotonic()
+        built = views.doctor_transcript(text, SimpleNamespaceWords(['a.'] * 50))
+        self.assertLess(time.monotonic() - started, 5.0)
+        self.assertEqual((len(built['segments']), len(built['words'])), (21_845, 21_845))
+        self.assertEqual(built['segments'][0], {'label': 'S1', 'text': 'a.', 'start_ms': 0, 'end_ms': 300})
+
 
 def SimpleNamespaceWords(tokens):
     """A machine transcript holding ``tokens`` as lane W's words, each with whole-millisecond times."""

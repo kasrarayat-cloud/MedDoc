@@ -818,10 +818,12 @@ def doctor_transcript(text: str, machine) -> dict:
             changed += (i2 - i1) + (j2 - j1)
     stored_words = [{'text': word, 'segment': label, 'start_ms': start, 'end_ms': end}
                     for (label, word), (start, end) in zip(words, times)]
+    by_segment = {}  # one pass: a scan per segment would be quadratic in a text of many short segments
+    for item in stored_words:
+        by_segment.setdefault(item['segment'], []).append((item['text'], item['start_ms'], item['end_ms']))
     stored_segments = []
     for label, piece in labelled:
-        mine = [(item['text'], item['start_ms'], item['end_ms']) for item in stored_words if item['segment'] == label]
-        start, end = _span(mine)
+        start, end = _span(by_segment.get(label, []))
         stored_segments.append({'label': label, 'text': piece, 'start_ms': start, 'end_ms': end})
     digest = _sha256(_canonical({'kind': TranscriptVersion.DOCTOR, 'segments': stored_segments, 'text': text,
                                  'words': stored_words}))
