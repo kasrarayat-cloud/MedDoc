@@ -1217,10 +1217,11 @@ defaults never move with it: they stay `off`, `off`, `high` and
 head (D-X-41).
 The `app` receipt records the four as `features`: the environment names and
 the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated,
-beside `coding` - in the receipt of a success, and in that of a failure once
-the new pair runs (a refusal before the switch started nothing and records
-none). The post-check reads the same four names from the running web and
-worker (FEATURES-SPEC 9.6).
+beside `coding` - in the receipt of a success, in that of a blue/green switch
+that fails from S1 on, the step that starts the incoming web, whichever pair
+serves after its undo, and in that of a failure once the new pair runs (a
+refusal before S1 started nothing and records none). The post-check reads the
+same four names from the running web and worker (FEATURES-SPEC 9.6).
 
 **At once, for the auto-answer: the answer hold (R3-13), with no deploy.** On
 the admin host's operator console, with the operator's second factor: `POST

@@ -13,9 +13,10 @@ reviewed change of its constant and an app phase (9.9), so a change to any of th
 with it, in that same reviewed commit. The names are the variables cptstudio/settings.py reads, and the installer's
 specialties and scope are the settings' own slugs (both read from settings.py's source; nothing is imported from it).
 Each app phase's receipt records the four as 'features', by environment name, from the one mapping runtime_env writes
-(install.feature_settings_env): in the receipt of a success and in that of a failure once the new pair runs, following
-the constants when a reviewed change moves one (9.9); FEATURES-SPEC 9.6's post-check reads the same four names from the
-running containers.
+(install.feature_settings_env): in the receipt of a success, in that of a blue/green switch that fails from S1 on
+(whichever pair serves after its undo; never in a refusal before S1: the release-3 lead's decisions-4, F-Q1) and in
+that of a failure once the new pair runs, following the constants when a reviewed change moves one (9.9);
+FEATURES-SPEC 9.6's post-check reads the same four names from the running containers.
 A switch-back's receipt records, the same way, the four it starts the earlier pair with (its web at B2, its worker at
 B8): in the receipt of a success and in that of a failure from B2 on, never in a refusal before B2 (the release-3
 lead's decisions-3, F-Q1).
@@ -345,6 +346,91 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
             details, error = self.switch_back(world)
         self.assertIsNone(error, error and str(error))
         self.assertEqual((details or {}).get('features'), {
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
+        for role in ('web', 'worker'):
+            self.assertEqual(details.get('features'), self.started(world, role))
+
+
+class SwitchFailureReceiptTests(TemporaryDirectoryTest):
+    """The release-3 lead's decisions-4, F-Q1: the REAL phase_app on test_install_bluegreen's fake host (BlueGreenWorld:
+    Docker, nginx and the in-image scripts stood in for) records the four as 'features' in the receipt of a blue/green
+    switch that fails from S1 on - the -e entries its incoming web (S1) and, once started, its new worker (S4) were
+    given - whichever step failed and whichever pair serves after the undo, following the constants when a reviewed
+    change moves one, as a switch-back's receipt does from B2 on; a refusal before S1 started nothing and records none.
+    The faults are test_install_bluegreen.FailureArmTests', one per step. Each check reads the key with .get, so a
+    receipt without it fails the assertion instead of erroring."""
+    STEPS = ('S1', 'S2', 'S3', 'S4', 'S5')
+    DRIFT = ['app.quillmd.com /health/ changed']  # no longer as the preflight baseline recorded (refute-r2 L6-4)
+
+    @staticmethod
+    def fail_at(world, step):
+        """``world``, its switch made to fail at ``step`` as FailureArmTests makes it."""
+        if step == 'S1':
+            world.unhealthy.add(bluegreen.NEXT)  # the incoming web never becomes healthy
+        elif step == 'S2':  # the old worker is not parked
+            world.fail[('rename', bluegreen.WORKER, bluegreen.WORKER + '-previous')] = install.InstallError(
+                'synthetic: docker rename failed')
+        elif step == 'S3':  # the public check after the reload
+            world.fail[('https', world.idle)] = install.InstallError('synthetic: /health/ did not serve it')
+        elif step == 'S4':
+            world.unhealthy.add(bluegreen.WORKER)  # the new worker never becomes ready
+        elif step == 'S5':  # the incoming web does not take the canonical name
+            world.fail[('rename', bluegreen.NEXT, bluegreen.WEB)] = install.InstallError(
+                'synthetic: docker rename failed')
+        else:
+            raise ValueError(step)
+        return world
+
+    def failure(self, world):
+        """The InstallError of the REAL phase_app in ``world``, which must not pass."""
+        details, error = bluegreen.run_app(world)
+        self.assertIsNone(details, 'the phase passed')
+        self.assertIsInstance(error, install.InstallError)
+        return error
+
+    def started(self, world, role):
+        """The four as this revision's ``role`` was given them in the switch (its docker run's -e entries, by name): the
+        incoming web at S1, the new worker at S4."""
+        argv = world.runs.get(bluegreen.NEXT if role == 'web' else bluegreen.WORKER) or []
+        self.assertEqual(argv[-2:], [bluegreen.IMAGE, role])  # this revision's image, started as that role
+        written = dict(entries(argv))
+        return {name: written.get(name) for name in install.FEATURE_SETTINGS_ENV.values()}
+
+    def test_a_failure_from_s1_on_records_the_four_the_pair_was_started_with(self):
+        for step in self.STEPS:
+            for path in [*self.tmp.glob('*.json'), *self.tmp.glob('*.log')]:
+                path.unlink()
+            with self.subTest(failed_at=step):
+                world = self.fail_at(bluegreen.BlueGreenWorld(self.tmp), step)
+                details = self.failure(world).details or {}
+                self.assertEqual(details.get('failed_at'), step)  # the switch's own failure, at that step
+                self.assertEqual(details.get('features'), DECLARED)
+                self.assertEqual(details.get('features'), self.started(world, 'web'))
+                if step in ('S4', 'S5'):  # the new worker was started too
+                    self.assertEqual(details.get('features'), self.started(world, 'worker'))
+
+    def test_a_refusal_before_s1_started_nothing_and_records_none(self):
+        world = bluegreen.BlueGreenWorld(self.tmp)
+        world.ingress_answers = [list(self.DRIFT)]  # the switch's own check before S1
+        error = self.failure(world)
+        details = error.details or {}
+        self.assertIn('nothing was started or stopped', str(error))
+        self.assertEqual(details.get('baseline'), self.DRIFT)  # switch_services' refusal, not an earlier one
+        self.assertEqual(world.acts('run'), [])  # nothing was started
+        self.assertNotIn('failed_at', details)
+        self.assertNotIn('features', details)
+
+    def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
+        # FEATURES-SPEC 9.9: the app of a reviewed change starts its pair with the new values, and the receipt of its
+        # switch, failed at S4 (the old pair serves again), names them as the incoming web and the new worker got them
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
+                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
+        world = self.fail_at(bluegreen.BlueGreenWorld(self.tmp), 'S4')
+        with mock.patch.multiple(install, **changed):
+            details = self.failure(world).details or {}
+        self.assertEqual(details.get('failed_at'), 'S4')
+        self.assertEqual(details.get('features'), {
             'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         for role in ('web', 'worker'):

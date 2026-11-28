@@ -5967,7 +5967,12 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the four settings this switch starts
+    # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
+    # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
+    # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
+    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps,
+              'features': feature_settings_env()}
     reached = [None]
 
     def step(name):
@@ -7430,7 +7435,8 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
               'figures': coding_figures()}
     # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
     # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
-    # coder's mode and effort; the post-check reads the same four names from the running containers.
+    # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
+    # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
