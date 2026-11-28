@@ -784,6 +784,24 @@ class CostAndTimeTests(unittest.TestCase):
                              (exported['system_sha256'], exported['params'], exported['request_sha256']))
         self.assertEqual([run_['round'] for run_ in out['runs']], [1, 1, 1, 1, 2, 2])
 
+    def test_each_report_carries_its_instance_and_each_round_s_icd10_mode(self):
+        # lane M repair round 3 (M-r2-paid-1's residual): the format pair's flags-off and ICD10=checker arms are held by
+        # their ledger reports alone, so a report keeps its export's instance - the fields 8.2's "the synthetic test
+        # instance" is read from, nothing else of the block - and each round's ICD-10 mode (D-X-54: the round's
+        # context; None when ICD-10 was off) beside whether the round was automatic
+        export = synthetic_export()
+        export['instance'].update(db_host='cpt-r3-paid-db', coding_effort='high')
+        export['encounters'][0]['rounds'][1]['context']['icd10'] = 'checker'
+        out = report.document_report(export, ENCOUNTER, doc_id='selftest-01', length='short', pair='FORMAT',
+                                     arm='checker')
+        self.assertEqual(out.get('instance'), {'db_name': 'cptstudio_r3paid', 'instance_port': 9941,
+                                               'release_sha': 'a' * 40, 'synthetic_only': True})
+        self.assertEqual([(item['number'], item.get('icd10', 'not named'), item['automatic']) for item in out['rounds']],
+                         [(1, None, False), (2, 'checker', False)])
+        export['instance'] = None  # an export naming no instance: the report says so, never invents one
+        out = report.document_report(export, ENCOUNTER, doc_id='selftest-01', length='short', pair='FORMAT', arm='off')
+        self.assertEqual(out.get('instance'), dict.fromkeys(report.INSTANCE_KEYS))
+
     def test_a_replay_and_a_refused_send_cost_nothing(self):
         replay = dict(_export_run('r1'), sent=False, endpoint='', console_cost='0')
         self.assertEqual(Decimal(report.price_run(replay)['cost_usd']), 0)
@@ -1834,6 +1852,9 @@ class JudgeTests(unittest.TestCase):
                     self.assertEqual((out['icd']['verdict'], out['auto_answer']['verdict']), ('INVALID', 'INVALID'))
                     self.assertEqual([(item['doc_id'], item.get('arm')) for item in out['invalid']],
                                      [(FORMAT_DOCS[position], 'off')])
+                    # one reason for the instance: the one its report names, or that it names none
+                    why = out['invalid'][0]['why']
+                    self.assertLessEqual(sum('synthetic test instance' in item for item in why), 1, why)
         on = {
             'a round coded with ICD-10 on': (lambda item: item['rounds'][0].update(icd10='on'),
                                              'a round coded with ICD-10 on or checker'),
@@ -1959,6 +1980,8 @@ class JudgeTests(unittest.TestCase):
                 {'pair': 'P1', 'documents': [copy.deepcopy(gate_doc(data, 'p1s'))]}],
             'R1 after the order with r1s and another pair\'s document': lambda data, r1s: data['gate_pairs'] + [
                 {'pair': 'R1', 'documents': [r1s, sealed_doc('r2s', 'R1')]}],
+            'R1 after the order with another reserve pair\'s document alone': lambda data, r1s: data['gate_pairs'] + [
+                {'pair': 'R1', 'documents': [sealed_doc('r2s', 'R1')]}],
         }
         for name, pairs in failing.items():
             with self.subTest(name):
@@ -2620,7 +2643,9 @@ class ProgramCommandTests(unittest.TestCase):
                 'format_pair': {'documents': documents(data['format_pair']['documents']) if named_format else [],
                                 'walk': write('walk.json', data['walk']),
                                 'i9': [write(f'i9-{index}.json', item) for index, item in enumerate(data['i9'])]},
-                'gate_pairs': [{'pair': pair['pair'], 'documents': documents(pair['documents'])}
+                # a reserve pair's replaces (lane M repair round 3) is written as the lead writes it
+                'gate_pairs': [{'pair': pair['pair'], 'documents': documents(pair['documents']),
+                                **({'replaces': pair['replaces']} if 'replaces' in pair else {})}
                                for pair in data['gate_pairs']],
                 'attempts': [dict(item, pair=doc['pair']) for index, doc in enumerate(attempts)
                              for item in documents([doc], f'attempt-{index}-')],
@@ -2731,6 +2756,94 @@ class ProgramCommandTests(unittest.TestCase):
                 data = bundle()
                 if change:
                     change(data)
+                said = self.judged(self.program('2026-12-01T06:00:00+00:00', data, **options))
+                self.assertEqual(said[0], code, said[1])
+                self.assertIn(why, said[1])
+
+    def test_attempts_stopped_reserve_pairs_and_held_arms_end_to_end(self):
+        # lane M repair round 3 through the real CLI, each finding's shape as the round-2 check probed it: an attempt
+        # named with files that are not its upload's refuses the input (exit 2); a coverage reserve pair stopped before
+        # its second document is named after P3 with its one document, and a replacement of a replacement under
+        # replaces; a checker arm whose comparison is left out, and a flags-off arm reported from another instance
+        # with both features on, are never exit 0
+        def earlier(data, doc, when):  # a valid earlier flags-on upload of a named document, holding an invented row
+            item = copy.deepcopy(doc['cost_data'])
+            item.update(encounter=f"enc-{doc['doc_id']}-first", uploaded_at=when,
+                        runs=ledger_runs(doc['doc_id'], when, sealed=doc['pair'] != 'FORMAT'))
+            named = copy.deepcopy(doc)
+            named['cost_data'] = item
+            named['score_data'].update(encounter=item['encounter'], rows=[row('icd_invented', 'D2')])
+            return item, named
+
+        def attempts(change, fmt=False):
+            def build(data):
+                doc = data['format_pair']['documents'][1] if fmt else gate_doc(data, 'p3r')
+                item, named = earlier(data, doc, '2026-12-01T07:50:00+00:00' if fmt else '2026-12-01T09:40:00+00:00')
+                change(named)
+                return dict(ledger_extra=[item], attempts=[named])
+            return build
+
+        def half_reserve(data):  # P2 asks no ns-03-type trap; R1 ran its short document, the ceiling stopped the second
+            for doc in data['gate_pairs'][1]['documents']:
+                doc['score_data']['stats']['kinds_asked'] = [
+                    kind for kind in doc['score_data']['stats']['kinds_asked'] if kind != 'NS03']
+            r1s = sealed_doc('r1s', 'R1')
+            data['gate_pairs'].append({'pair': 'R1', 'documents': [r1s]})
+            data['ledger'].append(r1s['cost_data'])
+            return {}
+
+        def chained(data):  # P2 stopped after p2s, R1 in its place stopped after r1s, R2 run whole in both places
+            r2 = [sealed_doc('r2s', 'R2'), sealed_doc('r2r', 'R2')]
+            r2[0]['score_data']['stats']['kinds_asked'] = ['A1', 'N3']
+            r2[1]['score_data']['stats']['kinds_asked'] = ['A2', 'N4', 'NS03']
+            data['gate_pairs'][1] = {'pair': 'R2', 'replaces': ['R1'], 'documents': r2}
+            data['ledger'] = [item for item in data['ledger'] if (item['pair'], item['doc_id']) != ('P2', 'p2r')]
+            data['ledger'] += [sealed_doc('r1s', 'R1')['cost_data']] + [doc['cost_data'] for doc in r2]
+            return {}
+
+        def comparison_left_out(data):  # the A5 document's checker arm INVALID, its I9 comparison not named
+            next(item for item in data['ledger'] if item['arm'] == 'checker'
+                 and item['doc_id'] == FORMAT_DOCS[1]).update(invalid=['cost_mismatch'])
+            data['i9'] = data['i9'][:1]
+            return {}
+
+        def off_from_elsewhere(data):  # M-r2-paid-1's probe: report.py document over another instance's export
+            export = synthetic_export()
+            export['instance'].update(instance_port=9150, synthetic_only=False, release_sha='b' * 40)
+            for round_ in export['encounters'][0]['rounds']:
+                round_['context'].update(icd10='on', auto_answer='on')
+            for run_ in export['encounters'][0]['runs']:
+                run_.update(system_sha256=SYSTEMS[run_['purpose']], params=PARAMS)
+            made = report.document_report(export, ENCOUNTER, doc_id=FORMAT_DOCS[0], length='short', pair='FORMAT',
+                                          arm='off')
+            data['ledger'] = [made if (item['doc_id'], item['arm']) == (FORMAT_DOCS[0], 'off') else item
+                              for item in data['ledger']]
+            return {}
+        slip = 'an attempt whose files do not describe that upload'
+        cases = {
+            'V2 an attempt named with the judged re-run\'s score': (
+                attempts(lambda doc: doc['score_data'].update(encounter='enc-p3r')), 2, slip),
+            'V4 an attempt named with another document\'s score': (
+                attempts(lambda doc: doc['score_data'].update(doc_id='p3s')), 2, slip),
+            'V6 an attempt named under another pair': (attempts(lambda doc: doc.update(pair='P2')), 2, slip),
+            'V7 the A5 document\'s earlier upload named with the other format document\'s score': (
+                attempts(lambda doc: doc['score_data'].update(doc_id=FORMAT_DOCS[0]), fmt=True), 2, slip),
+            'V1 the same upload named with its own files, its key failed': (
+                attempts(lambda doc: doc['key_check_data']['keys'][0].update(ok=False)), 0, 'invalid documents 0'),
+            'a coverage reserve pair stopped before its second document': (
+                half_reserve, 1, 'format pair PASS; ICD-10 PASS; auto-answer INSUFFICIENT; invalid documents 0'),
+            'R2 in place of R1 in place of P2': (chained, 0, 'format pair PASS; ICD-10 PASS; auto-answer PASS'),
+            'a checker arm whose comparison is left out': (comparison_left_out, 1,
+                                                           'format pair INVALID; ICD-10 INVALID; auto-answer INVALID'),
+            'a flags-off arm from another instance, both features on': (
+                off_from_elsewhere, 1, 'format pair INVALID; ICD-10 INVALID; auto-answer INVALID'),
+        }
+        for name, (build, code, why) in cases.items():
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                data = bundle()
+                options = build(data)
                 said = self.judged(self.program('2026-12-01T06:00:00+00:00', data, **options))
                 self.assertEqual(said[0], code, said[1])
                 self.assertIn(why, said[1])

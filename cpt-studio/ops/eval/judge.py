@@ -748,9 +748,11 @@ def held_arm_problems(report, acceptance: dict) -> list:
     """Why a format document's flags-off or ICD10=checker upload, held by its ledger report alone, is INVALID (findings
     M-r2-repairs-0, M-r2-paid-1): the report's own causes (report_problems) and, failing closed, an instance it does
     not show to be the synthetic test instance (lane M repair round 3, M-r2-paid-1's residual) - a report naming none
-    was written before report.py carried it: run report.py document on its export again."""
+    was written before report.py carried it: run report.py document on its export again. One reason for the instance:
+    report_problems names an instance the report shows to be another; this names one the report does not show."""
     why = report_problems(report, acceptance, sealed=False)
-    if not _is_test_instance(_dict(report).get('instance'), acceptance):
+    instance = _dict(report).get('instance')
+    if not _is_test_instance(instance, acceptance) and not _instance_contradicts(instance, acceptance):
         why.append('its report does not show the synthetic test instance the acceptance file names (a report naming no '
                    'instance was written before report.py carried it: run report.py document on its export again)')
     return why
