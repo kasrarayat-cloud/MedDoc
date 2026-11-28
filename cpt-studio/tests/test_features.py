@@ -1,10 +1,11 @@
 """Release 3 (FEATURES-SPEC R3-1; D-F-8, D-F-55; D-X-45): its four settings, and the scope of its two features.
 
 studio.features.for_workspace: for each of the three specialties with the switches off, on and mixed; the scope's own
-list deciding (any specialty listed, never gastroenterology by name); a workspace with no category; the test package's
-own category, which is outside the scope; the category's slug and nothing else read (the workspace's name, its closed
-and synthetic marks and the category's name change nothing); no statement of its own when the category is loaded with
-the workspace, and the category's row alone when it is not.
+list deciding (any specialty listed, never gastroenterology by name), as whole slugs (never a part or a prefix of one);
+a workspace with no category; the test package's own category, which is outside the scope; the category's slug and
+nothing else read (the workspace's name, its closed and synthetic marks and the category's name change nothing); no
+statement of its own when the category is loaded with the workspace, and the category's row alone when it is not; a
+value settings.py never gives refused (a switch, a scope's shape and its content), and every scope it gives answered.
 
 The source test: no module of studio/ or cptstudio/ but studio/features.py (and cptstudio/settings.py, which defines
 them) reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, in any form a read takes - an attribute of that name on any
@@ -31,6 +32,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import itertools
 import os
 import uuid
 from pathlib import Path
@@ -180,6 +182,21 @@ class ForWorkspaceTests(TestCase):
                     override_settings(ICD10=on[0], AUTO_ANSWER=on[1], FEATURE_SPECIALTIES=listed):
                 self.assertEqual(self.in_force(), {slug: on if slug in listed else OFF for slug in SPECIALTIES})
 
+    @override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology', 'orthopedic-surgery'))
+    def test_the_scope_is_whole_slugs_never_a_part_or_a_prefix_of_one(self):
+        # the scope is a list of slugs, never text (studio/features.py; refutation round 1 of release 3,
+        # F-r1-config-1): a category whose slug is a part of a listed one, or starts with one, is outside it - the three
+        # specialties' slugs neither contain nor start with one another, so the tests above cannot tell
+        for slug in ('surgery', 'gastro', 'gastroenterology-peds', 'orthopedic-surgery-hand'):
+            with self.subTest(slug=slug):
+                category = models.Category.objects.create(slug=slug, name=f'Synthetic {slug}',
+                                                          profiles_version='synthetic@1')
+                workspace = models.Workspace.objects.create(name=f'Synthetic {slug} practice', category=category)
+                self.assertEqual(features.for_workspace(loaded(workspace)), OFF)
+        # and the listed slugs themselves are inside it (the positive control on the same override)
+        self.assertEqual(self.in_force(), {'gastroenterology': ('on', 'show'), 'neurosurgery': OFF,
+                                           'orthopedic-surgery': ('on', 'show')})
+
     @override_settings(ICD10='on', AUTO_ANSWER='auto')
     def test_a_workspace_with_no_category_has_neither(self):
         unsaved = models.Workspace(name='Synthetic practice with no category')
@@ -241,17 +258,41 @@ class ForWorkspaceTests(TestCase):
     def test_a_value_the_settings_never_give_is_refused_before_anything_is_read(self):
         # only an override in a test can give these (cptstudio/settings.py refuses each at import): a mistyped switch,
         # or a scope that is not a tuple of slugs (a string would be searched as text) - refused in the scope and
-        # outside it, so a test never runs on a value production cannot have
+        # outside it, so a test never runs on a value production cannot have. And a scope's content as settings.py
+        # refuses it (refutation round 1 of release 3, F-r1-config-0): a mistyped slug, which would leave
+        # gastroenterology out and run release 2's path in a flags-on test, a slug that is no specialty (the test
+        # package's own category), an empty list and a slug named twice - each refused by one clause alone
         inside = loaded(self.workspaces['gastroenterology'])
         outside = loaded(self.workspaces['neurosurgery'])
         for overrides in ({'ICD10': 'ON'}, {'ICD10': 'yes'}, {'ICD10': ''}, {'AUTO_ANSWER': 'on'},
                           {'AUTO_ANSWER': 'Show'}, {'FEATURE_SPECIALTIES': 'gastroenterology'},
                           {'FEATURE_SPECIALTIES': ['gastroenterology']},
-                          {'FEATURE_SPECIALTIES': ('gastroenterology', None)}):
+                          {'FEATURE_SPECIALTIES': ('gastroenterology', None)},
+                          {'FEATURE_SPECIALTIES': ('gastroenterolgy',)}, {'FEATURE_SPECIALTIES': ('synthetic-coding',)},
+                          {'FEATURE_SPECIALTIES': ('gastroenterology', 'cardiology')},
+                          {'FEATURE_SPECIALTIES': ('Gastroenterology',)}, {'FEATURE_SPECIALTIES': ()},
+                          {'FEATURE_SPECIALTIES': ('gastroenterology', 'gastroenterology')}):
             with self.subTest(overrides=overrides), override_settings(**overrides):
                 for workspace in (inside, outside):
                     with self.assertNumQueries(0), self.assertRaises(ImproperlyConfigured):
                         features.for_workspace(workspace)
+
+    def test_every_scope_the_settings_give_is_answered(self):
+        # the refusal's other side: each scope cptstudio/settings.py can give - one or more of the three specialties,
+        # each once, in any order - is answered, never refused (a refusal here FAILS, it is not an error), and the
+        # switches' values come through in it as set
+        for size in (1, 2, 3):
+            for listed in itertools.permutations(SPECIALTIES, size):
+                with self.subTest(listed=listed), \
+                        override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=listed):
+                    given = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=','.join(listed)).FEATURE_SPECIALTIES
+                    self.assertEqual(given, listed)  # a scope settings.py itself gives
+                    try:
+                        answered = self.in_force()
+                    except ImproperlyConfigured as refused:
+                        self.fail(f'a scope cptstudio/settings.py gives was refused: {refused}')
+                    self.assertEqual(answered,
+                                     {slug: ('checker', 'auto') if slug in listed else OFF for slug in SPECIALTIES})
 
     @override_settings(ICD10='checker', AUTO_ANSWER='show')
     def test_the_answer_is_the_pair_named_and_in_order(self):

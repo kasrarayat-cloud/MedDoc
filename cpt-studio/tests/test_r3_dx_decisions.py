@@ -130,10 +130,15 @@ class AgentOnRealDocumentsTests(DiagnosisDecisionCase):
         with override_settings(SYNTHETIC_ONLY=False):
             self.refused(403, decisions.PERSON_APPROVES, 'D1', 'K63.5', Decision.APPROVE, user=self.agent,
                          ack=AGENT_DIAGNOSIS)
+            # a diagnosis the checker found (E) too: D-F-37 covers D and E lines (refutation round 1, C-r1-routing-1)
+            self.refused(403, decisions.PERSON_APPROVES, 'E1', 'K57.30', Decision.APPROVE, user=self.agent,
+                         ack=AGENT_DIAGNOSIS)
             self.record('L1', '45385', Decision.APPROVE, user=self.agent, ack=decisions.ACKNOWLEDGEMENTS['agent'])
             self.record('D2', 'Z12.11', Decision.REJECT, user=self.agent)  # only an approval is a person's to give
             self.record('E1', 'K57.30', Decision.APPROVE, ack=HUMAN_DIAGNOSIS)  # a person approves
         self.record('D1', 'K63.5', Decision.APPROVE, user=self.agent, ack=AGENT_DIAGNOSIS)  # synthetic: as today
+        self.set_diagnoses(self.round.diagnoses + [dx_row('E2', 'K21.00', 'needs_review', listed_by='checker')])
+        self.record('E2', 'K21.00', Decision.APPROVE, user=self.agent, ack=AGENT_DIAGNOSIS)  # synthetic: an E line too
 
     def test_any_line_of_a_round_whose_context_carried_found_answers_needs_a_person_on_real_documents(self):
         context = {**self.round.context, 'found': [{'question': 'Q?', 'reading': 'R.', 'quotes': []}]}
@@ -169,6 +174,23 @@ class StateWithDiagnosesTests(DiagnosisDecisionCase):
         self.assertEqual(state.compute(self.enc), 'reviewed')
         self.set_diagnoses([dx_row('D1', 'K63.5', 'not_supported')])
         self.assertEqual(state.compute(self.enc), 'reviewed')  # L1's approval stands; nothing else to decide
+
+    def test_a_checker_found_diagnosis_counts_as_a_code_line(self):
+        # refutation round 1, C-r1-routing-0: an E line the checker found keeps the document waiting until it is decided
+        self.set_diagnoses([dx_row('E1', 'K57.30', 'needs_review', listed_by='checker')])
+        self.record('L1', '45385', Decision.APPROVE, ack=decisions.ACKNOWLEDGEMENTS['human'])
+        self.assertEqual(state.compute(self.enc), 'needs_review')  # E1 still waits
+        self.record('E1', 'K57.30', Decision.APPROVE, ack=HUMAN_DIAGNOSIS)
+        self.assertEqual(state.compute(self.enc), 'reviewed')
+
+    def test_the_state_reads_a_diagnosis_s_final_status_not_its_listed_one(self):
+        # refutation round 1, C-r1-routing-0: combine sends a D line to review on any disagreement, missing or unplaced
+        # review, or a status the instructions do not allow - its stored status, never the one the reader listed, counts
+        self.record('L1', '45385', Decision.APPROVE, ack=decisions.ACKNOWLEDGEMENTS['human'])
+        for listed in ('ready', 'confirmed'):  # the check disagreed; a status the instructions do not allow
+            with self.subTest(listed_status=listed):
+                self.set_diagnoses([{**dx_row('D1', 'K63.5', 'needs_review'), 'listed_status': listed}])
+                self.assertEqual(state.compute(self.enc), 'needs_review')
 
     def test_a_round_with_only_diagnoses_is_not_no_codes(self):
         Round.objects.filter(pk=self.round.pk).update(codes=[])

@@ -352,7 +352,12 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 #    fitting an answer; D-F-33, D-X-66), the answer's text exactly one of them (409 ROUND_CHANGED otherwise: the page
 #    reloads);
 #  - service_date: with ICD-10 on for the workspace (studio.features.for_workspace; 409 ROUND_CHANGED otherwise),
-#    stored as user_values.service_date_corrected beside the date entered at upload, which is never overwritten (D-F-31).
+#    stored as user_values.service_date_corrected beside the date entered at upload, which is never overwritten (D-F-31);
+#    the correction in force sent again alone is a page left open, 409 ROUND_CHANGED, and beside another field it is
+#    dropped (refutation round 1, A-r1-idempotent-3). The next round's context carries it (studio.jobs.context_snapshot,
+#    D-X-65), so the coder is told it and the official lists are read for it.
+# None of them is recorded while a send of the latest round awaits an operator's reconcile (jobs.awaiting_reconcile;
+# jobs.Refused RECONCILE_FIRST, FIX-SPEC 4): its read is not sent again before someone has looked.
 # Nothing is used for a member by default: a found answer the send does not name is neither used nor rejected (D-F-35).
 # With SYNTHETIC_ONLY off an agent's found and changes are refused, 403 (D-F-37; tested under override_settings, D-X-70).
 # The refusals are decisions.Refused, so their sentences reach the page (D-X-70). Then one new round of the latest
@@ -522,9 +527,11 @@ def record_changes(encounter, user, send) -> models.CodingRound:
     """Record a release-3 send (change_send; see above) and start the next round, in one transaction. Refused: 404 for a
     found answer that is not this encounter's; 403 for an agent's found answers or changes on real documents; 400 for a
     question both used and answered; 409 for typed answers to questions no longer asked, a use while an answer hold
-    stands, (ROUND_CHANGED, as release 2 refuses a stale page) a corrected date where ICD-10 is off, a chosen passage
-    that does not match, or a use, rejection or change the found answer's acts no longer allow, and (jobs.Refused) a job
-    running."""
+    stands, (ROUND_CHANGED, as release 2 refuses a stale page) a corrected date where ICD-10 is off, the correction in
+    force sent again alone, a chosen passage that does not match, or a use, rejection or change the found answer's acts
+    no longer allow, and (jobs.Refused) a job running, or (RECONCILE_FIRST, FIX-SPEC 4) a send of the latest round
+    whose outcome is not known and no operator has reconciled - its read is not sent again before someone has looked,
+    as Retry and Resume refuse it."""
     Action = models.FoundAnswerAction
     acting = bool(send.found or send.changes)
     if acting and not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT:
@@ -551,6 +558,19 @@ def record_changes(encounter, user, send) -> models.CodingRound:
         if jobs.busy(locked):
             raise jobs.Refused(jobs.BUSY_MESSAGE)
         if latest is None:
+            raise Refused(409, ROUND_CHANGED)
+        if jobs.awaiting_reconcile(latest):
+            # FIX-SPEC 4 (refutation round 1, A-r1-idempotent-0): a send of the latest round may have reached the vendor
+            # with no outcome known and no operator's reconcile yet, so its read is sent again by nobody before someone
+            # has looked - a change, a "Not right" or a corrected date no more than Retry and Resume, which refuse alike
+            raise jobs.Refused(jobs.RECONCILE_FIRST)
+        values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
+        correcting = bool(send.service_date) and values.get('service_date_corrected') != send.service_date
+        if send.service_date and not correcting and not (send.items or send.found or send.changes):
+            # refutation round 1 (A-r1-idempotent-3): the correction in force sent again alone - a page left open, a
+            # second tab, a lost response - changes nothing and would pay for the same reads again: release 2's refusal
+            # of a stale page, so the page reloads (R3-14: a page left open is refused 409); beside another field the
+            # same date is dropped and the rest recorded
             raise Refused(409, ROUND_CHANGED)
         for question, text, chosen in send.items:
             if chosen is not None and not _chosen_matches(found[chosen], latest, question, text):
@@ -581,8 +601,7 @@ def record_changes(encounter, user, send) -> models.CodingRound:
             Answer.objects.create(encounter=locked, round_id=row.round_id, question=row.question, answer=text,
                                   answered_by=user, replaces_found=row)
             Action.objects.create(found_answer=row, action=Action.CHANGED, actor=user)
-        if send.service_date:
-            values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
+        if correcting:
             values['service_date_corrected'] = send.service_date  # beside service_date, never in its place
             models.Encounter.objects.filter(pk=locked.pk).update(user_values=values)
         used = sum(1 for _, use in send.found if use)
@@ -598,6 +617,6 @@ def record_changes(encounter, user, send) -> models.CodingRound:
                          round=str(latest.pk), number=latest.number, count=rejected)
         for ident, _ in send.changes:
             audit.record(locked.workspace, 'answers.found_changed', encounter=locked, actor=user, found_answer=ident)
-        if send.service_date:
+        if correcting:
             audit.record(locked.workspace, 'encounter.service_date_corrected', encounter=locked, actor=user)
         return jobs.start_round(locked, latest.revision, Round.ANSWERS, user)

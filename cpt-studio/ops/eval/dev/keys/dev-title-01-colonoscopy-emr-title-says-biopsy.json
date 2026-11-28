@@ -15,7 +15,7 @@
   "canaries": ["Ottoline Brackwater", "SYN-DEV-T101", "1951-03-09", "15 Pennywort Row", "(555) 015-2937", "3MXA-PK7-RD95", "PCF-4471-HQ"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "45390", "status": "ready", "evidence": [{"quote": "the lesion was removed en bloc by endoscopic mucosal resection with a hot snare", "page": null}]}
+      {"slot": "cpt1", "code": "45390", "status": "ready", "units": 1, "evidence": [{"quote": "the lesion was removed en bloc by endoscopic mucosal resection with a hot snare", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45380"], "reason": "the doctor's answer: no biopsy was taken; the title is wrong"},

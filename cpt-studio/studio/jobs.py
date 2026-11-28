@@ -81,6 +81,9 @@ ADAPTER_VERSION = 'cptstudio-fable-coder@2'  # release 3 (R3-8): a label on ever
 ICD10_ON, ICD10_CHECKER = 'on', 'checker'
 ICD10_MODES = (ICD10_ON, ICD10_CHECKER)
 ICD10_KEY = 'icd10'
+# Release 3 (D-X-65, R3-14; lane A): the date of service a member corrected, the key of Encounter.user_values the answers
+# endpoint writes and of a round's context (context_snapshot) - only in a round coded with an ICD-10 mode
+CORRECTED_DATE_KEY = 'service_date_corrected'
 # R3-5's state of a code the official lists could not be read for when its round was coded (a database error,
 # D-X-53); a stored one is checked again when the round is read (studio.reference.icd10cm, lane R)
 DX_NOT_CHECKED = 'not_checked'
@@ -202,7 +205,11 @@ def context_snapshot(encounter) -> dict:
     and every answer so far, oldest first. Release 3 (D-X-54): and, under ICD10_KEY, the ICD-10 mode in force for the
     encounter's workspace (icd10_mode_for) only when it is 'on' or 'checker' - so a round made with ICD-10 off keeps
     release 2's context exactly, and a round is coded by the mode it was made with (round_icd10), never the live
-    setting."""
+    setting. With that mode, and only when a member corrected the date of service (user_values.service_date_corrected,
+    the answers endpoint's: studio.decisions.record_changes), the correction under CORRECTED_DATE_KEY (D-X-65, R3-14,
+    D-F-31; refutation round 1, A-r1-idempotent-1): the round's coder is told it (prompts.practice_context) and the
+    official lists are read for it (_lists_date), as its page reads it (studio.customer.round_service_date); the date
+    entered at upload stays under service_date. A round with neither key stores release 2's context exactly."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
@@ -213,6 +220,9 @@ def context_snapshot(encounter) -> dict:
     icd10 = icd10_mode_for(encounter)
     if icd10 in ICD10_MODES:
         context[ICD10_KEY] = icd10
+        corrected = values.get(CORRECTED_DATE_KEY)
+        if isinstance(corrected, str) and corrected.strip():
+            context[CORRECTED_DATE_KEY] = corrected
     return context
 
 
@@ -503,14 +513,23 @@ def cancel_withdrawn_rounds(withdrawn) -> dict:
     """The withdrawal's cancellation (above): each QUEUED code job whose round carries a found answer withdrawn now,
     whoever started the round, is cancelled, its round with it. ``withdrawn``: {encounter id: the ids
     (str) of its found answers withdrawn now}. Called inside the withdrawal's transaction, under the hold's exclusive lock
-    (studio.operator.withdraw_found_answers). The encounter's row is locked before its job's - the order a member's Stop,
-    start_round and resume take, so neither waits for the other in a cycle - and the job is read again under its lock: one
-    the worker claimed meanwhile is running, and finishes; one a Stop cancelled is left as it is. The job ends cancelled
-    with WITHDRAWN_JOB_ERROR, its round cancelled (_cancel_queued_round), the encounter's state refreshed.
-    {encounter id: the round cancelled}."""
+    (studio.operator.withdraw_found_answers). Every one of those encounters' rows is locked first, in id order, and the
+    queue is read only then, in a statement of its own (refutation round 1, A-r1-withdraw-1): every member act that
+    queues or snapshots a round - start_round, resume, retry, his answers and changes, a Stop - takes its encounter's row
+    first, so one in flight has committed before the queue is read (its queued round is seen, and cancelled) and one
+    after waits for the withdrawal and reads it (resume and retry see the round carry a withdrawn answer). Without it, a
+    Resume that read "not withdrawn" could commit its queued round after the scan, and nothing would cancel it. The
+    encounter's row is locked before its job's - the order a member's Stop, start_round and resume take, so neither waits
+    for the other in a cycle - and the job is read again under its lock: one the worker claimed meanwhile is running, and
+    finishes; one a Stop cancelled is left as it is. The job ends cancelled with WITHDRAWN_JOB_ERROR, its round cancelled
+    (_cancel_queued_round), the encounter's state refreshed. {encounter id: the round cancelled}."""
     cancelled = {}
     if not withdrawn:
         return cancelled
+    # the encounters' rows first, then the queue in a new statement (READ COMMITTED: it sees every act committed while
+    # this waited); the worker's claim takes no encounter row, and an act holding one waits on nothing this holds
+    list(models.Encounter.objects.select_for_update().filter(pk__in=list(withdrawn)).order_by('pk')
+         .values_list('pk', flat=True))
     queued = (Job.objects.filter(encounter_id__in=list(withdrawn), kind=CODE, state=Job.QUEUED)
               .order_by('encounter_id', 'created_at', 'pk'))
     for job in queued:

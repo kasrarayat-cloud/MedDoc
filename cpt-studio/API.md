@@ -187,7 +187,7 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
- round: {number, trigger, finished_at, automatic} | null,
+ round: {number, trigger, finished_at, automatic, found_used} | null,
  codes: [{line, code, units | null, modifiers[] | null, status, status_label, reason,
           second_check: {agrees: true|false|null, reason},
           question | null, quotes: [{text, page}],
@@ -243,9 +243,12 @@ round).
   withdrawn, while no job of the document runs.
 - `service_date_corrected`: the date of service a member corrected with ICD-10 on (`context.service_date` stays the
   date entered at upload), who and when - shown while ICD-10 is on, or while the round shown was coded with it on;
-  `can_correct_date`: an owner or reviewer, ICD-10 on now, no job running.
+  `can_correct_date`: an owner or reviewer, ICD-10 on now, a coding round to code again (never an earlier review: the
+  correction goes into the next round, which codes the latest round's revision, D-X-64), no job running.
 - `round.automatic`: the coding review started by itself because every question of the round before it was answered
-  from the document (the automatic mode).
+  from the document (the automatic mode); `round.found_used`: how many answers found in the document the round was
+  coded with - those its context names, a withdrawn one included (a withdrawal changes no round) -, which the
+  automatic round's banner says; 0 for a round coded with none.
 
 - Only the latest round is shown; while it is queued, running, failed or stopped it has no codes, questions or notes.
 - `progress.error.text` is a failed round's sentence. Release 2 (R2-31; lane D) adds two for a Word file refused before
@@ -298,20 +301,31 @@ round).
 - `allowed_actions`: `approve` and `reject` for a `ready` or `needs_review` code; none for `needs_answer` (answer first)
   or `not_supported`; `revoke` while a decision stands; none at all for a viewer.
 - `notes` are the coding review's documentation notes, then one note for each review of the second check that could
-  not be tied to one line: "The second check made a comment that could not be tied to one line: <its reason>".
+  not be tied to one line - a code review, and (a round shown by its ICD-10 mode) a diagnosis review no D line holds:
+  "The second check made a comment that could not be tied to one line: <its reason>". A diagnosis such a review reaches
+  says how (D-X-52: it sends every D and E line to review): it names this line or this code but not both; it names
+  another of these lines ("The second check made a comment that could not be tied to one line, so this code needs your
+  review."); or it names none of them.
+- `codes[].diagnoses` read each pointer as the console does (white space and letter case aside; a single value is one
+  pointer), so a pointer is "names no diagnosis" only where it names none; `second_check_diagnoses` differ by what they
+  name, not by how they are written.
 - Reasons, questions and notes are the coding review's own words, with any vendor or model name replaced by "the
   system"; codes, modifiers, statuses and quotes are never changed.
 - `readiness`: a draft once the latest round is done; the approved export once a code of it is approved; `blockers`
   say why not.
-- `reports[].current` is false for an export made from an earlier round, or before a later decision.
+- `reports[].current` is false for an export made from an earlier round, or before a later decision - or (release 3)
+  before what it prints changed with no decision: an act on a found answer of the document recorded after it (CPT
+  Studio's withdrawal, which starts no round), or an ICD-10-CM release installed after it for a round whose notes are
+  checked again on reading.
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 
 ### `POST /api/encounters/<id>/answers` (owner or reviewer)
 
 `{"answers": [{"question_id": "...", "text": "..."}]}` - ids from the latest done round's `questions`, each answer 1 to
-2,000 characters, at most 50 at once. Answers `201 {"round": {number, trigger: "answers", finished_at, automatic}}`
-(release 3: the encounter's `round` block; `automatic` is false for a round a member's send started): the answers
+2,000 characters, at most 50 at once. Answers `201 {"round": {number, trigger: "answers", finished_at, automatic,
+found_used}}` (release 3: the encounter's `round` block; `automatic` is false for a round a member's send started): the
+answers
 are stored and a new round is queued with every answer so far in its context. A question id of an earlier round is
 refused (reload).
 
@@ -351,7 +365,8 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 
 `{"kind": "draft|approved", "fmt": "pdf", "round": 2}` - `round` is the round number the page shows ->
 `201 {id, kind, fmt, filename, generated_at, download_url, current}`, or `200` with the same shape when a report of that
-round, kind and format is still current (made from the latest round, no decision on it since): the stored copy is
+round, kind and format is still current (made from the latest round, no decision on it since, and nothing it prints
+changed since - `reports[].current`'s rule): the stored copy is
 returned, not made again, and an `export.reused` audit row records the request (release 1, C5). The stored copy
 counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
 is named
@@ -366,7 +381,10 @@ The report is made from the saved rows - the latest round, each line with its ow
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
 decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`, or `@4` for a
 report that carries release 3's content (below); a report with none of it - no diagnosis and no answer found in the
-document, and so every report with both features off - is release 2's, byte for byte (the lead's U-Q4):
+document, as for every document coded only with both features off (no round coded with ICD-10 on, no answer found) - is
+release 2's, byte for byte (the lead's U-Q4); turning the features off later does not make an earlier document's
+report release 2's (a round coded with ICD-10 on keeps its diagnoses; answers found stay listed). The draft lists what
+the latest round offers of the answers found only with the answer step on for the workspace, as the page shows it:
 
 - **PDF** (`application/pdf`; the doctor-facing report, owner directions 2026-11-21): a searchable US Letter document
   with its fonts embedded, whose every page shows its status (DRAFT · REVIEW REQUIRED, or APPROVED CODES), the

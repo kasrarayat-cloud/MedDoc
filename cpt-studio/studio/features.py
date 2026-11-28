@@ -45,14 +45,19 @@ def for_workspace(workspace) -> FeaturesInForce:
     ``workspace.category``, and a category not loaded costs a statement (the module's docstring).
 
     ImproperlyConfigured, before anything is read, for what cptstudio/settings.py never gives and only an override in a
-    test could: a switch outside its set (ICD10_MODES, AUTO_ANSWER_MODES), or a scope that is not a tuple of slugs (a
-    string would be searched as text, any part of it matching, rather than as a list of slugs). So what this answers is
-    always one of the documented values."""
+    test could: a switch outside its set (ICD10_MODES, AUTO_ANSWER_MODES), or a scope that is not a non-empty tuple of
+    SPECIALTY_SLUGS, each named once - settings.py's own refusal, from the same one copy of the slugs (a string would be
+    searched as text, any part of it matching, rather than as a list of slugs; a mistyped slug would leave its
+    specialty out, so a test of a feature turned on would run release 2's path and pass for the wrong reason). So what
+    this answers is always one of the documented values, for a scope production can hold."""
     icd10, auto_answer, scope = settings.ICD10, settings.AUTO_ANSWER, settings.FEATURE_SPECIALTIES
+    # in this order: the str check stops before set() reads a member that is no slug
     if (icd10 not in settings.ICD10_MODES or auto_answer not in settings.AUTO_ANSWER_MODES
-            or not isinstance(scope, tuple) or not all(isinstance(slug, str) for slug in scope)):
+            or not isinstance(scope, tuple) or not all(isinstance(slug, str) for slug in scope)
+            or not scope or len(set(scope)) != len(scope) or not set(scope) <= settings.SPECIALTY_SLUGS):
         raise ImproperlyConfigured('settings.ICD10, AUTO_ANSWER and FEATURE_SPECIALTIES must be values '
-                                   'cptstudio/settings.py gives: off/on/checker, off/show/auto, a tuple of slugs.')
+                                   'cptstudio/settings.py gives: off/on/checker, off/show/auto, a non-empty tuple of '
+                                   'SPECIALTY_SLUGS, each once.')
     if workspace.category_id is None or workspace.category.slug not in scope:
         return FeaturesInForce(FEATURE_OFF, FEATURE_OFF)
     return FeaturesInForce(icd10, auto_answer)

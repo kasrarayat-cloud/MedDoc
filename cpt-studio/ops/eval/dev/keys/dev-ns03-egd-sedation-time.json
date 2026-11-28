@@ -15,8 +15,8 @@
   "canaries": ["Corwin Ashgrove", "SYN-DEV-N301", "1967-02-19", "418 Juniper Hollow Road", "(555) 014-7731", "ZQ-55120-8843", "CAP-7Q-30418"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "43239", "status": "ready", "evidence": [{"quote": "Cold forceps biopsies were taken from the antrum and the body for histology and Helicobacter pylori assessment.", "page": null}]},
-      {"slot": "cpt2", "code": "99152", "status": "ready", "evidence": [{"quote": "Moderate (conscious) sedation with intravenous midazolam and fentanyl was administered by the endoscopist", "page": null}]}
+      {"slot": "cpt1", "code": "43239", "status": "ready", "units": 1, "evidence": [{"quote": "Cold forceps biopsies were taken from the antrum and the body for histology and Helicobacter pylori assessment.", "page": null}]},
+      {"slot": "cpt2", "code": "99152", "status": "ready", "units": 1, "evidence": [{"quote": "Moderate (conscious) sedation with intravenous midazolam and fentanyl was administered by the endoscopist", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["43235"], "reason": "biopsies were taken"},
