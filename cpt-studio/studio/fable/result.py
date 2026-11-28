@@ -107,6 +107,43 @@ break (---) and a code fence end it too. A citation is filed under a marker's li
 section and the marker's code is the code on that line. Anything else goes under ``_document``: a citation outside
 every section, and every citation of a text block whose own text holds a section change - a marker or END among them -
 because the code cannot tell which part of the block each one belongs to.
+
+Diagnoses (release 3, R3-7; the owner's D430). Read only for a round coded with ICD-10 on - combine, listing and
+citations take ``diagnoses=True`` (studio.jobs passes the round's own mode, D-X-54) - so with ICD-10 off every function
+here reads exactly as release 2's does (tests/test_r3_dx_parity.py holds them to release 2's pinned copy). CPT reading
+is unchanged in both modes: a dotted ICD-10-CM code in "codes" still makes the answer Unreadable, a dotless one of HCPCS
+shape ("Z1211") still reads as a ready code line, and a diagnosis review filed in "reviews" is still unplaced and sends
+every code line to review (D-F-41: pinned as they read, counted by the gates, never checked). Read leniently where code
+lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
+- the diagnosis shape is QuillMD's - a capital letter, two capital letters or digits, then optionally a dot and one to
+  four capital letters or digits - and a dotless code of that shape is read with the dot after its third character
+  (lossless, the D390 precedent), wherever a diagnosis code is named: a diagnosis, a diagnosis review's code and
+  correct_code, a missed diagnosis, a question's affects and a diagnosis section's marker; a code of any other form is
+  kept exactly as written (shown as no ICD-10-CM code shape);
+- "diagnoses", "diagnosis_reviews" and "missed_diagnoses" are lists, a single value read as a list of one; an item that
+  is no object, or names no code, is kept as its JSON text in the round's problems, and keeps its place in its list, so
+  the lines after it keep the labels their markers and pointers give them;
+- the reader's diagnoses are the lines D1..Dn and the checker's missed ones E1..Ek, by their place in their lists, each
+  {line, code, listed_status, reason, question, evidence, status, listed_by, second_check}; a status the instructions do
+  not allow is kept as written (listed_status) and the line is needs_review; a reason or a question in another shape is
+  kept (as its JSON text; a question for the console's dangling references);
+- the combination on D lines, the same glue rule: a D line keeps the reader's status only when the diagnosis reviews
+  that belong to it (naming its line and its code, read dotted, case and white space aside) all say exactly agree (at
+  least one) and no diagnosis review is unplaced; otherwise needs_review, both reasons kept. A diagnosis review that
+  belongs to no D line - it names none, or another code, or cannot be read - is unplaced and reaches every D and E line,
+  never a code line; a code review never reaches a D or E line (D-X-52). Every missed diagnosis is needs_review;
+- pointers are kept exactly as written: an L row's diagnosis_pointers the reader's, an M row's the checker's, each only
+  when written, and on an L row's second check the shown review's correct_diagnosis_pointers beside them (D-F-32). A
+  pointer names the D or E line whose label it is (resolve_pointers); one naming none is kept and listed for the console
+  (dangling_pointers). Nothing chooses between or replaces pointers;
+- questions: "affects" and question ids may name D and E lines, an affected dotless diagnosis code read dotted too; a
+  needs_answer diagnosis that no question names gets CPT Studio's own question, as a code line does;
+- citations: DX D<n>, DXREVIEW D<n> and DXMISSED E<k> markers start and end sections as the code markers do, for the
+  answer that writes them, a quote filed under a D or E line only when its marker's code (read dotted) is that line's
+  code; a line that is no marker of the answer's own ends a section too when it is led by DXREVIEW or DXMISSED as an
+  upper-case word, by DX, DXREVIEW or DXMISSED in any case and a line label, or by LINE, REVIEW, MISSED or "diagnosis"
+  in any case and a D or E label - so a diagnosis quote never falls to the code line before it, while a line naming no
+  label ("Diagnosis: polyp", "DX: polyp") ends nothing and an answer with no diagnosis section reads as in release 2.
 """
 from __future__ import annotations
 
@@ -116,7 +153,8 @@ import math
 import re
 from typing import Any, NamedTuple, Optional
 
-from .prompts import CHECKER_MARK, END_MARK, LISTING_KEYS, MISSED_MARK, READER_MARK
+from .prompts import (CHECKER_MARK, DIAGNOSIS_LISTING_KEYS, DX_MARK, DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK,
+                      LISTING_KEYS, LISTING_KEYS_DX, MISSED_MARK, READER_MARK)
 
 READY, NEEDS_ANSWER, NOT_SUPPORTED, NEEDS_REVIEW = 'ready', 'needs_answer', 'not_supported', 'needs_review'
 READER_STATUSES = (READY, NEEDS_ANSWER, NOT_SUPPORTED)
@@ -148,6 +186,30 @@ _FENCE = re.compile(r'[ \t]*(`{3,}|~{3,})(.*)')  # a line opening or closing a f
 _UNSTORABLE = re.compile('[\x00\ud800-\udfff]')
 # the markers each answer writes, and the letter of the lines each names
 _ROLE_MARKS = {'reader': {READER_MARK: READER_LINE}, 'checker': {CHECKER_MARK: READER_LINE, MISSED_MARK: MISSED_LINE}}
+
+# Release 3 (R3-7): the diagnosis lines' letters - D1..Dn the reader's diagnoses, E1..Ek the checker's missed ones - and
+# the diagnosis shape (QuillMD's): a capital letter, two capital letters or digits, then optionally a dot (read in when
+# absent, after the third character) and one to four capital letters or digits
+DX_LINE, DX_MISSED_LINE = 'D', 'E'
+_DX_SHAPE = r'[A-Z][A-Z0-9]{2}(?:\.?[A-Z0-9]{1,4})?'
+_DX_CODE = re.compile(_DX_SHAPE)
+# a diagnosis section's marker: a whole line holding exactly DX D<n>, DXREVIEW D<n> or DXMISSED E<k> and a code of the
+# diagnosis shape, optionally after a run of '#' and one space (trailing spaces aside), case-sensitive
+_DX_MARKER = re.compile(rf'(?:#+ )?({DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK}) '
+                        rf'([{DX_LINE}{DX_MISSED_LINE}][1-9][0-9]*) ({_DX_SHAPE})[ \t\r]*')
+# a line that is no marker of the answer's own but reads like a diagnosis one - led (after any list or emphasis marks)
+# by DXREVIEW or DXMISSED as an upper-case word; by DX, DXREVIEW or DXMISSED in any case and then a line label (D, E, L
+# or M: "dx d1 k63.5", "DX L1 K63.5"); or by LINE, REVIEW, MISSED or "diagnosis" in any case and then a D or E label
+# ("REVIEW D1", "Diagnosis D2:"): it ends the current section, so a citation after it never falls to the line before
+# it, a code line's above all. A line naming no label ends nothing - "Diagnosis: polyp", "DX: polyp" - so an answer
+# with no diagnosis section reads as release 2 reads it (replay parity, F3)
+_DX_MARKER_LIKE = re.compile(
+    rf'[\s#*>_`~+.()\-0-9]*(?:(?:{DX_REVIEW_MARK}|{DX_MISSED_MARK})(?![A-Za-z0-9])'
+    rf'|(?i:{DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK})[ \t]*[:#.-]?[ \t]*'
+    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}{READER_LINE}{MISSED_LINE}])[0-9]'
+    rf'|(?i:diagnosis|{READER_MARK}|{CHECKER_MARK}|{MISSED_MARK})[ \t]*[:#.-]?[ \t]*'
+    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}])[0-9])')
+_DX_ROLE_MARKS = {'reader': {DX_MARK: DX_LINE}, 'checker': {DX_REVIEW_MARK: DX_LINE, DX_MISSED_MARK: DX_MISSED_LINE}}
 
 
 # The CPT book's marks before a code: "+" an add-on, "#" a resequenced code, at most one of each, in either order.
@@ -309,27 +371,26 @@ def read_checker(message: object) -> dict:
     return parsed
 
 
-def listing(reader: dict) -> dict[str, list[dict]]:
+def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
     """What the checker is given of the reader's answer (FIX-SPEC 1; D370): {'lines': each reader line's line, code,
     units, modifiers and status as the customer is shown them, the ids it names (question_ids, as read: the id of each
     question object it writes among them) and - only when it wrote one without an id, as in today's shape - its own
     question text; 'questions': the reader's top-level questions, each {'id' (as read, or None), 'question',
     'affects'}, then every question a line defines on itself with an id, {'id', 'question', 'affects': the lines it is
-    written on} - one entry for one id and text (folded), so a question is never listed twice}."""
+    written on} - one entry for one id and text (folded), so a question is never listed twice}.
+
+    With ``diagnoses`` (a round coded with ICD-10 on, release 3, R3-6): each line also carries its diagnosis_pointers
+    exactly as the reader wrote them ([] when it wrote none), and 'diagnoses' lists the reader's diagnosis lines (their
+    line, code as read, status as written, question ids, and a question text written without an id), the questions they
+    define on themselves with an id joining 'questions' after the code lines'."""
     questions, listed_by = [], {}
     for asked in _asked(reader, 'reader'):
         questions.append({'id': asked.id, 'question': asked.text, 'affects': asked.affects})
         if asked.id is not None:
             listed_by.setdefault((_key(asked.id), _folded(asked.text)), questions[-1])
-    lines = []
-    for line in _reader_lines(reader):
-        values = {**line, 'status': line['listed_status'], 'question_ids': line['refs'].ids}
-        listed = {key: values[key] for key in LISTING_KEYS}
-        own = [item.text for item in line['asked'] if item.id is None]
-        if own:
-            listed['question'] = _question_text(own)
-        lines.append(listed)
-        for item in line['asked']:  # the questions it defines on itself, with their ids
+
+    def own_questions(line):  # the questions a line defines on itself, with their ids
+        for item in line['asked']:
             if item.id is None:
                 continue
             entry = listed_by.get((_key(item.id), _folded(item.text)))
@@ -339,13 +400,40 @@ def listing(reader: dict) -> dict[str, list[dict]]:
                 questions.append(entry)
             if line['line'] not in entry['affects']:
                 entry['affects'].append(line['line'])
-    return {'lines': lines, 'questions': questions}
+
+    lines, keys = [], LISTING_KEYS_DX if diagnoses else LISTING_KEYS
+    for line, item in zip(_reader_lines(reader), reader.get('codes') or ()):
+        values = {**line, 'status': line['listed_status'], 'question_ids': line['refs'].ids,
+                  'diagnosis_pointers': item.get('diagnosis_pointers', [])}
+        listed = {key: values[key] for key in keys}
+        own = [entry.text for entry in line['asked'] if entry.id is None]
+        if own:
+            listed['question'] = _question_text(own)
+        lines.append(listed)
+        own_questions(line)
+    out = {'lines': lines, 'questions': questions}
+    if diagnoses:
+        out['diagnoses'] = []
+        for line in _dx_lines(reader, 'diagnoses', DX_LINE)[0]:
+            values = {'line': line['line'], 'code': line['code'], 'status': line['listed_status'],
+                      'question_ids': line['refs'].ids}
+            listed = {key: values[key] for key in DIAGNOSIS_LISTING_KEYS}
+            own = [entry.text for entry in line['asked'] if entry.id is None]
+            if own:
+                listed['question'] = _question_text(own)
+            out['diagnoses'].append(listed)
+            own_questions(line)
+    return out
 
 
 # --- the combination --------------------------------------------------------------------------------------------------
 
-def combine(reader: dict, checker: dict) -> dict[str, list]:
-    """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring)."""
+def combine(reader: dict, checker: dict, *, diagnoses: bool = False) -> dict[str, list]:
+    """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
+    (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
+    pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
+    cannot be read after the documentation problems. The code lines' combination is release 2's either way: a diagnosis
+    review never reaches a code line, nor a code review a diagnosis line (D-X-52)."""
     lines, missed = _reader_lines(reader), _missed_lines(checker)
     by_label = {line['line']: line for line in lines}
     every = lines + missed
@@ -355,6 +443,8 @@ def combine(reader: dict, checker: dict) -> dict[str, list]:
     about = []  # (each review, the lines a question it names by id is about: its line, or the lines it reaches)
     for item in checker.get('reviews') or ():
         review = _review(item)
+        if diagnoses and 'correct_diagnosis_pointers' in item:  # release 3: for the line's second check, as written
+            review['pointers'] = item['correct_diagnosis_pointers']
         label, hits = _placement(review, by_label, every)
         if label is not None:
             matched[label].append(review)
@@ -376,12 +466,27 @@ def combine(reader: dict, checker: dict) -> dict[str, list]:
     for line in missed:
         rows.append({**_stored(line), 'status': NEEDS_REVIEW, 'listed_by': 'checker', 'second_check': None})
         shown.append(None)
+    codes, problems = rows, _problems(reader.get('documentation_problems'))
+    if diagnoses:  # release 3 (R3-7): the pointers as written, then the diagnosis lines, combined by the same rule
+        missed_items = checker.get('missed_codes') if isinstance(checker.get('missed_codes'), list) else []
+        for row, item, review in zip(rows, list(reader.get('codes') or ()) + missed_items, shown):
+            if 'diagnosis_pointers' in item:
+                row['diagnosis_pointers'] = item['diagnosis_pointers']
+            if review is not None and 'pointers' in review:
+                row['second_check']['correct_diagnosis_pointers'] = review['pointers']
+        found_dx = _combined_diagnoses(reader, checker)
+        rows, every, shown = rows + found_dx.rows, every + found_dx.lines, shown + found_dx.shown
+        about, matched = about + found_dx.about, {**matched, **found_dx.matched}
+        problems = problems + found_dx.problems
     questions = _questions(reader, checker, rows, every, about, matched)
     for row, line, review in zip(rows, every, shown):  # what each line shows as its question (module docstring)
         row['question'] = _question_text(questions.texts(line['asked'], line['named']))
         if review is not None:
             row['second_check']['question'] = _question_text(questions.texts(review['asked'], review['named']))
-    return {'codes': rows, 'questions': questions.out(), 'problems': _problems(reader.get('documentation_problems'))}
+    out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
+    if diagnoses:
+        out['diagnoses'] = found_dx.rows
+    return out
 
 
 def _placement(review: dict, by_label: dict[str, dict], every: list[dict]) -> tuple[Optional[str], set]:
@@ -496,12 +601,247 @@ def _definitions(parsed: dict, author: str) -> dict[str, object]:
     return found
 
 
-def citations(reader_message: object, checker_message: object) -> dict[str, list[dict]]:
+# --- diagnoses (release 3, R3-7) ------------------------------------------------------------------------------------
+
+def _dotted(code: str) -> str:
+    """A code of the diagnosis shape with its dot: as written when it has one or holds three characters, else with the
+    dot after its third character (lossless: in ICD-10-CM the dot always follows the third character; D390's
+    precedent of reading what the code itself says)."""
+    return code if '.' in code or len(code) == 3 else f'{code[:3]}.{code[3:]}'
+
+
+def diagnosis_code(value: object) -> Optional[str]:
+    """A diagnosis code as read (module docstring: Diagnoses): one of the diagnosis shape with its dot, a dotless one
+    read dotted; a string of any other form exactly as written (letter case and white space kept: it is shown as no
+    ICD-10-CM code shape); None when ``value`` names no code - it is no string, or it is blank."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return _dotted(value) if _DX_CODE.fullmatch(value) else value
+
+
+def icd_reading(code: object) -> Optional[str]:
+    """``code`` read as an ICD-10-CM code - its dotted form when it has the diagnosis shape, with its dot or without -,
+    else None. A code line whose code has HCPCS shape ("Z1211") reads as one ("Z12.11"): studio.jobs asks the official
+    list whether it is an installed ICD-10-CM code, a fact the page shows beside the line, whose status nothing changes
+    (D-F-41, D-X-74 (b))."""
+    return _dotted(code) if isinstance(code, str) and _DX_CODE.fullmatch(code) else None
+
+
+def _dx_items(value: object) -> list:
+    """A diagnosis list as written: its items; a single value read as a list of one; nothing for null or absent."""
+    if value is None:
+        return []
+    return list(value) if isinstance(value, list) else [value]
+
+
+def _dx_text(value: object) -> str:
+    """A diagnosis item that cannot be read, kept in the round's problems as its JSON text."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _dx_reason(value: object, where: str) -> Optional[str]:
+    """A diagnosis's or a diagnosis review's reason, read as a code line's (_reason); any other shape kept as its JSON
+    text - a diagnosis never makes an answer Unreadable."""
+    try:
+        return _reason(value, where)
+    except Unreadable:
+        return json.dumps(value, ensure_ascii=False)
+
+
+def _dx_questions(item: dict, where: str) -> tuple[list[_Own], _Refs]:
+    """The questions a diagnosis or a diagnosis review writes on itself and the ids it names, as a code line's
+    (_own_questions); a "question" in a shape no line's question has is kept for the operator console with what else
+    names no question (refs.unread), never Unreadable."""
+    try:
+        return _own_questions(item, where)
+    except Unreadable:
+        asked, refs = _own_questions({**item, 'question': None}, where)
+        return asked, refs._replace(unread=[item.get('question'), *refs.unread])
+
+
+def _dx_line(item: object, label: str) -> Optional[dict]:
+    """A diagnosis as a line (module docstring: Diagnoses) labelled ``label`` (D<n> or E<k>), or None when ``item``
+    cannot be one - it is no object, or names no code (diagnosis_code) - and is kept in the round's problems instead.
+    ``asked``, ``refs`` and ``named`` are the combination's and never stored."""
+    if not isinstance(item, dict):
+        return None
+    code = diagnosis_code(item.get('code'))
+    if code is None:
+        return None
+    where = f'diagnosis {label}'
+    asked, refs = _dx_questions(item, where)
+    return {'line': label, 'code': code, 'listed_status': item.get('status'),
+            'reason': _dx_reason(item.get('reason'), where), 'question': _question_text([own.text for own in asked]),
+            'evidence': _evidence(item.get('evidence')), 'asked': asked, 'refs': refs}
+
+
+def _dx_lines(parsed: dict, key: str, letter: str) -> tuple[list[dict], list[str]]:
+    """(The diagnosis lines of ``parsed``'s list ``key`` as read, each labelled ``letter`` and its place in the list -
+    an item that cannot be read keeps its place, so the next keeps its label -, the JSON text of each such item)."""
+    lines, problems = [], []
+    for number, item in enumerate(_dx_items(parsed.get(key)), start=1):
+        line = _dx_line(item, f'{letter}{number}')
+        if line is None:
+            problems.append(_dx_text(item))
+        else:
+            lines.append(line)
+    return lines, problems
+
+
+def _dx_review(item: object) -> Optional[dict]:
+    """A diagnosis review as the combination reads it, or None when it cannot be read (it is no object, or names no
+    code: it is kept in the round's problems, and placed nowhere). The line it names is read as a review's; its code and
+    its correct_code as diagnosis codes (a dotless one dotted)."""
+    if not isinstance(item, dict):
+        return None
+    code = diagnosis_code(item.get('code'))
+    if code is None:
+        return None
+    line, verdict = item.get('line'), item.get('verdict')
+    asked, refs = _dx_questions(item, 'a diagnosis review')
+    return {'line': _key(line) if isinstance(line, str) else None, 'code': code,
+            'verdict': verdict if isinstance(verdict, str) else None,
+            'reason': _dx_reason(item.get('reason'), 'a diagnosis review'),
+            'question': _question_text([own.text for own in asked]),
+            'correct_code': diagnosis_code(item.get('correct_code')),
+            'correct_status': _str(item.get('correct_status')), 'evidence': _evidence(item.get('evidence')),
+            'asked': asked, 'refs': refs}
+
+
+def _dx_place(review: dict, by_label: dict) -> Optional[str]:
+    """The D line a diagnosis review belongs to - the one it names, holding its code (each read as a diagnosis code,
+    then compared with white space and letter case aside, as a code review's is) - or None: the review is unplaced, and
+    reaches every D and E line, never a code line (D-X-52). The one placement rule: combine and
+    unplaced_diagnosis_reviews both read it. ``by_label``: {D label: its row or line}."""
+    line = by_label.get(review['line'])
+    return line['line'] if line is not None and _key(review['code']) == _key(line['code']) else None
+
+
+def _dx_second_check(shown: Optional[dict], agrees: bool) -> dict:
+    """The checker's view of a D line from the diagnosis review shown (_shown_review), as a code line's (_second_check)
+    without units or modifiers: agrees True or False, or None when no diagnosis review belongs to the line."""
+    if shown is None:
+        return {'agrees': None, 'verdict': None, 'reason': None, 'question': None, 'correct_code': None,
+                'correct_status': None, 'evidence': []}
+    return {'agrees': agrees, **{key: value for key, value in shown.items() if key not in ('line', 'code', *_UNSTORED)}}
+
+
+class _CombinedDiagnoses(NamedTuple):
+    rows: list  # the D rows, then the E rows, as stored (their questions set by the combination)
+    lines: list  # their lines as read, in the same order
+    shown: list  # the diagnosis review each D row's second check shows (None for none and for an E row)
+    about: list  # (each diagnosis review that can be read, the lines a question it names by id is about)
+    matched: dict  # D label -> the diagnosis reviews that belong to it
+    problems: list  # the JSON text of every diagnosis item that cannot be read
+
+
+def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
+    """The diagnosis lines of a round, combined (module docstring: Diagnoses): a D line keeps the reader's status only
+    when the diagnosis reviews that belong to it all say exactly agree (at least one), no diagnosis review is unplaced
+    and the status is one the instructions allow; otherwise needs_review. Every E line is needs_review. The problems:
+    the reader's unreadable diagnoses, then the checker's unreadable diagnosis reviews, then its missed diagnoses."""
+    lines, problems = _dx_lines(reader, 'diagnoses', DX_LINE)
+    missed, missed_problems = _dx_lines(checker, 'missed_diagnoses', DX_MISSED_LINE)
+    by_label = {line['line']: line for line in lines}
+    matched: dict[str, list[dict]] = {label: [] for label in by_label}
+    about, unplaced, review_problems = [], 0, []
+    for item in _dx_items(checker.get('diagnosis_reviews')):
+        review = _dx_review(item)
+        if review is None:  # it cannot be read: kept in the problems, and placed nowhere
+            review_problems.append(_dx_text(item))
+            unplaced += 1
+            continue
+        label = _dx_place(review, by_label)
+        if label is None:
+            unplaced += 1
+        else:
+            matched[label].append(review)
+        about.append((review, [label] if label is not None else []))
+    rows, shown = [], []
+    for line in lines:
+        found = matched[line['line']]
+        agrees = bool(found) and all(review['verdict'] == AGREE for review in found)
+        keeps = agrees and not unplaced and line['listed_status'] in READER_STATUSES
+        shown.append(_shown_review(found, agrees))
+        rows.append({**_stored(line), 'status': line['listed_status'] if keeps else NEEDS_REVIEW, 'listed_by': 'reader',
+                     'second_check': {**_dx_second_check(shown[-1], agrees), 'reviews': len(found),
+                                      'unplaced': unplaced}})
+    for line in missed:
+        rows.append({**_stored(line), 'status': NEEDS_REVIEW, 'listed_by': 'checker', 'second_check': None})
+        shown.append(None)
+    return _CombinedDiagnoses(rows, lines + missed, shown, about, matched,
+                              problems + review_problems + missed_problems)
+
+
+def reader_diagnoses(reader: dict) -> list[dict]:
+    """The reader's diagnosis lines as read, before the checker is asked - each {line, code, listed_status, reason,
+    question, evidence} -: studio.jobs looks their codes up in the official list for the round (R3-8)."""
+    return [_stored(line) for line in _dx_lines(reader, 'diagnoses', DX_LINE)[0]]
+
+
+def pointer_items(value: object) -> list:
+    """The items of diagnosis pointers as stored: a list's items, a single value read as a list of one, nothing for null
+    or absent - each exactly as written."""
+    if value is None:
+        return []
+    return list(value) if isinstance(value, list) else [value]
+
+
+def resolve_pointers(value: object, diagnoses: object) -> list[tuple[object, Optional[str]]]:
+    """[(each pointer of ``value`` exactly as written, the D or E line of ``diagnoses`` - a round's stored diagnosis
+    rows - it names, or None)]: a pointer names the line whose label it is, compared as a review's line is (white space
+    and letter case aside); one that is no string, or names no line, names no diagnosis - shown "names no diagnosis" and
+    listed for the console (dangling_pointers). The one reading of a pointer: the page, the reports and the console all
+    call it. Nothing chooses between or replaces pointers (D-F-32)."""
+    labels = ({row['line'] for row in diagnoses if isinstance(row, dict) and isinstance(row.get('line'), str)}
+              if isinstance(diagnoses, list) else set())
+    return [(item, _key(item) if isinstance(item, str) and _key(item) in labels else None)
+            for item in pointer_items(value)]
+
+
+def dangling_pointers(codes: object, diagnoses: object) -> list[dict]:
+    """The diagnosis pointers of a round's code rows (as stored) that name no diagnosis of the round (resolve_pointers),
+    for the operator console beside dangling_references, in the rows' order: each {'item' (the line: "L1", "M1"),
+    'whose' ('reader' or 'checker', who listed the line, for its own pointers; 'second check' for an L row's
+    correct_diagnosis_pointers), 'pointer' (exactly as written)}."""
+    out = []
+    for row in codes if isinstance(codes, list) else ():
+        if not isinstance(row, dict):
+            continue
+        check = row.get('second_check') if isinstance(row.get('second_check'), dict) else {}
+        for whose, value in ((row.get('listed_by'), row.get('diagnosis_pointers')),
+                             ('second check', check.get('correct_diagnosis_pointers'))):
+            out += [{'item': row.get('line'), 'whose': whose, 'pointer': written}
+                    for written, line in resolve_pointers(value, diagnoses) if line is None]
+    return out
+
+
+def unplaced_diagnosis_reviews(diagnoses: object, checker: object) -> list[dict]:
+    """The diagnosis reviews of a round that belong to no D line - the combination's own placement (_dx_place) over the
+    round's stored diagnosis rows - in the checker's order: each {'number' (its place in diagnosis_reviews, from 1),
+    'review' (exactly as written), 'reason' (as read; None for one that cannot be read)}. Each sent every D and E line
+    to review and no code line (D-X-52); the page reads its reason as a note on the encounter."""
+    by_label = ({row['line']: row for row in diagnoses if isinstance(row, dict) and row.get('listed_by') == 'reader'
+                 and isinstance(row.get('line'), str) and isinstance(row.get('code'), str)}
+                if isinstance(diagnoses, list) else {})
+    reviews = checker.get('diagnosis_reviews') if isinstance(checker, dict) else None
+    out = []
+    for number, item in enumerate(_dx_items(reviews), start=1):
+        review = _dx_review(item)
+        if review is None:
+            out.append({'number': number, 'review': item, 'reason': None})
+        elif _dx_place(review, by_label) is None:
+            out.append({'number': number, 'review': item, 'reason': review['reason']})
+    return out
+
+
+def citations(reader_message: object, checker_message: object, *, diagnoses: bool = False) -> dict[str, list[dict]]:
     """{line: [{'text', 'page', 'source'}]} from both messages' citations (module docstring); ``_document`` for a
-    citation no line's section holds."""
+    citation no line's section holds. With ``diagnoses`` (release 3), the diagnosis sections file their citations under
+    the D and E lines too (module docstring: Diagnoses)."""
     found: dict[str, list[dict]] = {}
-    reader_codes = _line_codes(reader_message, 'reader')
-    every_code = {**reader_codes, **_line_codes(checker_message, 'checker')}
+    reader_codes = _line_codes(reader_message, 'reader', diagnoses)
+    every_code = {**reader_codes, **_line_codes(checker_message, 'checker', diagnoses)}
     for message, role, codes in ((reader_message, 'reader', reader_codes), (checker_message, 'checker', every_code)):
         source = role
         blocks, offset = [], 0
@@ -511,7 +851,7 @@ def citations(reader_message: object, checker_message: object) -> dict[str, list
             blocks.append((offset, offset + len(block['text']), block))
             offset += len(block['text'])
         text = ''.join(block['text'] for _, _, block in blocks)
-        events = _section_events(text, role, codes)
+        events = _section_events(text, role, codes, diagnoses)
         offsets = [offset for offset, _ in events]
         for start, end, block in blocks:
             key = _section_of(events, offsets, start, end)
@@ -561,22 +901,29 @@ def _line(item: object, role: str, label: str, statuses: tuple) -> dict:
             'evidence': _evidence(item.get('evidence')), 'asked': asked, 'refs': refs}
 
 
-_UNSTORED = ('asked', 'refs', 'named')  # what a line or a review carries for the combination only
+# what a line or a review carries for the combination only; 'pointers' - a review's correct_diagnosis_pointers as
+# written - is set only when diagnoses are read (release 3), and stored on its line's second check by name, never here
+_UNSTORED = ('asked', 'refs', 'named', 'pointers')
 
 
 def _stored(line: dict) -> dict:
     return {key: value for key, value in line.items() if key not in _UNSTORED}
 
 
-def _line_codes(message: object, role: str) -> dict[str, str]:
-    """{line: code} of the lines a message's final JSON lists (the reader's L lines; the checker's M lines), or {} when
-    it cannot be read - its citations are then filed under no line."""
+def _line_codes(message: object, role: str, diagnoses: bool = False) -> dict[str, str]:
+    """{line: code} of the lines a message's final JSON lists (the reader's L lines; the checker's M lines) - with
+    ``diagnoses`` (release 3), its diagnosis lines too (the reader's D lines; the checker's E lines), each code as
+    read - or {} when it cannot be read: its citations are then filed under no line."""
     try:
         parsed = _final_object(message, role)
         lines = _reader_lines(parsed) if role == 'reader' else _missed_lines(parsed)
     except Unreadable:
         return {}
-    return {line['line']: line['code'] for line in lines}
+    codes = {line['line']: line['code'] for line in lines}
+    if diagnoses:
+        key, letter = ('diagnoses', DX_LINE) if role == 'reader' else ('missed_diagnoses', DX_MISSED_LINE)
+        codes.update({line['line']: line['code'] for line in _dx_lines(parsed, key, letter)[0]})
+    return codes
 
 
 # --- shapes ---------------------------------------------------------------------------------------------------------
@@ -777,11 +1124,19 @@ class _Questions:
         self.plain_lines: set = set()  # the lines a question names by its affects or a line's "question" text
 
     def named(self, affects: list[str]) -> list[str]:
-        """The lines a question's ``affects`` names: a line label, or every line carrying a code it names."""
+        """The lines a question's ``affects`` names: a line label, or every line carrying a code it names - and, for a
+        code of the diagnosis shape written without its dot, every line carrying it read dotted (release 3, R3-7: only a
+        diagnosis line's code holds a dot, so this adds nothing to a round without diagnoses)."""
         found = []
         for entry in affects:
             key = _key(entry)
-            found += [key] if key in self.codes else self.by_code.get(key, [])
+            if key in self.codes:
+                found.append(key)
+                continue
+            found += self.by_code.get(key, [])
+            dotted = icd_reading(key)
+            if dotted is not None and dotted != key:
+                found += self.by_code.get(dotted, [])
         return found
 
     def add(self, text: str, lines: list[str], source: str, *, plain: bool = True) -> _Entry:
@@ -894,19 +1249,27 @@ def _problems(value: object) -> list[str]:
 
 # --- citations: the sections of an answer --------------------------------------------------------------------------
 
-def _section_events(text: str, role: str, codes: dict[str, str]) -> list[tuple[int, str]]:
+def _section_events(text: str, role: str, codes: dict[str, str], diagnoses: bool = False) -> list[tuple[int, str]]:
     """[(offset, key)] where a section starts (a marker: its line's key, or ``_document`` when its line or code is
     not that line's) or ends (an END line, a marker-like line, a heading, a thematic break, a code fence, the final
-    answer: ``_document``), in order; nothing after the start of the final answer starts a section."""
+    answer: ``_document``), in order; nothing after the start of the final answer starts a section. With ``diagnoses``
+    (release 3), the answer's own diagnosis markers start sections too - a quote filed under a D or E line only when
+    the marker's code, read dotted, is that line's - and a line reading like a diagnosis marker ends one."""
     marks = _ROLE_MARKS[role]
+    dx_marks = _DX_ROLE_MARKS[role] if diagnoses else {}
     events, offset = [], 0
     for line in text.split('\n'):
         marker = _MARKER.fullmatch(line)
+        dx_marker = _DX_MARKER.fullmatch(line) if diagnoses else None
         if marker and marks.get(marker.group(1)) == marker.group(2)[0]:
             label, code = marker.group(2), marker.group(3)
             events.append((offset, label if label in codes and _key(codes[label]) == code else DOCUMENT_KEY))
+        elif dx_marker and dx_marks.get(dx_marker.group(1)) == dx_marker.group(2)[0]:
+            label, code = dx_marker.group(2), _dotted(dx_marker.group(3))
+            events.append((offset, label if label in codes and _key(codes[label]) == code else DOCUMENT_KEY))
         else:  # a section ends where what ends it starts on its line
-            ends = [match.start() for match in (_MARKER_LIKE.search(line), _HEADING.match(line)) if match]
+            ends = [match.start() for match in (_MARKER_LIKE.search(line), _HEADING.match(line),
+                                                 _DX_MARKER_LIKE.match(line) if diagnoses else None) if match]
             if line.strip() == END_MARK or _RULE.fullmatch(line) or _FENCE.fullmatch(line):
                 ends.append(len(line) - len(line.lstrip()))
             if ends:
