@@ -648,9 +648,10 @@ class ImporterTests(SyntheticReleases, TestCase):
                            ['Synthetic title, tampered', 'K21.00'])
         path, pins, _ = self.archive(FY26_OCT)
         self.refused(path, pins, 'rows differ')
-        # another release for the same fiscal year and start
-        path, pins, _ = self.archive(FY26_OCT, version='FY2026-Other')
-        self.refused(path, pins, 'never replaced')
+        # another release for the same fiscal year and start (the archive's layout is FY2026-October's; only the pins'
+        # version differs - archive()'s and pins_for()'s first parameter is the layout's release, so it is replaced here)
+        path, pins, _ = self.archive(FY26_OCT)
+        self.refused(path, icd10cm_import.Pins(**{**pins.__dict__, 'version': 'FY2026-Other'}), 'never replaced')
 
     def test_the_archive_must_be_the_pinned_file(self):
         """R-5's mutant (the archive's sha256 not checked) fails the second refusal: its members are the pinned ones."""
