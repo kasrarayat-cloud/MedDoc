@@ -1,12 +1,15 @@
-"""Release 3 (FEATURES-SPEC R3-1; D-F-8, D-F-55; D-X-45): its four settings, and the scope of its two features.
+"""Release 3 (FEATURES-SPEC R3-1; D-F-8, D-F-55; D-X-45, D-X-92): its four settings, and the scope of its two features.
 
 studio.features.for_workspace: for each of the three specialties with the switches off, on and mixed; the scope's own
 list deciding (any specialty listed, never gastroenterology by name), as whole slugs (never a part, a prefix or a suffix
-of one, nor one in another case); a workspace with no category; the test package's own category, which is outside the
-scope; the category's slug and nothing else read (the workspace's name, its closed and synthetic marks and the
-category's name change nothing); no statement of its own when the category is loaded with the workspace, and the
-category's row alone when it is not; a value settings.py never gives refused (a switch, a scope's shape and its
-content), and every scope it gives answered.
+of one, nor one in another case); the scope ('all',) - what release 3 installs (the owner's D459, the lead's D-X-92) -
+giving the switches' values in every workspace that has a category, the three specialties, the test package's own
+category and one added later, whose slug no list holds, with no statement; a workspace with no category, outside either
+scope; the test package's own category, which is outside every scope of slugs; the category's slug and nothing else
+read (the workspace's name, its closed and synthetic marks and the category's name change nothing); no statement of its
+own when the category is loaded with the workspace, and the category's row alone when it is not; a value settings.py
+never gives refused (a switch, a scope's shape and its content, 'all' beside a slug, in another case, spaced or beside
+an empty member), and every scope it gives answered.
 
 The source test: no module of studio/ or cptstudio/ but studio/features.py (and cptstudio/settings.py, which defines
 them) reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, in any form a read takes - an attribute of that name on any
@@ -16,16 +19,17 @@ about the tree is believed.
 
 The settings, executed afresh under a given environment (tests.test_r1_foundation.load_settings' way; this process's
 own django.conf.settings is untouched): each refuses at import a value outside its set - for the scope an unknown slug,
-an empty list, a slug named twice and a space among them - and the comma form round-trips. And the parity test:
-settings.SPECIALTY_SLUGS is provision.SPECIALTIES' slugs and the installer's SPECIALTY_NAMES, the installer's
-FEATURE_SPECIALTIES is inside it, and the installer's four values are values the settings accept (ops/install.py read
-as source, never imported; that half is skipped, saying why, where ops/ is not shipped - the image).
+an empty list, a slug named twice, a space among them, and 'all' anything but alone and as written - the comma form
+round-trips, and 'all' reads as ('all',). And the parity test: settings.SPECIALTY_SLUGS is provision.SPECIALTIES' slugs
+and the installer's SPECIALTY_NAMES, 'all' is none of them, the installer's FEATURE_SPECIALTIES is 'all' alone or inside
+the slugs, and the installer's four values are values the settings accept (ops/install.py read as source, never
+imported; that half is skipped, saying why, where ops/ is not shipped - the image).
 
 A note for the lanes that test a feature turned on (C, A, U): tests.support.coding.workspace() makes the category
-'synthetic-coding', which is no specialty and so outside the scope - for_workspace answers 'off' and 'off' there
-whatever the settings say (ForWorkspaceTests.test_the_test_packages_own_category_is_outside_the_scope). A test of a
-feature turned on uses a workspace of a listed specialty (specialty_workspace here), or it tests release 2's path and
-passes for the wrong reason.
+'synthetic-coding', which is no specialty and so outside every scope of slugs - for_workspace answers 'off' and 'off'
+there whatever the switches say (ForWorkspaceTests.test_the_test_packages_own_category_is_outside_the_scope), and the
+settings' default is such a scope. A test of a feature turned on uses a workspace of a listed specialty
+(specialty_workspace here) or the scope ('all',), or it tests release 2's path and passes for the wrong reason.
 
 Synthetic data only; nothing is sent.
 """
@@ -207,6 +211,40 @@ class ForWorkspaceTests(TestCase):
         with self.assertNumQueries(0):
             self.assertEqual(features.for_workspace(unsaved), OFF)
 
+    def test_the_scope_all_is_every_category_present_and_future(self):
+        # the owner's D459, the lead's D-X-92: ('all',) - what release 3 installs - gives the switches' values, as
+        # set, in every workspace that has a category: the three specialties, the test package's own category and a
+        # category added later, whose slug no list holds (SPECIALTY_SLUGS, provision.SPECIALTIES); 'off' and 'off'
+        # still to a workspace with no category, with no statement
+        added = models.Category.objects.create(slug='cardiology', name='Synthetic cardiology',
+                                               profiles_version='synthetic@1')
+        self.assertNotIn(added.slug, settings.SPECIALTY_SLUGS)
+        self.assertNotIn(added.slug, provision.SPECIALTIES)
+        later = models.Workspace.objects.create(name='Synthetic cardiology practice', category=added)
+        plain = f.workspace()
+        unsaved = models.Workspace(name='Synthetic practice with no category')
+        for icd10 in ('off', 'on', 'checker'):
+            for auto_answer in ('off', 'show', 'auto'):
+                pair = (icd10, auto_answer)
+                with self.subTest(icd10=icd10, auto_answer=auto_answer), \
+                        override_settings(ICD10=icd10, AUTO_ANSWER=auto_answer, FEATURE_SPECIALTIES=('all',)):
+                    self.assertEqual(self.in_force(), {slug: pair for slug in SPECIALTIES})
+                    self.assertEqual(features.for_workspace(loaded(later)), pair)
+                    self.assertEqual(features.for_workspace(loaded(plain)), pair)
+                    with self.assertNumQueries(0):
+                        self.assertEqual(features.for_workspace(unsaved), OFF)
+
+    @override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
+    def test_the_scope_all_reads_no_slug_and_so_costs_no_statement(self):
+        # under ('all',) the category's slug is never read: a workspace whose category was not loaded costs nothing,
+        # and a category's slug or name changes nothing (the scope reads that the workspace has a category, no more)
+        bare = models.Workspace.objects.get(pk=self.workspaces['neurosurgery'].pk)
+        with self.assertNumQueries(0):
+            self.assertEqual(features.for_workspace(bare), ('on', 'show'))
+        renamed = loaded(self.workspaces['orthopedic-surgery'])
+        renamed.category.slug, renamed.category.name = 'Gastroenterology ', 'Synthetic renamed'
+        self.assertEqual(features.for_workspace(renamed), ('on', 'show'))
+
     @override_settings(ICD10='on', AUTO_ANSWER='auto')
     def test_the_test_packages_own_category_is_outside_the_scope(self):
         # tests.support.coding.workspace() makes the category 'synthetic-coding', no specialty: a test of a feature
@@ -280,6 +318,21 @@ class ForWorkspaceTests(TestCase):
                     with self.assertNumQueries(0), self.assertRaises(ImproperlyConfigured):
                         features.for_workspace(workspace)
 
+    def test_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member_is_refused(self):
+        # D-X-92: 'all' is a scope alone and as written, or nothing - refused, as settings.py refuses it, in the scope
+        # and outside it, before anything is read: beside a slug (either order), twice, in another case, with a space,
+        # beside an empty member; and a string or a list of it, not a tuple
+        inside = loaded(self.workspaces['gastroenterology'])
+        outside = loaded(self.workspaces['neurosurgery'])
+        for scope in (('all', 'gastroenterology'), ('gastroenterology', 'all'),
+                      ('neurosurgery', 'all', 'orthopedic-surgery'), ('all', 'all'), ('ALL',), ('All',), (' all',),
+                      ('all ',), ('all', ''), ('', 'all'), 'all', ['all'], ('every',), ('*',)):
+            with self.subTest(scope=scope), \
+                    override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=scope):
+                for workspace in (inside, outside):
+                    with self.assertNumQueries(0), self.assertRaises(ImproperlyConfigured):
+                        features.for_workspace(workspace)
+
     def test_every_scope_the_settings_give_is_answered(self):
         # the refusal's other side: each scope cptstudio/settings.py can give - one or more of the three specialties,
         # each once, in any order - is answered, never refused (a refusal here FAILS, it is not an error), and the
@@ -296,6 +349,18 @@ class ForWorkspaceTests(TestCase):
                         self.fail(f'a scope cptstudio/settings.py gives was refused: {refused}')
                     self.assertEqual(answered,
                                      {slug: ('checker', 'auto') if slug in listed else OFF for slug in SPECIALTIES})
+        # and 'all', which settings.py reads as ('all',): every specialty answered with the switches as set
+        try:
+            given = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES='all').FEATURE_SPECIALTIES
+        except RuntimeError as refused:
+            self.fail(f'cptstudio/settings.py refused the scope all: {refused}')
+        self.assertEqual(given, ('all',))
+        with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=given):
+            try:
+                answered = self.in_force()
+            except ImproperlyConfigured as refused:
+                self.fail(f'the scope all, as cptstudio/settings.py gives it, was refused: {refused}')
+        self.assertEqual(answered, {slug: ('checker', 'auto') for slug in SPECIALTIES})
 
     @override_settings(ICD10='checker', AUTO_ANSWER='show')
     def test_the_answer_is_the_pair_named_and_in_order(self):
@@ -420,6 +485,31 @@ class SettingsTests(SimpleTestCase):
                     fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=value)
 
 
+    def test_the_scope_takes_all_alone_as_every_category(self):
+        # D-X-92: CPT_STUDIO_FEATURE_SPECIALTIES=all is read as ('all',) - a tuple of strings, the shape the installer's
+        # ast reader and the package's readers already take - from the one copy FEATURE_SCOPE_ALL, which for_workspace
+        # reads too (a refusal here FAILS, it is not an error)
+        try:
+            fresh = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES='all')
+        except RuntimeError as refused:
+            self.fail(f'cptstudio/settings.py refused the scope all: {refused}')
+        self.assertEqual(fresh.FEATURE_SCOPE_ALL, 'all')
+        self.assertEqual(fresh.FEATURE_SPECIALTIES, ('all',))
+        self.assertIsInstance(fresh.FEATURE_SPECIALTIES, tuple)
+        self.assertEqual(','.join(fresh.FEATURE_SPECIALTIES), 'all')  # round-trips as the installer writes it
+        self.assertEqual(settings.FEATURE_SCOPE_ALL, fresh.FEATURE_SCOPE_ALL)
+
+    def test_the_scope_refuses_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member(self):
+        # fail closed: 'all' is a scope alone and as written, or the import stops
+        for value in ('all,gastroenterology', 'gastroenterology,all', 'neurosurgery,all,orthopedic-surgery', 'all,all',
+                      'ALL', 'All', 'aLL', ' all', 'all ', ' all ', 'all,', ',all', 'all,,gastroenterology',
+                      'all;gastroenterology', 'all gastroenterology', 'all\t', 'every', '*'):
+            with self.subTest(refused=value):
+                with self.assertRaisesRegex(RuntimeError, 'CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of '
+                                                          '.* or be all, alone'):
+                    fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=value)
+
+
 class SpecialtyParityTests(SimpleTestCase):
     """D-X-45: the slugs live in three places - settings' literal, provisioning's specialties and the installer's names
     - and settings cannot import provisioning, so a test holds them equal."""
@@ -434,10 +524,21 @@ class SpecialtyParityTests(SimpleTestCase):
             self.skipTest(NO_INSTALLER)
         installer = installer_constants('SPECIALTY_NAMES', 'FEATURE_SPECIALTIES')
         self.assertEqual(set(installer['SPECIALTY_NAMES']), settings.SPECIALTY_SLUGS)
-        self.assertLessEqual(set(installer['FEATURE_SPECIALTIES']), settings.SPECIALTY_SLUGS)
+        # the scope: 'all' alone (what release 3 installs, D-X-92), or slugs the settings hold
+        scope = tuple(installer['FEATURE_SPECIALTIES'])
+        self.assertTrue(scope == (settings.FEATURE_SCOPE_ALL,) or set(scope) <= settings.SPECIALTY_SLUGS, scope)
         # and the names a workspace is provisioned with are provisioning's own (the installer's labels)
         self.assertEqual(installer['SPECIALTY_NAMES'],
                          {slug: name for slug, (name, _) in provision.SPECIALTIES.items()})
+
+    def test_all_is_no_specialtys_slug(self):
+        # D-X-92: a scope of slugs never means every category, so no specialty is provisioned as 'all' - the settings'
+        # literal, provisioning's specialties, and the file's own copies
+        fresh = fresh_settings()
+        self.assertEqual((settings.FEATURE_SCOPE_ALL, fresh.FEATURE_SCOPE_ALL), ('all', 'all'))
+        self.assertNotIn(settings.FEATURE_SCOPE_ALL, settings.SPECIALTY_SLUGS)
+        self.assertNotIn(fresh.FEATURE_SCOPE_ALL, fresh.SPECIALTY_SLUGS)
+        self.assertNotIn(settings.FEATURE_SCOPE_ALL, provision.SPECIALTIES)
 
     def test_the_installers_four_values_are_values_the_settings_accept(self):
         # each container is given the installer's constants (ops/install.py runtime_env, FEATURE_SETTINGS_ENV): a value

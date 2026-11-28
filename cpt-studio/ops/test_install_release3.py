@@ -7,11 +7,14 @@ and runtime_env writes them, as FEATURE_SETTINGS_ENV names them, into every cont
   switch-back passes them (no coding mode for a revision before the coder);
 - every one-shot of the app image: oneshot's own default environment, migrate_bounded's and the dispose step's, each
   built from runtime_env.
-Release 3 installs both features off ('off', 'off'), the answer sends at 'high' and the features scoped to
-gastroenterology. These are declared values: a feature is turned on, or a specialty added to the scope, only by a
-reviewed change of its constant and an app phase (9.9), so a change to any of them fails here until this test changes
-with it, in that same reviewed commit. The names are the variables cptstudio/settings.py reads, and the installer's
-specialties and scope are the settings' own slugs (both read from settings.py's source; nothing is imported from it).
+Release 3 installs ICD-10 on and the answer step showing ('on', 'show'), the answer sends at 'high', and the features
+in every workspace category, ('all',), written 'all' (the lead's D-X-90 and D-X-92, on the owner's D458 and D459). These
+are declared values: a feature is turned on or off, or the scope narrowed to a list of slugs, only by a reviewed change
+of its constant and an app phase (9.9), so a change to any of them fails here until this test changes with it, in that
+same reviewed commit. The names are the variables cptstudio/settings.py reads, and the installer's specialties are the
+settings' own slugs and its scope the settings' own FEATURE_SCOPE_ALL (both read from settings.py's source; nothing is
+imported from it). Each reviewed change below moves every one of the four off its declared value, so a receipt that
+did not follow the constants fails it.
 Each app phase's receipt records the four as 'features', by environment name, from the one mapping runtime_env writes
 (install.feature_settings_env): in the receipt of a success, in that of a blue/green switch that fails from S1 on
 (whichever pair serves after its undo; never in a refusal before S1: the release-3 lead's decisions-4, F-Q1) and in
@@ -46,10 +49,10 @@ EARLIER = 'b' * 40  # a switch-back's earlier revision
 IMAGE = 'sha256:' + 'c' * 64
 EARLIER_IMAGE = 'sha256:' + 'd' * 64
 RULING = 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
-# What every container is given at release 3's install: both features off, the answer sends at 'high', the features in
-# gastroenterology alone (R3-1)
-DECLARED = {'CPT_STUDIO_ICD10': 'off', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'high',
-            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology'}
+# What every container is given at release 3's install: ICD-10 on, the answer step showing, the answer sends at 'high',
+# the features in every workspace category - 'all', never spelled out as today's slugs (R3-1; D-X-90, D-X-92)
+DECLARED = {'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'high',
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'all'}
 # The names cptstudio/settings.py reads them by (its _env('<name>', default) calls)
 SETTING_NAMES = {'icd10': 'ICD10', 'auto_answer': 'AUTO_ANSWER', 'answer_effort': 'ANSWER_EFFORT',
                  'feature_specialties': 'FEATURE_SPECIALTIES'}
@@ -93,10 +96,12 @@ def settings_literal(name):
 
 
 class DeclaredValuesTests(unittest.TestCase):
-    def test_release_3_installs_both_features_off_at_high_and_scoped_to_gastroenterology(self):
-        self.assertEqual((install.ICD10, install.AUTO_ANSWER), ('off', 'off'))
+    def test_release_3_installs_icd10_on_the_answer_step_showing_at_high_in_every_category(self):
+        # D-X-90: ICD-10 'on', never 'checker' before I9's report (D-F-4); the answer step 'show', 'auto' waiting 14
+        # days (D-F-43); D-X-92: every workspace category, present and future (the owner's D459)
+        self.assertEqual((install.ICD10, install.AUTO_ANSWER), ('on', 'show'))
         self.assertEqual(install.ANSWER_EFFORT, 'high')
-        self.assertEqual(install.FEATURE_SPECIALTIES, ('gastroenterology',))
+        self.assertEqual(install.FEATURE_SPECIALTIES, ('all',))
         self.assertIsInstance(install.FEATURE_SPECIALTIES, tuple)
         self.assertEqual(install.CODING_EFFORT, 'high')  # the coder's effort, which the four travel with
 
@@ -116,9 +121,12 @@ class DeclaredValuesTests(unittest.TestCase):
         # D-X-45: settings.py holds the slugs as a literal; tests/test_features.py holds it equal to provisioning's too
         slugs = settings_literal('SPECIALTY_SLUGS')
         self.assertEqual(set(install.SPECIALTY_NAMES), slugs)
-        self.assertLessEqual(set(install.FEATURE_SPECIALTIES), slugs)
-        self.assertEqual(len(set(install.FEATURE_SPECIALTIES)), len(install.FEATURE_SPECIALTIES))  # each once
-        self.assertTrue(install.FEATURE_SPECIALTIES)  # settings.py refuses an empty list
+        # the scope is settings.py's own 'all', alone (D-X-92) - the one value that is no slug - so the installer never
+        # writes today's specialties for every category, which would leave a category added later out
+        every = settings_literal('FEATURE_SCOPE_ALL')
+        self.assertEqual(install.FEATURE_SPECIALTIES, (every,))
+        self.assertNotIn(every, slugs)
+        self.assertNotIn(every, install.SPECIALTY_NAMES)
 
 
 class EveryContainerTests(unittest.TestCase):
@@ -201,8 +209,9 @@ class EveryContainerTests(unittest.TestCase):
                 self.assert_carries_the_four(worker)
 
     def test_the_scope_is_written_comma_separated_as_the_settings_read_it(self):
-        # cptstudio/settings.py splits CPT_STUDIO_FEATURE_SPECIALTIES on commas, refusing a space: a scope of two (a
-        # reviewed change, 9.9) is written so
+        # cptstudio/settings.py splits CPT_STUDIO_FEATURE_SPECIALTIES on commas, refusing a space: the declared scope
+        # ('all',) is written 'all', and a scope of two (a reviewed change, 9.9) is written so
+        self.assertEqual(dict(entries(install.runtime_env('disabled', '')))['CPT_STUDIO_FEATURE_SPECIALTIES'], 'all')
         with mock.patch.object(install, 'FEATURE_SPECIALTIES', ('gastroenterology', 'neurosurgery')):
             given = dict(entries(install.runtime_env('disabled', '')))
         self.assertEqual(given['CPT_STUDIO_FEATURE_SPECIALTIES'], 'gastroenterology,neurosurgery')
@@ -259,13 +268,13 @@ class AppReceiptTests(TemporaryDirectoryTest):
     def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
         # FEATURES-SPEC 9.9: a feature is turned on, or a specialty added, by a reviewed change of its constant and an
         # app phase; that app's receipt names the new values, as its containers are given them
-        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'ANSWER_EFFORT': 'max',
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
         with mock.patch.multiple(install, **changed):
             details = self.app(AppWorld(self.tmp), app_args(self.tmp))
             given = self.given()
         self.assertEqual(details.get('features'), {
-            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         self.assertEqual(details.get('features'), given)
 
@@ -404,14 +413,14 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
     def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
         # FEATURES-SPEC 9.9: after a reviewed change, a switch-back starts the earlier image with the new values - it
         # does not undo the setting - and its receipt names them, as its containers are given them
-        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'ANSWER_EFFORT': 'max',
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
         world = self.world()
         with mock.patch.multiple(install, **changed):
             details, error = self.switch_back(world)
         self.assertIsNone(error, error and str(error))
         self.assertEqual((details or {}).get('features'), {
-            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))
@@ -489,14 +498,14 @@ class SwitchFailureReceiptTests(TemporaryDirectoryTest):
     def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
         # FEATURES-SPEC 9.9: the app of a reviewed change starts its pair with the new values, and the receipt of its
         # switch, failed at S4 (the old pair serves again), names them as the incoming web and the new worker got them
-        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'ANSWER_EFFORT': 'max',
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
         world = self.fail_at(bluegreen.BlueGreenWorld(self.tmp), 'S4')
         with mock.patch.multiple(install, **changed):
             details = self.failure(world).details or {}
         self.assertEqual(details.get('failed_at'), 'S4')
         self.assertEqual(details.get('features'), {
-            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))
