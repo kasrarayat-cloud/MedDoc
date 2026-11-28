@@ -394,10 +394,11 @@ ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
 # (a copy that failed or timed out, a one-shot that timed out) and an unexpected error's, each as an InstallError whose
 # details name each release whose import answered as pinned before the stop; an interrupt (a SIGTERM, SIGHUP or Ctrl-C)
 # carries it, with them, in its details, which main writes beside it. A release whose import the stop names (its
-# 'stopped_at' or 'failed') may be committed too - its one-shot can commit and then time out, exit with an error, give
-# an answer the pins refuse, or be interrupted before its answer is read - so its outcome is unknown until a rerun
-# verifies it (repair round 3). The phase does not read what was installed before it runs, so a stop that wrote nothing
-# says it too. ops/INSTALL.md's ICD-10-CM section says when the lists can be partial.
+# 'stopped_at' or 'failed') may be committed too - its one-shot can commit and then time out, exit with an error or
+# give an answer the pins refuse, or the phase can be interrupted or meet an unexpected error before it has read that
+# answer - so its outcome is unknown until a rerun verifies it (repair round 3). The phase does not read what was
+# installed before it runs, so a stop that wrote nothing says it too. ops/INSTALL.md's ICD-10-CM section says when the
+# lists can be partial.
 ICD10CM_PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on "
                         'meanwhile keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM '
                         'lists).')
@@ -8193,9 +8194,10 @@ def phase_icd10cm(ctx) -> dict:
     unexpected error, each as an Icd10cmStop; an interrupt (a SIGTERM, SIGHUP or Ctrl-C) carries the same in its
     details, which main writes beside it (refutation round 1, R-r1-phase-0; round 2, R-r2-repairs-1). A release whose
     import the stop names ('stopped_at', or 'failed') may be committed although 'imported' does not name it - its
-    one-shot can commit and then time out, exit with an error, give an answer the pins refuse, or be interrupted before
-    its answer is read - so its outcome is unknown until a rerun verifies it (repair round 3). The phase does not read
-    what was installed before it runs, so a stop that wrote nothing says it too."""
+    one-shot can commit and then time out, exit with an error or give an answer the pins refuse, or the phase can be
+    interrupted or meet an unexpected error before it has read that answer - so its outcome is unknown until a rerun
+    verifies it (repair round 3). The phase does not read what was installed before it runs, so a stop that wrote
+    nothing says it too."""
     image_id = installed_image(ctx)
     require_db()
     given = {}

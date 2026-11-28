@@ -2277,14 +2277,15 @@ since the phase does not read what was installed before it ran. Its receipt's
 the stop. A release whose import the stop names - its `details.stopped_at`
 reads `import_icd10cm <release>`, or its `details.failed` names the release -
 may be installed too: its one-shot can commit and then time out, exit with an
-error, give an answer the pins refuse, or be interrupted before the phase reads
-its answer, so that release's outcome is unknown until a rerun. Rerun it
-before `ICD10` is turned on: each release imported already, that one included,
-is verified and nothing is written for it. If `ICD10` is on by then and the
-stopped run started with two or more releases to commit (those of
-`ICD10CM_FILES` the last passing run's receipt does not list), turn it off
-until the rerun's read-back passes, and name in the declaration, by id, every
-round coded with ICD-10 on between the phase's start and that read-back.
+error or give an answer the pins refuse, or the phase can be interrupted or
+meet an unexpected error before it has read that answer, so that release's
+outcome is unknown until a rerun. Rerun it before `ICD10` is turned on: each
+release imported already, that one included, is verified and nothing is
+written for it. If `ICD10` is on by then and the stopped run started with two
+or more releases to commit (those of `ICD10CM_FILES` the last passing run's
+receipt does not list), turn it off until the rerun's read-back passes, and
+name in the declaration, by id, every round coded with ICD-10 on between the
+phase's start and that read-back.
 
 **The staleness warning.** The daily maintenance writes `icd10cm_releases`,
 `icd10cm_days_left` and `icd10cm_stale` into its `maintenance.daily` record:
