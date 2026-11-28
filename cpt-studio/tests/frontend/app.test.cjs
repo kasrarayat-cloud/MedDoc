@@ -6230,6 +6230,225 @@ test('X2-7 (round 2, page-1): bytes on their way when any of R2-18\'s other ends
   });
 });
 
+// X3-5: a fetch of `address`, a file the page saves, that records the signal the page gives it and counts every read of
+// its body. `answer`: 'held' holds the answer until the test releases it (held[i]()), whatever the signal says - a
+// network that answers all the same; 'browser' rejects it with an AbortError once that signal is aborted, as a browser
+// does before the answer. `body`: 'free' reads it at once; 'browser' holds it as bytes still arriving (bodies[i]()) and
+// rejects with an AbortError once the signal is aborted, as a browser does; 'deaf' holds it and lets it through when
+// released, aborted or not. Each read is counted before anything is read.
+function watchDownload(address, { answer = 'held', body = 'free' } = {}) {
+  const reply = global.fetch;
+  const watch = { held: [], bodies: [], signals: [], reads: 0 };
+  const aborted = signal => new Promise((_, fail) => {
+    const stop = () => fail(new DOMException('This operation was aborted', 'AbortError'));
+    if (signal?.aborted) stop();
+    else signal?.addEventListener('abort', stop);
+  });
+  global.fetch = (url, init = {}) => {
+    const answered = reply(url, init);
+    if (url !== address) return answered;
+    watch.signals.push(init.signal);
+    const arrives = new Promise(resolve => {
+      watch.held.push(() => resolve(answered.then(got => {
+        const read = got.blob;
+        return Object.assign(got, {
+          blob: () => {
+            watch.reads += 1;
+            if (body === 'free') return read();
+            const released = new Promise(resolve2 => watch.bodies.push(() => resolve2(read())));
+            return body === 'browser' ? Promise.race([released, aborted(init.signal)]) : released;
+          },
+        });
+      })));
+    });
+    return answer === 'browser' ? Promise.race([arrives, aborted(init.signal)]) : arrives;
+  };
+  return watch;
+}
+
+test('X3-5 (round 3, file-0): every R2-18 end aborts the fetch of a file the page saves, so bytes that arrive after it are never read - met before the answer, the body is never read; met while the body arrives, that read is aborted - and no Blob address or download is made; with no end, or begun after one, the file is read and saved', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const address = `/api/reports/${UUID}/download`;
+  const another = '/api/reports/f6100000-0000-4000-8000-0000000000f9/download';
+  const doc = fixture('encounter-ready.json');
+  const view = `/api/encounters/${doc.id}/original?view=1`;
+  const frame = status => ({ tagName: 'IFRAME', id: 'quoteFrame', dataset: {}, contentWindow: { performance: { getEntriesByType: () => [{ responseStatus: status }] } } });
+  const download = () => app.downloadDocument(view, new AbortController().signal, () => {}).catch(() => {});
+  const viewAnswered = (status, body) => [{ match: (method, url) => url === view, status, body }];
+  const refusedDocument = () => [{ match: (method, url) => url === `/api/encounters/${doc.id}`, status: 404, body: { error: 'Not found.' } }];
+  // X2-7's ends, every one of which lets go of the saved files (releaseObjectUrls)
+  const ends = [
+    ['a forced password change at another download (403)', [{ match: (method, url) => url === another, status: 403, body: { error: 'password_change_required' } }],
+      () => app.saveDownload(another, '').catch(() => {})],
+    ['a refused document (404)', refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: doc.id }, routeSerial: 61 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a late 404 to a route left, which spares the view the route shown opens', refusedDocument(),
+      () => { Object.assign(app.state, { route: { name: 'doc', id: OTHER_ID }, routeSerial: 62 }); return app.loadDocument(doc.id, 61, false); }],
+    ['a 401 at the viewer\'s download', viewAnswered(401, { error: 'signed_out', reason: 'idle' }), download],
+    ['a forced password change at the viewer\'s download (403)', viewAnswered(403, { error: 'password_change_required' }), download],
+    ['a refused frame (401)', [], () => app.noteRefusedFrame(frame(401))],
+    ['a refused frame (403)', [], () => app.noteRefusedFrame(frame(403))],
+    ['pagehide', [], () => app.forgetMemory(new Event('pagehide'))],
+  ];
+  // when the end is met, and how the network and the browser behave then; the body reads each leaves
+  const timings = [
+    ['before the answer, which arrives all the same', { answer: 'held' }, 0],
+    ['before the answer, which the browser then rejects', { answer: 'browser' }, 0],
+    ['while the body arrives, which the browser then stops', { body: 'browser' }, 1],
+    ['while the body arrives, which arrives all the same', { body: 'deaf' }, 1],
+  ];
+  const refusal = error => error.message === 'The download could not be started. Try again.' && error.status !== 401;
+  const name = 'CPT-Studio-approved-r2-20261128T010005.xlsx';
+  for (const [what, answers, end] of ends) {
+    for (const [when, mode, reads] of timings) {
+      await withSignedInPage({ answers }, async ({ calls }) => {
+        const made = [];
+        URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+        app.state.leaving = false;
+        app.state.objectUrls = new Set();
+        try {
+          const watch = watchDownload(address, mode);
+          const saving = app.saveDownload(address, name);
+          await settle(() => watch.held.length === 1);
+          if (mode.body) {
+            watch.held[0]();
+            await settle(() => watch.reads === 1);
+          }
+          assert.ok(watch.signals[0] instanceof AbortSignal && !watch.signals[0].aborted, `${what}, ${when}: the fetch carries a signal no end has aborted`);
+          await end();
+          await settle(() => false);
+          assert.equal(watch.signals[0].aborted, true, `${what}, ${when}: the end aborted the fetch`);
+          if (mode.answer === 'held') watch.held[0]();
+          if (mode.body === 'deaf') watch.bodies[0]();
+          await assert.rejects(saving, refusal, `${what}, ${when}`);
+          assert.deepEqual([watch.reads, made.length, calls.filter(call => call.download).length, [...app.state.objectUrls]], [reads, 0, 0, []],
+            `${what}, ${when}: ${reads ? 'the read stopped' : 'the body never read'}, no Blob address, no download`);
+        } finally {
+          app.state.objectUrls = new Set();
+          app.forgetMemory();
+        }
+      });
+    }
+  }
+  // the page's own flags of an end (the session's end, met elsewhere first): refused before the body is read, 401
+  for (const flag of ['leaving', 'gone']) {
+    await withPage({}, async ({ calls }) => {
+      const watch = watchDownload(address);
+      const saving = app.saveDownload(address, name);
+      await settle(() => watch.held.length === 1);
+      if (flag === 'leaving') app.state.leaving = true;
+      else app.idle.gone = true;
+      watch.held[0]();
+      await assert.rejects(saving, { status: 401 });
+      assert.deepEqual([watch.reads, calls.filter(call => call.download).length], [0, 0], `${flag}: the body never read`);
+      app.idle.gone = false;
+      app.state.objectUrls = new Set();
+    });
+  }
+  // the controls: with no end, or a 429 at another download (no end), each timing's file is read once and saved
+  const quiet = [['no end', [], () => {}],
+    ['a 429 at another download: no end', [{ match: (method, url) => url === another, status: 429, type: 'text/html', body: '<html>429</html>', headers: { 'Retry-After': '60' } }],
+      () => app.saveDownload(another, '').catch(() => {})]];
+  for (const [what, answers, run] of quiet) {
+    for (const [when, mode] of timings) {
+      await withSignedInPage({ answers }, async ({ calls }) => {
+        const made = [];
+        URL.createObjectURL = blob => { made.push(blob); return 'blob:saved'; };
+        app.state.leaving = false;
+        app.state.objectUrls = new Set();
+        try {
+          const watch = watchDownload(address, mode);
+          const saving = app.saveDownload(address, name);
+          await settle(() => watch.held.length === 1);
+          await run();
+          watch.held[0]();
+          if (mode.body) {
+            await settle(() => watch.reads === 1);
+            watch.bodies[0]();
+          }
+          await saving;
+          assert.deepEqual([watch.signals[0].aborted, watch.reads, made.length, calls.filter(call => call.download).map(call => call.filename)],
+            [false, 1, 1, [name]], `${what}, ${when}`);
+        } finally {
+          app.state.objectUrls = new Set();
+          app.forgetMemory();
+        }
+      });
+    }
+  }
+  // a download begun after an end is not stopped by it: its fetch carries a signal of its own, and it is saved
+  await withSignedInPage({}, async ({ calls }) => {
+    const watch = watchDownload(address);
+    app.state.objectUrls = new Set();
+    const before = app.saveDownload(another, '').catch(() => {});  // a download under way at the end, aborted by it
+    app.forgetMemory(new Event('pagehide'));
+    await before;
+    const saving = app.saveDownload(address, name);
+    await settle(() => watch.held.length === 1);
+    assert.equal(watch.signals[0].aborted, false, 'a later download\'s signal is its own');
+    watch.held[0]();
+    await saving;
+    assert.deepEqual([watch.reads, calls.filter(call => call.download).map(call => call.filename)], [1, [name]]);
+    app.state.objectUrls = new Set();
+  });
+  // two downloads under way: one end aborts both; one that finishes aborts neither the other nor itself
+  const second = '/api/reports/f6100000-0000-4000-8000-0000000000fa/download';
+  for (const ending of [true, false]) {
+    await withSignedInPage({}, async ({ calls }) => {
+      app.state.objectUrls = new Set();
+      try {
+        const first = watchDownload(address);
+        const next = watchDownload(second);
+        const one = app.saveDownload(address, 'first.xlsx');
+        const two = app.saveDownload(second, 'second.pdf');
+        await settle(() => first.held.length === 1 && next.held.length === 1);
+        if (ending) {
+          app.forgetMemory(new Event('pagehide'));
+          assert.deepEqual([first.signals[0].aborted, next.signals[0].aborted], [true, true], 'one end aborts every download under way');
+          first.held[0]();
+          next.held[0]();
+          await assert.rejects(one, refusal);
+          await assert.rejects(two, refusal);
+          assert.deepEqual([first.reads, next.reads, calls.filter(call => call.download).length], [0, 0, 0]);
+        } else {
+          first.held[0]();
+          await one;
+          assert.equal(next.signals[0].aborted, false, 'the first, saved, aborts nothing');
+          next.held[0]();
+          await two;
+          assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), ['first.xlsx', 'second.pdf']);
+        }
+      } finally {
+        app.state.objectUrls = new Set();
+        app.forgetMemory();
+      }
+    });
+  }
+  // through the dialog: the Excel file is made (201), the page's own read of it is refused (404), an end that aborts
+  // the download under way; its answer then arrives, and its body is never read
+  const session = fixture('session.json');
+  const reviewed = fixture('encounter-reviewed.json');
+  const report = { id: 'f6100000-0000-4000-8000-0000000000fb', kind: 'approved', fmt: 'xlsx', filename: 'CPT-Studio-approved-r2-20261128T010008.xlsx',
+    generated_at: '2026-11-28T01:00:08Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000fb/download', current: true };
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `/api/encounters/${reviewed.id}/reports`, status: 201, body: report },
+    { match: (method, url) => method === 'GET' && url === `/api/encounters/${reviewed.id}`, status: 404, body: { error: 'Not found.' } }] }, async ({ calls, element }) => {
+    const made = [];
+    URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
+    const watch = watchDownload(report.download_url);
+    const wipes = app.state.wipes;
+    Object.assign(app.state, { session, doc: reviewed, route: { name: 'doc', id: reviewed.id }, routeSerial: 99, docKey: '', viewerKey: app.viewerKey(reviewed) });
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'approved', exportFmt: 'xlsx' });
+    await settle(() => watch.held.length === 1 && app.state.wipes > wipes);
+    assert.equal(watch.signals[0].aborted, true, 'the refused document aborted the Excel file\'s download');
+    watch.held[0]();
+    await settle(() => !app.state.pending.has('export'));
+    assert.deepEqual([watch.reads, made.length, calls.filter(call => call.download)], [0, 0, []]);
+    for (const id of ['#exportError', '#toast', '#exportStatus']) assert.doesNotMatch(element(id).textContent || '', /session has ended/i, id);
+    app.state.objectUrls = new Set();
+  });
+});
+
 test('R2-18, R2-10: a forced password change met at a download the page saves holds: no worker is made ready ahead after it', async () => {
   const working = fakeLibrary();
   const original = `/api/encounters/${UUID}/original`;

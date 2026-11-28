@@ -4461,10 +4461,16 @@ function startDownload(url, filename) {
 async function saveDownload(url, filename) {
   if (!(state.objectUrls instanceof Set)) state.objectUrls = new Set();
   const urls = state.objectUrls;  // an R2-18 end makes a new set (releaseObjectUrls)
-  let response;
+  // X3-5: after an end the file is refused, its body never read
+  const stop = () => {
+    if (state.leaving || idle.gone) throw new ApiError('Your session has ended. Sign in again.', 401);
+    if (state.objectUrls !== urls) throw new ApiError('The download could not be started. Try again.');
+  };
+  let response, blob;
   try {
-    response = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+    response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: (urls.fetches ||= new AbortController()).signal });
   } catch {
+    stop();
     throw new ApiError(OFFLINE_TEXT);
   }
   if (response.status === 401 || (response.redirected && new URL(response.url).pathname.startsWith('/login'))) {
@@ -4476,9 +4482,14 @@ async function saveDownload(url, filename) {
     state.standbyOn = false;  // it holds: no worker made ready ahead again (R2-10)
   }
   if (!response.ok) throw new ApiError(await downloadRefusal(response), response.status);
-  const blob = await response.blob();
-  if (state.leaving || idle.gone) throw new ApiError('Your session has ended. Sign in again.', 401);
-  if (state.objectUrls !== urls) throw new ApiError('The download could not be started. Try again.');
+  stop();
+  try {
+    blob = await response.blob();
+  } catch {
+    stop();
+    throw new ApiError(OFFLINE_TEXT);
+  }
+  stop();
   const address = URL.createObjectURL(blob);
   urls.add(address);
   startDownload(address, typeof filename === 'string' && filename ? filename : savedName(response));
@@ -4656,6 +4667,7 @@ function armFromPage(now = Date.now()) {
 }
 
 function releaseObjectUrls() {
+  state.objectUrls?.fetches?.abort();  // its downloads too (saveDownload, X3-5)
   for (const address of state.objectUrls || []) {
     try {
       URL.revokeObjectURL(address);
