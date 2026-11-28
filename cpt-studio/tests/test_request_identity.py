@@ -403,7 +403,7 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 RELEASE_1_BLOBS = {
     'studio/fable/prompts.py': '4837f76334cd715ebea28fce2d332318fc065b06',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
-    'studio/fable/result.py': 'a796038bb50331aff130753adc1d732ff0cdcd1e',
+    'studio/fable/result.py': 'd72d014b4eed50702655decb3766caf51abb4f20',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

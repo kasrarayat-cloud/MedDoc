@@ -133,9 +133,9 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   belongs to no D line - it names none, or another code, or cannot be read - is unplaced and reaches every D and E line,
   never a code line; a code review never reaches a D or E line (D-X-52). Every missed diagnosis is needs_review;
 - pointers are kept exactly as written: an L row's diagnosis_pointers the reader's, an M row's the checker's, each only
-  when written, and on an L row's second check the shown review's correct_diagnosis_pointers beside them (D-F-32). A
-  pointer names the D or E line whose label it is (resolve_pointers); one naming none is kept and listed for the console
-  (dangling_pointers). Nothing chooses between or replaces pointers;
+  when written, and beside them on an L row's second check, as its diagnosis_pointers, the shown review's
+  correct_diagnosis_pointers (D-F-32). A pointer names the D or E line whose label it is (resolve_pointers); one naming
+  none is kept and listed for the console (dangling_pointers). Nothing chooses between or replaces pointers;
 - questions: "affects" and question ids may name D and E lines, an affected dotless diagnosis code read dotted too; a
   needs_answer diagnosis that no question names gets CPT Studio's own question, as a code line does;
 - citations: DX D<n>, DXREVIEW D<n> and DXMISSED E<k> markers start and end sections as the code markers do, for the
@@ -473,7 +473,7 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False) -> dict[str
             if 'diagnosis_pointers' in item:
                 row['diagnosis_pointers'] = item['diagnosis_pointers']
             if review is not None and 'pointers' in review:
-                row['second_check']['correct_diagnosis_pointers'] = review['pointers']
+                row['second_check']['diagnosis_pointers'] = review['pointers']
         found_dx = _combined_diagnoses(reader, checker)
         rows, every, shown = rows + found_dx.rows, every + found_dx.lines, shown + found_dx.shown
         about, matched = about + found_dx.about, {**matched, **found_dx.matched}
@@ -802,15 +802,15 @@ def resolve_pointers(value: object, diagnoses: object) -> list[tuple[object, Opt
 def dangling_pointers(codes: object, diagnoses: object) -> list[dict]:
     """The diagnosis pointers of a round's code rows (as stored) that name no diagnosis of the round (resolve_pointers),
     for the operator console beside dangling_references, in the rows' order: each {'item' (the line: "L1", "M1"),
-    'whose' ('reader' or 'checker', who listed the line, for its own pointers; 'second check' for an L row's
-    correct_diagnosis_pointers), 'pointer' (exactly as written)}."""
+    'whose' ('reader' or 'checker', who listed the line, for its own pointers; 'second check' for the pointers an L
+    row's second check keeps, its review's correct_diagnosis_pointers), 'pointer' (exactly as written)}."""
     out = []
     for row in codes if isinstance(codes, list) else ():
         if not isinstance(row, dict):
             continue
         check = row.get('second_check') if isinstance(row.get('second_check'), dict) else {}
         for whose, value in ((row.get('listed_by'), row.get('diagnosis_pointers')),
-                             ('second check', check.get('correct_diagnosis_pointers'))):
+                             ('second check', check.get('diagnosis_pointers'))):
             out += [{'item': row.get('line'), 'whose': whose, 'pointer': written}
                     for written, line in resolve_pointers(value, diagnoses) if line is None]
     return out
@@ -902,7 +902,8 @@ def _line(item: object, role: str, label: str, statuses: tuple) -> dict:
 
 
 # what a line or a review carries for the combination only; 'pointers' - a review's correct_diagnosis_pointers as
-# written - is set only when diagnoses are read (release 3), and stored on its line's second check by name, never here
+# written - is set only when diagnoses are read (release 3), and stored on its line's second check as its
+# diagnosis_pointers (combine), never here
 _UNSTORED = ('asked', 'refs', 'named', 'pointers')
 
 

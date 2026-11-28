@@ -221,9 +221,12 @@ class PointerTests(SimpleTestCase):
         combined = read(reader, checker)
         found = rows_by_line(combined)
         self.assertEqual(found['L1']['diagnosis_pointers'], written)  # order, case, spaces and the odd ones, as written
-        self.assertEqual(found['L1']['second_check']['correct_diagnosis_pointers'], 'E1')  # a single value, as written
+        # the review's correct_diagnosis_pointers, on the line's second check as its diagnosis_pointers (the key lanes U
+        # and M read): a single value, as written
+        self.assertEqual(found['L1']['second_check']['diagnosis_pointers'], 'E1')
+        self.assertNotIn('correct_diagnosis_pointers', found['L1']['second_check'])
         self.assertNotIn('diagnosis_pointers', found['L2'])  # none written, none stored
-        self.assertNotIn('correct_diagnosis_pointers', found['L2']['second_check'])
+        self.assertNotIn('diagnosis_pointers', found['L2']['second_check'])
         self.assertEqual(found['M1']['diagnosis_pointers'], ['E1', 'D2'])
         self.assertEqual(result.resolve_pointers(found['L1']['diagnosis_pointers'], combined['diagnoses']),
                          [('D2', 'D2'), ('d1', 'D1'), (' E1 ', 'E1'), ('D9', None), (3, None), ('K63.5', None)])
@@ -245,10 +248,21 @@ class PointerTests(SimpleTestCase):
         found = rows_by_line(combined)
         self.assertEqual([(row['line'], row['code'], row['status']) for row in combined['diagnoses']],
                          [('D1', 'K21.0', 'needs_review'), ('E1', 'K21.00', 'needs_review')])
-        self.assertEqual((found['L1']['diagnosis_pointers'], found['L1']['second_check']['correct_diagnosis_pointers']),
+        self.assertEqual((found['L1']['diagnosis_pointers'], found['L1']['second_check']['diagnosis_pointers']),
                          (['D1'], ['E1']))
         self.assertEqual(found['L1']['status'], 'ready')  # a pointer changes no code line's status
         self.assertEqual(found['D1']['second_check']['correct_code'], 'K21.00')
+
+    def test_a_second_check_pointer_naming_no_diagnosis_is_kept_and_listed(self):
+        # the pointers an L row's second check keeps (its review's correct_diagnosis_pointers) are read by the one
+        # reading too: one naming no line is kept as written and listed for the console as the second check's
+        reader = f.reader_result([f.pointed(f.code('45385'), 'D1')], diagnoses=[f.diagnosis('K63.5')])
+        checker = f.checker_result([{**r.review('L1', '45385'), 'correct_diagnosis_pointers': ['D1', 'D7']}],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+        combined = read(reader, checker)
+        self.assertEqual(rows_by_line(combined)['L1']['second_check']['diagnosis_pointers'], ['D1', 'D7'])
+        self.assertEqual(result.dangling_pointers(combined['codes'], combined['diagnoses']),
+                         [{'item': 'L1', 'whose': 'second check', 'pointer': 'D7'}])
 
 
 class QuestionTests(SimpleTestCase):
