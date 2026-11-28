@@ -470,7 +470,8 @@ class ManageArgumentTests(unittest.TestCase):
     def test_a_command_not_on_the_allowlist_is_refused(self):
         self.assertEqual(sorted(install.MANAGE_COMMANDS), sorted([
             'revoke-operator', 'grant-operator', 'issue-enrolment', 'reset-second-factor', 'clear-signin-failures',
-            'require-password-change', 'dispose', 'export-workspace']))
+            'require-password-change', 'dispose', 'export-workspace',
+            'dictation-access']))  # Dictation Studio (DS-4): ops/test_install_dictation.py tests its act
         for command in ('provision', 'shell', 'migrate', 'flush', 'createsuperuser', 'grant_operator', 'loaddata'):
             with self.subTest(command=command):
                 self.assertIn('invalid choice', refused(*self.manage('--command', command, '--by', 'Ada Lovelace')))

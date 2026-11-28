@@ -254,6 +254,17 @@ ICD10 = 'off'
 AUTO_ANSWER = 'off'
 ANSWER_EFFORT = 'high'
 FEATURE_SPECIALTIES = ('gastroenterology',)
+# Dictation Studio (D446, D447; DS-4, V1-D-3, V1-D-22; dictation's settings say what each value means): three install
+# constants runtime_env gives, as DICTATION_SETTINGS_ENV names them, to every container it gives CODING_EFFORT, and an app
+# phase records in its receipt as 'dictation'. Dict-1 installs Dictation switched off ('off'); every printed time in the
+# owner's zone (D412, D431); no vendor copy deleted without the owner's go ('hold', V1-D-22). Each changes only by a
+# reviewed change of its constant here and an app phase under its own small declaration; ops/test_install_dictation.py
+# pins them. A switch-back's earlier pair of a revision before Dictation reads none of the three.
+DICTATION = 'off'
+DICTATION_PRINT_TIME_ZONE = 'America/Los_Angeles'
+DICTATION_VENDOR_DELETE = 'hold'
+DICTATION_SETTINGS_ENV = {'dictation': 'CPT_STUDIO_DICTATION', 'print_time_zone': 'CPT_STUDIO_DICTATION_PRINT_TIME_ZONE',
+                          'vendor_delete': 'CPT_STUDIO_DICTATION_VENDOR_DELETE'}
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
@@ -737,6 +748,8 @@ PHASE_ARGUMENTS = {
     'command': {'manage'}, 'username': {'manage'}, 'reason_file': {'manage'}, 'approved_by': {'manage'},
     'workspace_id': {'manage'}, 'encounter_id': {'manage'}, 'dispose_step': {'manage'}, 'plan_id': {'manage'},
     'all_human_accounts': {'manage'}, 'ledger_file': {'manage'}, 'execute': {'manage'},
+    # Dictation Studio (DS-4): dictation-access's on or off
+    'access': {'manage'},
     # refutation round 1, installer-1's class: --address (clear-signin-failures') was refused by no other phase
     'address': {'manage'},
 }
@@ -809,6 +822,8 @@ def parse_args(argv=None):
     parser.add_argument('--plan-id', help='manage dispose --dispose-step execute: the plan to carry out (a UUID)')
     parser.add_argument('--all-human-accounts', action='store_true', default=None,
                         help='manage require-password-change: every human account (D22; never an automated one)')
+    parser.add_argument('--access', choices=DICTATION_ACCESS_VALUES,
+                        help='manage dictation-access: switch Dictation Studio on or off for --workspace-id (DS-4)')
     args = parser.parse_args(argv)
     problem = argument_problem(args)
     if problem:
@@ -3194,6 +3209,15 @@ def feature_settings_env() -> dict[str, str]:
             FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
 
 
+def dictation_settings_env() -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': value} of Dictation Studio's three install constants (DICTATION_SETTINGS_ENV names them): the
+    one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in its
+    receipt as 'dictation' (DS-4, V1-D-3, V1-D-22)."""
+    return {DICTATION_SETTINGS_ENV['dictation']: DICTATION,
+            DICTATION_SETTINGS_ENV['print_time_zone']: DICTATION_PRINT_TIME_ZONE,
+            DICTATION_SETTINGS_ENV['vendor_delete']: DICTATION_VENDOR_DELETE}
+
+
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
                 interpreter_file=False, coding=None, coding_file=False):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
@@ -3230,6 +3254,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
     values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
+    values.update(dictation_settings_env())  # Dictation Studio's three, given wherever the effort is (DS-4)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -6973,9 +6998,10 @@ def migration_verdict(source: str) -> dict:
     return {'safe': not unsafe, 'why': unsafe or why}
 
 
-def migration_safety(directory: Path) -> dict:
-    """{migration name: migration_verdict} for every migration in ``directory`` after ROLLING_BASELINE; a file there
-    that is not a migration (or __init__.py) is refused, never skipped."""
+def migration_safety(directory: Path, baseline: int | None = None) -> dict:
+    """{migration name: migration_verdict} for every migration in ``directory`` after ``baseline`` (ROLLING_BASELINE,
+    studio's, when not given); a file there that is not a migration (or __init__.py) is refused, never skipped."""
+    baseline = ROLLING_BASELINE if baseline is None else baseline
     verdicts = {}
     for path in sorted(directory.iterdir()):
         if path.name == '__init__.py' or path.name == '__pycache__':
@@ -6983,9 +7009,33 @@ def migration_safety(directory: Path) -> dict:
         match = MIGRATION_FILE_RE.fullmatch(path.name)
         if not match or not path.is_file() or path.is_symlink():
             verdicts[path.name] = {'safe': False, 'why': ['not a migration file this check reads']}
-        elif int(match.group(1)) > ROLLING_BASELINE:
+        elif int(match.group(1)) > baseline:
             verdicts[path.stem] = migration_verdict(path.read_text(encoding='utf-8'))
     return verdicts
+
+
+# Dictation Studio (DS-3, D-DB-8): the image phase judged studio/migrations alone, so another app's migration would have
+# been applied unjudged. Every app folder of the archive that holds a migrations folder is judged now: studio's from
+# ROLLING_BASELINE exactly as before (its verdicts stay the receipt's 'migrations', byte for byte), every other app's
+# from the baseline named here - a new app's is 0, so its whole chain is judged - under its own receipt key,
+# '<app>_migrations'. An app folder holding migrations that is not named here is refused, never skipped.
+APP_MIGRATION_BASELINES = {'dictation': 0}
+
+
+def app_migration_safety(context: Path) -> dict:
+    """{app: {migration name: migration_verdict}} for every app folder of ``context`` (the archive's cpt-studio/) other
+    than studio that holds a migrations folder, each judged after its APP_MIGRATION_BASELINES entry. InstallError for an
+    app that has none: its migrations would otherwise be applied unjudged."""
+    judged = {}
+    for folder in sorted(context.iterdir()):
+        migrations = folder / 'migrations'
+        if folder.name == 'studio' or folder.is_symlink() or not folder.is_dir() or not migrations.is_dir():
+            continue
+        if folder.name not in APP_MIGRATION_BASELINES:
+            raise InstallError(f'{folder.name}/migrations is an app\'s migrations folder this installer has no baseline '
+                               'for, so its migrations would be applied unjudged: nothing was built.')
+        judged[folder.name] = migration_safety(migrations, APP_MIGRATION_BASELINES[folder.name])
+    return judged
 
 
 def extract_archive(data: bytes, destination: Path):
@@ -7157,6 +7207,14 @@ def phase_image(ctx) -> dict:
                                'that does not know them, so nothing was built: ' + '; '.join(
                                    f'{name}: {", ".join(reasons)}' for name, reasons in sorted(unsafe.items())) + '.',
                                details={'migrations': migrations})
+        other_apps = app_migration_safety(context)  # DS-3, D-DB-8: every other app's chain, after studio's as before
+        unsafe = {f'{app}/{name}': verdict['why'] for app, verdicts in sorted(other_apps.items())
+                  for name, verdict in verdicts.items() if not verdict['safe']}
+        if unsafe:
+            raise InstallError(f'{len(unsafe)} migration(s) of another app are not additive for a pair that does not know '
+                               'them, so nothing was built: ' + '; '.join(
+                                   f'{name}: {", ".join(reasons)}' for name, reasons in sorted(unsafe.items())) + '.',
+                               details={f'{app}_migrations': verdicts for app, verdicts in other_apps.items()})
         shutil.copyfile(context / 'deploy' / '.dockerignore', context / '.dockerignore')
         base = re.search(r'^FROM (\S+)', (context / 'deploy' / 'Dockerfile').read_text(), re.M).group(1)
         build = docker('build', '--file', str(context / 'deploy' / 'Dockerfile'), '--build-arg',
@@ -7199,6 +7257,8 @@ def phase_image(ctx) -> dict:
             'source_archive_sha256': sha256(archive), 'build_log': build_log, 'soffice': office, 'anthropic': sdk,
             'conversion': conversion, 'converter_self_test': converter,
             'migrations': {'baseline': f'{ROLLING_BASELINE:04d}', 'after_baseline': migrations},
+            **{f'{app}_migrations': {'baseline': f'{APP_MIGRATION_BASELINES[app]:04d}', 'after_baseline': verdicts}
+               for app, verdicts in other_apps.items()},
             'summary': f'built {tag} = {image["Id"][:19]}'}
 
 
@@ -7525,6 +7585,7 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
+    dictation = dictation_settings_env()  # Dictation Studio's three (DS-4), from the mapping runtime_env wrote
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
     # it derived. Blue/green (I-state): only once the drained old web has stopped too (switch_services' S5). Nothing is
@@ -7546,10 +7607,10 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
                            details={**services, 'states_recomputed': states, 'coding': coding,
-                                    'features': features}) from error
+                                    'features': features, 'dictation': dictation}) from error
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts, 'features': features,
+            'install_counts': counts, 'features': features, 'dictation': dictation,
             'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)})'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}
@@ -9101,9 +9162,13 @@ MANAGE_COMMANDS = {
     'require-password-change': {'command': 'require_password_change', 'needs': ('reason_file', 'by')},
     'dispose': {'command': 'dispose', 'needs': ('dispose_step', 'by'), 'files': True},
     'export-workspace': {'command': 'export_workspace', 'needs': ('workspace_id', 'reason_file', 'by'), 'files': True},
+    # Dictation Studio (DS-4; SPEC 3.11): one practice's Dictation switched on or off (--access), one append-only row
+    # (dictation/management/commands/dictation_access.py); the global switch is the DICTATION constant, never this
+    'dictation-access': {'command': 'dictation_access', 'needs': ('workspace_id', 'access', 'reason_file', 'by')},
 }
 MANAGE_ARGUMENTS = ('command', 'username', 'reason_file', 'by', 'review_by', 'approved_by', 'workspace_id',
-                    'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute')
+                    'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute', 'access')
+DICTATION_ACCESS_VALUES = ('on', 'off')  # --access, dictation-access's only on-or-off argument
 # dispose's steps (Lane 4's command, D1): close the practice, plan (a dry run), execute a plan (run by one named person and
 # approved by another), print the ledger (the MAC-signed list of disposals, keyed by the application's SECRET_KEY), and
 # replay a ledger after a database restore, so destroyed data stays destroyed
@@ -9160,7 +9225,7 @@ def manage_problem(args) -> str:
         if getattr(args, name, None) in (None, ''):
             return f'--command {args.command} needs --{name.replace("_", "-")}.'
     for name in ('username', 'address', 'workspace_id', 'encounter_id', 'plan_id', 'review_by', 'approved_by',
-                 'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute'):
+                 'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute', 'access'):
         value = getattr(args, name, None)
         if value not in (None, '') and name not in entry['needs'] and not allowed_extra(args.command, name):
             return f'--{name.replace("_", "-")} is not used by --command {args.command}.'
@@ -9189,6 +9254,8 @@ def manage_problem(args) -> str:
             return '--command clear-signin-failures needs --username or --address (B1), not both.'
         if getattr(args, 'address', None) is not None and address_problem(args.address):
             return address_problem(args.address)
+    if args.command == 'dictation-access' and getattr(args, 'access', None) not in DICTATION_ACCESS_VALUES:
+        return '--access must be on or off.'
     if args.command == 'require-password-change' and bool(args.username) == bool(args.all_human_accounts):
         return '--command require-password-change needs --username or --all-human-accounts (D22), not both.'
     if args.command == 'dispose':
@@ -9354,6 +9421,8 @@ def manage_argv(ctx, args, entry) -> list:
         # Lane 2's command names every human account --all (the installer's own flag stays --all-human-accounts)
         who = ['--username', args.username] if args.username else ['--all']
         return [*command, *who, *reason, '--by', args.by]
+    if args.command == 'dictation-access':  # DS-4: one practice, on or off, with its reason and the person
+        return [*command, '--workspace-id', args.workspace_id, '--access', args.access, *reason, '--by', args.by]
     if args.command == 'export-workspace':
         # Lane 4's export_workspace writes into a folder it makes itself: a NEW subfolder of the mounted export
         # folder, never the mount point (which it refuses)
