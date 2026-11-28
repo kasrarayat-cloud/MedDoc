@@ -387,6 +387,13 @@ ICD10CM_READ_BACK = {'2025-09-30': None, '2025-10-01': 'FY2026-October', '2026-0
 # The importer's answer lines (studio/management/commands/import_icd10cm.py ANSWER and READ_BACK)
 ICD10CM_ANSWER = 'icd10cm-answer '
 ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
+# What every stop of the icd10cm phase after it starts importing adds (refutation round 1, R-r1-phase-0): each release
+# is committed by its own one-shot, so until a rerun's read-back passes the lists may be partial, and a round coded with
+# ICD-10 on meanwhile keeps the facts they gave (only not_checked, not_installed and no_release_for_date are checked
+# again when read). ops/INSTALL.md's ICD-10-CM section says the same.
+ICD10CM_PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on "
+                        'meanwhile keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM '
+                        'lists).')
 
 
 def icd10cm_arguments(version) -> tuple:
@@ -8194,12 +8201,12 @@ def phase_icd10cm(ctx) -> dict:
         log = ctx.log(f'icd10cm-{version.lower()}', imported.stdout + imported.stderr)
         if imported.returncode:
             raise InstallError(f'import_icd10cm {version} failed (exit {imported.returncode}); see {log}. The releases '
-                               'imported before it stay imported (a rerun verifies them and writes nothing).',
-                               details={'imported': releases, 'failed': version})
+                               'imported before it stay imported (a rerun verifies them and writes nothing). '
+                               f'{ICD10CM_PARTIAL_STOP}', details={'imported': releases, 'failed': version})
         answer = icd10cm_answer(imported.stdout, ICD10CM_ANSWER)
         problem = icd10cm_answer_problem(version, answer)
         if problem:
-            raise InstallError(f'import_icd10cm {version} answered, but {problem}; see {log}.',
+            raise InstallError(f'import_icd10cm {version} answered, but {problem}; see {log}. {ICD10CM_PARTIAL_STOP}',
                                details={'imported': releases, 'failed': version, 'answer': answer})
         releases[version] = {'url': pinned['url'], 'size': pinned['size'], 'sha256': pinned['sha256'],
                              'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy.get('copied'),
@@ -8215,7 +8222,8 @@ def phase_icd10cm(ctx) -> dict:
              if line and not line.startswith(ICD10CM_READ_BACK_ANSWER)]
     if read.returncode or found != ICD10CM_READ_BACK:
         raise InstallError(f'The read-back (exit {read.returncode}) does not select the pinned release for every date '
-                           f'of ICD10CM_READ_BACK; see {log}. The releases imported stay imported.',
+                           f'of ICD10CM_READ_BACK; see {log}. The releases imported stay imported. '
+                           f'{ICD10CM_PARTIAL_STOP}',
                            details={'imported': releases, 'read_back': found, 'read_back_lines': lines})
     written = sum(release['written'] for release in releases.values())
     return {'releases': releases, 'read_back': found, 'read_back_lines': lines, 'read_back_log': log,

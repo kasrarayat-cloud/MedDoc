@@ -64,6 +64,10 @@ NOT_ICD10CM = 'Not a code in any installed ICD-10-CM release.'
 CHECKED_ON_READ = 'Checked when this page was opened.'
 FACTS_HEADING = ("Official ICD-10-CM facts for the date of service (from CDC's code files; facts to check the list "
                  'against, not advice):')
+# a release named by its year alone, beside another of that year, is named with the month it starts (_label): written
+# out, so no locale can change a sentence
+MONTH_NAMES = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+               'November', 'December')
 
 _Release = namedtuple('_Release', 'id version fiscal_year effective_start fiscal_year_end codes_sha256')
 
@@ -260,9 +264,14 @@ def _windows(releases) -> list:
 def _label(release, releases, states) -> str:
     """A release as a sentence names it: its fiscal year ('FY2026') when every installed release of that year reads the
     code alike, else its own version ('FY2026-April'), so two releases of one year that read it differently are never
-    named as one."""
+    named as one; and a version that is the year's name alone ('FY2027': an October release named before its year had
+    an April update) with the month it starts ('FY2027-October'), so the whole year's name never stands for one of its
+    releases that reads the code apart (refutation round 1, R-r1-read-4). The stored version is unchanged."""
+    year = f'FY{release.fiscal_year}'
     alike = {states[other.id] for other in releases if other.fiscal_year == release.fiscal_year}
-    return f'FY{release.fiscal_year}' if len(alike) == 1 else release.version
+    if len(alike) == 1:
+        return year
+    return release.version if release.version != year else f'{year}-{MONTH_NAMES[release.effective_start.month - 1]}'
 
 
 def _groups(windows, releases, states) -> list:

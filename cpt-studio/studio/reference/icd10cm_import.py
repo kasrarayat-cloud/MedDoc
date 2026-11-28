@@ -22,9 +22,10 @@ archive's URL, size and sha256, the path and sha256 of its two members, its coun
         5. a release installed under this version with the same pins is verified row by row and nothing is written;
            other pins, or other rows, are refused: nothing is ever rewritten or deleted;
         6. the delta against the release in force before this one - added, removed (deleted outright, or headers
-           now), headers now valid, titles revised - held to ``expected_delta`` (added, removed, revised: the release's
-           own addenda counts, D-X-48) when given; ``no_earlier`` requires that no earlier release is installed (the
-           first release has no delta);
+           now), headers now valid, titles revised (of codes valid in both: the codes addenda's revisions; a header's
+           title, or a title changed as a code becomes or stops being a header, is not one) - held to
+           ``expected_delta`` (added, removed, revised: the release's own codes addenda counts, D-X-48) when given;
+           ``no_earlier`` requires that no earlier release is installed (the first release has no delta);
         7. unless ``check``, one transaction under the importer's own advisory lock: the release, its rows in batches
            of BATCH, and one SecurityEvent reference.icd10cm_imported (version, counts, hashes, URL) - never an
            AuditEvent, which needs a workspace, and an import belongs to none (D-F-50). With ``check`` nothing is
@@ -411,7 +412,10 @@ def earlier_release(pins):
 def delta(earlier, rows) -> dict:
     """This release's rows against an earlier installed release's (its rows read in one statement; R3-3 step 7): codes
     valid now and not then (added) - of them, headers then (headers_now_valid) -; valid then and not now (removed) - of
-    them, gone (removed_deleted) or headers now (removed_now_headers) -; codes in both whose title differs (revised)."""
+    them, gone (removed_deleted) or headers now (removed_now_headers) -; codes valid in both whose title differs
+    (revised). Like added and removed, revised counts valid codes alone, as the codes addenda the expected delta comes
+    from do (their Revise lines): a header's title, or a title changed as a code becomes or stops being a header, is no
+    revision (CDC's FY2026: 38 Revise lines in the codes addenda; 45 in the order addenda, which count 7 headers too)."""
     before = {code: (valid, title) for code, valid, title in earlier.codes.values_list('code', 'valid', 'title')}
     was_valid = {code for code, (valid, _ignored) in before.items() if valid}
     now_valid = {code for code, row in rows.items() if row.valid}
@@ -419,7 +423,7 @@ def delta(earlier, rows) -> dict:
     return {'against': earlier.version, 'added': len(added), 'removed': len(removed),
             'removed_deleted': len(removed - rows.keys()), 'removed_now_headers': len(removed & rows.keys()),
             'headers_now_valid': len(added & before.keys()),
-            'revised': sum(1 for code in before.keys() & rows.keys() if before[code][1] != rows[code].title)}
+            'revised': sum(1 for code in was_valid & now_valid if before[code][1] != rows[code].title)}
 
 
 def held_delta(pins, rows, expected, no_earlier):

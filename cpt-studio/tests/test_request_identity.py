@@ -435,7 +435,11 @@ RELEASE_3_BLOBS = {
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
-    'studio/reference/icd10cm.py': '14ad7f49b0e63d9582887752363998d6d17bb738',
+    # (lane R, refutation round 1, 2026-11-28, R-r1-read-4: re-pinned with _label naming a release whose version is its
+    # year's name alone 'FY<year>-<its first month>' where its year's releases read a code apart - never the case over
+    # the three pinned releases, so no fact over them, and no request's bytes, move; it was
+    # 14ad7f49b0e63d9582887752363998d6d17bb738)
+    'studio/reference/icd10cm.py': 'e0bf03023917d36d1caf66e9978aa595ac00a48c',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
