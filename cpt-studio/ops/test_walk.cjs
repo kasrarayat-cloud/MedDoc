@@ -3141,6 +3141,10 @@ test('release 3 on the preview\'s switch: the walk reads the answer step, the di
   assert.equal(changed.status, 201);
   assert.deepEqual(walk.changeRequestProblems(changed.body, target), []);
   const again = await walk.waitForRound(page, ctx, enc.id, record, after.round.number, { busyFirst: true });
+  // decisions-4 L-11: lane U's mock plays one more round on every send (decisions-3 M-Q5), so the change's round is a
+  // new one on the answers - what the walk's change.new_round reads
+  assert.ok(again.round.number > after.round.number && again.round.trigger === 'answers',
+    `the change's round is ${again.round.number} (${again.round.trigger}) after round ${after.round.number}`);
   assert.deepEqual(walk.changeRecordProblems(again, target), []);
   // the automatic round: its banner and a withdrawn answer that keeps Change alone, drawn as served
   assert.equal((await page.request.post(`${base}/__preview__/automatic`)).status(), 204);
@@ -3170,7 +3174,11 @@ test('release 3 on the preview\'s switch: verifyDocument in the answers-file mod
   for (const id of ['answers.file.round', 'answers.file.request', 'answers.file.sent', 'answers.file.recorded']) assert.equal(status(id), 'pass', id);
   assert.equal(record.found_change?.found_answer, walk.foundOf(first.questions.find(question => question.found?.state === 'found')).id,
     'the walk changed the found answer it used');
-  for (const id of ['change.request', 'change.saved', 'change.recorded']) assert.equal(status(id), 'pass', id);
+  // decisions-4 L-11: change.new_round too, now that lane U's mock plays one more round on every send (decisions-3 M-Q5).
+  // Never asserted here (decisions-4 U-Q3: lane U's U-5 and U-6 are not in release 3): the History's sentences
+  // (answers.file.activity, change.activity) and record.json from a bundle are not shown on the preview - only that the
+  // walk asks for the bundle
+  for (const id of ['change.request', 'change.saved', 'change.new_round', 'change.recorded']) assert.equal(status(id), 'pass', id);
   assert.ok(record.checks.some(item => item.id === 'bundle.fetched'), 'record.json is asked for through the bundle route');
   assert.ok(base);
 });
