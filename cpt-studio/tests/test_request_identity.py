@@ -407,7 +407,7 @@ RELEASE_1_BLOBS = {
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
-    'studio/decisions.py': 'adf92a6c91a788abb7b5145fd106bb9edb606c2f',
+    'studio/decisions.py': 'd072c5a7b0b88cbbb0bfa62d9dd0981d31b5a5a7',
 }
 
 
