@@ -1287,6 +1287,10 @@ with the new value. The way back is the reverse change by the same procedure;
 for the auto-answer, the hold first, at once. A `switch-back` to release 2
 shows neither feature only because release 2 reads none of the four
 (FEATURES-SPEC 9.7).
+The `switch-back` receipt records the four it gave the earlier pair as
+`features`, as the `app` receipt does: in the receipt of a success, and in
+that of a failure from B2 on, the step that starts the earlier web (a refusal
+before it started nothing and records none).
 
 **Neurosurgery and orthopedic surgery, later.** Both features stay off in those
 workspaces (D-F-55) until their own pair - one short and one realistic

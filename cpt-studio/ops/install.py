@@ -3099,9 +3099,9 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
 def feature_settings_env() -> dict[str, str]:
     """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
-    its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with.
-    ICD10, AUTO_ANSWER and ANSWER_EFFORT as the constants hold them; FEATURE_SPECIALTIES comma-separated, as
-    cptstudio/settings.py splits it."""
+    its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
+    (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
+    constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it."""
     return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
             FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
             FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
@@ -7750,6 +7750,11 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the four settings this switch-back
+    # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
+    # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
+    # before B2 started nothing and records none
+    record['features'] = feature_settings_env()
     reached = [None]
 
     def step(name):

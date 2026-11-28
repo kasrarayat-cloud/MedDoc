@@ -16,6 +16,9 @@ Each app phase's receipt records the four as 'features', by environment name, fr
 (install.feature_settings_env): in the receipt of a success and in that of a failure once the new pair runs, following
 the constants when a reviewed change moves one (9.9); FEATURES-SPEC 9.6's post-check reads the same four names from the
 running containers.
+A switch-back's receipt records, the same way, the four it starts the earlier pair with (its web at B2, its worker at
+B8): in the receipt of a success and in that of a failure from B2 on, never in a refusal before B2 (the release-3
+lead's decisions-3, F-Q1).
 
 This file is new for release 3: ops/test_install_r3.py is release 2's round-3 refutation tests of the installer, a
 different file (D-X-44). No Docker, sudo, nginx or network: test_install's host guard, and the calls that would start a
@@ -34,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
 from test_install import TemporaryDirectoryTest, guard_host, release_host  # noqa: E402
 from test_install_harness import AppWorld, app_args  # noqa: E402  (phase_app with Docker and the database stood in for)
+import test_install_bluegreen as bluegreen  # noqa: E402  (phase_switch_back on its fake host, BlueGreenWorld)
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 REVISION = 'a' * 40
@@ -263,6 +267,88 @@ class AppReceiptTests(TemporaryDirectoryTest):
             'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         self.assertEqual(details.get('features'), given)
+
+
+class SwitchBackReceiptTests(TemporaryDirectoryTest):
+    """The release-3 lead's decisions-3, F-Q1: the REAL phase_switch_back on test_install_bluegreen's fake host
+    (BlueGreenWorld: Docker, nginx and the in-image scripts stood in for) records the four it starts the earlier pair
+    with as 'features' - the -e entries its web (B2) and its worker (B8) were started with - in the receipt of a success
+    and in that of a failure from B2 on, following the constants when a reviewed change moves one; a refusal before B2
+    started nothing and records none. A switch-back gives that pair this installer's constants, so it does not undo a
+    settings change (FEATURES-SPEC 9.9): its receipt says which values the earlier image was started with. Each check
+    reads the key with .get, so a receipt without it fails the assertion instead of erroring."""
+
+    def world(self):
+        """This revision serving on 9151 after a successful app that replaced the earlier pair (SwitchBackTests')."""
+        world = bluegreen.BlueGreenWorld(self.tmp, live=9151, serving=(bluegreen.REVISION, bluegreen.IMAGE))
+        install.write_receipt(self.tmp, 'app', {'phase': 'app', 'ok': True, 'revision': bluegreen.REVISION, 'details': {
+            'replaced': {'web': {'id': 'web-old', 'image': bluegreen.OLD_IMAGE, 'revision': bluegreen.OLD},
+                         'worker': {'id': 'worker-old', 'image': bluegreen.OLD_IMAGE, 'revision': bluegreen.OLD}}}})
+        return world
+
+    def switch_back(self, world, **extra):
+        """(details or None, the InstallError or None) of the REAL phase_switch_back in ``world``."""
+        return bluegreen.run_holding_the_key(world, install.phase_switch_back,
+                                             bluegreen.switch_back_args(self.tmp, **extra))
+
+    def started(self, world, role):
+        """The four as the earlier pair's ``role`` was given them (its docker run's -e entries, by name): its web as the
+        incoming web (B2), its worker under the worker's name (B8)."""
+        argv = world.runs.get(bluegreen.NEXT if role == 'web' else bluegreen.WORKER) or []
+        self.assertEqual(argv[-2:], [bluegreen.OLD_IMAGE, role])  # the earlier image, started as that role
+        written = dict(entries(argv))
+        return {name: written.get(name) for name in install.FEATURE_SETTINGS_ENV.values()}
+
+    def test_the_receipt_records_the_four_it_started_the_earlier_pair_with(self):
+        for coding in ('disabled', 'live'):  # a pair before the coder, and one that codes
+            for path in [*self.tmp.glob('*.json'), *self.tmp.glob('*.log')]:
+                path.unlink()
+            with self.subTest(coding=coding):
+                world = self.world()
+                extra = {'coding_mode': 'live', 'authorization_ref': RULING} if coding == 'live' else {}
+                details, error = self.switch_back(world, **extra)
+                self.assertIsNone(error, error and str(error))
+                self.assertEqual((details or {}).get('features'), DECLARED)
+                self.assertEqual((details or {}).get('coding_mode'), coding)
+                for role in ('web', 'worker'):
+                    self.assertEqual(details.get('features'), self.started(world, role))
+
+    def test_a_failure_from_b2_on_records_them_too(self):
+        # the earlier web serves and its worker does not become ready (B8): the receipt says what is left, and the
+        # values the serving web was started with
+        world = self.world()
+        world.unhealthy.add(bluegreen.WORKER)
+        details, error = self.switch_back(world)
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn("the previous revision's worker did not become ready", str(error))
+        details = error.details or {}
+        self.assertEqual(details.get('failed_at'), 'B8')
+        self.assertEqual(details.get('features'), DECLARED)
+        self.assertEqual(details.get('features'), self.started(world, 'web'))
+
+    def test_a_refusal_before_b2_started_nothing_and_records_none(self):
+        world = self.world()
+        world.hazards_answer = {'e1': ['unknown']}  # a record the earlier revision would act on wrongly (D51)
+        details, error = self.switch_back(world)
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn('hold records an older revision would act on', str(error))
+        self.assertEqual(world.acts('run'), [])  # nothing was started
+        self.assertNotIn('features', error.details or {})
+
+    def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
+        # FEATURES-SPEC 9.9: after a reviewed change, a switch-back starts the earlier image with the new values - it
+        # does not undo the setting - and its receipt names them, as its containers are given them
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
+                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
+        world = self.world()
+        with mock.patch.multiple(install, **changed):
+            details, error = self.switch_back(world)
+        self.assertIsNone(error, error and str(error))
+        self.assertEqual((details or {}).get('features'), {
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
+        for role in ('web', 'worker'):
+            self.assertEqual(details.get('features'), self.started(world, role))
 
 
 if __name__ == '__main__':
