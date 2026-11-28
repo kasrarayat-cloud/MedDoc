@@ -1,4 +1,7 @@
 {
+ "diagnoses": [],
+ "service_date_corrected": null,
+ "can_correct_date": false,
  "id": "f6000000-0000-4000-8000-000000000001",
  "title": "Synthetic EGD and colonoscopy, reviewed",
  "created_at": "2026-11-20T07:10:00Z",
@@ -38,7 +41,8 @@
  "round": {
   "number": 2,
   "trigger": "answers",
-  "finished_at": "2026-11-20T07:38:40Z"
+  "finished_at": "2026-11-20T07:38:40Z",
+  "automatic": false
  },
  "codes": [
   {
@@ -73,7 +77,10 @@
    },
    "allowed_actions": [
     "revoke"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L2",
@@ -107,7 +114,10 @@
    },
    "allowed_actions": [
     "revoke"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L3",
@@ -139,7 +149,10 @@
    },
    "allowed_actions": [
     "revoke"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   }
  ],
  "questions": [],
@@ -148,7 +161,13 @@
    "question": "Were both colon polyps removed during this same colonoscopy?",
    "answer": "Yes. Both were removed during the same colonoscopy, each with its own technique.",
    "by": "Reviewer",
-   "at": "2026-11-20T07:31:00Z"
+   "at": "2026-11-20T07:31:00Z",
+   "kind": "practice",
+   "id": "f9700000-0000-4000-8000-000000000001",
+   "quotes": [],
+   "reading": null,
+   "withdrawn": null,
+   "can_change": false
   }
  ],
  "notes": [

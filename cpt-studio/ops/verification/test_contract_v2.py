@@ -72,7 +72,9 @@ class ContractTests(unittest.TestCase):
             self.assertNotIn(key, ENCOUNTER, key)
         self.assertEqual(sorted(ENCOUNTER), sorted([
             'id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document', 'context',
-            'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports', 'activity']))
+            'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports', 'activity',
+            # release 3 (R3-15)
+            'diagnoses', 'service_date_corrected', 'can_correct_date']))
 
     def test_the_tools_name_the_servers_current_client_build(self):
         version = literal(APP / 'studio' / 'client_contract.py', 'VERSION')
@@ -125,6 +127,53 @@ class ContractTests(unittest.TestCase):
         denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
         self.assertFalse({'next', 'total', 'opens_pdf'} & set(denylist['forbidden_keys']))
         self.assertIn('POST /api/encounters/search', CONTRACT['about'])
+
+    def test_release_three_adds_its_keys_always_present_and_nullable_where_they_do_not_apply(self):
+        # RELEASE-3 R3-15 with D-X-74 (a): every new key is on every encounter and row, [] or null where it does not
+        # apply - so the flags-off shape below is a whole encounter, and a key left out is a difference
+        types = CONTRACT['types']
+        self.assertEqual(sorted(types['code']['keys']), sorted([
+            'line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
+            'quotes', 'decision', 'allowed_actions', 'diagnoses', 'second_check_diagnoses', 'reference']))
+        self.assertEqual(types['code']['keys']['second_check_diagnoses'], {'items': {'ref': 'pointer'}, 'nullable': True})
+        self.assertEqual(types['code']['keys']['reference'], {'nullable': True, 'keys': {'text': 'string'}})
+        self.assertEqual(types['pointer'], {'keys': {'letter': 'string?', 'line': 'string', 'code': 'string?'}})
+        self.assertEqual(sorted(types['diagnosis']['keys']), sorted([
+            'line', 'letter', 'code', 'title', 'status', 'status_label', 'reason', 'second_check', 'question', 'quotes',
+            'reference', 'decision', 'allowed_actions']))
+        self.assertEqual(types['reference']['keys']['state']['enum'], CONTRACT['vocabulary']['reference_states'])
+        self.assertTrue(types['found']['nullable'])
+        self.assertEqual(types['found']['keys']['state']['enum'], CONTRACT['vocabulary']['found_states'])
+        self.assertEqual(types['question']['keys']['found'], {'ref': 'found'})
+        self.assertEqual(types['answer']['keys']['kind']['enum'], CONTRACT['vocabulary']['answer_kinds'])
+        self.assertEqual(ENCOUNTER['round']['keys']['automatic'], 'boolean')
+        self.assertEqual(CONTRACT['session']['keys']['diagnosis_acknowledgement'], 'string')
+        self.assertIn('answering', ENCOUNTER['progress']['keys']['phase']['enum'])
+        # the shapes with nothing of release 3 in them: a release-2 code row, question and answer carrying the new keys
+        # empty pass; the same rows without them do not
+        code = {'line': 'L1', 'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
+                'status_label': 'Ready for approval', 'reason': '', 'second_check': {'agrees': True, 'reason': None},
+                'question': None, 'quotes': [], 'decision': None, 'allowed_actions': []}
+        empty = {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
+        self.assertEqual(sc.shape_problems({**code, **empty}, {'ref': 'code'}), [])
+        self.assertTrue(sc.shape_problems(code, {'ref': 'code'}))
+        question = {'id': 'q', 'text': 'Which?', 'codes': [], 'lines': []}
+        self.assertEqual(sc.shape_problems({**question, 'found': None}, {'ref': 'question'}), [])
+        self.assertTrue(sc.shape_problems(question, {'ref': 'question'}))
+        answer = {'question': 'Which?', 'answer': 'This.', 'by': 'Reviewer', 'at': '2026-11-28T10:00:00Z'}
+        practice = {'kind': 'practice', 'id': 'a', 'quotes': [], 'reading': None, 'withdrawn': None, 'can_change': False}
+        self.assertEqual(sc.shape_problems({**answer, **practice}, {'ref': 'answer'}), [])
+        self.assertTrue(sc.shape_problems(answer, {'ref': 'answer'}))
+        found = {'id': 'f', 'state': 'conflicting', 'reading': None, 'quotes': [{'text': 'A.', 'page': None}],
+                 'options': [{'text': 'A.', 'page': None, 'choice': 'The document says: «A.»'}]}
+        self.assertEqual(sc.shape_problems(found, {'ref': 'found'}), [])
+        self.assertTrue(sc.shape_problems({**found, 'state': 'used'}, {'ref': 'found'}))
+        # none of the new keys is one the denylist forbids
+        denylist = json.loads((HERE / 'customer-denylist.json').read_text(encoding='utf-8'))
+        new_keys = {'diagnoses', 'second_check_diagnoses', 'reference', 'letter', 'title', 'state', 'text',
+                    'checked_on_read', 'found', 'reading', 'options', 'choice', 'kind', 'withdrawn', 'can_change',
+                    'service_date_corrected', 'can_correct_date', 'automatic', 'diagnosis_acknowledgement', 'date'}
+        self.assertFalse(new_keys & set(denylist['forbidden_keys']))
 
     def test_a_vendor_or_a_machinery_key_in_a_customer_payload_is_a_hit(self):
         # the denylist reads every key and every value of what the contract serves

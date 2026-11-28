@@ -14,6 +14,7 @@
  "can_review": true,
  "can_manage_team": false,
  "acknowledgement": "I am an automated agent. I read the whole source document, not only the quoted passages, and it supports this code as a service performed at this encounter. The coding review can be wrong. This agent-executed synthetic review is not clinical approval or billing advice.",
+ "diagnosis_acknowledgement": "I am an automated agent. I read the whole source document, not only the quoted passages, and the treating provider's documentation supports this diagnosis for this encounter. The coding review can be wrong. This agent-executed synthetic review is not clinical approval or billing advice.",
  "counts": {
   "documents": 12,
   "queue": 6

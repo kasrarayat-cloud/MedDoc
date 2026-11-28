@@ -24,13 +24,15 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 Round = models.CodingRound
-SESSION_KEYS = {'user', 'workspace', 'role', 'can_review', 'can_manage_team', 'acknowledgement', 'counts'}
+SESSION_KEYS = {'user', 'workspace', 'role', 'can_review', 'can_manage_team', 'acknowledgement', 'counts',
+                'diagnosis_acknowledgement'}  # release 3 (R3-15)
 ROW_KEYS = {'id', 'title', 'state', 'state_label', 'service_date', 'insurance', 'created_at', 'kind', 'opens_pdf'}
 # release 2 (R2-19, R2-24): one page, its next cursor, the list's total, and the practice it was read in (I1-2)
 LIST_KEYS = {'encounters', 'next', 'total', 'workspace'}
 ENCOUNTER_KEYS = {'id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document',
                   'context', 'progress', 'round', 'codes', 'questions', 'answers', 'notes', 'readiness', 'reports',
-                  'activity'}
+                  'activity',
+                  'diagnoses', 'service_date_corrected', 'can_correct_date'}  # release 3 (R3-15): always present
 # BUILD-SPEC 6's document keys, the two the fix pass added (view_media_type, converted), and release 2's
 # view_conversion (integrated refutation rounds 1 and 2, viewer-0 and viewer-1: the stored conversion a Word document's
 # view serves)
@@ -39,8 +41,9 @@ DOCUMENT_KEYS = {'name', 'media_type', 'size', 'kind', 'original_url', 'view_url
 PROGRESS_KEYS = {'phase', 'busy', 'started_at', 'finished_at', 'server_time', 'message', 'can_stop', 'can_resume',
                  'can_retry', 'error'}
 CODE_KEYS = {'line', 'code', 'units', 'modifiers', 'status', 'status_label', 'reason', 'second_check', 'question',
-             'quotes', 'decision', 'allowed_actions'}
-QUESTION_KEYS = {'id', 'text', 'codes', 'lines'}
+             'quotes', 'decision', 'allowed_actions',
+             'diagnoses', 'second_check_diagnoses', 'reference'}  # release 3 (R3-15, D-X-74): always present
+QUESTION_KEYS = {'id', 'text', 'codes', 'lines', 'found'}
 DOCX_BYTES = b'PK\x03\x04 synthetic word bytes, never opened by the tests'
 CONVERTED = b'%PDF-1.7\n% the synthetic conversion of a Word file\n%%EOF\n'
 
@@ -133,7 +136,7 @@ class ContractTests(ApiCase):
         self.assertEqual((payload['state'], payload['state_label']), ('awaiting_answer', 'Questions for you'))
         self.assertEqual(payload['progress']['phase'], 'done')
         self.assertEqual(payload['round'], {'number': 1, 'trigger': 'upload',
-                                            'finished_at': payload['progress']['finished_at']})
+                                            'finished_at': payload['progress']['finished_at'], 'automatic': False})
         codes = {code['code']: code for code in payload['codes']}
         self.assertEqual([(code['line'], code['code']) for code in payload['codes']],
                          [('L1', '45385'), ('L2', '45380'), ('L3', '43239'), ('L4', '43251'), ('M1', '45378')])
@@ -335,7 +338,12 @@ class AnswerTests(ApiCase):
         self.assertEqual((payload['state'], payload['progress']['phase'], payload['codes'], payload['questions']),
                          ('processing', 'queued', [], []))
         self.assertEqual(payload['answers'], [{'question': first['text'], 'answer': 'Yes, from the rectum.',
-                                               'by': self.reviewer.label(), 'at': payload['answers'][0]['at']}])
+                                               'by': self.reviewer.label(), 'at': payload['answers'][0]['at'],
+                                               # release 3 (R3-15): a typed answer, its kind and id; nothing found
+                                               'kind': 'practice', 'id': payload['answers'][0]['id'], 'quotes': [],
+                                               'reading': None, 'withdrawn': None, 'can_change': False}])
+        self.assertEqual(payload['answers'][0]['id'],
+                         str(models.CodingAnswer.objects.get(encounter=enc, answer='Yes, from the rectum.').pk))
         # round 2 asks the second question again (the first was answered: its code is ready now); its answer goes into
         # round 3 with the first
         r2_codes = [dict(item, status='ready', question=None) if item['code'] == '45380' else item
@@ -746,9 +754,43 @@ def r2_25_release_1_encounter_json(encounter, membership, *, now=None) -> dict:
     }
 
 
+def r3_release_2_view(test, payload) -> dict:
+    """The detail without release 3's keys (R3-15), after asserting that each holds its value with the features off
+    (D-X-74 (a): present, [] or null): what release 2 served, key for key - re-based on purpose, so R2-25's equality
+    still holds every key release 2 had. The answers keep their release-3 keys on both sides (the oracle reads
+    customer.answers_json itself)."""
+    view = dict(payload)
+    test.assertEqual((view.pop('diagnoses'), view.pop('service_date_corrected'), view.pop('can_correct_date')),
+                     ([], None, False))
+    if view['round'] is not None:
+        round_ = dict(view['round'])
+        test.assertIs(round_.pop('automatic'), False)
+        view['round'] = round_
+    codes = []
+    for code in view['codes']:
+        code = dict(code)
+        test.assertEqual((code.pop('diagnoses'), code.pop('second_check_diagnoses'), code.pop('reference')),
+                         ([], None, None))
+        codes.append(code)
+    questions = []
+    for question in view['questions']:
+        question = dict(question)
+        test.assertIsNone(question.pop('found'))
+        questions.append(question)
+    view['codes'], view['questions'] = codes, questions
+    return view
+
+
+def r3_reads(seen) -> list:
+    """The statements of a capture that read release 3's tables: the found answers and their actions (lane A)."""
+    return [q['sql'] for q in seen.captured_queries if '"studio_foundanswer' in q['sql']]
+
+
 class R2DetailReadOnceTests(ApiCase):
     """R2-25: the detail reads the latest round once and its decisions once; its payload equals release 1's in every
-    state, its statements drop, and a decision recorded after an export - a revoke included - still marks it earlier."""
+    state, its statements drop, and a decision recorded after an export - a revoke included - still marks it earlier.
+    Release 3 re-bases the equality on purpose (r3_release_2_view) and moves the statement gates to 22 and 19 (spec
+    2.2, F13)."""
 
     def membership(self, user=None):
         return models.Membership.objects.select_related('workspace', 'workspace__category').get(
@@ -790,7 +832,7 @@ class R2DetailReadOnceTests(ApiCase):
             membership = self.membership(user)
             for name, enc in docs.items():
                 with self.subTest(state=name, user=user.username):
-                    self.assertEqual(customer.encounter_json(enc, membership, now=now),
+                    self.assertEqual(r3_release_2_view(self, customer.encounter_json(enc, membership, now=now)),
                                      r2_25_release_1_encounter_json(enc, membership, now=now))
 
     def test_the_round_and_its_decisions_are_each_read_once(self):
@@ -814,6 +856,10 @@ class R2DetailReadOnceTests(ApiCase):
                 self.assertEqual(len(decision_reads(old)), expected[name][0])
                 self.assertEqual(len(decision_reads(new)), 0 if name == 'earlier' else 1)
                 self.assertEqual(len(latest_reads(new)), 1)
+                # release 3: the found answers are read once per detail (none without a round), at most two statements;
+                # the oracle reads them inside customer.answers_json, so the saving is release 2's either way
+                self.assertLessEqual(len(r3_reads(new)), 0 if name == 'earlier' else 2)
+                self.assertEqual(len(r3_reads(old)), len(r3_reads(new)))
                 self.assertEqual(len(old.captured_queries) - len(new.captured_queries), expected[name][1])
 
     def test_a_detail_read_and_a_poll_stay_within_their_statement_gates(self):
@@ -824,9 +870,13 @@ class R2DetailReadOnceTests(ApiCase):
             self.assertEqual(member.get(url).status_code, 200)
         with CaptureQueriesContext(connection) as poll:
             self.assertEqual(member.get(url, HTTP_X_CPT_POLL='1').status_code, 200)  # within the minute: no row
-        # RELEASE-2-SPEC section 8: detail <= 19 (release 1: 21), poll <= 17 (release 1: 18)
-        self.assertLessEqual(len(detail.captured_queries), 19, [q['sql'][:80] for q in detail.captured_queries])
-        self.assertLessEqual(len(poll.captured_queries), 17, [q['sql'][:80] for q in poll.captured_queries])
+        # RELEASE-2-SPEC section 8: detail <= 19 (release 1: 21), poll <= 17 (release 1: 18); release 3 moves them in
+        # the open (spec 2.2, D-F-23, F13): detail <= 22, poll <= 19 - at most 3 and 2 more (the found answers, their
+        # actions, one official-list statement when a stored state is checked again). Lane U's phase U2 adds the
+        # worst-case document (found answers and their actions, a stored not_checked checked again, a chosen and a
+        # withdrawn earlier answer) once lanes C and A are merged, with its exact count pinned.
+        self.assertLessEqual(len(detail.captured_queries), 22, [q['sql'][:80] for q in detail.captured_queries])
+        self.assertLessEqual(len(poll.captured_queries), 19, [q['sql'][:80] for q in poll.captured_queries])
         self.assertLess(len(poll.captured_queries), len(detail.captured_queries))
 
     def test_a_decision_recorded_after_an_export_marks_it_earlier_a_revoke_included(self):

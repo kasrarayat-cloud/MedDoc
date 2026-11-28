@@ -73,14 +73,24 @@ reload by the client header (below) before any of these is read, so it never rea
   `awaiting_answer` (Questions for you), `needs_review` (Needs your review), `ready` (Ready for approval), `reviewed`
   (Reviewed), `no_codes` (No codes found), and `earlier` (Earlier review: a record of the earlier system, with no
   coding round; Review again codes it).
-- `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `done`, `failed`, `stopped`,
-  `earlier`.
+- `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `answering` (release 3:
+  the codes and the second check are in, and the coding review looks for the answers to its questions in the
+  document), `done`, `failed`, `stopped`, `earlier`.
 - Code `status` (with `status_label`): `ready` (Ready for approval), `needs_answer` (Needs your answer), `needs_review`
   (Needs your review), `not_supported` (Not supported).
 - `insurance`: `medicare`, `medicaid`, `commercial` (commercial or other), `unknown` (not sure).
 - Round `trigger`: `upload`, `answers`, `retry`.
 - Code `line`: `L1`..`Ln` for the coding review's codes in the order it listed them, then `M1`..`Mk` for the codes the
   second check added. A line, not a code, is what is decided, quoted and exported: two lines may hold one code.
+- Release 3: a diagnosis's `line` is `D1`..`Dn` (the coding review's ICD-10-CM diagnoses, in its order), then `E1`..`Ek`
+  (the second check's additions); it is decided, quoted and exported as a code line is. Its `letter` is `A`..`L` by
+  list order (none from the 13th): a label of this page and its reports, never the claim's - the biller sets the
+  claim's order and pointers.
+- Release 3: a diagnosis's `reference.state` (the official-list check, R3-5): `valid`, `header` (a category, not valid
+  for submission), `not_in_release`, `not_icd10cm`, `not_a_shape`, `no_release_for_date`, `date_unknown`,
+  `not_installed`, `not_checked`; `reference.text` is the sentence the page shows.
+- Release 3: a question's `found.state`: `found`, `conflicting` (the document says different things), `not_found`; an
+  answer's `kind`: `practice`, `found` (found in the document), `chosen` (a passage he picked in a conflict).
 
 ## Endpoints
 
@@ -91,8 +101,12 @@ reload by the client header (below) before any of these is read, so it never rea
  "workspace": {"id": "...", "name": "...", "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery"},
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
+ "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",
  "counts": {"documents": 3, "queue": 1}}
 ```
+
+Release 3 (R3-9, R3-15): `diagnosis_acknowledgement` is the attestation a diagnosis's approval carries (a person's or
+an agent's, as the CPT one), always present.
 
 `can_manage_team` is true for an owner with access (release 1, C4; owner decision D15): the page then offers the Team
 panel (`/api/members`).
@@ -173,18 +187,58 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
- round: {number, trigger, finished_at} | null,
+ round: {number, trigger, finished_at, automatic} | null,
  codes: [{line, code, units | null, modifiers[] | null, status, status_label, reason,
           second_check: {agrees: true|false|null, reason},
           question | null, quotes: [{text, page}],
-          decision: {id, action, by, at, note} | null, allowed_actions[]}],
- questions: [{id, text, codes[], lines[]}],
- answers: [{question, answer, by, at}],
+          decision: {id, action, by, at, note} | null, allowed_actions[],
+          diagnoses: [{letter | null, line, code | null}], second_check_diagnoses: [...] | null,
+          reference: {text} | null}],
+ diagnoses: [{line, letter | null, code, title | null, status, status_label, reason,
+              second_check: {agrees, reason}, question | null, quotes: [{text, page}],
+              reference: {state, text, checked_on_read}, decision | null, allowed_actions[]}],
+ questions: [{id, text, codes[], lines[],
+              found: {id, state, reading | null, quotes: [{text, page}], options: [{text, page, choice}]} | null}],
+ answers: [{question, answer, by, at, kind, id, quotes: [{text, page}], reading | null, withdrawn | null, can_change}],
  notes: [string],
  readiness: {draft, approved, blockers[]},
  reports: [{id, kind, fmt, filename, generated_at, download_url, current}],
- activity: [{at, text}]}
+ activity: [{at, text}],
+ service_date_corrected: {date, by, at | null} | null,
+ can_correct_date}
 ```
+
+Release 3 (R3-15; rulings D-X-64, D-X-66, D-X-74). Every new key is present on every encounter and row, `[]` or `null`
+where it does not apply: with ICD-10 off for the workspace, the answer step off, or in a workspace outside the
+features' scope (neurosurgery and orthopedic surgery in release 3), the encounter is release 2's with those keys empty.
+- `diagnoses` (ICD-10-CM, a done round only): each with its `letter`, the official `title` when the code is in the
+  lists, its status, reason, second check, question and quotes as a code row's, its `reference` - the official-list
+  note: `text` is the sentence shown, `checked_on_read` true when a stored state (`not_checked`, `not_installed`,
+  `no_release_for_date`) was checked again when the page was opened, the sentence then ending "Checked when this page
+  was opened." (the stored row is never rewritten) - and its own decision, recorded as a code line's (POST decisions,
+  naming its line, with `diagnosis_acknowledgement`). A diagnosis whose code no decision can hold (more than 8
+  characters, or a line of more than 4) has no allowed action: the page says "This code cannot be approved here.".
+  The order and the pointers are the coding review's suggestion; the biller sets the claim's.
+- `codes[].diagnoses` are a line's pointers in their written order, the primary first (the coding review's for an `L`
+  line, the second check's for an `M` line); `second_check_diagnoses` are the second check's for an `L` line where they
+  differ, else null; a pointer that names no diagnosis is `{letter: null, line, code: null}`. Nothing is capped: more
+  than 12 diagnoses or 4 pointers are all served. `codes[].reference.text` says that a line's code, read with its dot,
+  is an ICD-10-CM code ("Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code."); its status is unchanged.
+- `questions[].found`: null when the question was not searched, needs the practice or the doctor, or no proposed answer
+  was confirmed; else `found` (an answer found in the document: `quotes` are the document's own words - `page` null for
+  a text or pasted document - and `reading` how the coding review read them, never the document's words; nothing is
+  used for the member by default), `conflicting` (the document says different things: `options` lists every located
+  passage with its `choice`, the exact text an answer chosen from it sends with `chosen_from`, only when there are at
+  least two and every one fits an answer; otherwise `options` is empty and the passages are help) or `not_found`.
+- `answers[]`: `kind` `practice` (typed), `found` (in force or withdrawn: its `answer` is empty, its `quotes` the
+  document's words, its `reading` the coding review's; `by` the member who used it, or CPT Studio for the automatic
+  round; `withdrawn` when CPT Studio withdrew it) or `chosen` (a passage picked in a conflict, `quotes` that passage);
+  `id` is the answer's own (a found answer's id for a found one); `can_change` is true for a found answer, in force or
+  withdrawn, while no job of the document runs.
+- `service_date_corrected`: the date of service a member corrected with ICD-10 on (`context.service_date` stays the
+  date entered at upload), who and when; `can_correct_date`: an owner or reviewer, ICD-10 on, no job running.
+- `round.automatic`: the coding review started by itself because every question of the round before it was answered
+  from the document (the automatic mode).
 
 - Only the latest round is shown; while it is queued, running, failed or stopped it has no codes, questions or notes.
 - `progress.error.text` is a failed round's sentence. Release 2 (R2-31; lane D) adds two for a Word file refused before
@@ -249,6 +303,14 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
 2,000 characters, at most 50 at once. Answers `201 {"round": {number, trigger: "answers", finished_at}}`: the answers
 are stored and a new round is queued with every answer so far in its context. A question id of an earlier round is
 refused (reload).
+
+Release 3 (R3-14, D-X-64): beside `answers` the body may carry `found: [{found_answer, use: true|false}]` ("Use", "Use
+all found answers" - each named - or "Not right"), `changes: [{found_answer, text}]` (a found answer in force or
+withdrawn, whenever no job runs), an answer's `chosen_from: <found answer id>` with the text exactly its option's
+`choice`, and `service_date: "YYYY-MM-DD"` (the corrected date of service, ICD-10 on only). A send needs at least one
+typed answer, used, rejected or changed found answer, or corrected date; `answers` may then be empty or left out. A
+"Use" while answers found in the document are paused answers `409` "Answers found in the document are paused; answer
+the question yourself.".
 
 ### `POST /api/encounters/<id>/decisions` (owner or reviewer)
 
