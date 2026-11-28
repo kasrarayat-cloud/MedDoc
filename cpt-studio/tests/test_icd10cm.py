@@ -65,6 +65,10 @@ LAYOUT = {
     FY27: (2027, date(2026, 10, 1), 'https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/'
            'icd10cm-code-descriptions-2027.zip', 'icd10cm-code-descriptions-2027/icd10cm-codes-2027.txt',
            'icd10cm-code-descriptions-2027/icd10cm-order-2027.txt'),
+    # a future April update of FY2027 in CMS's April layout (none is listed; never pinned): BareVersionLabelTests alone
+    'FY2027-April': (2027, date(2027, 4, 1), 'https://www.cms.gov/files/zip/'
+                     'april-1-2027-code-descriptions-tabular-order.zip', 'Code Descriptions/icd10cm_codes_2027.txt',
+                     'Code Descriptions/icd10cm_order_2027.txt'),
 }
 # Each synthetic release's delta against the one before it (added, removed, revised): what its "addenda" say
 DELTAS = {FY26_OCT: {'no_earlier': True}, FY26_APR: {'expected_delta': (1, 0, 0)}, FY27: {'expected_delta': (14, 4, 1)}}
@@ -442,6 +446,41 @@ class CheckCodesTests(SyntheticReleases, TestCase):
         self.assertEqual(icd10cm.check_codes('K63.5', '2026-10-01')['K63.5']['state'], 'valid')  # a code alone
         self.assertEqual(list(icd10cm.check_codes({'code': 'K63.5', 'status': 'ready'}, '2026-10-01')), ['K63.5'])
         self.assertEqual(icd10cm.check_codes(None, '2026-10-01'), {})
+
+
+class BareVersionLabelTests(SyntheticReleases, TestCase):
+    """Refutation round 1, R-r1-read-4: FY2027's version is its year's name alone, so when an April update of that
+    year reads a code apart from it, the October release is named 'FY2027-October' in the sentence (its stored version
+    unchanged), never 'FY2027', which reads as the whole year; a code both read alike keeps 'FY2027'. The old _label
+    said 'Not in FY2027. Valid in FY2027-April (...)'. No fact over the three pinned releases changes (FY2027 is alone
+    in its year, and both FY2026 versions carry their month)."""
+
+    def setUp(self):
+        super().setUp()
+        self.install_all()
+        rows = synthetic_rows(FY27)  # April adds K74.0B, and makes K63.5 a category over K63.50 and K63.51
+        rows.update({'K74.0B': (True, 'Synthetic title of K74.0B'), 'K63.5': (False, rows['K63.5'][1]),
+                     'K63.50': (True, 'Synthetic title of K63.50'), 'K63.51': (True, 'Synthetic title of K63.51')})
+        path, pins, _ = self.archive('FY2027-April', dict(sorted(rows.items())))
+        icd10cm_import.import_release(path, pins, expected_delta=(3, 1, 0))
+
+    def test_an_october_release_named_by_its_year_alone_is_named_with_its_month_where_its_year_reads_apart(self):
+        def text(code, day):
+            return icd10cm.check_codes([code], day)[code]['text']
+        self.assertEqual(text('K74.0B', '2027-01-15'),
+                         'Not in FY2027-October. Valid in FY2027-April (2027-04-01 to 2027-09-30).')
+        self.assertEqual(text('K74.0B', '2027-05-01'),
+                         'Valid for submission in ICD-10-CM FY2027-April (date of service 2027-05-01). Not in FY2026 '
+                         '(2025-10-01 to 2026-09-30). Not in FY2027-October (2026-10-01 to 2027-03-31).')
+        fact = icd10cm.check_codes(['K63.5'], '2026-12-01')['K63.5']
+        self.assertEqual(fact['text'], 'Valid for submission in ICD-10-CM FY2027-October (date of service 2026-12-01). '
+                                       'A category in FY2027-April (2027-04-01 to 2027-09-30), not valid for submission.')
+        self.assertEqual(fact['release'], FY27)  # the stored version, as the reports print it
+        self.assertEqual([release['version'] for release in fact['releases']], [FY26_OCT, FY26_APR, FY27, 'FY2027-April'])
+        # read alike by both releases of the year: the year's name, both windows joined
+        self.assertEqual(text('K74.0A', '2027-05-01'),
+                         'Valid for submission in ICD-10-CM FY2027 (date of service 2027-05-01). Not in FY2026 '
+                         '(2025-10-01 to 2026-09-30).')
 
 
 class NotInstalledTests(TestCase):
@@ -842,6 +881,44 @@ class ImporterTests(SyntheticReleases, TestCase):
         # its own rerun reads the same delta against the same release, and writes nothing
         self.assertEqual((self.install(FY27).delta, self.install(FY27).written), (fy27.delta, 0))
 
+    def test_a_header_retitled_is_no_revision_as_the_codes_addenda_count_none(self):
+        """Refutation round 1, R-r1-import-0: titles revised counts codes valid in both releases, as the codes addenda's
+        Revise lines do (CDC's FY2026: 38 there; its order addenda count 45, 7 of them headers). A release whose only
+        change is a header's title is held to 0, 0, 0 and accepted; it was refused (1 title revised)."""
+        self.install(FY26_OCT)
+        rows = synthetic_rows(FY26_OCT)
+        rows['K21'] = (False, 'Synthetic title of K21, revised')
+        outcome = icd10cm_import.import_release(*self.archive(FY27, rows)[:2], expected_delta=(0, 0, 0))
+        self.assertEqual(outcome.delta, {'against': FY26_OCT, 'added': 0, 'removed': 0, 'removed_deleted': 0,
+                                         'removed_now_headers': 0, 'headers_now_valid': 0, 'revised': 0})
+        self.assertEqual(outcome.written, len(rows))
+
+    def test_a_code_made_a_header_with_a_new_title_is_removed_and_not_revised(self):
+        """R-r1-import-0: K63.5 made a category with a reworded title and two valid codes under it - the codes addenda's
+        2 added, 1 deleted and no revision (a title is revised only while its code stays valid). It was refused (1 title
+        revised)."""
+        self.install(FY26_OCT)
+        rows = synthetic_rows(FY26_OCT)
+        rows['K63.5'] = (False, 'Synthetic title of K63.5, now a category')
+        rows.update({'K63.50': (True, 'Synthetic title of K63.50'), 'K63.51': (True, 'Synthetic title of K63.51')})
+        outcome = icd10cm_import.import_release(*self.archive(FY27, dict(sorted(rows.items())))[:2],
+                                                expected_delta=(2, 1, 0))
+        self.assertEqual(outcome.delta, {'against': FY26_OCT, 'added': 2, 'removed': 1, 'removed_deleted': 0,
+                                         'removed_now_headers': 1, 'headers_now_valid': 0, 'revised': 0})
+
+    def test_a_header_made_valid_is_counted_in_the_delta(self):
+        """R-r1-import-3, R3-3 step 7's "header to valid": X99's only child deleted and X99 itself made valid, so the
+        count is not 0 (no other synthetic release, nor the real FY2027, makes a header valid), and added counts it."""
+        self.install(FY26_OCT)
+        rows = synthetic_rows(FY26_APR)
+        del rows['X99.1']
+        rows['X99'] = (True, rows['X99'][1])
+        outcome = icd10cm_import.import_release(*self.archive(FY26_APR, rows)[:2], expected_delta=(2, 1, 0))
+        self.assertEqual(outcome.delta, {'against': FY26_OCT, 'added': 2, 'removed': 1, 'removed_deleted': 1,
+                                         'removed_now_headers': 0, 'headers_now_valid': 1, 'revised': 0})
+        self.assertIn('2 added, 1 removed (1 deleted, 0 now headers), 1 headers now valid, 0 titles revised',
+                      outcome.sentence())
+
     def test_check_writes_nothing(self):
         before = self.written()
         path, pins, rows = self.archive(FY26_OCT)
@@ -864,12 +941,36 @@ class ImporterTests(SyntheticReleases, TestCase):
         locks = [sql for sql in statements if 'pg_advisory_xact_lock' in sql]
         self.assertEqual(len(locks), 1)
         self.assertIn(str(icd10cm_import.LOCK_KEY), locks[0])
+        # R-r1-import-1: the lock is taken inside the importer's own transaction (a savepoint here, inside the test's)
+        # and before its first read of the releases - never outside the block, where autocommit releases a transaction
+        # lock at once, nor after installed() and held_delta() have read (check, then lock)
+        lock = statements.index(locks[0])
+        savepoint = next((index for index, sql in enumerate(statements) if sql.startswith('SAVEPOINT')),
+                         len(statements))
+        releases = next(index for index, sql in enumerate(statements) if models.DiagnosisRelease._meta.db_table in sql)
+        self.assertLess(savepoint, lock)
+        self.assertLess(lock, releases)
         inserts = [sql for sql in statements if sql.startswith(f'INSERT INTO "{models.DiagnosisCode._meta.db_table}"')]
         self.assertEqual(len(inserts), math.ceil(len(rows) / 10))
         self.assertEqual(icd10cm_import.BATCH, 5000)
         others = {maintenance.LOCK_KEY, provision.PROVISION_LOCK}
         self.assertNotIn(icd10cm_import.LOCK_KEY, others)
         self.assertFalse(jobs.PROVIDER_LOCK_KEY <= icd10cm_import.LOCK_KEY < jobs.PROVIDER_LOCK_KEY + 1024)
+
+    def test_a_failure_at_the_last_write_leaves_nothing_and_the_rerun_writes_every_row(self):
+        """R-r1-import-1: the release, its rows and its SecurityEvent are one unit. A failure at the last write (the
+        event) leaves none of them, so the rerun is a first import and writes every row. Under a TestCase the
+        importer's transaction is a savepoint whose rollback this sees; without that transaction the release and its
+        rows would stay, every rerun refused (an installed release is never changed or deleted)."""
+        path, pins, rows = self.archive(FY26_OCT)
+        before = self.written()
+        with mock.patch.object(security_events, 'record', side_effect=RuntimeError('synthetic: the event write failed')):
+            with self.assertRaisesRegex(RuntimeError, 'the event write failed'):
+                icd10cm_import.import_release(path, pins, no_earlier=True)
+        self.assertEqual(self.written(), before)
+        outcome = icd10cm_import.import_release(path, pins, no_earlier=True)
+        self.assertEqual((outcome.written, outcome.already_loaded), (len(rows), False))
+        self.assertEqual(self.written(), {**before, 'releases': 1, 'codes': len(rows), 'events': 1})
 
 
 # --- R3-3, R3-4: the command ----------------------------------------------------------------------------------------------
@@ -1100,7 +1201,8 @@ class OpsIndexTests(TestCase):
         page = self.page()
         self.assertIn('<section class="card hold" aria-labelledby="icd10cm-title">', page)
         self.assertIn('ICD-10-CM lists: 3 releases installed; the newest ends in 60 days and no successor is installed '
-                      '(staleness count: 1).', page)
+                      '(staleness count: 1). Install the next release before 1 October (ops/INSTALL.md, The ICD-10-CM '
+                      'lists).', page)
 
     def test_a_list_in_date_is_said_plainly_and_an_ended_one_warned(self):
         self.daily(icd10cm_releases=4, icd10cm_days_left=426, icd10cm_stale=0)
@@ -1109,9 +1211,25 @@ class OpsIndexTests(TestCase):
         self.assertIn('ICD-10-CM lists: 4 releases installed; the newest ends in 426 days (staleness count: 0).', page)
 
     def test_an_ended_release_is_warned(self):
+        """Refutation round 1, R-r1-read-3: once the newest release has ended, its 1 October has passed (every fiscal
+        year ends on 30 September), so the held card says to install the next release now - never "before 1 October",
+        which reads as next year's while every new date of service has no facts."""
         self.daily(icd10cm_releases=1, icd10cm_days_left=-5, icd10cm_stale=1)
-        self.assertIn('ICD-10-CM lists: 1 release installed; the newest ended 5 days ago and no successor is installed',
-                      self.page())
+        page = self.page()
+        self.assertIn('<section class="card hold" aria-labelledby="icd10cm-title">', page)
+        self.assertIn('ICD-10-CM lists: 1 release installed; the newest ended 5 days ago and no successor is installed '
+                      '(staleness count: 1). Install the next release now (ops/INSTALL.md, The ICD-10-CM lists).', page)
+        self.assertNotIn('before 1 October', page)
+
+    def test_the_last_day_and_one_day_either_side_are_said_in_words(self):
+        """R-r1-read-3's sentence on 30 September and the days beside it: never "ends in 0 days" or "1 days"."""
+        for days, when, by in ((0, 'ends today', 'before 1 October'), (1, 'ends in 1 day', 'before 1 October'),
+                               (-1, 'ended 1 day ago', 'now')):
+            with self.subTest(days=days):
+                self.daily(icd10cm_releases=3, icd10cm_days_left=days, icd10cm_stale=1)
+                self.assertIn(f'ICD-10-CM lists: 3 releases installed; the newest {when} and no successor is installed '
+                              f'(staleness count: 1). Install the next release {by} (ops/INSTALL.md, The ICD-10-CM '
+                              'lists).', self.page())
 
     def test_a_read_the_daily_run_could_not_make_is_warned(self):
         self.daily(failed=[maintenance.ICD10CM_STEP])
