@@ -357,6 +357,10 @@ class SendRuleTests(AnswersCase):
                  'Write an answer to at least one question, then send.')):
             with self.subTest(body=str(body)[:90]):
                 self.refused(enc, body, 400, message)
+        # accepted as written, in plain words (the lead's decision A-Q4 of decisions-4), so pinned word for word; the
+        # other sentence that decision accepted, WITHDRAWN_AGENT_REFUSED, is pinned beside its refusal
+        # (tests/test_answer_holds.py)
+        self.assertEqual(decisions.CHOSEN_ITEM, 'Each chosen passage names the found answer it was chosen from.')
 
     def test_a_question_used_and_answered_in_one_send_is_refused_and_not_right_beside_his_answer_is_not(self):
         enc, round_, first = self.searched()

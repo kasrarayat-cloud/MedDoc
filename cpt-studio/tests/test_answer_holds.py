@@ -380,6 +380,8 @@ class WithdrawnRoundApprovalTests(KillSwitchCase):
         refused = self.approve(enc, self.agent, 'agent')
         self.assertEqual((refused.status_code, refused.json()),
                          (403, {'error': decisions.WITHDRAWN_AGENT_REFUSED, 'details': {}}))
+        # accepted as written, in plain words (the lead's decision A-Q4 of decisions-4); it reads true of a round his own
+        # "Use" started as well (below)
         self.assertEqual(decisions.WITHDRAWN_AGENT_REFUSED,
                          'A person approves this: it was coded with a found answer CPT Studio withdrew.')
         act(row, Action.CHANGED, actor=self.reviewer)  # his change ends the withdrawal's being the latest act, not the rule
