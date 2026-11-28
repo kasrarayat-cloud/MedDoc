@@ -14,14 +14,17 @@
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_eval.py' -v   (the ops suite runs it too)
 No Django, no database, no network, no provider; git only inside a temporary repository.
 """
+import contextlib
 import copy
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
@@ -570,6 +573,12 @@ class ExportReadingTests(unittest.TestCase):
         out = score.i9_compare(on, ENCOUNTER, checker, ENCOUNTER)
         self.assertEqual(out['differing_statuses'], [{'code': 'Z12.11', 'on': 'ready', 'checker': 'needs_review'}])
         self.assertEqual(out['reader_run_to_run'], [{'code': 'Z12.11', 'on': 'ready', 'checker': 'needs_answer'}])
+        # when it was measured (decisions-2 Q8: the owner's I9 telling must come after it): the later round 1's end
+        self.assertEqual(out['measured_at'], '2026-12-01T10:02:00+00:00')
+        first['finished_at'] = '2026-12-01T11:00:00Z'
+        self.assertEqual(score.i9_compare(on, ENCOUNTER, checker, ENCOUNTER)['measured_at'], '2026-12-01T11:00:00+00:00')
+        first['finished_at'] = None
+        self.assertIsNone(score.i9_compare(on, ENCOUNTER, checker, ENCOUNTER)['measured_at'])
 
 
 # --- cost, time and throughput ---------------------------------------------------------------------------------------
@@ -723,6 +732,34 @@ def row(kind, where='L1'):
     return {'kind': kind, 'severity': severity, 'gates': list(gates), 'where': where, 'detail': ''}
 
 
+# What the owner was told (decisions-2 Q8): synthetic DECISIONS rows. D901 tells I9 after the I9 comparisons (measured
+# 09:00); D902 tells I8 and A8 after the last gate run (10:00). D902's words are pinned below by hand, so the row's
+# bounds (a level-3 heading kept, trailing blank lines dropped, the next level-2 heading ending it) are not taken from
+# the reader under test.
+TOLD_DECISIONS = (
+    '# Synthetic decisions (lane M test)\n\n'
+    '## D901 — 2026-12-01T09:30:00Z — The format pair\'s I9 comparison told to the owner (synthetic)\n'
+    '  - every differing status listed.\n\n'
+    '## D902 — 2026-12-02T12:00:00Z — The gate pairs\' cost and minutes told to the owner (synthetic)\n'
+    '  - I8 and A8.\n'
+    '### a sub-heading inside the row\n'
+    '  - more words of D902.\n\n\n'
+    '## D903 — 2026-12-02 ~12:30Z — an approximate time (synthetic)\n'
+    '  - words.\n'
+    '- **D904 an older row written as a list item (synthetic)\n'
+    '## D9020 — 2026-12-03T08:00:00Z — a number that starts like another (synthetic)\n')
+D902_WORDS = ('## D902 — 2026-12-02T12:00:00Z — The gate pairs\' cost and minutes told to the owner (synthetic)\n'
+              '  - I8 and A8.\n'
+              '### a sub-heading inside the row\n'
+              '  - more words of D902.')
+TOLD_AT = {'D901': '2026-12-01T09:30:00Z', 'D902': '2026-12-02T12:00:00Z', 'D9020': '2026-12-03T08:00:00Z'}
+
+
+def told_row(number):
+    return {'decision': number, 'at': TOLD_AT[number],
+            'words_sha256': judge.decision_rows(TOLD_DECISIONS)[number][0]['words_sha256']}
+
+
 def bundle():
     docs = {name: judged_doc(name, kinds=kinds, asked=sum(1 for kind in kinds if kind in ('A1', 'A2')),
                              correct=sum(1 for kind in kinds if kind in ('A1', 'A2')),
@@ -735,10 +772,13 @@ def bundle():
             doc['pair'] = pair['pair']
     return {'format_pair': {'documents': [judged_doc('dev-ns03-egd-sedation-time'),
                                           judged_doc('dev-a5-colonoscopy-addendum', index=2)]},
-            'walk': {'a5_found_answer_changed': True, 'i7_passed': True}, 'i9': [{}, {}], 'gate_pairs': pairs,
+            'walk': {'a5_found_answer_changed': True, 'i7_passed': True},
+            'i9': [{'measured_at': '2026-12-01T09:00:00+00:00'}, {'measured_at': '2026-12-01T08:40:00+00:00'}],
+            'gate_pairs': pairs,
             'throughput': {'measured_documents': sorted(GATE_KINDS), 'running_total_usd': '14.10',
                            'costliest_round_usd': '0.61'},
-            'owner_told': {'I8': 'DECISIONS row', 'I9': 'DECISIONS row', 'A8': 'DECISIONS row'}}
+            'owner_told': {'I8': [told_row('D902')], 'I9': [told_row('D901')], 'A8': [told_row('D902')]},
+            'decisions': judge.decision_rows(TOLD_DECISIONS)}
 
 
 def gate_doc(data, name):
@@ -905,6 +945,121 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(judge.worst(['PASS', 'INSUFFICIENT', 'FAIL']), 'FAIL')
         self.assertEqual(judge.worst(['FAIL', 'INVALID']), 'INVALID')
         self.assertEqual(judge.worst(['PASS', 'INSUFFICIENT']), 'INSUFFICIENT')
+
+
+class OwnerToldTests(unittest.TestCase):
+    """decisions-2 Q8: owner_told names, for each of I8, I9 and A8, the DECISIONS rows {decision, at, words_sha256}
+    read from DECISIONS.md by number; the judge holds every row to DECISIONS.md and to the time of what it reports."""
+    ok = {'ok': True}
+
+    def verdicts(self, data):
+        out = judge.judge(data, final_acceptance(), self.ok)
+        return {'I8': out['icd']['gates']['I8']['verdict'], 'I9': out['icd']['gates']['I9']['verdict'],
+                'A8': out['auto_answer']['gates']['A8']['verdict']}
+
+    def test_the_rows_are_read_by_number_with_their_bounds(self):
+        rows = judge.decision_rows(TOLD_DECISIONS)
+        # a level-3 heading stays in the row; the trailing blank lines go; the next level-2 heading ends it
+        self.assertEqual(rows['D902'], [{'at': datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc),
+                                         'words_sha256': hashlib.sha256(D902_WORDS.encode('utf-8')).hexdigest()}])
+        # D904 is an older list item, not a numbered row; '## D9020' is its own number, never a second D902
+        self.assertEqual(sorted(rows), ['D901', 'D902', 'D9020', 'D903'])
+        self.assertEqual(len(rows['D902']), 1)
+        self.assertIsNone(rows['D903'][0]['at'])  # '~12:30Z' is no exact time
+        self.assertEqual(rows['D901'][0]['at'], datetime(2026, 12, 1, 9, 30, tzinfo=timezone.utc))
+
+    def test_a_telling_after_what_it_reports_passes_and_names_its_rows(self):
+        self.assertEqual(self.verdicts(bundle()), {'I8': 'PASS', 'I9': 'PASS', 'A8': 'PASS'})
+        out = judge.judge(bundle(), final_acceptance(), self.ok)
+        self.assertEqual(out['owner_told']['I8']['told'], [{'decision': 'D902', 'at': '2026-12-02T12:00:00Z'}])
+        self.assertEqual(out['owner_told']['I9']['problems'], [])
+        self.assertNotIn('I8 and A8', json.dumps(out))  # numbers, times and reasons: never a row's words
+
+    def test_each_way_a_telling_is_not_shown(self):
+        def heading_without_time(data):
+            data['owner_told']['A8'] = [{'decision': 'D903', 'at': '2026-12-02T12:30:00Z',
+                                         'words_sha256': data['decisions']['D903'][0]['words_sha256']}]
+        cases = {
+            'no row named': (lambda data: data['owner_told'].update(I9=[]), 'I9'),
+            'DECISIONS.md not read': (lambda data: data.update(decisions=None), 'I8'),
+            'a number DECISIONS.md does not hold': (lambda data: data['owner_told']['A8'][0].update(decision='D999'), 'A8'),
+            'a number written there twice': (lambda data: data['decisions'].update(D902=data['decisions']['D902'] * 2),
+                                             'I8'),
+            'the words changed after the row was named': (
+                lambda data: data['owner_told']['I8'][0].update(words_sha256='0' * 64), 'I8'),
+            'not 64 hex characters': (lambda data: data['owner_told']['I8'][0].update(words_sha256='ABC'), 'I8'),
+            'a time other than the heading\'s': (
+                lambda data: data['owner_told']['I9'][0].update(at='2026-12-01T09:31:00Z'), 'I9'),
+            'a time without its zone': (lambda data: data['owner_told']['I9'][0].update(at='2026-12-01T09:30:00'), 'I9'),
+            'a heading with no exact time': (heading_without_time, 'A8'),
+            'a number not of the form Dnnn': (lambda data: data['owner_told']['I8'][0].update(decision='D0902'), 'I8'),
+            'told before the last gate run ended': (
+                lambda data: gate_doc(data, 'p3r')['cost_data']['runs'][0].update(started_at='2026-12-02T11:00:00+00:00',
+                                                                                  seconds=7200), 'A8'),
+            'told before the I9 comparisons were measured': (
+                lambda data: data['i9'][0].update(measured_at='2026-12-01T09:45:00+00:00'), 'I9'),
+            'an I9 comparison that names no time': (lambda data: data['i9'][1].pop('measured_at'), 'I9'),
+            'no gate run with a time': (lambda data: [doc['cost_data'].update(runs=[{}]) for pair in data['gate_pairs']
+                                                      for doc in pair['documents']], 'I8'),
+        }
+        for name, (change, gate) in cases.items():
+            with self.subTest(name):
+                data = bundle()
+                change(data)
+                self.assertEqual(self.verdicts(data)[gate], 'FAIL')
+                out = judge.judge(data, final_acceptance(), self.ok)
+                self.assertEqual(out['auto_answer' if gate == 'A8' else 'icd']['verdict'], 'FAIL')
+
+    def test_a_run_s_seconds_count_toward_its_end(self):
+        data = bundle()
+        gate_doc(data, 'p3r')['cost_data']['runs'][0].update(started_at='2026-12-02T11:00:00+00:00')
+        self.assertEqual(self.verdicts(data), {'I8': 'PASS', 'I9': 'PASS', 'A8': 'PASS'})  # began before, no length
+        gate_doc(data, 'p3r')['cost_data']['runs'][0].update(seconds=7200)  # ended 13:00, after the 12:00 telling
+        self.assertEqual(self.verdicts(data), {'I8': 'FAIL', 'I9': 'PASS', 'A8': 'FAIL'})
+
+    def test_a_row_stands_only_for_the_gate_it_is_named_for(self):
+        data = bundle()
+        data['owner_told'].pop('A8')
+        self.assertEqual(self.verdicts(data), {'I8': 'PASS', 'I9': 'PASS', 'A8': 'FAIL'})
+        data = bundle()
+        data['owner_told'] = [told_row('D902'), told_row('D901')]  # a bare list names no gate
+        self.assertEqual(self.verdicts(data), {'I8': 'FAIL', 'I9': 'FAIL', 'A8': 'FAIL'})
+        out = judge.judge(data, final_acceptance(), self.ok)
+        self.assertIn('bare list', out['owner_told']['I9']['problems'][0])
+
+    def test_told_reads_each_row_by_number_and_refuses_what_it_cannot_hold(self):
+        self.assertEqual(judge.told_rows(TOLD_DECISIONS, ['D902', 'D901']), [told_row('D902'), told_row('D901')])
+        for numbers in (['D903'], ['D999'], ['902'], ['D0902'], ['D904']):
+            with self.subTest(numbers), self.assertRaises(judge.JudgeInputError):
+                judge.told_rows(TOLD_DECISIONS, numbers)
+        with self.assertRaises(judge.JudgeInputError):
+            judge.told_rows(TOLD_DECISIONS + '\n## D901 — 2026-12-04T09:00:00Z — again (synthetic)\n', ['D901'])
+        with tempfile.TemporaryDirectory(prefix='laneM_told_') as folder:
+            path = Path(folder) / 'DECISIONS.md'
+            path.write_text(TOLD_DECISIONS, encoding='utf-8')
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                self.assertEqual(judge.main(['told', '--decisions', str(path), 'D902']), 0)
+            self.assertEqual(json.loads(printed.getvalue()), [told_row('D902')])
+            self.assertNotIn('I8 and A8', printed.getvalue())
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(judge.main(['told', '--decisions', str(path), 'D903']), 2)
+
+    def test_the_input_names_decisions_md_and_the_rows_keyed_by_gate(self):
+        with tempfile.TemporaryDirectory(prefix='laneM_told_') as folder:
+            base = Path(folder)
+            (base / 'DECISIONS.md').write_text(TOLD_DECISIONS, encoding='utf-8')
+            (base / 'acceptance.json').write_text(json.dumps(final_acceptance()), encoding='utf-8')
+            named = {'I8': [told_row('D902')], 'I9': [told_row('D901')], 'A8': [told_row('D902')]}
+            (base / 'input.json').write_text(json.dumps({
+                'schema': judge.INPUT_SCHEMA, 'acceptance': 'acceptance.json', 'repo': str(base),
+                'decisions': 'DECISIONS.md', 'owner_told': named}), encoding='utf-8')
+            data, _, _, _ = judge.load_bundle(base / 'input.json')
+            self.assertEqual(data['owner_told'], named)
+            self.assertEqual(data['decisions'], judge.decision_rows(TOLD_DECISIONS))
+            (base / 'input.json').write_text(json.dumps({'schema': judge.INPUT_SCHEMA, 'acceptance': 'acceptance.json',
+                                                         'owner_told': named}), encoding='utf-8')
+            self.assertIsNone(judge.load_bundle(base / 'input.json')[0]['decisions'])
 
 
 class AcceptanceProvenanceTests(unittest.TestCase):

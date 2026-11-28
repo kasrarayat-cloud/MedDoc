@@ -34,6 +34,7 @@ import json
 import re
 import sys
 import unicodedata
+from datetime import datetime
 from pathlib import Path
 
 if __package__:
@@ -664,9 +665,21 @@ def i9_compare(export_on: dict, on_id: str, export_checker: dict, checker_id: st
     def differing(left, right):
         return [{'code': code, 'on': left.get(code), 'checker': right.get(code)}
                 for code in sorted(set(left) | set(right)) if left.get(code) != right.get(code)]
+
+    def finished(round_):
+        value = round_.get('finished_at')
+        try:
+            when = datetime.fromisoformat(value.replace('Z', '+00:00')) if isinstance(value, str) else None
+        except ValueError:
+            when = None
+        return when if when is not None and when.tzinfo is not None else None
+    ends = [finished(on), finished(checker)]
+    # when the comparison was measured: the later of the two round 1s' ends, which the judge holds the owner's telling
+    # (I9) to come after (decisions-2 Q8); None when either round names no end
+    measured_at = max(ends).isoformat() if all(when is not None for when in ends) else None
     return {'schema': I9_SCHEMA, 'differing_statuses': differing(combined_on, combined_checker),
             'reader_run_to_run': differing(reader_on, reader_checker),
-            'diagnoses_on': len(combined_on), 'diagnoses_checker': len(combined_checker)}
+            'diagnoses_on': len(combined_on), 'diagnoses_checker': len(combined_checker), 'measured_at': measured_at}
 
 
 # --- command line --------------------------------------------------------------------------------------------------------
