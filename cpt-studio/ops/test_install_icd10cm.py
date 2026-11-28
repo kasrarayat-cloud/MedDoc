@@ -697,40 +697,49 @@ class IcdPhaseTests(TemporaryDirectoryTest):
         to the pins, so its receipt's details.imported names each release whose import ANSWERED as pinned before the
         stop - not every release the run committed. The stop names that import instead (details.stopped_at reads
         'import_icd10cm <release>', or details.failed names it), and the release may be installed: the rerun verifies
-        it and writes nothing for it. Every way ops/INSTALL.md names is run here, through main as the act runs it
-        (repair round 3: the round-2 check's case S3b, and the ways the runbook's sentence names beside it): the
-        one-shot commits and then times out (run's own InstallError), exits with an error (docker's 125 once the act
-        has answered: its --rm removal failed) or gives an answer the pins refuse; or the phase is interrupted (a
-        SIGTERM in the one-shot's leftover check once it has answered) or meets an unexpected error before it has read
-        that answer. INSTALL.md says so (IcdRunbookTests' partial-lists test), and so do the phase's docstring and
-        Icd10cmStop's, which said the details name the releases imported before the stop."""
+        it and writes nothing for it if its import committed, and imports it if not. Every way ops/INSTALL.md names is
+        run here, through main as the act runs it (repair round 3: the round-2 check's case S3b, and the ways the
+        runbook's sentence names beside it): the one-shot commits and then times out (run's own InstallError), exits
+        with an error (docker's 125 once the act has answered: its --rm removal failed) or gives an answer the pins
+        refuse; or the phase is interrupted (a SIGTERM in the one-shot's leftover check once it has answered) or meets
+        an unexpected error before it has read that answer. Beside them, a one-shot that times out or exits with an
+        error before its import commits leaves the same receipt, so the receipt cannot tell the two apart (the outcome
+        is unknown) and only the rerun differs. INSTALL.md says so (IcdRunbookTests' partial-lists test), and so do the
+        phase's docstring and Icd10cmStop's, which said the details name the releases imported before the stop."""
         april = 'FY2026-April'
         rows = {version: pinned['valid'] + pinned['headers'] for version, pinned in self.archives.table.items()}
-        timeout = install.InstallError('docker run cpt-studio-oneshot-0123456789abcdef did not finish within 600 s.')
-        causes = (  # (the cause, the world's knob, its value, main's exit code, the detail that names April's import)
-            ('its one-shot times out after the commit', 'commits_then_raises', timeout, 1, 'stopped_at'),
+
+        def timeout():  # run's own InstallError for a one-shot that timed out, one per stop
+            return install.InstallError('docker run cpt-studio-oneshot-0123456789abcdef did not finish within 600 s.')
+        causes = (  # (the cause, the world's knob, its value, main's exit code, the detail that names April's import,
+            #          whether April's import committed)
+            ('its one-shot times out after the commit', 'commits_then_raises', timeout(), 1, 'stopped_at', True),
             ("a SIGTERM in its one-shot's leftover check once it has answered", 'commits_then_raises',
-             install.Interrupted('SIGTERM'), 128 + 15, 'stopped_at'),
+             install.Interrupted('SIGTERM'), 128 + 15, 'stopped_at', True),
             ('an unexpected error before the phase has read its answer', 'commits_then_raises',
-             OSError('synthetic: the import log could not be written'), 1, 'stopped_at'),
+             OSError('synthetic: the import log could not be written'), 1, 'stopped_at', True),
             ("docker's own exit 125 once the act has answered", 'exits_after_commit', install.DOCKER_RUN_FAILED, 1,
-             'failed'),
-            ('an answer the pins refuse', 'answers', {'valid': 1}, 1, 'failed'),
+             'failed', True),
+            ('an answer the pins refuse', 'answers', {'valid': 1}, 1, 'failed', True),
+            ('its one-shot times out before the commit', 'raises', timeout(), 1, 'stopped_at', False),
+            ('its one-shot exits with an error before the commit', 'fail', 1, 1, 'failed', False),
         )
-        for cause, knob, value, code_wanted, named_by in causes:
+        for cause, knob, value, code_wanted, named_by, committed in causes:
             self.world = PhaseWorld(self.archives.table)
-            getattr(self.world, knob)[('import', april) if knob == 'commits_then_raises' else april] = value
+            getattr(self.world, knob)[('import', april) if knob in ('commits_then_raises', 'raises') else april] = value
             with self.subTest(cause=cause):
                 code, record = self.main_receipt()
                 details = record.get('details') or {}
                 self.assertEqual((code, record['ok'], list(details.get('imported', ())), details.get(named_by)),
                                  (code_wanted, False, ['FY2026-October'],
                                   {'stopped_at': f'import_icd10cm {april}', 'failed': april}[named_by]))
-                self.assertEqual(sorted(self.world.loaded), [april, 'FY2026-October'])  # April committed all the same
+                self.assertEqual(sorted(self.world.loaded), [april, 'FY2026-October'] if committed else
+                                 ['FY2026-October'])  # whether April committed: the receipt does not say
                 getattr(self.world, knob).clear()
-                again = self.phase()['releases']  # the rerun: April verified, nothing written for it
+                again = self.phase()['releases']  # the rerun: April verified and nothing written for it, or imported
                 self.assertEqual({version: (entry['written'], entry['already_loaded']) for version, entry in again.items()},
-                                 {'FY2026-October': (0, True), april: (0, True), 'FY2027': (rows['FY2027'], False)})
+                                 {'FY2026-October': (0, True), april: (0, True) if committed else (rows[april], False),
+                                  'FY2027': (rows['FY2027'], False)})
         for name, doc in (('phase_icd10cm', install.phase_icd10cm.__doc__), ('Icd10cmStop', install.Icd10cmStop.__doc__)):
             said = ' '.join((doc or '').split())
             with self.subTest(docstring=name):
@@ -888,8 +897,12 @@ class IcdRunbookTests(unittest.TestCase):
                       'commit and then time out, exit with an error or give an answer the pins refuse, or the phase '
                       'can be interrupted or meet an unexpected error before it has read that answer, so that '
                       "release's outcome is unknown until a rerun.", said)
-        self.assertIn('Rerun it before `ICD10` is turned on: each release imported already, that one included, is '
-                      'verified and nothing is written for it.', said)
+        # and the rerun: that release is verified only if its import committed - else the rerun imports it (the phase
+        # test's two stops before any commit); it said "that one included, is verified and nothing is written for it"
+        self.assertIn('Rerun it before `ICD10` is turned on: each release imported already - that one too, if its '
+                      'import committed - is verified and nothing is written for it, and a release not installed yet '
+                      'is imported.', said)
+        self.assertNotIn('that one included', said)
         self.assertNotIn('names the releases it imported before it stopped', said)
         self.assertIn('name in the declaration, by id, every round coded with ICD-10 on', said)
         self.assertNotIn('Until it has run, a round coded with ICD-10 on says the lists are not installed yet; the page',

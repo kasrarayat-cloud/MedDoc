@@ -396,9 +396,9 @@ ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
 # carries it, with them, in its details, which main writes beside it. A release whose import the stop names (its
 # 'stopped_at' or 'failed') may be committed too - its one-shot can commit and then time out, exit with an error or
 # give an answer the pins refuse, or the phase can be interrupted or meet an unexpected error before it has read that
-# answer - so its outcome is unknown until a rerun verifies it (repair round 3). The phase does not read what was
-# installed before it runs, so a stop that wrote nothing says it too. ops/INSTALL.md's ICD-10-CM section says when the
-# lists can be partial.
+# answer - so its outcome is unknown until a rerun verifies it, or imports it if its import did not commit (repair
+# round 3). The phase does not read what was installed before it runs, so a stop that wrote nothing says it too.
+# ops/INSTALL.md's ICD-10-CM section says when the lists can be partial.
 ICD10CM_PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on "
                         'meanwhile keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM '
                         'lists).')
@@ -8167,7 +8167,7 @@ class Icd10cmStop(InstallError):
     error's that it stops with: ``message`` (what stopped it, and what stays imported), then ICD10CM_PARTIAL_STOP,
     which is added here alone; its details name each release whose import answered as pinned before it (refutation
     round 2, R-r2-repairs-1), and the release whose import it stops at may be committed as well, its outcome unknown
-    until a rerun verifies it (repair round 3)."""
+    until a rerun verifies it, or imports it if its import did not commit (repair round 3)."""
 
     def __init__(self, message, *, output=b'', details=None):
         super().__init__(f'{message} {ICD10CM_PARTIAL_STOP}', output=output, details=details)
@@ -8196,8 +8196,8 @@ def phase_icd10cm(ctx) -> dict:
     import the stop names ('stopped_at', or 'failed') may be committed although 'imported' does not name it - its
     one-shot can commit and then time out, exit with an error or give an answer the pins refuse, or the phase can be
     interrupted or meet an unexpected error before it has read that answer - so its outcome is unknown until a rerun
-    verifies it (repair round 3). The phase does not read what was installed before it runs, so a stop that wrote
-    nothing says it too."""
+    verifies it, or imports it if its import did not commit (repair round 3). The phase does not read what was
+    installed before it runs, so a stop that wrote nothing says it too."""
     image_id = installed_image(ctx)
     require_db()
     given = {}
