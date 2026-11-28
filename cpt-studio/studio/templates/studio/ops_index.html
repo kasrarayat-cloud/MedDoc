@@ -14,7 +14,7 @@
   {% for item in holds %}
     <tr><td class="mono">{{ item.hold.created_at|date:"Y-m-d H:i:s" }}</td><td class="mono">{{ item.hold.reason }}</td>
         <td class="mono">{{ item.hold.http_status|default:"" }}</td><td class="mono">{{ item.hold.vendor_status }}</td>
-        <td class="mono"><a href="/ops/encounters/{{ item.run.encounter_id }}">{{ item.run.pk }}</a> ({{ item.run.purpose }})</td></tr>
+        <td class="mono"><a href="/ops/encounters/{{ item.run.encounter_id }}">{{ item.run.pk }}</a> ({{ item.purpose_label }})</td></tr>
   {% endfor %}
   </tbody>
 </table>

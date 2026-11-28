@@ -362,7 +362,7 @@ def run_view(run, *, content=False) -> dict:
     scope = run.scope if isinstance(run.scope, dict) else {}
     known, _worst = spend.run_spend(run)
     priced = jobs.run_cost(run)
-    return {'run': run, 'role': {jobs.READER: 'reader', jobs.CHECKER: 'checker'}.get(run.purpose, run.purpose),
+    return {'run': run, 'role': jobs.PURPOSE_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68
             'fallback': bool(scope.get('fallback')), 'tokens': _tokens(run.usage),
             'cost': pricing.usd(known) if known is not None else None,
             'usage_priced': pricing.usd(priced) if priced is not None and priced != known else None,
@@ -423,7 +423,9 @@ def round_view(round_, *, content=False) -> dict:
 
 
 def holds_view():
-    return [{'hold': hold, 'run': hold.run} for hold in jobs.standing_holds().select_related('run')]
+    # release 3 (D-X-68): each hold's run is named by its purpose's label (jobs.PURPOSE_LABELS; ops_index.html)
+    return [{'hold': hold, 'run': hold.run, 'purpose_label': jobs.PURPOSE_LABELS.get(hold.run.purpose, hold.run.purpose)}
+            for hold in jobs.standing_holds().select_related('run')]
 
 
 def encounter_view(encounter, *, open_until=None, **extra) -> dict:

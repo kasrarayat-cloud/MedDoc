@@ -48,7 +48,14 @@ log = logging.getLogger(__name__)
 Job, Round, Run = models.Job, models.CodingRound, models.ProviderRun
 CODE = 'code'  # Job.kind of the coding stage
 READER, CHECKER = 'coding_reader', 'coding_checker'  # ProviderRun.purpose of its two sends
+# Release 3 (FEATURES-SPEC R3-11; D-F-14): ProviderRun.purpose of the document search's two sends, the finder's and the
+# answer checker's (13 and 14 of the column's 16 characters; studio_run_round3 names both, migration 0028)
+ANSWER_FINDER, ANSWER_CHECKER = 'answer_finder', 'answer_checker'
 PURPOSES = (READER, CHECKER)
+# Release 3 (ruling D-X-68): what the console calls each coding send - the round card's runs (studio.operator.run_view)
+# and the standing holds' runs (templates/studio/ops_index.html) - and D431's tab once it merges
+PURPOSE_LABELS = {READER: 'Coding review', CHECKER: 'Second check', ANSWER_FINDER: 'Document search',
+                  ANSWER_CHECKER: 'Document search check'}
 PROVIDER = 'anthropic'
 ADAPTER_VERSION = 'cptstudio-fable-coder@1'
 PROVIDER_LOCK_KEY = 0x435054535455  # 'CPTSTU': slot n is the advisory lock PROVIDER_LOCK_KEY + n
