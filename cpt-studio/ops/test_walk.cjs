@@ -34,6 +34,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const zlib = require('node:zlib');
 
 const walk = require('./walk.cjs');
 
@@ -54,6 +55,10 @@ const DECISION_IDS = Object.prototype.hasOwnProperty.call(CONTRACT.types.decisio
 function decision(fields, id = 'f6200000-0000-4000-8000-000000000001') {
   return { ...(DECISION_IDS ? { id } : {}), ...fields };
 }
+// RELEASE 3 (R3-15; D-X-74): whether the contract on disk lists release 3's keys (lane U adds them). Every payload
+// builder then carries them with their empty values, as the server serves an encounter with both features off.
+const RELEASE3 = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys, 'diagnoses');
+const R3_CODE = () => (RELEASE3 ? { diagnoses: [], second_check_diagnoses: null, reference: null } : {});
 const ACK = 'I reviewed this code against the document.';
 
 function scratch() {
@@ -75,7 +80,7 @@ function row(code, status, extra = {}) {
     not_supported: 'Not supported' };
   return { code, units: 1, modifiers: [], status, status_label: labels[status], reason: `${code} is documented.`,
     second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [], decision: null,
-    allowed_actions: ['ready', 'needs_review'].includes(status) ? ['approve', 'reject'] : [], ...extra };
+    allowed_actions: ['ready', 'needs_review'].includes(status) ? ['approve', 'reject'] : [], ...R3_CODE(), ...extra };
 }
 
 function encounter(overrides = {}) {
@@ -84,10 +89,10 @@ function encounter(overrides = {}) {
     { ...line(1), code: '43239', units: 1, modifiers: [], status: 'ready', status_label: 'Ready for approval',
       reason: 'EGD with biopsy is documented.', second_check: { agrees: true, reason: 'The report states the biopsy.' },
       question: null, quotes: [{ text: 'Cold forceps biopsies were taken from the antrum.', page: 1 }], decision: null,
-      allowed_actions: ['approve', 'reject'] },
+      allowed_actions: ['approve', 'reject'], ...R3_CODE() },
     { ...line(2), code: '00731', units: 1, modifiers: ['P2'], status: 'needs_answer', status_label: 'Needs your answer',
       reason: 'Anesthesia time is not stated.', second_check: { agrees: null, reason: '' },
-      question: 'How long was the anesthesia?', quotes: [], decision: null, allowed_actions: [] },
+      question: 'How long was the anesthesia?', quotes: [], decision: null, allowed_actions: [], ...R3_CODE() },
   ];
   return {
     id: 'e5c1d3a2-1111-4222-8333-944455556666', title: 'gi-02', created_at: '2026-11-20T10:00:00Z',
@@ -100,13 +105,14 @@ function encounter(overrides = {}) {
     context: { service_date: '2026-10-14', insurance: 'medicare' },
     progress: { phase: 'done', busy: false, started_at: null, finished_at: null, server_time: '2026-11-20T10:05:30Z',
       message: '', can_stop: false, can_resume: false, can_retry: true, error: null },
-    round: { number: 1, trigger: 'upload', finished_at: '2026-11-20T10:05:00Z' },
+    round: { number: 1, trigger: 'upload', finished_at: '2026-11-20T10:05:00Z', ...(RELEASE3 ? { automatic: false } : {}) },
     codes,
     questions: [{ id: 'q1', text: 'How long was the anesthesia?', codes: ['00731'],
-      ...(QUESTION_LINES ? { lines: ['L2'] } : {}) }],
+      ...(QUESTION_LINES ? { lines: ['L2'] } : {}), ...(RELEASE3 ? { found: null } : {}) }],
     answers: [],
     notes: ['The indication is not stated.'], readiness: { draft: true, approved: false, blockers: ['No code is approved.'] },
     reports: [], activity: [],
+    ...(RELEASE3 ? { diagnoses: [], service_date_corrected: null, can_correct_date: false } : {}),
     ...overrides,
   };
 }
@@ -2279,4 +2285,855 @@ test('the shared quote-match vectors: the walk\'s own copy of the viewer\'s rule
     assert.deepEqual({ status: result.status, count: result.count, scope: result.scope, case_blind: result.caseBlind, pages: result.pages },
       { status: item.status, count: item.count, scope: item.scope, case_blind: item.case_blind, pages: item.pages_marked }, item.id);
   }
+});
+
+// --- release 3 (FEATURES-SPEC R3-14 to R3-18; rulings D-X-72 to D-X-76): the walk's new duties -------------------------
+// Each holds the walk's reading to the page and the contract lane U states (customer-contract.json, app.js, the preview's
+// opt-in switch), and to lane A's endpoint as R3-14 and the preview take it. Synthetic values only.
+
+const FOUND_ID = 'f9800000-0000-4000-8000-000000000001';
+const CONFLICT_ID = 'f9800000-0000-4000-8000-000000000002';
+const NOT_FOUND_ID = 'f9800000-0000-4000-8000-000000000003';
+const EARLIER_ID = 'f9800000-0000-4000-8000-000000000004';
+const WITHDRAWN_ID = 'f9800000-0000-4000-8000-000000000005';
+const WALKED_ID = 'e5c1d3a2-1111-4222-8333-944455556666';  // encounter()'s
+const DX_ACK = 'I read the whole source document, and the treating provider\'s documentation supports this diagnosis for this encounter.';
+const sha = data => crypto.createHash('sha256').update(data).digest('hex');
+
+// One diagnosis as the server serves it (R3-15): ready and undecided unless ``extra`` says otherwise.
+function dx(line, letter, code, title, extra = {}) {
+  return { line, letter, code, title, status: 'ready', status_label: 'Ready for approval', reason: `${code} is documented.`,
+    second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: 'Mild antral gastritis was seen.', page: 1 }],
+    reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-10-14).', checked_on_read: false },
+    decision: null, allowed_actions: ['approve', 'reject'], ...extra };
+}
+
+// A release-3 encounter as the server serves it with both features on: two diagnoses; the first line's pointers; the
+// second line's pointer to no diagnosis, the second check's where they differ and its ICD-10-CM fact; a found answer, a
+// conflict offered as options and a question not found; an earlier found answer; the date correctable.
+function release3Encounter() {
+  const enc = encounter();
+  const lines = list => (QUESTION_LINES ? { lines: list } : {});
+  const passage = text => ({ text, page: null });
+  const choice = text => ({ text, page: null, choice: `The document says: «${text}»` });
+  enc.codes = [
+    { ...enc.codes[0], diagnoses: [{ letter: 'A', line: 'D1', code: 'K29.70' }, { letter: 'B', line: 'D2', code: 'R13.10' }],
+      second_check_diagnoses: null, reference: null },
+    { ...enc.codes[1], diagnoses: [{ letter: null, line: 'D9', code: null }], second_check_diagnoses: [{ letter: 'B', line: 'D2', code: 'R13.10' }],
+      reference: { text: 'The code on this line is an ICD-10-CM code, not a CPT code.' } },
+  ];
+  enc.diagnoses = [dx('D1', 'A', 'K29.70', 'Gastritis, unspecified, without bleeding'), dx('D2', 'B', 'R13.10', 'Dysphagia, unspecified')];
+  enc.questions = [
+    { id: 'q1', text: 'How long was the anesthesia?', codes: ['00731'], ...lines(['L2']),
+      found: { id: FOUND_ID, state: 'found', reading: 'The anesthesia lasted 18 minutes.', quotes: [passage('Anesthesia time: 18 minutes.')], options: [] } },
+    { id: 'q2', text: 'Were the biopsies from the antrum or the body?', codes: [], ...lines([]),
+      found: { id: CONFLICT_ID, state: 'conflicting', reading: null, quotes: [passage('Biopsies: antrum.'), passage('Biopsies: gastric body.')],
+        options: [choice('Biopsies: antrum.'), choice('Biopsies: gastric body.')] } },
+    { id: 'q3', text: 'Was the preparation adequate?', codes: [], ...lines([]),
+      found: { id: NOT_FOUND_ID, state: 'not_found', reading: null, quotes: [], options: [] } },
+  ];
+  enc.answers = [{ question: 'Who gave the sedation?', answer: '', by: 'CPT Studio', at: '2026-11-20T10:04:00Z', kind: 'found', id: EARLIER_ID,
+    quotes: [passage('Sedation by the anesthesia service.')], reading: 'The anesthesia service gave it.', withdrawn: null, can_change: true }];
+  enc.round = { ...enc.round, automatic: false };
+  enc.service_date_corrected = null;
+  enc.can_correct_date = true;
+  return enc;
+}
+
+// The page as it draws a release-3 encounter (app.js, R3-16): domOf's parts, then the diagnoses' section and quotes,
+// each code row's pointer lines and ICD-10-CM fact, each question's found answer, the earlier answers, the date panel
+// and the banner.
+function domOf3(enc) {
+  const dom = domOf(enc);
+  const pointer = item => (item.code ? `${item.letter || item.line} ${item.code}` : `${item.line} names no diagnosis`);
+  dom.codes.forEach((row, index) => {
+    const code = enc.codes[index];
+    row.pointers = [...(code.diagnoses?.length ? [`Diagnoses: ${code.diagnoses.map(pointer).join(' · ')}`] : []),
+      ...(code.second_check_diagnoses?.length ? [`Second check suggests: ${code.second_check_diagnoses.map(pointer).join(' · ')}`] : [])];
+    row.hints = code.reference ? [code.reference.text] : [];
+  });
+  const diagnoses = enc.diagnoses || [];
+  dom.diagnoses = diagnoses.length ? { heading: 'Diagnoses (ICD-10-CM)', rows: diagnoses.map(item => ({
+    line: item.line, code: item.code, status: item.status, number: `${item.letter ? `${item.letter} ` : ''}${item.code}`,
+    units: item.title, modifiers: null, badge: { status: item.status, text: item.decision ? 'Approved' : item.status_label },
+    reason: item.reason, check: `Second check: ${item.second_check.reason}`, note: item.reference.text, quotes: true, pointers: [],
+    hints: [], buttons: item.allowed_actions.map(action => ({ decision: action, code: item.code, line: item.line })) })) } : null;
+  dom.quotes = [...dom.quotes, ...diagnoses.flatMap(item => item.quotes.map(quote => ({ code: item.code, page: quote.page === null ? '' : String(quote.page) })))];
+  if (dom.questions) {
+    dom.questions.rows = enc.questions.map(question => {
+      const found = question.found;
+      const options = found?.state === 'conflicting' && found.options.length >= 2;
+      return { id: question.id, text: `${question.text} Your answer`, textarea: !options, draft: options ? null : '',
+        found: { box: Boolean(found) && found.state !== 'not_found',
+          label: found?.state === 'found' ? 'Found in the document' : found?.state === 'conflicting' ? 'The document says different things:' : '',
+          none: found?.state === 'not_found' ? 'Not found in the document.' : '',
+          reading: found?.reading ? `The coding review read this as: ${found.reading}` : '',
+          passages: found ? (options ? found.options.length : found.quotes.length) : 0, chosen: '',
+          picks: found?.state === 'found' ? [{ pick: 'use', pressed: 'false' }, { pick: 'reject', pressed: 'false' }] : [],
+          choices: options ? [...found.options.map((_, at) => ({ value: `option:${at}`, checked: false })),
+            { value: 'Not documented', checked: false }, { value: 'other', checked: false }] : [] } };
+    });
+  }
+  dom.answers = (enc.answers || []).map(item => ({ question: item.question,
+    label: item.kind === 'found' ? 'Found in the document' : item.kind === 'chosen' ? 'Chosen between passages that say different things' : '',
+    reading: item.reading ? `The coding review read this as: ${item.reading}` : '',
+    withdrawn: item.withdrawn ? 'Withdrawn by CPT Studio on Nov 21, 2026. Answer this question yourself.' : '',
+    passages: (item.quotes || []).length, change: item.can_change ? item.id : null, reject: item.can_change && !item.withdrawn ? item.id : null }));
+  dom.date = { text: enc.service_date_corrected
+    ? `Date of service corrected by ${enc.service_date_corrected.by} on Nov 21, 2026: Oct 13, 2026 (entered at upload: Oct 14, 2026).` : '',
+  correct: enc.can_correct_date === true };
+  dom.banner = null;
+  return dom;
+}
+
+test('release 3 (D-X-76): parseArgs reads the answers-file mode, held answers, the change of a found answer and the export mode', () => {
+  const id = '0b7c8f8e-1d2a-4e5b-9c3d-2f1e0a9b8c7d';
+  assert.equal(walk.parseArgs(REQUIRED).mode, 'upload');
+  const file = walk.parseArgs([...REQUIRED, '--encounter', id, '--answers', 'a.json', '--change-found']);
+  assert.deepEqual([file.mode, file.encounter, file.answers, file.changeFound, file.holdAnswers], ['answers-file', id, 'a.json', true, false]);
+  assert.equal(walk.parseArgs([...REQUIRED, '--hold-answers']).holdAnswers, true);
+  const exported = walk.parseArgs(['--practice-export', 'export', '--evidence', 'e.json', '--out', 'o', '--scan-evidence', 's.json', '--docs', 'd']);
+  assert.deepEqual([exported.mode, exported.practiceExport, exported.evidence, exported.scanEvidence, exported.docs],
+    ['practice-export', 'export', 'e.json', 's.json', 'd']);
+  const refused = [
+    [[...REQUIRED, '--answers', 'a.json'], /--answers and --encounter go together/],
+    [[...REQUIRED, '--encounter', id], /--answers and --encounter go together/],
+    [[...REQUIRED, '--encounter', 'gi-02', '--answers', 'a.json'], /--encounter must be an encounter id/],
+    [[...REQUIRED, '--encounter', id, '--answers', 'a.json', '--hold-answers'], /give one or the other/],
+    [[...REQUIRED, '--evidence', 'e.json'], /--evidence is read with --practice-export only/],
+    [[...REQUIRED, '--scan-evidence', 's.json'], /--scan-evidence is read with --practice-export only/],
+    [['--practice-export', 'x', '--out', 'o'], /missing --evidence/],
+    [['--practice-export', 'x', '--evidence', 'e.json'], /missing --out/],
+    [['--practice-export', 'x', '--evidence', 'e.json', '--out', 'o', '--base-url', BASE], /--base-url is not read with --practice-export/],
+    [['--practice-export', 'x', '--evidence', 'e.json', '--out', 'o', '--credentials', 'c.json'], /--credentials is not read with --practice-export/],
+  ];
+  for (const [argv, said] of refused) {
+    assert.throws(() => walk.parseArgs(argv), error => error instanceof walk.UsageError && said.test(error.message), argv.join(' '));
+  }
+});
+
+test('release 3 (D-X-76; decisions-2 Q9): an answers file is held to its schema, and refused by ids and places only', () => {
+  const id = '0b7c8f8e-1d2a-4e5b-9c3d-2f1e0a9b8c7d';
+  const good = { schema: walk.ANSWERS_SCHEMA, encounter: id, round: 1, answers: [{ question_id: 'qa', text: 'Pathology is pending.' }],
+    use_all_found: true, service_date: '2026-10-01' };
+  assert.deepEqual(walk.answersFileProblems(good, id), []);
+  assert.deepEqual(walk.answersFileProblems({ ...good, service_date: null }, id), []);
+  const cases = [
+    [{ ...good, schema: 'other' }, /schema/], [{ ...good, encounter: 'another' }, /another encounter/], [{ ...good, round: 0 }, /round/],
+    [{ ...good, answers: {} }, /not a list/], [{ ...good, answers: [{ text: 'x' }] }, /names no question_id/],
+    [{ ...good, answers: [good.answers[0], good.answers[0]] }, /already answered/],
+    [{ ...good, answers: [{ question_id: 'qa', text: '  ' }] }, /no text/],
+    [{ ...good, answers: [{ question_id: 'qa', text: 'x'.repeat(2001) }] }, /no text of at most 2000/],
+    [{ ...good, use_all_found: 'yes' }, /use_all_found/], [{ ...good, service_date: '2026-02-30' }, /service_date/], [[], /not a JSON object/],
+  ];
+  for (const [value, said] of cases) {
+    const problems = walk.answersFileProblems(value, id);
+    assert.ok(problems.some(problem => said.test(problem)), `${said}: ${problems}`);
+    assert.ok(!problems.join(' ').includes('Pathology'), 'an answer\'s words are never said');
+  }
+  const dir = scratch();
+  const file = privateFile(dir, 'answers.json', good);
+  assert.deepEqual(walk.readAnswersFile(file, id), good);
+  assert.throws(() => walk.readAnswersFile(privateFile(dir, 'bad.json', '{not json'), id), walk.UsageError);
+  assert.throws(() => walk.readAnswersFile(file, '00000000-0000-4000-8000-000000000000'), /another encounter/);
+});
+
+test('release 3 in the JSON (R3-15; D-X-74): diagnoses lettered A to L, pointers by letter and code, found answers in their states, earlier answers of their kinds', () => {
+  assert.deepEqual(failed(walk.release3JsonChecks(release3Encounter())), []);
+  assert.deepEqual(failed(walk.release3JsonChecks(encounter())), []);  // flags off: nothing to hold
+  const cases = [
+    [['json.diagnoses'], e => { e.diagnoses[1].letter = 'C'; e.codes[0].diagnoses[1].letter = 'C'; e.codes[1].second_check_diagnoses[0].letter = 'C'; }],
+    [['json.diagnoses'], e => { e.diagnoses[0].line = 'L3'; e.codes[0].diagnoses[0].line = 'L3'; }],
+    [['json.diagnoses'], e => { e.diagnoses[0].allowed_actions = []; }],
+    [['json.diagnoses'], e => { e.diagnoses[0].code = 'K29.70XXXA1'; e.codes[0].diagnoses[0].code = 'K29.70XXXA1'; }],
+    [['json.diagnoses', 'json.pointers'], e => { e.diagnoses[1].line = 'D1'; }],
+    [['json.pointers'], e => { e.codes[0].diagnoses[1].letter = 'A'; }],
+    [['json.pointers'], e => { e.codes[1].diagnoses[0].letter = 'Z'; }],
+    [['json.pointers'], e => { e.codes[1].second_check_diagnoses = structuredClone(e.codes[1].diagnoses); }],
+    [['json.found'], e => { e.questions[0].found.quotes = []; }],
+    [['json.found'], e => { e.questions[2].found.reading = 'Adequate.'; }],
+    [['json.found'], e => { e.questions[1].found.options[0].choice = 'Biopsies: antrum.'; }],
+    [['json.found'], e => { e.questions[1].found.options.pop(); }],
+    [['json.found'], e => { e.questions[0].found.state = 'guessed'; }],
+    [['json.answers'], e => { e.answers[0].answer = 'The anesthesia service.'; }],
+    [['json.answers'], e => { e.answers[0].kind = 'chosen'; }],
+    [['json.answers'], e => { e.answers[0].kind = 'other'; }],
+  ];
+  cases.forEach(([ids, mutate], index) => {
+    const enc = release3Encounter();
+    mutate(enc);
+    assert.deepEqual(failed(walk.release3JsonChecks(enc)), ids, `case ${index + 1}`);
+  });
+  // a diagnosis from the 13th has no letter
+  const many = release3Encounter();
+  many.diagnoses = Array.from({ length: 13 }, (_, k) => dx(`D${k + 1}`, k < 12 ? 'ABCDEFGHIJKL'[k] : null, `K29.7${k % 10}`, 'Gastritis'));
+  many.codes.forEach(code => { code.diagnoses = []; code.second_check_diagnoses = null; });
+  assert.deepEqual(failed(walk.release3JsonChecks(many)), []);
+  many.diagnoses[12].letter = 'M';
+  assert.deepEqual(failed(walk.release3JsonChecks(many)), ['json.diagnoses']);
+  // decisions-2 U-Q1: with the live setting off (no date to correct) a diagnosis is shown read-only, offering nothing -
+  // and never only a part of what its status allows
+  const readOnly = release3Encounter();
+  readOnly.can_correct_date = false;
+  readOnly.diagnoses.forEach(item => { item.allowed_actions = []; });
+  assert.deepEqual(failed(walk.release3JsonChecks(readOnly)), []);
+  readOnly.diagnoses[0].allowed_actions = ['approve'];
+  assert.deepEqual(failed(walk.release3JsonChecks(readOnly)), ['json.diagnoses']);
+  // the fixed rendering of a chosen passage: its page only where it has one
+  assert.equal(walk.choiceOf({ text: 'Biopsies: antrum.', page: 2 }), 'The document says: «Biopsies: antrum.» (page 2)');
+  assert.equal(walk.choiceOf({ text: 'Biopsies: antrum.', page: null }), 'The document says: «Biopsies: antrum.»');
+});
+
+test('release 3 on the page (R3-16; D-X-74, D-X-76): the diagnoses outside the codes list, the pointers, found answers with nothing picked, the earlier answers, the date and the banner', () => {
+  const enc = release3Encounter();
+  assert.deepEqual(failed(walk.domChecks(enc, domOf3(enc), BASE)), []);
+  const mutations = [
+    ['dom.diagnoses', dom => { dom.diagnoses.rows.reverse(); }],
+    ['dom.diagnoses', dom => { dom.diagnoses = null; }],
+    ['dom.diagnoses.cells', dom => { dom.diagnoses.rows[0].note = ''; }],
+    ['dom.diagnoses.cells', dom => { dom.diagnoses.rows[1].number = 'R13.10'; }],
+    ['dom.diagnoses.cells', dom => { dom.diagnoses.rows[1].buttons.pop(); }],
+    ['dom.diagnoses.cells', dom => { dom.diagnoses.rows[0].units = ''; }],
+    ['dom.pointers', dom => { dom.codes[0].pointers = ['Diagnoses: A K29.70']; }],
+    ['dom.pointers', dom => { dom.codes[1].pointers.pop(); }],
+    ['dom.pointers', dom => { dom.codes[1].hints = []; }],
+    ['dom.found', dom => { dom.questions.rows[0].found.picks[0].pressed = 'true'; }],
+    ['dom.found', dom => { dom.questions.rows[0].found.reading = 'Anesthesia time: 18 minutes.'; }],
+    ['dom.found', dom => { dom.questions.rows[0].draft = 'The anesthesia lasted 18 minutes.'; }],
+    ['dom.found', dom => { dom.questions.rows[1].found.choices[2].checked = true; }],
+    ['dom.found', dom => { dom.questions.rows[1].found.choices.pop(); }],
+    ['dom.found', dom => { dom.questions.rows[2].found.none = ''; }],
+    ['dom.answers', dom => { dom.answers[0].change = null; }],
+    ['dom.answers', dom => { dom.answers[0].label = ''; }],
+    ['dom.answers', dom => { dom.answers.pop(); }],
+    ['dom.date', dom => { dom.date.correct = false; }],
+    ['dom.banner', dom => { dom.banner = 'This coding review used 1 answer found in the document. You can change any of them below.'; }],
+    ['dom.quotes', dom => { dom.quotes.pop(); }],
+  ];
+  mutations.forEach(([id, mutate], index) => {
+    const dom = domOf3(enc);
+    mutate(dom);
+    assert.deepEqual(failed(walk.domChecks(enc, dom, BASE)), [id], `${id} (case ${index + 1})`);
+  });
+  // a diagnosis row drawn inside ol#codesList stalls the walk's wait and is a failure of its own
+  const inside = domOf3(enc);
+  inside.codes.push({ ...inside.diagnoses.rows[0] });
+  assert.ok(failed(walk.domChecks(enc, inside, BASE)).includes('dom.diagnoses'));
+  // a conflict offered as options has no box before "Other"
+  const boxed = domOf3(enc);
+  boxed.questions.rows[1].textarea = true;
+  assert.deepEqual(failed(walk.domChecks(enc, boxed, BASE)), ['dom.questions']);
+  // the automatic round: its banner names the answers in force; a withdrawn one says so and keeps Change alone
+  const automatic = release3Encounter();
+  automatic.round.automatic = true;
+  automatic.answers.push({ ...automatic.answers[0], id: WITHDRAWN_ID, question: 'Was the upper endoscopy performed?', withdrawn: '2026-11-21T09:00:00Z' });
+  const drawn = domOf3(automatic);
+  drawn.banner = 'This coding review used 1 answer found in the document. You can change any of them below.';
+  assert.deepEqual(failed(walk.domChecks(automatic, drawn, BASE)), []);
+  drawn.answers[1].reject = drawn.answers[1].change;
+  assert.deepEqual(failed(walk.domChecks(automatic, drawn, BASE)), ['dom.answers']);
+  // a corrected date is shown with who corrected it
+  const corrected = release3Encounter();
+  corrected.service_date_corrected = { date: '2026-10-13', by: 'Reviewer', at: '2026-11-21T09:00:00Z' };
+  const said = domOf3(corrected);
+  assert.deepEqual(failed(walk.domChecks(corrected, said, BASE)), []);
+  said.date.text = 'Date of service: Oct 13, 2026.';
+  assert.deepEqual(failed(walk.domChecks(corrected, said, BASE)), ['dom.date']);
+  // the walk's reading of the page sets the diagnoses' passages aside as the document's, after the codes'
+  assert.deepEqual(walk.servedQuotes(enc).map(item => item.code), ['43239', 'K29.70', 'R13.10']);
+});
+
+test('release 3 (D-X-76): the answer step is checked where the page drew it, its title and its step in the one phrase', () => {
+  const drawn = { page_phase: 'answering', title: walk.ANSWERING_STEP,
+    steps: walk.ANSWERING_STEPS.map(([step, state]) => ({ step, state, label: step === 'answering' ? walk.ANSWERING_STEP : step })) };
+  const status = (seen, phases) => walk.answeringChecks(seen, phases).map(item => item.status);
+  assert.deepEqual(status(drawn, ['reading', 'checking', 'answering', 'done']), ['pass']);
+  assert.deepEqual(status(null, ['reading', 'checking', 'done']), ['skip']);  // no poll met it: said, never a pass
+  assert.deepEqual(status(null, ['answering', 'done']), ['fail']);
+  assert.deepEqual(status({ error: 'page.goto: Timeout 30000ms exceeded' }, ['answering', 'done']), ['fail']);
+  assert.deepEqual(status({ ...drawn, page_phase: 'done' }, ['answering']), ['skip']);
+  for (const broken of [
+    { ...drawn, title: 'Checking the codes a second time' },
+    { ...drawn, steps: drawn.steps.slice(0, 3) },
+    { ...drawn, steps: drawn.steps.map(step => (step.step === 'answering' ? { ...step, label: 'Answering' } : step)) },
+    { ...drawn, steps: drawn.steps.map(step => (step.step === 'answering' ? { ...step, state: 'done' } : step)) },
+  ]) {
+    assert.deepEqual(status(broken, ['answering']), ['fail'], JSON.stringify(broken));
+  }
+});
+
+test('release 3 (R3-9; D-X-76): a diagnosis is approved with the diagnosis acknowledgement, and decides that diagnosis only', () => {
+  const enc = release3Encounter();
+  const item = walk.readyDiagnosis(enc);
+  assert.equal(item.line, 'D1');
+  assert.equal(walk.readyDiagnosis(encounter()), null);
+  const body = { round: 1, line: 'D1', code: 'K29.70', action: 'approve', acknowledgement: DX_ACK, note: 'agent-executed synthetic review (walk)' };
+  assert.deepEqual(walk.decisionRequestProblems(body, enc, item, DX_ACK), []);
+  assert.match(walk.decisionRequestProblems({ ...body, acknowledgement: ACK }, enc, item, DX_ACK).join(), /acknowledgement/);
+  assert.match(walk.decisionRequestProblems({ ...body, line: 'L1' }, enc, item, DX_ACK).join(), /line/);
+  const after = release3Encounter();
+  after.diagnoses[0] = { ...after.diagnoses[0], decision: decision({ action: 'approve', by: 'R', at: '2026-11-20T10:06:00Z', note: '' }), allowed_actions: ['revoke'] };
+  assert.deepEqual(walk.diagnosisApprovalProblems(enc, after, item), []);
+  const spread = structuredClone(after);
+  spread.diagnoses[1].decision = decision({ action: 'reject', by: 'R', at: '2026-11-20T10:06:00Z', note: '' });
+  assert.match(walk.diagnosisApprovalProblems(enc, spread, item).join(), /D2/);
+  const coded = structuredClone(after);
+  coded.codes[0].decision = decision({ action: 'approve', by: 'R', at: '2026-11-20T10:06:00Z', note: '' });
+  assert.match(walk.diagnosisApprovalProblems(enc, coded, item).join(), /43239/);
+  const later = structuredClone(after);
+  later.round.number = 2;
+  assert.match(walk.diagnosisApprovalProblems(enc, later, item).join(), /round 2 after round 1/);
+  assert.match(walk.diagnosisApprovalProblems(enc, enc, item).join(), /decision null/);
+  // its undo: the diagnosis open again with what its status allows (a code too long to decide offers nothing, D-F-51)
+  assert.deepEqual(walk.undoProblems(after, enc, after.diagnoses[0], 'diagnoses'), []);
+  assert.match(walk.undoProblems(after, after, after.diagnoses[0], 'diagnoses').join(), /still stands/);
+  assert.deepEqual(walk.expectedDiagnosisActions({ line: 'D1', code: 'K29.70', status: 'ready' }), ['approve', 'reject']);
+  assert.deepEqual(walk.expectedDiagnosisActions({ line: 'D1', code: 'K29.70XXXXA', status: 'ready' }), []);
+  assert.deepEqual(walk.expectedDiagnosisActions({ line: 'D1', code: 'K29.70', status: 'needs_answer' }), []);
+  assert.deepEqual(walk.expectedDiagnosisActions({ line: 'E1', code: 'K29.70', decision: { action: 'approve' } }), ['revoke']);
+  // the walk approves a diagnosis in its own section, never among the code rows
+  const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
+  assert.ok(source.includes('return approve(page, ctx, enc, item, DIAGNOSES_SECTION);'));
+});
+
+test('release 3 (D-X-76; decisions-2 Q9): the answers file goes in one send - every found answer used, the file\'s answers typed, the corrected date - and its round lists them', () => {
+  const enc = release3Encounter();
+  const file = { schema: walk.ANSWERS_SCHEMA, encounter: enc.id, round: 1, use_all_found: true, service_date: '2026-10-13',
+    answers: [{ question_id: 'q1', text: 'Twenty minutes.' }, { question_id: 'q2', text: 'The antrum only.' }, { question_id: 'q3', text: 'Adequate.' }] };
+  const done = { used: ['q1'], use_all: false, typed: ['q2', 'q3'], skipped: [{ question: 'q1', why: 'its found answer is used' }], date: true };
+  const body = { answers: [{ question_id: 'q2', text: 'The antrum only.' }, { question_id: 'q3', text: 'Adequate.' }],
+    found: [{ found_answer: FOUND_ID, use: true }], service_date: '2026-10-13' };
+  assert.deepEqual(walk.answersFileRequestProblems(body, enc, file, done), []);
+  const broken = [
+    [{ ...body, found: [{ found_answer: FOUND_ID, use: false }] }, /not right/],
+    [{ ...body, found: [] }, /0 found answer\(s\) named for the 1/],
+    [{ ...body, answers: [body.answers[0]] }, /the answer sent for q3/],
+    [{ ...body, answers: [...body.answers, { question_id: 'q1', text: 'x' }] }, /3 typed answer\(s\) sent/],
+    [{ ...body, answers: [{ ...body.answers[0], chosen_from: CONFLICT_ID }, body.answers[1]] }, /the answer sent for q2/],
+    [{ ...body, service_date: undefined }, /corrected date was not sent/],
+    [{ ...body, changes: [] }, /a change was sent/],
+  ];
+  for (const [value, said] of broken) assert.match(walk.answersFileRequestProblems(value, enc, file, done).join('; '), said);
+  assert.match(walk.answersFileRequestProblems(body, enc, { ...file, service_date: null }, { ...done, date: false }).join(), /a date was sent/);
+  assert.deepEqual(walk.answersFileRequestProblems(null, enc, file, done), ['the page posted no JSON object']);
+  const practice = (question, answer) => ({ question, answer, by: 'Reviewer', at: '2026-11-21T09:00:00Z', kind: 'practice',
+    id: crypto.randomUUID(), quotes: [], reading: null, withdrawn: null, can_change: false });
+  const after = structuredClone(enc);
+  after.round = { number: 2, trigger: 'answers', finished_at: '2026-11-21T09:05:00Z', automatic: false };
+  after.questions = [];
+  after.answers = [...enc.answers, practice('Were the biopsies from the antrum or the body?', 'The antrum only.'),
+    practice('Was the preparation adequate?', 'Adequate.'),
+    { ...enc.answers[0], question: 'How long was the anesthesia?', id: FOUND_ID, quotes: enc.questions[0].found.quotes, reading: enc.questions[0].found.reading }];
+  after.service_date_corrected = { date: '2026-10-13', by: 'Reviewer', at: '2026-11-21T09:00:00Z' };
+  assert.deepEqual(walk.answersFileRoundProblems(enc, after, file, done), []);
+  const round = structuredClone(after);
+  round.round.number = 1;
+  assert.match(walk.answersFileRoundProblems(enc, round, file, done).join(), /round 1/);
+  const typed = structuredClone(after);
+  typed.answers.splice(2, 1);
+  assert.match(walk.answersFileRoundProblems(enc, typed, file, done).join(), /the answer to q3 is not listed/);
+  const used = structuredClone(after);
+  used.answers.pop();
+  assert.match(walk.answersFileRoundProblems(enc, used, file, done).join(), /the found answer of q1 is not listed as used/);
+  const dated = structuredClone(after);
+  dated.service_date_corrected = null;
+  assert.match(walk.answersFileRoundProblems(enc, dated, file, done).join(), /corrected date of service is not served/);
+  const moved = structuredClone(after);
+  moved.context.service_date = '2026-10-13';
+  assert.match(walk.answersFileRoundProblems(enc, moved, file, done).join(), /the date entered at upload changed/);
+});
+
+test('release 3 (A5; R3-14): the change of one found answer - one change in the walk\'s words, the found answer gone and his words in its place', () => {
+  const enc = release3Encounter();
+  const item = walk.foundToChange(enc);
+  assert.equal(item.id, EARLIER_ID);
+  const both = release3Encounter();
+  both.answers.unshift({ ...both.answers[0], id: WITHDRAWN_ID, withdrawn: '2026-11-21T09:00:00Z' });
+  assert.equal(walk.foundToChange(both).id, EARLIER_ID);  // the one in force before the withdrawn one
+  both.answers.pop();
+  assert.equal(walk.foundToChange(both).id, WITHDRAWN_ID);  // a withdrawn one keeps Change (R3-14)
+  both.answers[0].can_change = false;
+  assert.equal(walk.foundToChange(both), null);
+  const body = { answers: [], changes: [{ found_answer: EARLIER_ID, text: walk.WALK_CHANGE }] };
+  assert.deepEqual(walk.changeRequestProblems(body, item), []);
+  for (const [value, said] of [
+    [{ ...body, changes: [{ found_answer: EARLIER_ID, text: 'Other words.' }] }, /not the one found answer in the walk's words/],
+    [{ ...body, changes: [...body.changes, { found_answer: FOUND_ID, text: walk.WALK_CHANGE }] }, /2 change\(s\) sent/],
+    [{ ...body, answers: [{ question_id: 'q1', text: 'x' }] }, /typed answers were sent/],
+    [{ ...body, found: [{ found_answer: FOUND_ID, use: true }] }, /used or rejected beside the change/],
+    [{ ...body, service_date: '2026-10-13' }, /a date was sent/],
+  ]) assert.match(walk.changeRequestProblems(value, item).join(), said);
+  const after = structuredClone(enc);
+  after.answers = [{ question: item.question, answer: walk.WALK_CHANGE, by: 'Reviewer', at: '2026-11-21T09:00:00Z', kind: 'practice',
+    id: crypto.randomUUID(), quotes: [], reading: null, withdrawn: null, can_change: false }];
+  assert.deepEqual(walk.changeRecordProblems(after, item), []);
+  assert.match(walk.changeRecordProblems(enc, item).join(), /still listed/);
+  const missing = structuredClone(after);
+  missing.answers[0].answer = 'Another answer.';
+  assert.match(walk.changeRecordProblems(missing, item).join(), /not listed as the answer/);
+  // A5 whole: sent, saved, its new round, the record and the History's sentence
+  const record = { checks: ['change.request', 'change.saved', 'change.new_round', 'change.recorded', 'change.activity'].map(id => ({ id, status: 'pass', reason: '' })) };
+  assert.equal(walk.a5Of(record), true);
+  record.checks[2].status = 'fail';
+  assert.equal(walk.a5Of(record), false);
+  record.checks.splice(2, 1);
+  assert.equal(walk.a5Of(record), false);
+  // the change is made only where it is asked: a live check or a gate document never changes a found answer
+  const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
+  const step = source.slice(source.indexOf("await step('change', async () => {"), source.indexOf("await step('approve', async () => {"));
+  assert.ok(step.startsWith("await step('change', async () => {\n      if (!opts.changeFound) return;\n"), step.slice(0, 120));
+});
+
+// A zip as Python's zipfile writes one (studio/record_bundle.bundle): stored or deflated entries, each with its CRC.
+function crc32(data) {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function zipOf(files) {
+  const parts = [];
+  const directory = [];
+  let offset = 0;
+  for (const { name, data, deflate = false, flags = 0, method = null } of files) {
+    const raw = Buffer.from(data);
+    const packed = deflate ? zlib.deflateRawSync(raw) : raw;
+    const named = Buffer.from(name, 'utf8');
+    const kind = method ?? (deflate ? 8 : 0);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(kind, 8);
+    local.writeUInt32LE(crc32(raw), 14);
+    local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(named.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(flags, 8);
+    central.writeUInt16LE(kind, 10);
+    central.writeUInt32LE(crc32(raw), 16);
+    central.writeUInt32LE(packed.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(named.length, 28);
+    central.writeUInt32LE(offset, 42);
+    parts.push(local, named, packed);
+    directory.push(central, named);
+    offset += 30 + named.length + packed.length;
+  }
+  const listed = Buffer.concat(directory);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(listed.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, listed, end]);
+}
+
+// record.json as studio/record_bundle.record_json writes it: the document block, then each round with its diagnoses.
+function recordOf(enc, rounds = null) {
+  return { format: walk.BUNDLE_FORMAT, generated_at: '2026-11-21T09:00:00Z', document: enc,
+    rounds: rounds ?? [{ number: enc.round.number, diagnoses: (enc.diagnoses || []).map(item => ({ line: item.line, code: item.code, status: item.status })) }] };
+}
+
+test('record.json is read from the bundle the server zips (I7; D-X-76): held to the contract and to the page, its round holding the diagnoses, scanned', () => {
+  const bundleOf = (record, { recordSha = null } = {}) => {
+    const data = Buffer.from(`${JSON.stringify(record, null, 1)}\n`);
+    const manifest = { format: walk.BUNDLE_FORMAT, document: record.document.id, generated_at: record.generated_at,
+      files: [{ path: 'original/gi-02.txt', bytes: 9, sha256: sha('SYNTHETIC') }, { path: 'record.json', bytes: data.length, sha256: recordSha || sha(data) }] };
+    return zipOf([{ name: 'original/gi-02.txt', data: 'SYNTHETIC' }, { name: 'record.json', data, deflate: true },
+      { name: 'manifest.json', data: JSON.stringify(manifest), deflate: true }]);
+  };
+  const made = (bytes, overrides = {}) => ({ status: 200, bytes, headers: { 'content-type': 'application/zip',
+    'content-disposition': `attachment; filename="cpt-studio-${WALKED_ID}.zip"` }, ...overrides });
+  const run = (answer, enc, hits = []) => failed(walk.bundleChecks(answer, enc, { scan: walk.scanContext({}) }, hits));
+  // release 2's encounter (flags off): every check holds, and nothing is hit
+  const plain = encounter();
+  const hits = [];
+  assert.deepEqual(run(made(bundleOf(recordOf(plain))), plain, hits), []);
+  assert.deepEqual(hits, []);
+  // release 3: the document block carries the page's diagnoses and answers, the round its diagnoses (the contract on
+  // disk decides whether the release-3 document is one: lane U's carries its keys)
+  const enc = release3Encounter();
+  const contractOnly = RELEASE3 ? [] : ['bundle.record.contract'];
+  assert.deepEqual(run(made(bundleOf(recordOf(enc))), enc), contractOnly);
+  assert.deepEqual(run(made(bundleOf(recordOf(enc, [{ number: 1 }]))), enc), [...contractOnly, 'bundle.record.round']);
+  const other = structuredClone(enc);
+  other.diagnoses[0].status = 'needs_review';
+  assert.deepEqual(run(made(bundleOf(recordOf(other, recordOf(enc).rounds))), enc), [...contractOnly, 'bundle.record.document']);
+  assert.deepEqual(run(made(bundleOf(recordOf(enc), { recordSha: 'f'.repeat(64) })), enc), ['bundle.record', ...contractOnly]);
+  // named by the document's id, never its title; a refusal, a document too large for one bundle, a zip cut short
+  assert.deepEqual(run(made(bundleOf(recordOf(plain)), { headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment; filename="gi-02.zip"' } }), plain), ['bundle.fetched']);
+  assert.deepEqual(run(made(Buffer.alloc(0), { status: 404, headers: { 'content-type': 'application/json' } }), plain), ['bundle.fetched']);
+  assert.deepEqual(walk.bundleChecks(made(Buffer.alloc(0), { status: 413 }), plain, { scan: walk.scanContext({}) }, []).map(item => item.status), ['skip']);
+  const whole = bundleOf(recordOf(plain));
+  assert.deepEqual(run(made(whole.subarray(0, whole.length - 30)), plain), ['bundle.record']);
+  // the wording of record.json is scanned, the document's own words set aside
+  const loud = recordOf(plain, [{ number: 1, notes: ['Coded by Anthropic.'] }]);
+  const loudHits = [];
+  run(made(bundleOf(loud)), plain, loudHits);
+  assert.ok(loudHits.some(hit => hit.id === 'provider_name'), JSON.stringify(loudHits));
+  assert.equal(walk.checkScan('scan.bundle', loudHits, 'record.json')[0].status, 'fail');
+  // the zip's own directory: stored and deflated entries read; an encrypted entry, an unknown method or a bad CRC refused
+  assert.deepEqual(walk.readZip(zipOf([{ name: 'a.txt', data: 'stored' }, { name: 'b.txt', data: 'deflated words', deflate: true }]))
+    .map(entry => [entry.name, entry.data.toString('utf8')]), [['a.txt', 'stored'], ['b.txt', 'deflated words']]);
+  assert.throws(() => walk.readZip(zipOf([{ name: 'a.txt', data: 'x', flags: 1 }])), /encrypted/);
+  assert.throws(() => walk.readZip(zipOf([{ name: 'a.txt', data: 'x', method: 12 }])), /compression method 12/);
+  assert.throws(() => walk.readZip(Buffer.from('not a zip at all, not even close to one')), /end of central directory/);
+  if (typeof zlib.crc32 === 'function') {
+    const bad = zipOf([{ name: 'a.txt', data: 'stored words' }]);
+    bad[30 + 'a.txt'.length] ^= 0x01;  // one byte of the stored data
+    assert.throws(() => walk.readZip(bad), /fails its CRC/);
+  }
+});
+
+// A practice export as studio/record_bundle.export_practice writes one: each document's folder (its original, record.json
+// and manifest.json naming each file's sha256), the practice's tables and manifest, and SHA256SUMS over every file.
+function writeSums(root) {
+  const lines = walk.filesUnder(root).filter(file => file.name !== 'SHA256SUMS')
+    .map(file => `${sha(fs.readFileSync(path.join(root, file.name)))}  ${file.name}\n`);
+  fs.writeFileSync(path.join(root, 'SHA256SUMS'), lines.join(''));
+}
+function writeDocumentManifest(root, id, skip = []) {
+  const home = path.join(root, 'documents', id);
+  const files = walk.filesUnder(home).filter(file => file.name !== 'manifest.json' && !skip.includes(file.name))
+    .map(file => ({ path: file.name, bytes: fs.statSync(path.join(home, file.name)).size, sha256: sha(fs.readFileSync(path.join(home, file.name))) }));
+  fs.writeFileSync(path.join(home, 'manifest.json'), JSON.stringify({ format: walk.BUNDLE_FORMAT, document: id, generated_at: '2026-11-21T09:00:00Z', files }));
+}
+function writeExport(root, enc, record = recordOf(enc)) {
+  const home = path.join(root, 'documents', enc.id);
+  fs.mkdirSync(path.join(home, 'original'), { recursive: true });
+  fs.writeFileSync(path.join(home, 'original', 'gi-02.txt'), 'SYNTHETIC NOTE - FICTIONAL PATIENT\n');
+  fs.writeFileSync(path.join(home, 'record.json'), `${JSON.stringify(record, null, 1)}\n`);
+  writeDocumentManifest(root, enc.id);
+  const tables = {
+    'documents.csv': `id,folder,title,created_at,state,service_date,insurance\n${enc.id},documents/${enc.id},gi-02,2026-11-20T10:00:00Z,awaiting_answer,2026-10-14,medicare\n`,
+    'codes.csv': `document,round,line,code,units,modifiers,status,decision,decided_by,decided_at\n${enc.id},1,L1,43239,1,[],ready,,,\n`,
+    'decisions.csv': 'document,round,line,code,id,action,by,at,note\n',
+    'answers.csv': `document,round,question,answer,by,at\n${enc.id},1,Were the biopsies from the antrum or the body?,The antrum only.,Reviewer,2026-11-21T09:00:00Z\n`,
+    'audit.csv': 'at,event,document,by,data\n',
+  };
+  for (const [name, data] of Object.entries(tables)) fs.writeFileSync(path.join(root, name), data);
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ format: walk.PRACTICE_FORMAT, generated_at: '2026-11-21T09:00:00Z' }));
+  writeSums(root);
+  return root;
+}
+// The walk evidence of the walked documents, as the export mode reads it.
+function earlierOf(enc, extra = {}) {
+  const part = { ran: true, failed: [] };
+  return { schema: walk.EVIDENCE_SCHEMA, run_id: 'walk-20261121T090000Z-0000aaaa', a5_found_answer_changed: true,
+    documents: [{ file: 'gi-02.txt', encounter_id: enc.id, encounter: walk.summarize(enc), checks: [],
+      i7: { page: part, reports: part, record_json: part, diagnoses_shown: (enc.diagnoses || []).length > 0 }, ...extra }] };
+}
+
+test('the practice export is read where export_workspace wrote it (I7; D-X-76): SHA256SUMS, each document\'s record and manifest, the tables scanned', () => {
+  const enc = release3Encounter();
+  const contractOnly = RELEASE3 ? [] : [`export.document.${enc.id}`];
+  const fresh = () => writeExport(path.join(scratch(), 'export'), enc);
+  const run = root => failed(walk.practiceExportChecks(root, earlierOf(enc), []).checks);
+  assert.deepEqual(run(fresh()), contractOnly);
+  // a file changed after SHA256SUMS was written; a link in the export
+  let root = fresh();
+  fs.appendFileSync(path.join(root, 'codes.csv'), `${enc.id},1,L2,00731,1,[],needs_answer,,,\n`);
+  assert.deepEqual(run(root), ['export.sums', ...contractOnly]);
+  root = fresh();
+  fs.symlinkSync(path.join(root, 'codes.csv'), path.join(root, 'codes-link.csv'));
+  assert.deepEqual(run(root), ['export.sums', ...contractOnly]);
+  // a record that is not what the walk last read, or a manifest that does not name a file (each written with its sums)
+  root = fresh();
+  const other = structuredClone(enc);
+  other.diagnoses[1].status = 'needs_review';
+  fs.writeFileSync(path.join(root, 'documents', enc.id, 'record.json'), `${JSON.stringify(recordOf(other), null, 1)}\n`);
+  writeDocumentManifest(root, enc.id);
+  writeSums(root);
+  assert.deepEqual(run(root), [`export.document.${enc.id}`]);
+  root = fresh();
+  writeDocumentManifest(root, enc.id, ['original/gi-02.txt']);
+  writeSums(root);
+  assert.deepEqual(run(root), [`export.document.${enc.id}`]);
+  // a table missing; a vendor's name in a table
+  root = fresh();
+  fs.unlinkSync(path.join(root, 'decisions.csv'));
+  writeSums(root);
+  assert.deepEqual(run(root), [...contractOnly, 'export.decisions.csv']);
+  root = fresh();
+  fs.writeFileSync(path.join(root, 'answers.csv'), `document,round,question,answer,by,at\n${enc.id},1,Who coded it?,Anthropic did,Reviewer,2026-11-21T09:00:00Z\n`);
+  writeSums(root);
+  assert.deepEqual(run(root), [...contractOnly, 'scan.export']);
+  // no walked document carried a diagnosis: I7 is not shown by the export
+  const plain = encounter();
+  const flat = writeExport(path.join(scratch(), 'export'), plain);
+  assert.deepEqual(failed(walk.practiceExportChecks(flat, earlierOf(plain), []).checks), ['export.diagnoses']);
+  // an export that cannot be read at all
+  assert.deepEqual(failed(walk.practiceExportChecks(path.join(scratch(), 'absent'), earlierOf(enc), []).checks), ['export.read']);
+});
+
+test('I7 reads the page, both PDF reports and record.json of every walked document, then the export and the PDF scan; A5 the change whole', () => {
+  assert.equal(walk.namesCheck('round2.dom.diagnoses.cells', ['dom.diagnoses']), true);
+  assert.equal(walk.namesCheck('dom.diagnosesX', ['dom.diagnoses']), false);
+  assert.equal(walk.namesCheck('bundle.record.round', ['bundle.']), true);
+  assert.equal(walk.namesCheck('scan.bundle', ['bundle.', 'scan.bundle']), true);
+  assert.equal(walk.namesCheck('change.dom.diagnoses', ['dom.diagnoses']), false);
+  const pass = id => ({ id, status: 'pass', reason: '' });
+  const ids = ['json.contract', 'json.diagnoses', 'dom.diagnoses', 'scan.json', 'export.draft.diagnoses', 'export.approved.diagnoses',
+    'bundle.fetched', 'bundle.record', 'scan.bundle'];
+  const record = { diagnoses_seen: 2, checks: ids.map(pass) };
+  assert.deepEqual(walk.i7Of(record), { page: { ran: true, failed: [] }, reports: { ran: true, failed: [] },
+    record_json: { ran: true, failed: [] }, diagnoses_shown: true });
+  record.checks[2].status = 'fail';
+  assert.deepEqual(walk.i7Of(record).page.failed, ['dom.diagnoses']);
+  const enc = release3Encounter();
+  assert.deepEqual(walk.walkI7(earlierOf(enc)), { ok: true, why: [] });
+  const broken = [
+    earlierOf(enc, { i7: null }),
+    earlierOf(enc, { i7: { page: { ran: true, failed: ['dom.found'] }, reports: { ran: true, failed: [] }, record_json: { ran: true, failed: [] }, diagnoses_shown: true } }),
+    earlierOf(enc, { i7: { page: { ran: true, failed: [] }, reports: { ran: false, failed: [] }, record_json: { ran: true, failed: [] }, diagnoses_shown: true } }),
+    earlierOf(enc, { i7: { page: { ran: true, failed: [] }, reports: { ran: true, failed: [] }, record_json: { ran: false, failed: [] }, diagnoses_shown: true } }),
+    earlierOf(enc, { i7: { page: { ran: true, failed: [] }, reports: { ran: true, failed: [] }, record_json: { ran: true, failed: [] }, diagnoses_shown: false } }),
+    { schema: walk.EVIDENCE_SCHEMA, documents: [] },
+  ];
+  broken.forEach((value, index) => assert.equal(walk.walkI7(value).ok, false, `case ${index + 1}`));
+  const scan = { schema: walk.SCAN_EVIDENCE_SCHEMA, result: 'pass', encounters: [{ id: enc.id, status: 200, reports: 2 }] };
+  assert.deepEqual(walk.scanEvidenceI7(scan, earlierOf(enc)), { ok: true, why: [] });
+  for (const value of [null, { ...scan, result: 'fail' }, { ...scan, schema: 'other' }, { ...scan, encounters: [] }]) {
+    assert.equal(walk.scanEvidenceI7(value, earlierOf(enc)).ok, false, JSON.stringify(value));
+  }
+});
+
+test('the export mode writes its evidence for the judge - i7_passed and a5_found_answer_changed - and refuses a usage error with exit 2', async () => {
+  const enc = release3Encounter();
+  const dir = scratch();
+  const root = writeExport(path.join(dir, 'export'), enc);
+  const evidenceFile = path.join(dir, 'walk-evidence.json');
+  fs.writeFileSync(evidenceFile, JSON.stringify(earlierOf(enc)));
+  const scanFile = path.join(dir, 'scan-evidence.json');
+  fs.writeFileSync(scanFile, JSON.stringify({ schema: walk.SCAN_EVIDENCE_SCHEMA, result: 'pass', encounters: [{ id: enc.id, status: 200, reports: 2 }] }));
+  const quiet = async argv => {
+    const original = [process.stdout.write, process.stderr.write];
+    process.stdout.write = () => true;
+    process.stderr.write = () => true;
+    try {
+      return await walk.main(argv);
+    } finally {
+      [process.stdout.write, process.stderr.write] = original;
+    }
+  };
+  const argv = out => ['--practice-export', root, '--evidence', evidenceFile, '--scan-evidence', scanFile, '--out', out];
+  const out = path.join(dir, 'out');
+  const code = await quiet(argv(out));
+  const evidence = JSON.parse(fs.readFileSync(path.join(out, 'evidence.json'), 'utf8'));
+  assert.equal(evidence.schema, walk.EXPORT_EVIDENCE_SCHEMA);
+  assert.equal(evidence.a5_found_answer_changed, true);
+  // before lane U's contract the export's release-3 record is not one; with it, I7 is shown
+  assert.equal(evidence.i7_passed, RELEASE3, JSON.stringify(evidence.i7));
+  assert.equal(code, RELEASE3 ? 0 : 1);
+  assert.equal(evidence.walk_evidence.sha256, sha(fs.readFileSync(evidenceFile)));
+  assert.equal(fs.statSync(path.join(out, 'evidence.json')).mode & 0o777, 0o600);
+  assert.equal(await quiet(argv(out)), 2);  // never over an earlier evidence
+  const unscanned = path.join(dir, 'unscanned');
+  await quiet(['--practice-export', root, '--evidence', evidenceFile, '--out', unscanned]);
+  const without = JSON.parse(fs.readFileSync(path.join(unscanned, 'evidence.json'), 'utf8'));
+  assert.equal(without.i7_passed, false);
+  assert.equal(without.i7.pdf_scan.ok, false);
+  fs.writeFileSync(evidenceFile, JSON.stringify({ schema: 'something else' }));
+  assert.equal(await quiet(argv(path.join(dir, 'other'))), 2);
+});
+
+test('release 3 (R3-17; D-X-76): the draft report names every diagnosis, the approved report the approved ones', () => {
+  const enc = release3Encounter();
+  const draft = downloaded('draft', DRAFT_PAGES.map((page, index) => (index === 0 ? `${page}\nDIAGNOSES\nA   K29.70\nB   R13.10` : page)));
+  assert.deepEqual(failed(walk.exportChecks(draft, enc, 'draft')), []);
+  assert.ok(walk.exportChecks(draft, enc, 'draft').some(item => item.id === 'export.draft.diagnoses'));
+  const short = downloaded('draft', DRAFT_PAGES.map((page, index) => (index === 0 ? `${page}\nDIAGNOSES\nA   K29.70` : page)));
+  assert.deepEqual(failed(walk.exportChecks(short, enc, 'draft')), ['export.draft.diagnoses']);
+  const approved = structuredClone(enc);
+  approved.codes[0].decision = decision({ action: 'approve', by: 'Coder1', at: '2026-11-20T10:06:00Z', note: '' });
+  approved.diagnoses[0].decision = decision({ action: 'approve', by: 'Coder1', at: '2026-11-20T10:07:00Z', note: '' });
+  const report = downloaded('approved', APPROVED_PAGES.map((page, index) => (index === 0 ? `${page}\nDIAGNOSES\nA   K29.70` : page)));
+  assert.deepEqual(failed(walk.exportChecks(report, approved, 'approved')), []);  // the unapproved R13.10 need not be named
+  assert.deepEqual(failed(walk.exportChecks(downloaded('approved', APPROVED_PAGES), approved, 'approved')), ['export.approved.diagnoses']);
+  // flags off: release 2's report, and no diagnosis check at all
+  assert.ok(!walk.exportChecks(downloaded('draft', DRAFT_PAGES), encounter(), 'draft').some(item => item.id.endsWith('.diagnoses')));
+});
+
+test('release 3 (R3-15): a diagnosis\'s quotes, a found answer\'s passages and options and an earlier answer\'s passages are set aside as the document\'s words', () => {
+  const ctx = walk.scanContext({});
+  walk.addQuotes(ctx, release3Encounter());
+  for (const words of ['Mild antral gastritis was seen.', 'Anesthesia time: 18 minutes.', 'Biopsies: gastric body.', 'Sedation by the anesthesia service.']) {
+    assert.ok(ctx.quotes.has(words), words);
+  }
+  assert.ok(!ctx.quotes.has('The anesthesia lasted 18 minutes.'), 'a reading is the coding review\'s words: scanned');
+  assert.equal(walk.ownWording('The document says: «Biopsies: antrum.»', ctx).includes('antrum'), false);
+});
+
+test('release 3: a wait ends on a new round, or (busyFirst) on a settled phase after a busy one, and onPhase meets each phase first', async () => {
+  const answers = [];
+  const pageOf = phases => ({
+    request: { get: async () => {
+      const [phase, number] = phases.length > 1 ? phases.shift() : phases[0];
+      const json = { progress: { phase }, round: { number } };
+      answers.push(phase);
+      return { status: () => 200, headers: () => ({}), text: async () => JSON.stringify(json) };
+    } },
+    locator: () => ({ isVisible: async () => false, click: async () => {} }),
+  });
+  const ctx = { base: BASE, deadlineSeconds: 8, scan: null };
+  // a new round: settled with a greater number - at once, with no poll's wait
+  let record = { phases: [] };
+  assert.equal((await walk.waitForRound(pageOf([['done', 2]]), ctx, WALKED_ID, record, 1)).round.number, 2);
+  // busyFirst: the same round number (a page that numbers it so), settled after a busy phase
+  record = { phases: [] };
+  const met = [];
+  const enc = await walk.waitForRound(pageOf([['done', 2], ['reading', 2], ['done', 2]]), ctx, WALKED_ID, record, 2,
+    { busyFirst: true, onPhase: async seen => { met.push(seen.progress.phase); } });
+  assert.equal(enc.progress.phase, 'done');
+  assert.deepEqual(record.phases, ['done', 'reading', 'done']);
+  assert.deepEqual(met, ['done', 'reading', 'done']);
+  // without busyFirst the same round number never ends the wait: it stops at the deadline
+  await assert.rejects(walk.waitForRound(pageOf([['done', 2]]), { ...ctx, deadlineSeconds: 1 }, WALKED_ID, { phases: [] }, 2), /did not finish/);
+});
+
+test('release 3 (R3-16): the walk answers a conflict offered as options through "Other", and a found answer it leaves alone', async () => {
+  const calls = [];
+  const row = { locator: selector => ({ check: async () => { calls.push(['check', selector]); }, fill: async () => { calls.push(['fill', selector]); } }) };
+  const page = { locator: selector => { calls.push(['row', selector]); return row; },
+    waitForResponse: async () => ({ status: () => 201 }), click: async selector => { calls.push(['click', selector]); } };
+  const conflict = release3Encounter();
+  conflict.questions = [conflict.questions[1]];
+  assert.equal((await walk.answerFirstQuestion(page, { base: BASE }, conflict)).status, 201);
+  assert.deepEqual(calls.map(item => item[0]), ['row', 'check', 'fill', 'click']);
+  assert.equal(calls[1][1], 'input[data-found-choice="q2"][value="other"]');
+  calls.length = 0;
+  await walk.answerFirstQuestion(page, { base: BASE }, release3Encounter());  // a found answer: typed beside it, untouched
+  assert.deepEqual(calls.map(item => item[0]), ['row', 'fill', 'click']);
+});
+
+// --- release 3 in a browser, on the preview's opt-in switch (lane U's D-X-72 mock) -----------------------------------------
+
+// The release-3 walk's context on the preview: the member's session, a fresh scan, the page's own deadline.
+async function release3Kit(t) {
+  const kit = await browserKit(t);
+  const context = await kit.browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
+  const page = await context.newPage();
+  const switched = await page.request.post(`${kit.base}/__preview__/release3`);
+  assert.equal(switched.status(), 204, 'the preview has no release-3 switch: lane U\'s D-X-72 mock is not on this tree');
+  const session = await (await page.request.get(`${kit.base}/api/session`, { headers: walk.CLIENT_HEADERS })).json();
+  const out = scratch();
+  const ctx = { base: kit.base, deadlineSeconds: 120, session, idleStays: 0, out, docDir: out,
+    scan: walk.scanContext({ allowed: [new URL(kit.base).host] }), hits: { json: [], header: [], dom: [], file: [], bundle: [] }, contract: new Set() };
+  // the preview plays its own synthetic colonoscopy note for an upload of that name: the release-3 passages are its lines
+  const file = path.join(out, 'synthetic-colonoscopy-note.txt');
+  fs.writeFileSync(file, 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT\nDate of service: 2026-11-05\nColonoscopy with polypectomy.\n');
+  const doc = walk.documentsOf(file, { serviceDate: null, insurance: 'medicare' })[0];
+  return { ...kit, context, page, session, ctx, doc };
+}
+
+// The answers file the walk sends on the preview's release-3 document: its found answer used, the conflict answered in
+// his own words through "Other", the question not found answered, and the date corrected.
+function previewAnswers(enc) {
+  const conflict = enc.questions.find(question => question.found?.state === 'conflicting');
+  const missing = enc.questions.find(question => question.found?.state === 'not_found');
+  return { schema: walk.ANSWERS_SCHEMA, encounter: enc.id, round: enc.round.number, use_all_found: true, service_date: '2026-11-04',
+    answers: [{ question_id: conflict.id, text: 'The descending colon polyp only.' }, { question_id: missing.id, text: 'The preparation was adequate.' }] };
+}
+
+test('release 3 on the preview\'s switch: the walk reads the answer step, the diagnoses, the found answers and the date as served, approves a diagnosis, sends the answers file, changes a found answer (D-X-72, D-X-76)', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { page, session, ctx, doc, base } = await release3Kit(t);
+  const uploaded = await walk.uploadDocument(page, ctx, doc);
+  assert.equal(uploaded.status, 201);
+  const record = { phases: [] };
+  let seen = null;
+  const enc = await walk.waitForRound(page, ctx, uploaded.id, record, null, { onPhase: async polled => {
+    if (polled.progress?.phase === 'answering' && !seen) seen = await walk.answeringOnPage(page, ctx, polled);
+  } });
+  assert.equal(enc.progress.phase, 'done');
+  assert.notEqual(walk.answeringChecks(seen, record.phases)[0].status, 'fail', JSON.stringify(seen));
+  // round 1 as served and as drawn: two diagnoses, the first line's pointers, a found answer, a conflict, one not found
+  assert.equal(walk.diagnosesOf(enc).length, 2);
+  assert.deepEqual(failed(walk.jsonChecks(enc, doc)), []);
+  assert.deepEqual(failed(walk.domChecks(enc, await walk.viewFor(page, ctx, enc), base)), []);
+  // a diagnosis approved through the dialog with the session's diagnosis acknowledgement
+  const item = walk.readyDiagnosis(enc);
+  const approved = await walk.approveDiagnosis(page, ctx, enc, item);
+  assert.equal(approved.kind, 'checkbox');
+  assert.ok(approved.shown.includes(session.diagnosis_acknowledgement.replace(/\s+/g, ' ').trim()), approved.shown);
+  assert.deepEqual(walk.decisionRequestProblems(approved.body, enc, item, session.diagnosis_acknowledgement), []);
+  // the preview's answer is held at the end, so the rest of the walk is read whatever it says
+  const pending = approved.status === 201 ? [] : [`the preview answered the diagnosis decision ${approved.status}, not 201 (lane U's mock takes it with the diagnosis acknowledgement: NEEDS U-3)`];
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Escape');
+  // the answers file in one send: Use (or Use all), his words for the conflict and the question not found, the date
+  await walk.viewFor(page, ctx, enc);
+  const file = previewAnswers(enc);
+  const sent = await walk.sendAnswersFile(page, ctx, enc, file);
+  assert.equal(sent.status, 201);
+  assert.deepEqual(walk.answersFileRequestProblems(sent.body, enc, file, sent), []);
+  assert.equal(sent.used.length, enc.questions.filter(question => question.found?.state === 'found').length);
+  const after = await walk.waitForRound(page, ctx, enc.id, record, enc.round.number);
+  assert.deepEqual(walk.answersFileRoundProblems(enc, after, file, sent), []);
+  // one found answer changed in the walk's words through the earlier answers' "Send changes"
+  const target = walk.foundToChange(after);
+  assert.ok(target, 'the used found answer is listed, and may change');
+  await walk.viewFor(page, ctx, after);
+  const changed = await walk.changeFoundAnswer(page, ctx, after, target);
+  assert.equal(changed.status, 201);
+  assert.deepEqual(walk.changeRequestProblems(changed.body, target), []);
+  const again = await walk.waitForRound(page, ctx, enc.id, record, after.round.number, { busyFirst: true });
+  assert.deepEqual(walk.changeRecordProblems(again, target), []);
+  // the automatic round: its banner and a withdrawn answer that keeps Change alone, drawn as served
+  assert.equal((await page.request.post(`${base}/__preview__/automatic`)).status(), 204);
+  const automatic = await walk.waitForRound(page, ctx, enc.id, record, again.round.number, { busyFirst: true });
+  assert.equal(automatic.round.automatic, true);
+  const drawn = await walk.viewFor(page, ctx, automatic);
+  assert.deepEqual(failed(walk.domChecks(automatic, drawn, base).filter(entry => ['dom.banner', 'dom.answers', 'dom.found'].includes(entry.id))), []);
+  assert.deepEqual(pending, []);
+});
+
+test('release 3 on the preview\'s switch: verifyDocument in the answers-file mode sends the file and, asked, changes a found answer (A5; M-9)', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { page, ctx, doc, base } = await release3Kit(t);
+  const uploaded = await walk.uploadDocument(page, ctx, doc);
+  const first = await walk.waitForRound(page, ctx, uploaded.id, { phases: [] });
+  const { request: playwrightRequest } = require(walk.PLAYWRIGHT);
+  const anonymous = await playwrightRequest.newContext();
+  t.after(() => anonymous.dispose());
+  const record = await walk.verifyDocument(page, ctx, { anonymous }, doc,
+    { mode: 'answers-file', encounter: uploaded.id, answersFile: previewAnswers(first), changeFound: true });
+  const status = id => (record.checks.find(item => item.id === id) || {}).status;
+  assert.equal(record.mode, 'answers-file');
+  assert.equal(record.answers_file?.status, 201, JSON.stringify(record.answers_file));
+  for (const id of ['answers.file.round', 'answers.file.request', 'answers.file.sent', 'answers.file.recorded']) assert.equal(status(id), 'pass', id);
+  assert.equal(record.found_change?.found_answer, walk.foundOf(first.questions.find(question => question.found?.state === 'found')).id,
+    'the walk changed the found answer it used');
+  for (const id of ['change.request', 'change.saved', 'change.recorded']) assert.equal(status(id), 'pass', id);
+  assert.ok(record.checks.some(item => item.id === 'bundle.fetched'), 'record.json is asked for through the bundle route');
+  assert.ok(base);
+});
+
+test('release 3 in a browser: the page\'s answer step is read as drawn - its title and its active step in the one phrase (D-X-76)', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { base, served, open } = await browserKit(t);
+  const enc = await served(READY_ID);
+  enc.progress = { ...enc.progress, phase: 'answering', busy: true, finished_at: null };
+  const { page } = await open(READY_ID, enc, async item => {
+    await item.route(`**/api/encounters/${READY_ID}`, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(enc) }));
+  });
+  const ctx = { base, scan: walk.scanContext({}), hits: { json: [], header: [], dom: [], file: [], bundle: [] } };
+  const seen = await walk.answeringOnPage(page, ctx, enc);
+  assert.deepEqual(walk.answeringChecks(seen, ['answering']).map(item => item.status), ['pass'], JSON.stringify(seen));
 });

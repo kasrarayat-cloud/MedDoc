@@ -159,7 +159,55 @@ const REVIEW_DIALOG = { dialog: '#reviewDialog', label: '#reviewAcknowledgement'
   note: '#reviewNote', save: '#saveReview' };
 const USAGE = 'usage: walk.cjs --base-url URL --credentials FILE --docs DIR_OR_FILE --out DIR '
   + '[--deadline-seconds N] [--allow-live-provider] [--service-date YYYY-MM-DD] '
-  + '[--insurance medicare|medicaid|commercial|unknown] [--workspace NAME] [--admin-url URL]';
+  + '[--insurance medicare|medicaid|commercial|unknown] [--workspace NAME] [--admin-url URL] '
+  + '[--hold-answers | --encounter UUID --answers FILE] [--change-found]\n'
+  + '       walk.cjs --practice-export DIR --evidence WALK_EVIDENCE.json --out DIR [--docs DIR_OR_FILE] '
+  + '[--scan-evidence SCAN_EVIDENCE.json]';
+// Release 3 (FEATURES-SPEC R3-15 to R3-18; rulings D-X-72 to D-X-76): the page's diagnoses, its answers found in the
+// document, the date of service and the answer step, by the selectors and words the page draws (studio/static/studio/
+// app.js) and the contract serves (customer-contract.json), and the walk's own files.
+const ANSWERING_STEP = 'Looking for answers in the document';  // the contract's vocabulary.answering_step
+const ANSWERING_STEPS = [['reading', 'done'], ['checking', 'done'], ['answering', 'active'], ['finished', 'waiting']];
+const DIAGNOSES_SECTION = '#diagnosesSection';
+const DIAGNOSIS_LINE = /^[DE][1-9][0-9]*$/;
+const DIAGNOSIS_LETTERS = 'ABCDEFGHIJKL';  // A to L by list order; the 13th and later have none (R3-15)
+const DECIDABLE_CODE_CHARS = 8;  // the longest code a decision holds: a longer one is shown, never decided (D-F-51)
+const FOUND_STATES = ['found', 'conflicting', 'not_found'];
+const ANSWER_KINDS = ['practice', 'found', 'chosen'];
+const FOUND_LABEL = 'Found in the document';
+const READ_AS = 'The coding review read this as:';
+const NOT_FOUND_TEXT = 'Not found in the document.';
+const NOT_DOCUMENTED = 'Not documented';
+const CHOSEN_LABEL = 'Chosen between passages that say different things';
+const CORRECT_DATE = 'Correct the date of service';
+const CORRECTED_BY = 'Date of service corrected by';
+const WITHDRAWN_SENTENCE = /^Withdrawn by CPT Studio on .+\. Answer this question yourself\.$/;
+const UUID_TEXT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// The answers file (--answers): ops/eval/answers_file.py writes it from the key, the reader's mapping and the export.
+const ANSWERS_SCHEMA = 'cpt-studio-walk-answers@1';
+const MAX_ANSWER_CHARS = 2000;
+// The words the walk's change of a found answer sends (A5): synthetic, the walk's own, never a key's answer.
+const WALK_CHANGE = 'Changed by the walk: a synthetic answer in the reviewer\'s own words.';
+// record.json and the practice export (studio/record_bundle.py FORMAT, PRACTICE_FORMAT), and the export mode's evidence.
+const BUNDLE_FORMAT = 'cpt-studio-record-bundle@1';
+const PRACTICE_FORMAT = 'cpt-studio-practice-export@1';
+const EXPORT_EVIDENCE_SCHEMA = 'cpt-studio-walk-export-evidence@1';
+const SCAN_EVIDENCE_SCHEMA = 'cpt-studio-customer-scan@1';  // ops/scan_customer.py's evidence
+// The activity's fixed sentences the walk's acts must add (studio/customer.py, R3-17), each after the member's label.
+const ACTIVITY_CHANGED = 'changed an answer found in the document.';
+const ACTIVITY_DATE = 'corrected the date of service.';
+// What I7 reads of a document's checks (8.2 I7: diagnoses in the page, the approved report, the PDF and record.json;
+// the practice export is the export mode's): a check whose id starts with one of these.
+const I7_PAGE = ['json.contract', 'json.diagnoses', 'json.pointers', 'json.found', 'json.answers', 'dom.diagnoses',
+  'dom.pointers', 'dom.found', 'dom.answers', 'dom.codes.rows', 'scan.json', 'scan.dom', 'contract.reads'];
+const I7_REPORTS = ['export.approved.diagnoses', 'export.draft.diagnoses'];
+const I7_RECORD = ['bundle.', 'scan.bundle'];
+// What of a practice export is scanned with the customer denylist (I7): each document's record.json and the practice's
+// tables of documents, codes, decisions and answers - its wording. Not scanned: manifest.json and SHA256SUMS, which
+// carry every file's sha256 by design (release 1, D2: the practice checks its copy with them), the audit trail (ids
+// and counts, read whole by the lead), and the originals, converted documents and reports (the document is the
+// customer's own; a report's wording is ops/scan_customer.py's).
+const EXPORT_SCANNED_TABLES = ['documents.csv', 'codes.csv', 'decisions.csv', 'answers.csv'];
 
 class UsageError extends Error {}
 
@@ -261,11 +309,12 @@ function warn(id, reason, data) {
 }
 
 function parseArgs(argv) {
-  const flags = new Set(['allow-live-provider']);
+  const flags = new Set(['allow-live-provider', 'hold-answers', 'change-found']);
   const values = new Set(['base-url', 'credentials', 'docs', 'out', 'deadline-seconds', 'service-date', 'insurance',
-    'workspace', 'admin-url', 'release']);
+    'workspace', 'admin-url', 'release', 'answers', 'encounter', 'practice-export', 'evidence', 'scan-evidence']);
   const opts = { deadlineSeconds: DEFAULT_DEADLINE_SECONDS, allowLiveProvider: false, serviceDate: null,
-    insurance: 'commercial', workspace: null, adminUrl: null, release: null };
+    insurance: 'commercial', workspace: null, adminUrl: null, release: null, holdAnswers: false, changeFound: false,
+    answers: null, encounter: null, practiceExport: null, evidence: null, scanEvidence: null, mode: 'upload' };
   for (let i = 0; i < argv.length; i += 1) {
     if (!argv[i].startsWith('--')) throw new UsageError(`unexpected argument ${argv[i]}`);
     const [name, inline] = argv[i].slice(2).split(/=(.*)/s);
@@ -280,9 +329,24 @@ function parseArgs(argv) {
       throw new UsageError(`unknown option --${name}`);
     }
   }
+  if (opts.practiceExport !== null) return practiceExportArgs(opts);
   for (const name of ['baseUrl', 'credentials', 'docs', 'out']) {
     if (!opts[name]) throw new UsageError(`missing --${name.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`);
   }
+  // release 3 (D-X-76): the answers-file mode sends an answers file on an encounter already coded; --hold-answers
+  // uploads and sends no answer (the lead reads round 1 before the doctor's answers go); --change-found changes one
+  // found answer (A5, a DEV document of the format pair: it starts a paid round)
+  if ((opts.answers === null) !== (opts.encounter === null)) {
+    throw new UsageError('--answers and --encounter go together: the answers file is sent on the encounter it names');
+  }
+  if (opts.encounter !== null && !UUID_TEXT.test(opts.encounter)) throw new UsageError('--encounter must be an encounter id (a UUID)');
+  if (opts.answers !== null && opts.holdAnswers) {
+    throw new UsageError('--hold-answers sends no answer and --answers sends the file\'s: give one or the other');
+  }
+  for (const [name, given] of [['evidence', opts.evidence], ['scan-evidence', opts.scanEvidence]]) {
+    if (given !== null) throw new UsageError(`--${name} is read with --practice-export only`);
+  }
+  opts.mode = opts.encounter === null ? 'upload' : 'answers-file';
   opts.baseUrl = checkedOrigin(opts.baseUrl, 'base-url');
   // the operator gate's control signs the member in at the admin door (A11): its origin is given, or read from the base
   opts.adminUrl = opts.adminUrl === null ? adminOriginOf(opts.baseUrl) : checkedOrigin(opts.adminUrl, 'admin-url');
@@ -305,6 +369,23 @@ function parseArgs(argv) {
   }
   if (!INSURANCE.includes(opts.insurance)) throw new UsageError(`--insurance must be one of ${INSURANCE.join(', ')}`);
   return opts;
+}
+
+// The export mode (--practice-export DIR --evidence FILE --out DIR, I7): the practice export export_workspace wrote on the
+// test instance, read where it was written - no browser, no sign-in, so nothing that signs in or uploads is taken.
+// --docs (optional) names the walked documents again, so their own text is set aside from the scan as the walk set it
+// aside; --scan-evidence names ops/scan_customer.py's evidence for the same encounters (the PDF reports' wording).
+function practiceExportArgs(opts) {
+  const signs = [['base-url', opts.baseUrl], ['credentials', opts.credentials], ['answers', opts.answers],
+    ['encounter', opts.encounter], ['admin-url', opts.adminUrl], ['release', opts.release], ['workspace', opts.workspace]];
+  for (const [name, given] of signs) {
+    if (given !== undefined && given !== null) {
+      throw new UsageError(`--${name} is not read with --practice-export: the export is read where it was written`);
+    }
+  }
+  if (!opts.evidence) throw new UsageError('missing --evidence (the walk evidence of the documents the export holds)');
+  if (!opts.out) throw new UsageError('missing --out');
+  return { ...opts, mode: 'practice-export' };
 }
 
 // The service date a synthetic document states on its own "Date of service:" or "Date of procedure:" line, or null.
@@ -587,11 +668,20 @@ function scanContext({ documentText = '', quotes = [], allowed = [] } = {}, list
 }
 
 function addQuotes(ctx, enc) {
-  for (const code of Array.isArray(enc?.codes) ? enc.codes : []) {
-    for (const quote of Array.isArray(code?.quotes) ? code.quotes : []) {
+  const add = quotes => {
+    for (const quote of Array.isArray(quotes) ? quotes : []) {
       if (typeof quote?.text === 'string' && collapse(quote.text)) ctx.quotes.add(collapse(quote.text));
     }
+  };
+  for (const code of Array.isArray(enc?.codes) ? enc.codes : []) add(code?.quotes);
+  // release 3 (R3-15): a diagnosis's quotes, a found answer's passages and options and an earlier answer's passages are
+  // the document's own words too; a reading is the coding review's, and is scanned
+  for (const item of Array.isArray(enc?.diagnoses) ? enc.diagnoses : []) add(item?.quotes);
+  for (const question of Array.isArray(enc?.questions) ? enc.questions : []) {
+    add(question?.found?.quotes);
+    add(question?.found?.options);
   }
+  for (const item of Array.isArray(enc?.answers) ? enc.answers : []) add(item?.quotes);
 }
 
 function excerpt(text, at, length) {
@@ -748,6 +838,122 @@ function jsonChecks(enc, doc) {
     `the encounter's context is ${JSON.stringify(context)}; uploaded ${doc.serviceDate}, ${doc.insurance}`));
   out.push(check('json.progress.phase', spec.encounter.keys.progress.keys.phase.enum.includes(enc?.progress?.phase),
     `progress.phase is ${JSON.stringify(enc?.progress?.phase)}`));
+  out.push(...release3JsonChecks(enc));
+  return out;
+}
+
+// --- release 3 in the JSON (R3-15; D-X-74): diagnoses, pointers, found answers, earlier answers ----------------------
+
+function diagnosesOf(enc) {
+  return (Array.isArray(enc?.diagnoses) ? enc.diagnoses : []).filter(isObject);
+}
+
+// A question's answer found in the document, as served, or null.
+function foundOf(question) {
+  return isObject(question?.found) ? question.found : null;
+}
+
+// Whether the page offers a conflict's passages as options: at least two, each with the text a choice of it sends.
+function offersOptions(found) {
+  const options = Array.isArray(found?.options) ? found.options : [];
+  return found?.state === 'conflicting' && options.length >= 2;
+}
+
+// The fixed rendering of a passage chosen in a conflict (studio/customer.py chosen_text, R3-14): its text, then its
+// page when it has one.
+function choiceOf(quote) {
+  const page = Number.isInteger(quote?.page) && quote.page > 0 ? ` (page ${quote.page})` : '';
+  return `The document says: «${String(quote?.text ?? '')}»${page}`;
+}
+
+// The actions a diagnosis offers: a code line's, except that a code longer than a decision holds offers none (D-F-51).
+function expectedDiagnosisActions(item) {
+  if (isObject(item?.decision)) return ['revoke'];
+  if (String(item?.code ?? '').length > DECIDABLE_CODE_CHARS || !DIAGNOSIS_LINE.test(String(item?.line ?? ''))) return [];
+  return expectedActions(item);
+}
+
+// What is wrong with one list of a code row's pointers ({letter, line, code}): a pointer naming a listed diagnosis
+// carries that diagnosis's letter and code; one naming none, letter and code null (R3-15).
+function pointerProblems(pointers, byLine, name) {
+  const problems = [];
+  (Array.isArray(pointers) ? pointers : []).forEach((pointer, index) => {
+    const listed = byLine.get(pointer?.line);
+    const want = listed ? [listed.letter ?? null, listed.code] : [null, null];
+    if ((pointer?.letter ?? null) !== want[0] || (pointer?.code ?? null) !== want[1]) {
+      problems.push(`${name} pointer ${index + 1} (${pointer?.line}) reads ${JSON.stringify([pointer?.letter ?? null, pointer?.code ?? null])}, not ${JSON.stringify(want)}`);
+    }
+  });
+  return problems;
+}
+
+function release3JsonChecks(enc) {
+  const out = [];
+  const diagnoses = diagnosesOf(enc);
+  const dx = [];
+  const lines = new Set();
+  // decisions-2 U-Q1: a round's diagnoses are shown by its own ICD-10 mode, read-only (no action) once the live setting
+  // is off; can_correct_date (ICD-10 on, a reviewer, no job running) says the setting is on, and then each diagnosis
+  // offers what its status and decision allow
+  const live = enc?.can_correct_date === true;
+  diagnoses.forEach((item, index) => {
+    const name = `${item.line} ${item.code}`;
+    if (!DIAGNOSIS_LINE.test(String(item.line ?? ''))) dx.push(`${name}: not a D or E line`);
+    if (lines.has(item.line)) dx.push(`${name}: its line is served twice`);
+    lines.add(item.line);
+    const letter = index < DIAGNOSIS_LETTERS.length ? DIAGNOSIS_LETTERS[index] : null;
+    if ((item.letter ?? null) !== letter) dx.push(`${name}: letter ${JSON.stringify(item.letter ?? null)}, not ${JSON.stringify(letter)}`);
+    const readOnly = !live && sameList(item.allowed_actions, []);
+    if (!sameList(item.allowed_actions, expectedDiagnosisActions(item)) && !readOnly) {
+      dx.push(`${name} offers [${sorted(item.allowed_actions)}], not [${expectedDiagnosisActions(item)}]`);
+    }
+  });
+  out.push(check('json.diagnoses', dx.length === 0, dx.length ? dx.slice(0, 8).join('; ')
+    : `${diagnoses.length} diagnosis(es): D/E lines, letters A to L by order, each offering what its status and decision allow`));
+  const byLine = new Map(diagnoses.map(item => [item.line, item]));
+  const pointers = [];
+  for (const code of Array.isArray(enc?.codes) ? enc.codes : []) {
+    const name = rowName(code);
+    pointers.push(...pointerProblems(code?.diagnoses, byLine, name));
+    const second = code?.second_check_diagnoses;
+    if (second !== null && second !== undefined) {
+      pointers.push(...pointerProblems(second, byLine, `${name} (second check)`));
+      if (JSON.stringify(second) === JSON.stringify(code?.diagnoses ?? [])) pointers.push(`${name}: the second check's pointers are served though they are the same`);
+    }
+  }
+  out.push(check('json.pointers', pointers.length === 0, pointers.length ? pointers.slice(0, 8).join('; ')
+    : 'every pointer names a listed diagnosis by its letter and code, or names none with both null'));
+  const found = [];
+  for (const question of Array.isArray(enc?.questions) ? enc.questions : []) {
+    const own = foundOf(question);
+    if (!own) continue;
+    const quotes = Array.isArray(own.quotes) ? own.quotes : [];
+    const options = Array.isArray(own.options) ? own.options : [];
+    const where = `question ${question.id}`;
+    if (!FOUND_STATES.includes(own.state)) found.push(`${where}: state ${JSON.stringify(own.state)}`);
+    if (own.state === 'found' && (!quotes.length || options.length)) found.push(`${where}: found with ${quotes.length} passage(s) and ${options.length} option(s)`);
+    if (own.state !== 'found' && own.reading !== null && own.reading !== undefined) found.push(`${where}: a reading served for ${own.state}`);
+    if (own.state === 'not_found' && (quotes.length || options.length)) found.push(`${where}: not found, with passages or options`);
+    if (own.state === 'conflicting' && options.length === 1) found.push(`${where}: one passage offered as an option`);
+    options.forEach((option, index) => {
+      if (option?.choice !== choiceOf(option)) found.push(`${where}: option ${index + 1}'s choice is not its passage's fixed rendering`);
+    });
+  }
+  out.push(check('json.found', found.length === 0, found.length ? found.slice(0, 8).join('; ')
+    : 'each found answer in its state: found with its passages, a conflict\'s options (two or more) each with its fixed choice, not found with none'));
+  const answers = [];
+  (Array.isArray(enc?.answers) ? enc.answers : []).forEach((item, index) => {
+    const where = `answer ${index + 1}`;
+    const quotes = Array.isArray(item?.quotes) ? item.quotes : [];
+    if (item?.kind === undefined) return;  // a release-2 answer: the contract says whether it may be
+    if (!ANSWER_KINDS.includes(item.kind)) answers.push(`${where}: kind ${JSON.stringify(item.kind)}`);
+    if (item.kind === 'found' && (item.answer !== '' || !quotes.length)) answers.push(`${where}: a found answer with words of its own, or no passage`);
+    if (item.kind === 'practice' && (quotes.length || (item.reading ?? null) !== null)) answers.push(`${where}: a practice answer with passages or a reading`);
+    if (item.kind !== 'found' && (item.withdrawn ?? null) !== null) answers.push(`${where}: withdrawn, but not found in the document`);
+    if (item.kind !== 'found' && item.can_change === true) answers.push(`${where}: changeable, but not found in the document`);
+  });
+  out.push(check('json.answers', answers.length === 0, answers.length ? answers.slice(0, 8).join('; ')
+    : 'each earlier answer of its kind: a found one only its passages and reading, the only one changeable or withdrawn'));
   return out;
 }
 
@@ -762,25 +968,52 @@ function readEncounterDom() {
   const frame = viewer ? (viewer.tagName === 'IFRAME' ? viewer : viewer.querySelector('iframe')) : null;
   const original = Array.from(document.querySelectorAll('a')).find(a => /download original/i.test(a.textContent || ''));
   const notes = document.querySelector('section#notesPanel');
+  const row = li => {
+    const badge = li.querySelector('.status');
+    const dxNote = li.querySelector('.dx-note');
+    return { line: li.getAttribute('data-line'), code: li.getAttribute('data-code'), status: li.getAttribute('data-status'),
+      number: li.querySelector('.code-number') ? text(li.querySelector('.code-number')) : null,
+      units: li.querySelector('.code-units') ? text(li.querySelector('.code-units')) : null,
+      modifiers: li.querySelector('.code-modifiers') ? text(li.querySelector('.code-modifiers')) : null,
+      badge: badge ? { status: badge.getAttribute('data-status'), text: text(badge) } : null,
+      reason: li.querySelector('.code-reason') ? text(li.querySelector('.code-reason')) : null,
+      check: li.querySelector('.code-check:not(.dx-note)') ? text(li.querySelector('.code-check:not(.dx-note)')) : null,
+      note: dxNote ? text(dxNote) : null,
+      quotes: Boolean(li.querySelector('.code-quotes')),
+      pointers: Array.from(li.querySelectorAll('.code-pointers')).map(text),
+      hints: Array.from(li.querySelectorAll('.code-hint')).map(text),
+      buttons: Array.from(li.querySelectorAll('button[data-decision]')).map(b => ({ decision: b.getAttribute('data-decision'),
+        code: b.getAttribute('data-code'), line: b.getAttribute('data-line') })) };
+  };
+  const diagnoses = document.querySelector('#diagnosesSection');
+  const answers = document.querySelector('section#answersPanel');
+  const datePanel = document.querySelector('section.date-panel');
+  const banner = document.querySelector('.found-banner');
   return {
-    progress: panel ? { phase: panel.getAttribute('data-phase'), steps: Array.from(panel.querySelectorAll('.progress-step'))
-      .map(step => ({ step: step.getAttribute('data-step'), state: step.getAttribute('data-state') })) } : null,
+    progress: panel ? { phase: panel.getAttribute('data-phase'), title: text(panel.querySelector('#progressTitle')),
+      steps: Array.from(panel.querySelectorAll('.progress-step'))
+        .map(step => ({ step: step.getAttribute('data-step'), state: step.getAttribute('data-state'), label: text(step.querySelector('strong')) })) } : null,
     questions: questions ? { heading: text(questions.querySelector('h1, h2, h3, h4')), send: Boolean(document.querySelector('#sendAnswers')),
-      rows: Array.from(questions.querySelectorAll('.question-row')).map(row => ({ id: row.getAttribute('data-question'),
-        text: text(row), textarea: Boolean(row.querySelector('textarea')) })) } : null,
-    codes: Array.from(document.querySelectorAll('ol#codesList > li.code-row')).map(li => {
-      const badge = li.querySelector('.status');
-      return { line: li.getAttribute('data-line'), code: li.getAttribute('data-code'), status: li.getAttribute('data-status'),
-        number: li.querySelector('.code-number') ? text(li.querySelector('.code-number')) : null,
-        units: li.querySelector('.code-units') ? text(li.querySelector('.code-units')) : null,
-        modifiers: li.querySelector('.code-modifiers') ? text(li.querySelector('.code-modifiers')) : null,
-        badge: badge ? { status: badge.getAttribute('data-status'), text: text(badge) } : null,
-        reason: li.querySelector('.code-reason') ? text(li.querySelector('.code-reason')) : null,
-        check: li.querySelector('.code-check') ? text(li.querySelector('.code-check')) : null,
-        quotes: Boolean(li.querySelector('.code-quotes')),
-        buttons: Array.from(li.querySelectorAll('button[data-decision]')).map(b => ({ decision: b.getAttribute('data-decision'),
-          code: b.getAttribute('data-code') })) };
-    }),
+      useAll: Boolean(questions.querySelector('[data-action="use-all"]')),
+      rows: Array.from(questions.querySelectorAll('.question-row')).map(item => {
+        const box = item.querySelector('textarea[data-answer]') || item.querySelector('textarea');
+        return { id: item.getAttribute('data-question'), text: text(item), textarea: Boolean(box), draft: box ? box.value : null,
+          found: { box: Boolean(item.querySelector('.found-box')), label: text(item.querySelector('.found-label')),
+            none: text(item.querySelector('.found-none')), reading: text(item.querySelector('.found-reading')),
+            passages: item.querySelectorAll('.found-box .code-quote').length, chosen: text(item.querySelector('.found-chosen')),
+            picks: Array.from(item.querySelectorAll('[data-found-pick]')).map(b => ({ pick: b.getAttribute('data-found-pick'), pressed: b.getAttribute('aria-pressed') })),
+            choices: Array.from(item.querySelectorAll('input[data-found-choice]')).map(input => ({ value: input.value, checked: input.checked })) } };
+      }) } : null,
+    codes: Array.from(document.querySelectorAll('ol#codesList > li.code-row')).map(row),
+    diagnoses: diagnoses ? { heading: text(diagnoses.querySelector('h2')), rows: Array.from(diagnoses.querySelectorAll('li.code-row')).map(row) } : null,
+    answers: answers ? Array.from(answers.querySelectorAll('li.answer-item')).map(item => ({
+      question: text(item.querySelector('.answer-question')), label: text(item.querySelector('.found-label')),
+      reading: text(item.querySelector('.found-reading')), withdrawn: text(item.querySelector('.found-none')),
+      passages: item.querySelectorAll('.code-quote').length,
+      change: item.querySelector('[data-answer-change]') ? item.querySelector('[data-answer-change]').getAttribute('data-answer-change') : null,
+      reject: item.querySelector('[data-answer-reject]') ? item.querySelector('[data-answer-reject]').getAttribute('data-answer-reject') : null })) : null,
+    date: datePanel ? { text: text(datePanel), correct: Boolean(datePanel.querySelector('[data-action="correct-date"]')) } : null,
+    banner: banner ? text(banner) : null,
     quotesPanel: Boolean(document.querySelector('#quotesPanel')),
     quotes: Array.from(document.querySelectorAll('#quotesPanel .quote')).map(q => ({ code: q.getAttribute('data-code'),
       page: q.getAttribute('data-page') })),
@@ -822,7 +1055,9 @@ function quoteKey(code, page) {
 
 // The quotes the page lists, in its order: {code, line, text, page} of every quote of every code that has words.
 function servedQuotes(enc) {
-  return (Array.isArray(enc?.codes) ? enc.codes : []).flatMap(code => (Array.isArray(code?.quotes) ? code.quotes : [])
+  // release 3 (R3-16): the panel lists the diagnoses' quotes after the codes', each diagnosis as a row of its own
+  const rows = [...(Array.isArray(enc?.codes) ? enc.codes : []), ...diagnosesOf(enc).filter(item => collapse(item.code))];
+  return rows.flatMap(code => (Array.isArray(code?.quotes) ? code.quotes : [])
     .filter(quote => typeof quote?.text === 'string' && quote.text.trim())
     .map(quote => ({ code: code.code, line: code.line ?? null, text: quote.text.trim(), page: Number.isInteger(quote.page) && quote.page > 0 ? quote.page : null })));
 }
@@ -2460,10 +2695,12 @@ function domChecks(enc, dom, base) {
     : 'each badge states the status served, or the decision made'));
   out.push(check('dom.codes.actions', buttons.length === 0, buttons.length ? buttons.slice(0, 10).join('; ')
     : 'each row offers exactly the actions allowed, and no other'));
-  const quoted = codes.flatMap(code => (Array.isArray(code.quotes) ? code.quotes : []).map(quote => quoteKey(code.code, quote?.page))).sort();
+  // release 3 (R3-16): the panel lists each diagnosis's quotes too, after the codes'
+  const quotedRows = [...codes, ...diagnosesOf(enc).filter(item => collapse(item.code))];
+  const quoted = quotedRows.flatMap(code => (Array.isArray(code.quotes) ? code.quotes : []).map(quote => quoteKey(code.code, quote?.page))).sort();
   const listed = (dom?.quotes || []).map(quote => quoteKey(quote.code, quote.page === '' ? null : quote.page)).sort();
   out.push(check('dom.quotes', (quoted.length === 0 || dom?.quotesPanel) && JSON.stringify(quoted) === JSON.stringify(listed),
-    `#quotesPanel lists ${listed.length} quote(s); the codes carry ${quoted.length}`));
+    `#quotesPanel lists ${listed.length} quote(s); the codes and diagnoses carry ${quoted.length}`));
   const questions = Array.isArray(enc?.questions) ? enc.questions : [];
   const qrows = dom?.questions?.rows || [];
   let questionsOk;
@@ -2479,12 +2716,16 @@ function domChecks(enc, dom, base) {
       problems.push(`rows ${JSON.stringify(qrows.map(row => row.id))} for questions ${JSON.stringify(questions.map(item => item.id))}`);
     }
     questions.forEach((item, index) => {
-      if (qrows[index] && !qrows[index].textarea) problems.push(`question ${item.id} has no textarea`);
+      // release 3 (R3-16): a conflict offered as options has no box until "Other" is picked; every other question has one
+      const typing = !offersOptions(foundOf(item));
+      if (qrows[index] && qrows[index].textarea !== typing) {
+        problems.push(typing ? `question ${item.id} has no textarea` : `question ${item.id} offers a textarea before "Other" is picked`);
+      }
       if (qrows[index] && collapse(item.text) && !qrows[index].text.includes(collapse(item.text))) problems.push(`question ${item.id}'s text is not shown`);
     });
     if (dom?.questions && !dom.questions.send) problems.push('no #sendAnswers');
     questionsOk = problems.length === 0;
-    questionsWhy = questionsOk ? `${questions.length} question(s), each with its textarea, and #sendAnswers` : problems.join('; ');
+    questionsWhy = questionsOk ? `${questions.length} question(s), each with its textarea (a conflict's options in its place), and #sendAnswers` : problems.join('; ');
   }
   out.push(check('dom.questions', questionsOk, questionsWhy));
   const notes = (Array.isArray(enc?.notes) ? enc.notes : []).map(note => collapse(typeof note === 'string' ? note : note?.text)).filter(Boolean);
@@ -2496,6 +2737,151 @@ function domChecks(enc, dom, base) {
     && sameTarget(dom.viewer.original, documentPart.original_url, base),
   `#documentViewer views ${JSON.stringify(dom?.viewer?.view ?? null)} and "Download original" ${JSON.stringify(dom?.viewer?.original ?? null)}; served ${documentPart.view_url} and ${documentPart.original_url}`));
   if (enc?.readiness?.draft === true) out.push(check('dom.export', !!dom?.exportButton, 'the export button is offered while a draft can be made'));
+  out.push(...release3DomChecks(enc, dom));
+  return out;
+}
+
+// A pointer as a code row shows it (R3-16): the diagnosis's letter (its line from the 13th on) and code, or the line it
+// names when it names no diagnosis.
+function pointerText(pointer) {
+  return collapse(pointer?.code) ? `${collapse(pointer.letter) || collapse(pointer.line)} ${collapse(pointer.code)}`
+    : `${collapse(pointer?.line)} names no diagnosis`;
+}
+
+// The release-3 parts of the page against the encounter it was served (R3-16; D-X-73, D-X-74, D-X-76): the diagnoses
+// section outside ol#codesList, each diagnosis's cells, each code row's pointers and ICD-10-CM fact, each question's
+// found answer with nothing picked and no box filled, the earlier answers, the date of service and the automatic
+// round's banner. Each holds vacuously on an encounter with none of them (flags off: release 2's page).
+function release3DomChecks(enc, dom) {
+  const out = [];
+  const diagnoses = diagnosesOf(enc).filter(item => collapse(item.code));
+  const rows = dom?.diagnoses?.rows || [];
+  const inCodes = (dom?.codes || []).filter(row => DIAGNOSIS_LINE.test(String(row.line ?? '')));
+  const drawn = rows.map(row => [row.line ?? null, row.code, row.status]);
+  const served = diagnoses.map(item => [item.line ?? null, item.code, item.status]);
+  const listed = diagnoses.length ? Boolean(dom?.diagnoses) && JSON.stringify(drawn) === JSON.stringify(served) : !dom?.diagnoses;
+  out.push(check('dom.diagnoses', inCodes.length === 0 && listed, inCodes.length
+    ? `${inCodes.length} diagnosis row(s) drawn inside ol#codesList` : listed
+      ? (diagnoses.length ? `${DIAGNOSES_SECTION} lists the ${diagnoses.length} diagnosis(es) in order, each with its line and status, outside ol#codesList`
+        : `no diagnosis is served and no ${DIAGNOSES_SECTION} is drawn`)
+      : `${DIAGNOSES_SECTION} rows ${JSON.stringify(drawn)}; served ${JSON.stringify(served)}`));
+  const cells = [];
+  diagnoses.forEach((item, index) => {
+    const row = rows[index];
+    if (!row || row.code !== item.code || row.line !== item.line) return;
+    const name = `${item.line} ${item.code}`;
+    const number = row.number || '';
+    if (!showsToken(number, item.code) || (item.letter && !number.startsWith(`${item.letter} `))) cells.push(`${name}: .code-number ${JSON.stringify(row.number)}`);
+    if (collapse(item.title) && !(row.units || '').includes(collapse(item.title))) cells.push(`${name}: its official title is not shown`);
+    const note = collapse(item.reference?.text);
+    if (note && !(row.note || '').includes(note)) cells.push(`${name}: the official list's note is not shown`);
+    if (row.reason === null || (collapse(item.reason) && !row.reason.includes(collapse(item.reason)))) cells.push(`${name}: .code-reason`);
+    const decided = isObject(item.decision) ? DECISION_WORDS[item.decision.action] : null;
+    if (!row.badge) {
+      cells.push(`${name}: no .status badge`);
+    } else if (decided ? !row.badge.text.includes(decided)
+      : row.badge.status !== item.status || !row.badge.text.includes(collapse(item.status_label))) {
+      cells.push(`${name}: the badge reads ${JSON.stringify(row.badge.text)}`);
+    }
+    const shown = row.buttons.map(button => button.decision);
+    if (!sameList(shown, item.allowed_actions) || row.buttons.some(button => button.code !== item.code || button.line !== item.line)) {
+      cells.push(`${name}: buttons [${sorted(shown)}], allowed [${sorted(item.allowed_actions)}]`);
+    }
+  });
+  out.push(check('dom.diagnoses.cells', cells.length === 0, cells.length ? cells.slice(0, 10).join('; ')
+    : 'each diagnosis shows its letter and code, its title, the official list\'s note, its reason, its badge and exactly its actions'));
+  const pointers = [];
+  (Array.isArray(enc?.codes) ? enc.codes : []).forEach((code, index) => {
+    const row = (dom?.codes || [])[index];
+    if (!row || row.code !== code.code) return;
+    const mine = (Array.isArray(code.diagnoses) ? code.diagnoses : []).filter(isObject);
+    const theirs = (Array.isArray(code.second_check_diagnoses) ? code.second_check_diagnoses : []).filter(isObject);
+    const want = [...(mine.length ? [`Diagnoses: ${mine.map(pointerText).join(' · ')}`] : []),
+      ...(theirs.length ? [`Second check suggests: ${theirs.map(pointerText).join(' · ')}`] : [])];
+    if (JSON.stringify((row.pointers || []).map(collapse)) !== JSON.stringify(want)) {
+      pointers.push(`${rowName(code)}: shows ${JSON.stringify(row.pointers || [])}, served ${JSON.stringify(want)}`);
+    }
+    const fact = collapse(code.reference?.text);
+    if (fact && !(row.hints || []).some(hint => hint.includes(fact))) pointers.push(`${rowName(code)}: the line's ICD-10-CM fact is not shown`);
+  });
+  out.push(check('dom.pointers', pointers.length === 0, pointers.length ? pointers.slice(0, 8).join('; ')
+    : 'each code row shows its diagnoses as served (and the second check\'s where they differ), and its ICD-10-CM fact'));
+  const found = [];
+  const qrows = dom?.questions?.rows || [];
+  (Array.isArray(enc?.questions) ? enc.questions : []).forEach((question, index) => {
+    const row = qrows[index];
+    if (!row || row.id !== String(question.id)) return;
+    const own = foundOf(question);
+    const shown = row.found || {};
+    const where = `question ${question.id}`;
+    if (!own) {
+      if (shown.box || shown.none) found.push(`${where}: a found answer is shown where none is served`);
+    } else if (own.state === 'not_found') {
+      if (collapse(shown.none) !== NOT_FOUND_TEXT) found.push(`${where}: "${NOT_FOUND_TEXT}" is not shown`);
+    } else if (own.state === 'found') {
+      const quotes = Array.isArray(own.quotes) ? own.quotes : [];
+      if (!shown.box || collapse(shown.label) !== FOUND_LABEL) found.push(`${where}: not labelled "${FOUND_LABEL}"`);
+      if (shown.passages !== quotes.length) found.push(`${where}: ${shown.passages} passage(s) shown for ${quotes.length}`);
+      if (collapse(own.reading) && collapse(shown.reading) !== collapse(`${READ_AS} ${own.reading}`)) {
+        found.push(`${where}: the reading is not shown under its own label`);
+      }
+      const picks = (shown.picks || []).map(item => item.pick).sort();
+      if (JSON.stringify(picks) !== JSON.stringify(['reject', 'use'])) found.push(`${where}: picks [${picks}], not Use and Not right`);
+      if ((shown.picks || []).some(item => item.pressed !== 'false')) found.push(`${where}: a pick is pressed before he clicked it (D-F-35)`);
+    } else if (offersOptions(own)) {
+      const values = (shown.choices || []).map(item => item.value);
+      const want = [...own.options.map((_, at) => `option:${at}`), NOT_DOCUMENTED, 'other'];
+      if (JSON.stringify(values) !== JSON.stringify(want)) found.push(`${where}: options ${JSON.stringify(values)}, not ${JSON.stringify(want)}`);
+      if ((shown.choices || []).some(item => item.checked)) found.push(`${where}: an option is checked before he chose (D-F-33)`);
+    } else if (shown.passages !== (Array.isArray(own.quotes) ? own.quotes.length : 0) || (shown.choices || []).length) {
+      found.push(`${where}: a conflict's passages are not shown as help, or are offered as options`);
+    }
+    if (row.textarea && row.draft) found.push(`${where}: his answer box is filled before he typed (AHIMA 2026 p.27)`);
+  });
+  out.push(check('dom.found', found.length === 0, found.length ? found.slice(0, 8).join('; ')
+    : 'each found answer in its state, nothing picked or checked for him and no box filled'));
+  const answers = [];
+  const items = dom?.answers || [];
+  const listedAnswers = (Array.isArray(enc?.answers) ? enc.answers : []).filter(item => collapse(item?.question) || collapse(item?.answer));
+  const editable = enc?.permissions?.can_review === true && enc?.progress?.busy !== true;
+  listedAnswers.forEach((item, index) => {
+    const shown = items[index];
+    const where = `earlier answer ${index + 1}`;
+    if (!shown) return;
+    if (collapse(item.question) && shown.question !== collapse(item.question)) answers.push(`${where}: its question is not shown`);
+    if (item.kind === 'found' && UUID_TEXT.test(String(item.id ?? ''))) {
+      const withdrawn = (item.withdrawn ?? null) !== null;
+      const can = editable && item.can_change === true;
+      if (shown.label !== FOUND_LABEL) answers.push(`${where}: not labelled "${FOUND_LABEL}"`);
+      if (shown.passages !== (Array.isArray(item.quotes) ? item.quotes.length : 0)) answers.push(`${where}: its passages are not shown`);
+      if (collapse(item.reading) && shown.reading !== collapse(`${READ_AS} ${item.reading}`)) answers.push(`${where}: the reading is not shown under its own label`);
+      if (withdrawn !== Boolean(shown.withdrawn) || (withdrawn && !WITHDRAWN_SENTENCE.test(shown.withdrawn))) {
+        answers.push(`${where}: the withdrawal is ${withdrawn ? 'not said' : 'said of an answer in force'}`);
+      }
+      if ((shown.change === item.id) !== can) answers.push(`${where}: Change ${can ? 'is not offered' : 'is offered'}`);
+      if ((shown.reject === item.id) !== (can && !withdrawn)) answers.push(`${where}: Not right ${can && !withdrawn ? 'is not offered' : 'is offered'}`);
+    } else if (item.kind === 'chosen' && shown.label !== CHOSEN_LABEL) {
+      answers.push(`${where}: not labelled "${CHOSEN_LABEL}"`);
+    }
+  });
+  if (items.length !== listedAnswers.length) answers.push(`${items.length} earlier answer(s) listed for ${listedAnswers.length} served`);
+  out.push(check('dom.answers', answers.length === 0, answers.length ? answers.slice(0, 8).join('; ')
+    : `${listedAnswers.length} earlier answer(s), a found one with its passages, its reading apart, Change and Not right while it may change`));
+  const date = [];
+  const corrected = isObject(enc?.service_date_corrected) ? enc.service_date_corrected : null;
+  const correctable = enc?.can_correct_date === true && editable;
+  if (correctable !== Boolean(dom?.date?.correct)) date.push(`"${CORRECT_DATE}" ${correctable ? 'is not offered' : 'is offered though the date cannot be corrected'}`);
+  if (corrected && !(dom?.date?.text || '').includes(`${CORRECTED_BY} ${collapse(corrected.by) || 'CPT Studio'}`)) {
+    date.push('the corrected date of service is not shown with who corrected it');
+  }
+  out.push(check('dom.date', date.length === 0, date.length ? date.join('; ')
+    : `the date of service: ${corrected ? 'its correction shown with who made it' : 'no correction'}${correctable ? `, "${CORRECT_DATE}" offered` : ''}`));
+  const used = (Array.isArray(enc?.answers) ? enc.answers : [])
+    .filter(item => item?.kind === 'found' && UUID_TEXT.test(String(item.id ?? '')) && (item.withdrawn ?? null) === null).length;
+  const banner = enc?.round?.automatic === true && used > 0;
+  const bannerOk = banner ? (dom?.banner || '').includes(`used ${used} ${used === 1 ? 'answer' : 'answers'} found in the document`) : !dom?.banner;
+  out.push(check('dom.banner', bannerOk, bannerOk ? (banner ? `the automatic round's banner names its ${used} answer(s)` : 'no automatic round, no banner')
+    : `the banner reads ${JSON.stringify(dom?.banner ?? null)} for ${banner ? `an automatic round that used ${used}` : 'no automatic round'}`));
   return out;
 }
 
@@ -2504,9 +2890,17 @@ function summarize(enc) {
   return {
     state: enc?.state ?? null, phase: enc?.progress?.phase ?? null, round: enc?.round ?? null,
     codes: (enc?.codes || []).map(code => ({ line: code.line ?? null, code: code.code, units: code.units, modifiers: code.modifiers, status: code.status,
-      quotes: (code.quotes || []).length, decision: code.decision ? code.decision.action : null, allowed_actions: code.allowed_actions })),
+      quotes: (code.quotes || []).length, decision: code.decision ? code.decision.action : null, allowed_actions: code.allowed_actions,
+      pointers: (Array.isArray(code.diagnoses) ? code.diagnoses : []).map(pointer => pointer?.line ?? null) })),
     questions: (enc?.questions || []).length, answers: (enc?.answers || []).length, notes: (enc?.notes || []).length,
     readiness: enc?.readiness ?? null, reports: (enc?.reports || []).map(r => ({ kind: r.kind, fmt: r.fmt, current: r.current })),
+    // release 3 (R3-15): ids, codes, states and kinds - what the export mode compares the practice export with
+    diagnoses: diagnosesOf(enc).map(item => ({ line: item.line ?? null, code: item.code, status: item.status,
+      note: item.reference?.state ?? null, decision: isObject(item.decision) ? item.decision.action : null })),
+    found: (enc?.questions || []).filter(question => foundOf(question))
+      .map(question => ({ question: question.id ?? null, found: foundOf(question).id ?? null, state: foundOf(question).state ?? null })),
+    answer_kinds: (enc?.answers || []).map(item => ({ kind: item?.kind ?? null, id: item?.id ?? null, withdrawn: (item?.withdrawn ?? null) !== null })),
+    date_corrected: isObject(enc?.service_date_corrected),
   };
 }
 
@@ -2716,9 +3110,13 @@ async function stayIfAsked(page, ctx) {
 }
 
 // Poll the encounter until its phase settles (done, failed or stopped) - for a round after ``after`` when it is given.
-async function waitForRound(page, ctx, id, record, after = null) {
+// Release 3: options.onPhase(enc) is awaited at each phase the polls meet first (the answer step's page is read there);
+// with options.busyFirst, a settled phase met after a busy one ends the wait too - a round numbered as the one before it
+// (the new round's own number is still checked by the caller).
+async function waitForRound(page, ctx, id, record, after = null, options = {}) {
   const deadlineAt = Date.now() + ctx.deadlineSeconds * 1000;
   let errors = 0;
+  let busySeen = false;
   for (;;) {
     let answer;
     try {
@@ -2730,9 +3128,14 @@ async function waitForRound(page, ctx, id, record, after = null) {
       errors = 0;
       const enc = answer.json;
       const phase = enc.progress?.phase;
-      if (record.phases[record.phases.length - 1] !== phase) record.phases.push(phase);
+      if (record.phases[record.phases.length - 1] !== phase) {
+        record.phases.push(phase);
+        if (options.onPhase) await options.onPhase(enc);
+      }
       const number = Number.isInteger(enc.round?.number) ? enc.round.number : null;
-      if (SETTLED_PHASES.has(phase) && (after === null || (number !== null && number > after))) return enc;
+      if (!SETTLED_PHASES.has(phase)) busySeen = true;
+      const newer = after === null ? !options.busyFirst : number !== null && number > after;
+      if (SETTLED_PHASES.has(phase) && (newer || (options.busyFirst && busySeen))) return enc;
     } else if (++errors >= MAX_POLL_ERRORS) {
       throw new Error(`GET /api/encounters/${id} answered ${answer.status || answer.error} ${MAX_POLL_ERRORS} times`);
     }
@@ -2756,7 +3159,11 @@ async function viewFor(page, ctx, enc) {
 
 async function answerFirstQuestion(page, ctx, enc) {
   const question = enc.questions[0];
-  const row = page.locator(`section#questionsPanel .question-row[data-question="${String(question.id).replace(/"/g, '\\"')}"]`);
+  const id = String(question.id).replace(/"/g, '\\"');
+  const row = page.locator(`section#questionsPanel .question-row[data-question="${id}"]`);
+  // release 3 (R3-16): a conflict offered as options takes his own words only after "Other"; a found answer he leaves
+  // alone is neither used nor rejected (D-F-35), so the walk's typed answer goes alone, as release 2's did
+  if (offersOptions(foundOf(question))) await row.locator(`input[data-found-choice="${id}"][value="other"]`).check();
   await row.locator('textarea').fill(WALK_ANSWER);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/answers`, { timeout: 60000 }),
@@ -2769,11 +3176,12 @@ async function answerFirstQuestion(page, ctx, enc) {
 // lines), then the review dialog as the page draws it - the acknowledgement checkbox (REVIEW_DIALOG.box) ticked inside
 // its label (REVIEW_DIALOG.label, which shows the acknowledgement), the walk's note, Save. {status, shown, kind, body}:
 // the decision POST's status, the label's text, the box's input type and the JSON the page posted.
-async function approve(page, ctx, enc, code) {
+async function approve(page, ctx, enc, code, list = 'ol#codesList >') {
   const selector = value => String(value).replace(/"/g, '\\"');
+  // ``list`` is where the row is drawn: the codes' list, or (release 3) the diagnoses' section (approveDiagnosis)
   const row = typeof code.line === 'string'
-    ? `ol#codesList > li.code-row[data-line="${selector(code.line)}"]`
-    : `ol#codesList > li.code-row[data-code="${selector(code.code)}"]`;
+    ? `${list} li.code-row[data-line="${selector(code.line)}"]`
+    : `${list} li.code-row[data-code="${selector(code.code)}"]`;
   await page.locator(`${row} button[data-decision="approve"][data-code="${selector(code.code)}"]`).click();
   await page.locator(`${REVIEW_DIALOG.dialog}[open]`).waitFor({ state: 'visible', timeout: UI_TIMEOUT_MS });
   const box = page.locator(`${REVIEW_DIALOG.dialog} ${REVIEW_DIALOG.box}`);
@@ -2841,9 +3249,9 @@ function approvalProblems(before, after, code) {
 
 // Undoes one decided served row through the page: its row's Undo button (button[data-decision="revoke"] in the row of its
 // line), which posts at once. {status, body}: the decision POST's status and the JSON the page posted.
-async function undo(page, ctx, enc, code) {
+async function undo(page, ctx, enc, code, list = 'ol#codesList >') {
   const selector = value => String(value).replace(/"/g, '\\"');
-  const row = `ol#codesList > li.code-row[data-line="${selector(code.line)}"]`;
+  const row = `${list} li.code-row[data-line="${selector(code.line)}"]`;
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/decisions`, { timeout: 60000 }),
     page.locator(`${row} button[data-decision="revoke"][data-code="${selector(code.code)}"]`).click(),
@@ -2879,21 +3287,23 @@ function undoRequestProblems(body, enc, code) {
 // What is wrong after one Undo of the decision on ``code`` (``before`` and ``after``: the encounter read before and after
 // it): that row no longer decided and offering what its status allows, on the same round - and no other row's decision
 // changed; [] when nothing is.
-function undoProblems(before, after, code) {
+function undoProblems(before, after, code, list = 'codes') {
   const problems = [];
-  const undone = servedRow(after?.codes, code);
+  // ``list``: the code rows, or (release 3) the diagnoses, whose actions follow expectedDiagnosisActions
+  const expected = list === 'diagnoses' ? expectedDiagnosisActions : expectedActions;
+  const undone = servedRow(after?.[list], code);
   if (!undone) {
     problems.push(`${rowName(code)}: not served after the undo`);
   } else {
     if (isObject(undone.decision)) problems.push(`${rowName(code)}: decision ${JSON.stringify(undone.decision.action ?? null)} still stands`);
-    if (!sameList(undone.allowed_actions, expectedActions(undone))) {
-      problems.push(`${rowName(code)}: actions [${sorted(undone.allowed_actions)}], not [${expectedActions(undone)}]`);
+    if (!sameList(undone.allowed_actions, expected(undone))) {
+      problems.push(`${rowName(code)}: actions [${sorted(undone.allowed_actions)}], not [${expected(undone)}]`);
     }
   }
   if (after?.round?.number !== before?.round?.number) problems.push(`round ${after?.round?.number} after round ${before?.round?.number}`);
-  (Array.isArray(before?.codes) ? before.codes : []).forEach(other => {
+  (Array.isArray(before?.[list]) ? before[list] : []).forEach(other => {
     if (other?.line === code?.line) return;
-    const now = servedRow(after?.codes, other);
+    const now = servedRow(after?.[list], other);
     if ((now?.decision?.action ?? null) !== (other?.decision?.action ?? null)) {
       problems.push(`${rowName(other)}: decision ${JSON.stringify(other?.decision?.action ?? null)} became ${JSON.stringify(now?.decision?.action ?? null)}`);
     }
@@ -3181,6 +3591,698 @@ function opsChecks(found) {
 // since the report draws them before the body) marking it synthetic and not for billing with its status (DRAFT · REVIEW
 // REQUIRED, or APPROVED CODES - a heading in the body that holds the same words does not count), and every code it must
 // name (the draft: every code; the approved report: the approved).
+// --- release 3: the walk's new duties (FEATURES-SPEC R3-14 to R3-18; rulings D-X-72 to D-X-76) -----------------------
+
+// The answer step as the page draws it (R3-16; D-X-76's "new progress step"): at the first poll that meets the phase
+// 'answering', the page - on its document - is given up to 10 s to draw that phase (or the round's end), and is read.
+async function answeringOnPage(page, ctx, enc) {
+  const hash = `#doc/${enc.id}`;
+  if (!page.url().endsWith(hash)) await page.goto(`${ctx.base}/${hash}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => {
+    const panel = document.querySelector('section.progress-panel');
+    const phase = panel ? panel.getAttribute('data-phase') : null;
+    return phase === 'answering' || phase === 'done' || phase === 'failed' || phase === 'stopped';
+  }, null, { timeout: 10000 }).catch(() => null);
+  const dom = await readDom(page, ctx);
+  return { page_phase: dom?.progress?.phase ?? null, title: dom?.progress?.title ?? null, steps: dom?.progress?.steps || [] };
+}
+
+// The answer step's check: where a poll met the phase 'answering', the page drew it - that phase, its title and its step
+// in the one phrase, the step active between checking done and finished waiting. A step that ended before the page
+// drew it is said so (a skip, never a pass).
+function answeringChecks(seen, phases) {
+  if (!(phases || []).includes('answering')) {
+    return [skip('progress.answering', 'no poll met the answer step: no search ran, or it ended between two polls')];
+  }
+  if (!seen) return [check('progress.answering', false, 'a poll met the answer step, and the page was not read')];
+  if (seen.error) return [check('progress.answering', false, `a poll met the answer step, and the page could not be read: ${seen.error}`)];
+  if (seen.page_phase !== 'answering') {
+    return [skip('progress.answering', `the answer step ended before the page drew it (the page showed ${JSON.stringify(seen.page_phase)})`)];
+  }
+  const steps = (seen.steps || []).map(step => [step.step, step.state]);
+  const label = ((seen.steps || []).find(step => step.step === 'answering') || {}).label;
+  const ok = JSON.stringify(steps) === JSON.stringify(ANSWERING_STEPS) && collapse(label) === ANSWERING_STEP
+    && collapse(seen.title) === ANSWERING_STEP;
+  return [check('progress.answering', ok, ok ? `the page drew "${ANSWERING_STEP}" as its title and as the active step between checking and finished`
+    : `the page drew the steps ${JSON.stringify(steps)}, the step ${JSON.stringify(label ?? null)} and the title ${JSON.stringify(seen.title ?? null)}`)];
+}
+
+// Whether the encounter's activity holds ``sentence`` (a fixed sentence of R3-17, after the member's label).
+function activityHas(enc, sentence) {
+  return (Array.isArray(enc?.activity) ? enc.activity : []).some(item => collapse(item?.text) === collapse(sentence));
+}
+
+// The first READY diagnosis the walk may approve (D-X-76), or null.
+function readyDiagnosis(enc) {
+  return diagnosesOf(enc).find(item => item.status === 'ready' && !isObject(item.decision)
+    && (Array.isArray(item.allowed_actions) ? item.allowed_actions : []).includes('approve')) || null;
+}
+
+// Approves one served diagnosis through the page (R3-9; D-X-76): its row's Approve in the diagnoses section, then the
+// review dialog as the page draws it, which carries the session's diagnosis_acknowledgement. As approve().
+function approveDiagnosis(page, ctx, enc, item) {
+  return approve(page, ctx, enc, item, DIAGNOSES_SECTION);
+}
+
+// What is wrong after one approval of the diagnosis ``item``: that diagnosis decided approve and offering only the undo,
+// on the same round, and no other diagnosis's or code row's decision changed; [] when nothing is.
+function diagnosisApprovalProblems(before, after, item) {
+  const problems = [];
+  const decided = servedRow(after?.diagnoses, item);
+  if (decided?.decision?.action !== 'approve') problems.push(`${rowName(item)}: decision ${JSON.stringify(decided?.decision?.action ?? null)}`);
+  if (!sameList(decided?.allowed_actions, ['revoke'])) problems.push(`${rowName(item)}: actions [${sorted(decided?.allowed_actions)}]`);
+  if (after?.round?.number !== before?.round?.number) problems.push(`round ${after?.round?.number} after round ${before?.round?.number}`);
+  for (const list of ['diagnoses', 'codes']) {
+    for (const other of Array.isArray(before?.[list]) ? before[list] : []) {
+      if (list === 'diagnoses' && other?.line === item.line) continue;
+      const now = servedRow(after?.[list], other);
+      if ((now?.decision?.action ?? null) !== (other?.decision?.action ?? null)) {
+        problems.push(`${rowName(other)}: decision ${JSON.stringify(other?.decision?.action ?? null)} became ${JSON.stringify(now?.decision?.action ?? null)}`);
+      }
+    }
+  }
+  return problems;
+}
+
+// --- the answers file (D-X-76; decisions-2 Q9) ---------------------------------------------------------------------
+
+// What is wrong with an answers file (schema cpt-studio-walk-answers@1: {schema, encounter, round, answers:
+// [{question_id, text}], use_all_found, service_date}) for the encounter ``encounter``; [] when nothing is. Ids and places
+// only: an answer's words are the key's and are never said.
+function answersFileProblems(value, encounter) {
+  if (!isObject(value)) return ['it is not a JSON object'];
+  const problems = [];
+  if (value.schema !== ANSWERS_SCHEMA) problems.push(`its schema is ${JSON.stringify(value.schema)}, not ${ANSWERS_SCHEMA}`);
+  if (value.encounter !== encounter) problems.push('it names another encounter than --encounter');
+  if (!Number.isInteger(value.round) || value.round < 1) problems.push('its round is not a round number');
+  if (!Array.isArray(value.answers)) {
+    problems.push('its answers are not a list');
+  } else {
+    const seen = new Set();
+    value.answers.forEach((item, index) => {
+      if (!isObject(item) || typeof item.question_id !== 'string' || !item.question_id) problems.push(`answers[${index}] names no question_id`);
+      else if (seen.has(item.question_id)) problems.push(`answers[${index}] answers a question already answered`);
+      else seen.add(item.question_id);
+      const words = isObject(item) && typeof item.text === 'string' ? item.text.trim() : '';
+      if (!words || [...words].length > MAX_ANSWER_CHARS) problems.push(`answers[${index}] has no text of at most ${MAX_ANSWER_CHARS} characters`);
+    });
+  }
+  if (typeof value.use_all_found !== 'boolean') problems.push('its use_all_found is not true or false');
+  if (!(value.service_date === null || value.service_date === undefined || (typeof value.service_date === 'string' && validDate(value.service_date)))) {
+    problems.push('its service_date is neither null nor a calendar date written YYYY-MM-DD');
+  }
+  return problems;
+}
+
+// The answers file --answers names, read (its owner's to keep private: it holds the key's answers), or a UsageError.
+function readAnswersFile(file, encounter) {
+  let value;
+  try {
+    value = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new UsageError(`cannot read --answers ${file}: ${String(error.message).split('\n')[0]}`);
+  }
+  const problems = answersFileProblems(value, encounter);
+  if (problems.length) throw new UsageError(`--answers ${file}: ${problems.join('; ')}`);
+  return value;
+}
+
+// The answers file sent through the page in ONE send (D-X-76; R3-14): "Use all found answers" (or a lone found answer's
+// "Use") when the file says so, each of its answers in its question's box (after "Other" where the question's conflict
+// is offered as options; none for a question whose found answer is used), and the corrected date of service beside
+// them (decisions-2 Q9); then "Send answers", or - with no open question - the date's "Send changes". {status, body,
+// used, typed, skipped, date, button}, by question id: never an answer's words. status null: nothing to send.
+async function sendAnswersFile(page, ctx, enc, file) {
+  const selector = value => String(value).replace(/"/g, '\\"');
+  const questions = Array.isArray(enc.questions) ? enc.questions : [];
+  const byId = new Map(questions.map(question => [String(question.id), question]));
+  const found = questions.filter(question => foundOf(question)?.state === 'found');
+  const done = { used: [], use_all: false, typed: [], skipped: [], date: false, button: null };
+  if (file.use_all_found && found.length) {
+    const all = page.locator('section#questionsPanel [data-action="use-all"]');
+    if (await all.count()) {
+      await all.first().click();
+      done.use_all = true;
+    } else {
+      for (const question of found) {
+        await page.locator(`section#questionsPanel [data-found-pick="use"][data-question="${selector(question.id)}"]`).click();
+      }
+    }
+    done.used = found.map(question => String(question.id));
+  }
+  for (const item of file.answers) {
+    const question = byId.get(item.question_id);
+    if (!question) {
+      done.skipped.push({ question: item.question_id, why: 'not asked on the round shown' });
+      continue;
+    }
+    if (done.used.includes(String(question.id))) {
+      done.skipped.push({ question: item.question_id, why: 'its found answer is used' });
+      continue;
+    }
+    const row = page.locator(`section#questionsPanel .question-row[data-question="${selector(question.id)}"]`);
+    if (offersOptions(foundOf(question))) await row.locator(`input[data-found-choice="${selector(question.id)}"][value="other"]`).check();
+    await row.locator('textarea[data-answer]').fill(item.text.trim());
+    done.typed.push(String(question.id));
+  }
+  if (file.service_date) {
+    await page.locator('[data-action="correct-date"]').click();
+    await page.locator('#correctDate').fill(file.service_date);
+    done.date = true;
+  }
+  if (!done.used.length && !done.typed.length && !done.date) return { status: null, body: null, ...done };
+  const typed = questions.length > 0;
+  done.button = typed ? 'send-answers' : 'send-changes';
+  const button = typed ? page.locator('#sendAnswers') : page.locator('[data-action="send-changes"][data-place="date"]');
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/answers`, { timeout: 60000 }),
+    button.click(),
+  ]);
+  let body = null;
+  try {
+    body = response.request().postDataJSON();
+  } catch {
+    body = null;
+  }
+  return { status: response.status(), body, ...done };
+}
+
+// What is wrong with the JSON the page posted for the answers file (R3-14; D-F-35): exactly the found answers of the
+// round named "use" when the file says so (none rejected, none it does not name), each typed answer the file's for its
+// question and no other, the corrected date when the file has one, no change; [] when nothing is.
+function answersFileRequestProblems(body, enc, file, done) {
+  if (!isObject(body)) return ['the page posted no JSON object'];
+  const problems = [];
+  const questions = Array.isArray(enc?.questions) ? enc.questions : [];
+  const wanted = file.use_all_found ? questions.map(foundOf).filter(own => own?.state === 'found').map(own => String(own.id)).sort() : [];
+  const sentFound = Array.isArray(body.found) ? body.found : [];
+  if (sentFound.some(item => item?.use !== true)) problems.push('a found answer was sent as not right');
+  const named = sentFound.map(item => String(item?.found_answer)).sort();
+  if (JSON.stringify(named) !== JSON.stringify(wanted)) problems.push(`${named.length} found answer(s) named for the ${wanted.length} of the round`);
+  const sent = new Map((Array.isArray(body.answers) ? body.answers : []).map(item => [String(item?.question_id), item]));
+  for (const id of done.typed) {
+    const item = sent.get(id);
+    const want = file.answers.find(answer => answer.question_id === id);
+    if (!item || item.text !== want.text.trim() || item.chosen_from !== undefined) problems.push(`the answer sent for ${id} is not the file's`);
+  }
+  if (sent.size !== done.typed.length) problems.push(`${sent.size} typed answer(s) sent for the ${done.typed.length} typed`);
+  if ((body.service_date ?? null) !== (done.date ? file.service_date : null)) {
+    problems.push(done.date ? 'the corrected date was not sent as the file has it' : 'a date was sent that the file does not hold');
+  }
+  if (body.changes !== undefined) problems.push('a change was sent');
+  return problems;
+}
+
+// What is wrong once the answers file's round has finished: a new round on his answers, each typed answer listed with
+// its question as his, each used found answer listed as found in the document, and the corrected date shown beside the
+// date entered at upload (which stays); [] when nothing is.
+function answersFileRoundProblems(before, after, file, done) {
+  const problems = [];
+  if (!(after?.round?.number > before?.round?.number) || after?.round?.trigger !== 'answers') {
+    problems.push(`round ${after?.round?.number} (${after?.round?.trigger}) after round ${before?.round?.number}`);
+  }
+  const answers = Array.isArray(after?.answers) ? after.answers : [];
+  const asked = new Map((Array.isArray(before?.questions) ? before.questions : []).map(question => [String(question.id), question]));
+  for (const id of done.typed) {
+    const words = collapse(file.answers.find(answer => answer.question_id === id).text);
+    const question = collapse(asked.get(id)?.text);
+    if (!answers.some(item => (item?.kind ?? 'practice') === 'practice' && collapse(item.answer) === words && collapse(item.question) === question)) {
+      problems.push(`the answer to ${id} is not listed as his`);
+    }
+  }
+  for (const id of done.used) {
+    const own = foundOf(asked.get(id));
+    if (!answers.some(item => item?.kind === 'found' && item.id === own?.id)) problems.push(`the found answer of ${id} is not listed as used`);
+  }
+  if (done.date) {
+    if (after?.service_date_corrected?.date !== file.service_date) problems.push('the corrected date of service is not served');
+    if ((after?.context?.service_date ?? null) !== (before?.context?.service_date ?? null)) problems.push('the date entered at upload changed');
+  }
+  return problems;
+}
+
+// --- one found answer changed (A5; R3-14 changes; D-X-73 "Send changes") ------------------------------------------
+
+// The earlier found answer the walk changes: the first in force that the member may change, else the first withdrawn one.
+function foundToChange(enc) {
+  const items = (Array.isArray(enc?.answers) ? enc.answers : []).filter(item => item?.kind === 'found' && item.can_change === true
+    && UUID_TEXT.test(String(item.id ?? '')));
+  return items.find(item => (item.withdrawn ?? null) === null) || items[0] || null;
+}
+
+// Changes one earlier found answer through the page: its Change, the walk's own words in its box, and the earlier answers'
+// "Send changes". {status, body}.
+async function changeFoundAnswer(page, ctx, enc, item) {
+  const id = String(item.id).replace(/"/g, '\\"');
+  await page.locator(`section#answersPanel [data-answer-change="${id}"]`).click();
+  await page.locator(`section#answersPanel textarea[data-change="${id}"]`).fill(WALK_CHANGE);
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === `/api/encounters/${enc.id}/answers`, { timeout: 60000 }),
+    page.locator('section#answersPanel [data-action="send-changes"][data-place="changes"]').click(),
+  ]);
+  let body = null;
+  try {
+    body = response.request().postDataJSON();
+  } catch {
+    body = null;
+  }
+  return { status: response.status(), body };
+}
+
+// What is wrong with the JSON the page posted for the change: one change, of that found answer, in the walk's words,
+// and nothing beside it; [] when nothing is.
+function changeRequestProblems(body, item) {
+  if (!isObject(body)) return ['the page posted no JSON object'];
+  const problems = [];
+  const changes = Array.isArray(body.changes) ? body.changes : [];
+  if (changes.length !== 1 || changes[0]?.found_answer !== item?.id || changes[0]?.text !== WALK_CHANGE) {
+    problems.push(`${changes.length} change(s) sent, not the one found answer in the walk's words`);
+  }
+  if (!Array.isArray(body.answers) || body.answers.length) problems.push('typed answers were sent beside the change');
+  if (body.found !== undefined) problems.push('a found answer was used or rejected beside the change');
+  if (body.service_date !== undefined) problems.push('a date was sent beside the change');
+  return problems;
+}
+
+// What is wrong once the change's round has finished, in what the encounter lists (R3-14, R3-15): the changed found
+// answer no longer listed and the walk's words listed for its question as his own answer; [] when nothing is.
+function changeRecordProblems(after, item) {
+  const problems = [];
+  const answers = Array.isArray(after?.answers) ? after.answers : [];
+  if (answers.some(other => other?.kind === 'found' && other.id === item.id)) problems.push('the changed found answer is still listed');
+  if (!answers.some(other => other?.kind === 'practice' && collapse(other.answer) === WALK_CHANGE && collapse(other.question) === collapse(item.question))) {
+    problems.push('the walk\'s words are not listed as the answer to its question');
+  }
+  return problems;
+}
+
+// --- record.json through the bundle route (I7; D-X-76) -------------------------------------------------------------
+
+// The entries of a zip the server made (studio/record_bundle.bundle: Python's zipfile, stored or deflated, no zip64, no
+// encryption), read from its central directory: [{name, data}]; an Error for anything else.
+function readZip(buffer) {
+  const bytes = Buffer.from(buffer);
+  let end = -1;
+  for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 22 - 65535); at -= 1) {
+    if (bytes.readUInt32LE(at) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  }
+  if (end < 0) throw new Error('it has no end of central directory');
+  const count = bytes.readUInt16LE(end + 10);
+  const size = bytes.readUInt32LE(end + 12);
+  let at = bytes.readUInt32LE(end + 16);
+  if (at + size > end) throw new Error('its central directory lies outside it');
+  const entries = [];
+  for (let index = 0; index < count; index += 1) {
+    if (at + 46 > end || bytes.readUInt32LE(at) !== 0x02014b50) throw new Error('a central directory entry is malformed');
+    const flags = bytes.readUInt16LE(at + 8);
+    const method = bytes.readUInt16LE(at + 10);
+    const crc = bytes.readUInt32LE(at + 16);
+    const packed = bytes.readUInt32LE(at + 20);
+    const plain = bytes.readUInt32LE(at + 24);
+    const nameLength = bytes.readUInt16LE(at + 28);
+    const extraLength = bytes.readUInt16LE(at + 30);
+    const commentLength = bytes.readUInt16LE(at + 32);
+    const local = bytes.readUInt32LE(at + 42);
+    const name = bytes.toString('utf8', at + 46, at + 46 + nameLength);
+    if (flags & 0x1) throw new Error(`${name} is encrypted`);
+    if (local + 30 > bytes.length || bytes.readUInt32LE(local) !== 0x04034b50) throw new Error(`${name} has no local header`);
+    const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
+    const raw = bytes.subarray(start, start + packed);
+    if (raw.length !== packed) throw new Error(`${name} is cut short`);
+    let data;
+    if (method === 0) data = Buffer.from(raw);
+    else if (method === 8) data = zlib.inflateRawSync(raw);
+    else throw new Error(`${name} uses compression method ${method}`);
+    if (data.length !== plain) throw new Error(`${name} is not the size its directory names`);
+    if (typeof zlib.crc32 === 'function' && (zlib.crc32(data) >>> 0) !== crc) throw new Error(`${name} fails its CRC`);
+    entries.push({ name, data });
+    at += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+// GET /api/encounters/<id>/bundle with the member's session (a browser download, outside the client contract). The read
+// is recorded by the server as member.bundle_download.
+async function fetchBundle(page, ctx, enc) {
+  const response = await page.request.get(`${ctx.base}/api/encounters/${encodeURIComponent(enc.id)}/bundle`,
+    { timeout: 120000, maxRedirects: 0 });
+  return { status: response.status(), headers: response.headers(), bytes: await response.body() };
+}
+
+// What of the encounter the page was served record.json's document block does not carry (R3-17: diagnoses with their
+// notes and decisions, each line's pointers, the found answers, the earlier answers' kinds, the corrected date) - the
+// block is the very payload of GET /api/encounters/<id>, so it equals the page's in every one; [] when it does.
+function recordDocumentProblems(doc, enc) {
+  const problems = [];
+  const parts = {
+    diagnoses: value => diagnosesOf(value).map(item => [item.line, item.code, item.status, item.reference?.state ?? null, item.decision?.action ?? null]),
+    pointers: value => (Array.isArray(value?.codes) ? value.codes : []).map(code => [code?.line ?? null, code?.code,
+      (Array.isArray(code?.diagnoses) ? code.diagnoses : []).map(pointer => [pointer?.line, pointer?.letter ?? null, pointer?.code ?? null])]),
+    found: value => (Array.isArray(value?.questions) ? value.questions : []).map(question => [question?.id, foundOf(question)?.id ?? null, foundOf(question)?.state ?? null]),
+    answers: value => (Array.isArray(value?.answers) ? value.answers : []).map(item => [item?.kind ?? null, item?.id ?? null, item?.withdrawn ?? null]),
+    corrected: value => [value?.service_date_corrected?.date ?? null],
+  };
+  for (const [name, read] of Object.entries(parts)) {
+    if (JSON.stringify(read(doc)) !== JSON.stringify(read(enc))) problems.push(`${name}: ${JSON.stringify(read(doc))}, the page's ${JSON.stringify(read(enc))}`);
+  }
+  return problems;
+}
+
+// What of the page's diagnoses record.json's round does not carry (R3-17: record_bundle.round_record holds each round's
+// diagnoses with their notes and decisions): the round the page shows, by its number, lists them by line, code and
+// status; [] when it does, or when the page shows none.
+function recordRoundProblems(record, enc) {
+  const shown = diagnosesOf(enc).map(item => [item.line, item.code, item.status]);
+  if (!shown.length) return [];
+  const round = (Array.isArray(record?.rounds) ? record.rounds : []).find(item => item?.number === enc?.round?.number);
+  if (!round) return [`no round ${enc?.round?.number} in record.json`];
+  if (!Array.isArray(round.diagnoses)) return [`round ${round.number} carries no diagnoses`];
+  const listed = round.diagnoses.filter(isObject).map(item => [item.line, item.code, item.status]);
+  return JSON.stringify(listed) === JSON.stringify(shown) ? [] : [`round ${round.number} lists ${JSON.stringify(listed)}, the page ${JSON.stringify(shown)}`];
+}
+
+// The bundle's checks (I7): fetched as an attachment named by the document's id (never its title), a zip holding
+// record.json and manifest.json (which names record.json's sha256); record.json of its format, its document block held to
+// the customer contract and to what the page was served, its round holding the diagnoses; record.json scanned with the
+// denylist into ``hits`` (the document's own words set aside, as everywhere). manifest.json is not scanned: it carries
+// each file's sha256 by design (release 1, D2), which the denylist forbids on a page.
+function bundleChecks(made, enc, ctx, hits) {
+  if (made.status === 413) return [skip('bundle.fetched', 'the document is too large for one bundle (413): its original and its report download apart')];
+  const out = [];
+  const type = String(made.headers?.['content-type'] || '');
+  const disposition = String(made.headers?.['content-disposition'] || '');
+  const named = disposition.includes(String(enc?.id)) && !(collapse(enc?.title) && disposition.includes(String(enc.title)));
+  out.push(check('bundle.fetched', made.status === 200 && /zip/i.test(type) && named,
+    `GET bundle answered ${made.status}, ${type || 'no type'}, ${named ? 'an attachment named by the document\'s id' : 'not named by the document\'s id alone'}`));
+  if (made.status !== 200) return out;
+  let entries;
+  try {
+    entries = readZip(made.bytes);
+  } catch (error) {
+    out.push(check('bundle.record', false, `the zip could not be read: ${error.message}`));
+    return out;
+  }
+  const byName = new Map(entries.map(entry => [entry.name, entry.data]));
+  const parse = name => {
+    try {
+      return byName.has(name) ? JSON.parse(byName.get(name).toString('utf8')) : null;
+    } catch {
+      return null;
+    }
+  };
+  const record = parse('record.json');
+  const manifest = parse('manifest.json');
+  const recordSha = byName.has('record.json') ? sha256(byName.get('record.json')) : null;
+  const listed = (Array.isArray(manifest?.files) ? manifest.files : []).find(file => file?.path === 'record.json');
+  const recordOk = isObject(record) && record.format === BUNDLE_FORMAT && recordSha !== null && listed?.sha256 === recordSha;
+  out.push(check('bundle.record', recordOk, recordOk ? `record.json (${BUNDLE_FORMAT}) beside manifest.json, which names its sha256`
+    : `record.json ${isObject(record) ? `of format ${JSON.stringify(record.format)}` : 'missing or unreadable'}; manifest.json ${listed ? (listed.sha256 === recordSha ? 'names it' : 'names another sha256') : 'does not list it'}`));
+  if (!isObject(record)) return out;
+  const shape = shapeProblems(record.document, contract().encounter);
+  out.push(check('bundle.record.contract', shape.length === 0, shape.length
+    ? `record.json's document: ${shape.length} difference(s) from customer-contract.json: ${describeProblems(shape)}`
+    : 'record.json\'s document carries every key customer-contract.json lists and nothing else'));
+  const document = recordDocumentProblems(record.document, enc);
+  out.push(check('bundle.record.document', document.length === 0, document.length ? document.slice(0, 5).join('; ')
+    : `record.json's document carries the page's ${diagnosesOf(enc).length} diagnosis(es), pointers, found answers, earlier answers and date`));
+  const round = recordRoundProblems(record, enc);
+  out.push(check('bundle.record.round', round.length === 0, round.length ? round.join('; ')
+    : (diagnosesOf(enc).length ? `record.json's round ${enc?.round?.number} lists the page's diagnoses` : 'the page shows no diagnosis')));
+  addQuotes(ctx.scan, record.document);
+  for (const item of Array.isArray(record.rounds) ? record.rounds : []) addQuotes(ctx.scan, item);
+  scanJson(record, withFormats(ctx.scan, [BUNDLE_FORMAT]), 'bundle record.json', hits);
+  return out;
+}
+
+// A scan context that also sets aside the record formats a file names itself by (record.json's 'format' value is the
+// record's own name, as a report's format line is, which customer-denylist.json's 'allowed' list carries for reports).
+function withFormats(scan, formats) {
+  return { ...scan, allowed: [...new Set([...scan.allowed, ...formats])].sort((a, b) => b.length - a.length) };
+}
+
+// --- the practice export (I7; D-X-76: export_workspace on the test instance, scanned where it was written) ------------
+
+// Every entry under ``root``, as a path relative to it with '/' separators, sorted: {name, link}. A symbolic link is
+// listed and never followed or read.
+function filesUnder(root) {
+  const out = [];
+  const visit = relative => {
+    for (const entry of fs.readdirSync(path.join(root, relative), { withFileTypes: true })) {
+      const name = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) out.push({ name, link: true });
+      else if (entry.isDirectory()) visit(name);
+      else if (entry.isFile()) out.push({ name, link: false });
+    }
+  };
+  visit('');
+  return out.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+// SHA256SUMS against the files (record_bundle._export_into: every file but itself, '<sha256>  <path>' a line): each
+// listed once with its sha256, none missing, none extra, no link; [] when it holds.
+function sumsProblems(root, files) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(root, 'SHA256SUMS'), 'utf8');
+  } catch {
+    return ['there is no SHA256SUMS'];
+  }
+  const problems = [];
+  const listed = new Map();
+  for (const line of text.split('\n').filter(Boolean)) {
+    const match = /^([0-9a-f]{64}) {2}(.+)$/.exec(line);
+    if (!match || listed.has(match[2])) problems.push('a SHA256SUMS line is malformed or repeated');
+    else listed.set(match[2], match[1]);
+  }
+  for (const file of files) {
+    if (file.name === 'SHA256SUMS') continue;
+    if (file.link) {
+      problems.push(`${file.name} is a symbolic link`);
+      continue;
+    }
+    const want = listed.get(file.name);
+    if (!want) problems.push(`${file.name} is not listed`);
+    else if (want !== sha256(fs.readFileSync(path.join(root, file.name)))) problems.push(`${file.name}: not the sha256 listed`);
+    listed.delete(file.name);
+  }
+  for (const name of listed.keys()) problems.push(`${name} is listed and is not there`);
+  return problems;
+}
+
+// One document's folder in the practice export against what the walk last read of it (its evidence's encounter
+// summary): record.json of its format, held to the customer contract, carrying the walk's diagnoses (line, code, status,
+// decision), found answers and earlier answers' kinds, its round listing its diagnoses; manifest.json naming each of the
+// folder's files with its sha256; [] when it holds.
+function exportDocumentProblems(root, doc) {
+  const home = `documents/${doc.encounter_id}`;
+  const read = name => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(root, home, name), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const problems = [];
+  const record = read('record.json');
+  if (!isObject(record) || record.format !== BUNDLE_FORMAT) return ['its record.json is missing, unreadable or of another format'];
+  const shape = shapeProblems(record.document, contract().encounter);
+  if (shape.length) problems.push(`its record.json's document: ${shape.length} difference(s) from customer-contract.json: ${describeProblems(shape, 3)}`);
+  const summary = isObject(doc.encounter) ? doc.encounter : {};
+  const exported = diagnosesOf(record.document).map(item => [item.line ?? null, item.code, item.status, isObject(item.decision) ? item.decision.action : null]);
+  const walked = (Array.isArray(summary.diagnoses) ? summary.diagnoses : []).map(item => [item.line ?? null, item.code, item.status, item.decision ?? null]);
+  if (JSON.stringify(exported) !== JSON.stringify(walked)) problems.push(`its diagnoses ${JSON.stringify(exported)}, the walk's last read ${JSON.stringify(walked)}`);
+  const found = (Array.isArray(record.document?.questions) ? record.document.questions : [])
+    .filter(question => foundOf(question)).map(question => [question.id ?? null, foundOf(question).id ?? null, foundOf(question).state ?? null]);
+  const walkedFound = (Array.isArray(summary.found) ? summary.found : []).map(item => [item.question, item.found, item.state]);
+  if (JSON.stringify(found) !== JSON.stringify(walkedFound)) problems.push('its found answers are not the ones the walk last read');
+  const kinds = (Array.isArray(record.document?.answers) ? record.document.answers : []).map(item => [item?.kind ?? null, item?.id ?? null]);
+  const walkedKinds = (Array.isArray(summary.answer_kinds) ? summary.answer_kinds : []).map(item => [item.kind ?? null, item.id ?? null]);
+  if (JSON.stringify(kinds) !== JSON.stringify(walkedKinds)) problems.push('its earlier answers are not the ones the walk last read');
+  problems.push(...recordRoundProblems(record, record.document));
+  const manifest = read('manifest.json');
+  const named = new Map((Array.isArray(manifest?.files) ? manifest.files : []).filter(isObject).map(item => [item.path, item.sha256]));
+  if (!isObject(manifest) || manifest.format !== BUNDLE_FORMAT || manifest.document !== doc.encounter_id) problems.push('its manifest.json is missing, unreadable or names another document');
+  const own = filesUnder(path.join(root, home)).filter(file => file.name !== 'manifest.json');
+  for (const file of own) {
+    if (file.link) problems.push(`${file.name} is a symbolic link`);
+    else if (named.get(file.name) !== sha256(fs.readFileSync(path.join(root, home, file.name)))) problems.push(`${file.name} is not named in its manifest with its sha256`);
+  }
+  if (named.size !== own.length) problems.push(`its manifest names ${named.size} file(s) for the ${own.length} there`);
+  return problems;
+}
+
+// The practice export's checks (I7) for the documents an earlier walk evidence names; ``texts`` are those documents'
+// own text (set aside from the scan). {checks, hits, documents}.
+function practiceExportChecks(folder, earlier, texts = []) {
+  const root = path.resolve(folder);
+  const checks = [];
+  const hits = [];
+  let files = [];
+  try {
+    files = filesUnder(root);
+  } catch (error) {
+    return { checks: [check('export.read', false, `the export cannot be read: ${String(error.message).split('\n')[0]}`)], hits, documents: [] };
+  }
+  let manifest = null;
+  try {
+    manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+  } catch {
+    manifest = null;
+  }
+  checks.push(check('export.manifest', isObject(manifest) && manifest.format === PRACTICE_FORMAT,
+    isObject(manifest) ? `manifest.json of format ${JSON.stringify(manifest.format)}` : 'there is no readable manifest.json'));
+  const sums = sumsProblems(root, files);
+  checks.push(check('export.sums', sums.length === 0, sums.length ? sums.slice(0, 6).join('; ') : `SHA256SUMS names each of the ${files.length - 1} file(s) with its sha256`));
+  const walked = (Array.isArray(earlier?.documents) ? earlier.documents : []).filter(doc => typeof doc?.encounter_id === 'string' && UUID_TEXT.test(doc.encounter_id));
+  checks.push(check('export.documents', walked.length > 0, `${walked.length} walked document(s) to find in the export`));
+  const documents = walked.map(doc => {
+    const problems = exportDocumentProblems(root, doc);
+    return { encounter_id: doc.encounter_id, file: doc.file ?? null, problems };
+  });
+  for (const doc of documents) {
+    checks.push(check(`export.document.${doc.encounter_id}`, doc.problems.length === 0, doc.problems.length ? doc.problems.slice(0, 6).join('; ')
+      : 'its record.json carries what the walk last read, its manifest names its files'));
+  }
+  const shown = walked.filter(doc => (Array.isArray(doc.encounter?.diagnoses) ? doc.encounter.diagnoses : []).length > 0).length;
+  checks.push(check('export.diagnoses', shown > 0, shown ? `${shown} document(s) carry diagnoses in the export` : 'no walked document carries a diagnosis: I7 is not shown'));
+  const ctx = withFormats(scanContext({ documentText: texts.join('\n') }), [BUNDLE_FORMAT, PRACTICE_FORMAT]);
+  for (const doc of walked) {
+    let record = null;
+    try {
+      record = JSON.parse(fs.readFileSync(path.join(root, 'documents', doc.encounter_id, 'record.json'), 'utf8'));
+    } catch {
+      record = null;
+    }
+    if (!isObject(record)) continue;
+    addQuotes(ctx, record.document);
+    for (const item of Array.isArray(record.rounds) ? record.rounds : []) addQuotes(ctx, item);
+    scanJson(record, ctx, `documents/${doc.encounter_id}/record.json`, hits);
+  }
+  for (const name of EXPORT_SCANNED_TABLES) {
+    if (!files.some(file => file.name === name && !file.link)) {
+      checks.push(check(`export.${name}`, false, `${name} is not in the export`));
+      continue;
+    }
+    scanFile(fs.readFileSync(path.join(root, name), 'utf8'), ctx, name, hits);
+  }
+  checks.push(...checkScan('scan.export', hits, `the practice export's records and tables (${EXPORT_SCANNED_TABLES.join(', ')})`));
+  return { checks, hits, documents };
+}
+
+// I7's parts over an earlier walk's documents: every document's page and record.json passed, its PDF reports named its
+// diagnoses where it had any, and some document had a diagnosis; {ok, why}.
+function walkI7(earlier) {
+  const docs = Array.isArray(earlier?.documents) ? earlier.documents : [];
+  const why = [];
+  if (!docs.length) why.push('the walk evidence holds no document');
+  docs.forEach(doc => {
+    const part = isObject(doc?.i7) ? doc.i7 : null;
+    const name = doc?.file ?? doc?.encounter_id ?? '?';
+    if (!part) {
+      why.push(`${name}: no I7 parts in its evidence`);
+      return;
+    }
+    for (const key of ['page', 'record_json']) {
+      if (!part[key]?.ran || (part[key]?.failed || []).length) why.push(`${name}: ${key} ${part[key]?.ran ? `failed (${part[key].failed.slice(0, 3).join(', ')})` : 'not checked'}`);
+    }
+    if ((part.reports?.failed || []).length || (part.diagnoses_shown && !part.reports?.ran)) why.push(`${name}: the PDF reports ${part.reports?.ran ? 'did not name its diagnoses' : 'were not read for its diagnoses'}`);
+  });
+  if (!docs.some(doc => doc?.i7?.diagnoses_shown)) why.push('no walked document showed a diagnosis');
+  return { ok: why.length === 0, why };
+}
+
+// The PDF reports' wording (I7's denylist over the PDFs): ops/scan_customer.py's evidence for the walked encounters -
+// its own result pass, and every walked encounter scanned; {ok, why}.
+function scanEvidenceI7(scan, earlier) {
+  if (!isObject(scan)) return { ok: false, why: ['no ops/scan_customer.py evidence was given (--scan-evidence): the PDF reports\' wording is unscanned'] };
+  const why = [];
+  if (scan.schema !== SCAN_EVIDENCE_SCHEMA) why.push(`the scan evidence is of schema ${JSON.stringify(scan.schema)}`);
+  if (scan.result !== 'pass') why.push(`the scan's result is ${JSON.stringify(scan.result)}`);
+  const scanned = new Set((Array.isArray(scan.encounters) ? scan.encounters : []).map(item => item?.id));
+  const missing = (Array.isArray(earlier?.documents) ? earlier.documents : []).map(doc => doc?.encounter_id).filter(id => !scanned.has(id));
+  if (missing.length) why.push(`${missing.length} walked encounter(s) not scanned`);
+  return { ok: why.length === 0, why };
+}
+
+// The export mode (--practice-export): no browser and no sign-in. Writes OUT/evidence.json (schema
+// cpt-studio-walk-export-evidence@1) with i7_passed - the walk's I7 parts, the export's checks and the PDF scan's
+// evidence all holding - and a5_found_answer_changed carried from the walk evidence, which the judge reads (judge.py:
+// format_pair.walk). Exit 0 when I7 is shown, 1 otherwise, 2 on a usage error.
+async function runPracticeExport(opts) {
+  let earlier;
+  let earlierBytes;
+  let scan = null;
+  let scanBytes = null;
+  let texts = [];
+  try {
+    earlierBytes = fs.readFileSync(opts.evidence);
+    earlier = JSON.parse(earlierBytes.toString('utf8'));
+    if (!isObject(earlier) || earlier.schema !== EVIDENCE_SCHEMA) throw new UsageError(`--evidence ${opts.evidence} is not a walk evidence (${EVIDENCE_SCHEMA})`);
+    if (opts.scanEvidence !== null) {
+      scanBytes = fs.readFileSync(opts.scanEvidence);
+      scan = JSON.parse(scanBytes.toString('utf8'));
+    }
+    // the documents' own text only: their dates are not read here
+    if (opts.docs) texts = documentsOf(opts.docs, { serviceDate: '2000-01-01', insurance: 'unknown' }).map(doc => doc.text).filter(Boolean);
+    if (fs.existsSync(path.join(opts.out, 'evidence.json'))) throw new UsageError(`${opts.out} already holds evidence.json; use a fresh --out directory`);
+    denylist();
+    contract();
+  } catch (error) {
+    const said = error instanceof UsageError ? error.message : `cannot read the inputs: ${String(error.message).split('\n')[0]}`;
+    process.stderr.write(`walk: ${said}\n${USAGE}\n`);
+    return 2;
+  }
+  fs.mkdirSync(opts.out, { recursive: true });
+  const started = isoNow();
+  const result = practiceExportChecks(opts.practiceExport, earlier, texts);
+  const walked = walkI7(earlier);
+  const scanned = scanEvidenceI7(scan, earlier);
+  const exportOk = result.checks.every(item => item.status !== 'fail');
+  const evidence = {
+    schema: EXPORT_EVIDENCE_SCHEMA, run_id: `walk-export-${started.replace(/[-:.]/g, '')}-${crypto.randomBytes(4).toString('hex')}`,
+    started_at: started, finished_at: isoNow(), export: path.resolve(opts.practiceExport),
+    walk_evidence: { path: path.resolve(opts.evidence), sha256: sha256(earlierBytes), run_id: earlier.run_id ?? null },
+    scan_evidence: scan === null ? null : { path: path.resolve(opts.scanEvidence), sha256: sha256(scanBytes), result: scan.result ?? null },
+    checks: result.checks, documents: result.documents,
+    i7: { walk: walked, export: { ok: exportOk, failed: result.checks.filter(item => item.status === 'fail').map(item => item.id) }, pdf_scan: scanned },
+    i7_passed: walked.ok && exportOk && scanned.ok,
+    a5_found_answer_changed: earlier.a5_found_answer_changed === true,
+  };
+  const file = path.join(opts.out, 'evidence.json');
+  fs.writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`, { mode: 0o600 });
+  process.stdout.write(`evidence: ${file}\n${JSON.stringify({ i7_passed: evidence.i7_passed, a5_found_answer_changed: evidence.a5_found_answer_changed })}\n`);
+  return evidence.i7_passed ? 0 : 1;
+}
+
+// --- what I7 and A5 read of a document's checks ----------------------------------------------------------------------
+
+// Whether a check id names one of ``prefixes`` (a round-2 or approved check named so too): a prefix ending in '.' names
+// a family, any other names a check and its sub-checks.
+function namesCheck(id, prefixes) {
+  const bare = String(id).replace(/^(?:round2|approved)\./, '');
+  return prefixes.some(prefix => (prefix.endsWith('.') ? bare.startsWith(prefix) : bare === prefix || bare.startsWith(`${prefix}.`)));
+}
+
+// I7's parts for one document (8.2 I7): each {ran, failed} over its checks - the page (JSON, DOM, contract, denylist),
+// the two PDF reports naming the diagnoses, record.json - and whether a diagnosis was served at all.
+function i7Of(record) {
+  const part = prefixes => {
+    const mine = (record.checks || []).filter(item => namesCheck(item.id, prefixes));
+    return { ran: mine.some(item => item.status !== 'skip'), failed: mine.filter(item => item.status === 'fail').map(item => item.id) };
+  };
+  return { page: part(I7_PAGE), reports: part(I7_REPORTS), record_json: part(I7_RECORD), diagnoses_shown: (record.diagnoses_seen || 0) > 0 };
+}
+
+// Whether a document's change of a found answer is shown whole (A5): sent as one change, saved, its new round, the
+// record listing it, and the activity's sentence.
+function a5Of(record) {
+  const ids = ['change.request', 'change.saved', 'change.new_round', 'change.recorded', 'change.activity'];
+  return ids.every(id => (record.checks || []).some(item => item.id === id && item.status === 'pass'));
+}
+
 const REPORT_STATUS = { draft: 'DRAFT · REVIEW REQUIRED', approved: 'APPROVED CODES' };
 // the running block: the brand, CPT STUDIO, the status, the identity line, and the footer note with the page number
 const RUNNING_LINES = 5;
@@ -3206,17 +4308,27 @@ function exportChecks(item, enc, label) {
   const codes = label === 'approved' ? (enc.codes || []).filter(code => code.decision?.action === 'approve') : enc.codes || [];
   const absent = codes.filter(code => !(item.text || '').includes(String(code.code))).map(code => code.code);
   out.push(check(`export.${label}.codes`, absent.length === 0, absent.length ? `missing ${absent.join(', ')}` : `names its ${codes.length} code(s)`));
+  // release 3 (R3-17; D-X-76): the draft lists every diagnosis, the approved report the approved ones (none when the
+  // document has none: release 2's report, unchanged)
+  const diagnoses = label === 'approved' ? diagnosesOf(enc).filter(dx => dx.decision?.action === 'approve') : diagnosesOf(enc);
+  if (diagnoses.length) {
+    const unnamed = diagnoses.filter(dx => !showsToken(item.text || '', dx.code)).map(dx => dx.code);
+    out.push(check(`export.${label}.diagnoses`, unnamed.length === 0, unnamed.length ? `missing the diagnosis(es) ${unnamed.join(', ')}`
+      : `names its ${diagnoses.length} ${label === 'approved' ? 'approved ' : ''}diagnosis(es)`));
+  }
   return out;
 }
 
 // One document through the page. The upload and its first round must work for anything after them to mean something;
 // every later step (the answer, the approval, each export, the viewport, the operator gate) is its own: one that throws
 // is recorded as its own failed check and the walk goes on with the next step, so one run gathers all it can.
-async function verifyDocument(page, ctx, sessions, doc) {
+async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
+  const mode = opts.mode === 'answers-file' ? 'answers-file' : 'upload';
   const record = { file: doc.name, format: doc.ext.slice(1), sha256: doc.sha256, size: doc.size, service_date: doc.serviceDate,
-    insurance: doc.insurance, encounter_id: null, result: null, reasons: [], checks: [], phases: [], rounds: [],
-    answered: null, approved: null, downloads: [], viewport: null, encounter: null, error: null, started_at: isoNow(),
-    finished_at: null };
+    insurance: doc.insurance, encounter_id: null, mode, result: null, reasons: [], checks: [], phases: [], rounds: [],
+    answered: null, answers_file: null, found_change: null, approved: null, diagnosis_approved: null, bundle: null,
+    answering: null, diagnoses_seen: 0, downloads: [], viewport: null, encounter: null, i7: null, error: null,
+    started_at: isoNow(), finished_at: null };
   const add = (...items) => record.checks.push(...items);
   const step = async (name, run) => {
     try {
@@ -3228,24 +4340,85 @@ async function verifyDocument(page, ctx, sessions, doc) {
     }
   };
   ctx.scan = scanContext({ documentText: doc.text, allowed: [new URL(ctx.base).host] });
-  ctx.hits = { json: [], header: [], dom: [], file: [] };
+  ctx.hits = { json: [], header: [], dom: [], file: [], bundle: [] };
   ctx.contract = new Set();
   let enc = null;
   let approvedRow = null;  // the row the approve step decided: the undo step undoes it
+  let approvedDiagnosis = null;  // release 3: the diagnosis the diagnosis step approved, which its undo undoes
+  // release 3 (D-X-76): the answer step's page, read at the first poll of any wait that meets it
+  const watch = { onPhase: async polled => {
+    if (polled?.progress?.phase !== 'answering' || record.answering) return;
+    record.answering = await answeringOnPage(page, ctx, polled).catch(error => ({ error: String(error && error.message || error).split('\n')[0] }));
+  } };
+  const saw = current => { record.diagnoses_seen = Math.max(record.diagnoses_seen, diagnosesOf(current).length); };
   try {
-    const uploaded = await uploadDocument(page, ctx, doc);
-    record.encounter_id = uploaded.id;
-    add(check('upload.created', uploaded.status === 201 && !!uploaded.id, `POST /api/encounters answered ${uploaded.status}`));
-    if (!uploaded.id) throw new Error('no encounter was created');
-    enc = await waitForRound(page, ctx, uploaded.id, record);
-    record.rounds.push(enc.round || null);
-    add(check('progress.done', enc.progress?.phase === 'done', `the first round ended ${enc.progress?.phase}`
-      + (enc.progress?.error?.text ? `: ${enc.progress.error.text}` : '')));
+    if (mode === 'answers-file') {
+      // the encounter the answers file is for, as it stands: no upload, its round as served
+      record.encounter_id = opts.encounter;
+      enc = await waitForRound(page, ctx, opts.encounter, record, null, watch);
+      record.rounds.push(enc.round || null);
+      add(check('progress.done', enc.progress?.phase === 'done', `the round shown ended ${enc.progress?.phase}`));
+    } else {
+      const uploaded = await uploadDocument(page, ctx, doc);
+      record.encounter_id = uploaded.id;
+      add(check('upload.created', uploaded.status === 201 && !!uploaded.id, `POST /api/encounters answered ${uploaded.status}`));
+      if (!uploaded.id) throw new Error('no encounter was created');
+      enc = await waitForRound(page, ctx, uploaded.id, record, null, watch);
+      record.rounds.push(enc.round || null);
+      add(check('progress.done', enc.progress?.phase === 'done', `the first round ended ${enc.progress?.phase}`
+        + (enc.progress?.error?.text ? `: ${enc.progress.error.text}` : '')));
+    }
+    saw(enc);
     add(...jsonChecks(enc, doc));
     add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base));
   } catch (error) {
     record.error = String(error && error.message || error).split('\n')[0];
   }
+  const who = () => collapse(ctx.session?.user?.label);
+  // Release 3 (D-X-76; decisions-2 Q9): the answers file in ONE send - the found answers used, the key's answers typed,
+  // the corrected date beside them - then its round and what it records.
+  const sendTheAnswersFile = async () => {
+    const file = opts.answersFile;
+    if (enc.progress?.phase !== 'done') {
+      add(skip('answers.file', 'the round did not finish'));
+      return;
+    }
+    add(check('answers.file.round', enc.round?.number === file.round, `the page shows round ${enc.round?.number}; the file answers round ${file.round}`));
+    if (enc.round?.number !== file.round) return;
+    let send = file;
+    if (file.service_date && enc.can_correct_date !== true) {
+      add(check('answers.file.date', false, 'the file corrects the date of service and the page offers no correction (ICD-10 off, or the member may not)'));
+      send = { ...file, service_date: null };
+    }
+    await viewFor(page, ctx, enc);
+    const before = enc;
+    const made = await sendAnswersFile(page, ctx, enc, send);
+    record.answers_file = { round: file.round, answers: file.answers.length, used: made.used, use_all: made.use_all,
+      typed: made.typed, skipped: made.skipped, date: made.date, button: made.button, status: made.status };
+    if (made.status === null) {
+      add(skip('answers.file', 'the file gives nothing to send for the questions shown'));
+      return;
+    }
+    const asked = answersFileRequestProblems(made.body, before, send, made);
+    add(check('answers.file.request', asked.length === 0, asked.length ? `the page posted ${asked.join('; ')}`
+      : `one send: ${made.used.length} found answer(s) used${made.use_all ? ' (Use all found answers)' : ''}, ${made.typed.length} answer(s) of the file typed${made.date ? ', the corrected date of service' : ''}`));
+    add(check('answers.file.sent', made.status === 201, `POST answers answered ${made.status}`));
+    enc = await waitForRound(page, ctx, enc.id, record, before.round?.number ?? 0, watch);
+    saw(enc);
+    record.rounds.push(enc.round || null);
+    const recorded = answersFileRoundProblems(before, enc, send, made);
+    add(check('answers.file.recorded', recorded.length === 0, recorded.length ? recorded.join('; ')
+      : `round ${enc.round?.number} (answers) lists every answer sent, the used found answers and the corrected date`));
+    const sentences = [...(made.used.length ? [`${who()} used ${made.used.length} ${made.used.length === 1 ? 'answer' : 'answers'} found in the document.`] : []),
+      ...(made.date ? [`${who()} ${ACTIVITY_DATE}`] : [])];
+    if (sentences.length) {
+      const missing = sentences.filter(sentence => !activityHas(enc, sentence));
+      add(check('answers.file.activity', missing.length === 0, missing.length ? `the History lacks ${missing.length} of its sentence(s) (R3-17)`
+        : 'the History says what he used and corrected'));
+    }
+    add(...jsonChecks(enc, doc).map(entry => ({ ...entry, id: `round2.${entry.id}` })));
+    add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).map(entry => ({ ...entry, id: `round2.${entry.id}` })));
+  };
   if (enc) {
     await step('quotes', async () => {
       // every quote chosen through the page: its words marked on its page (or, from it, onto the next), or the note says
@@ -3268,6 +4441,14 @@ async function verifyDocument(page, ctx, sessions, doc) {
       add(made);
     });
     await step('answers', async () => {
+      if (mode === 'answers-file') {
+        await sendTheAnswersFile();
+        return;
+      }
+      if (opts.holdAnswers) {
+        add(skip('answers', 'held (--hold-answers): the doctor\'s answers are sent from an answers file once round 1 is read'));
+        return;
+      }
       if (enc.progress?.phase !== 'done' || !(enc.questions || []).length) {
         add(skip('answers', enc.progress?.phase === 'done' ? 'no question was asked' : 'the round did not finish'));
         return;
@@ -3276,7 +4457,8 @@ async function verifyDocument(page, ctx, sessions, doc) {
       const answered = await answerFirstQuestion(page, ctx, enc);
       record.answered = { question: answered.question.id, status: answered.status };
       add(check('answers.sent', answered.status === 201, `POST answers answered ${answered.status}`));
-      enc = await waitForRound(page, ctx, enc.id, record, before);
+      enc = await waitForRound(page, ctx, enc.id, record, before, watch);
+      saw(enc);
       record.rounds.push(enc.round || null);
       add(check('answers.new_round', enc.round?.number > before && enc.round?.trigger === 'answers',
         `round ${enc.round?.number} (${enc.round?.trigger}) after round ${before}; it ended ${enc.progress?.phase}`));
@@ -3284,6 +4466,38 @@ async function verifyDocument(page, ctx, sessions, doc) {
         && collapse(item.question) === collapse(answered.question.text)), 'the answer is listed with its question'));
       add(...jsonChecks(enc, doc).map(item => ({ ...item, id: `round2.${item.id}` })));
       add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).map(item => ({ ...item, id: `round2.${item.id}` })));
+    });
+    // Release 3 (A5; R3-14): with --change-found, one earlier found answer changed in the walk's words through "Send
+    // changes", its new round waited for, and the record read: the found answer gone, his words in its place, the
+    // History's sentence. Only where asked: a change starts a paid round and moves the final codes, so live checks and
+    // gate documents never make one (8.2 A5: proven on a DEV document of the format pair).
+    await step('change', async () => {
+      if (!opts.changeFound) return;
+      const item = enc.progress?.phase === 'done' ? foundToChange(enc) : null;
+      if (!item) {
+        add(check('change.found', false, 'no found answer the member may change is listed: A5 is shown on a document with one (the A5 document)'));
+        return;
+      }
+      await viewFor(page, ctx, enc);
+      const before = enc;
+      const made = await changeFoundAnswer(page, ctx, enc, item);
+      record.found_change = { found_answer: item.id, withdrawn: (item.withdrawn ?? null) !== null, status: made.status, changed: false };
+      const asked = changeRequestProblems(made.body, item);
+      add(check('change.request', asked.length === 0, asked.length ? `the page posted ${asked.join('; ')}`
+        : `the page posted one change of found answer ${item.id} in the walk's words, nothing beside it`));
+      add(check('change.saved', made.status === 201, `POST answers answered ${made.status}`));
+      enc = await waitForRound(page, ctx, enc.id, record, before.round?.number ?? 0, { ...watch, busyFirst: true });
+      saw(enc);
+      record.rounds.push(enc.round || null);
+      add(check('change.new_round', enc.round?.number > before.round?.number && enc.round?.trigger === 'answers',
+        `round ${enc.round?.number} (${enc.round?.trigger}) after round ${before.round?.number}; it ended ${enc.progress?.phase}`));
+      const wrong = changeRecordProblems(enc, item);
+      add(check('change.recorded', wrong.length === 0, wrong.length ? wrong.join('; ')
+        : 'the changed found answer is no longer listed, and the walk\'s words are listed for its question as his'));
+      add(check('change.activity', activityHas(enc, `${who()} ${ACTIVITY_CHANGED}`), `the History ${activityHas(enc, `${who()} ${ACTIVITY_CHANGED}`)
+        ? 'says' : 'does not say'} that he changed an answer found in the document (R3-17)`));
+      record.found_change.changed = a5Of(record);
+      add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).map(entry => ({ ...entry, id: `change.${entry.id}` })));
     });
     await step('approve', async () => {
       const ready = enc.progress?.phase === 'done'
@@ -3315,6 +4529,35 @@ async function verifyDocument(page, ctx, sessions, doc) {
       add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).filter(item => item.id.startsWith('dom.codes'))
         .map(item => ({ ...item, id: `approved.${item.id}` })));
     });
+    // Release 3 (R3-9; D-X-76): one READY diagnosis approved through the dialog with the session's
+    // diagnosis_acknowledgement, so the approved report carries a diagnosis; none when no diagnosis is served.
+    await step('diagnosis', async () => {
+      const item = enc.progress?.phase === 'done' ? readyDiagnosis(enc) : null;
+      if (!item) {
+        add(skip('diagnosis', diagnosesOf(enc).length ? 'no READY diagnosis to approve' : 'no diagnosis is served (ICD-10 off, or none listed)'));
+        return;
+      }
+      await viewFor(page, ctx, enc);
+      const said = ctx.session?.diagnosis_acknowledgement;
+      const made = await approveDiagnosis(page, ctx, enc, item);
+      add(check('diagnosis.acknowledgement', typeof said === 'string' && collapse(said) !== '' && made.shown.includes(collapse(said)),
+        `${REVIEW_DIALOG.label} shows the session's diagnosis_acknowledgement`));
+      const asked = decisionRequestProblems(made.body, enc, item, said);
+      add(check('diagnosis.request', asked.length === 0, asked.length ? `the page posted ${asked.join('; ')}`
+        : `the page posted round ${enc.round?.number}, line ${item.line}, ${item.code}, approve, with the diagnosis acknowledgement`));
+      add(check('diagnosis.saved', made.status === 201, `POST decisions answered ${made.status}`));
+      const before = enc;
+      const after = await getJson(page, ctx, `/api/encounters/${encodeURIComponent(enc.id)}`);
+      enc = isObject(after.json) ? after.json : enc;
+      saw(enc);
+      record.diagnosis_approved = servedRow(enc.diagnoses, item)?.decision?.action === 'approve' ? rowName(item) : null;
+      approvedDiagnosis = record.diagnosis_approved ? item : null;
+      const wrong = diagnosisApprovalProblems(before, enc, item);
+      add(check('diagnosis.recorded', wrong.length === 0, wrong.length ? wrong.join('; ')
+        : `${rowName(item)} approved on round ${enc.round?.number}, only the undo offered, no other row changed`));
+      add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).filter(entry => entry.id.startsWith('dom.diagnoses'))
+        .map(entry => ({ ...entry, id: `approved.${entry.id}` })));
+    });
     for (const kind of ['draft', 'approved']) {
       await step(`export.${kind}`, async () => {
         const possible = kind === 'draft' ? enc.readiness?.draft === true : !!record.approved && enc.readiness?.approved === true;
@@ -3331,6 +4574,12 @@ async function verifyDocument(page, ctx, sessions, doc) {
         // names the file).
       });
     }
+    // Release 3 (I7; D-X-76): record.json through the bundle route, after the decisions, so it holds them.
+    await step('bundle', async () => {
+      const made = await fetchBundle(page, ctx, enc);
+      record.bundle = { status: made.status, bytes: made.bytes ? made.bytes.length : 0 };
+      add(...bundleChecks(made, enc, ctx, ctx.hits.bundle));
+    });
     await step('undo', async () => {
       const decided = approvedRow ? servedRow(enc.codes, approvedRow) : null;
       if (!decided || !isObject(decided.decision)) {
@@ -3350,6 +4599,25 @@ async function verifyDocument(page, ctx, sessions, doc) {
       add(check('undo.recorded', wrong.length === 0, wrong.length ? wrong.join('; ')
         : `${rowName(decided)}'s approval undone on round ${enc.round?.number}, the line open again, no other row changed`));
     });
+    await step('diagnosis.undo', async () => {
+      const decided = approvedDiagnosis ? servedRow(enc.diagnoses, approvedDiagnosis) : null;
+      if (!decided || !isObject(decided.decision)) {
+        add(skip('diagnosis.undo', 'no diagnosis approval was made to undo'));
+        return;
+      }
+      await viewFor(page, ctx, enc);
+      const made = await undo(page, ctx, enc, decided, DIAGNOSES_SECTION);
+      const asked = undoRequestProblems(made.body, enc, decided);
+      add(check('diagnosis.undo.request', asked.length === 0, asked.length ? `the page posted ${asked.join('; ')}`
+        : `the page posted round ${enc.round?.number}, line ${decided.line}, ${decided.code}, revoke, naming the decision shown`));
+      add(check('diagnosis.undo.saved', made.status === 201, `POST decisions answered ${made.status}`));
+      const before = enc;
+      const after = await getJson(page, ctx, `/api/encounters/${encodeURIComponent(enc.id)}`);
+      enc = isObject(after.json) ? after.json : enc;
+      const wrong = undoProblems(before, enc, decided, 'diagnoses');
+      add(check('diagnosis.undo.recorded', wrong.length === 0, wrong.length ? wrong.join('; ')
+        : `${rowName(decided)}'s approval undone on round ${enc.round?.number}, the diagnosis open again, no other changed`));
+    });
     await step('viewport', async () => {
       await page.setViewportSize(VIEWPORTS.mobile);
       try {
@@ -3365,8 +4633,11 @@ async function verifyDocument(page, ctx, sessions, doc) {
     await step('ops', async () => add(...opsChecks(await probeOps(page, ctx, sessions.anonymous, enc))));
     record.encounter = summarize(enc);
   }
+  add(...answeringChecks(record.answering, record.phases));
   add(...checkScan('scan.json', [...ctx.hits.json, ...ctx.hits.header], 'the customer API bodies and headers'),
     ...checkScan('scan.dom', ctx.hits.dom, 'the page'),
+    ...(record.bundle?.status === 200 ? checkScan('scan.bundle', ctx.hits.bundle, 'record.json of the bundle')
+      : [skip('scan.bundle', 'no bundle was read')]),
     skip('scan.files', record.downloads.length
       ? `the walk does not scan the PDF reports it downloaded (${record.downloads.map(item => item.path || item.suggested || item.kind).join(', ')}); ops/scan_customer.py scans their wording`
       : 'no report was downloaded'));
@@ -3376,6 +4647,7 @@ async function verifyDocument(page, ctx, sessions, doc) {
     : 'every session, list and encounter answer read was held to customer-contract.json'));
   ctx.scan = null;
   ctx.contract = null;
+  record.i7 = i7Of(record);
   Object.assign(record, documentResult(record), { finished_at: isoNow() });
   return record;
 }
@@ -3400,10 +4672,22 @@ async function main(argv) {
   let creds;
   try {
     opts = parseArgs(argv);
+  } catch (error) {
+    if (!(error instanceof UsageError)) throw error;
+    process.stderr.write(`walk: ${error.message}\n${USAGE}\n`);
+    return 2;
+  }
+  // release 3 (I7): the practice export, read where export_workspace wrote it - no browser, no sign-in
+  if (opts.mode === 'practice-export') return runPracticeExport(opts);
+  try {
     if (debugMayLog(process.env.DEBUG)) {
       throw new UsageError(`refusing to run with DEBUG=${process.env.DEBUG}: a Playwright log would carry the password`);
     }
     docs = documentsOf(opts.docs, opts);
+    if (opts.mode === 'answers-file') {
+      if (docs.length !== 1) throw new UsageError('with --answers, --docs names the one document the encounter holds (its text and dates)');
+      opts.answersFile = readAnswersFile(opts.answers, opts.encounter);
+    }
     creds = loadCredentials(opts.credentials, 'credentials file');
     // whether --release has B7, from this checkout's tree: an unreadable revision is a usage error (fail closed)
     opts.releaseDigest = opts.release === null ? undefined : releaseAnswersDigest(opts.release);
@@ -3424,11 +4708,17 @@ async function main(argv) {
     schema: EVIDENCE_SCHEMA, run_id: `walk-${isoNow().replace(/[-:.]/g, '')}-${crypto.randomBytes(4).toString('hex')}`,
     started_at: isoNow(), finished_at: null, base_url: opts.baseUrl, admin_url: opts.adminUrl, synthetic_only: true,
     options: { deadline_seconds: opts.deadlineSeconds, allow_live_provider: opts.allowLiveProvider, service_date: opts.serviceDate,
-      insurance: opts.insurance, workspace: opts.workspace, release: opts.release, docs: path.resolve(opts.docs) },
+      insurance: opts.insurance, workspace: opts.workspace, release: opts.release, docs: path.resolve(opts.docs),
+      // release 3: the mode, and the answers file's path - never its answers
+      mode: opts.mode, hold_answers: opts.holdAnswers, change_found: opts.changeFound, encounter: opts.encounter,
+      answers: opts.answers === null ? null : path.resolve(opts.answers) },
     environment: { node: process.version, playwright: require(path.join(PLAYWRIGHT, 'package.json')).version, browser: null,
       denylist: denylist().schema, contract: contract().schema },
     credentials: { username: creds.username, file_mode: creds.mode },
     session: null, health: null, control: null, idle_stays: 0, run_checks: [], documents: [], summary: null, run_error: null,
+    // release 3, what the judge reads (judge.py format_pair.walk): A5 here; I7 only from the export mode's evidence, which
+    // adds the practice export and the PDF scan (walk.cjs --practice-export)
+    a5_found_answer_changed: false, i7: null, i7_passed: false,
   };
   const browser = await chromium.launch({ headless: true });
   evidence.environment.browser = browser.version();
@@ -3477,7 +4767,7 @@ async function main(argv) {
       ctx.docDir = path.join(opts.out, safeName(doc.title));
       fs.mkdirSync(ctx.docDir, { recursive: true });
       print(`${doc.name} ... `);
-      const record = await verifyDocument(page, ctx, { anonymous }, doc);
+      const record = await verifyDocument(page, ctx, { anonymous }, doc, opts);
       evidence.documents.push(record);
       writeEvidence(evidenceFile, evidence, forms);
       print(`${record.result}${record.reasons.length ? ` [${record.reasons.slice(0, 4).join(' | ')}]` : ''}\n`);
@@ -3494,6 +4784,8 @@ async function main(argv) {
     const passed = evidence.documents.filter(doc => doc.result === 'pass').length;
     evidence.summary = { documents: evidence.documents.length, selected: docs.length, passed,
       failed: evidence.documents.length - passed, run_checks_failed: evidence.run_checks.filter(item => item.status === 'fail').map(item => item.id) };
+    evidence.a5_found_answer_changed = evidence.documents.some(doc => doc.found_change?.changed === true);
+    evidence.i7 = { walk: walkI7(evidence), practice_export: 'not read here: walk.cjs --practice-export reads it, with the PDF scan\'s evidence' };
     writeEvidence(evidenceFile, evidence, forms);
   }
   print(`evidence: ${evidenceFile}\n${JSON.stringify(evidence.summary)}\n`);
@@ -3520,6 +4812,16 @@ module.exports = {
   checkedOrigin, adminOriginOf, cookieNames, controlChecks, redirectsToOpsSignIn, OPS_SIGN_IN, REFUSED_SENTENCE, CSRF_FIELD,
   healthDigest, healthRecord, healthChecks, HEALTH_DIGEST_PREFIX, stayIfAsked, servedCsrfName, releaseAnswersDigest,
   evidenceProblems, writeEvidence, sessionProblems, stopRequested, main,
+  // release 3 (R3-15 to R3-18; D-X-72 to D-X-76)
+  ANSWERING_STEP, ANSWERING_STEPS, DIAGNOSES_SECTION, ANSWERS_SCHEMA, WALK_CHANGE, BUNDLE_FORMAT, PRACTICE_FORMAT,
+  EXPORT_EVIDENCE_SCHEMA, SCAN_EVIDENCE_SCHEMA, EXPORT_SCANNED_TABLES, NOT_DOCUMENTED, FOUND_LABEL, READ_AS, NOT_FOUND_TEXT,
+  practiceExportArgs, uploadDocument, waitForRound, viewFor, answerFirstQuestion, diagnosesOf, foundOf, offersOptions,
+  choiceOf, expectedDiagnosisActions, pointerProblems, release3JsonChecks, pointerText, release3DomChecks, answeringOnPage,
+  answeringChecks, activityHas, readyDiagnosis, approveDiagnosis, diagnosisApprovalProblems, answersFileProblems,
+  readAnswersFile, sendAnswersFile, answersFileRequestProblems, answersFileRoundProblems, foundToChange, changeFoundAnswer,
+  changeRequestProblems, changeRecordProblems, readZip, fetchBundle, recordDocumentProblems, recordRoundProblems,
+  bundleChecks, namesCheck, i7Of, a5Of, filesUnder, sumsProblems, exportDocumentProblems, practiceExportChecks, walkI7,
+  scanEvidenceI7, runPracticeExport,
 };
 
 if (require.main === module) {
