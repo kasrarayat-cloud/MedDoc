@@ -81,6 +81,9 @@ ADAPTER_VERSION = 'cptstudio-fable-coder@2'  # release 3 (R3-8): a label on ever
 ICD10_ON, ICD10_CHECKER = 'on', 'checker'
 ICD10_MODES = (ICD10_ON, ICD10_CHECKER)
 ICD10_KEY = 'icd10'
+# Release 3 (D-X-65, R3-14; lane A): the date of service a member corrected, the key of Encounter.user_values the answers
+# endpoint writes and of a round's context (context_snapshot) - only in a round coded with an ICD-10 mode
+CORRECTED_DATE_KEY = 'service_date_corrected'
 # R3-5's state of a code the official lists could not be read for when its round was coded (a database error,
 # D-X-53); a stored one is checked again when the round is read (studio.reference.icd10cm, lane R)
 DX_NOT_CHECKED = 'not_checked'
@@ -202,7 +205,11 @@ def context_snapshot(encounter) -> dict:
     and every answer so far, oldest first. Release 3 (D-X-54): and, under ICD10_KEY, the ICD-10 mode in force for the
     encounter's workspace (icd10_mode_for) only when it is 'on' or 'checker' - so a round made with ICD-10 off keeps
     release 2's context exactly, and a round is coded by the mode it was made with (round_icd10), never the live
-    setting."""
+    setting. With that mode, and only when a member corrected the date of service (user_values.service_date_corrected,
+    the answers endpoint's: studio.decisions.record_changes), the correction under CORRECTED_DATE_KEY (D-X-65, R3-14,
+    D-F-31; refutation round 1, A-r1-idempotent-1): the round's coder is told it (prompts.practice_context) and the
+    official lists are read for it (_lists_date), as its page reads it (studio.customer.round_service_date); the date
+    entered at upload stays under service_date. A round with neither key stores release 2's context exactly."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
@@ -213,6 +220,9 @@ def context_snapshot(encounter) -> dict:
     icd10 = icd10_mode_for(encounter)
     if icd10 in ICD10_MODES:
         context[ICD10_KEY] = icd10
+        corrected = values.get(CORRECTED_DATE_KEY)
+        if isinstance(corrected, str) and corrected.strip():
+            context[CORRECTED_DATE_KEY] = corrected
     return context
 
 
