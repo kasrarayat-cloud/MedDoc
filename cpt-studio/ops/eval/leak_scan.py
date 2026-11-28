@@ -154,14 +154,11 @@ def _named(path: Path, everything: bool):
         if path.is_symlink():
             yield path, 'a symlink, not followed'
             return
-        if not path.exists():
-            yield path, 'missing'
-            return
         if path.is_file():
             yield path, None
             return
         if not path.is_dir():
-            yield path, 'neither a file nor a folder'
+            yield path, 'neither a file nor a folder' if path.exists() else 'missing'
             return
     except OSError as exc:
         yield path, f'cannot be checked ({type(exc).__name__})'

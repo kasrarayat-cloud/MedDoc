@@ -1307,6 +1307,9 @@ class JudgeTests(unittest.TestCase):
             'a checker arm that is its on arm': lambda data: data['i9'][0].update(
                 checker_encounter=data['i9'][0]['on_encounter']),
             'a checker arm the ledger does not hold': lambda data: data['i9'][1].update(checker_encounter='enc-other'),
+            'an on arm reported as its checker arm too': lambda data: (
+                data['i9'][0].update(checker_encounter=data['i9'][0]['on_encounter']),
+                data['ledger'].append(dict(data['format_pair']['documents'][0]['cost_data'], arm='checker'))),
             'the other document\'s checker arm': lambda data: data['i9'][1].update(
                 checker_encounter=data['i9'][0]['checker_encounter']),
             'an arm coded in another mode': lambda data: data['i9'][0].update(modes=['on', 'on']),
@@ -1412,6 +1415,13 @@ class JudgeTests(unittest.TestCase):
         acceptance = final_acceptance()
         acceptance['gate']['pairs']['P3'] = {'short': 'LEAD', 'realistic': 'LEAD'}  # a slot never filled in
         self.assertEqual(judge.judge(bundle(), acceptance, self.ok)['icd']['verdict'], 'FAIL')
+        acceptance = final_acceptance()  # a reserve pair committed with a gate pair's documents: never judged twice
+        acceptance['gate']['reserve']['R2'] = {'short': 'p1s', 'realistic': 'p1r'}
+        data = bundle()
+        pairs(('P1', 'p1s', 'p1r'), ('P2', 'p2s', 'p2r'), ('P3', 'p3s', 'p3r'), ('R2', 'p1s', 'p1r'))(data)
+        out = judge.judge(data, acceptance, self.ok)
+        self.assertEqual((out['icd']['verdict'], out['slots']['problems']),
+                         ('FAIL', ["'p1s' is judged twice", "'p1r' is judged twice"]))
 
     def test_the_exit_status_reads_the_format_pair(self):
         # findings M-r1-falsegreen-1, M-r1-paidsafety-1: exit 0 only when the format pair is PASS too (D-X-77 (2))
@@ -2125,13 +2135,12 @@ class LeakScanTests(unittest.TestCase):
         (self.root / 'empty').mkdir()
         self.assertEqual(self.exit_of([logs / 'clean.log']), 0)  # the controls
         self.assertEqual(self.exit_of([logs / 'leak.log']), 1)
-        for name, path in (('a named symlink', self.root / 'current.log'), ('a missing path', self.root / 'walk-logz'),
-                           ('a named folder holding no file', self.root / 'empty')):
-            with self.subTest(name):
+        for why, path in (('a symlink, not followed', self.root / 'current.log'), ('missing', self.root / 'walk-logz'),
+                          ('a folder holding no regular file', self.root / 'empty')):
+            with self.subTest(why):
                 self.assertEqual(self.exit_of([logs / 'clean.log', path]), 2)
                 out = leak_scan.scan({'gate-x': ['Quorra Vandelheim']}, texts=[str(logs / 'clean.log'), str(path)])
-                self.assertEqual(len(out['unread']), 1)
-                self.assertEqual(len(out['surfaces']), 2)
+                self.assertEqual(([item['why'] for item in out['unread']], len(out['surfaces'])), ([why], 2))
         real_read = Path.read_bytes
 
         def refused(path):
@@ -2139,10 +2148,10 @@ class LeakScanTests(unittest.TestCase):
                 raise PermissionError(13, 'Permission denied', str(path))
             return real_read(path)
 
-        def unlistable(top, topdown=True, onerror=None, followlinks=False):
+        def unlistable(top, topdown=True, onerror=None, followlinks=False):  # a readable file, a folder it cannot list
+            yield str(top), [], ['clean.log']
             if onerror is not None:
-                onerror(PermissionError(13, 'Permission denied', str(top)))
-            return iter(())
+                onerror(PermissionError(13, 'Permission denied', str(Path(top) / 'locked')))
         with mock.patch.object(Path, 'read_bytes', refused):  # mocked, so it holds whoever runs the suite
             self.assertEqual(self.exit_of([logs / 'clean.log']), 2)
         with mock.patch.object(leak_scan.os, 'walk', unlistable):

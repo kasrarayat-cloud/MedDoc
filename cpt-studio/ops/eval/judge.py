@@ -425,19 +425,16 @@ def slot_problems(gate_pairs, acceptance: dict, ledger=None) -> tuple:
             committed[name] = [_dict(slot).get('short'), _dict(slot).get('realistic')]
             if group == 'reserve':
                 reserve.add(name)
-    problems, replaced, pairs_seen, docs_seen = [], [], set(), set()
-    for index, pair in enumerate(_list(gate_pairs)):
+    problems, replaced, docs_seen = [], [], set()
+    for index, pair in enumerate(_list(gate_pairs)):  # a pair listed twice judges its documents twice (below)
         name = _dict(pair).get('pair')
         place = order[index] if index < len(order) else None
-        if name in pairs_seen:
-            problems.append(f'pair {index + 1}: {name!r} is judged again')
-        elif name != place and name not in reserve:
+        if name != place and name not in reserve:
             problems.append(f"pair {index + 1} is {name!r}, not {place or 'a reserve pair'} or a whole reserve pair")
         elif name in reserve and place is not None:
             replaced.append(f'{name} in place of {place}')
             if not _ran(ledger, place, committed.get(place)):
                 problems.append(f'{name} replaces {place}, whose documents never ran (no report of theirs in the ledger)')
-        pairs_seen.add(name)
         ids = [_dict(doc).get('doc_id') for doc in _list(_dict(pair).get('documents'))]
         slots = committed.get(name) or []
         if len(slots) != 2 or not all(isinstance(item, str) and item and item != 'LEAD' for item in slots) \
