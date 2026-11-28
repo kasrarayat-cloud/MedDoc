@@ -872,9 +872,11 @@ class Evaluation:
         for fact in self.template.facts:
             if fact['scope'] == 'note':
                 items = ['']
-            else:
+            else:  # every live item is a finding, but an item made for a note fact's answer, until a sentence of
+                # his own or of the dictation moves into it (then its finding's questions are asked too)
                 items = [item.id for item in self.sections.get(fact['section'], ())
-                         if item.origin != 'answer' and self._live(item)]
+                         if self._live(item) and (item.origin != 'answer'
+                                                  or any(s.origin != 'answer' for s in item.sentences))]
             for item_id in items:
                 slot = (fact['key'], item_id)
                 answers = by_slot.get(slot, [])
@@ -1142,6 +1144,7 @@ class Evaluation:
                 if block['item'] and block['number']:
                     numbering[block['item']] = block['number']
         location = {}
+        printed_blocks = {section['key']: section['blocks'] for section in self.composition['sections']}
         for section in self.template.sections:
             items = []
             for item in self.sections[section['key']]:
@@ -1160,7 +1163,7 @@ class Evaluation:
                               'sentences': sentences})
             sections.append({'key': section['key'], 'title': section['title'], 'required': section['required'],
                              'shape': section['shape'], 'printed': self.section_printed[section['key']],
-                             'items': items,
+                             'items': items, 'blocks': printed_blocks.get(section['key'], []),
                              'gap': f"gap:{section['key']}" if any(o['id'] == f"gap:{section['key']}"
                                                                   for o in self.open) else '',
                              'not_documented': not self.section_printed[section['key']] and section['required'] and

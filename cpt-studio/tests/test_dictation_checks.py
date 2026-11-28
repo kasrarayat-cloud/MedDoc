@@ -10,6 +10,7 @@ both (N7); a splice accepted (N15); a fact's words taken from another item, or n
 stored chosen id raised as one (N10, V1-D-21); V1-D-26's line without his choice; an invisible character printed (N11).
 """
 import itertools
+import json
 import random
 import unicodedata
 from collections import Counter
@@ -716,6 +717,14 @@ class SedationAnswerTests(SimpleTestCase):
         after = session.do({'op': 'delete', 'sentence': 't1'})
         self.assertIn('indication_type', [item.get('fact') for item in after.open])
 
+    def test_the_payload_carries_every_printed_block_fixed_lines_included(self):
+        session = self.session('not_dictated')
+        after = session.do({'op': 'fact', 'fact': 'sedation_time', 'item': '', 'answer': 'sedation_elsewhere'})
+        sedation = next(s for s in after.review()['sections'] if s['key'] == 'sedation')
+        self.assertEqual([part['kind'] for block in sedation['blocks'] for part in block['parts']],
+                         ['dictated', 'fixed'])
+        self.assertEqual(sedation['blocks'][-1]['line'], ns.COLONOSCOPY['sedation_elsewhere_line'])
+
     def test_not_done_and_not_applicable_print_the_facts_label(self):
         session = self.session('not_dictated')
         after = session.do({'op': 'fact', 'fact': 'indication_type', 'item': '', 'answer': 'not_done'})
@@ -774,6 +783,22 @@ class FactTests(SimpleTestCase):
         evaluation = ns.Session(raw, ['Screening colonoscopy.'], template=ns.COLONOSCOPY).evaluation()
         self.assertEqual(self.reasons(evaluation)[('indication_type', '')], 'fact_not_in_note')
         self.assertEqual(self.reasons(evaluation)[('sedation_time', '')], 'found_elsewhere')
+
+    def test_a_finding_moved_into_a_note_facts_answer_item_has_its_questions_asked(self):
+        template = json.loads(json.dumps(ns.COLONOSCOPY))
+        template['facts'].append({'key': 'polyp_count', 'kind': 'quality', 'scope': 'note', 'section': 'findings',
+                                  'ask': 'How many polyps?', 'label': 'Polyps found'})
+        raw = ns.answer({'findings': [[S(src('S1', 'A polyp in the sigmoid.'))]]},
+                        facts=[ns.fact('polyp_count', 'not_dictated'),
+                               ns.fact('lesion_site', 'dictated', src('S1', 'in the sigmoid.'), item=1),
+                               ns.fact('lesion_action', 'dictated', src('S1', 'A polyp'), item=1)])
+        session = ns.Session(raw, ['A polyp in the sigmoid.'], template=template)
+        session.do({'op': 'fact', 'fact': 'polyp_count', 'item': '', 'answer': 'typed', 'text': 'One polyp.'})
+        self.assertNotIn(('lesion_site', 'n1'), self.reasons(session.evaluation()))  # an answer is not a finding
+        after = session.do({'op': 'move', 'sentence': 's1', 'item': 'n1'})
+        reasons = self.reasons(after)
+        self.assertEqual((reasons[('lesion_site', 'n1')], reasons[('lesion_action', 'n1')]),
+                         ('not_checked', 'not_checked'))
 
     def test_deleting_a_finding_keeps_every_other_items_answers_on_their_own_items(self):
         raw = ns.answer({'findings': [[S(src('S1', 'A polyp in the sigmoid.'))], [S(src('S2', 'A cyst in the rectum.'))]]},
