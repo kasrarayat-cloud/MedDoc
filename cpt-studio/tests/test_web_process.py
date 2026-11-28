@@ -334,9 +334,12 @@ class TheMasterLoadsAndWarmsTheWebTests(SimpleTestCase):
     def test_every_page_template_is_compiled_into_the_cache_requests_read(self):
         _, report = self.warmed()
         folder = Path(settings.BASE_DIR) / 'studio' / 'templates'
-        expected = sorted(path.relative_to(folder).as_posix() for path in folder.rglob('*.html'))
+        expected = [path.relative_to(folder).as_posix() for path in folder.rglob('*.html')]
         self.assertGreater(len(expected), 10)
-        self.assertEqual(report['templates'], expected)
+        # Dictation Studio (DS-2): its page's templates too, once lane P's dictation/page.html exists (cptstudio/warm.py)
+        dictation = Path(settings.BASE_DIR) / 'dictation' / 'templates'
+        expected += [path.relative_to(dictation).as_posix() for path in dictation.rglob('*.html')]
+        self.assertEqual(report['templates'], sorted(expected))
 
     def test_the_manifest_the_hashers_library_and_the_password_rules_are_loaded(self):
         _, report = self.warmed()
