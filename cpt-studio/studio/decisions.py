@@ -361,11 +361,13 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 # answers.found_changed {found_answer} for each change, encounter.service_date_corrected.
 
 ANSWERS_PAUSED = 'Answers found in the document are paused; answer the question yourself.'  # spec 2.8 (D-F-36)
-FOUND_AGENT_REFUSED = 'On real documents a person approves this.'  # spec 2.8 (D-F-37)
+# An agent's found answers or changes on real documents are refused with PERSON_APPROVES, spec 2.8's one sentence for
+# it (D-F-37), the constant record's diagnosis refusal uses: one constant for the two same-word refusals (A-12 of the
+# lead's decisions-5).
 # record's refusal of an agent's approval of a line of a round carrying a found answer an operator withdrew, whoever
 # started it - automatic, or a member's own "Use" (studio.jobs.automatic_carries_withdrawn; the lead's decisions A-Q4 of
-# 2026-11-28 and A-Q1 of decisions-4): on synthetic documents too, so not FOUND_AGENT_REFUSED's words, which speak of
-# real documents only
+# 2026-11-28 and A-Q1 of decisions-4): on synthetic documents too, so not PERSON_APPROVES' words, which speak of real
+# documents only
 WITHDRAWN_AGENT_REFUSED = 'A person approves this: it was coded with a found answer CPT Studio withdrew.'
 # A malformed send is refused 400 in plain words. A page that no longer matches what the server holds - a chosen passage
 # that is not one of the latest round's options for that question, or a corrected date where ICD-10 is off - gets
@@ -526,7 +528,7 @@ def record_changes(encounter, user, send) -> models.CodingRound:
     Action = models.FoundAnswerAction
     acting = bool(send.found or send.changes)
     if acting and not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT:
-        raise Refused(403, FOUND_AGENT_REFUSED)
+        raise Refused(403, PERSON_APPROVES)
     if send.service_date and not _icd10_on(encounter.workspace):
         raise Refused(409, ROUND_CHANGED)  # the page offered a correction this practice no longer allows (A-Q2)
     with transaction.atomic():

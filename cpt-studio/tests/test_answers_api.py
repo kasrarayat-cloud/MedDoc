@@ -305,8 +305,12 @@ class AgentTests(AnswersCase):
                      {'found': [{'found_answer': str(first.pk), 'use': False}]},
                      {'changes': [{'found_answer': str(second.pk), 'text': 'No.'}]}):
             with self.subTest(body=body):
-                self.refused(enc, body, 403, decisions.FOUND_AGENT_REFUSED, client=agent)
-        self.assertEqual(decisions.FOUND_AGENT_REFUSED, 'On real documents a person approves this.')
+                self.refused(enc, body, 403, decisions.PERSON_APPROVES, client=agent)
+        self.assertEqual(decisions.PERSON_APPROVES, 'On real documents a person approves this.')
+        # one constant for the two same-word refusals - this one and record's of a diagnosis (A-12 of the lead's
+        # decisions-5): no second name in decisions holds the sentence
+        self.assertEqual([name for name, value in vars(decisions).items() if value == decisions.PERSON_APPROVES],
+                         ['PERSON_APPROVES'])
         self.accepted(enc, {'found': [{'found_answer': str(first.pk), 'use': True}]})  # a person is not refused
         self.assertEqual(acts(first), [(Action.USED, self.reviewer.pk)])
 

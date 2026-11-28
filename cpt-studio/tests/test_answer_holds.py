@@ -389,7 +389,7 @@ class WithdrawnRoundApprovalTests(KillSwitchCase):
         with override_settings(SYNTHETIC_ONLY=False):  # on real documents too, where D-F-37's refusal may answer first
             refused = self.approve(enc, self.agent, 'agent')
             self.assertEqual(refused.status_code, 403)
-            self.assertIn(refused.json()['error'], (decisions.WITHDRAWN_AGENT_REFUSED, decisions.FOUND_AGENT_REFUSED))
+            self.assertIn(refused.json()['error'], (decisions.WITHDRAWN_AGENT_REFUSED, decisions.PERSON_APPROVES))
         self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
         rejected = self.decide(enc, 'L1', '45385', 'reject', user=self.agent, kind='agent')  # approval only is refused
         self.assertEqual(rejected.status_code, 201, rejected.content[:300])
