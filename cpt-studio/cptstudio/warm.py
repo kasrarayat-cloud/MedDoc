@@ -17,6 +17,10 @@ from pathlib import Path
 
 from django.conf import settings
 
+# The apps whose page templates are compiled here: CPT Studio's, and Dictation Studio's page (DS-2; dictation/page.html,
+# lane P's), so its first request waits for nothing either.
+WARMED_TEMPLATE_APPS = ('studio', 'dictation')
+
 
 def warm_up():
     import argon2  # noqa: F401 - the hasher's library, which Django otherwise loads at the first sign-in
@@ -31,9 +35,10 @@ def warm_up():
     for urlconf in (settings.ROOT_URLCONF, hosts.ADMIN_URLCONF):
         # imports the URLconf and every view module it names, and compiles its patterns
         get_resolver(urlconf).reverse_dict
-    templates = Path(settings.BASE_DIR) / 'studio' / 'templates'
-    for path in sorted(templates.rglob('*.html')):
-        get_template(path.relative_to(templates).as_posix())  # into the cached loader every request reads
+    for app in WARMED_TEMPLATE_APPS:
+        templates = Path(settings.BASE_DIR) / app / 'templates'
+        for path in sorted(templates.rglob('*.html')):
+            get_template(path.relative_to(templates).as_posix())  # into the cached loader every request reads
     getattr(staticfiles_storage, 'hashed_files', None)  # the manifest, where the storage has one
     get_hashers()
     get_default_password_validators()
