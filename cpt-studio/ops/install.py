@@ -3912,6 +3912,27 @@ from studio import jobs, models
 Run, Job, limit = models.ProviderRun, models.Job, P['limit']
 
 
+def dictation_counts():
+    """Dictation Studio's section (DS-9; SPEC 3.10): from Dict-1 on, clinical counts every later declaration carries
+    and must show unchanged but for the expiries its pre-app read declared. Ids and counts only."""
+    from dictation import models as dm
+    unknown = dm.DictationRun.objects.filter(state=dm.DictationRun.UNKNOWN, reconciled_at__isnull=True)
+    named = sorted({str(pk) for pk in unknown.values_list('dictation_id', flat=True)})
+    open_copies = dm.VendorCopyDeletion.objects.filter(done__isnull=True)
+    return {'dictations': {str(row['state']): row['n'] for row in
+                           dm.Dictation.objects.values('state').annotate(n=Count('pk')).order_by('state')},
+            'segments': dm.AudioSegment.objects.count(),
+            'runs': nested(dm.DictationRun.objects.all(), 'purpose', 'state'),
+            'unknown': {'count': unknown.count(), 'dictation_count': len(named), 'dictations': named[:limit]},
+            'in_flight': {'reserved': dm.DictationRun.objects.filter(state=dm.DictationRun.RESERVED).count(),
+                          'sending': dm.DictationRun.objects.filter(state=dm.DictationRun.SENDING).count()},
+            'signed': dm.NoteSignature.objects.count(), 'links': dm.DictationLink.objects.count(),
+            'holds': {'standing': dm.DictationHold.objects.filter(release__isnull=True).count()},
+            'vendor_copies': {'no_id': open_copies.filter(no_id=True).count(),
+                              'named_open': open_copies.filter(no_id=False).count(),
+                              'done': dm.VendorCopyDeletionDone.objects.count()}}
+
+
 def nested(queryset, outer, inner):
     found = {}
     for row in queryset.values(outer, inner).annotate(n=Count('pk')).order_by(outer, inner):
@@ -3932,7 +3953,8 @@ print(ANSWER + json.dumps({
     'tables': {'CodingRound': models.CodingRound.objects.count(), 'CodingAnswer': models.CodingAnswer.objects.count(),
                'CodeDecision': models.CodeDecision.objects.count(),
                'ExportArtifact': models.ExportArtifact.objects.count()},
-    'holds': {'standing': jobs.standing_holds().count()}}))
+    'holds': {'standing': jobs.standing_holds().count()},
+    'dictation': dictation_counts()}))
 '''
 # The license-note phase's correction (HARNESS.md 11.6), run in this revision's own image. It refuses, changing nothing,
 # unless that image's importer writes exactly P['new']: the rows would otherwise hold another note than its next import
@@ -4891,6 +4913,153 @@ COUNTS_NOT_READ = ('report them to the owner as not counted; the install was tri
                    'the test instance (RELEASE-1-SPEC 6.4), and no copy of live is restored to count them')
 
 
+# Dictation Studio's three reads (DS-9; SPEC 3.3, 6.3, 6.4), scripts of the installer's kind run in the serving image
+# (app_script), each read-only and printing ids and counts only. The release's package runs them where its runbook says
+# (the pre-app reads before an app phase; the switch-back read before a switch-back), as release 3's pre_app reads run:
+#   DICTATION_SWITCH_BACK_READ  the practices holding dictation rows (ids and counts: what an earlier pair's disposal
+#                               does not know), the recordings that pass their deletion date while switched back (no
+#                               dictation sweep runs then), and the unknown dictation runs (listed, never a refusal);
+#   DICTATION_RECENT_SEGMENTS   the dictations with a segment in the last P['seconds'] (600): must be 0, or the install
+#                               waits (dictation_recent_problem), so no doctor's recording meets the switch;
+#   DICTATION_EXPIRIES          the deletions the sweeps make between P['start'] and P['end'] (ISO times): the audio of
+#                               notes signed DICTATION_AUDIO_KEEP_DAYS before, and the unsigned dictations their window
+#                               ends, which the declaration lists and the post-check matches against the sweep's events.
+# A later install that must take a pre-app dump names it in its declaration as a copy holding dictation rows, with its
+# reap (V1-D-22; D409: none is taken today).
+DICTATION_SWITCH_BACK_READ = '''
+from datetime import datetime, timedelta
+from django.conf import settings
+from django.db.models import Count
+from dictation import models as dm
+now, until = datetime.fromisoformat(P['now']), datetime.fromisoformat(P['until'])
+practices = {}
+for row in dm.Dictation.objects.values('workspace_id').annotate(n=Count('pk')).order_by('workspace_id'):
+    practices[str(row['workspace_id'])] = {'dictations': row['n']}
+for row in dm.PrintName.objects.values('membership__workspace_id').annotate(n=Count('pk')).order_by(
+        'membership__workspace_id'):
+    practices.setdefault(str(row['membership__workspace_id']), {'dictations': 0})['print_names'] = row['n']
+audio = dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
+                                    signed_at__lte=until - timedelta(days=settings.DICTATION_AUDIO_KEEP_DAYS))
+unsigned = dm.Dictation.objects.filter(signed_at__isnull=True,
+                                       last_change_at__lte=until - timedelta(days=settings.DICTATION_UNSIGNED_KEEP_DAYS))
+unknown = dm.DictationRun.objects.filter(state=dm.DictationRun.UNKNOWN, reconciled_at__isnull=True)
+print(ANSWER + json.dumps({'practices': practices, 'pass_their_date': {'audio': audio.count(),
+                                                                         'unsigned': unsigned.count()},
+                           'unknown_runs': sorted(str(pk) for pk in unknown.values_list('pk', flat=True))}))
+'''
+DICTATION_RECENT_SEGMENTS = '''
+from datetime import datetime, timedelta
+from dictation import models as dm
+since = datetime.fromisoformat(P['now']) - timedelta(seconds=P['seconds'])
+recent = dm.AudioSegment.objects.filter(created_at__gte=since)
+print(ANSWER + json.dumps({'dictations': recent.values('dictation_id').distinct().count(), 'segments': recent.count(),
+                           'seconds': P['seconds']}))
+'''
+DICTATION_EXPIRIES = '''
+from datetime import datetime, timedelta
+from django.conf import settings
+from dictation import models as dm
+start, end = datetime.fromisoformat(P['start']), datetime.fromisoformat(P['end'])
+audio_days, unsigned_days = timedelta(days=settings.DICTATION_AUDIO_KEEP_DAYS), timedelta(
+    days=settings.DICTATION_UNSIGNED_KEEP_DAYS)
+audio = dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
+                                    signed_at__lte=end - audio_days, signed_at__gt=start - audio_days)
+unsigned = dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=end - unsigned_days,
+                                       last_change_at__gt=start - unsigned_days)
+overdue = (dm.Dictation.objects.filter(signed_at__isnull=False, audio_deleted_at__isnull=True,
+                                       signed_at__lte=start - audio_days).count()
+           + dm.Dictation.objects.filter(signed_at__isnull=True, last_change_at__lte=start - unsigned_days).count())
+print(ANSWER + json.dumps({'audio': sorted(str(pk) for pk in audio.values_list('pk', flat=True)),
+                           'unsigned': sorted(str(pk) for pk in unsigned.values_list('pk', flat=True)),
+                           'overdue': overdue}))
+'''
+DICTATION_RECENT_SECONDS = 600  # SPEC 6.3: a segment in the last 10 minutes means a doctor may be recording
+# V1-D-11's grants: exactly the tables Discard and the sweeps delete from (dictation.sweeps.DELETE_GRANT_TABLES), granted
+# DELETE to the application's database role when it is not a superuser, by DICTATION_GRANTS run as the role migrate runs
+# as (the database's owner), after migrate. On this host the application connects as the bootstrap superuser
+# (ops/INSTALL.md), so it reports nothing to grant.
+DICTATION_DELETE_TABLES = ('dictation_notedecision', 'dictation_noteedit', 'dictation_notedraft',
+                           'dictation_transcriptversion', 'dictation_dictationholdrelease', 'dictation_dictationhold',
+                           'dictation_dictationrun', 'dictation_dictationjob', 'dictation_audiosegment',
+                           'dictation_dictation')
+DICTATION_APP_ROLE = DB_USER  # the role the web and the worker connect as (CPT_STUDIO_DB_USER)
+DICTATION_GRANTS = '''
+from django.db import connection
+quote = connection.ops.quote_name
+with connection.cursor() as cursor:
+    cursor.execute('SELECT rolsuper FROM pg_roles WHERE rolname = %s', [P['role']])
+    found = cursor.fetchone()
+    if found is None:
+        answer = {'state': 'no such role', 'role': P['role'], 'granted': []}
+    elif found[0]:
+        answer = {'state': 'nothing to grant', 'role': P['role'], 'superuser': True, 'granted': []}
+    else:
+        for table in P['tables']:
+            cursor.execute('GRANT DELETE ON ' + quote(table) + ' TO ' + quote(P['role']))
+        cursor.execute("SELECT table_name FROM information_schema.role_table_grants WHERE grantee = %s "
+                       "AND privilege_type = 'DELETE' AND table_name = ANY(%s)", [P['role'], list(P['tables'])])
+        granted = sorted({row[0] for row in cursor.fetchall()})
+        answer = {'state': 'granted' if granted == sorted(P['tables']) else 'incomplete', 'role': P['role'],
+                  'superuser': False, 'granted': granted}
+print(ANSWER + json.dumps(answer))
+'''
+
+
+def dictation_read(image_id, env_bytes, body, params, *, what) -> dict:
+    """One of Dictation's reads in ``image_id``: its answer, or {'read': False, 'why': ...} - never a refusal here;
+    the caller judges what an answer means."""
+    try:
+        answer = app_script(image_id, env_bytes, body, params, what=what)
+    except Exception as error:  # noqa: BLE001 - recorded, never raised: nothing of Dictation's stops CPT Studio
+        return {'read': False, 'why': str(error)[:300] or type(error).__name__}
+    if not isinstance(answer, dict):
+        return {'read': False, 'why': 'the answer is not an object'}
+    return {'read': True, **answer}
+
+
+def dictation_recent_problem(answer) -> str:
+    """'' when DICTATION_RECENT_SEGMENTS read no dictation recording now; otherwise why the install waits. An answer
+    that was not read, or not in its shape, waits too: whether a doctor is recording is not known."""
+    if not isinstance(answer, dict) or answer.get('read') is False:
+        return 'whether a doctor is recording now could not be read, so the install waits'
+    dictations = answer.get('dictations')
+    if type(dictations) is not int or dictations < 0 or type(answer.get('segments')) is not int:
+        return 'the recent-segment read is not in its shape, so the install waits'
+    if dictations:
+        return (f'{dictations} dictation(s) took a segment in the last {answer.get("seconds")} seconds: a doctor may be '
+                'recording, so the install waits; read again later')
+    return ''
+
+
+def dictation_switch_back_record(answer) -> dict:
+    """What a switch-back's record says of Dictation (SPEC 3.3, 6.4; DS-9): the practices holding dictation rows (ids
+    and counts), the recordings that pass their deletion date while switched back, the unknown runs, and the sentence
+    every declaration that may switch back repeats. Never a refusal."""
+    if not isinstance(answer, dict) or answer.get('read') is not True:
+        return {'read': False, 'why': (answer or {}).get('why', 'not read') if isinstance(answer, dict) else 'not read',
+                'said': 'while switched back, no dictation sweep runs; what passes its date is not known (the read '
+                        'failed)'}
+    passing = answer.get('pass_their_date') or {}
+    count = int(passing.get('audio', 0)) + int(passing.get('unsigned', 0))
+    return {'read': True, 'practices': answer.get('practices', {}), 'pass_their_date': passing,
+            'unknown_runs': answer.get('unknown_runs', []),
+            'said': f'while switched back, no dictation sweep runs; {count} recording(s) pass their deletion date; the '
+                    'first sweep after the switch forward deletes them'}
+
+
+def dictation_grants(image_id, env_bytes) -> dict:
+    """V1-D-11's grants block, run as the role migrate runs as, after migrate: DELETE on exactly
+    DICTATION_DELETE_TABLES for the application's role when it is not a superuser ('granted'), else 'nothing to grant'.
+    Recorded, never a refusal: a grant that fails leaves Discard and the sweeps refused (each counted in its sweep
+    event), and CPT Studio runs on."""
+    answer = dictation_read(image_id, env_bytes, DICTATION_GRANTS,
+                            {'role': DICTATION_APP_ROLE, 'tables': list(DICTATION_DELETE_TABLES)},
+                            what='Granting Dictation Studio\'s deletes to the application\'s role')
+    if answer.get('read') and answer.get('state') not in ('granted', 'nothing to grant', 'incomplete', 'no such role'):
+        return {'read': False, 'why': 'the answer does not say what it did', 'answer': answer}
+    return answer
+
+
 def install_counts(image_id, env_bytes) -> dict:
     """The install counts of the Fable coding build (INSTALL_COUNTS, in this revision's image), with 'report' - the
     sentences the owner is told before the switch. NEVER a refusal: a read that fails, or an answer that does not say
@@ -4940,6 +5109,38 @@ def counts_problem(answer) -> str:
         return 'the table count is not in its shape'
     if not (isinstance(holds, dict) and count(holds.get('standing'))):
         return 'the hold count is not in its shape'
+    if 'dictation' in answer:  # Dictation Studio's section (DS-9): an answer of this revision's image carries it
+        return dictation_counts_problem(answer['dictation'])
+    return ''
+
+
+def dictation_counts_problem(section) -> str:
+    """'' when INSTALL_COUNTS' Dictation section is in its shape; otherwise what is wrong with it."""
+    def count(value):
+        return type(value) is int and value >= 0
+    if not isinstance(section, dict):
+        return 'the dictation counts are not in their shape'
+    dictations, unknown, in_flight = section.get('dictations'), section.get('unknown'), section.get('in_flight')
+    if not (isinstance(dictations, dict) and all(isinstance(state, str) and count(n) and n > 0
+                                                  for state, n in dictations.items())):
+        return 'the dictation counts are not in their shape'
+    if not (isinstance(section.get('runs'), dict) and all(
+            isinstance(states, dict) and states and all(count(n) and n > 0 for n in states.values())
+            for states in section['runs'].values())):
+        return 'the dictation run counts are not in their shape'
+    if not (isinstance(unknown, dict) and count(unknown.get('count')) and count(unknown.get('dictation_count'))
+            and _is_ids(unknown.get('dictations')) and len(unknown['dictations']) <= unknown['dictation_count']
+            <= unknown['count']):
+        return 'the dictation unknown-outcome count is not in its shape'
+    if not (isinstance(in_flight, dict) and set(in_flight) == {'reserved', 'sending'}
+            and all(count(n) for n in in_flight.values())):
+        return 'the dictation in-flight count is not in its shape'
+    copies = section.get('vendor_copies')
+    if not (all(count(section.get(name)) for name in ('segments', 'signed', 'links'))
+            and isinstance(section.get('holds'), dict) and count(section['holds'].get('standing'))
+            and isinstance(copies, dict) and set(copies) == {'no_id', 'named_open', 'done'}
+            and all(count(n) for n in copies.values())):
+        return 'the dictation counts are not in their shape'
     return ''
 
 
@@ -4973,6 +5174,29 @@ def counts_report(answer) -> list:
     if answer['holds']['standing']:
         report.append(f'{answer["holds"]["standing"]} hold(s) standing: every coding send is refused until an operator '
                       'releases them on the operator console')
+    report += dictation_counts_report(answer.get('dictation'))
+    return report
+
+
+def dictation_counts_report(section) -> list:
+    """The owner's sentences from INSTALL_COUNTS' Dictation section (DS-9), each only when there is one."""
+    if not isinstance(section, dict):
+        return []
+    report = []
+    if section['unknown']['count']:
+        report.append(f'{section["unknown"]["count"]} dictation send(s) whose outcome is still unknown and not '
+                      f'reconciled, on {section["unknown"]["dictation_count"]} dictation(s): each blocks its '
+                      'dictation\'s next send until dictation_reconcile settles it')
+    in_flight = section['in_flight']
+    if in_flight['reserved'] or in_flight['sending']:
+        report.append(f'{in_flight["reserved"]} dictation send(s) reserved and {in_flight["sending"]} sending before '
+                      'the switch: the dictation loop\'s startup sweep settles each')
+    if section['holds']['standing']:
+        report.append(f'{section["holds"]["standing"]} dictation hold(s) standing: every send of its vendor account is '
+                      'refused until an operator releases it (dictation_hold --release)')
+    if section['vendor_copies']['no_id']:
+        report.append(f'{section["vendor_copies"]["no_id"]} vendor cop(ies) of a dictation that we cannot name: they '
+                      'may stay in the speech vendor\'s history until the owner deletes them there (V1-D-22)')
     return report
 
 
@@ -7608,9 +7832,10 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
                            + sessions_ended_said(services.get('sessions_ended')),
                            details={**services, 'states_recomputed': states, 'coding': coding,
                                     'features': features, 'dictation': dictation}) from error
+    grants = dictation_grants(image_id, env)  # V1-D-11: after migrate, as migrate's role; never a refusal
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts, 'features': features, 'dictation': dictation,
+            'install_counts': counts, 'features': features, 'dictation': dictation, 'dictation_grants': grants,
             'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)})'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}
@@ -9371,7 +9596,7 @@ def install_in_progress() -> list:
             if inspect('container', name) is not None]
 
 
-def serving_disposal_problem(*, replay=False) -> str:
+def serving_disposal_problem(*, replay=False, read=None) -> str:
     """'' when the pair under the canonical names - the one that serves, or serves once started: cpt-studio-web and
     cpt-studio-worker, running or stopped - has release 1's disposal, else why not (refutation round 2, switchback-0: a
     switch-back to a revision without disposal, refused once anything is closed or destroyed, was passed by switching
@@ -9393,6 +9618,8 @@ def serving_disposal_problem(*, replay=False) -> str:
         if not SHA_RE.fullmatch(str(revision or '')):
             return f'{SERVICES[role]} carries no revision label, so what serves is not known'
         revisions[role] = revision
+    if read is not None:  # Dictation Studio (DS-8): what was read, for dictation_dispose_problem, read once
+        read.update(revisions)
     if replay and not revisions:
         return ''
     if 'web' not in revisions:
@@ -9403,6 +9630,90 @@ def serving_disposal_problem(*, replay=False) -> str:
                     f'{DISPOSAL_FILES[0]}): it takes uploads into a closed practice and sends them for coding, and lists '
                     'each destroyed document again')
     return ''
+
+
+# DS-8 (SPEC 3.3, 6.4): Dict-1's tree, as the switch-back reads a revision. While a pair before Dict-1 serves (a
+# switch-back), a disposal that changes rows waits for the switch forward when a dictation table holds a row of the
+# practice: the pair that serves knows none of Dictation's tables, so the practice must not read as destroyed while its
+# dictations remain. Counted by raw SQL in the database container (a table that does not exist counts 0).
+DICTATION_FILES = (f'{APP}/dictation/models.py',)
+
+
+def has_dictation(revision) -> bool:
+    """Whether ``revision`` has Dictation Studio: its tree holds DICTATION_FILES, read as has_disposal reads it. A
+    revision this checkout cannot read is refused, never taken for one with it (fail closed)."""
+    if not SHA_RE.fullmatch(str(revision)):
+        raise InstallError(f'Cannot tell whether {str(revision)[:40]!r} has Dictation Studio: it is not a 40-character '
+                           'revision. Nothing was decided on it.')
+    if run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{revision}^{{commit}}'], check=False, quiet=True).returncode:
+        raise InstallError(f'Cannot tell whether {revision[:12]} has Dictation Studio: this checkout cannot read that '
+                           'revision. Fetch it into the act checkout, then rerun. Nothing was decided on it.')
+    return all(run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{revision}:{path}'], check=False,
+                   quiet=True).returncode == 0 for path in DICTATION_FILES)
+
+
+def dictation_rows_of(scope_sql) -> int:
+    """The dictations and names to print of the practices ``scope_sql`` selects (a SELECT of workspace ids, built only
+    from checked UUIDs), by psql as the bootstrap user over the database container's own socket; 0 when Dictation's
+    tables do not exist. InstallError when it cannot be read."""
+    exists = docker('exec', DB_CONTAINER, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', DB_USER, '-d',
+                    DB_NAME, '-c', "SELECT to_regclass('public.dictation_dictation') IS NOT NULL", check=False,
+                    timeout=30)
+    if exists.returncode or exists.stdout.decode().strip() not in ('t', 'f'):
+        raise InstallError('Whether the database holds Dictation Studio\'s tables could not be read.')
+    if exists.stdout.decode().strip() == 'f':
+        return 0
+    sql = (f'SELECT (SELECT count(*) FROM dictation_dictation WHERE workspace_id IN ({scope_sql})) + (SELECT count(*) '
+           f'FROM dictation_printname p JOIN studio_membership m ON m.id = p.membership_id WHERE m.workspace_id IN '
+           f'({scope_sql}))')
+    done = docker('exec', DB_CONTAINER, 'psql', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-U', DB_USER, '-d',
+                  DB_NAME, '-c', sql, check=False, timeout=30)
+    text = done.stdout.decode().strip()
+    if done.returncode or not text.isdigit():
+        raise InstallError('The dictation rows of the practice could not be counted.')
+    return int(text)
+
+
+def dictation_dispose_scope(ctx, args) -> str:
+    """The SELECT of the workspace ids a dispose step names: its --workspace-id, its plan's practice, or every practice
+    the ledger it replays names. Built from checked UUIDs only."""
+    if args.workspace_id:
+        if not UUID_RE.fullmatch(args.workspace_id):
+            raise InstallError('--workspace-id must be a lowercase UUID.')
+        return f"SELECT '{args.workspace_id}'::uuid"
+    if args.plan_id:
+        if not UUID_RE.fullmatch(args.plan_id):
+            raise InstallError('--plan-id must be a lowercase UUID.')
+        return f"SELECT workspace_id FROM studio_disposalevent WHERE id = '{args.plan_id}'::uuid"
+    practices = set()
+    if getattr(args, 'ledger_file', None):
+        for line in read_ledger_file(args.ledger_file).decode('utf-8', 'replace').splitlines():
+            try:
+                practice = (json.loads(line).get('entry') or {}).get('workspace_id') if line.strip() else None
+            except (ValueError, AttributeError):
+                practice = None
+            if isinstance(practice, str) and UUID_RE.fullmatch(practice):
+                practices.add(practice)
+    if not practices:
+        return "SELECT NULL::uuid WHERE false"
+    return ' UNION '.join(f"SELECT '{practice}'::uuid" for practice in sorted(practices))
+
+
+def dictation_dispose_problem(ctx, args, serving) -> str:
+    """'' unless a pair before Dict-1 serves (its tree has no DICTATION_FILES) while a dictation table holds a row of
+    the practice the step changes; then why the step waits. ``serving``: {role: revision} as serving_disposal_problem
+    read it. This revision's own pair has Dictation (it is this tree)."""
+    behind = {role: revision for role, revision in serving.items()
+              if revision and revision != ctx.revision and not has_dictation(revision)}
+    if not behind:
+        return ''
+    rows = dictation_rows_of(dictation_dispose_scope(ctx, args))
+    if not rows:
+        return ''
+    role, revision = sorted(behind.items())[0]
+    return (f'{SERVICES[role]} is revision {revision[:12]}, which predates Dictation Studio, and {rows} dictation row(s) '
+            'of the practice remain: its disposal would leave them. Switch forward to a revision with Dictation '
+            '(--phase app), then run this step again')
 
 
 def manage_argv(ctx, args, entry) -> list:
@@ -9574,10 +9885,19 @@ def phase_manage(ctx) -> dict:
         # without --execute) and the ledger change no row such a revision reads, and stay open. Round 3, installer-0:
         # a replay with --execute also runs with no pair at all (nothing serves: a restore onto a fresh host)
         if dispose_mode(args) == 'executed':
+            serving = {}
             try:
-                problem = serving_disposal_problem(replay=args.dispose_step == 'replay-ledger')
+                problem = serving_disposal_problem(replay=args.dispose_step == 'replay-ledger', read=serving)
             except InstallError as error:
                 raise InstallError(f'{error} Nothing was disposed of.') from error
+            if not problem:
+                try:  # DS-8: and no pair before Dict-1 serves a practice that holds dictation rows
+                    problem = dictation_dispose_problem(ctx, args, serving)
+                except InstallError as error:
+                    raise InstallError(f'{error} Nothing was disposed of.') from error
+                if problem:
+                    raise InstallError(f'--dispose-step {args.dispose_step}' + (' --execute' if args.execute else '')
+                                       + f' changes rows, and {problem}: nothing was disposed of.')
             if problem:
                 raise InstallError(f'--dispose-step {args.dispose_step}' + (' --execute' if args.execute else '')
                                    + f' changes rows, and {problem}: nothing was disposed of. A practice is closed, and '

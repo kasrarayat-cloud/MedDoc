@@ -12,7 +12,7 @@ V1-D-11's grants; V1-D-22's queue rows and the Discard lock).
   copies still open: the no_id rows (read, never written here) and the rows waiting under 'hold' or not yet confirmed
   under 'delete' (V1-D-22). Returns the counts.
 - discard(dictation, by): the doctor's Discard (SPEC 3.3; V1-D-22). It locks the dictation (select_for_update, as
-  studio.jobs._locked does) and refuses, writing nothing (DiscardRefused, which lane A answers 409), while a run of it is
+  studio.jobs._locked does; the dictation's row alone, never its practice's) and refuses, writing nothing (DiscardRefused, which lane A answers 409), while a run of it is
   reserved or sending - a speech run, as V1-D-22 writes, and a note run too, whose ledger row a deletion would take away
   - while a hold one of its runs set still stands (deleting it would lift a hold of the whole vendor account), for a
   signed dictation (it became a document) and for anyone but its author; else it deletes the dictation at once, which
@@ -151,7 +151,7 @@ def discard(dictation, by):
     """Delete ``dictation`` at once for its author ``by`` (a User), or raise DiscardRefused (see the module). Answers
     {'rows': rows deleted, 'jobs_cancelled': n, 'vendor_copies_queued': n}."""
     with transaction.atomic():
-        locked = (dm.Dictation.objects.select_for_update().select_related('workspace')
+        locked = (dm.Dictation.objects.select_for_update(of=('self',)).select_related('workspace')
                   .filter(pk=getattr(dictation, 'pk', dictation)).first())
         if locked is None:
             raise DiscardRefused(GONE)
@@ -176,7 +176,7 @@ def _delete_audio(pk, now, cut) -> str:
     """The audio sweep of one signed dictation: 'deleted', or 'skipped' (locked by another, no longer due, or a send in
     flight). Its rows stay; its segments' and WAV's files go after the commit; queue rows for its speech runs."""
     with transaction.atomic():
-        locked = (dm.Dictation.objects.select_for_update(skip_locked=True).select_related('workspace')
+        locked = (dm.Dictation.objects.select_for_update(skip_locked=True, of=('self',)).select_related('workspace')
                   .filter(pk=pk, signed_at__isnull=False, signed_at__lte=cut, audio_deleted_at__isnull=True).first())
         if locked is None or in_flight([pk]):
             return 'skipped'
@@ -193,7 +193,7 @@ def _expire(pk, cut) -> str:
     """The unsigned sweep of one dictation: 'expired', 'in_flight' (a send no deletion meets), 'held' (a hold its runs
     set still stands) or 'skipped' (locked by another, or changed since and no longer due)."""
     with transaction.atomic():
-        locked = (dm.Dictation.objects.select_for_update(skip_locked=True).select_related('workspace')
+        locked = (dm.Dictation.objects.select_for_update(skip_locked=True, of=('self',)).select_related('workspace')
                   .filter(pk=pk, signed_at__isnull=True, last_change_at__lte=cut).first())
         if locked is None:
             return 'skipped'

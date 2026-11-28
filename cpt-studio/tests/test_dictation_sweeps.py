@@ -413,3 +413,25 @@ class AppRoleTests(SweepCase):
                          set())
         source = Path(sweeps.__file__).read_text(encoding='utf-8')
         self.assertEqual(source.count('delete_dictations('), 3)  # Discard, the unsigned sweep, and its definition
+
+
+class LockTests(SweepCase):
+    """Discard and the sweeps lock the dictation's row alone (FOR UPDATE OF it): a lock taken with a join to the practice
+    would also lock the practice's row, so two Discards of one practice would wait on each other, and a sweep's
+    SKIP LOCKED would pass over a dictation whenever anything held its practice's row."""
+
+    def test_every_lock_names_the_dictations_table_only(self):
+        from django.test.utils import CaptureQueriesContext
+        unsigned = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED, now=NOW - DAY)
+        ds.dictation(self.membership, state=dm.Dictation.REVIEW, now=NOW - 31 * DAY)
+        ds.dictation(self.membership, state=dm.Dictation.SIGNED, now=NOW - 31 * DAY, signed_at=NOW - 31 * DAY)
+        with CaptureQueriesContext(connection) as queries, self.captureOnCommitCallbacks(execute=True):
+            sweeps.discard(unsigned, self.doctor)
+            counts = sweeps.run(NOW)
+        self.assertEqual((counts['expired'], counts['audio_deleted']), (1, 1))
+        locks = [query['sql'] for query in queries.captured_queries if 'FOR UPDATE' in query['sql']]
+        self.assertEqual(len(locks), 3)  # Discard's, the unsigned sweep's, the audio sweep's
+        for sql in locks:
+            clause = sql.split('FOR UPDATE', 1)[1]
+            self.assertTrue(clause.startswith(' OF "dictation_dictation"'), clause)
+            self.assertNotIn('studio_workspace', clause)
