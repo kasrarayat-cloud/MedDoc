@@ -58,7 +58,8 @@ require_request_identity() {  # <log>
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_is_pinned \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_goes_on_the_wire_as_pinned \
       TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_is_pinned \
-      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned; do
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s; do
     if ! grep -qF "(tests.test_request_identity.$pinned)" "$1" || ! grep -qx 'OK' "$1"; then
       echo "The request identity pin (R2-3): $pinned did not run and pass, or a test of it failed or was skipped." >&2
       exit 1

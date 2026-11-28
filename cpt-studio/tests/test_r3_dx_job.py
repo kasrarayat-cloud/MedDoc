@@ -1,19 +1,23 @@
-"""Release 3, R3-8 (lane C; D430, D-X-53, D-X-54): the worker with ICD-10 - the round's own mode, the DX texts, the two
-lookups of the official lists in savepoints of their own, the facts only for a round coded with ICD10=checker (D-F-4),
-the diagnoses stored beside the codes - through the shipped job path with the fake coder.
+"""Release 3, R3-8 (lane C; D430, D-X-53, D-X-54, D-X-81, decisions-2 C-Q8): the worker with ICD-10 - the round's own
+mode, the DX texts, the two lookups of the official lists in savepoints of their own, the facts only for a round coded
+with ICD10=checker whose first lookup found the lists holding a release (D-F-4, C-Q8), the diagnoses stored beside the
+codes and the lookups in D-X-81's nested shape - through the shipped job path with the fake coder.
 
-The two calls into lane R's studio.reference.icd10cm are the seams studio.jobs names for them (_icd10_check, the
-lists' answer; _icd10_facts, the checker's facts' text), replaced here by a synthetic answer in the contract's shape
-(NEEDS.md), so these tests need lane F's settings and features but not lane R's lists; tests/test_r3_dx_lists.py runs
-the same path on lane R's real module. The savepoint, the not_checked rule and everything else here are the shipped
-code. Synthetic documents only; nothing reaches the network."""
+The four calls into lane R's code are the seams studio.jobs names for them (_icd10_check: check_codes' facts;
+_icd10_not_checked: not_checked's facts of the codes a lookup could not read; _icd10_installed: whether the lists hold
+any release; _icd10_facts: checker_facts' text), replaced here by synthetic answers in lane R's shapes as built (laneR
+NEEDS.md section 3: {code as given: fact}, every key of icd10cm.FACT_KEYS - tests.support.rounds.synthetic_fact), so
+these tests need lane F's settings and features but not lane R's lists; tests/test_r3_dx_lists.py runs the same path on
+lane R's real module. The savepoint, the not_checked rule and everything else here are the shipped code. Synthetic
+documents only; nothing reaches the network."""
 import tempfile
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from django.db import DatabaseError, connection
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from studio import jobs, models
 from studio.fable import client as fable_client
@@ -28,18 +32,35 @@ ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gast
 CHECKER = override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
 OFF = override_settings(ICD10='off', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
 FACTS = 'SYNTHETIC OFFICIAL FACTS FOR THIS TEST'
+DAY = date(2026, 10, 5)  # the date of service of the documents below (DiagnosisJobCase.document)
 
 
-def lists_answer(codes, service_date):
-    """check_codes' answer in the shape lane C relies on (NEEDS.md): one reference per code as given, and the lookup's
-    own facts. Synthetic: every code 'valid' in a synthetic release."""
-    return {'codes': {code: {'state': 'valid', 'title': f'Synthetic title of {code}', 'known': True} for code in codes},
-            'releases': ['FY2027'], 'service_date_used': service_date.isoformat() if service_date else None,
-            'state': 'checked'}
+def lists_with(states=None, default='valid'):
+    """A stand-in for check_codes in lane R's shape: {each code as given: its fact}, its state ``states[code]`` or
+    ``default``, on the date asked for. Synthetic: no state here is the lists' word on a real code."""
+    def answer(codes, service_date):
+        iso = service_date.isoformat() if service_date else None
+        return {code: r.synthetic_fact(code, (states or {}).get(code, default), date=iso) for code in codes}
+    return answer
 
 
-def facts_text(items):
-    return FACTS + '\n' + '\n'.join(f'{line} {code} {reference.get("state")}' for line, code, reference in items)
+lists_answer = lists_with()  # every code 'valid' in a synthetic release
+
+
+def not_checked_answer(codes, service_date):
+    """A stand-in for lane R's not_checked: each code's fact with state not_checked."""
+    iso = service_date.isoformat() if service_date else None
+    return {code: r.synthetic_fact(code, 'not_checked', date=iso) for code in codes}
+
+
+def facts_text(labelled):
+    """A stand-in for lane R's checker_facts: FACTS, then each line's label, the code as written and the state."""
+    return FACTS + '\n' + '\n'.join(f"{line} {fact_.get('written')} {fact_.get('state')}" for line, fact_ in labelled)
+
+
+def fact(code, state='valid'):
+    """The fact lists_with gives ``code`` on the documents' date of service."""
+    return r.synthetic_fact(code, state, date=DAY.isoformat())
 
 
 class DiagnosisJobCase(TestCase):
@@ -60,6 +81,8 @@ class DiagnosisJobCase(TestCase):
         self.ws = f.workspace('GI practice', slug=f.GI)
         self.user = f.member(self.ws)
         self.check = self.patch('_icd10_check', lists_answer)
+        self.not_checked = self.patch('_icd10_not_checked', not_checked_answer)
+        self.installed = self.patch('_icd10_installed', lambda: True)
         self.facts = self.patch('_icd10_facts', facts_text)
 
     def patch(self, name, effect):
@@ -111,6 +134,8 @@ class IcdOffTests(DiagnosisJobCase):
                 done = self.round_done(enc)
                 self.assertNotIn('diagnoses', done.data)
         self.check.assert_not_called()  # no lookup for a round coded with ICD-10 off
+        self.not_checked.assert_not_called()
+        self.installed.assert_not_called()
         self.facts.assert_not_called()
 
     def test_icd10_off_reads_an_unasked_diagnosis_answer_as_release_2_reads_it(self):
@@ -141,12 +166,14 @@ class IcdOnTests(DiagnosisJobCase):
         self.assertEqual(checker_text, prompts.checker_instruction_dx(
             round_.context, fable_result.listing(r.READER_DX, diagnoses=True)))  # no facts with 'on' (C-9)
         self.assertNotIn(FACTS, checker_text)
-        self.facts.assert_not_called()
+        self.facts.assert_not_called()  # though the lists hold a release: the facts reach only 'checker' (D-F-4)
+        self.installed.assert_called_once_with()  # recorded for every round with a diagnosis, one shape (D-X-81)
         self.assertEqual(round_.state, Round.DONE)
         self.assertEqual([(row['line'], row['code'], row['status'], row['reference']['state'])
                           for row in round_.diagnoses],
                          [('D1', 'Z12.11', 'ready', 'valid'), ('D2', 'K63.5', 'needs_review', 'valid'),
                           ('E1', 'K57.30', 'needs_review', 'valid')])
+        self.assertEqual(round_.diagnoses[0]['reference'], fact('Z12.11'))  # the lists' fact, as they gave it
         lookups = round_.diagnosis_reference['lookups']
         self.assertEqual([lookup['lines'] for lookup in lookups], [{'D1': 'Z12.11', 'D2': 'K63.5'}, {'E1': 'K57.30'}])
         self.assertEqual(round_.diagnosis_reference['service_date_used'], '2026-10-05')
@@ -157,7 +184,7 @@ class IcdOnTests(DiagnosisJobCase):
         self.assertEqual([item['text'] for item in round_.citations['E1']], [f.DX_QUOTE])
         self.assertNotIn(f.DX_QUOTE, [item['text'] for item in round_.citations['L1'] + round_.citations['L2']])
         self.assertEqual([call.args for call in self.check.call_args_list],
-                         [(['Z12.11', 'K63.5'], date(2026, 10, 5)), (['K57.30'], date(2026, 10, 5))])
+                         [(['Z12.11', 'K63.5'], DAY), (['K57.30'], DAY)])
         done = self.round_done(enc)
         self.assertEqual((done.data['codes'], done.data['diagnoses']), (2, 3))
         self.assertTrue(all(run.adapter_version == 'cptstudio-fable-coder@2' for run in Run.objects.filter(encounter=enc)))
@@ -174,22 +201,63 @@ class IcdOnTests(DiagnosisJobCase):
         self.assertEqual([{key: value for key, value in row.items() if key != 'reference'} for row in round_.diagnoses],
                          combined['diagnoses'])
 
+    def test_the_round_keeps_its_lookups_in_d_x_81_s_nested_shape(self):
+        # decisions-2 C-Q3, recorded as D-X-81: one entry per lookup - the lines it asked about and the lists' answer,
+        # every code asked about in it; the first, the reader having listed a diagnosis, also whether the lists held a
+        # release (C-Q8) - in both modes alike, and no one release or state standing for the round
+        for override in (ON, CHECKER):
+            with self.subTest(icd10=override.options['ICD10']), override:
+                enc, rev = self.document()
+                round_, _fake = self.code(enc, rev)
+                reference = round_.diagnosis_reference
+                self.assertEqual(set(reference), {'service_date_used', 'lookups', 'cpt_lines'})
+                self.assertEqual([set(lookup) for lookup in reference['lookups']],
+                                 [{'lines', 'result', 'installed'}, {'lines', 'result'}])
+                self.assertIs(reference['lookups'][0]['installed'], True)
+                for lookup in reference['lookups']:
+                    self.assertEqual(set(lookup['result']), set(lookup['lines'].values()))
+                self.assertEqual(reference['lookups'][0]['result']['Z12.11'], fact('Z12.11'))  # lane R's, verbatim
+
     def test_a_code_line_of_icd10cm_shape_is_asked_about_and_left_as_it_is(self):
         reader = f.reader_result([f.code('45380'), f.code('Z1211')], diagnoses=[f.diagnosis('K63.5')])
         checker = f.checker_result([r.review('L1', '45380'), r.review('L2', 'Z1211')],
-                                   missed=[r.missed('G0121')], diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+                                   missed=[r.missed('G0121'), r.missed('G0105')],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+        self.check.side_effect = lists_with({'G01.05': 'not_icd10cm'})
         with ON:
             enc, rev = self.document()
             round_, _fake = self.code(enc, rev, reader, checker)
         self.assertEqual([(row['line'], row['code'], row['status']) for row in round_.codes],
-                         [('L1', '45380', 'ready'), ('L2', 'Z1211', 'ready'), ('M1', 'G0121', 'needs_review')])
+                         [('L1', '45380', 'ready'), ('L2', 'Z1211', 'ready'), ('M1', 'G0121', 'needs_review'),
+                          ('M2', 'G0105', 'needs_review')])
         self.assertEqual([lookup['lines'] for lookup in round_.diagnosis_reference['lookups']],
-                         [{'D1': 'K63.5', 'L2': 'Z12.11'}, {'M1': 'G01.21'}])
+                         [{'D1': 'K63.5', 'L2': 'Z12.11'}, {'M1': 'G01.21', 'M2': 'G01.05'}])
+        # D-X-74 (b), lane U's {code, dotted, state}: L and M lines alike; a code the lists hold in no installed
+        # release (G0105, by these synthetic lists) shows no fact
         self.assertEqual(round_.diagnosis_reference['cpt_lines'],
-                         {'L2': {'code': 'Z1211', 'dotted': 'Z12.11', 'reference': lists_answer(['Z12.11'], None)
-                                 ['codes']['Z12.11']},
-                          'M1': {'code': 'G0121', 'dotted': 'G01.21', 'reference': lists_answer(['G01.21'], None)
-                                 ['codes']['G01.21']}})
+                         {'L2': {'code': 'Z1211', 'dotted': 'Z12.11', 'state': 'valid'},
+                          'M1': {'code': 'G0121', 'dotted': 'G01.21', 'state': 'valid'}})
+
+
+class CptLineTests(SimpleTestCase):
+    """D-X-74 (b): a code line whose code reads as an ICD-10-CM code is in diagnosis_reference['cpt_lines'] exactly when
+    its fact says the code is in an installed release (valid, header, not_in_release, date_unknown) or that its lookup
+    could not tell (not_checked, not_installed: checked again when read); its row is never changed. No statement: a
+    round with nothing to ask a second time makes no second lookup."""
+
+    def test_the_states_that_put_a_code_line_in_the_map(self):
+        round_ = SimpleNamespace(context={'service_date': '2026-10-05'})
+        row = {'line': 'L1', 'code': 'Z1211', 'status': 'ready', 'listed_by': 'reader'}
+        combined = {'codes': [dict(row), {'line': 'L2', 'code': '45380', 'status': 'ready', 'listed_by': 'reader'}],
+                    'diagnoses': []}
+        shown = ('valid', 'header', 'not_in_release', 'date_unknown', 'not_checked', 'not_installed')
+        for state in shown + ('not_icd10cm', 'no_release_for_date', 'not_a_shape'):
+            with self.subTest(state=state):
+                first = {'lines': {'L1': 'Z12.11'}, 'result': {'Z12.11': r.synthetic_fact('Z12.11', state)}}
+                found = jobs._diagnosis_fields(round_, first, combined)['diagnosis_reference']['cpt_lines']
+                self.assertEqual(found, {'L1': {'code': 'Z1211', 'dotted': 'Z12.11', 'state': state}}
+                                 if state in shown else {})
+        self.assertEqual(combined['codes'][0], row)
 
 
 class FactsTests(DiagnosisJobCase):
@@ -200,11 +268,12 @@ class FactsTests(DiagnosisJobCase):
         self.assertEqual(round_.context['icd10'], 'checker')
         (_, _, reader_text), (_, checker_system, checker_text) = self.texts(fake)
         self.assertEqual(checker_system, prompts.CHECKER_SYSTEM_DX)
-        expected_facts = facts_text([('D1', 'Z12.11', lists_answer(['Z12.11'], None)['codes']['Z12.11']),
-                                     ('D2', 'K63.5', lists_answer(['K63.5'], None)['codes']['K63.5'])])
+        expected_facts = facts_text([('D1', fact('Z12.11')), ('D2', fact('K63.5'))])
         self.assertEqual(checker_text, prompts.checker_instruction_dx(
             round_.context, fable_result.listing(r.READER_DX, diagnoses=True), expected_facts))
         self.assertNotIn(FACTS, reader_text)  # the reader is never given the facts
+        self.assertIs(round_.diagnosis_reference['lookups'][0]['installed'], True)
+        self.installed.assert_called_once_with()
 
     def test_no_facts_when_the_lookup_failed_or_there_is_no_diagnosis(self):
         def broken(codes, service_date):
@@ -213,9 +282,11 @@ class FactsTests(DiagnosisJobCase):
         with CHECKER:
             enc, rev = self.document()
             round_, fake = self.code(enc, rev)
-        self.assertNotIn(FACTS, self.texts(fake)[1][2])
+        self.assertEqual(self.texts(fake)[1][2], prompts.checker_instruction_dx(
+            round_.context, fable_result.listing(r.READER_DX, diagnoses=True)))  # ICD10=on's text: no facts
         self.facts.assert_not_called()
         self.assertEqual({row['reference']['state'] for row in round_.diagnoses}, {'not_checked'})
+        self.assertIsNone(round_.diagnosis_reference['lookups'][0]['installed'])  # the lists' state is not known
         self.check.side_effect = lists_answer
         with CHECKER:
             enc, rev = self.document()
@@ -223,6 +294,45 @@ class FactsTests(DiagnosisJobCase):
             round_, fake = self.code(enc, rev, reader, f.checker_result([r.review('L1', '45385')]))
         self.facts.assert_not_called()
         self.assertEqual(round_.diagnoses, [])
+        self.assertNotIn('installed', round_.diagnosis_reference['lookups'][0])  # nothing to tell, nothing asked
+        self.assertEqual(self.installed.call_count, 1)  # the first round's only
+
+    def test_no_facts_when_the_lists_hold_no_release(self):
+        # decisions-2 C-Q8: with ICD10=checker and no release installed, no facts at all - the round is sent what a
+        # round coded with ICD10=on is sent, byte for byte, and the lists' staleness warning tells the operator
+        self.installed.side_effect = lambda: False
+        self.check.side_effect = lists_with(default='not_installed')
+        with CHECKER:
+            enc, rev = self.document()
+            round_, fake = self.code(enc, rev)
+        with ON:
+            enc_on, rev_on = self.document()
+            _round_on, fake_on = self.code(enc_on, rev_on)
+        self.facts.assert_not_called()
+        self.assertEqual(self.texts(fake), self.texts(fake_on))
+        self.assertEqual(self.texts(fake)[1][2], prompts.checker_instruction_dx(
+            round_.context, fable_result.listing(r.READER_DX, diagnoses=True)))
+        self.assertIs(round_.diagnosis_reference['lookups'][0]['installed'], False)
+        self.assertEqual({row['reference']['state'] for row in round_.diagnoses}, {'not_installed'})
+        self.assertEqual(round_.state, Round.DONE)
+
+    def test_no_facts_with_no_release_even_when_no_diagnosis_has_a_code_shape(self):
+        # the lists' state is asked, never inferred from the facts: with every diagnosis written in no code shape no
+        # fact says not_installed, and still nothing is told while no release is installed (C-Q8); with one installed
+        # the same answer is told (the positive control: the withholding is the lists' state, nothing else)
+        reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('k63.5')])
+        checker = f.checker_result([r.review('L1', '45385')], diagnosis_reviews=[f.dx_review('D1', 'k63.5')])
+        self.check.side_effect = lists_with(default='not_a_shape')
+        for installed in (False, True):
+            with self.subTest(installed=installed):
+                self.installed.side_effect = lambda value=installed: value
+                with CHECKER:
+                    enc, rev = self.document()
+                    round_, fake = self.code(enc, rev, reader, checker)
+                checker_text = self.texts(fake)[1][2]
+                self.assertEqual(FACTS in checker_text, installed)
+                self.assertEqual('D1 k63.5 not_a_shape' in checker_text, installed)
+                self.assertIs(round_.diagnosis_reference['lookups'][0]['installed'], installed)
 
 
 class LookupFailureTests(DiagnosisJobCase):
@@ -239,7 +349,13 @@ class LookupFailureTests(DiagnosisJobCase):
             round_, _fake = self.code(enc, rev)  # the test case's own transaction is around all of it
         self.assertEqual(round_.state, Round.DONE)
         self.assertEqual({row['reference']['state'] for row in round_.diagnoses}, {'not_checked'})
-        self.assertEqual([lookup['result'] for lookup in round_.diagnosis_reference['lookups']], [None, None])
+        # each code asked about kept with lane R's not_checked fact, the code as written, so the page checks it again
+        self.assertEqual([{code: (item['state'], item['written']) for code, item in lookup['result'].items()}
+                          for lookup in round_.diagnosis_reference['lookups']],
+                         [{'Z12.11': ('not_checked', 'Z12.11'), 'K63.5': ('not_checked', 'K63.5')},
+                          {'K57.30': ('not_checked', 'K57.30')}])
+        self.assertEqual([call.args for call in self.not_checked.call_args_list],
+                         [(['Z12.11', 'K63.5'], DAY), (['K57.30'], DAY)])
         self.assertEqual(models.CodingRound.objects.filter(pk=round_.pk).count(), 1)  # the transaction is still usable
 
     def test_the_second_lookup_failing_leaves_the_first_s_references(self):
@@ -256,6 +372,21 @@ class LookupFailureTests(DiagnosisJobCase):
             round_, _fake = self.code(enc, rev)
         self.assertEqual([(row['line'], row['reference']['state']) for row in round_.diagnoses],
                          [('D1', 'valid'), ('D2', 'valid'), ('E1', 'not_checked')])
+
+    def test_a_code_the_lists_give_no_fact_for_is_kept_not_checked_and_nothing_is_told(self):
+        # a lookup that answers for fewer codes than it was asked counts as failed (fail closed): the codes it left
+        # out are kept not_checked, and the checker of a round coded with ICD10=checker is told nothing
+        def partial(codes, service_date):
+            return {codes[0]: r.synthetic_fact(codes[0], 'valid', date=service_date.isoformat())}
+        self.check.side_effect = partial
+        with CHECKER:
+            enc, rev = self.document()
+            round_, fake = self.code(enc, rev)
+        self.assertEqual([(row['line'], row['reference']['state']) for row in round_.diagnoses],
+                         [('D1', 'valid'), ('D2', 'not_checked'), ('E1', 'valid')])
+        self.assertIsNone(round_.diagnosis_reference['lookups'][0]['installed'])
+        self.facts.assert_not_called()
+        self.assertNotIn(FACTS, self.texts(fake)[1][2])
 
     def test_an_error_that_is_no_database_error_is_a_defect_and_fails_the_round(self):
         self.check.side_effect = KeyError('synthetic: a defect in the lists module')
@@ -323,6 +454,26 @@ class RoundModeTests(DiagnosisJobCase):
         self.assertIsNone(round_.diagnoses)
         self.check.assert_not_called()
 
+    def test_a_resume_keeps_the_first_lookup_s_record_of_the_lists(self):
+        # C-Q8 with D-X-54: the first lookup found no release installed; one installed before the Resume changes
+        # nothing for this round - its checker is sent what it would have been sent first, with no facts
+        self.installed.side_effect = lambda: False
+        self.check.side_effect = lists_with(default='not_installed')
+        with CHECKER:
+            enc, rev = self.document()
+            round_ = self.crash_before_the_checker(enc, rev, r.dx_reader_message(r.READER_DX))
+        self.installed.side_effect = lambda: True
+        self.check.side_effect = lists_answer
+        with CHECKER:
+            fake = self.resume(enc, r.dx_checker_message(r.CHECKER_DX))
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(self.texts(fake), [('checker', prompts.CHECKER_SYSTEM_DX, prompts.checker_instruction_dx(
+            round_.context, fable_result.listing(r.READER_DX, diagnoses=True)))])
+        self.facts.assert_not_called()
+        self.installed.assert_called_once_with()
+        self.assertIs(round_.diagnosis_reference['lookups'][0]['installed'], False)
+
 
 class ListsDateTests(DiagnosisJobCase):
     def test_the_lists_are_asked_for_the_rounds_date_of_service(self):
@@ -331,13 +482,19 @@ class ListsDateTests(DiagnosisJobCase):
             self.code(enc, rev)
         self.assertEqual({call.args[1] for call in self.check.call_args_list}, {None})
         round_ = models.CodingRound.objects.get(encounter=enc)
-        for context, expected in (({'service_date': '2026-09-30'}, date(2026, 9, 30)),
-                                  ({'service_date': '2026-09-30', 'service_date_corrected': '2026-10-01'},
-                                   date(2026, 10, 1)),
-                                  ({'service_date': '2026-09-30', 'service_date_corrected': {'date': '2026-10-02'}},
-                                   date(2026, 10, 2)),
-                                  ({'service_date': '2026-09-30', 'service_date_corrected': 'not a date'}, None),
-                                  ({'service_date': 'not a date'}, None), ({}, None)):
+        typed = '2026-09-30'
+        for context, expected in (({'service_date': typed}, date(2026, 9, 30)),
+                                  ({'service_date': typed, 'service_date_corrected': '2026-10-01'}, date(2026, 10, 1)),
+                                  ({'service_date': typed, 'service_date_corrected': ''}, date(2026, 9, 30)),
+                                  ({'service_date': typed, 'service_date_corrected': None}, date(2026, 9, 30)),
+                                  # a corrected date that cannot be read is never replaced by the typed one
+                                  ({'service_date': typed, 'service_date_corrected': 'not a date'}, None),
+                                  ({'service_date': typed, 'service_date_corrected': {'date': '2026-10-02'}}, None),
+                                  ({'service_date': typed, 'service_date_corrected': ' 2026-10-01'}, None),
+                                  # only a calendar date written YYYY-MM-DD, as lane R's lists and the page read one
+                                  ({'service_date': '20260930'}, None), ({'service_date': '2026-9-30'}, None),
+                                  ({'service_date': '2026-02-30'}, None), ({'service_date': 'not a date'}, None),
+                                  ({}, None)):
             with self.subTest(context=context):
                 round_.context = context
                 self.assertEqual(jobs._lists_date(round_), expected)

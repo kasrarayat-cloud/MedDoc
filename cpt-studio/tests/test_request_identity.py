@@ -574,7 +574,9 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
 # 'checker' the official facts lane R's studio/reference/icd10cm.py renders (D-F-42: a change to that rendering is a
 # request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over the synthetic
 # release of tests/test_r3_dx_lists.py (its times fixed), so they need lane R's head on the branch (D-F-42: every
-# ICD-on replay that judges a fix runs where the lists are installed).
+# ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no release installed the
+# checker is told no facts at all (decisions-2 C-Q8): each request is then ICD10=on's, byte for byte, on lane R's real
+# module with nothing installed (test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s).
 #
 # MEASURED AFTER THE HOLD (lane C's AFTER-HOLD.md): the four tables below were written during release 2's B hold, when
 # nothing could run; they are filled from two independent measurements before lane C's PR, in the commit that
@@ -733,3 +735,16 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
         from tests.test_r3_dx_lists import install_synthetic_release
         install_synthetic_release()
         self.assert_wire_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_WIRE)
+
+    def test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s(self):
+        # decisions-2 C-Q8: no ICD-10-CM release installed - the checker is told no facts at all, so every request of a
+        # round coded with ICD10=checker is the one a round coded with ICD10=on is sent (pinned above), reader and
+        # checker alike, three ways; the lists' staleness warning tells the operator
+        self.assertFalse(models.DiagnosisRelease.objects.exists())
+        measured, on = self.dx_requests(R3_CHECKER), self.dx_requests(R3_ON)
+
+        def identities(calls):
+            return [(role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                     request.attempts) for role, request in calls]
+        self.assertEqual({case: identities(calls) for case, calls in measured.items()},
+                         {case: identities(calls) for case, calls in on.items()})

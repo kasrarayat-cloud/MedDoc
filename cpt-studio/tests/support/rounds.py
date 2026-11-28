@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -196,8 +197,9 @@ def answer_checker_message(verdicts, *, sections=None, used=None, stop='end_turn
 
 # A reader and checker pair with ICD-10 on (release 3, lane C): L1 45385 pointing to D1 and D2, L2 45380 needing an
 # answer and pointing to D2; D1 Z12.11 (agreed), D2 K63.5 (disputed by the second check); E1 K57.30, missed by the reader;
-# the second check points L1 to D1, E1 and D2 (correct_diagnosis_pointers, kept beside the reader's). Synthetic codes,
-# for the shape only - never coding advice. Stored rows: D1 ready, D2 needs_review, E1 needs_review.
+# the second check points L1 to D1, E1 and D2 (its correct_diagnosis_pointers, kept beside the reader's: L1's second
+# check's diagnosis_pointers). Synthetic codes, for the shape only - never coding advice. Stored rows: D1 ready, D2
+# needs_review, E1 needs_review.
 READER_DX = f.reader_result(
     [f.pointed(f.code('45385', 'ready', reason='A 6 mm sigmoid polyp was removed by cold snare.'), 'D1', 'D2'),
      f.pointed(f.code('45380', 'needs_answer', question='Was a biopsy taken from a separate site?',
@@ -367,11 +369,34 @@ def write_round(encounter, *, state_=Round.DONE, codes=(), questions=(), problem
     return round_
 
 
+# Release 3 (R3-5): a fact of the official lists in the shape lane R's studio.reference.icd10cm gives one - every key of
+# its FACT_KEYS, the state one of its STATES -, for the tests that write rounds or stand in for the lists without lane
+# R's tables (tests/test_r3_dx_lists.py runs on the real module). Synthetic: the sentence, release, hash and title are
+# test values, never the lists' words, and the codes are never coding advice.
+LISTS_FACT_KEYS = ('state', 'text', 'written', 'dotted', 'date', 'release', 'codes_sha256', 'title', 'valid_under',
+                   'valid_under_total', 'next_level', 'releases')
+_SYNTHETIC_DX_SHAPE = re.compile(r'([A-Z][A-Z0-9]{2})(?:\.?([A-Z0-9]{1,4}))?')  # the diagnosis shape (R3-7)
+
+
+def synthetic_fact(code, state='valid', *, date=None):
+    """The fact of ``code`` (as written) for the state ``state``, on ``date`` (ISO text, or None): its dotted reading
+    when it has the diagnosis shape, and, for a code a release lists (valid, header), a synthetic release, hash and
+    title."""
+    match = _SYNTHETIC_DX_SHAPE.fullmatch(code) if isinstance(code, str) else None
+    listed = state in ('valid', 'header')
+    fact = dict.fromkeys(LISTS_FACT_KEYS)
+    fact.update(state=state, text=f'Synthetic fact of {code}: {state}.', written=code, date=date, releases=[],
+                dotted=(f'{match.group(1)}.{match.group(2)}' if match.group(2) else match.group(1)) if match else None,
+                release='SYNTHETIC-FY2027' if listed else None, codes_sha256='5' * 64 if listed else None,
+                title=f'Synthetic title of {code}' if listed else None)
+    return fact
+
+
 def diagnosis_row(line, code, status, *, reason='Stated.', question=None, listed_by='reader', agrees=True,
                   evidence=None, reference=None):
     """One diagnosis row as studio.fable.result.combine stores it with ICD-10 on (R3-7: D1.. the reader's, E1.. the
     checker's missed ones), with the ``reference`` studio.jobs adds from the official lists (R3-8; by default a
-    synthetic 'valid' one: lane R's real states and sentences are its own)."""
+    synthetic 'valid' fact, synthetic_fact: lane R's real states and sentences are its own)."""
     check = None if listed_by == 'checker' else {
         'agrees': agrees, 'verdict': None if agrees is None else ('agree' if agrees else 'disagree'),
         'reason': 'Agreed.' if agrees is not None else None, 'question': None, 'correct_code': code,
@@ -379,7 +404,7 @@ def diagnosis_row(line, code, status, *, reason='Stated.', question=None, listed
     return {'line': line, 'code': code, 'listed_status': status, 'reason': reason, 'question': question,
             'evidence': evidence if evidence is not None else [{'quote': f.DX_QUOTE, 'page': 1}], 'status': status,
             'listed_by': listed_by, 'second_check': check,
-            'reference': reference if reference is not None else {'state': 'valid'}}
+            'reference': reference if reference is not None else synthetic_fact(code)}
 
 
 def row(code, status, *, reason='Documented.', units=1, modifiers=(), question=None, agrees=True,

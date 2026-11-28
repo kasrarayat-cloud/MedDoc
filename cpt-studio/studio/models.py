@@ -1107,9 +1107,11 @@ class CodingRound(models.Model):
     # Release 3 (R3-8, D430; migration 0023): a round coded with ICD-10 on keeps its diagnoses here, never inside
     # ``codes``, which release 2 reads as procedures - after a switch-back they are simply not shown, never shown as
     # procedures. diagnoses: the reader's D rows and the checker's E rows (studio.fable.result.combine), each with its
-    # ``reference``, the official list's state for the round's date of service (R3-5); diagnosis_reference: the round's
-    # lookups of the official lists - the date asked about, each lookup's lines and result, and the code lines whose code
-    # reads as an ICD-10-CM code (D-X-74 (b); studio.jobs). Both null for a round coded with ICD-10 off.
+    # ``reference``, the official list's fact for the round's date of service (R3-5); diagnosis_reference: the round's
+    # lookups of the official lists, nested per lookup (D-X-81) - {service_date_used, lookups: [{lines, result}, the
+    # first also {installed} when the reader listed a diagnosis], cpt_lines: {line: {code, dotted, state}}} for the code
+    # lines whose code reads as an ICD-10-CM code (D-X-74 (b); studio.jobs._diagnosis_fields). Both null for a round
+    # coded with ICD-10 off.
     diagnoses = models.JSONField(null=True, blank=True)
     diagnosis_reference = models.JSONField(null=True, blank=True)
 
