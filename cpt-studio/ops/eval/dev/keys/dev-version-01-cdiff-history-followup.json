@@ -15,7 +15,7 @@
   "canaries": ["Benedikt Saltmarsh", "SYN-DEV-V101", "1949-01-23", "9 Quarry Bend Close", "(555) 011-3382", "4QW8-TK2-MX61"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "99214", "status": "ready", "evidence": [{"quote": "Moderate: two stable chronic illnesses; prescription drug management (dose reduction).", "page": null}]}
+      {"slot": "cpt1", "code": "99214", "status": "ready", "units": 1, "evidence": [{"quote": "Moderate: two stable chronic illnesses; prescription drug management (dose reduction).", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["G2211"], "reason": "the doctor's answer: G2211 is not reported at this visit"}

@@ -15,7 +15,7 @@
   "canaries": ["Rosalind Quennell", "SYN-DEV-H102", "1983-06-11", "51 Wrenfield Mews", "(555) 012-9054", "MD-67230-1148", "FS-2290-MV"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "45331", "status": "ready", "evidence": [{"quote": "Cold forceps biopsies were taken from the rectum at 6 cm and from the normal sigmoid colon at 30 cm.", "page": null}]}
+      {"slot": "cpt1", "code": "45331", "status": "ready", "units": 1, "evidence": [{"quote": "Cold forceps biopsies were taken from the rectum at 6 cm and from the normal sigmoid colon at 30 cm.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45330"], "reason": "biopsies were taken"}
