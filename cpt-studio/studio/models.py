@@ -324,6 +324,13 @@ class ProviderRun(models.Model):
                    # both literals to those names
                    models.Index(F('scope__round'), condition=Q(purpose__in=['coding_reader', 'coding_checker']),
                                 name='studio_run_round'),
+                   # release 3 (FEATURES-SPEC R3-11, R3-13; D-F-14; migration 0028): a round's runs of all four coding
+                   # purposes - the reader's, the checker's, the document search's and its check's - while
+                   # studio_run_round stays (the installer's gate refuses removing an index) and serves the lookups of
+                   # the two that decide how a round ends; tests/test_models.py pins this literal too
+                   models.Index(F('scope__round'), condition=Q(purpose__in=['coding_reader', 'coding_checker',
+                                                                             'answer_finder', 'answer_checker']),
+                                name='studio_run_round3'),
                    models.Index(fields=['created_at'], condition=Q(state__in=['sending', 'reserved']),
                                 name='studio_run_in_flight')]
 

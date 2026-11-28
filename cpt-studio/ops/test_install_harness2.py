@@ -468,7 +468,8 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
                                                                 '0021_r2_round_sweep',
                                                                 '0024_r3_round_answers', '0025_r3_found_answer',
-                                                                '0026_r3_found_actions', '0027_r3_answer_replaces'])
+                                                                '0026_r3_found_actions', '0027_r3_answer_replaces',
+                                                                '0028_r3_run_lookups'])
         for name, model, indexes in (('0019_r2_document_lists', 'encounter', 2), ('0020_r2_run_lookups', 'providerrun', 2),
                                      ('0021_r2_round_sweep', 'codinground', 1)):
             self.assertEqual(migrations['after_baseline'][name],
@@ -521,6 +522,10 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
         self.assertEqual(migrations['after_baseline']['0027_r3_answer_replaces'],
                          {'safe': True, 'why': ['codinganswer.replaces_found: nullable',
                                                 'codinganswer.chosen_from: nullable']})
+        # 0028 adds Django's own non-unique index of a round's runs of the four coding purposes to studio_providerrun,
+        # read safe
+        self.assertEqual(migrations['after_baseline']['0028_r3_run_lookups'],
+                         {'safe': True, 'why': ['providerrun: an index (writes are not refused)']})
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 
