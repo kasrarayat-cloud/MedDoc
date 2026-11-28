@@ -77,14 +77,152 @@ VERSION_COPIES = (
 # (studio.client_contract): a report's download and the in-page view of the original (api_view(contract=False)), and the
 # record bundle (studio.bundle_api, release 1's D2). ContractTests proves the server serves each without the header
 # (the view's own 404 for an id that is not there, never the 409), so OneValueTests lets the walk fetch these, and only
-# these, without CLIENT_HEADERS, as the browser does (no call of the walk's goes without it today: lane M's 5c045eb21
-# names the build on its bundle request too). {id} is the path's id.
+# these, without CLIENT_HEADERS, as the browser does. One walk read does, by design: fetchView, its in-page read of the
+# original's view (/api/encounters/{id}/original?view=1, the view_url the server gives), which documentReading runs in
+# the page with the member's session and which ops/test_walk.cjs holds self-contained, so it never names
+# CLIENT_HEADERS. WALK_READS_WITHOUT_THE_HEADER lists it, and every other request the walk writes with an /api/ path
+# names the build, its bundle request too since lane M's 5c045eb21: OneValueTests holds the walk to both, reading each
+# request it writes with fetch() or XMLHttpRequest in the page, a request context's method or .goto (walk_requests).
+# {id} is the path's id.
 DOWNLOADS = ('/api/reports/{id}/download', '/api/encounters/{id}/original', '/api/encounters/{id}/bundle')
+# The walk's reads that go without CLIENT_HEADERS to one of DOWNLOADS, each named in DOWNLOADS' paragraph above
+# (lane F's refutation repair round 3: the paragraph had said no call of the walk's went without it, and fetchView
+# does). OneValueTests.test_the_walk_goes_without_the_header_only_in_the_reads_downloads_names holds the walk to exactly
+# these, both ways.
+WALK_READS_WITHOUT_THE_HEADER = ('fetchView',)
+# The keywords after which a '/' opens a regular expression, as after a punctuator (walk_code_marks)
+JS_KEYWORDS_BEFORE_AN_EXPRESSION = frozenset({'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void',
+                                              'throw', 'case', 'do', 'else', 'yield', 'await'})
 
 
 def without_contract(client):
     client.defaults.pop(client_contract.WSGI_KEY, None)
     return client
+
+
+def walk_code_marks(source):
+    """One mark per character of ``source``, JavaScript read as text and never run: 'c' for code (a template literal's
+    ${...} parts included), 's' inside a string, a template literal's own text or a regular expression, ' ' inside a
+    comment (a first line's #! included). A '/' opens a regular expression where an expression may begin (after a
+    punctuator or one of JS_KEYWORDS_BEFORE_AN_EXPRESSION) and divides after a name, a number, a string or a closing
+    bracket. Lane F measured these marks equal to acorn's own tokens, character by character, on ops/walk.cjs, app.js
+    and the node tests (refutation repair round 3)."""
+    marks = bytearray(b'c' * len(source))
+    n = len(source)
+    i = source.find('\n') % (n + 1) if source.startswith('#!') else 0
+    marks[:i] = b' ' * i
+    braces = []  # each ${...} open: the braces opened inside it and not yet closed
+    last = '('  # the last token of code: a word, or a punctuator
+    while i < n:
+        ch = source[i]
+        if source.startswith(('//', '/*'), i):
+            end = source.find('\n', i) if source[i + 1] == '/' else source.find('*/', i + 2) + 2
+            end = n if end < i + 2 else end
+            marks[i:end] = b' ' * (end - i)
+            i = end
+        elif ch in '\'"':
+            end = i + 1
+            while end < n and source[end] not in (ch, '\n'):
+                end += 2 if source[end] == '\\' else 1
+            end = min(end + 1, n)
+            marks[i:end] = b's' * (end - i)
+            i, last = end, '"'
+        elif ch == '`' or (ch == '}' and braces and braces[-1] == 0):
+            # a template literal's text, from its ` or the } closing a ${...}, to its closing ` or its next ${
+            if ch == '}':
+                braces.pop()
+            end = i + 1
+            while end < n and source[end] != '`' and not source.startswith('${', end):
+                end += 2 if source[end] == '\\' else 1
+            opened = source.startswith('${', end)
+            end = min(end + (2 if opened else 1), n)
+            marks[i:end] = b's' * (end - i)
+            if opened:
+                braces.append(0)
+            i, last = end, '(' if opened else '"'
+        elif ch == '/' and (last in JS_KEYWORDS_BEFORE_AN_EXPRESSION
+                            or not (last[-1].isalnum() or last[-1] in '_$)]"')):
+            end, in_class = i + 1, False
+            while end < n and source[end] != '\n' and (in_class or source[end] != '/'):
+                if source[end] in '[]':
+                    in_class = source[end] == '['
+                end += 2 if source[end] == '\\' else 1
+            if end < n and source[end] == '/':  # a regular expression, with its flags
+                end += 1
+                while end < n and source[end].isalpha():
+                    end += 1
+                marks[i:end] = b's' * (end - i)
+                i, last = end, '"'
+            else:  # no closing / on its line: a division after all
+                i, last = i + 1, '/'
+        elif ch.isalnum() or ch in '_$':
+            end = i
+            while end < n and (source[end].isalnum() or source[end] in '_$'):
+                end += 1
+            i, last = end, source[i:end]
+        else:
+            if braces and ch in '{}':
+                braces[-1] += 1 if ch == '{' else -1
+            if not ch.isspace():
+                last = ch
+            i += 1
+    return marks.decode('ascii')
+
+
+def walk_requests(source):
+    """Every request ``source`` (ops/walk.cjs) writes: in the page ('page': fetch(), new XMLHttpRequest), through a
+    request context ('context': .get, .post, .put, .patch, .delete, .head or .fetch on a receiver ending in `request`,
+    on a context the walk makes with .newContext(), or given more than one argument - a Map's or a Headers' get takes
+    one), and its navigations ('navigation': .goto). Each a dict: 'kind'; 'function', the nearest named function holding
+    it ('' for none); 'line'; 'header', whether its arguments name CLIENT_HEADERS as code, never in a comment or a
+    string; 'path', its first argument's /api/ path, each ${...} read as {id}, without a query ('' for none)."""
+    marks = walk_code_marks(source)
+    code = ''.join(ch if mark == 'c' or ch == '\n' else ' ' for ch, mark in zip(source, marks))
+    text = ''.join(ch if mark != ' ' or ch == '\n' else ' ' for ch, mark in zip(source, marks))
+
+    def closing(at):  # the bracket that closes the one at ``at``, in code
+        depth = 0
+        for end in range(at, len(code)):
+            depth += (code[end] in '([{') - (code[end] in ')]}')
+            if depth == 0:
+                return end
+        raise AssertionError(f'{code[at]} at offset {at} is never closed')
+
+    functions = []
+    for match in re.finditer(r'\bfunction\b\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(', code):
+        body = code.index('{', closing(match.end() - 1))
+        functions.append((match.start(), closing(body), match.group(1)))
+    contexts = {'request'} | set(re.findall(
+        r'\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?[\w$.]+\.newContext\(', code))
+    requests = []
+    for match in re.finditer(
+            r'(?<![\w$.])(?P<page>(?:(?:window|globalThis|self)\s*\.\s*)?fetch|new\s+XMLHttpRequest)\s*\('
+            r'|(?P<receiver>[A-Za-z_$][\w$]*(?:\s*\(\s*\))?(?:\s*\.\s*[A-Za-z_$][\w$]*(?:\s*\(\s*\))?)*)'
+            r'\s*\.\s*(?P<method>get|post|put|patch|delete|head|fetch|goto)\s*\(', code):
+        opened = match.end() - 1
+        shut = closing(opened)
+        depth, cuts = 0, [opened]
+        for at in range(opened + 1, shut):
+            depth += (code[at] in '([{') - (code[at] in ')]}')
+            if depth == 0 and code[at] == ',':
+                cuts.append(at)
+        arguments = [text[a + 1:b].strip() for a, b in zip(cuts, cuts[1:] + [shut]) if text[a + 1:b].strip()]
+        if match.group('page'):
+            kind = 'page'
+        elif match.group('method') == 'goto':
+            kind = 'navigation'
+        else:
+            names = re.findall(r'[A-Za-z_$][\w$]*', match.group('receiver'))
+            if names[-1] != 'request' and names[0] not in contexts and len(arguments) < 2:
+                continue  # a Map's or a Headers' get
+            kind = 'context'
+        holding = [function for function in functions if function[0] <= match.start() <= function[1]]
+        path = re.search(r'/api/[^`\'"\s?#]*', re.sub(r'\$\{[^}]*\}', '{id}', arguments[0] if arguments else ''))
+        requests.append({'kind': kind, 'function': max(holding)[2] if holding else '',
+                         'line': source.count('\n', 0, match.start()) + 1,
+                         'header': re.search(r'\bCLIENT_HEADERS\b', code[opened:shut]) is not None,
+                         'path': path.group(0) if path else ''})
+    return requests
 
 
 class ContractTests(TestCase):
@@ -278,6 +416,57 @@ class OneValueTests(SimpleTestCase):
             with self.subTest(match.group(1)):
                 self.assertIn('CLIENT_HEADERS', match.group(0))
         self.assertTrue(checked)  # at least one call of the walk's own was held to the rule
+
+    def test_the_walk_goes_without_the_header_only_in_the_reads_downloads_names(self):
+        # Lane F's refutation repair round 3 (F-r2-repairs-2's residue): DOWNLOADS' paragraph said no call of the walk's
+        # went without CLIENT_HEADERS, while fetchView, its in-page read of the original's view, does by design, and the
+        # check above reads request.get and request.post with a backtick /api/ path only, never fetch(. Here every
+        # request the walk writes is read (walk_requests). Each that names no CLIENT_HEADERS and may read the customer
+        # API - one in the page, which cannot name it whatever it reads, or one written with an /api/ path - reads one
+        # of DOWNLOADS where its path is written; the functions holding them are WALK_READS_WITHOUT_THE_HEADER, no more
+        # and no fewer; and DOWNLOADS' paragraph names each. A walk read that drops the header, a new read in the page,
+        # or a listed read that names the header again fails here until the list and the paragraph say so.
+        requests = walk_requests((ROOT / 'ops' / 'walk.cjs').read_text(encoding='utf-8'))
+        # the scan reads the walk's direct API calls at all: its session and bundle requests name the header
+        self.assertTrue([call for call in requests if call['kind'] == 'context' and call['header'] and call['path']])
+        without = {}
+        for call in requests:
+            if call['header'] or not (call['kind'] == 'page' or call['path']):
+                continue
+            if call['path']:
+                with self.subTest(function=call['function'], line=call['line']):
+                    self.assertIn(call['path'], DOWNLOADS)
+            without.setdefault(call['function'], []).append(call['line'])
+        self.assertEqual(sorted(without), sorted(WALK_READS_WITHOUT_THE_HEADER), without)
+        lines = Path(__file__).read_text(encoding='utf-8').splitlines()
+        end = next(at for at, line in enumerate(lines) if line.startswith('DOWNLOADS = ('))
+        start = end
+        while lines[start - 1].startswith('#'):
+            start -= 1
+        paragraph = ' '.join(line.lstrip('#').strip() for line in lines[start:end])
+        for name in WALK_READS_WITHOUT_THE_HEADER:
+            self.assertRegex(paragraph, rf'(?<![\w$]){re.escape(name)}(?![\w$])')
+
+    def test_the_walk_scan_reads_requests_in_code_never_in_a_comment_or_a_string(self):
+        # walk_requests' own control, on a made-up source: a request written in a comment, a string or a regular
+        # expression is none, and a header named only there is none; a request inside a template literal's ${...}, and
+        # one whose header is on its next line, are read, each in the function holding it
+        source = '\n'.join((
+            '#!/usr/bin/env node',
+            "const QUOTED = / fetch(x) '/;  // fetch(address) in a comment is no request",
+            'function inPage(address) {',
+            "  return fetch(address, { credentials: 'same-origin' /* CLIENT_HEADERS */ });",
+            '}',
+            'async function direct(page, ctx, id) {',
+            "  const text = 'page.request.get(`${ctx.base}/api/session`)';",
+            '  await page.request.get(`${ctx.base}/api/encounters/${encodeURIComponent(id)}/bundle`, {',
+            '    headers: { ...CLIENT_HEADERS } });',
+            "  return `${await page.request.post(`${ctx.base}/api/encounters?q=1`, { data: 'CLIENT_HEADERS' })}`;",
+            '}'))
+        self.assertEqual([(call['kind'], call['function'], call['header'], call['path'])
+                          for call in walk_requests(source)],
+                         [('page', 'inPage', False, ''), ('context', 'direct', True, '/api/encounters/{id}/bundle'),
+                          ('context', 'direct', False, '/api/encounters')])
 
     def test_every_copy_the_release_lists_names_this_build(self):
         # RELEASE-2-SPEC section 7's table, file by file: the server, the page, the tools, the tests and the documents
