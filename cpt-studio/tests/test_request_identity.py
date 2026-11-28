@@ -465,7 +465,9 @@ RELEASE_3_BLOBS = {
     # (lane A, repair round 2, 2026-11-28: the lead's D-X-83 - the replies' sections read exactly or not at all, a
     # malformed reply filing nothing and recorded as MALFORMED; A-r2-repairs-0 and -1, A-r2-clinical-0 and -2 - the
     # replies are read, never sent, so nothing either request carries moves; it was 631d97f8)
-    'studio/fable/answers.py': '3a5d69bbfbab79e0e842cfc44b0129ed015f8d46',
+    # (lane A, repair round 2, 2026-11-28: a hyphen read as punctuation in D-X-83's first word, so "END-OF-SECTIONS"
+    # is marker-like - nothing either request carries moves; it was 3a5d69bb)
+    'studio/fable/answers.py': '3223226f2b445e407af52463961003a8323cab9d',
 }
 
 

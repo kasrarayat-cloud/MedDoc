@@ -415,7 +415,7 @@ WORDED = ('Answer to q2:', 'ANSWER for q2', 'a. ANSWER q2', '(b) ANSWER q2', 'iv
           'ANSWER-q2', 'ANSWER2', 'ＡＮＳＷＥＲ q2', 'ANSWER q２', '**ANS**WER q2', 'VERIFY_q2', 'answer q2', 'Answer Q2',
           '> ANSWER q2', '“ANSWER q2”', ' ANSWER q2', 'ANSWER q02')
 END_FORMS = ('END.', '**END**', '## END', 'End', '`END`', 'END:', '-- END --', 'End of the sections.',
-             'END_OF_SECTIONS', 'Ｅｎｄ')
+             'END_OF_SECTIONS', 'END-OF-SECTIONS', 'End-of-analysis', 'Ｅｎｄ')
 # labels with no section word: no line rule sees them, so the question they were meant for opens no section - and the
 # order rule refuses the reply (A-r2-clinical-2: they gave the question before them the next question's passage)
 LABELS = ('### q2', 'Q2:', '**q2.**', 'Question q2', 'ANSWERS q2', 'q2 ANSWER', 'Next, ANSWER q2', 'Polyp (q2):')
@@ -574,10 +574,10 @@ class SectionGrammarTests(SimpleTestCase):
         # no false refusal where nothing is malformed: headings, rules, other words that begin like a section word,
         # lane C's DX words, and END closing every section all leave the reply usable and q1 accepted
         prose = ('### Findings', '**Findings**', '---', '# Pathology', '__Impression__', 'Endoscopy was performed.',
-                 'Endoscopic findings:', 'End-stage renal disease is not mentioned.', 'Answers follow in order.',
-                 'Answering this needs the pathology.', 'Verified against page 1.', 'Ending the analysis here.',
+                 'Endoscopic findings:', 'Answers follow in order.', 'Answering this needs the pathology.',
+                 'Verified against page 1.', 'Ending the analysis here.', 'Endpoints are not described.',
                  'q1 is about the biopsies.', 'Dx: tubular adenoma per pathology.', 'DX D1 the polyp',
-                 '12 end-to-end checks were described.', 'e.g. the report says so', 'Mild: end of the colon')
+                 'Verification needs page 2.', 'e.g. the report says so', 'Mild: end of the colon')
         for line in prose:
             for where in ('inside', 'preface'):
                 with self.subTest(line=line, where=where):
@@ -597,7 +597,8 @@ class SectionGrammarTests(SimpleTestCase):
     def test_the_cost_is_a_false_refusal_never_a_false_acceptance(self):
         # recorded on purpose (D-X-83 fails closed): a section word opening a line of plain prose refuses the whole
         # reply - the doctor answers, as with no reply - and so does a question left without its section
-        for line in ('Answer: yes, two biopsies were taken.', 'End of the analysis.', 'Verify the date of service.'):
+        for line in ('Answer: yes, two biopsies were taken.', 'End of the analysis.', 'Verify the date of service.',
+                     'End-stage renal disease is not mentioned.', '12 end-to-end checks were described.'):
             with self.subTest(line=line):
                 finder = finder_reply(('ANSWER q1', plain(f'{line}\n'), cited(BIOPSY, at(BIOPSY))))
                 self.assert_files_nothing(finder, answers.MALFORMED_LINE, questions=QUESTIONS)

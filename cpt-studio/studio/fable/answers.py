@@ -37,24 +37,27 @@ its letters' compatibility forms are folded (a full-width letter is its letter),
 removed wherever it stands; an underscore, markdown's other emphasis mark, is read as a mark or a separator, never as a
 letter: "__ANSWER q2__", "END_OF_SECTIONS"), and whatever stands before that word set aside: white space, bullets, list
 numbering or lettering ("1.", "2.1", "a)", "(iv)"), quote, table and heading marks and any other punctuation. A word is
-a run of letters, a hyphen joining two letters joining them ("End-stage" and "Answers" are other words), and a section
-word joined to a question id ("ANSWERq2") is one. Lane C's section words (DX, DXREVIEW, DXMISSED) name no section of
-these replies and are prose here. A reply is MALFORMED - wholly unusable for the step - when any marker-like line is not
-exactly a marker of its own kind or END ("ANSWER Q2", "**ANSWER q2**", "__ANSWER q2__", "- ANSWER q2", "1. ANSWER q2",
-"a. ANSWER q2", "ANSWER 2", "ANSWER: q2", "Answer to q2:", "END.", "**END**", the other kind's marker), when a marker
-repeats, or when its markers are not exactly the questions it was given (the finder's: the askable questions; the
-checker's: the proposals), each once, in the order given - a marker out of that order, one naming an id it was not
-given, and a question given that opens no section each make it so; the last is what refuses a label no line rule can see
-("### q2", "Q2:", "ANSWERS q2", "Next, ANSWER q2"), because the question it was meant for then opens no section. A
-malformed reply files nothing: no section of it counts for any question - no partial filing, ever -, the step writes no
-found-answer row for it, and answer_result and answers.searched record MALFORMED, so the doctor's questions stay open,
-as with no reply (D-X-83, which ends refutation rounds 1 and 2's marker-by-marker repairs: A-r1-support-0 and -1,
-A-r2-repairs-0 and -1, A-r2-clinical-0 and -2). Its cost is a false refusal, never a false acceptance: a line that
-begins "Answer:" or "End of" anywhere before the final answer, or a question left without its section, refuses the whole
-reply. END may close every section; it opens none. In a usable reply a heading, and prose that names a line or a code
-("line L1 (45380)"), end nothing: the coder's line-label rule (result._MARKER_LIKE) is not applied. A citation counts
-for the section its text block lies in; every citation of a block that itself holds a section change counts for none,
-because the code cannot tell which part of the block each one belongs to (as result.citations).
+a run of letters - "Answers", "Ending" and "Endoscopy" are other words, but a hyphen is punctuation, so
+"END-OF-SECTIONS" begins with END, and so does "End-stage" (a false refusal) - and a section word joined to a question
+id ("ANSWERq2") is one. Lane C's section words (DX, DXREVIEW, DXMISSED) name no section of these replies and are prose
+here. A reply is MALFORMED - wholly unusable for the step - when any marker-like line is not exactly a marker of its own
+kind or END ("ANSWER Q2", "**ANSWER q2**", "__ANSWER q2__", "- ANSWER q2", "1. ANSWER q2", "a. ANSWER q2", "ANSWER 2",
+"ANSWER: q2", "Answer to q2:", "END.", "**END**", the other kind's marker), when a marker repeats, or when its markers
+are not exactly the questions it was given (the finder's: the askable questions; the checker's: the proposals), each
+once, in the order given - a marker out of that order, one naming an id it was not given, and a question given that
+opens no section each make it so; the last is what refuses a label no line rule can see ("### q2", "Q2:", "ANSWERS q2",
+"Next, ANSWER q2"), because the question it was meant for then opens no section. A malformed reply files nothing: no
+section of it counts for any question - no partial filing, ever -, the step writes no found-answer row for it, and
+answer_result and answers.searched record MALFORMED, so the doctor's questions stay open, as with no reply (D-X-83,
+which ends refutation rounds 1 and 2's marker-by-marker repairs: A-r1-support-0 and -1, A-r2-repairs-0 and -1,
+A-r2-clinical-0 and -2). Its cost is a false refusal, never a false acceptance: a line that begins "Answer:" or "End of"
+anywhere before the final answer, or a question left without its section, refuses the whole reply. END may close every
+section; it opens none. In a usable reply a heading, and prose that names a line or a code ("line L1 (45380)"), end
+nothing: the coder's line-label rule (result._MARKER_LIKE) is not applied. A citation counts for the section its text
+block lies in; every citation of a block that itself holds a section change counts for none, because the code cannot
+tell which part of the block each one belongs to (as result.citations). What no structural rule can see stays V0's
+recorded limit (the LIMIT pins): a passage the model writes in another question's exact section - a marker set one
+passage too late, or two labels swapped - is that section's, and only the checker can refuse it.
 
 V0 and the agree rule (R3-10 item 3; structural only). A found answer is used only when every one of these holds, read in
 this order (the first that fails is its row's reason):
@@ -284,8 +287,8 @@ _NOT_A_LETTER = re.compile(r'[\W\d_]+')  # white space, bullets, numbering, quot
 # list lettering before the first word: one letter, or a roman numeral up to 39, closed by . ) ] or : with no letter
 # after it
 _LIST_LETTER = re.compile(r'(?:[^\W\d_]|(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3}))[.)\]:](?![^\W\d_])', re.IGNORECASE)
-# a word: a run of letters, a hyphen joining two letters joining them ("End-stage") - but never a question id ("END-q2")
-_WORD = re.compile(r'[^\W\d_]+(?:-(?![qQ][0-9])[^\W\d_]+)*')
+# a word: a run of letters; a hyphen is punctuation, so "END-OF-SECTIONS" and "End-stage" both begin with END
+_WORD = re.compile(r'[^\W\d_]+')
 _JOINED_ID = re.compile(r'(?:answer|verify)q[0-9]', re.IGNORECASE)  # a section word joined to a question id: "ANSWERq2"
 _FENCE = re.compile(r'[ \t]*(?:`{3,}|~{3,})')  # a line opening or closing a fenced block
 
