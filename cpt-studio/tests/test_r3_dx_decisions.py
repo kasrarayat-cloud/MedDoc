@@ -23,11 +23,7 @@ AGENT_DIAGNOSIS = ("I am an automated agent. I read the whole source document, n
                    'can be wrong. This agent-executed synthetic review is not clinical approval or billing advice.')
 
 
-def dx_row(line, code, status, *, listed_by='reader'):
-    """One diagnosis row as studio.fable.result.combine stores it (R3-7), with a reference as studio.jobs adds one."""
-    return {'line': line, 'code': code, 'listed_status': status, 'reason': 'Stated.', 'question': None,
-            'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}], 'status': status, 'listed_by': listed_by,
-            'second_check': None, 'reference': {'state': 'valid'}}
+dx_row = r.diagnosis_row  # one diagnosis row as combine stores it, with its reference (tests.support.rounds)
 
 
 class DiagnosisDecisionCase(r.CustomerCase, TestCase):

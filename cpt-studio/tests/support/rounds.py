@@ -343,9 +343,11 @@ class CustomerCase:
 
 
 def write_round(encounter, *, state_=Round.DONE, codes=(), questions=(), problems=(), citations=None, trigger=None,
-                failure_kind='', error=''):
+                failure_kind='', error='', diagnoses=None, diagnosis_reference=None):
     """A round written directly in the shape studio.jobs stores, the encounter's state refreshed. A code row without
-    a line is given the next one of its kind (L1.. for the reader's rows, M1.. for the checker's), in order."""
+    a line is given the next one of its kind (L1.. for the reader's rows, M1.. for the checker's), in order. Release 3
+    (R3-8): ``diagnoses`` (diagnosis_row()s, each with its line) and ``diagnosis_reference`` as a round coded with
+    ICD-10 on stores them; None for one coded with ICD-10 off."""
     last = Round.objects.filter(encounter=encounter).order_by('-number').first()
     number = last.number + 1 if last else 1
     now = timezone.now()
@@ -359,9 +361,25 @@ def write_round(encounter, *, state_=Round.DONE, codes=(), questions=(), problem
         trigger=trigger or (Round.UPLOAD if number == 1 else Round.ANSWERS),
         context=jobs.context_snapshot(encounter), state=state_, codes=numbered, questions=list(questions),
         problems=list(problems), citations=citations or {}, failure_kind=failure_kind, error=error,
-        started_at=now, finished_at=now if state_ in (Round.DONE, Round.FAILED, Round.CANCELLED) else None)
+        started_at=now, finished_at=now if state_ in (Round.DONE, Round.FAILED, Round.CANCELLED) else None,
+        diagnoses=list(diagnoses) if diagnoses is not None else None, diagnosis_reference=diagnosis_reference)
     state.refresh(encounter)
     return round_
+
+
+def diagnosis_row(line, code, status, *, reason='Stated.', question=None, listed_by='reader', agrees=True,
+                  evidence=None, reference=None):
+    """One diagnosis row as studio.fable.result.combine stores it with ICD-10 on (R3-7: D1.. the reader's, E1.. the
+    checker's missed ones), with the ``reference`` studio.jobs adds from the official lists (R3-8; by default a
+    synthetic 'valid' one: lane R's real states and sentences are its own)."""
+    check = None if listed_by == 'checker' else {
+        'agrees': agrees, 'verdict': None if agrees is None else ('agree' if agrees else 'disagree'),
+        'reason': 'Agreed.' if agrees is not None else None, 'question': None, 'correct_code': code,
+        'correct_status': status, 'evidence': [], 'reviews': 0 if agrees is None else 1, 'unplaced': 0}
+    return {'line': line, 'code': code, 'listed_status': status, 'reason': reason, 'question': question,
+            'evidence': evidence if evidence is not None else [{'quote': f.DX_QUOTE, 'page': 1}], 'status': status,
+            'listed_by': listed_by, 'second_check': check,
+            'reference': reference if reference is not None else {'state': 'valid'}}
 
 
 def row(code, status, *, reason='Documented.', units=1, modifiers=(), question=None, agrees=True,
