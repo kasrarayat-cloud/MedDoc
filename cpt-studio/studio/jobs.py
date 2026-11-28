@@ -22,8 +22,9 @@ official lists before the checker is asked, and the checker's additions after th
 savepoint of its own that catches DatabaseError only, so a failed lookup records 'not_checked' and the round goes on
 (D-X-53). The official facts enter the checker's text only for a round coded with ICD10=checker (D-F-4), and only when
 its first lookup found the lists holding a release: with none installed, or a lookup that failed, the checker is sent
-exactly what a round coded with ICD10=on is sent, and the lists' staleness warning tells the operator (decisions-2
-C-Q8). The round stores its diagnoses beside its codes, never inside them (CodingRound.diagnoses), and its lookups one
+exactly what a round coded with ICD10=on is sent - the DX texts with no facts block, never release 2's checker beside
+a DX reader (D-X-54) -, and the lists' staleness warning tells the operator (decisions-2 C-Q8, read so by decisions-3
+C-Q1). The round stores its diagnoses beside its codes, never inside them (CodingRound.diagnoses), and its lookups one
 entry each, as they were made (CodingRound.diagnosis_reference: D-X-81's nested shape, _diagnosis_fields). Nothing here
 holds, drops or changes a code or a status: the lists' facts are shown and, with 'checker', given to the checker (D358;
 the owner's D435).
