@@ -237,14 +237,19 @@ def context_snapshot(encounter) -> dict:
     'quotes': [{'text', 'page'}] - the API's located passages} - only when at least one is in force: its coder is shown
     the passages apart from the coding review's readings (prompts.practice_context), and a withdrawal, the holds list,
     Resume and the agent refusal read the ids (found_named). A round with none of the three keys stores release 2's
-    context exactly."""
+    context exactly. Release 3 (lane A2's refutation round 1, the class of guess-3 and compliance-1): an answer that is a
+    passage he chose in a conflict (chosen_from: its text the passage's fixed rendering, document text) is stored on
+    one line (prompts._one_line), as the found block writes its values, so no document text starts a line of release
+    2's answers block; every other answer - release 2's, his own words - exactly as typed."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
     answers = models.CodingAnswer.objects.filter(encounter_id=encounter.pk).order_by('answered_at', 'pk')
     context = {'service_date': service_date if isinstance(service_date, str) and service_date.strip() else None,
                'insurance': insurance if insurance in INSURANCE else 'unknown',
-               'answers': [{'question': answer.question, 'answer': answer.answer} for answer in answers]}
+               'answers': [{'question': answer.question,
+                            'answer': answer.answer if answer.chosen_from_id is None else prompts._one_line(answer.answer)}
+                           for answer in answers]}
     icd10 = icd10_mode_for(encounter)
     if icd10 in ICD10_MODES:
         context[ICD10_KEY] = icd10
@@ -891,7 +896,9 @@ def _answer_plan(job, round_, questions, rows) -> Optional[AnswerPlan]:
       4. no member has spoken on the round's revision (_practice_spoke): once the practice has, its later questions go
          to the doctor, and a question worded again after his answer is never answered against it (D-F-34);
       5. askable questions exist (studio.fable.answers.askable: not CPT Studio's own, and none whose text equals a
-         question the practice answered on this encounter, or one with a found answer in force there);
+         question the practice answered on this encounter, one with a found answer in force there, one this
+         revision's search already read, or one whose found answer an operator withdrew there - _searched_again:
+         a question asked again goes to the doctor, never to a second search);
       6. no answer run of the round exists that did not succeed - a Resume never sends one again (D-X-58) - and a
          succeeded one is reused, per purpose;
       7. the worker is not stopping (worker_stopping; read again before each answer send, D-X-57)."""
@@ -908,7 +915,7 @@ def _answer_plan(job, round_, questions, rows) -> Optional[AnswerPlan]:
     answered = list(models.CodingAnswer.objects.filter(encounter_id=round_.encounter_id)
                     .values_list('question', flat=True))
     in_force = [row.question for row in found_answers_in_force(round_.encounter_id)]
-    askable = fable_answers.askable(questions, answered=answered, in_force=in_force)
+    askable = fable_answers.askable(questions, answered=answered, in_force=[*in_force, *_searched_again(round_)])
     if not askable:
         return None
     runs = answer_runs(round_)
@@ -918,6 +925,21 @@ def _answer_plan(job, round_, questions, rows) -> Optional[AnswerPlan]:
         return None
     kept = {purpose: next((run for run in runs if run.purpose == purpose), None) for purpose in ANSWER_PURPOSES}
     return AnswerPlan(mode, askable, list(rows), kept[ANSWER_FINDER], kept[ANSWER_CHECKER])
+
+
+def _searched_again(round_) -> list:
+    """Rule 5's other questions taken (lane A2's refutation round 1: money-0, guess-2): the question of every found
+    answer of another round of ``round_``'s revision - its search already read this document for it, accepted or not
+    (FoundAnswer rows exist only for a finder reply read exactly) - and of every found answer of the encounter an
+    operator withdrew, whatever came after (R3-13: a withdrawn answer leaves every later context and a release never
+    reinstates it; a search would only find it again under another id). Asked again, each goes to the doctor, never to
+    a second search. A new revision is searched again for a question none of these takes (D4's addendum). One
+    statement."""
+    Action = models.FoundAnswerAction
+    return list(models.FoundAnswer.objects.filter(
+        (Q(round__revision_id=round_.revision_id) & ~Q(round_id=round_.pk))
+        | Q(round__encounter_id=round_.encounter_id, actions__action=Action.WITHDRAWN))
+        .order_by().values_list('question', flat=True))
 
 
 def answer_runs(round_) -> list:
@@ -945,13 +967,12 @@ def _practice_spoke(round_) -> bool:
 
 class _Search:
     """What the step's sends gave (_search), for the write that ends the step (_end_search)."""
-    __slots__ = ('finder', 'checker', 'skipped', 'looked')
+    __slots__ = ('finder', 'checker', 'skipped')
 
     def __init__(self):
         self.finder = None  # the finder's reply as read (studio.fable.answers.Reply), None when none was read
         self.checker = None  # the answer checker's, likewise
         self.skipped = ''  # why the step ended early; '' when it ran to the end
-        self.looked = False  # whether the askable questions reached the finder: its run answered, or was reused
 
 
 def _answer_step(job, round_, document, coder, plan, round_done) -> dict:
@@ -982,7 +1003,9 @@ def _answer_step(job, round_, document, coder, plan, round_done) -> dict:
         return _end_search(job, round_, document, plan, search, round_done, guard=True)
     except Exception as exc:  # noqa: BLE001 - logged; the stale sweep settles the round (D-X-60)
         log.error('the answer step could not write round %s done (%s)', round_.pk, type(exc).__name__)
-        raise AnswerStepUnsettled(str(round_.pk)) from exc
+        # from None (lane A2's refutation round 1, falsegreen-5): run_job logs this exception's traceback, which would
+        # carry the guard's error and its message - a database error's can quote the row it refused - as its cause
+        raise AnswerStepUnsettled(str(round_.pk)) from None
 
 
 def _search(job, round_, document, coder, plan, search):
@@ -998,7 +1021,6 @@ def _search(job, round_, document, coder, plan, search):
     request = fable_answers.finder_request(document=document, questions=plan.questions, rows=plan.rows,
                                            context=context, effort=effort)
     run = _answer_run(job, round_, ANSWER_FINDER, request, coder, plan.finder_run)
-    search.looked = True
     message = _answer_message(run, search)
     if message is None:
         return
@@ -1056,8 +1078,10 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
     accepted); one FoundAnswer row per askable question, accepted or not (studio.fable.answers.found_rows: none when no
     finder reply was read, for an unreadable one and for a malformed reply of either); the round's answer_result
     (studio.fable.answers.result_record); the round done; answers.searched - ids and counts only: the askable questions
-    sent to the finder (0 when none reached it, so no sentence claims a search), the found answers accepted, the rows
-    written, the reason ('' when the search ran to its end) -; coding.round_done as release 2 writes it; and with
+    the search reached its result for (_reached: each whose row reached an outcome and, when proposed, a verdict; 0 for
+    a search that reached none, so the member's activity never claims a result the search did not reach), the found
+    answers accepted, the rows written, the reason ('' when the search ran to its end) -; coding.round_done as release
+    2 writes it; and with
     AUTO_ANSWER=auto, when policy P1 holds (automatic_due), the automatic round (_queue_automatic_round). ``guard``: the
     write after that one failed (D-X-60) - no row, the round done with its questions, the reason STEP_ERROR, no
     automatic round."""
@@ -1083,7 +1107,7 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
         for row in rows:
             models.FoundAnswer.objects.create(round_id=round_.pk, **row)
         accepted = sum(1 for row in rows if row['accepted'] is True)
-        asked = len(plan.questions) if search.looked else 0
+        asked = 0 if guard else _reached(search, rows)
         _update_round(round_, answer_result=record, state=Round.DONE, error='', failure_kind='',
                       finished_at=timezone.now())
         audit.record(encounter.workspace, 'answers.searched', encounter=encounter, round=str(round_.pk),
@@ -1101,6 +1125,41 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
                 automatic = None
     return {'answers': {'questions': asked, 'accepted': accepted, 'rows': len(rows), 'skipped': record['skipped'],
                         'automatic_round': str(automatic.pk) if automatic is not None else None}}
+
+
+def _reached(search, rows) -> int:
+    """How many askable questions the search reached its result for (lane A2's refutation round 1: compliance-0,
+    guess-4, stop-1; repair round 2: a reply read exactly is judged per question, never as a whole) - what
+    answers.searched's questions says, and so what the member's activity says (studio.customer: "found answers to n of
+    m questions", or "looked for the answers in the document and found none"). 0 unless the finder's reply was read
+    exactly (its entries read, nothing malformed), when it proposed an answer the answer checker's reply too, the search
+    was not ended early and no proposal was held back by an answer hold at the acceptance - a send never made, refused,
+    unanswered, of unknown outcome, cut short, declined, unreadable or malformed, a check never made or never read, a
+    hold reached no result about the document. Then the rows that reached an outcome and, when put to the answer
+    checker, a verdict (_reached_row); a question the finder gave no outcome, or two, and a proposal the checker gave no
+    verdict, or two, reached none, so no sentence may claim one. One rule, read from what the step itself read, never
+    from how far a send got."""
+    finder, checker = search.finder, search.checker
+    if search.skipped or finder is None or finder.entries is None or finder.malformed:
+        return 0
+    if checker is not None and (checker.entries is None or checker.malformed):
+        return 0
+    if any(isinstance(row, dict) and row.get('reason') == fable_answers.HOLD for row in rows):
+        return 0
+    return sum(1 for row in rows if _reached_row(row))
+
+
+def _reached_row(row) -> bool:
+    """Whether a row (studio.fable.answers.found_rows) reached its question's result (lane A2's repair round 2), read from
+    the fields the row stores, never from how many entries there were: its outcome is one of OUTCOMES - a row stores
+    the finder's outcome only from its one entry for the question, and only when it is one of them (so MISSING,
+    ANSWERED_TWICE and a word that is none of them store none) -, and a proposal V0's structure let through to the
+    answer checker (its reason none of STRUCTURAL_REASONS) stores a verdict that is one of VERDICTS - only from the
+    checker's one verdict for it, so NO_VERDICT, VERDICT_TWICE, a check never made or never read and a word that is none
+    of them store none. Fail closed: what stores neither reached nothing."""
+    if not isinstance(row, dict) or row.get('outcome') not in fable_answers.OUTCOMES:
+        return False
+    return row.get('reason') in fable_answers.STRUCTURAL_REASONS or row.get('verdict') in fable_answers.VERDICTS
 
 
 def automatic_due(round_, rows) -> bool:

@@ -434,7 +434,10 @@ RELEASE_3_BLOBS = {
     # TheCoderIsToldTheCorrectedDateTests; every request of a round with no correction keeps its pin; it was 4837f763)
     # (lane A, phase A2: practice_context's found block, R3-12 and D-X-66 - pinned with TheDocumentSearchIsPinnedTests;
     # every request of a round with no found answer in force keeps its pin; it was f470d99a)
-    'studio/fable/prompts.py': '7727f5550e476425c24ce906c9230fb4371cdf8a',
+    # (lane A2, refutation round 1, guess-3 and compliance-1: the found block's question, passages and reading each on
+    # one line, every run of white space one space - a value already on one line is written as it was, so no pinned
+    # request's bytes move; it was 7727f555)
+    'studio/fable/prompts.py': '09469aa8be7aefaae66db80c0296adef5cf4e979',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
     # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
@@ -457,7 +460,22 @@ RELEASE_3_BLOBS = {
     # cbb89bbe)
     # (lane A, repair round 2, 2026-11-28: that refusal only when the latest round was coded with the correction - the
     # round the send would start reads exactly what it read -, A-r2-clinical-3; no request's bytes move; it was 65ab3f41)
-    'studio/decisions.py': 'f5a4f6b659dae80c87be01cf00747aec72578a88',
+    # (lane A2, refutation round 1, guess-0 - a change to lane A1's file, for the lead's merge: a typed answer to the
+    # question of a found answer in force replaces it, replaces_found and a CHANGED act, typed_replaces; no request of a
+    # round with no found answer in force moves; it was f5a4f6b6)
+    # (lane A2, repair round 2 - lane A1's file again, for the lead's merge: the lead's D-X-95, a found answer leaves
+    # force too when he answers a later round's question naming its lines or codes, or any question of a round whose
+    # context carried it, fail closed; D-X-94, an agent's such answer refused 403 on real documents; no request of a
+    # round with no found answer in force moves, and no pinned request moves; it was 66a46060)
+    # (lane A2, repair round 3 - lane A1's file again, for the lead's merge: the lead's D-X-99, his change of a found
+    # answer takes out of force every other found answer in force that its answer answers by D-X-95's three conditions,
+    # in the changed one's own round (changes_replace), fail closed, before any write; no request of a round with no
+    # found answer in force moves, and no pinned request moves; it was c2179558)
+    # (lane A2, repair round 4 - lane A1's file again, for the lead's merge: the lead's D-X-100, his change also takes
+    # out of force every found answer in force of the changed one's own round or a later round whose question names a
+    # line or a code its question names, fail closed, before any write (changes_replace, _names_in_common); no request
+    # of a round with no found answer in force moves, and no pinned request moves; it was dbee523b)
+    'studio/decisions.py': '33e217a9ecf43ce903a6dd5ac9c5b865e4e29c91',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)

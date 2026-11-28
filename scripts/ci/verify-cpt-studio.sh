@@ -255,6 +255,61 @@ release3_pins=(
   tests.test_features.SettingsTests.test_the_scope_takes_all_alone_as_every_category
   tests.test_features.SettingsTests.test_the_scope_refuses_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member
   tests.test_features.SpecialtyParityTests.test_all_is_no_specialtys_slug
+  # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values,
+  # and a chosen passage, each on its own line (guess-3, compliance-1); the search's count claiming only a result it
+  # reached (compliance-0, guess-4, stop-1); rule 5 never searching a question again - in force, already read on the
+  # revision, withdrawn
+  # (falsegreen-1, money-0, guess-2); his typed answer replacing the found answer it answers (guess-0); nothing written
+  # over a round settled meanwhile (stop-0, falsegreen-0); the savepoint, the ceiling with spent deciding, a worst case
+  # that cannot be read, the lock order, the hold read under its lock, the log, the stale seconds' rule and the sweep's
+  # plan (falsegreen-2, money-1, money-2, falsegreen-3, -4, -5, stop-4, falsegreen-6); and the guards already proven
+  # that no id named (stop-3): rules 2, 3 and 4 since the revision, the guard's write, a kept run made for another
+  # request, the automatic round never started stopped, closed, destroyed, held or over the ceiling, jobs.work and
+  # jobs.drain holding their should_stop, the found block's order and words
+  tests.test_answer_step.ContextTests.test_no_value_of_the_found_block_starts_a_line_of_its_own
+  tests.test_answer_step.AutomaticRoundTests.test_the_automatic_rounds_found_block_keeps_each_value_on_its_own_line
+  tests.test_answer_step.ChosenPassageTests.test_a_chosen_passage_reaches_the_next_coder_on_one_line
+  tests.test_answer_step.ChosenPassageTests.test_every_structure_line_a_chosen_passage_holds_stays_inside_its_answer
+  tests.test_answer_step.SearchedCountTests.test_a_search_that_reached_no_result_claims_none
+  tests.test_answer_step.SearchedCountTests.test_a_search_that_reached_its_result_says_so
+  tests.test_answer_step.SearchedCountTests.test_a_question_its_replies_gave_no_outcome_or_no_verdict_is_never_counted
+  tests.test_answer_step.RuleTests.test_a_question_whose_found_answer_is_in_force_is_never_searched_again
+  tests.test_answer_step.RuleTests.test_a_question_this_revisions_search_already_read_is_never_searched_again
+  tests.test_answer_step.RuleTests.test_in_mode_auto_no_automatic_round_comes_of_a_second_search
+  tests.test_answer_step.RuleTests.test_a_question_whose_found_answer_was_withdrawn_is_never_searched_again
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_answer_to_the_question_the_automatic_round_asked_again_replaces_the_found_answer
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_answer_after_his_use_and_a_round_that_asks_again_replaces_the_found_answer
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_release_3s_send_replaces_it_too_and_keeps_the_answer_it_uses
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_answer_to_a_re_worded_re_ask_replaces_the_found_answer
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_a_later_rounds_question_naming_its_line_or_code_replaces_it_and_one_naming_neither_does_not
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_any_question_of_a_round_whose_context_carried_it_replaces_it
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_on_real_documents_an_agents_answer_that_would_replace_a_found_answer_is_refused_before_any_write
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_replacing_answer_takes_the_holds_lock_before_the_encounters_row
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_a_found_answer_his_send_acts_on_itself_is_not_replaced_too
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_of_a_found_answer_takes_every_found_answer_it_answers_out_of_force
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_takes_out_what_its_question_answers_in_its_round_and_never_what_it_does_not
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_a_found_answer_two_of_his_answers_in_one_send_answer_leaves_force_once
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_of_a_found_answer_takes_a_later_rounds_found_answer_on_its_line_or_code_out_of_force
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_of_a_found_answer_takes_its_rounds_other_found_answer_on_its_line_or_code_out_of_force
+  tests.test_answer_step.EndsEarlyTests.test_a_round_settled_while_the_answer_checker_sends_gets_nothing_of_the_step
+  tests.test_answer_step.AutomaticRoundTests.test_a_round_settled_while_the_answer_checker_sends_starts_no_automatic_round
+  tests.test_answer_step.AutomaticRoundTests.test_a_worst_case_that_cannot_be_read_starts_none
+  tests.test_answer_step.HoldBetweenTests.test_the_hold_lock_is_taken_before_the_encounters_row_and_the_rows_are_written
+  tests.test_answer_step.HoldBetweenTests.test_a_hold_committed_while_the_step_waits_for_the_lock_leaves_nothing_accepted
+  tests.test_answer_step.EndsEarlyTests.test_a_guard_that_cannot_write_logs_no_error_message
+  tests.test_answer_step.StopSignalTests.test_the_stale_seconds_cover_a_rounds_four_sends
+  tests.test_models.R3RunPlanTests.test_the_sweep_settles_an_open_rounds_runs_on_an_index
+  tests.test_answer_step.RuleTests.test_a_standing_answer_hold_skips_the_step
+  tests.test_answer_step.RuleTests.test_an_automatic_round_never_searches
+  tests.test_answer_step.RuleTests.test_an_act_on_an_earlier_revisions_found_answer_made_since_this_revision_skips_the_step
+  tests.test_answer_step.PathTests.test_a_nul_in_a_reply_never_fails_the_round
+  tests.test_answer_step.EndsEarlyTests.test_an_exception_inside_the_step_never_fails_the_round
+  tests.test_answer_step.NeverResendTests.test_a_kept_run_made_for_another_request_is_never_read_nor_sent_again
+  tests.test_answer_step.AutomaticRoundTests.test_stopped_closed_destroyed_held_or_at_the_ceiling_starts_none
+  tests.test_answer_step.AutomaticRoundTests.test_the_automatic_round_searches_nothing_and_carries_the_found_block
+  tests.test_answer_step.ContextTests.test_found_answers_are_listed_oldest_first_by_round_then_question
+  tests.test_answer_step.ContextTests.test_the_found_block_puts_the_passages_apart_from_the_readings
+  tests.test_answer_step.StopSignalTests.test_work_and_drain_hold_their_should_stop_as_the_stop_signal
 )
 require_release3_pins() {  # <log>
   local pinned

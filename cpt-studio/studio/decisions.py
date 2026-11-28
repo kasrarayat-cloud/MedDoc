@@ -308,8 +308,14 @@ def retry(encounter, user) -> models.CodingRound:
 def record_answers(encounter, user, items) -> models.CodingRound:
     """Store ``items`` (answer_items) as answers to the latest round's questions and start the next round (trigger
     answers) with every answer so far in its context, all in one transaction; Refused when the latest round is not done
-    or a question is not one it asked; jobs.Refused while a job of the encounter runs."""
+    or a question is not one it asked; jobs.Refused while a job of the encounter runs. Release 3 (lane A2's refutation
+    round 1, guess-0; repair round 2, D-X-95): an answer to the question of a found answer in force, to a question of a
+    later round naming its lines or codes, or to any question of a round whose context carried it, replaces it
+    (typed_replaces) - refused 403 for an agent on real documents, before any write (D-X-94, agent_replaces)."""
+    replacing = bool(typed_replaces(encounter.pk))  # read before any lock (typed_replaces); none on release 2's data
     with transaction.atomic():
+        if replacing:
+            jobs.answer_hold_lock()  # shared, before the encounter's row: the order every act on found answers takes
         locked = _locked(encounter)
         round_ = state.latest_round(locked)
         if round_ is None or round_.state != Round.DONE:
@@ -321,9 +327,13 @@ def record_answers(encounter, user, items) -> models.CodingRound:
             raise Refused(409, STALE_QUESTIONS)
         if jobs.busy(locked):
             raise jobs.Refused(jobs.BUSY_MESSAGE)
+        replaced = typed_replaces(locked.pk, round_, [asked[question] for question, _ in items]) if replacing else []
+        if agent_replaces(user, replaced):
+            raise Refused(403, PERSON_APPROVES)  # D-X-94: on real documents a person replaces it, before any write
         for question, text in items:
             Answer.objects.create(encounter=locked, round=round_, question=asked[question]['text'], answer=text,
-                                  answered_by=user)
+                                  answered_by=user, replaces_found=_replaced_by(replaced, round_, asked[question]))
+        _record_replaced(locked, user, replaced)
         audit.record(locked.workspace, 'answers.recorded', encounter=locked, actor=user, round=str(round_.pk),
                      number=round_.number, count=len(items))
         return jobs.start_round(locked, round_.revision, Round.ANSWERS, user)
@@ -346,7 +356,10 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 #    stands (409 ANSWERS_PAUSED: the hold is read again in this transaction, after the hold's lock; D-F-36);
 #  - use false ("Not right"): such a found answer, or any found answer in force, of any round;
 #  - a change: a found answer in force or withdrawn, of any round - a CodingAnswer on the found answer's own round (its
-#    question as asked, his text, him, replaces_found) and a CHANGED act;
+#    question as asked, his text, him, replaces_found) and a CHANGED act; and every other found answer in force that his
+#    answer answers there, by typed_replaces' three conditions, or that is of its round or a later round and names a
+#    line or a code its question names (D-X-100, fail closed), leaves force as his typed answer takes it (D-X-99:
+#    changes_replace - a CHANGED act and answers.found_changed, never replaces_found);
 #  - chosen_from: a found answer of the latest round and of the answer's own question, whose passages are offered as
 #    options (studio.fable.answers.options: a conflict, at least two located passages, every one's fixed rendering
 #    fitting an answer; D-F-33, D-X-66), the answer's text exactly one of them (409 ROUND_CHANGED otherwise: the page
@@ -359,7 +372,8 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 # None of them is recorded while a send of the latest round awaits an operator's reconcile (jobs.awaiting_reconcile;
 # jobs.Refused RECONCILE_FIRST, FIX-SPEC 4): its read is not sent again before someone has looked.
 # Nothing is used for a member by default: a found answer the send does not name is neither used nor rejected (D-F-35).
-# With SYNTHETIC_ONLY off an agent's found and changes are refused, 403 (D-F-37; tested under override_settings, D-X-70).
+# With SYNTHETIC_ONLY off an agent's found and changes are refused, 403 (D-F-37; tested under override_settings, D-X-70),
+# and so are his typed answers that would replace a found answer in force (D-X-94; typed_replaces, agent_replaces).
 # The refusals are decisions.Refused, so their sentences reach the page (D-X-70). Then one new round of the latest
 # round's revision, trigger answers, started by him (jobs.start_round). Audit rows carry ids and counts, never a date or a
 # text: answers.recorded {round, number, count}, answers.found_used and answers.found_rejected {round, number, count},
@@ -506,6 +520,139 @@ def found_in_force(row, last_act) -> bool:
     return bool(row.accepted) and last_act in models.FoundAnswerAction.USES
 
 
+def typed_replaces(encounter_id, round_=None, questions=None, *, skip=()) -> list:
+    """Release 3 (lane A2's refutation round 1, guess-0; repair round 2, the lead's D-X-95): the found answers in force
+    on the encounter (found_in_force) that his typed answers to ``questions`` - question objects of ``round_``: the
+    latest round's a send's typed answers answer (round_questions), or (repair round 3, D-X-99: changes_replace) the
+    question of a found answer he changes, in its own round - take out of force, but those ``skip`` names (the ids,
+    str, of the found answers the send acts on itself). The practice's words win over a found answer
+    (FEATURES-SPEC 2.3, 2.4 D4; D-X-95, fail closed): a found answer leaves force when he types an answer to (1) its
+    question - case and white space folded, rule 5's identity (studio.fable.result._folded) -, (2) a question of a later
+    round than its own naming a line or a code its question named in its round (_answers_found: structure, never
+    words), or (3) any question of a round whose coder context carried it (_carried). Each is replaced as his change
+    replaces it (R3-14: a CHANGED act, _record_replaced; replaces_found, _replaced_by), so no later round's context, page
+    or report holds it beside his answer; more questions go back to the doctor, the safe direction. An agent's answer
+    that would replace one is refused on real documents (D-X-94, agent_replaces). ``round_`` None: every one in force -
+    the send's read before its locks, which takes the answer hold's lock only when one is (none on release 2's data);
+    anything that puts one in force meanwhile also queues a round, which the send then refuses. Two statements at most
+    (each found answer read with its round); one when the encounter has no accepted found answer."""
+    rows = {str(row.pk): row for row in models.FoundAnswer.objects.filter(round__encounter_id=encounter_id,
+                                                                          accepted=True).select_related('round')}
+    acts = _last_acts(rows)
+    in_force = [row for key, row in rows.items() if key not in skip and found_in_force(row, acts[row.pk])]
+    if round_ is None:
+        return in_force
+    asked = [question for question in questions or () if isinstance(question, dict)]
+    carried = _carried(round_)
+    return [row for row in in_force if asked and (carried is None or str(row.pk) in carried
+                                                  or any(_answers_found(row, round_, question) for question in asked))]
+
+
+def _carried(round_):
+    """D-X-95 (3): the found answers ``round_``'s coder context carried (studio.jobs.found_named, the one reader of a
+    context's found entries) - or None, every one, fail closed, when they cannot be read: a context that is not an
+    object, found entries that are not a list, or an entry that names no found answer, or one named twice."""
+    context = round_.context
+    if not isinstance(context, dict):
+        return None
+    entries = context.get(jobs.FOUND_KEY)
+    if entries is None:
+        return set()  # a round made with none in force, as every release-2 round was
+    named = jobs.found_named(round_)
+    return named if isinstance(entries, list) and len(named) == len(entries) else None
+
+
+def _named_by(question):
+    """What a round's question names, as stored (fable.result: its lines and their codes): {('line', label), ('code',
+    code)} - labels and codes trimmed and upper-cased, as codes are compared -, or None when they cannot be read."""
+    if not isinstance(question, dict):
+        return None
+    lines, codes = question.get('lines'), question.get('codes')
+    if not (isinstance(lines, list) and isinstance(codes, list)
+            and all(isinstance(item, str) for item in [*lines, *codes])):
+        return None
+    return {('line', label.strip().upper()) for label in lines} | {('code', code.strip().upper()) for code in codes}
+
+
+def _answers_found(row, round_, question) -> bool:
+    """D-X-95 (1) and (2): whether his answer to ``question`` (of ``round_``) answers the question of the found answer
+    ``row``: the same text, folded; or ``round_`` later than ``row``'s round and the two questions naming a line or a
+    code in common (_names_in_common: structure, never words; fail closed)."""
+    text = question.get('text')
+    if isinstance(text, str) and fable_result._folded(text) == fable_result._folded(row.question):
+        return True
+    return row.round.number < round_.number and _names_in_common(row, question)
+
+
+def _names_in_common(row, question) -> bool:
+    """D-X-95 (2)'s structure, never words: whether ``question`` and the question of the found answer ``row`` - the
+    lines and codes its question (its question_key) names in its own round's questions - name a line or a code in
+    common, or, fail closed, either naming none or its lines and codes unreadable. Read for his typed answer to a later
+    round's question (_answers_found) and for his change, in every direction (changes_replace, D-X-100)."""
+    named, theirs = _named_by(_own_question(row)), _named_by(question)
+    return not named or not theirs or bool(named & theirs)
+
+
+def _own_question(row):
+    """The question of the found answer ``row`` as its own round stored it (the one its question_key names among the
+    round's questions), or None when that cannot be read: none named so, or more than one."""
+    own = row.round.questions if isinstance(row.round.questions, list) else []
+    mine = [item for item in own if isinstance(item, dict) and item.get('id') == row.question_key]
+    return mine[0] if len(mine) == 1 else None
+
+
+def agent_replaces(user, replaced) -> bool:
+    """The lead's D-X-94: whether ``user`` is an automated agent whose typed answers, on real documents
+    (settings.SYNTHETIC_ONLY off), would replace a found answer in force (``replaced``: typed_replaces) - refused 403
+    PERSON_APPROVES before any write, as his own act on a found answer and his change are (D-F-37); on a synthetic-only
+    site it stands, as an agent's other acts do."""
+    return bool(replaced) and not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT
+
+
+def _replaced_by(replaced, round_, question):
+    """Of ``replaced`` (typed_replaces), the found answer his answer to ``question`` (of ``round_``) replaces - the
+    CodingAnswer's replaces_found: the newest whose question is that one's (folded), else the newest whose question that
+    one answers by the lines and codes it names (_answers_found); None when it answers none of them - a found answer
+    that leaves force only because the round's context carried it (D-X-95 (3)) is recorded by its CHANGED act alone."""
+    key = fable_result._folded(question.get('text') or '')
+    for rows in ([row for row in replaced if fable_result._folded(row.question) == key],
+                 [row for row in replaced if _answers_found(row, round_, question)]):
+        if rows:
+            return max(rows, key=lambda row: (row.created_at, str(row.pk)))
+    return None
+
+
+def changes_replace(encounter_id, changed, *, skip=()) -> list:
+    """The lead's D-X-99 (lane A2's repair round 3): the found answers in force that his changes of the found answers
+    ``changed`` take out of force, each once. A change is his answer to the changed one's question in its own round, so
+    typed_replaces reads it there, by D-X-95's three conditions (the same question, folded; a later round's question
+    naming a line or a code; a round whose context carried it): the question as that round stored it (_own_question)
+    with the text he answered (FoundAnswer.question, his CodingAnswer's) - or, fail closed, that text naming no line or
+    code when the stored question cannot be read, so every found answer of an earlier round leaves force
+    (_answers_found). And (the lead's D-X-100, lane A2's repair round 4: his change wins in every direction) every
+    found answer in force of the changed one's own round or a later round whose question names a line or a code that
+    question names - fail closed as (2): either naming none, or unreadable, matches (_names_in_common) -, so no found
+    answer about the same line or code stays in force beside his answer, whichever round it came from. ``skip``:
+    typed_replaces'. Two statements, then two for each change, and its round's."""
+    out = []
+    in_force = typed_replaces(encounter_id, skip=skip) if changed else []
+    for row in changed:
+        question = {**(_own_question(row) or {}), 'text': row.question}
+        answered = typed_replaces(encounter_id, row.round, [question], skip=skip)
+        out += [other for other in in_force if other not in out and (other in answered or (
+            row.round.number <= other.round.number and _names_in_common(other, question)))]
+    return out
+
+
+def _record_replaced(encounter, user, replaced):
+    """A CHANGED act, by ``user``, on each found answer ``replaced`` holds, and answers.found_changed for each - as
+    his change of it records them."""
+    for row in replaced:
+        models.FoundAnswerAction.objects.create(found_answer=row, action=models.FoundAnswerAction.CHANGED, actor=user)
+        audit.record(encounter.workspace, 'answers.found_changed', encounter=encounter, actor=user,
+                     found_answer=str(row.pk))
+
+
 def _icd10_on(workspace) -> bool:
     """Whether ICD-10 is on for ``workspace``, as studio.features.for_workspace reads it (FEATURES-SPEC R3-1, D-F-55) -
     never the setting itself. Imported here, on the corrected date's path only."""
@@ -524,8 +671,11 @@ def _chosen_matches(row, latest, question, text) -> bool:
 
 
 def record_changes(encounter, user, send) -> models.CodingRound:
-    """Record a release-3 send (change_send; see above) and start the next round, in one transaction. Refused: 404 for a
-    found answer that is not this encounter's; 403 for an agent's found answers or changes on real documents; 400 for a
+    """Record a release-3 send (change_send; see above) and start the next round, in one transaction - the found answers
+    in force his typed answers (typed_replaces) and his changes (changes_replace, D-X-99) answer read under the hold's
+    lock, before any write, and each taken out of force once (_record_replaced). Refused: 404 for a found answer that
+    is not this encounter's; 403 for an agent's found answers or changes on real documents, and for
+    his typed answers that would replace a found answer in force (D-X-94: agent_replaces, before any write); 400 for a
     question both used and answered; 409 for typed answers to questions no longer asked, a use while an answer hold
     stands, (ROUND_CHANGED, as release 2 refuses a stale page) a corrected date where ICD-10 is off, the correction in
     force sent again alone when the latest round was coded with it (the round it would start reads exactly what that
@@ -539,8 +689,9 @@ def record_changes(encounter, user, send) -> models.CodingRound:
         raise Refused(403, PERSON_APPROVES)
     if send.service_date and not _icd10_on(encounter.workspace):
         raise Refused(409, ROUND_CHANGED)  # the page offered a correction this practice no longer allows (A-Q2)
+    replacing = bool(send.items or send.changes) and bool(typed_replaces(encounter.pk))  # guess-0, D-X-99: before any lock
     with transaction.atomic():
-        if acting:
+        if acting or replacing:
             jobs.answer_hold_lock()  # shared, before the encounter's row: the order studio.jobs' answer hold gives
         locked = _locked(encounter)
         latest = state.latest_round(locked)
@@ -596,9 +747,18 @@ def record_changes(encounter, user, send) -> models.CodingRound:
         typed_keys = {asked[question].get('id') for question, *_ in send.items}
         if any(use and found[ident].question_key in typed_keys for ident, use in send.found):
             raise Refused(400, ANSWER_ONCE)
+        own = {str(row.pk) for row in found.values()}
+        replaced = (typed_replaces(locked.pk, latest, [asked[question] for question, *_ in send.items], skip=own)
+                    if replacing and send.items else [])
+        changed = changes_replace(locked.pk, [found[ident] for ident, _ in send.changes], skip=own) if replacing else []
+        leaving = replaced + [row for row in changed if row not in replaced]  # D-X-99: each found answer once
+        if agent_replaces(user, leaving):
+            raise Refused(403, PERSON_APPROVES)  # D-X-94: on real documents a person replaces it, before any write
         for question, text, chosen in send.items:
             Answer.objects.create(encounter=locked, round=latest, question=asked[question]['text'], answer=text,
-                                  answered_by=user, chosen_from=found[chosen] if chosen is not None else None)
+                                  answered_by=user, chosen_from=found[chosen] if chosen is not None else None,
+                                  replaces_found=_replaced_by(replaced, latest, asked[question]))
+        _record_replaced(locked, user, leaving)
         for ident, use in send.found:
             Action.objects.create(found_answer=found[ident], action=Action.USED if use else Action.REJECTED, actor=user)
         for ident, text in send.changes:
