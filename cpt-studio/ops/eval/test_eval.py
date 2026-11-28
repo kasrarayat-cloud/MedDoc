@@ -1544,8 +1544,19 @@ class WiringTests(unittest.TestCase):
     def test_ci_runs_this_module_and_requires_it_to_pass(self):
         # decisions item 5, F15: the ops suite reaches ops/eval (this package), and CI names the module
         script = (REPO / 'scripts' / 'ci' / 'verify-cpt-studio.sh').read_text(encoding='utf-8')
-        loop = next(line for line in script.splitlines() if line.startswith('for module in test_install '))
-        self.assertIn(' eval.test_eval;', loop)
+        # The loop is one shell statement, read whole: other lanes' modules joined it over a continuation line (a
+        # trailing backslash) at release 3's integration merge, so its first line alone no longer names this module.
+        lines = script.splitlines()
+        start = next(index for index, line in enumerate(lines) if line.startswith('for module in test_install '))
+        statement = []
+        for line in lines[start:]:
+            statement.append(line[:-1] if line.endswith('\\') else line)
+            if not line.endswith('\\'):
+                break
+        loop = ' '.join(part.strip() for part in statement)
+        self.assertTrue(loop.startswith('for module in ') and loop.endswith('; do'), loop)
+        self.assertIn('eval.test_eval', loop[len('for module in '):-len('; do')].split())
+        self.assertIn('require_module_passed "$log" "$module"', lines[start + len(statement)])
         self.assertIn("discover -s ops -p 'test_*.py'", script)
         self.assertTrue((EVAL / '__init__.py').is_file())
 
