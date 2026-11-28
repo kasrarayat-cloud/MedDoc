@@ -217,10 +217,12 @@ class ChosenPassageTests(AnswersCase):
                            ('the other question', self.chosen(round_, options[0], key='q2', ident=ident)),
                            ('his own words', self.chosen(round_, 'Yes, two biopsies.', ident=ident))):
             with self.subTest(case=name):
-                self.refused(enc, body, 400, decisions.CHOSEN_REFUSED)
+                # release 2's refusal of a stale page, exactly: the page reloads (the lead's decision A-Q2)
+                self.assertEqual(self.refused(enc, body, 409, decisions.ROUND_CHANGED).json(),
+                                 {'error': 'This coding review has changed. Reload to see the latest.', 'details': {}})
         answered = found(round_, 'q2', quotes=[quote(CECUM)])  # accepted: no conflict, so no option
         self.refused(enc, self.chosen(round_, f'The document says: «{CECUM}» (page 1)', key='q2',
-                                      ident=str(answered.pk)), 400, decisions.CHOSEN_REFUSED)
+                                      ident=str(answered.pk)), 409, decisions.ROUND_CHANGED)
         self.accepted(enc, self.chosen(round_, options[1], ident=ident))
         answer = models.CodingAnswer.objects.get(encounter=enc)
         self.assertEqual((answer.question, answer.answer, answer.chosen_from_id, answer.replaces_found_id),
@@ -231,8 +233,8 @@ class ChosenPassageTests(AnswersCase):
 
     def test_with_one_located_passage_there_is_no_option(self):
         enc, round_, conflict = self.conflict([quote(BIOPSY, 1)])
-        self.refused(enc, self.chosen(round_, f'The document says: «{BIOPSY}» (page 1)', ident=str(conflict.pk)), 400,
-                     decisions.CHOSEN_REFUSED)
+        self.refused(enc, self.chosen(round_, f'The document says: «{BIOPSY}» (page 1)', ident=str(conflict.pk)), 409,
+                     decisions.ROUND_CHANGED)
 
     def test_no_passage_is_an_option_when_one_cannot_fit_an_answer(self):
         # D-X-66: offering some passages and not others would be selective, so one that cannot fit withholds them all
@@ -244,7 +246,7 @@ class ChosenPassageTests(AnswersCase):
                 if fits:
                     self.accepted(enc, body)
                 else:
-                    self.refused(enc, body, 400, decisions.CHOSEN_REFUSED)
+                    self.refused(enc, body, 409, decisions.ROUND_CHANGED)
 
 
 class CorrectedDateTests(AnswersCase):
@@ -273,13 +275,16 @@ class CorrectedDateTests(AnswersCase):
     def test_checker_is_icd10_on(self):
         self.accepted(self.enc, {'service_date': '2026-10-30'})
 
+    # A correction where ICD-10 is off is refused as release 2 refuses a stale page, so the page reloads without it (the
+    # lead's decision A-Q2): 409 and "This coding review has changed. Reload to see the latest.", details empty.
     @override_settings(ICD10='off', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
     def test_with_icd10_off_a_correction_is_refused(self):
-        self.refused(self.enc, {'service_date': '2026-10-30'}, 400, decisions.DATE_NOT_HERE)
+        self.assertEqual(self.refused(self.enc, {'service_date': '2026-10-30'}, 409, decisions.ROUND_CHANGED).json(),
+                         {'error': 'This coding review has changed. Reload to see the latest.', 'details': {}})
 
     @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('neurosurgery',))
     def test_outside_the_features_specialties_a_correction_is_refused(self):
-        self.refused(self.enc, {'service_date': '2026-10-30'}, 400, decisions.DATE_NOT_HERE)
+        self.refused(self.enc, {'service_date': '2026-10-30'}, 409, decisions.ROUND_CHANGED)
 
     @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
     def test_an_empty_or_malformed_date_and_a_viewers_correction_are_refused(self):
@@ -343,8 +348,11 @@ class SendRuleTests(AnswersCase):
                 ({'found': [{'found_answer': ident.upper(), 'use': False}],
                   'changes': [{'found_answer': ident, 'text': 'No.'}]}, decisions.FOUND_TWICE),
                 ({'found': [{'found_answer': ident, 'use': False}] * 51}, 'Send at most 50 answers at once.'),
+                # a malformed chosen_from is a malformed send: plain words, never the reload (the lead's decision A-Q2)
                 ({'answers': [{'question_id': qid(round_, 'q2'), 'text': 'Yes.', 'chosen_from': 7}]},
-                 decisions.CHOSEN_REFUSED),
+                 decisions.CHOSEN_ITEM),
+                ({'answers': [{'question_id': qid(round_, 'q2'), 'text': 'Yes.', 'chosen_from': ''}]},
+                 decisions.CHOSEN_ITEM),
                 ({'found': [{'found_answer': ident, 'use': False}], 'answers': 'Yes.'},
                  'Write an answer to at least one question, then send.')):
             with self.subTest(body=str(body)[:90]):

@@ -404,7 +404,10 @@ RELEASE_1_BLOBS = {
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
-    'studio/decisions.py': 'adf92a6c91a788abb7b5145fd106bb9edb606c2f',
+    # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
+    # changes, chosen passages and corrected date - and are pinned at lane A's commit; lane C's diagnosis decisions move
+    # them again, and the merge pins the merged file's blob (release 1's was adf92a6c91a788abb7b5145fd106bb9edb606c2f)
+    'studio/decisions.py': 'db37cd958e789968def3cca8c330810c3bb319f0',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',

@@ -303,9 +303,10 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 #    question as asked, his text, him, replaces_found) and a CHANGED act;
 #  - chosen_from: a found answer of the latest round and of the answer's own question, whose passages are offered as
 #    options (studio.fable.answers.options: a conflict, at least two located passages, every one's fixed rendering
-#    fitting an answer; D-F-33, D-X-66), the answer's text exactly one of them (400 CHOSEN_REFUSED otherwise);
-#  - service_date: with ICD-10 on for the workspace (studio.features.for_workspace; 400 otherwise), stored as
-#    user_values.service_date_corrected beside the date entered at upload, which is never overwritten (D-F-31).
+#    fitting an answer; D-F-33, D-X-66), the answer's text exactly one of them (409 ROUND_CHANGED otherwise: the page
+#    reloads);
+#  - service_date: with ICD-10 on for the workspace (studio.features.for_workspace; 409 ROUND_CHANGED otherwise),
+#    stored as user_values.service_date_corrected beside the date entered at upload, which is never overwritten (D-F-31).
 # Nothing is used for a member by default: a found answer the send does not name is neither used nor rejected (D-F-35).
 # With SYNTHETIC_ONLY off an agent's found and changes are refused, 403 (D-F-37; tested under override_settings, D-X-70).
 # The refusals are decisions.Refused, so their sentences reach the page (D-X-70). Then one new round of the latest
@@ -315,11 +316,13 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 
 ANSWERS_PAUSED = 'Answers found in the document are paused; answer the question yourself.'  # spec 2.8 (D-F-36)
 FOUND_AGENT_REFUSED = 'On real documents a person approves this.'  # spec 2.8 (D-F-37)
+# A malformed send is refused 400 in plain words. A page that no longer matches what the server holds - a chosen passage
+# that is not one of the latest round's options for that question, or a corrected date where ICD-10 is off - gets
+# release 2's own refusal of a stale page, 409 ROUND_CHANGED, so the page reloads (the lead's decision A-Q2 of 2026-11-28).
 FOUND_ITEM = 'Each found answer is named by its id, with use true or false.'
 CHANGE_ITEM = 'Each change names the found answer it replaces and gives your answer.'
+CHOSEN_ITEM = 'Each chosen passage names the found answer it was chosen from.'
 FOUND_TWICE = 'Name each found answer once.'
-CHOSEN_REFUSED = 'That passage is not one offered for this question. Reload the page and choose again.'
-DATE_NOT_HERE = 'The date of service cannot be corrected for this practice.'
 ANSWER_ONCE = 'Answer each question once.'  # release 2's sentence (answer_items), for a question used and answered too
 ICD10_ON = ('on', 'checker')  # studio.features.for_workspace's ICD-10 values that turn it on (FEATURES-SPEC R3-1)
 
@@ -383,7 +386,7 @@ def change_send(data, service_date='') -> AnswerSend:
     corrected date the API read ('' for none)."""
     raw = data.get('answers')
     typed = answer_items(raw) if raw is not None and raw != [] else []
-    items = [(question, text, _named(item['chosen_from'], CHOSEN_REFUSED) if item.get('chosen_from') is not None
+    items = [(question, text, _named(item['chosen_from'], CHOSEN_ITEM) if item.get('chosen_from') is not None
               else None) for (question, text), item in zip(typed, raw)] if typed else []
     found = []
     for item in _items_of(data.get('found'), FOUND_ITEM):
@@ -465,15 +468,16 @@ def _chosen_matches(row, latest, question, text) -> bool:
 def record_changes(encounter, user, send) -> models.CodingRound:
     """Record a release-3 send (change_send; see above) and start the next round, in one transaction. Refused: 404 for a
     found answer that is not this encounter's; 403 for an agent's found answers or changes on real documents; 400 for a
-    corrected date where ICD-10 is off, a chosen passage that does not match, or a question both used and answered; 409
-    for typed answers to questions no longer asked, a use while an answer hold stands, a use, rejection or change the
-    found answer's acts no longer allow, or (jobs.Refused) a job running."""
+    question both used and answered; 409 for typed answers to questions no longer asked, a use while an answer hold
+    stands, (ROUND_CHANGED, as release 2 refuses a stale page) a corrected date where ICD-10 is off, a chosen passage
+    that does not match, or a use, rejection or change the found answer's acts no longer allow, and (jobs.Refused) a job
+    running."""
     Action = models.FoundAnswerAction
     acting = bool(send.found or send.changes)
     if acting and not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT:
         raise Refused(403, FOUND_AGENT_REFUSED)
     if send.service_date and not _icd10_on(encounter.workspace):
-        raise Refused(400, DATE_NOT_HERE)
+        raise Refused(409, ROUND_CHANGED)  # the page offered a correction this practice no longer allows (A-Q2)
     with transaction.atomic():
         if acting:
             jobs.answer_hold_lock()  # shared, before the encounter's row: the order studio.jobs' answer hold gives
@@ -497,7 +501,7 @@ def record_changes(encounter, user, send) -> models.CodingRound:
             raise Refused(409, ROUND_CHANGED)
         for question, text, chosen in send.items:
             if chosen is not None and not _chosen_matches(found[chosen], latest, question, text):
-                raise Refused(400, CHOSEN_REFUSED)
+                raise Refused(409, ROUND_CHANGED)  # not one of the options the latest round offers it (A-Q2)
         if any(use for _, use in send.found) and jobs.answer_hold_stands():
             raise Refused(409, ANSWERS_PAUSED)
         for ident, use in send.found:
