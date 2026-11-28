@@ -11,9 +11,10 @@ rewritten, a database error leaving the stored state shown; no status or code ev
 a found answer never used by default, its passages the document's words and its reading labelled apart, a conflict
 offered as options only with at least two located passages that all fit (D-X-66); the activity's seven sentences
 (D-X-74 (d)); the corrected date's who and when from its audit row, never shown with ICD-10 off; the phase 'answering'.
-The lead's decisions-4 SHAPES: lane C's stored shapes are read as lane C's real writer stores them - LaneCWriterTests
-codes a round through the shipped job path, so it needs lanes F's, R's and C's heads and errors until they are merged.
-Synthetic data only.
+The lead's decisions-4: lane C's stored shapes (SHAPES) are read as lane C's real writer stores them - LaneCWriterTests
+codes a round through the shipped job path, so these tests need lanes F's, R's and C's heads and error until they are
+merged -; a round stopped with a found answer CPT Studio withdrew is shown as a failed round, its sentence, release 2's
+Retry and no Resume (A-Q3). Synthetic data only.
 """
 import tempfile
 import uuid
@@ -539,6 +540,75 @@ class CorrectedDateTests(SimpleTestCase):
                 self.assertIsNone(customer.service_date_corrected_json(bad, self.read(events), True))
 
 
+def carries_withdrawn(rule):
+    """The patch that puts ``rule`` in place of lane A's jobs.automatic_carries_withdrawn: made only on a tree without
+    lane A's models (lane U's own), and on a tree with them patched as it is there - so a rule renamed fails these tests
+    instead of being made for them."""
+    return mock.patch.object(jobs, 'automatic_carries_withdrawn', rule,
+                             create=getattr(models, 'FoundAnswerAction', None) is None)
+
+
+class WithdrawnStopTests(SimpleTestCase):
+    """The lead's decisions-4 A-Q3: a round stopped - cancelled - carrying a found answer CPT Studio withdrew is never
+    resumed (lane A's jobs.automatic_carries_withdrawn, the rule jobs.resume refuses it by), so the page shows it as a
+    failed round: its sentence, no Resume, and release 2's Retry exactly when decisions.retry_offered offers it. Lane
+    A's rule is a double here (lane A's jobs is not on lane U's tree); it is given the withdrawn ids the page has
+    already read, so it reads nothing."""
+
+    def record(self, *acts):
+        row = found_row()
+        return row, customer.FoundRecord({row.pk: row}, {row.pk: [action(row, name, T0 + timedelta(minutes=n))
+                                                                  for n, name in enumerate(acts)]})
+
+    def rule(self, answer=True):
+        return carries_withdrawn(mock.Mock(return_value=answer))
+
+    def test_a_cancelled_round_carrying_a_withdrawn_answer_is_asked_of_lane_as_rule_with_the_ids_read(self):
+        row, record = self.record('used', 'withdrawn')
+        round_ = SimpleNamespace(state=Round.CANCELLED)
+        with self.rule() as rule:
+            self.assertIs(customer.withdrawn_stop(round_, record), True)
+        rule.assert_called_once_with(round_, {str(row.pk)})
+        with self.rule(False):
+            self.assertIs(customer.withdrawn_stop(round_, record), False, "lane A's rule says it carries none")
+
+    def test_no_other_round_is_and_nothing_is_asked_for_it(self):
+        _row, withdrawn = self.record('used', 'withdrawn')
+        _other, used = self.record('used')
+        with self.rule() as rule:
+            for state_ in (Round.QUEUED, Round.RUNNING, Round.DONE, Round.FAILED):
+                with self.subTest(state=state_):
+                    self.assertIs(customer.withdrawn_stop(SimpleNamespace(state=state_), withdrawn), False)
+            self.assertIs(customer.withdrawn_stop(None, withdrawn), False)
+            cancelled = SimpleNamespace(state=Round.CANCELLED)
+            self.assertIs(customer.withdrawn_stop(cancelled, used), False, 'nothing of the encounter is withdrawn')
+            self.assertIs(customer.withdrawn_stop(cancelled, customer.NO_FOUND), False, 'no found answer at all')
+        rule.assert_not_called()
+
+    def test_it_is_shown_as_a_failed_round_with_its_sentence_and_release_2s_retry_never_resume(self):
+        encounter = SimpleNamespace(stopped_at=None)
+        round_ = SimpleNamespace(state=Round.CANCELLED, reader_result=None, checker_result=None, started_at=T0,
+                                 finished_at=T0 + timedelta(minutes=1), error='')
+        for offered in (True, False):
+            with self.subTest(retry_offered=offered), \
+                    mock.patch.object(decisions, 'retry_offered', return_value=offered) as offer, \
+                    mock.patch.object(jobs, 'awaiting_reconcile', return_value=False):
+                shown = customer.progress_json(encounter, round_, True, T0, running=False, withdrawn=True)
+                self.assertEqual((shown['phase'], shown['error'], shown['message']),
+                                 ('failed', {'text': 'Stopped: an answer it used was withdrawn.'}, ''))
+                self.assertEqual((shown['busy'], shown['can_stop'], shown['can_resume'], shown['can_retry']),
+                                 (False, False, False, offered))
+                offer.assert_called_once_with(encounter, round_)
+        with mock.patch.object(decisions, 'retry_offered', return_value=True), \
+                mock.patch.object(jobs, 'awaiting_reconcile', return_value=False):
+            viewer = customer.progress_json(encounter, round_, False, T0, running=False, withdrawn=True)
+            self.assertEqual((viewer['can_resume'], viewer['can_retry']), (False, False), 'a viewer acts on nothing')
+            # the control: the same round stopped otherwise is release 2's, with Resume
+            other = customer.progress_json(encounter, round_, True, T0, running=False)
+        self.assertEqual((other['phase'], other['error'], other['message'], other['can_resume']),
+                         ('stopped', None, customer.INTERRUPTED_MESSAGE, True))
+
+
 class EncounterTests(r.CustomerCase, TestCase):
     """encounter_json and session_json over a real document, the features read through a double of lane F's module."""
 
@@ -626,6 +696,30 @@ class EncounterTests(r.CustomerCase, TestCase):
         self.assertEqual(seen['off']['diagnoses'], seen['on']['diagnoses'], 'the live setting changes nothing of them')
         self.assertEqual((seen['off']['can_correct_date'], seen['on']['can_correct_date']), (False, True),
                          'the date is corrected for a new round, so the live setting governs it')
+
+    def test_a_round_stopped_with_a_withdrawn_found_answer_is_shown_as_a_failed_round(self):
+        # the lead's decisions-4 A-Q3 over a real document: round 2 cancelled, a found answer of the encounter
+        # withdrawn; lane A's rows and rule are doubles (no FoundAnswer table and no rule on lane U's tree: U2 repeats
+        # this over lane A's real withdrawal). The document stays 'stopped' ("Stopped"), the sentence's first word.
+        enc = self.done()
+        round_ = r.write_round(enc, state_=Round.CANCELLED)
+        row = found_row()
+        record = customer.FoundRecord({row.pk: row}, {row.pk: [action(row, 'used', T0),
+                                                               action(row, 'withdrawn', T0 + timedelta(hours=1))]})
+        rule = mock.Mock(return_value=True)
+        with mock.patch.object(customer, 'found_records', return_value=record), carries_withdrawn(rule), \
+                mock.patch.object(customer, '_features', features('off', 'off')):
+            payload = customer.encounter_json(enc, self.membership())
+        sc = r.scan_customer()
+        self.assertEqual(sc.shape_problems(payload, sc.CONTRACT['encounter']), [])
+        (asked, withdrawn), _kwargs = rule.call_args
+        self.assertEqual((rule.call_count, asked.pk, withdrawn), (1, round_.pk, {str(row.pk)}))
+        progress = payload['progress']
+        self.assertEqual((payload['state'], progress['phase'], progress['error'], progress['message']),
+                         ('stopped', 'failed', {'text': customer.WITHDRAWN_STOP_TEXT}, ''))
+        self.assertIs(progress['can_resume'], False, 'never offered: jobs.resume refuses such a round')
+        self.assertEqual(progress['can_retry'], decisions.retry_offered(enc, round_),
+                         "release 2's Retry, exactly as its rule offers it")
 
     def test_the_session_carries_the_diagnosis_attestation(self):
         membership = self.membership()

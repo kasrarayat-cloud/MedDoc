@@ -739,10 +739,13 @@ def phase(round_) -> str:
     return {Round.DONE: DONE, Round.FAILED: FAILED, Round.CANCELLED: STOPPED}.get(round_.state, FAILED)
 
 
-def progress_json(encounter, round_, can_review: bool, now, running=None) -> dict:
+def progress_json(encounter, round_, can_review: bool, now, running=None, withdrawn=False) -> dict:
     """The progress block. ``running``: whether a job of the encounter is queued or running (jobs.busy), when the caller
-    has read it (encounter_json reads it once for the progress, the answers and the date's correction); else read here."""
-    current = phase(round_)
+    has read it (encounter_json reads it once for the progress, the answers and the date's correction); else read here.
+    ``withdrawn`` (release 3): whether the latest round is one stopped with a found answer CPT Studio withdrew
+    (withdrawn_stop), which is never resumed: it is shown as a failed round - its own sentence, release 2's Retry
+    exactly when decisions.retry_offered offers it, never Resume (the lead's decisions-4 A-Q3)."""
+    current = FAILED if withdrawn else phase(round_)
     busy = current in BUSY_PHASES
     stopping = busy and encounter.stopped_at is not None
     message, error = '', None
@@ -755,7 +758,7 @@ def progress_json(encounter, round_, can_review: bool, now, running=None) -> dic
     elif current == STOPPED:
         message = STOPPED_MESSAGE if encounter.stopped_at is not None else INTERRUPTED_MESSAGE
     if current == FAILED:
-        error = {'text': round_.error or jobs.FAILURE_TEXT[jobs.FAILED]}
+        error = {'text': WITHDRAWN_STOP_TEXT if withdrawn else (round_.error or jobs.FAILURE_TEXT[jobs.FAILED])}
     if running is None:
         running = jobs.busy(encounter) if round_ is not None else False
     return {'phase': current, 'busy': busy,
@@ -1041,6 +1044,9 @@ RELEASE_3_EVENTS = ('answers.searched', 'answers.found_used', 'answers.found_rej
                     'answers.found_withdrawn', 'encounter.service_date_corrected')
 AUTOMATIC_ROUND_TEXT = 'The coding review started again with the answers it found in the document.'
 SEARCHED_NONE_TEXT = 'The coding review looked for the answers in the document and found none.'
+# the failed round's sentence of a round stopped with a found answer CPT Studio withdrew (withdrawn_stop; the lead's
+# decisions-4 A-Q3)
+WITHDRAWN_STOP_TEXT = 'Stopped: an answer it used was withdrawn.'
 
 
 def feature_modes(workspace) -> tuple:
@@ -1336,6 +1342,20 @@ def found_records(encounter) -> FoundRecord:
     return FoundRecord(rows, actions)
 
 
+def withdrawn_stop(round_, found: FoundRecord) -> bool:
+    """Whether ``round_``, the latest, was stopped - cancelled - carrying a found answer CPT Studio withdrew: lane A's
+    jobs.automatic_carries_withdrawn, the rule by which jobs.resume never resumes such a round (the lead's decisions-3
+    A-Q4, which decisions-4 A-Q1 widens to a member's own Use), given the withdrawn found answers the page has already
+    read (``found``: found_records), so no statement is added. The page shows such a round as a failed one (the lead's
+    decisions-4 A-Q3: progress_json). False for any other round. Lane A's rule is asked only once a found answer of the
+    encounter has a WITHDRAWN act - never on a tree without lane A's models -, and on a tree with them it is called by
+    name, so a rule renamed fails loudly rather than offering a Resume that is refused."""
+    if round_ is None or round_.state != Round.CANCELLED:
+        return False
+    withdrawn = {str(key) for key, acts in found.actions.items() if any(act.action == WITHDRAWN for act in acts)}
+    return bool(withdrawn) and bool(jobs.automatic_carries_withdrawn(round_, withdrawn))
+
+
 def found_quotes(row) -> list:
     """A found answer's passages: the API's own citations filed in its question's section (FoundAnswer.quotes), the
     document's words shown exactly - with no page for a text or pasted document (D-X-66); each passage once."""
@@ -1616,7 +1636,8 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     who and when come from the activity's own rows. The diagnoses, the code rows' pointers and facts, and the corrected
     date are shown by the latest round's own ICD-10 mode, and its diagnoses are decided by it too; the live setting
     governs only the rounds made from now on - the date's correction, which a send carries into the next round (U-Q1,
-    decisions-3)."""
+    decisions-3). A latest round stopped with a found answer CPT Studio withdrew is shown as a failed round, read from
+    the found answers already read (withdrawn_stop: no statement; the lead's decisions-4 A-Q3)."""
     now = now or timezone.now()
     can_review = bool(membership.can_review)
     round_ = state.latest_round(encounter)
@@ -1640,7 +1661,8 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
         'permissions': {'can_review': can_review},
         'document': document_json(encounter),
         'context': {'service_date': service_date(encounter), 'insurance': insurance(encounter)},
-        'progress': progress_json(encounter, round_, can_review, now, running=running),
+        'progress': progress_json(encounter, round_, can_review, now, running=running,
+                                  withdrawn=withdrawn_stop(round_, found)),
         'round': round_json(round_) if round_ is not None else None,
         'codes': codes,
         'diagnoses': diagnoses,

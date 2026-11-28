@@ -252,7 +252,10 @@ round).
   coding, each with `can_retry` true: "This Word file has another document inserted in it, which cannot be read here.
   Open it in Word, save it as a PDF and upload the PDF." and "This Word file has an embedded object that cannot be shown
   here. Open it in Word, save it as a PDF and upload the PDF."; any other refusal of a Word file keeps "The Word file
-  could not be opened.".
+  could not be opened.". Release 3 (the lead's decisions-4 A-Q3): a latest round stopped with an answer found in the
+  document that CPT Studio withdrew is never resumed, so it is served as a failed round - `phase` `failed`, the
+  sentence "Stopped: an answer it used was withdrawn.", `can_resume` false and `can_retry` as release 2 offers a
+  retry; the document's `state` stays `stopped`.
 - `document`: `original_url` is an upload's download (null for a paste); `view_url` is the in-page view (`?view=1`);
   for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it).
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the
