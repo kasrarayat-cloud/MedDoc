@@ -712,8 +712,11 @@ class EncounterTests(r.CustomerCase, TestCase):
 
     def test_a_round_stopped_with_a_withdrawn_found_answer_is_shown_as_a_failed_round(self):
         # the lead's decisions-4 A-Q3 over a real document: round 2 cancelled, a found answer of the encounter
-        # withdrawn; lane A's rows and rule are doubles (no FoundAnswer table and no rule on lane U's tree: U2 repeats
-        # this over lane A's real withdrawal). The document stays 'stopped' ("Stopped"), the sentence's first word.
+        # withdrawn; lane A's rows and rule are doubles (lane A's real withdrawal: its WithdrawnRoundTests). Since
+        # decisions-5's one name the double is the rule of every reader: the page asks it first - withdrawn_stop, with
+        # the withdrawn ids it has already read, so it reads nothing - and Retry asks it after, of the same round
+        # (decisions.retry_offered, through jobs.retryable), so Retry is offered. The document stays 'stopped'
+        # ("Stopped"), the sentence's first word.
         enc = self.done()
         round_ = r.write_round(enc, state_=Round.CANCELLED)
         row = found_row()
@@ -723,15 +726,17 @@ class EncounterTests(r.CustomerCase, TestCase):
         with mock.patch.object(customer, 'found_records', return_value=record), carries_withdrawn(rule), \
                 mock.patch.object(customer, '_features', features('off', 'off')):
             payload = customer.encounter_json(enc, self.membership())
+            asked = [(call.args[0].pk, call.args[1:], call.kwargs) for call in rule.call_args_list]
+            offered = decisions.retry_offered(enc, round_)  # Retry's own rule, over the same double
         sc = r.scan_customer()
         self.assertEqual(sc.shape_problems(payload, sc.CONTRACT['encounter']), [])
-        (asked, withdrawn), _kwargs = rule.call_args
-        self.assertEqual((rule.call_count, asked.pk, withdrawn), (1, round_.pk, {str(row.pk)}))
+        self.assertEqual(asked[0], (round_.pk, ({str(row.pk)},), {}), "the page's own question, with the ids it read")
+        self.assertEqual([pk for pk, _args, _kwargs in asked], [round_.pk] * 2, "then Retry's, of the same round")
         progress = payload['progress']
         self.assertEqual((payload['state'], progress['phase'], progress['error'], progress['message']),
                          ('stopped', 'failed', {'text': customer.WITHDRAWN_STOP_TEXT}, ''))
         self.assertIs(progress['can_resume'], False, 'never offered: jobs.resume refuses such a round')
-        self.assertEqual(progress['can_retry'], decisions.retry_offered(enc, round_),
+        self.assertEqual((progress['can_retry'], offered), (True, True),
                          "release 2's Retry, exactly as its rule offers it")
 
     def test_the_session_carries_the_diagnosis_attestation(self):
