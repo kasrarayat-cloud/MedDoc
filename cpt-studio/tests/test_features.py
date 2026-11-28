@@ -15,7 +15,9 @@ about the tree is believed.
 The settings, executed afresh under a given environment (tests.test_r1_foundation.load_settings' way; this process's
 own django.conf.settings is untouched): each refuses at import a value outside its set - for the scope an unknown slug,
 an empty list, a slug named twice and a space among them - and the comma form round-trips. And the parity test:
-settings.SPECIALTY_SLUGS is provision.SPECIALTIES' slugs.
+settings.SPECIALTY_SLUGS is provision.SPECIALTIES' slugs and the installer's SPECIALTY_NAMES, the installer's
+FEATURE_SPECIALTIES is inside it, and the installer's four values are values the settings accept (ops/install.py read
+as source, never imported; that half is skipped, saying why, where ops/ is not shipped - the image).
 
 A note for the lanes that test a feature turned on (C, A, U): tests.support.coding.workspace() makes the category
 'synthetic-coding', which is no specialty and so outside the scope - for_workspace answers 'off' and 'off' there
@@ -105,6 +107,26 @@ def feature_reads(source: str) -> list:
                 if alias.name in FEATURE_SETTINGS or (node.module == 'cptstudio.settings' and alias.name == '*'):
                     found.append(f'line {node.lineno}: import {alias.name} from {node.module}')
     return found
+
+
+INSTALLER = ROOT / 'ops' / 'install.py'
+NO_INSTALLER = 'ops/ is not shipped here (the image ships without it, deploy/.dockerignore); a checkout runs this half'
+
+
+def installer_constants(*names) -> dict:
+    """{name: value} of the module-level literals ``names`` of ops/install.py, read as source with ast (never
+    imported, as tests/test_provision.py reads OPERATOR_ACCOUNTS_SPEC); each must be assigned exactly once."""
+    tree = ast.parse(INSTALLER.read_text(encoding='utf-8'))
+    found = {name: [] for name in names}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in found:
+                    found[target.id].append(ast.literal_eval(node.value))
+    for name, values in found.items():
+        if len(values) != 1:
+            raise AssertionError(f'ops/install.py assigns {name} {len(values)} times, not once')
+    return {name: values[0] for name, values in found.items()}
 
 
 def source_files() -> dict:
@@ -339,3 +361,25 @@ class SpecialtyParityTests(SimpleTestCase):
         self.assertEqual(settings.SPECIALTY_SLUGS, set(provision.SPECIALTIES))
         self.assertEqual(fresh_settings().SPECIALTY_SLUGS, set(provision.SPECIALTIES))  # the file's own literal
         self.assertEqual(set(SPECIALTIES), set(provision.SPECIALTIES))
+
+    def test_the_installers_specialties_are_the_settings_and_its_scope_is_inside_them(self):
+        if not INSTALLER.exists():
+            self.skipTest(NO_INSTALLER)
+        installer = installer_constants('SPECIALTY_NAMES', 'FEATURE_SPECIALTIES')
+        self.assertEqual(set(installer['SPECIALTY_NAMES']), settings.SPECIALTY_SLUGS)
+        self.assertLessEqual(set(installer['FEATURE_SPECIALTIES']), settings.SPECIALTY_SLUGS)
+        # and the names a workspace is provisioned with are provisioning's own (the installer's labels)
+        self.assertEqual(installer['SPECIALTY_NAMES'], {slug: name for slug, (name, _) in provision.SPECIALTIES.items()})
+
+    def test_the_installers_four_values_are_values_the_settings_accept(self):
+        # each container is given the installer's constants (ops/install.py runtime_env, FEATURE_SETTINGS_ENV): a value
+        # settings.py would refuse stops the container at import, so the two are held together here, before an install
+        if not INSTALLER.exists():
+            self.skipTest(NO_INSTALLER)
+        installer = installer_constants('ICD10', 'AUTO_ANSWER', 'ANSWER_EFFORT', 'FEATURE_SPECIALTIES')
+        given = fresh_settings(CPT_STUDIO_ICD10=installer['ICD10'], CPT_STUDIO_AUTO_ANSWER=installer['AUTO_ANSWER'],
+                               CPT_STUDIO_ANSWER_EFFORT=installer['ANSWER_EFFORT'],
+                               CPT_STUDIO_FEATURE_SPECIALTIES=','.join(installer['FEATURE_SPECIALTIES']))
+        self.assertEqual((given.ICD10, given.AUTO_ANSWER, given.ANSWER_EFFORT, given.FEATURE_SPECIALTIES),
+                         (installer['ICD10'], installer['AUTO_ANSWER'], installer['ANSWER_EFFORT'],
+                          tuple(installer['FEATURE_SPECIALTIES'])))

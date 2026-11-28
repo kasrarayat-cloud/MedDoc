@@ -77,7 +77,8 @@ require_module_passed() {  # <log> <module> <label>
 }
 "$python" -B -m unittest discover -s ops -p 'test_*.py' -v 2>&1 | tee "$log"
 require_ran "$log" 'ops unit tests'
-for module in test_install test_install_coding test_verify_login test_verify_scan_customer; do
+# Release 3 (R3-1, D-X-44): test_install_release3 holds the installer's four release-3 settings in every container.
+for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"

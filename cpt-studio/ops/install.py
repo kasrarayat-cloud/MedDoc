@@ -221,6 +221,11 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
          'effort_env': 'CPT_STUDIO_CODING_EFFORT', 'module': 'studio.fable.credentials',
          'loader': 'load_anthropic_credentials', 'setting': 'ANTHROPIC_CREDENTIALS_FILE',
          'required': ('ANTHROPIC_API_KEY',), 'optional': ('ANTHROPIC_WORKSPACE_ID',)}
+# Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
+# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT.
+FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
+                        'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
+                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -230,6 +235,20 @@ CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts
 # (the migrate, dispose and manage runs); never to the converter (converter_args), the database (db_args) or a root
 # helper, which run no coder.
 CODING_EFFORT = 'high'
+# Release 3's four settings (FEATURES-SPEC R3-1; D430, D-F-8, D-F-21, D-F-55; cptstudio/settings.py says what each value
+# means), which runtime_env gives, as FEATURE_SETTINGS_ENV names them, to every container it gives CODING_EFFORT: the
+# web and the worker, the incoming web and a switch-back's earlier pair (service_args), and every one-shot of the app
+# image (oneshot, migrate_bounded, the dispose step). Release 3 installs both features off - ICD10 and AUTO_ANSWER 'off',
+# so the coder is sent release 2's requests, byte for byte - the answer sends at 'high', and the features scoped to
+# gastroenterology (neurosurgery and orthopedic surgery join after their own pair, D390 (f)). A feature is turned on or
+# off, or a specialty added to the scope, only by a reviewed change of its constant here and an app phase under its own
+# small declaration (FEATURES-SPEC 9.9); ops/test_install_release3.py pins these values, so that change carries its
+# test. FEATURE_SPECIALTIES is written comma-separated. Release 2's settings read named keys only, so a switch-back's
+# release-2 pair ignores all four.
+ICD10 = 'off'
+AUTO_ANSWER = 'off'
+ANSWER_EFFORT = 'high'
+FEATURE_SPECIALTIES = ('gastroenterology',)
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
@@ -3086,8 +3105,9 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT) and the two owner figures
-    (CODING_FIGURES, at the revision's settings values)."""
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
+    (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
+    figures (CODING_FIGURES, at the revision's settings values)."""
     values = {'CPT_STUDIO_DB_HOST': DB_CONTAINER, 'CPT_STUDIO_DB_PORT': '5432', 'CPT_STUDIO_DB_NAME': DB_NAME,
               'CPT_STUDIO_DB_USER': DB_USER, 'CPT_STUDIO_HTTPS': '1', 'CPT_STUDIO_TRUST_PROXY': '1',
               'CPT_STUDIO_PROVIDER_MODE': provider_mode, 'CPT_STUDIO_AUTHORIZATION_REF': authorization_ref}
@@ -3111,6 +3131,11 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
+    # release 3's four settings, given wherever the effort is (R3-1)
+    values[FEATURE_SETTINGS_ENV['icd10']] = ICD10
+    values[FEATURE_SETTINGS_ENV['auto_answer']] = AUTO_ANSWER
+    values[FEATURE_SETTINGS_ENV['answer_effort']] = ANSWER_EFFORT
+    values[FEATURE_SETTINGS_ENV['feature_specialties']] = ','.join(FEATURE_SPECIALTIES)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
