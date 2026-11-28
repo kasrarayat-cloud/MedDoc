@@ -9,6 +9,7 @@ The app phase itself (its loader check before migrate, the pair it starts) is te
 
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_*.py' -v
 """
+import ast
 import base64
 import io
 import json
@@ -402,16 +403,62 @@ class ImageCheckTests(unittest.TestCase):
 
 # --- arguments ---------------------------------------------------------------------------------------------------------
 
+# Release 3 (ruling D-X-57; FEATURES-SPEC R3-11, D-F-20): what the worker's stop timeout must outlast, each value read
+# from its own file with ast (nothing imported)
+SLOWEST_TOKENS_PER_SECOND = 100  # the slowest stream rate measured: studio.jobs' own reckoning of its stale threshold
+CODER_SENDS, ANSWER_SENDS = 2, 2  # the reader's and the checker's; the document search's finder and its checker
+
+
+def module_int(path, name):
+    """The integer the module at ``path`` assigns to ``name``, read with ast: a literal, a name the module assigns, or a
+    sum or product of those."""
+    assigned = {node.targets[0].id: node.value for node in ast.parse(Path(path).read_text(encoding='utf-8')).body
+                if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)}
+
+    def value(node, depth=0):
+        if depth > 20:
+            raise ValueError(f'{name} in {Path(path).name} does not resolve')
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            return node.value
+        if isinstance(node, ast.Name) and node.id in assigned:
+            return value(assigned[node.id], depth + 1)
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mult)):
+            left, right = value(node.left, depth + 1), value(node.right, depth + 1)
+            return left + right if isinstance(node.op, ast.Add) else left * right
+        raise ValueError(f'{name} in {Path(path).name} is not an integer this reader reads')
+
+    return value(assigned[name])
+
+
 class StopBoundTests(unittest.TestCase):
-    def test_the_worker_is_given_the_coding_jobs_stale_threshold_to_stop(self):
-        # two sends of up to max_tokens each (at the slowest rate measured, whatever the effort) and a conversion can
-        # outlast round r3's 1,800 s: the worker's bound is the age at which
-        # the stale sweep takes a running coding job for a dead worker's (studio.jobs.CODE_STALE_SECONDS)
-        self.assertEqual(install.STOP_SECONDS, {'web': 30, 'worker': 3600})
-        jobs_source = (APP_ROOT / 'studio' / 'jobs.py').read_text(encoding='utf-8')
-        self.assertIn(f"CODE_STALE_SECONDS = {install.STOP_SECONDS['worker']}\n", jobs_source)
+    """Release 3 (ruling D-X-57; FEATURES-SPEC R3-11, D-F-20): the rule the worker's stop timeout encodes, tested in place
+    of the one value it was pinned to (CODE_STALE_SECONDS equal to it). A worker asked to stop lets each thread finish its
+    current job and skips the answer step - it reads its stopping flag before each answer send, so it starts neither the
+    finder's send nor its checker's (tests/test_answer_step.py holds that side, with the step) - so what a parked worker
+    can still run is the coder's stage: the document's preparation, a Word file converted in its bounded child
+    (studio.fable.docx_package.CONVERT_SECONDS), then the reader's and the checker's sends, each of up to max_tokens
+    (studio.fable.client.MAX_TOKENS) at the slowest rate measured. The stop timeout must outlast that; and the stale sweep
+    must never take a running coding job for a dead worker's while a parked worker could still be finishing it, so
+    studio.jobs.CODE_STALE_SECONDS is never below the stop timeout (equal to it before release 3; the answer step raises
+    it for a round's four sends, D-F-20). Each value is read from its own file, so a change to any one of them is judged
+    by the rule, not by a copy of it."""
+
+    def test_the_stop_timeout_outlasts_what_a_parked_worker_can_still_run(self):
+        worker = install.STOP_SECONDS['worker']
+        self.assertEqual(install.STOP_SECONDS, {'web': 30, 'worker': 3600})  # release 3 keeps it (D-F-20)
         argv = install.service_args('worker', IMAGE, REVISION, 'disabled', '')
-        self.assertEqual(argv[argv.index('--stop-timeout') + 1], '3600')
+        self.assertEqual(argv[argv.index('--stop-timeout') + 1], str(worker))
+        max_tokens = module_int(APP_ROOT / 'studio' / 'fable' / 'client.py', 'MAX_TOKENS')
+        convert = module_int(APP_ROOT / 'studio' / 'fable' / 'docx_package.py', 'CONVERT_SECONDS')
+        send = max_tokens / SLOWEST_TOKENS_PER_SECOND
+        self.assertLessEqual(CODER_SENDS * send + convert, worker)
+        # the control: with the answer step's two sends a round does not fit, so the stopping flag read before each
+        # answer send is what keeps a parked worker inside the timeout
+        self.assertGreater((CODER_SENDS + ANSWER_SENDS) * send + convert, worker)
+
+    def test_the_stale_sweep_never_takes_a_stage_a_parked_worker_could_still_be_finishing(self):
+        stale = module_int(APP_ROOT / 'studio' / 'jobs.py', 'CODE_STALE_SECONDS')
+        self.assertGreaterEqual(stale, install.STOP_SECONDS['worker'])
 
     def test_the_door_ceiling_is_read_as_the_door_reads_it(self):
         for value, ceiling in (('', 3600), ('abc', 3600), ('0', 3600), ('00', 3600), ('-5', 3600), ('9000', 9000),
