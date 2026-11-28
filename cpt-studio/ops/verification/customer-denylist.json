@@ -8,7 +8,7 @@
     "file": "every customer download, whole: a report TXT or CSV as its text; a report PDF as the text pypdf extracts from each page, read as a reader sees it (format and other default-ignorable characters deleted, control characters read as spaces): the running header and footer that lead every page alike line by line, and the body of every page as one stream in which only the text inside a printed quotation (between the curly marks the report prints a quotation between, over lines and pages) that is the document's own words is set aside - every other line is the product's wording, scanned whole - with neighbouring lines also read joined over a line break, a page break or a quotation set aside; and its document information values (Title, Author, Subject, Creator, Producer, Keywords and any other entry) - never its raw bytes, whose trailer /ID is 32 hex characters and whose streams are compressed (ops/scan_customer.py read_pdf, scan_pdf); a PDF that cannot be read, or that holds what the scan does not read (bookmarks, a form, page labels, annotations, an image or form object, an XMP stream), is a failed scan, never a pass",
     "bundle": "the served customer page HTML and every same-origin script and stylesheet it loads, whole (code identifiers such as a CSRF token or a request id variable are not wording, so the wording-only patterns skip it); not the pinned third-party PDF library the page imports on demand to draw a PDF (studio/static/studio/lib/pdfjs-<version>/, DECISIONS D368): byte-identical to its npm package, sealed by sha256 in its MANIFEST.json and by tests/test_frontend.py's own digest of every file, and never CPT Studio's own wording"
   },
-  "allowed": ["cpt-studio-customer-report@1", "cpt-studio-customer-report@2", "cpt-studio-customer-export@3", "cpt.quillmd.com"],
+  "allowed": ["cpt-studio-customer-report@1", "cpt-studio-customer-report@2", "cpt-studio-customer-export@3", "cpt-studio-customer-export@4", "cpt.quillmd.com"],
   "patterns": [
     {"id": "provider_name", "severity": "hard", "surfaces": ["dom", "json", "header", "file", "bundle"],
      "source": "(?<![a-z0-9])(?:corti|astra|fable|openai|anthropic|claude|gemini|google)(?![a-z0-9])"},
@@ -97,6 +97,7 @@
     {"surface": "file", "text": "Report format: cpt-studio-customer-report@1", "hits": []},
     {"surface": "file", "text": "Report format: cpt-studio-customer-report@2", "hits": []},
     {"surface": "file", "text": "Export format: cpt-studio-customer-export@3", "hits": []},
+    {"surface": "file", "text": "Report format: PDF, cpt-studio-customer-export@4", "hits": []},
     {"surface": "json", "text": "The system read the whole document.", "hits": []},
     {"surface": "json", "text": "Read by Claude Fable 5.2 (claude-fable-5-2)", "hits": ["interpreter_model", "model_id", "provider_name"]},
     {"surface": "file", "text": "Report format: cpt-studio-report@4", "hits": ["versioned_id"]},
