@@ -605,6 +605,27 @@ const EMPTY = 'An answer cannot be empty. Write it, or leave that question out.'
 const TOO_LONG = 'An answer can be at most 2,000 characters. Shorten it, then send.';
 const CHANGE_ITEM = 'Each change names the found answer it replaces and gives your answer.';
 const NOTHING = 'Write an answer to at least one question, then send.';
+// refutation round 3 (repairs-5's leftovers): the rest of the server's words for an answers POST, word for word -
+// studio.decisions answer_items, _text, _items_of, _named, record_answers and record_changes, studio.jobs.BUSY_MESSAGE
+// and studio.api.api_view's 404 - each read in the server's own order (answersAnswer)
+const NAMES_QUESTION = 'Each answer names the question it answers.';
+const ANSWER_ONCE = 'Answer each question once.';
+const CHOSEN_ITEM = 'Each chosen passage names the found answer it was chosen from.';
+const MAX_ANSWERS = 50;  // studio.decisions.MAX_ANSWERS
+const AT_MOST = `Send at most ${MAX_ANSWERS} answers at once.`;
+const UNSTORABLE = 'An answer contains a NUL character or an invalid Unicode code point; remove it and try again.';
+const TOO_LONG_TO_READ = 'An answer can be at most 20,000 characters.';  // _text's own limit, 10 * Answer.MAX_CHARS
+const NO_QUESTIONS = 'There are no questions to answer now.';
+const STALE_QUESTIONS = 'These questions are no longer asked. Reload the page to see the current questions.';
+const BUSY = 'Wait for processing to finish (or stop it) first.';
+const NOT_FOUND = 'Not found.';  // a found answer named by an id that is no UUID: _found_of's 404, answered with no details
+// Python's white space (str.strip), which is not String.prototype.trim's: it takes U+001C to U+001F and U+0085, and leaves
+// U+FEFF - so a text of a byte-order mark alone is an answer there, and one of a unit separator alone is empty
+const PY_SPACE = '\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const PY_STRIP = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, 'g');
+// studio.decisions.UNSTORABLE ('[\x00\ud800-\udfff]' over code points): a NUL, or a surrogate standing alone
+const UNSTORABLE_TEXT = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // a date as studio.api._service_date takes one: YYYY-MM-DD and a day of the calendar, year 1 on (date.fromisoformat)
 // (Date.parse is NaN for a month 13 or a day 32, where toISOString would throw; V8 rolls 2026-02-30 over to March)
 const calendarDate = value => {
@@ -661,72 +682,145 @@ function automaticAnswers(play) {
     used(R3_AUTO_WITHDRAWN, 'Was the upper endoscopy performed?', 6, iso(play.started))];
 }
 
-// POST answers, as studio.api takes it (R3-14): [status, answer]; a send the document accepts is played forward.
+// A send the server refuses: its status and answer ({error, details}; a 404 is {error} alone, as studio.api answers it).
+class SendRefused extends Error {
+  constructor(status, error, details = {}) {
+    super(error);
+    this.status = status;
+    this.answer = details === null ? { error } : { error, details };
+  }
+}
+const refuse = (status, error, details = {}) => { throw new SendRefused(status, error, details); };
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);  // a JSON object: a dict
+const pyLength = value => [...value].length;  // len() over code points (a surrogate alone is refused before any length)
+const present = value => value !== undefined && value !== null;  // what data.get(name) is not None reads
+
+// An answer's or a change's text as studio.decisions._text and its callers read it: absent or null is empty; else text,
+// storable and at most 20,000 characters as sent; then stripped of Python's white space - empty, or over 2,000
+// characters, is refused.
+function answerText(value) {
+  const raw = present(value) ? value : '';
+  if (typeof raw !== 'string') refuse(400, NOT_TEXT);
+  if (UNSTORABLE_TEXT.test(raw)) refuse(400, UNSTORABLE);
+  if (pyLength(raw) > 10 * MAX_ANSWER_CHARS) refuse(400, TOO_LONG_TO_READ);
+  const text = raw.replace(PY_STRIP, '');
+  if (!text) refuse(400, EMPTY);
+  if (pyLength(text) > MAX_ANSWER_CHARS) refuse(400, TOO_LONG);
+  return text;
+}
+
+// studio.decisions.answer_items: a list of 1 to 50 answers, each an object naming its question by a text id, then its
+// text, then each question answered once - item by item, in that order.
+function answerItems(value) {
+  if (!Array.isArray(value) || !value.length) refuse(400, NOTHING);
+  if (value.length > MAX_ANSWERS) refuse(400, AT_MOST);
+  const seen = new Set();
+  return value.map(item => {
+    if (!isObject(item) || typeof item.question_id !== 'string') refuse(400, NAMES_QUESTION);
+    const text = answerText(item.text);
+    if (seen.has(item.question_id)) refuse(400, ANSWER_ONCE);
+    seen.add(item.question_id);
+    return { question: item.question_id, text, item };
+  });
+}
+
+// A found answer's id as studio.decisions._canonical reads it, str(uuid.UUID(ident)): the spellings Python's uuid reads
+// in ASCII - letter case, braces, urn:uuid:, hyphens anywhere, white space around, a + sign or a 0x prefix, single
+// underscores between digits - in the canonical form; anything else as written (studio.decisions._found_of then answers
+// 404). Python's int() also reads a digit of another script (U+0661, U+FF10, ...), which no page or tool writes: the
+// preview keeps such an id as written, and answers it 404 where the server reads it.
+function canonicalId(ident) {
+  const hex = ident.split('urn:').join('').split('uuid:').join('').replace(/^[{}]+|[{}]+$/g, '').split('-').join('');
+  const digits = pyLength(hex) === 32
+    ? new RegExp(`^[${PY_SPACE}]*\\+?(?:0[xX]_?)?([0-9a-fA-F](?:_?[0-9a-fA-F])*)[${PY_SPACE}]*$`).exec(hex) : null;
+  if (!digits) return ident;
+  const value = digits[1].split('_').join('').toLowerCase().padStart(32, '0');
+  return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
+}
+
+// studio.decisions._named and _items_of: a found answer named by a non-empty text (canonical), and a send's found or
+// changes - none when absent or null, else a list of at most 50.
+const namedId = (value, message) => (typeof value === 'string' && value ? canonicalId(value) : refuse(400, message));
+function itemsOf(value, message) {
+  if (!present(value)) return [];
+  if (!Array.isArray(value)) refuse(400, message);
+  if (value.length > MAX_ANSWERS) refuse(400, AT_MOST);
+  return value;
+}
+
+// studio.decisions.release_3_send: a service_date that is not null, a found or changes that is not [], or an answer
+// with a chosen_from. Any other send is release 2's, answered exactly as release 2 answers it (record_answers).
+const releaseThreeSend = body => present(body.service_date)
+  || ['found', 'changes'].some(name => present(body[name]) && !(Array.isArray(body[name]) && body[name].length === 0))
+  || (Array.isArray(body.answers) && body.answers.some(item => isObject(item) && present(item.chosen_from)));
+
+// studio.decisions.change_send: the typed answers (when there are any) read as release 2 reads them, then each one's
+// chosen_from, then found, then changes; every found answer named once across the three; something to record.
+function changeSend(body, date) {
+  const raw = body.answers;
+  const typed = present(raw) && !(Array.isArray(raw) && raw.length === 0) ? answerItems(raw) : [];
+  const items = typed.map(entry => ({ ...entry, chosen: present(entry.item.chosen_from) ? namedId(entry.item.chosen_from, CHOSEN_ITEM) : null }));
+  const found = itemsOf(body.found, FOUND_ITEM).map(item => {
+    if (!isObject(item) || typeof item.use !== 'boolean') refuse(400, FOUND_ITEM);
+    return { id: namedId(item.found_answer, FOUND_ITEM), use: item.use };
+  });
+  const changes = itemsOf(body.changes, CHANGE_ITEM).map(item => {
+    if (!isObject(item)) refuse(400, CHANGE_ITEM);
+    return { id: namedId(item.found_answer, CHANGE_ITEM), text: answerText(item.text) };
+  });
+  const named = [...found.map(item => item.id), ...changes.map(item => item.id), ...items.map(item => item.chosen).filter(Boolean)];
+  if (new Set(named).size !== named.length) refuse(400, FOUND_TWICE);
+  if (!items.length && !found.length && !changes.length && !date) refuse(400, NOTHING);
+  return { items, found, changes, date };
+}
+
+// Typed answers need the latest round done and asking them (studio.decisions.record_answers and record_changes):
+// {question id: question} of what it asks.
+function askedBy(doc, items) {
+  const asked = doc.round && doc.progress?.phase === 'done' ? new Map((doc.questions || []).map(question => [question.id, question])) : new Map();
+  if (!asked.size) refuse(409, NO_QUESTIONS);
+  if (items.some(item => !asked.has(item.question))) refuse(409, STALE_QUESTIONS);
+  return asked;
+}
+
+// Whether ICD-10 is on for the document, as far as what it serves says: it offers the correction (an owner or reviewer,
+// ICD-10 on, nothing running), or it is one of this preview's release-3 plays (ICD-10 on) while a job runs.
+const icd10On = doc => doc.can_correct_date === true || (doc.progress?.busy === true && plays.get(doc.id)?.release3 === true);
+
+// POST answers, as studio.api takes it (R3-14), its checks in the server's order and words: [status, answer]; a send the
+// document accepts is played forward.
 function answersAnswer(doc, body, session) {
-  const typed = Array.isArray(body?.answers) ? body.answers : [];
-  const found = Array.isArray(body?.found) ? body.found : [];
-  const changes = Array.isArray(body?.changes) ? body.changes : [];
-  const date = body?.service_date ?? undefined;  // null is no date, as studio.decisions.release_3_send reads it
-  const chosenOf = answer => answer?.chosen_from ?? undefined;  // nor is a null chosen_from a choice (change_send)
-  // the send's shape first, as studio.api and studio.decisions.change_send check it before anything is read
-  if (date !== undefined && !calendarDate(date)) return [400, { error: DATE_FORM, details: {} }];
-  // each text as _text reads it (absent or null is empty), then trimmed: empty, or over 2,000 characters, is refused
-  const words = value => (typeof value === 'string' ? value.trim() : '');
-  const textRefused = value => (value != null && typeof value !== 'string' ? NOT_TEXT : !words(value) ? EMPTY : [...words(value)].length > MAX_ANSWER_CHARS ? TOO_LONG : null);
-  const typedRefused = typed.map(answer => textRefused(answer?.text)).find(Boolean);
-  if (typedRefused) return [400, { error: typedRefused, details: {} }];
-  if (found.some(item => typeof item?.use !== 'boolean' || typeof item?.found_answer !== 'string' || !item.found_answer)) return [400, { error: FOUND_ITEM, details: {} }];
-  for (const item of changes) {
-    if (typeof item?.found_answer !== 'string' || !item.found_answer) return [400, { error: CHANGE_ITEM, details: {} }];
-    if (textRefused(item.text)) return [400, { error: textRefused(item.text), details: {} }];
+  let send;
+  try {
+    send = checkedSend(doc, body);
+  } catch (error) {
+    if (error instanceof SendRefused) return [error.status, error.answer];
+    throw error;
   }
-  const named = [...found, ...changes].map(item => item?.found_answer).concat(typed.map(chosenOf).filter(id => id !== undefined));
-  if (new Set(named).size !== named.length) return [400, { error: FOUND_TWICE, details: {} }];
-  if (!typed.length && !found.length && !changes.length && date === undefined) return [400, { error: NOTHING, details: {} }];
-  const questions = new Map((doc.questions || []).map(question => [question.id, question]));
-  const offered = new Map((doc.questions || []).filter(question => question.found).map(question => [question.found.id, question]));
-  const earlier = new Map((doc.answers || []).filter(item => item.kind === 'found').map(item => [item.id, item]));
-  for (const answer of typed) {
-    if (!questions.has(answer?.question_id)) return [409, { error: 'A question is no longer asked. Reload the page.', details: {} }];
-    const value = words(answer.text);
-    const own = chosenOf(answer) === undefined ? null : offered.get(answer.chosen_from);
-    if (chosenOf(answer) !== undefined && !(own?.found.state === 'conflicting' && own.found.options.some(option => option.choice === value))) {
-      return [409, { error: CHANGED, details: {} }];  // not one of the options shown: a stale page (decisions-3 A-Q2)
-    }
-  }
-  for (const item of found) {
-    // "Use" names a found answer of this round; "Not right" one of this round's, or an earlier one in force
-    const inForce = earlier.has(item?.found_answer) && !earlier.get(item.found_answer).withdrawn;
-    const known = offered.get(item?.found_answer)?.found.state === 'found' || (item?.use === false && inForce);
-    if (!known) return [409, { error: CHANGED, details: {} }];
-    if (item.use && flags.hold) return [409, { error: HOLD, details: {} }];
-  }
-  for (const item of changes) {
-    if (earlier.get(item?.found_answer)?.can_change !== true) return [409, { error: CHANGED, details: {} }];
-  }
-  if (date !== undefined && doc.can_correct_date !== true) return [409, { error: CHANGED, details: {} }];  // ICD-10 off (decisions-3 A-Q2)
+  const { items, found, changes, date, offered, earlier } = send;
   // the round this send starts is coded with every found answer in force after it (customer.round_json's found_used,
   // which the server reads from the round's context 'found': lane A's phase A2, R3-12 - a server without it answers 0)
-  const gone = new Set([...found.filter(item => !item.use).map(item => item.found_answer), ...changes.map(item => item.found_answer)]);
+  const gone = new Set([...found.filter(item => !item.use).map(item => item.id), ...changes.map(item => item.id)]);
   const used = [...earlier.values()].filter(item => !item.withdrawn && !gone.has(item.id)).length + found.filter(item => item.use).length;
   const play = plays.get(doc.id);
   if (play) {
     const at = iso(Date.now());
     const by = session.user.label;
+    const questions = new Map((doc.questions || []).map(question => [question.id, question]));
     const row = (question, answer, extra = {}) => ({ question, answer, by, at, kind: 'practice', id: crypto.randomUUID(), quotes: [], reading: null, withdrawn: null, can_change: false, ...extra });
     // a send of release 2's shape plays as release 2's did (its answers alone); a release-3 send keeps the answers in force
-    const kept = found.length || changes.length || date !== undefined ? (play.answers || []).filter(item => !gone.has(item.id)) : [];
+    const kept = found.length || changes.length || date ? (play.answers || []).filter(item => !gone.has(item.id)) : [];
     play.answers = [...kept,
-      ...typed.map(answer => {
-        const option = chosenOf(answer) === undefined ? null : offered.get(answer.chosen_from).found.options.find(item => item.choice === words(answer.text));
-        return row(questions.get(answer.question_id).text, words(answer.text), option ? { kind: 'chosen', quotes: [{ text: option.text, page: option.page ?? null }] } : {});
+      ...items.map(item => {
+        const option = item.chosen === null ? null : offered.get(item.chosen).found.options.find(entry => entry.choice === item.text);
+        return row(questions.get(item.question).text, item.text, option ? { kind: 'chosen', quotes: [{ text: option.text, page: option.page ?? null }] } : {});
       }),
       ...found.filter(item => item.use).map(item => {
-        const question = offered.get(item.found_answer);
-        return row(question.text, '', { kind: 'found', id: item.found_answer, quotes: question.found.quotes, reading: question.found.reading, can_change: true });
+        const question = offered.get(item.id);
+        return row(question.text, '', { kind: 'found', id: item.id, quotes: question.found.quotes, reading: question.found.reading, can_change: true });
       }),
-      ...changes.map(item => row(earlier.get(item.found_answer).question, words(item.text)))];
-    if (date !== undefined) play.corrected = { date, by, at };
+      ...changes.map(item => row(earlier.get(item.id).question, item.text))];
+    if (date) play.corrected = { date, by, at };
     // the round this send starts is one more than the round the page showed, so every later send moves it again
     play.round = shownRound(play);
     play.answered = true;
@@ -735,6 +829,56 @@ function answersAnswer(doc, body, session) {
     play.started = Date.now() + 1000;
   }
   return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false, found_used: used } }];
+}
+
+// An answers POST checked as the server checks it, in its order (studio.api.answers, then studio.decisions:
+// release 2's send through answer_items and record_answers; any other through the date, change_send and
+// record_changes): the send, with what it names of the document - or SendRefused.
+function checkedSend(doc, body) {
+  const offered = new Map((doc.questions || []).filter(question => question.found).map(question => [question.found.id, question]));
+  const earlier = new Map((doc.answers || []).filter(item => item.kind === 'found').map(item => [item.id, item]));
+  const busy = doc.progress?.busy === true;  // studio.jobs.busy: a job of the document queued or running
+  if (!releaseThreeSend(body)) {
+    const items = answerItems(body.answers);
+    askedBy(doc, items);
+    if (busy) refuse(409, BUSY);
+    return { items: items.map(item => ({ ...item, chosen: null })), found: [], changes: [], date: '', offered, earlier };
+  }
+  const date = present(body.service_date) ? body.service_date : '';
+  if (present(body.service_date) && !calendarDate(date)) refuse(400, DATE_FORM);  // an empty one too (D-X-64)
+  const send = changeSend(body, date);
+  const { items, found, changes } = send;
+  if (date && !icd10On(doc)) refuse(409, CHANGED);  // the page offered a correction this practice no longer allows (A-Q2)
+  // every found answer named must be the document's: an id that is no UUID names none (_found_of: 404, no details). A
+  // UUID naming no found answer of the document is 404 there too, but the preview knows only the found answers the
+  // page lists, so it answers such an id as a found answer it no longer offers: 409 CHANGED, as below
+  const ids = [...found.map(item => item.id), ...changes.map(item => item.id), ...items.map(item => item.chosen).filter(Boolean)];
+  if (ids.some(id => !UUID_FORM.test(id))) refuse(404, NOT_FOUND, null);
+  if (items.length) askedBy(doc, items);
+  if (busy) refuse(409, BUSY);
+  if (!doc.round) refuse(409, CHANGED);
+  // the correction in force sent again alone: a page left open (refutation round 1, A-r1-idempotent-3)
+  if (date && date === doc.service_date_corrected?.date && !items.length && !found.length && !changes.length) refuse(409, CHANGED);
+  for (const item of items) {
+    // a chosen passage: one of the options the latest round offers that very question (studio.fable.answers.options)
+    const own = item.chosen === null ? null : offered.get(item.chosen);
+    if (item.chosen !== null && !(own && own.id === item.question && own.found.state === 'conflicting'
+                                  && own.found.options.some(option => option.choice === item.text))) refuse(409, CHANGED);
+  }
+  if (found.some(item => item.use) && flags.hold) refuse(409, HOLD);
+  for (const item of found) {
+    // "Use" names a found answer of this round nobody acted on; "Not right" such a one, or an earlier one in force
+    const fresh = offered.get(item.id)?.found.state === 'found';
+    const inForce = earlier.has(item.id) && !earlier.get(item.id).withdrawn;
+    if (!(fresh || (!item.use && inForce))) refuse(409, CHANGED);
+  }
+  for (const item of changes) {
+    if (earlier.get(item.id)?.can_change !== true) refuse(409, CHANGED);  // in force or withdrawn
+  }
+  // a question used and answered in one send (studio.decisions.ANSWER_ONCE)
+  const typedQuestions = new Set(items.map(item => item.question));
+  if (found.some(item => item.use && typedQuestions.has(offered.get(item.id).id))) refuse(400, ANSWER_ONCE);
+  return { ...send, offered, earlier };
 }
 
 // POST retry, as studio.api takes it: [status, answer] - the act answers customer.round_json, every key of the contract's
