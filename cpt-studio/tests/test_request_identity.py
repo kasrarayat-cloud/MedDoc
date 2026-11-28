@@ -68,9 +68,12 @@ settings at their defaults; two more tests hold the same 22 and 22 values in a p
 (gastroenterology, the category live's practices have), with the switches at their defaults - the two tests code in
 f.workspace()'s category, which is outside the scope, where for_workspace answers 'off' and 'off' whatever the
 switches say, so they alone cannot see a flags-off request that changes only in scope (release 3's refutation round
-1, F-r1-flagsoff-0); the blob table is release 3's (RELEASE_3_BLOBS), whose rows change on purpose under D430,
-each in the commit that changes its file, with that file's own pins (lanes R, C and A). CI runs release 2's five
-tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so none of them is renamed.
+1, F-r1-flagsoff-0); and a third holds release 2's clean-Word pin there too (D-X-41's pin 2: tests/test_r2_word.py's
+PIN_SHAPES and RELEASE_1_WORD_REQUESTS, its values untouched), since that pin's own test codes in the same category
+outside the scope (refutation round 2, F-r2-repairs-0); the blob table is release 3's (RELEASE_3_BLOBS), whose rows
+change on purpose under D430, each in the commit that changes its file, with that file's own pins (lanes R, C and A).
+CI runs release 2's five tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so none of them is
+renamed.
 """
 from __future__ import annotations
 
@@ -602,7 +605,8 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
     # Release 3 (R3-1, D-F-55; refutation round 1, F-r1-flagsoff-0): the two tests above code in f.workspace(), whose
     # category is outside FEATURE_SPECIALTIES - for_workspace answers 'off' and 'off' there whatever the switches say,
     # so they cannot see a flags-off request that changes only in scope. Live's practices are gastroenterology, inside
-    # it: these two hold the same 11 cases to the same 22 and 22 values there, with the switches at their defaults.
+    # it: these two hold the same 11 cases to the same 22 and 22 values there, with the switches at their defaults, and
+    # the third holds release 2's clean-Word pin there, whose own test codes in f.workspace() too (refutation round 2).
     def in_scope_practice(self):
         """A gastroenterology practice: inside the features' scope, so 'off' and 'off' come from the switches."""
         ws = f.workspace('Requests in the features scope', slug=f.GI)
@@ -638,6 +642,30 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
                                      [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
                     sent.append((role, wire[0][1], wire[1][1]))
                 self.assertEqual(tuple(sent), RELEASE_1_WIRE[case])
+
+    def test_each_clean_word_file_in_the_features_scope_is_sent_as_release_1_sent_it(self):
+        # D-X-41's second flags-off pin, release 2's clean-Word requests (refutation round 2, F-r2-repairs-0): its own
+        # test, tests.test_r2_word.CleanWordRequestTests, codes in f.workspace()'s category, outside the scope, and
+        # R2-3's 11 cases above hold no Word file - so a change keyed on a gastroenterology practice in code only a Word
+        # upload reaches (prepare's Word branch, a checker text built for Word files) passed every gate. Its shapes and
+        # values are read from that module, untouched (D-X-41). The module is imported here, never at the top: it
+        # imports this one (git_blob_id) at its own top; and it is the module, never its TestCase, which would then run
+        # here too.
+        from tests import test_r2_word as word
+        self.assertEqual(sorted(word.PIN_SHAPES), sorted(word.RELEASE_1_WORD_REQUESTS))
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        with override_settings(CONVERTER_SOCKET='', CONVERTER_REQUIRED=False):  # as CleanWordRequestTests sets them
+            for label, data in word.PIN_SHAPES.items():
+                with self.subTest(label):
+                    docx_sha256, package_sha256, requests = word.RELEASE_1_WORD_REQUESTS[label]
+                    self.assertEqual(hashlib.sha256(data).hexdigest(), docx_sha256)  # the upload measured on release 1
+                    package, state, sent = word.pin_requests(ws, user, data)
+                    self.assertEqual(state, models.CodingRound.DONE)
+                    self.assertEqual([role for role, *_ in sent], ['reader', 'checker'])
+                    self.assertEqual((package, sent), (package_sha256, requests))
+        # release 2's round context for a Word file too: no ICD-10 mode stored (studio.jobs.context_snapshot)
+        self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10').exists())
 
 
 class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
