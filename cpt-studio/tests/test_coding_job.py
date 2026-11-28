@@ -160,8 +160,9 @@ class HappyPathTests(CodingCase):
         reader_run, checker_run = self.runs()
         self.assertEqual((round_.reader_run_id, round_.checker_run_id), (reader_run.pk, checker_run.pk))
         for run, purpose, msg in ((reader_run, jobs.READER, reader_msg), (checker_run, jobs.CHECKER, checker_msg)):
+            # the adapter's label on its runs: @2 since release 3 (R3-8; a label only, never part of a request)
             self.assertEqual((run.purpose, run.provider, run.adapter_version, run.state, run.sent),
-                             (purpose, 'anthropic', 'cptstudio-fable-coder@1', Run.SUCCEEDED, True))
+                             (purpose, 'anthropic', 'cptstudio-fable-coder@2', Run.SUCCEEDED, True))
             self.assertEqual((run.requested_model, run.returned_model, run.http_status),
                              ('claude-fable-5-2', 'claude-fable-5-2', 200))
             self.assertEqual(bytes(run.response_bytes), fable_client.canonical(msg))

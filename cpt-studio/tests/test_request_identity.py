@@ -563,3 +563,173 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
             meta, path = line.split('\t', 1)
             found[path.removeprefix('cpt-studio/')] = meta.split()[2]
         self.assertEqual(found, RELEASE_1_BLOBS)
+
+
+# --- release 3, lane C: the requests of a round coded with ICD-10 (R3-6; D430, D-X-41, D-X-42, D-F-42, D-F-55) ---
+# F1: a workspace outside the features' scope (neurosurgery, orthopedic surgery) is sent release 1's requests above byte
+# for byte with ICD10=checker and AUTO_ANSWER=auto - its rounds carry no ICD-10 mode (studio.jobs.context_snapshot).
+# F2: the requests of a round coded with ICD10=on and with ICD10=checker, over R2-3's cases, pinned three ways as above
+# (request.sha256, the parameters' sha256, the attempts; and the wire). The reader's request is the same in both modes
+# (READER_SYSTEM_DX and release 2's user text); the checker's carries the reader's diagnoses and pointers, and with
+# 'checker' the official facts lane R's studio/reference/icd10cm.py renders (D-F-42: a change to that rendering is a
+# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over the synthetic
+# release of tests/test_r3_dx_lists.py (its times fixed), so they need lane R's head on the branch (D-F-42: every
+# ICD-on replay that judges a fix runs where the lists are installed).
+#
+# MEASURED AFTER THE HOLD (lane C's AFTER-HOLD.md): the four tables below were written during release 2's B hold, when
+# nothing could run; they are filled from two independent measurements before lane C's PR, in the commit that
+# records them. Empty, every one of these tests FAILS, showing the value it measured - none passes on an empty table.
+RELEASE_3_DX_READER = {'document_kind': 'synthetic colonoscopy report',
+                       'services_found': ['colonoscopy with polypectomy'],
+                       'codes': [{'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
+                                  'reason': 'A 6 mm sigmoid polyp was removed by cold snare.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': [], 'diagnosis_pointers': ['D1', 'D2']},
+                                 {'code': '45380', 'units': 1, 'modifiers': [], 'status': 'needs_answer',
+                                  'reason': 'A biopsy may have been taken.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': ['Q1'], 'diagnosis_pointers': ['D2']},
+                                 {'code': 'Z1211', 'units': 1, 'modifiers': [], 'status': 'ready',
+                                  'reason': 'A screening is documented.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': [], 'diagnosis_pointers': ['D1']}],
+                       'diagnoses': [{'code': 'Z12.11', 'status': 'ready',
+                                      'reason': 'The visit is a screening colonoscopy.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}], 'question_ids': []},
+                                     {'code': 'K63.5', 'status': 'needs_answer',
+                                      'reason': 'A polyp of the colon is stated; its pathology is awaited.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}],
+                                      'question_ids': ['Q2']},
+                                     {'code': 'K21.0', 'status': 'ready', 'reason': 'Reflux is stated in the history.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}], 'question_ids': []}],
+                       'documentation_problems': ['The note is not signed.'],
+                       'questions': [{'id': 'Q1', 'question': 'Was a biopsy taken from a separate site?',
+                                      'affects': ['L2']},
+                                     {'id': 'Q2', 'question': 'Does the pathology report confirm the polyp?',
+                                      'affects': ['D2']}]}
+# its checker answer decides only the round's final state; it enters no request
+RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdict': 'agree', 'correct_code': code,
+                                     'correct_units': 1, 'correct_modifiers': [], 'correct_status': status,
+                                     'reason': 'Supported as listed.', 'evidence': [{'quote': 'cold snare', 'page': 1}],
+                                     'question_ids': []}
+                                    for number, (code, status) in enumerate(
+                                        (('45385', 'ready'), ('45380', 'needs_answer'), ('Z1211', 'ready')), start=1)],
+                        'missed_codes': [], 'questions': [],
+                        'diagnosis_reviews': [{'line': f'D{number}', 'code': code, 'verdict': 'agree',
+                                               'correct_code': code, 'correct_status': status,
+                                               'reason': 'The provider states it.',
+                                               'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}],
+                                               'question_ids': []}
+                                              for number, (code, status) in enumerate(
+                                                  (('Z12.11', 'ready'), ('K63.5', 'needs_answer'), ('K21.0', 'ready')),
+                                                  start=1)],
+                        'missed_diagnoses': []}
+# label -> each request the coder was sent, as RELEASE_1_REQUESTS (measured after the hold, AFTER-HOLD.md)
+R3_ICD10_ON_REQUESTS = {}
+R3_ICD10_CHECKER_REQUESTS = {}
+# label -> (role, sha256 of the count's body, sha256 of the send's body), as RELEASE_1_WIRE (measured after the hold)
+R3_ICD10_ON_WIRE = {}
+R3_ICD10_CHECKER_WIRE = {}
+R3_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+R3_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+
+
+def coded_dx(ws, user, case) -> tuple:
+    """coded() for a round of ``ws`` coded with ICD-10 on: the shipped job path answered by RELEASE_3_DX_READER and
+    RELEASE_3_DX_CHECKER (each section under its marker, tests.support.rounds' DX builders). The (role, Request) pairs
+    the coder was sent, in order, and the round's final state."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    return list(fake.calls), models.CodingRound.objects.get(encounter=enc).state
+
+
+class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
+    """Release 3, lane C: F1 (out of scope, flags on: release 1's requests) and F2 (ICD10=on and ICD10=checker, pinned).
+    A failure here is the alarm working - a pin moves only through the coding-path gate, re-measured on purpose."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def test_the_out_of_scope_workspaces_are_sent_release_1_s_requests(self):
+        # F1 (D-F-55): both features on, a neurosurgery and an orthopedic practice - release 1's requests, byte for byte
+        with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS):
+                ws = f.workspace(f'Out of scope: {slug}', slug=slug)
+                user = f.member(ws)
+                for case in CASES:
+                    with self.subTest(slug=slug, case=case):
+                        sent, final = requests_sent(ws, user, case)
+                        self.assertEqual(final, models.CodingRound.DONE)
+                        self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+                self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10')
+                                 .exists())
+
+    def dx_requests(self, settings_):
+        ws = f.workspace('Requests with ICD-10', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**settings_):
+            for case in CASES:
+                calls, final = coded_dx(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                out[case] = calls
+        return out
+
+    def assert_pinned(self, measured, pinned):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = tuple((role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                              request.attempts) for role, request in calls)
+                self.assertEqual(sent, pinned.get(case))  # an empty table shows the measured value here
+
+    def assert_wire_pinned(self, measured, pinned):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), pinned.get(case))
+
+    def test_each_request_with_icd10_on_is_pinned(self):
+        self.assert_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_REQUESTS)
+
+    def test_each_request_with_icd10_on_goes_on_the_wire_as_pinned(self):
+        self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
+
+    def test_each_request_with_icd10_checker_is_pinned(self):
+        from tests.test_r3_dx_lists import install_synthetic_release
+        install_synthetic_release()
+        measured = self.dx_requests(R3_CHECKER)
+        self.assert_pinned(measured, R3_ICD10_CHECKER_REQUESTS)
+        # the reader's request is the same in both modes: the facts reach only the checker (D-F-4)
+        on = self.dx_requests(R3_ON)
+        self.assertEqual([calls[0][1].sha256 for calls in measured.values()],
+                         [calls[0][1].sha256 for calls in on.values()])
+        self.assertNotEqual([calls[1][1].sha256 for calls in measured.values()],
+                            [calls[1][1].sha256 for calls in on.values()])
+
+    def test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned(self):
+        from tests.test_r3_dx_lists import install_synthetic_release
+        install_synthetic_release()
+        self.assert_wire_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_WIRE)
