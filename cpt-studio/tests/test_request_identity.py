@@ -401,7 +401,7 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 # kept byte for byte - tests/test_r3_dx_prompts.py compares them with release 2's pinned copy), studio/fable/result.py
 # (R3-7) and studio/decisions.py (R3-9). Release 2's blob ids: prompts b353b913, result fc0ad228, decisions adf92a6c.
 RELEASE_1_BLOBS = {
-    'studio/fable/prompts.py': 'c2b972441718f4e1ae26c81f47173d9b9f6bd443',
+    'studio/fable/prompts.py': '4837f76334cd715ebea28fce2d332318fc065b06',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     'studio/fable/result.py': 'a796038bb50331aff130753adc1d732ff0cdcd1e',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',

@@ -55,8 +55,10 @@ CHECKER_ICD = (
     'and so on). For each listed diagnosis, decide whether you agree with its code and its status, and write one review '
     'for it that names its line. Agree with a listed diagnosis only when the treating provider states it for this '
     'encounter, with the specificity its code claims. Disagree when it is derived from test results, images, vital signs '
-    f'or symptoms; coded as confirmed from uncertain wording {IV_H}; more specific than the document; a sign or symptom '
-    'integral to a confirmed diagnosis; a condition treated before that no longer exists; a coexisting or history '
+    f'or symptoms; coded as confirmed from uncertain wording {IV_H}; more specific than the document; missing a '
+    'character the classification requires; taken from an interpreted report when this encounter\'s final report is '
+    'not in the document; a sign or symptom integral to a confirmed diagnosis; a condition treated before that no '
+    'longer exists; a coexisting or history '
     "condition that does not affect this encounter's care; or a complication or link the provider does not state. List "
     'each diagnosis the document supports that the first coder missed, with its quote and page. For each code line, '
     'give the diagnoses that support it, the primary first, naming listed or missed diagnoses: for a procedure, its '
