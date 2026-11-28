@@ -143,22 +143,27 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
 - citations: DX D<n>, DXREVIEW D<n> and DXMISSED E<k> markers start and end sections as the code markers do, for the
   answer that writes them, a quote filed under a D or E line only when its marker's code (read dotted) is that line's
   code - and only when the round's diagnosis sections can be read exactly. The diagnosis section reader fails closed
-  (D-X-83, the lead's decisions-7; refutation round 2). A line is marker-like when - after anything that is not a
-  letter (white space, emphasis, bullets, dashes, quote, table and heading marks, brackets, list numbers) and at most
-  one list letter with its mark ("a)", "(b)", "iv.") - it begins with a section's word in any letter case: LINE,
-  REVIEW, MISSED, DX, DXREVIEW, DXMISSED or END, as a word of its own (a hyphen joins words: "End-stage" is prose) or
-  jammed to a label or a number ("DXD1", "DX1"); or with "diagnosis" and a D or E label whose number does not go on as
-  a code ("Diagnosis D2:", R3-7's own end rule; "Diagnosis: D3A.026" names a code). An answer's sections are read
-  exactly when every marker-like line before its final answer is one of its own markers, exactly as above and naming a
-  listed line with that line's code (as the instructions write each marker), or END, in the instructions' order - the
-  reader's code sections, then its diagnosis sections; the checker's reviews, missed codes, diagnosis reviews, then
-  missed diagnoses - each kind's labels rising, none repeated, END once and last (diagnosis_sections_read). When
-  either answer's are not, the WHOLE round is unusable for its diagnoses: no citation of it is filed under a D or E
-  line, and combine (given sections_read=False) sends every D and E line to needs_review with SECTIONS_UNREAD - no
-  partial filing, ever. A marker-like line that is not a marker ends the section it is in, as END does, so the quote
-  after it goes to the document and never to the line before it, a code line's above all; a line led by no such word
-  ("Diagnosis: polyp", "The diagnosis is K63.5.") ends nothing, and an answer whose only marker-like lines are its own
-  exact markers reads as release 2 reads it.
+  (D-X-83, the lead's decisions-7; refutation rounds 2 and 3). A line is marker-like when - read as written and as
+  D-X-83's normalizations leave it (compatibility forms folded, invisible characters, markup and markdown's emphasis and
+  code marks removed, inside a word too, and a hyphen - a dash of any script - joining two letters or digits removed:
+  "**D**X", "<b>DX</b>", "DX-REVIEW" read DX, DX and DXREVIEW), each part of it after another line break too, and after
+  anything that is not an ASCII letter (white space, emphasis, bullets, dashes, quote, table and heading marks,
+  brackets, list numbers of any script) and at most three list letters with their marks ("a)", "(a)(i)", "1.a.i.",
+  "xviii.") - it begins with a section's word in any letter case: LINE, REVIEW, MISSED, DX, DXREVIEW, DXMISSED or END,
+  as a word of its own ("End-stage" reads Endstage, prose), jammed to a label or a number ("DXD1", "DX1"), or leading a
+  longer word that a line label follows ("DXREV D1"); or with "diagnosis", any section's words, and a D or E label, its
+  letter written or not, whose number does not go on as a code ("Diagnosis D2:", "Diagnosis 2:", "Diagnosis review D1",
+  R3-7's own end rule; "Diagnosis: D3A.026" names a code). An answer's sections are read exactly when every marker-like
+  line before its final answer is one of its own markers, exactly as above and naming a listed line with that line's
+  code (as the instructions write each marker), or END, in the instructions' order - the reader's code sections, then
+  its diagnosis sections, each in its list's order; the checker's reviews (one per listed line, in any order), missed
+  codes, then diagnosis reviews (likewise) and missed diagnoses -, none repeated, END once and last, and END after a
+  last section that is a diagnosis section (diagnosis_sections_read). When either answer's are not, the WHOLE round is
+  unusable for its diagnoses: no citation of it is filed under a D or E line, and combine (given sections_read=False)
+  sends every D and E line to needs_review with SECTIONS_UNREAD - no partial filing, ever. A marker-like line that is
+  not a marker ends the section it is in, as END does, so the quote after it goes to the document and never to the line
+  before it, a code line's above all; a line led by no such word ("Diagnosis: polyp", "The diagnosis is K63.5.") ends
+  nothing, and an answer whose only marker-like lines are its own exact markers reads as release 2 reads it.
 """
 from __future__ import annotations
 
@@ -166,6 +171,7 @@ import bisect
 import json
 import math
 import re
+import unicodedata
 from typing import Any, NamedTuple, Optional
 
 from .prompts import (CHECKER_MARK, DIAGNOSIS_LISTING_KEYS, DX_MARK, DX_MISSED_MARK, DX_REVIEW_MARK, END_MARK,
@@ -215,28 +221,66 @@ _DX_MARKER = re.compile(rf'(?:#+ )?({DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK})
 _DX_ROLE_MARKS = {'reader': {DX_MARK: DX_LINE}, 'checker': {DX_REVIEW_MARK: DX_LINE, DX_MISSED_MARK: DX_MISSED_LINE}}
 # Release 3 (D-X-83, the lead's decisions-7: the diagnosis section reader fails closed, ending a word-by-word end rule
 # that refutation round 2 found both too narrow - a bullet, a letter or a dash before "DX D1" ended nothing,
-# C-r2-clinical-0 - and too wide - "DX: D3A.026" read as the label D3, C-r2-repairs-0). A marker-like line: after
-# anything that is not a letter (_SECTION_LEAD: white space, emphasis, bullets, dashes, arrows, quote, table and heading
-# marks, brackets, list numbers) and at most one list letter with its mark ("a)", "(b)", "iv.", "A."), a section's word
-# (_SECTION_WORDS) in any letter case, as a word of its own - followed by nothing, by neither a letter, a digit nor a
-# hyphen, or by a hyphen and no letter ("End-stage" and "Line-by-line" are prose) - or jammed to a label or a number
-# ("DXD1", "LINE-L2", "DX1"); or "diagnosis" and then a D or E label whose number does not go on as a code (R3-7's own
-# end rule: "Diagnosis D2:", "*Diagnosis:* D10"; "Diagnosis: D3A.026", "Diagnosis: D12.5" and "Diagnosis E11.9" name a
-# code). A known limit, failing closed: a dotless code that is a label's letter and digits only ("Diagnosis: D125")
-# reads as the label it also is. A word before the section's word ("Next, DX D1", "Step 2: DX D1") makes the line
-# prose, as lane A's reader reads its own markers.
+# C-r2-clinical-0 - and too wide - "DX: D3A.026" read as the label D3, C-r2-repairs-0; built out in refutation round 3,
+# whose CHECK found D-X-83's normalizations only partly built). A line is marker-like when, read as written or as
+# D-X-83's normalizations leave it (_section_folded), it begins - after a lead (_SECTION_LEAD: anything that is not an
+# ASCII letter - white space, emphasis, bullets, dashes, arrows, quote, table and heading marks, brackets, list numbers
+# of any script ("1.", "①", "¹", "Ⅱ", "½", "2º") - and at most three list letters with their
+# marks: one to four letters before ".", ")" or "]", or one letter or a Roman numeral before ".", ")", "]", ">", ":" or
+# a hyphen that no letter or digit follows ("a)", "(a)(i)", "1.a.i.", "I. A.", "xviii.", "b:", "b- "; "A-line" is one
+# word, as the fold reads a hyphen)) - with a section's word (_SECTION_WORDS) in any letter case: as a word of its own
+# (followed by nothing, by neither a letter, a digit nor a hyphen, or by a hyphen and no letter: "End-stage" and
+# "Line-by-line" are prose), jammed to a label or a number ("DXD1", "LINE-L2", "DX1"), or leading a longer word that a
+# line label follows ("DXREV D1", "DXMISS E1", "Lines L1 and L2": the marker's shape with its word written another
+# way); or with "diagnosis" - DX written out -, any of the section's words after it, then a D or E label, its letter
+# written or not, whose number does not go on as a code (R3-7's own end rule, with D-X-83's missing label letter:
+# "Diagnosis D2:", "Diagnosis 2:", "Diagnosis review D1"; "Diagnosis: D3A.026", "Diagnosis: D12.5" and "Diagnosis
+# E11.9" name a code). _section_folded reads a line as D-X-83's normalizations leave it: compatibility forms folded to
+# their letters and digits (a fullwidth or mathematical letter, a circled number), invisible format characters and
+# combining marks removed, markup removed ("<b>DX</b>", "\textbf{DX}"), markdown's emphasis and code marks removed
+# inside a word too ("**D**X"), and a hyphen between two letters or digits removed - a hyphen joins words, so
+# "DX-REVIEW" reads DXREVIEW (refutation round 3's medium) and "End-stage" reads Endstage, prose. Each part of a line
+# after another line break (U+2028, U+0085, a lone carriage return: _SECTION_BREAK) is read the same way
+# (_section_like_at). Known limits, failing closed: a dotless code that is a label's letter and digits only
+# ("Diagnosis: D125") reads as the label it also is, and a count after "diagnosis" ("Diagnosis: 2 polyps") as a
+# label's number. Prose, failing open (recorded, refutation round 3): a word before the section's word ("Next, DX
+# D1", "Step 2: DX D1", as lane A's reader reads its own markers), a line with no section's word ("D1 K63.5",
+# "Second diagnosis: K57.30"), the word's letters apart ("D.X.", "D X") and letters of another script that only look
+# like a section's word's ("DХ" with a Cyrillic letter).
 _SECTION_WORDS = (DX_REVIEW_MARK, DX_MISSED_MARK, CHECKER_MARK, MISSED_MARK, READER_MARK, DX_MARK, END_MARK)
-_SECTION_LEAD = r'[\W\d_]*(?:[A-Za-z]{1,4}[.)\]][\W\d_]*)?'
+_SECTION_LEAD = (r'[^A-Za-z]*(?:(?:[A-Za-z]{1,4}[.)\]]'
+                 r'|(?:[A-Za-z]|[IVXLCDMivxlcdm]{2,8})(?:[.):\]>]|-(?![A-Za-z0-9])))[^A-Za-z]*){0,3}')
 _SECTION_WORD = '|'.join(_SECTION_WORDS)
+_SECTION_LABEL = f'[{DX_LINE}{DX_MISSED_LINE}{READER_LINE}{MISSED_LINE}]'
 _SECTION_LIKE = re.compile(
-    rf'{_SECTION_LEAD}(?:(?i:{_SECTION_WORD})(?:-?(?i:[{DX_LINE}{DX_MISSED_LINE}{READER_LINE}{MISSED_LINE}])?[0-9]'
-    r'|(?![A-Za-z0-9-])|-(?![A-Za-z]))'
-    rf'|(?i:diagnosis)[\W_]*(?i:[{DX_LINE}{DX_MISSED_LINE}])[0-9]+(?![A-Za-z0-9]|\.[A-Za-z0-9]))')
+    rf'{_SECTION_LEAD}(?:(?i:{_SECTION_WORD})(?:-?(?i:{_SECTION_LABEL})?[0-9]'
+    r'|(?![A-Za-z0-9-])|-(?![A-Za-z])'
+    rf'|[A-Za-z]*[\W_]*(?i:{_SECTION_LABEL})[0-9]+(?![A-Za-z0-9]|\.[A-Za-z0-9]))'
+    rf'|(?i:diagnosis)(?:[\W_]*(?i:{_SECTION_WORD})(?![A-Za-z0-9]))*[\W_]*(?i:[{DX_LINE}{DX_MISSED_LINE}])?[0-9]+'
+    r'(?![A-Za-z0-9]|\.[A-Za-z0-9]))')
+# what _section_folded removes besides the compatibility forms, format characters and combining marks: markup (a
+# tag, "<b>", a command and its braces, "\textbf{", or a character reference, "&nbsp;"), markdown's emphasis and
+# code marks, and a hyphen - a dash of any script read as one - joining two letters or digits; an ASCII line
+# holding none of their characters reads the same folded (_FOLD_NEEDED)
+_FOLD_TAG = re.compile(r'<[^<>\n]*>|\\[A-Za-z]+\*?|[{}]|&#?[A-Za-z0-9]+;')
+_FOLD_MARKS = re.compile(r'[*_~`]+')
+_FOLD_HYPHEN = re.compile(r'(?<=[A-Za-z0-9])-(?=[A-Za-z0-9])')
+_FOLD_NEEDED = re.compile(r'[<*_~`\\{}&-]')
+# a line break other than '\n' inside one of an answer's lines (str.splitlines' others); a carriage return that ends
+# the line is the '\r\n' pair's and breaks nothing (a marker may end with one)
+_SECTION_BREAK = re.compile('\r(?!$)|[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]')
 # the order the instructions give each answer's sections (prompts: the reader's code sections, then its diagnosis
-# sections; the checker's reviews, its missed codes, its diagnosis reviews, then its missed diagnoses), END last: a
-# marker's place is its kind's place here and its label's number (END's is 0), and an answer's places must rise
+# sections, each in its list's order; the checker's reviews, its missed codes, then its diagnosis reviews and its
+# missed diagnoses), END last: a marker's place is its kind's place here and its label's number (END's is 0), and an
+# answer's places rise - but for the checker's reviews of the reader's lines (_SECTIONS_IN_ANY_ORDER: the instructions
+# ask one review per listed line and give them no order, so a kind's labels need only never repeat; refutation round
+# 3's narrowing of an over-trigger that could misfile nothing - each section is filed under its own marker's line) -;
+# and END follows a diagnosis section (_SECTIONS_NEEDING_END: an answer whose last section is a diagnosis section and
+# writes no END after it would file what follows, an overview's quotes, under that D or E line; refutation round 3)
 _SECTION_ORDER = {'reader': (READER_MARK, DX_MARK, END_MARK),
                   'checker': (CHECKER_MARK, MISSED_MARK, DX_REVIEW_MARK, DX_MISSED_MARK, END_MARK)}
+_SECTIONS_IN_ANY_ORDER = (CHECKER_MARK, DX_REVIEW_MARK)
+_SECTIONS_NEEDING_END = (DX_MARK, DX_REVIEW_MARK, DX_MISSED_MARK)
 # CPT Studio's own reason, under 'studio_reason' on each D and E line of a round whose diagnosis sections could not be
 # read exactly (D-X-83: the decision's words, as a sentence)
 SECTIONS_UNREAD = "The reply's diagnosis sections could not be read exactly."
@@ -1334,26 +1378,70 @@ def _round_read(reader_message: object, checker_message: object, reader_codes: d
 
 
 def _sections_read(text: str, role: str, codes: dict[str, str]) -> bool:
-    """Whether one answer's sections read exactly (D-X-83): every marker-like line (_SECTION_LIKE) before its final
-    answer is one of the answer's own markers for a line it may name, with that line's code, or END, exactly
-    (_place), and their places rise (_SECTION_ORDER: the instructions' order of kinds, each kind's labels rising - so
-    none is repeated -, END once and last). ``codes``: {line: code} of the lines its markers may name (citations')."""
+    """Whether one answer's sections read exactly (D-X-83): every marker-like line (_section_like_at) before its final
+    answer is one of the answer's own markers for a line it may name, with that line's code, or END, exactly (_place);
+    none repeats; their places rise (_SECTION_ORDER: the instructions' order of kinds, each kind's labels rising but
+    for the checker's reviews, _SECTIONS_IN_ANY_ORDER; END once and last); and an answer whose last section is a
+    diagnosis section ends it with END (_SECTIONS_NEEDING_END). ``codes``: {line: code} of the lines its markers may
+    name (citations')."""
     final = final_answer(text)
     limit = final[1] if final is not None else len(text)
-    last, offset = (-1, 0), 0
+    order = _SECTION_ORDER[role]
+    last, seen, offset = (-1, 0), set(), 0
     for line in text.split('\n'):
         if offset >= limit:  # the final answer: nothing at or after its start is a section
             break
         offset += len(line) + 1
         place = _place(line, role, codes)
         if place is None:
-            if _SECTION_LIKE.match(line):
+            if _section_like_at(line) is not None:
                 return False  # a marker-like line that is no marker: the sections cannot be read exactly
-        elif place <= last:
+        elif place in seen or place[0] < last[0] or (place[0] == last[0] and place[1] < last[1]
+                                                      and order[place[0]] not in _SECTIONS_IN_ANY_ORDER):
             return False  # a marker repeated, or out of the instructions' order
         else:
+            seen.add(place)
             last = place
-    return True
+    return last[0] < 0 or order[last[0]] not in _SECTIONS_NEEDING_END  # no END after a diagnosis section: unread
+
+
+def _section_folded(line: str) -> str:
+    """``line`` as D-X-83's normalizations leave it, read beside the line as written (_section_like_at; the comment at
+    _SECTION_LIKE): compatibility forms folded to their letters and digits (NFKD: a fullwidth or mathematical letter,
+    a circled or superscript number, a Roman numeral's sign), invisible format characters and combining marks removed,
+    a dash of any script (Unicode's Pd: U+2010, U+2013 ...) read as a hyphen, markup removed (a tag, a command and
+    its braces, a character reference), markdown's emphasis and code marks removed inside a word too, and a hyphen
+    between two letters or digits removed - a hyphen joins words. A plain ASCII line with none of those marks is
+    returned as it is."""
+    if line.isascii() and not _FOLD_NEEDED.search(line):
+        return line
+    text = ''.join('-' if category == 'Pd' else char
+                   for char, category in ((char, unicodedata.category(char))
+                                          for char in unicodedata.normalize('NFKD', line))
+                   if category not in ('Cf', 'Mn', 'Me'))
+    return _FOLD_HYPHEN.sub('', _FOLD_MARKS.sub('', _FOLD_TAG.sub('', text)))
+
+
+def _section_like(text: str) -> bool:
+    """Whether ``text`` is marker-like (D-X-83; the comment at _SECTION_LIKE), as written or as _section_folded reads
+    it."""
+    folded = _section_folded(text)
+    return bool(_SECTION_LIKE.match(text) or (folded != text and _SECTION_LIKE.match(folded)))
+
+
+def _section_like_at(line: str) -> Optional[int]:
+    """Where a marker-like part of one of an answer's lines (split at '\\n') starts, after its white space (D-X-83;
+    _section_like): the line's own start when the line is marker-like, else the start of its first part after another
+    line break (_SECTION_BREAK) that is - or None. Where such a part starts, a section ends (_section_events); an
+    answer holding one cannot be read exactly (_sections_read)."""
+    if _section_like(line):
+        return len(line) - len(line.lstrip())
+    for brk in _SECTION_BREAK.finditer(line):
+        following = _SECTION_BREAK.search(line, brk.end())
+        part = line[brk.end():following.start() if following else len(line)]
+        if _section_like(part):
+            return brk.end() + len(part) - len(part.lstrip())
+    return None
 
 
 def _place(line: str, role: str, codes: dict[str, str]) -> Optional[tuple[int, int]]:
@@ -1381,7 +1469,8 @@ def _section_events(text: str, role: str, codes: dict[str, str], diagnoses: bool
     answer: ``_document``), in order; nothing after the start of the final answer starts a section. With ``diagnoses``
     (release 3), the answer's own diagnosis markers start sections too - a quote filed under a D or E line only when
     ``read`` (the round's diagnosis sections read exactly, D-X-83) and the marker's code, read dotted, is that line's -
-    and a marker-like line (_SECTION_LIKE) that is no marker of the answer's own ends one, as END does."""
+    and a marker-like line (_section_like_at) that is no marker of the answer's own ends one where its marker-like part
+    starts, as END does."""
     marks = _ROLE_MARKS[role]
     dx_marks = _DX_ROLE_MARKS[role] if diagnoses else {}
     events, offset = [], 0
@@ -1396,9 +1485,11 @@ def _section_events(text: str, role: str, codes: dict[str, str], diagnoses: bool
             events.append((offset, label if read and label in codes and _key(codes[label]) == code else DOCUMENT_KEY))
         else:  # a section ends where what ends it starts on its line (a marker-like line, D-X-83: where END would)
             ends = [match.start() for match in (_MARKER_LIKE.search(line), _HEADING.match(line)) if match]
-            if (line.strip() == END_MARK or _RULE.fullmatch(line) or _FENCE.fullmatch(line)
-                    or (diagnoses and _SECTION_LIKE.match(line))):
+            if line.strip() == END_MARK or _RULE.fullmatch(line) or _FENCE.fullmatch(line):
                 ends.append(len(line) - len(line.lstrip()))
+            like = _section_like_at(line) if diagnoses else None
+            if like is not None:
+                ends.append(like)
             if ends:
                 events.append((offset + min(ends), DOCUMENT_KEY))
         offset += len(line) + 1

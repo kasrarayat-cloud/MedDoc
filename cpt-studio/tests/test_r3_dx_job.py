@@ -582,7 +582,27 @@ class SectionsFailClosedJobTests(DiagnosisJobCase):
                'case': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'dx d2 k63.5', 'END'),
                'missing label letter': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'DX 2 K63.5', 'END'),
                'repeated': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'DX D1 Z12.11', 'DX D2 K63.5', 'END'),
-               'out of order': ('LINE L1 45385', 'LINE L2 45380', 'DX D2 K63.5', 'DX D1 Z12.11', 'END')}
+               'out of order': ('LINE L1 45385', 'LINE L2 45380', 'DX D2 K63.5', 'DX D1 Z12.11', 'END'),
+               # refutation round 3 (the CHECK of round 2): D-X-83's normalizations built out, and the shapes outside
+               # them that filed a passage under another line with the round read as exact
+               'a list number of another script': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11',
+                                                   '\u2460 DX D2 K63.5', 'END'),
+               'list letters in parts': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', '(a)(i) DX D2 K63.5',
+                                         'END'),
+               'emphasis inside the word': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', '**D**X D2 K63.5', 'END'),
+               'markup': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', '<b>DX D2 K63.5</b>', 'END'),
+               'a compatibility form': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', '\uff24\uff38 D2 K63.5',
+                                        'END'),
+               'an invisible character': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'D\u200bX D2 K63.5', 'END'),
+               'another line break': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11',
+                                      'The finding is described.\u2028DX D2 K63.5', 'END'),
+               'a hyphen inside the word': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'D-X D2 K63.5', 'END'),
+               'the word written longer': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'DXS D2 K63.5', 'END'),
+               'a label number after "diagnosis"': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11',
+                                                    'Diagnosis 2: K63.5', 'END'),
+               'END written otherwise': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'DX D2 K63.5', 'end'),
+               'no END after the last diagnosis section': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11',
+                                                           'DX D2 K63.5', 'END-OF-SECTIONS')}
 
     def reader_with(self, lines):
         """READER_DX's answer whose sections are ``lines`` in order, each but END with its quote - a code marker's the
@@ -641,6 +661,61 @@ class SectionsFailClosedJobTests(DiagnosisJobCase):
             enc, rev = self.document()
             round_, _fake = self.code(enc, rev, checker_msg=checker_msg)
         self.assert_unread(round_)
+
+    def test_the_checker_s_words_joined_by_a_hyphen_send_every_diagnosis_line_to_review(self):
+        # refutation round 3's medium, the finder's own reply through the job: an exact reader, a checker writing
+        # "DX-REVIEW D1 K21.9" and "DX-MISSED E1 K29.70" - read as prose, the round read exact, D1 kept ready, and both
+        # diagnosis passages filed under the CPT line 43239 (or, after an exact DXREVIEW, the gastropathy passage under
+        # D1). Now the whole round's diagnosis lines go to a person and the code line keeps only its own quotes
+        reader = f.reader_result([f.code('43239')], diagnoses=[f.diagnosis('K21.9')])
+        checker = f.checker_result([r.review('L1', '43239')], diagnosis_reviews=[f.dx_review('D1', 'K21.9')],
+                                   missed_diagnoses=[f.diagnosis('K29.70')])
+        reader_msg = r.dx_reader_message(reader, sections=[
+            f.text_block('\nLINE L1 43239\n'), f.text_block('A.', [f.page_cite('biopsies were obtained', 1)]),
+            f.text_block('\nDX D1 K21.9\n'), f.text_block('B.', [f.page_cite('long-standing reflux', 1)]),
+            f.text_block('\nEND\n')])
+        for review_line, missed_line in (('DX-REVIEW D1 K21.9', 'DX-MISSED E1 K29.70'),
+                                         ('DXREVIEW D1 K21.9', 'DX-MISSED E1 K29.70')):
+            checker_msg = r.dx_checker_message(checker, sections=[
+                f.text_block('\nREVIEW L1 43239\n'), f.text_block('C.', [f.page_cite('cold forceps biopsies', 2)]),
+                f.text_block(f'\n{review_line}\n'), f.text_block('D.', [f.page_cite('reflux symptoms for years', 2)]),
+                f.text_block(f'\n{missed_line}\n'), f.text_block('E.', [f.page_cite('erythematous gastropathy', 2)]),
+                f.text_block('\nEND\n')])
+            with self.subTest(review=review_line, missed=missed_line):
+                with ON:
+                    enc, rev = self.document()
+                    round_, _fake = self.code(enc, rev, reader, checker, reader_msg=reader_msg,
+                                              checker_msg=checker_msg)
+                self.assertEqual(round_.state, Round.DONE)
+                self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in round_.diagnoses],
+                                 [('D1', 'needs_review', fable_result.SECTIONS_UNREAD),
+                                  ('E1', 'needs_review', fable_result.SECTIONS_UNREAD)])
+                self.assertEqual([item['text'] for item in round_.citations['L1']],
+                                 ['biopsies were obtained', 'cold forceps biopsies'])
+                self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
+                self.assertEqual(sorted(item['text'] for item in round_.citations['_document']),
+                                 ['erythematous gastropathy', 'long-standing reflux', 'reflux symptoms for years'])
+
+    def test_the_checker_s_reviews_in_another_order_are_read_and_filed(self):
+        # refutation round 3 (round 2's over-trigger narrowed where it could misfile nothing): the checker reviews
+        # L2 before L1 and D2 before D1 - the instructions give its reviews no order - and the round reads as exact
+        checker_msg = r.dx_checker_message(r.CHECKER_DX, sections=[
+            f.text_block('\nREVIEW L2 45380\n'), f.text_block('A.', [f.page_cite('second code', 2)]),
+            f.text_block('\nREVIEW L1 45385\n'), f.text_block('B.', [f.page_cite('first code', 2)]),
+            f.text_block('\nDXREVIEW D2 K63.5\n'), f.text_block('C.', [f.page_cite('the polyp', 2)]),
+            f.text_block('\nDXREVIEW D1 Z12.11\n'), f.text_block('D.', [f.page_cite('the screening', 2)]),
+            f.text_block('\nDXMISSED E1 K57.30\n'), f.text_block('E.', [f.page_cite('the diverticula', 2)]),
+            f.text_block('\nEND\n')])
+        with ON:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, reader_msg=self.reader_with(self.EXACT), checker_msg=checker_msg)
+        self.assertEqual([(row['line'], row['status']) for row in round_.diagnoses],
+                         [('D1', 'ready'), ('D2', 'needs_review'), ('E1', 'needs_review')])
+        self.assertFalse(any('studio_reason' in row for row in round_.diagnoses))
+        self.assertEqual([item['text'] for item in round_.citations['D1']], [f.DX_QUOTE, 'the screening'])
+        self.assertEqual([item['text'] for item in round_.citations['D2']], [f.DX_QUOTE, 'the polyp'])
+        self.assertEqual([item['text'] for item in round_.citations['E1']], ['the diverticula'])
+        self.assertEqual([item['text'] for item in round_.citations['L1']], ['removed by cold snare', 'first code'])
 
 
 class ListsDateTests(DiagnosisJobCase):
