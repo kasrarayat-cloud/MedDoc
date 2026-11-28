@@ -28,15 +28,22 @@ NOTE = ('SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFinding
 # release 3 (D-F-55): the category slug in which the features act by default (settings.FEATURE_SPECIALTIES, lane F),
 # and the two that keep both features off
 GI, NEUROSURGERY, ORTHOPEDICS = 'gastroenterology', 'neurosurgery', 'orthopedic-surgery'
+SYNTHETIC_CATEGORY = 'synthetic-coding'  # no specialty: features.for_workspace answers ('off', 'off') whatever is set
 
 
-def workspace(name='Synthetic practice', slug='synthetic-coding'):
-    """A practice of the category ``slug``: 'synthetic-coding' (no specialty: both release-3 features off, whatever the
-    settings say), or a specialty's slug (GI, NEUROSURGERY, ORTHOPEDICS) - its category found, or made as provisioning
-    names it."""
-    names = {GI: 'Gastroenterology', NEUROSURGERY: 'Neurosurgery', ORTHOPEDICS: 'Orthopedic Surgery'}
-    category, _ = models.Category.objects.get_or_create(
-        slug=slug, defaults={'name': names.get(slug, 'Synthetic coding'), 'profiles_version': 'synthetic@1'})
+def workspace(name='Synthetic practice', slug=SYNTHETIC_CATEGORY):
+    """A practice of the category ``slug``: SYNTHETIC_CATEGORY, which is no specialty - both release-3 features off
+    there whatever the settings say (lane F's NEEDS 1: a flags-on test needs a specialty) -, or a specialty's slug (GI,
+    NEUROSURGERY, ORTHOPEDICS: any key of provision.SPECIALTIES), its category found, or made as provisioning makes it -
+    the name and profiles_version provision.SPECIALTIES gives it. Never FEATURE_SPECIALTIES=('synthetic-coding',): a
+    scope settings.py refuses, so it would test a state production cannot hold."""
+    if slug == SYNTHETIC_CATEGORY:
+        defaults = {'name': 'Synthetic coding', 'profiles_version': 'synthetic@1'}
+    else:
+        from studio.management.commands import provision  # here: most tests never make a specialty's practice
+        label, profiles_version = provision.SPECIALTIES[slug]
+        defaults = {'name': label, 'profiles_version': profiles_version}
+    category, _ = models.Category.objects.get_or_create(slug=slug, defaults=defaults)
     return models.Workspace.objects.create(name=name, category=category)
 
 
