@@ -53,7 +53,13 @@ require_request_identity() {  # <log>
       TheCoderIsSentWhatRelease1SentTests.test_each_request_is_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_goes_on_the_wire_as_release_1_s \
       TheCodingFilesKeepTheirBlobsTests.test_each_file_on_disk_is_release_1_s_blob \
-      TheCodingFilesKeepTheirBlobsTests.test_git_s_head_names_the_same_blobs; do
+      TheCodingFilesKeepTheirBlobsTests.test_git_s_head_names_the_same_blobs \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_the_out_of_scope_workspaces_are_sent_release_1_s_requests \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_goes_on_the_wire_as_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s; do
     if ! grep -qF "(tests.test_request_identity.$pinned)" "$1" || ! grep -qx 'OK' "$1"; then
       echo "The request identity pin (R2-3): $pinned did not run and pass, or a test of it failed or was skipped." >&2
       exit 1
@@ -77,9 +83,14 @@ require_module_passed() {  # <log> <module> <label>
 }
 "$python" -B -m unittest discover -s ops -p 'test_*.py' -v 2>&1 | tee "$log"
 require_ran "$log" 'ops unit tests'
+# Release 3 (R3-1, D-X-44): test_install_release3 holds the installer's four release-3 settings in every container.
 # Release 3 (the lead's decision 5): each new ops test module joins this list in the commit that creates it - lane R's
 # test_install_icd10cm (the icd10cm phase, its pins and 0022's verdict).
-for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_icd10cm; do
+# Release 3 (decisions item 5, F15): ops/eval is a package (its __init__.py), so the same discovery reaches the
+# evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
+# and that module must show a passing test like the others.
+for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
+    test_install_icd10cm test_install_fk_targets eval.test_eval; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"
@@ -94,7 +105,14 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # Playwright is not installed, as on this runner, and a skip for any other reason fails here, so no test leaves the
 # gate by being skipped. Nor by failing as TODO: '# todo 0' is required and no line may carry a TODO directive
 # (refutation round 1, gates[0]). Where Playwright is installed the same file is the local browser gate (at least 104
-# tests, none failed, none skipped: a release gate, run on the host).
+# tests, none failed, none skipped: a release gate, run on the host). Release 3 (D-X-76): the non-browser floor rises
+# with every non-browser test the walk gains - 60 with the shared quote-match vectors, which hold the walk's copy of
+# the viewer's rule to the file the evaluation scorer is held to (FEATURES-SPEC R3-18), and which is named here so it
+# cannot leave the gate by vanishing; 77 with phase M2's seventeen (the release-3 JSON and page, the answer step, the
+# diagnosis approval, the answers file, the change of a found answer, record.json from the bundle, the practice
+# export, I7 and A5, the reports' diagnoses, the scorer's PDF reading), two of which are named here; 78 with the bundle
+# never downloaded on live (decisions-3 M-Q2); the browser gate's floor (F14) is at least 105 plus every new walk test:
+# 127 with lane M's twenty-two (one in M1, seventeen and three browser tests in M2, one after decisions-3).
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -102,9 +120,12 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 59 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 78 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
+      || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 3 on the page \(R3-16; D-X-74, D-X-76\): the diagnoses outside the codes list, the pointers, found answers with nothing picked, the earlier answers, the date and the banner$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 3 \(D-X-76; decisions-2 Q9\): the answers file goes in one send - every found answer used, the file's answers typed, the corrected date - and its round lists them$" "$1" \
       || ! grep -qE "^ok [0-9]+ - every /ops/ path is 404 to the customer and never 200 to nobody, its POSTs with the session's CSRF token$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2

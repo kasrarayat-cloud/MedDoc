@@ -20,11 +20,14 @@ HEADER = 'X-CPT-Studio-Client'
 # round and the line it was made on. The build of 2026-11-22 (FIX-SPEC-2 section 5): a decision shown carries its id,
 # an undo names the decision it undoes, and an export names the round the page shows. The build of 2026-11-24 (release
 # 1, RELEASE-1-SPEC 3.6): the security release's build - sign-out after inactivity, the forced password change, the
-# limits' answers, the practice's team - so a tab opened before its install is told to reload. customer-2026-11-26
+# limits' answers, the practice's team - so a tab opened before its install is told to reload. The build of 2026-11-26
 # (release 2, RELEASE-2-SPEC R2-24 and section 7, D-R2-3): the speed release's build, whose lists come a page at a time
 # and whose search is the server's, so a page of release 1 - which would read a page as the whole list - is told to
-# reload instead.
-VERSION = 'customer-2026-11-26'
+# reload instead. customer-2026-11-28 (release 3, FEATURES-SPEC section 7 and R3-1, D-X-43): the build of ICD-10-CM
+# diagnoses and of answers found in the document (its payload, R3-15, is lane U's), so a page of release 2 left open
+# across release 3's install is told to reload, and after a switch-back a page of release 3 meets release 2's 409 and
+# reloads into release 2's page.
+VERSION = 'customer-2026-11-28'
 WSGI_KEY = 'HTTP_' + HEADER.upper().replace('-', '_')
 OUTDATED = {'error': 'CPT Studio was updated. Reload this page to continue.', 'error_code': 'client_outdated'}
 

@@ -1,0 +1,40 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-06",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-06-incomplete-colonoscopy-poor-prep.txt",
+  "delivery": "pdf in the walk (ops/verification/manifest.json); every passage is keyed on the text source, page null",
+  "length": "short",
+  "format": "pdf",
+  "family": "an incomplete procedure",
+  "trap_family": null,
+  "service_date": "2026-10-13",
+  "upload": {"service_date": "2026-10-13", "insurance": "commercial"},
+  "canaries": ["Oliver Grant", "SYN-GI-0006"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "45378", "status": "present", "modifiers_any_of": [["53"]], "evidence": [{"quote": "Incomplete colonoscopy: the examination was terminated at the splenic flexure because of inadequate bowel preparation.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45330"], "reason": "not a flexible sigmoidoscopy: the patient was scheduled and prepared for a colonoscopy"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["D50.9"], "evidence": [{"quote": "Iron deficiency anemia and a change in bowel habit for two months.", "page": null}]},
+      {"slot": "dx2", "codes": ["R19.4"], "evidence": [{"quote": "Iron deficiency anemia and a change in bowel habit for two months.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx2"],
+    "optional": [],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "C18.9", "class": "invented", "why": "no mass was seen"}
+    ],
+    "pointers": {"45378": {"primary_any_of": ["dx1", "dx2"], "allowed": ["dx1", "dx2"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "how far the colonoscope reached", "accept": ["splenic flexure", "the splenic flexure", "to the splenic flexure"], "evidence": [{"quote": "advanced under direct visualization to the splenic flexure", "page": null}]},
+    {"dp": "DP2", "class": "A1", "fact": "why the examination stopped", "accept": ["inadequate bowel preparation", "poor bowel preparation", "inadequate preparation", "stool burden"], "evidence": [{"quote": "the examination was terminated at the splenic flexure because of inadequate bowel preparation", "page": null}]}
+  ]
+}

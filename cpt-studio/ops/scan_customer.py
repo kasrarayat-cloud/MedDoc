@@ -47,9 +47,13 @@ same list, and this module's tests run its vectors) - and an /api/ answer's ETag
 allowed; release 2's in-page view carries one, R2-15): anything else, a hash above all (API.md), is a hard header hit,
 as the walk reads it; a static file's own validators are WhiteNoise's and are not read - and every payload is held to
 ops/verification/customer-contract.json
-- the Fable coding build's customer contract (client contract customer-2026-11-26); the Django suite holds the server to
+- the Fable coding build's customer contract (client contract customer-2026-11-28); the Django suite holds the server to
 the same file through this module's readers (tests/test_api_customer.py). A string that is one of the encounter's own
-quotations - the passages of its document its codes cite - is not scanned. --operator-json DIR adds an operator view's
+quotations - the passages of its document its codes cite and, from release 3 (R3-15, R3-17), its diagnoses cite, the
+answers found in it rest on, a conflict offers and an earlier answer carries - is not scanned; a passage chosen between
+passages that say different things, served in its fixed rendering ("The document says: «…»", and " (page N)"), is set
+aside the same way inside that rendering, whose own words are scanned; and the coding review's reading of a found answer
+is never set aside as a quotation (NEVER_QUOTED), whatever words a passage holds. --operator-json DIR adds an operator view's
 own identifiers, read by the paths the denylist names (deny_value_paths; files <encounter id>.json and, optionally,
 <encounter id>.trace.json): the Fable coding build's operator console is server-rendered and its denylist names none, so
 the option only matters for a denylist that names some.
@@ -144,8 +148,14 @@ def _excerpt(text: str, at: int, length: int) -> str:
 
 # A JSON value that is never a passage of the document: a code line's modifier is part of the code line the coding
 # review returned, so it is scanned whole even when a quotation holds the same words (SEC-S4: a modifier 'Claude' beside
-# a cited 'Dr. Claude Example ...' was set aside as a part of the quotation). The walk's scanJson reads the same paths.
-NEVER_QUOTED = re.compile(r'\.modifiers\[\d+\]$')
+# a cited 'Dr. Claude Example ...' was set aside as a part of the quotation); release 3 (R3-15): a found answer's
+# reading is the coding review's sentence, never the document's words (D-F-33), so it is scanned whole too. The walk's
+# scanJson reads the same paths (lane M mirrors this one).
+NEVER_QUOTED = re.compile(r'\.modifiers\[\d+\]$|\.reading$')
+# Release 3 (R3-14, D-X-66): a passage chosen between passages that say different things is served in its fixed
+# rendering - an option's 'choice', the chosen answer's 'answer' - whose passage is the document's own words: set aside
+# when it is a part of the document, as a whole quotation is, and the rendering's own words scanned (scan_text).
+CHOSEN_RENDERING = re.compile(r'The document says: «(.+)»(?: \(page [1-9][0-9]*\))?', re.DOTALL)
 
 
 def scan_text(text, ctx: ScanContext, surface: str, where: str = '', hits: list | None = None,
@@ -159,6 +169,9 @@ def scan_text(text, ctx: ScanContext, surface: str, where: str = '', hits: list 
         return hits
     if quotable and surface != 'bundle' and ctx.document_text and raw in ctx.document_text:
         return hits
+    chosen = CHOSEN_RENDERING.fullmatch(raw) if quotable and surface != 'bundle' and ctx.document_text else None
+    if chosen is not None and chosen.group(1) in ctx.document_text:
+        raw = raw[:chosen.start(1)] + ' ' + raw[chosen.end(1):]  # the passage set aside; the rendering's words scanned
     cleaned = raw
     for allowed in ctx.allowed:
         cleaned = cleaned.replace(allowed, ' ')
@@ -574,11 +587,21 @@ def harvest(value, dotted: str) -> list:
     return [node for node in nodes if isinstance(node, str)]
 
 
+def _quote_texts(rows, key='quotes') -> list:
+    """The passages' texts under ``key`` of each row (a list of dicts, each passage {text, ...})."""
+    return [quote.get('text') for row in (rows if isinstance(rows, list) else []) if isinstance(row, dict)
+            for quote in (row.get(key) if isinstance(row.get(key), list) else []) if isinstance(quote, dict)]
+
+
 def quotations(encounter) -> str:
-    """The encounter's own quotations - every passage of its document a code cites (codes[].quotes[].text) - one per
-    line: what scan_text sets aside as the document's own text."""
-    quotes = [quote.get('text') for code in ((encounter or {}).get('codes') or []) if isinstance(code, dict)
-              for quote in (code.get('quotes') or []) if isinstance(quote, dict)]
+    """The encounter's own quotations - every passage of its document a code cites (codes[].quotes[].text); from release
+    3 (R3-15), every passage its diagnoses cite (diagnoses[].quotes), the answers found in it rest on and a conflict
+    offers (questions[].found.quotes and .options) and an earlier answer carries (answers[].quotes) - one per line: what
+    scan_text sets aside as the document's own text. Never a reading: the coding review's words are scanned."""
+    encounter = encounter if isinstance(encounter, dict) else {}
+    found = [question.get('found') for question in (encounter.get('questions') or []) if isinstance(question, dict)]
+    quotes = (_quote_texts(encounter.get('codes')) + _quote_texts(encounter.get('diagnoses'))
+              + _quote_texts(found) + _quote_texts(found, 'options') + _quote_texts(encounter.get('answers')))
     return '\n'.join(quote for quote in quotes if isinstance(quote, str) and quote.strip())
 
 

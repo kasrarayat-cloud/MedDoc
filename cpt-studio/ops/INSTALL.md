@@ -15,7 +15,7 @@ run the next. Nothing here was executed by the session that wrote it.
 | image | `cpt-studio:<sha12>`, built from `git archive <revision> cpt-studio/`, label `org.opencontainers.image.revision=<revision>` |
 | database | container `cpt-studio-db` (postgres 17.11, pinned by digest), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory and memory + swap equal, its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
 | web | container `cpt-studio-web`, gunicorn: four sync processes forked from one master that has loaded and warmed the application, in 1 GiB of memory without swap (memory and memory + swap equal), each keeping its own database connection (release 2, R2-5 to R2-7; **Known limits**); read-only root, uid 10150, `127.0.0.1:9150` or `127.0.0.1:9151` → 8000: a fresh host starts on 9150, and each install after it starts the incoming web `cpt-studio-web-next` on the other port and switches to it (blue/green, **app**), so the port alternates |
-| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 60 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; the bound is `studio.jobs.CODE_STALE_SECONDS`, the age at which the stale sweep takes a running coding job for a dead worker's; a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the Fable coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
+| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 70 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; release 3's document search adds two more sends to that stage, which a worker asked to stop never starts (it reads its stopping flag before each, ruling D-X-57), so the bound is what a parked worker can still run, and the stale sweep's threshold for a running coding job, `studio.jobs.CODE_STALE_SECONDS`, is never below it (release 3 raises it for a round's four sends, D-F-20); a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the Fable coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
 | network | `cpt-studio-net` (bridge). Web and worker reach the database as `cpt-studio-db:5432` |
 | files | volume `cpt-studio-files` at `/var/lib/cpt-studio` (originals, reference copies) |
 | secrets | `/etc/cpt-studio/` root 0700: `app.env`, `db.env` (root 0600), `initial-credentials.json` (root 0600), `operator-enrolment.json` (root 0600, the platform operator's single-use setup code, valid 30 minutes: **operators** and **manage**; release 1, A6). No operator password is written to a file: an `operator-credentials.json` an earlier install wrote is left untouched, and deleting it is the owner's decision (D12). The Fable coding build (DECISIONS D351-D353) neither reads Corti's source nor writes Corti's copy: a `corti-credentials.env` an earlier install wrote is left as it is, and only a `switch-back` to an earlier pair given `--provider-mode live` mounts it |
@@ -339,6 +339,11 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   only the worker mounts the file there, read-only (the web builds nothing that
   needs it). Every one-shot runs with the coder disabled. No access check runs:
   the install sends nothing to the vendor.
+  Release 3 (FEATURES-SPEC R3-1): the web, the worker and every one-shot are
+  also given its four settings, `CPT_STUDIO_ICD10`, `CPT_STUDIO_AUTO_ANSWER`,
+  `CPT_STUDIO_ANSWER_EFFORT` and `CPT_STUDIO_FEATURE_SPECIALTIES`, at the
+  installer's own constants, and the receipt records them as `features`
+  (**Release 3's features: on, off, and a specialty added**, below).
   After migrating (as before), and right before anything is started or
   stopped, it reads how the site is served and so how the pair is replaced
   (containers first, the vhost only where it decides), refusing - starting and
@@ -928,7 +933,7 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   are not meant to (refutation round 2, switchback-1; round 1 recorded it as
   rollback-4): each sends release 1's client version (the build of
   2026-11-24; this release's tools send `X-CPT-Studio-Client:
-  customer-2026-11-26`), which the server pins (specification 3.6), so that
+  customer-2026-11-28`), which the server pins (specification 3.6), so that
   pair's web answers `/api/session` and `/api/encounters` with `409`
   (`client_outdated`); and release 1's shared contract
   (`ops/verification/customer-contract.json`) lists keys that pair's session
@@ -1177,6 +1182,128 @@ stage is live (or copy its vhost receipts into the new one): without the receipt
 the stage is not provably this installer's and `rollback-vhost` refuses. `verify` compares the other
 Let's Encrypt lineages only; this domain's own lineage may already be in the
 reinstall's preflight baseline.
+
+## Release 3's features: on, off, and a specialty added (FEATURES-SPEC 9.9)
+
+Release 3 (FEATURES-SPEC R3-1) adds four settings. Each is a constant in
+`ops/install.py` beside `CODING_EFFORT`, written by `runtime_env` into every
+container it gives the coder's effort: the web and the worker of an `app` (the
+incoming web of a blue/green switch included), a `switch-back`'s earlier pair,
+and every one-shot of the app image (the migrate, the dispose step, `manage`).
+`cptstudio/settings.py` refuses any other value at start, so neither the web nor
+the worker starts with one.
+
+| constant | environment | release 3 installs | allowed |
+|---|---|---|---|
+| `ICD10` | `CPT_STUDIO_ICD10` | `off` | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
+| `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
+| `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
+| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `gastroenterology` | one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
+
+The two features act only in a workspace whose specialty is in
+`FEATURE_SPECIALTIES` (`studio.features.for_workspace`): in every other
+workspace both are off, whatever `ICD10` and `AUTO_ANSWER` say (D-F-55). With
+both off, and outside the scope, the coder is sent release 2's requests, byte
+for byte, for every document with no found answer in force (F1; pinned by
+`tests/test_request_identity.py`).
+
+**A value changes only with the revision.** It is no argument of `app`, and no
+file on the host holds it (a line for it in `/etc/cpt-studio/app.env` is
+refused: only the secret key and the database password may stand there). The
+installer that starts a container writes its own constants, and
+`ops/test_install_release3.py` pins every value, so a change fails CI until that
+test changes with it, in the same reviewed commit. `cptstudio/settings.py`'s
+defaults never move with it: they stay `off`, `off`, `high` and
+`gastroenterology`, release 2's behaviour, so the flags-off pins hold on every
+head (D-X-41).
+The `app` receipt records the four as `features`: the environment names and
+the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated,
+beside `coding` - in the receipt of a success, in that of a blue/green switch
+that fails from S1 on, the step that starts the incoming web, whichever pair
+serves after its undo, and in that of a failure once the new pair runs (a
+refusal before S1 started nothing and records none). The post-check reads the
+same four names from the running web and worker (FEATURES-SPEC 9.6).
+
+**At once, for the auto-answer: the answer hold (R3-13), with no deploy.** On
+the admin host's operator console, with the operator's second factor: `POST
+/ops/answers/holds` (a note, and optionally `withdraw_since`, a date) sets a
+hold; `POST /ops/answers/release` (a note) releases it; the GET of the first
+lists, ids and counts only, the encounters whose latest round rests on a found
+answer used since a date the operator gives. While a hold stands no answer step
+starts, no found answer is accepted, a member's "Use" is refused (409), and
+rounds finish as in release 2: at once for acceptances, automatic rounds and
+"Use", and at the next round for searches. With `withdraw_since`, every found
+answer in force whose use was recorded on or after that date is withdrawn: it
+leaves every later context, and a release never reinstates it. A confirmed
+wrong automatic answer sets the hold, its `withdraw_since` covering the answers
+it may have touched, until its class is fixed. ICD-10 has no hold: it changes
+by setting alone.
+
+**By setting: a reviewed change of the constant, then `app` under its own small
+declaration.**
+
+1. **The gate first.** A feature is turned on only when its own gates allow:
+   `ICD10` `on` once its gates pass (FEATURES-SPEC 8), and `checker` only after
+   I9's report (D-F-4; the owner's yes is given, D435); `AUTO_ANSWER` `show`
+   once the A gates pass with every decision-point kind asked at least once
+   (D-F-47), and `auto` once they pass on the zero-touch path, the owner has
+   looked (class c), and no sooner than 14 days after release 3's install with
+   no `switch-back` (D-F-43); `ANSWER_EFFORT` as the format pair measured it
+   (R3-20). **On the live site `AUTO_ANSWER` stays `off` while D429's flag
+   stands**: until the Anthropic BAA is signed, or the owner confirms the live
+   documents hold no patient details (D-F-45; sooner is the owner's risk to
+   accept, as security official, D411); and before the search serves real
+   documents, a recorded human sample audit of automatic answers is in place
+   (D-F-36). Turning a feature off waits for no gate: it is the same reviewed
+   change and `app`.
+2. **The change**: on a branch from `main`, one PR holding the constant in
+   `ops/install.py` and the declared values in `ops/test_install_release3.py`
+   (its `DECLARED` and `DeclaredValuesTests`), and no other code; merged through
+   `scripts/merge-pr.sh`, its merge commit's runs cited.
+3. **The declaration**, committed before the act, in
+   `docs/foundation/mutations/` (the ruled-act door's directory). It names the
+   new revision, and its expected delta is **nothing but the image ids and the
+   setting**: the web's and the worker's image ids; the changed key at its new
+   value in both containers' environment, the other three as they were; no
+   migration applied (the change carries none: a revision with a migration the
+   running one lacks is not a settings change, and stops here); no session
+   ended; the clinical counts unchanged. Its HIPAA line is dated and
+   never "none": turning the search on adds sends of the same document to the
+   same vendor (D-F-45). A specialty joining carries its pair's results.
+4. **The phases**, as for any new revision (**Reinstalling a new revision**),
+   with `converter` before `app`, which refuses until a healthy converter of
+   this revision runs: `preflight`, `image`, `converter`, `app` in the running
+   pair's coding mode (on the live site `--coding-mode live --authorization-ref
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md`) and under the door's
+   ceiling (**Invocation**), `passages`, `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
+   out, a tab open across it is asked to reload, and coding pauses while the
+   worker is handed over.
+5. **After**: the `app` receipt's `features` names the new value; the
+   post-check reads the four from the running containers and compares them with
+   the declaration. A difference the declaration does not name is the finding.
+
+**A `switch-back` does not undo a setting.** It starts the earlier pair with
+this installer's constants, the four as it gives every container (as it does
+the coder's effort), so after a settings change it returns the earlier image
+with the new value. The way back is the reverse change by the same procedure;
+for the auto-answer, the hold first, at once. A `switch-back` to release 2
+shows neither feature only because release 2 reads none of the four
+(FEATURES-SPEC 9.7).
+The `switch-back` receipt records the four it gave the earlier pair as
+`features`, as the `app` receipt does: in the receipt of a success, and in
+that of a failure from B2 on, the step that starts the earlier web (a refusal
+before it started nothing and records none).
+
+**Neurosurgery and orthopedic surgery, later.** Both features stay off in those
+workspaces (D-F-55) until their own pair - one short and one realistic
+document, one pair at a time (D390 (f)) - has run with the owner's go; its cost
+is outside release 3's $20 (class d). Then the specialty joins by the same
+reviewed change - `FEATURE_SPECIALTIES` gains its slug, and `DECLARED` the
+comma-separated value (`gastroenterology,neurosurgery`) - and an `app`, the
+pair's results in its small declaration. Only a slug `cptstudio/settings.py`
+already holds (`SPECIALTY_SLUGS`) can join: a new specialty is first a
+provisioning change and a release of its own (`tests/test_features.py` holds the
+settings' slugs equal to `provision`'s and to the installer's names).
 
 ## Switching back (post-success rollback without interruption)
 
@@ -2382,14 +2509,21 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   values under 8 characters (they would match by chance), nor a value
   transformed (encoded, or partly printed). It reads only the file of the
   holder whose output it scans (in an `app`, the coder's Anthropic file).
-- The worker's stop timeout (3,600 s; the Fable coding build) covers its one
-  stage: the document's preparation (a Word file's conversion, at most 60 s in
-  its bounded child), the reader's send and the checker's, one after the other,
-  each a stream of up to 96,000 output tokens (`max_tokens`: about 1,000 s at
-  the slowest rate measured, whatever the effort), on each of the worker's
-  `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads at once - a worker asked to stop
-  lets each thread finish its job and claims nothing new. It is the coding
-  job's stale-stage threshold too (`studio.jobs.CODE_STALE_SECONDS`): a stage
+- The worker's stop timeout (3,600 s; the Fable coding build) covers what a
+  worker asked to stop can still run: the document's preparation (a Word
+  file's conversion, at most 70 s in its bounded child), the reader's send and
+  the checker's, one after the other, each a stream of up to 96,000 output
+  tokens (`max_tokens`: about 1,000 s at the slowest rate measured, whatever
+  the effort), on each of the worker's `CPT_STUDIO_CONCURRENT_DOCUMENTS`
+  threads at once - a worker asked to stop lets each thread finish its job and
+  claims nothing new. Release 3's document search adds two sends to that
+  stage, the finder's and its checker's, but a worker asked to stop starts
+  neither: it reads its stopping flag before each answer send and skips the
+  step, the round ending done with its questions (ruling D-X-57). The coding
+  job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
+  below the stop timeout (release 3's answer step raises it to cover a round's
+  four sends, D-F-20), so the stale sweep never settles a stage a parked worker
+  could still be finishing; a stage
   still running when the 3,600 s pass is killed with the worker and settled as
   any stage cut short (a send in flight recorded unknown, never sent again; the
   stale sweep, or an undo's close). Parking or removing a worker that is inside a

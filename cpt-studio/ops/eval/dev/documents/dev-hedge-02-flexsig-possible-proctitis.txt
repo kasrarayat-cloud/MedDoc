@@ -1,0 +1,36 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Northwold Digestive Care (fictional practice)
+Procedure report - flexible sigmoidoscopy
+
+Patient: Rosalind Quennell (fictional)
+Synthetic record: SYN-DEV-H102
+Date of birth: 1983-06-11
+Address: 51 Wrenfield Mews, Castlebury, ZZ 00281 (fictional)
+Phone: (555) 012-9054
+Member ID: MD-67230-1148
+Date of procedure: 2026-11-09
+Place of service: Office endoscopy suite
+Endoscopist: Dr. Anselm Krieger, MD, Gastroenterology (fictional)
+
+Procedure
+Flexible sigmoidoscopy with cold forceps biopsy.
+
+Indication
+Rectal bleeding with mucus and tenesmus for one month.
+
+Preparation and sedation
+Two enemas before the procedure. No sedation.
+
+Technique and findings
+After informed consent was obtained, the flexible sigmoidoscope (serial FS-2290-MV, fictional) was advanced to 45 cm. From the anal verge to 12 cm the mucosa was granular and friable with loss of the vascular pattern; above 12 cm the mucosa was normal. Cold forceps biopsies were taken from the rectum at 6 cm and from the normal sigmoid colon at 30 cm. Retroflexion in the rectum showed no other findings.
+
+Impression
+Changes in the distal rectum suspicious for ulcerative proctitis; infectious proctitis is also possible. Biopsies taken; pathology pending.
+
+Plan
+1. Stool studies for infection.
+2. Await pathology before starting treatment.
+3. Office visit in two weeks.
+
+Electronically signed: Dr. Anselm Krieger, MD (fictional), 2026-11-09 10:44

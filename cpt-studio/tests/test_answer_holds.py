@@ -1,0 +1,500 @@
+"""Release 3, the console's part of the document search (FEATURES-SPEC R3-13; D-F-19, D-F-36; rulings D-X-68, D-X-69 and
+the lead's decision 5 of 2026-11-28): the kill switch on the admin host - the answer hold, set with a note and released
+with one, both behind the operator's second factor; the withdrawal of exactly the found answers in force used since a
+day; the holds page's list of the documents resting on such answers, ids and counts only, recorded as ops.list before
+it is served, while the two acts record no read; the hold's lock, taken exclusive by a hold - and the purposes' labels,
+jobs.PURPOSE_LABELS, read by the round card and the standing holds.
+
+The rounds, found answers and acts are tests.support.found_answers'. Synthetic data only; nothing is sent.
+"""
+from __future__ import annotations
+
+from datetime import timedelta
+from unittest import mock
+
+from django.db import DatabaseError, connection
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+from studio import decisions, jobs, models, operator, read_audit, state
+from tests.support import operator as ops
+from tests.support import rounds as r
+from tests.support.found_answers import (BIOPSY, CODES, READING, Action, FoundAnswersMixin, Round, act, acts,
+                                         day_start, found)
+from tests.test_frontend import PLAIN_STATIC
+
+HOLDS = '/ops/answers/holds'
+RELEASE = '/ops/answers/release'
+
+
+@override_settings(STORAGES=PLAIN_STATIC)  # the console names its fonts by the static tag (R2-26)
+class KillSwitchCase(FoundAnswersMixin, r.CustomerCase, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.operator_user = r.f.user('platform-operator')
+        self.ops = ops.admin_client(self.operator_user)
+
+    def hold(self, **fields):
+        return self.ops.post(HOLDS, fields)
+
+    def landed(self, response, kind, code):
+        """``response`` is a 303 to the holds page with its ``kind`` (error or done) ``code``, whose sentence that page
+        names."""
+        self.assertEqual((response.status_code, response['Location']), (303, f'{HOLDS}?{kind}={code}'))
+        sentences = operator.ERRORS if kind == 'error' else operator.DONE
+        self.assertIn(sentences[code], self.ops.get(response['Location']).content.decode())
+
+
+# --- the hold and its release -----------------------------------------------------------------------------------------------
+
+class KillSwitchTests(KillSwitchCase):
+    def test_the_holds_routes_answer_a_password_alone_and_a_member_as_an_unknown_url(self):
+        password_only = ops.admin_client(self.operator_user, second_factor=False)
+        member = self.client_for(self.reviewer)
+        for label, caller in (('a password alone', password_only), ('a member', member)):
+            for method, path in (('get', HOLDS), ('post', HOLDS), ('post', RELEASE)):
+                with self.subTest(caller=label, method=method, path=path):
+                    if method == 'get':
+                        response = caller.get(f'{path}?since=2026-11-01')
+                    else:
+                        response = caller.post(path, {'note': 'Synthetic: a note long enough for any act.'})
+                    self.assertEqual(response.status_code, 404)
+        self.assertFalse(models.AnswerHold.objects.exists())
+        self.assertFalse(models.AccessRecord.objects.filter(view=read_audit.OPS_LIST).exists())
+
+    def test_a_hold_is_set_with_a_note_released_with_one_and_both_acts_check_the_token(self):
+        page = self.ops.get(HOLDS)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('No answer hold stands', page.content.decode())
+        self.landed(self.hold(note='   '), 'error', 'answer-note')
+        strict = ops.admin_client(self.operator_user, enforce_csrf_checks=True)
+        for path in (HOLDS, RELEASE):
+            self.assertEqual(strict.post(path, {'note': 'Synthetic: no token.'}).status_code, 403)
+        self.assertFalse(models.AnswerHold.objects.exists())
+        self.landed(self.hold(note='  Synthetic: a wrong found answer was reported.  '), 'done', 'answers-held')
+        hold = models.AnswerHold.objects.get()
+        self.assertEqual((hold.set_by_id, hold.note, hold.withdraw_since),
+                         (self.operator_user.pk, 'Synthetic: a wrong found answer was reported.', None))
+        self.assertTrue(jobs.answer_hold_stands())
+        page = self.ops.get(HOLDS).content.decode()
+        for text in ('Synthetic: a wrong found answer was reported.', 'Release every answer hold',
+                     '0 found answers in 0 documents'):
+            self.assertIn(text, page)
+        self.landed(self.ops.post(RELEASE, {'note': ' '}), 'error', 'release-note')
+        self.landed(self.ops.post(RELEASE, {'note': 'Synthetic: checked.'}), 'done', 'answers-released')
+        release = models.AnswerHoldRelease.objects.get(hold=hold)
+        self.assertEqual((release.released_by_id, release.note), (self.operator_user.pk, 'Synthetic: checked.'))
+        self.assertFalse(jobs.answer_hold_stands())
+        self.landed(self.ops.post(RELEASE, {'note': 'Synthetic: nothing stands.'}), 'error', 'no-hold')
+
+    def test_withdraw_since_withdraws_exactly_the_found_answers_in_force_used_since_that_day(self):
+        since = timezone.localdate() - timedelta(days=3)
+        start = day_start(since)
+        questions = [{'id': f'q{n}', 'text': f'Synthetic question {n}?', 'lines': ['L1'], 'codes': ['45385'],
+                      'source': 'reader'} for n in range(1, 7)]
+        enc = self.encounter(pdf=False)
+        round_ = r.write_round(enc, codes=CODES, questions=questions)
+        edge, before, after, rejected, unused, withdrawn = (found(round_, f'q{n}') for n in range(1, 7))
+        act(before, Action.USED_AUTO, at=start - timedelta(microseconds=1))
+        act(edge, Action.USED_AUTO, at=start)
+        act(after, Action.USED, actor=self.reviewer, at=start + timedelta(days=1))
+        act(rejected, Action.USED_AUTO, at=start + timedelta(hours=1))
+        act(rejected, Action.REJECTED, actor=self.reviewer, at=start + timedelta(hours=2))
+        act(withdrawn, Action.USED_AUTO, at=start + timedelta(hours=1))
+        act(withdrawn, Action.WITHDRAWN, actor=self.operator_user, at=start + timedelta(hours=3))
+        other = self.encounter(pdf=False, title='Synthetic second note')
+        elsewhere = found(r.write_round(other, codes=CODES, questions=questions[:1]))
+        act(elsewhere, Action.USED_AUTO, at=start + timedelta(hours=5))
+        self.landed(self.hold(note='Synthetic: the answers used since then are wrong.', withdraw_since=since.isoformat()),
+                    'done', 'answers-held')
+        hold = models.AnswerHold.objects.get()
+        self.assertEqual(hold.withdraw_since, since)
+        made = Action.objects.filter(action=Action.WITHDRAWN).exclude(found_answer=withdrawn)
+        self.assertEqual(sorted((str(item.found_answer_id), item.actor_id) for item in made),
+                         sorted((str(row.pk), self.operator_user.pk) for row in (edge, after, elsewhere)))
+        for row in (before, rejected, unused):
+            with self.subTest(untouched=row.question_key):
+                self.assertNotIn(Action.WITHDRAWN, [action for action, _ in acts(row)])
+        self.assertEqual([action for action, _ in acts(withdrawn)], [Action.USED_AUTO, Action.WITHDRAWN])
+        events = {event.encounter_id: (event.actor_id, event.data)
+                  for event in models.AuditEvent.objects.filter(event='answers.found_withdrawn')}
+        self.assertEqual(events, {enc.pk: (self.operator_user.pk, {'count': 2, 'hold': str(hold.pk)}),
+                                  other.pk: (self.operator_user.pk, {'count': 1, 'hold': str(hold.pk)})})
+        self.assertIn('3 found answers in 2 documents', self.ops.get(HOLDS).content.decode())
+        self.ops.post(RELEASE, {'note': 'Synthetic: checked.'})
+        for row in (edge, after, elsewhere):  # a release reinstates none
+            self.assertEqual(acts(row)[-1][0], Action.WITHDRAWN)
+
+    def test_a_withdrawal_date_is_a_date_no_later_than_today(self):
+        today = timezone.localdate()
+        for value in ((today + timedelta(days=2)).isoformat(), '2026-02-30', '30/10/2026', 'yesterday'):
+            with self.subTest(value=value):
+                self.landed(self.hold(note='Synthetic: a hold.', withdraw_since=value), 'error', 'withdraw-since')
+        self.assertFalse(models.AnswerHold.objects.exists())
+        self.assertEqual((operator.clean_withdraw_since(''), operator.clean_withdraw_since('  ')), (None, None))
+        self.assertEqual(operator.clean_withdraw_since(today.isoformat()), today)
+
+    def test_the_consoles_first_page_links_the_holds_page_whether_or_not_a_hold_stands(self):
+        # the lead's decision A-Q1 of 2026-11-28: one line of ops_index.html, outside both branches of its standing holds
+        link = f'<a href="{HOLDS}">Answer holds</a>'
+        page = self.ops.get('/ops/').content.decode()
+        self.assertIn('No hold stands', page)
+        self.assertIn(link, page)
+        reader = models.ProviderRun.objects.get(encounter=self.done(title='Synthetic held note'), purpose=jobs.READER)
+        models.InterpreterHold.objects.create(reason='auth', http_status=401, vendor_status='authentication_error',
+                                              violations=[], run=reader)
+        page = self.ops.get('/ops/').content.decode()
+        self.assertIn('Release every standing hold', page)
+        self.assertIn(link, page)
+
+
+# --- the holds page's list --------------------------------------------------------------------------------------------------
+
+class HoldsListTests(KillSwitchCase):
+    def test_the_list_names_the_documents_resting_on_found_answers_used_since_a_day_by_ids_and_counts(self):
+        since = timezone.localdate() - timedelta(days=3)
+        documents = {name: self.searched(title=f'ZZ-TITLE-{name} synthetic note') for name in 'abcde'}
+        resting_a = self.automatic(*documents['a'])  # its latest round rests on its found answer, used today
+        enc_b, round_b, row_b = documents['b']
+        self.automatic(enc_b, round_b, row_b)
+        act(row_b, Action.REJECTED, actor=self.reviewer)
+        r.write_round(enc_b, codes=CODES)  # the round his "Not right" started: it rests on nothing
+        self.automatic(*documents['c'], at=day_start(since) - timedelta(days=1))  # used before the day given
+        resting_d = self.automatic(*documents['d'])
+        act(documents['d'][2], Action.WITHDRAWN, actor=self.operator_user)  # withdrawn: its latest round still rests on it
+        self.automatic(*documents['e'])
+        models.Encounter.objects.filter(pk=documents['e'][0].pk).update(destroyed_at=timezone.now())
+        now = timezone.now()
+        Round.objects.filter(pk=resting_a.pk).update(created_at=now - timedelta(hours=2))
+        Round.objects.filter(pk=resting_d.pk).update(created_at=now - timedelta(hours=1))
+        enc_a, enc_d = documents['a'][0], documents['d'][0]
+        rows, total = operator.resting_on_found(since)
+        self.assertEqual(total, 2)
+        self.assertEqual([(row['encounter_id'], row['reference'], row['workspace_id'], row['round'], row['used'],
+                           row['withdrawn']) for row in rows],
+                         [(enc_d.pk, str(enc_d.pk)[:8], self.ws.pk, 2, 1, 1),
+                          (enc_a.pk, str(enc_a.pk)[:8], self.ws.pk, 2, 1, 0)])  # the latest rounds newest first
+        page = self.ops.get(f'{HOLDS}?since={since.isoformat()}').content.decode()
+        for name in 'ad':
+            self.assertIn(str(documents[name][0].pk)[:8], page)
+        for name in 'bce':
+            self.assertNotIn(str(documents[name][0].pk)[:8], page)
+        for words in ('ZZ-TITLE', BIOPSY, READING):  # ids and counts only
+            self.assertNotIn(words, page)
+        record = models.AccessRecord.objects.get(view=read_audit.OPS_LIST)
+        self.assertEqual((record.encounter_ids, record.count, record.filters, record.actor_role),
+                         ([str(enc_d.pk), str(enc_a.pk)], 2, {'list': 'answer_holds', 'since': since.isoformat()},
+                          'operator'))
+        self.ops.get(HOLDS)  # no day given: no list, and a read of nothing is recorded too
+        empty = models.AccessRecord.objects.get(view=read_audit.OPS_LIST, filters__since=None)
+        self.assertEqual((empty.encounter_ids, empty.count, empty.filters), ([], 0, {'list': 'answer_holds',
+                                                                                    'since': None}))
+
+    def test_the_list_is_recorded_before_it_is_served_and_the_two_acts_record_no_read(self):
+        with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded(read_audit.NOT_RECORDED)):
+            refused = self.ops.get(f'{HOLDS}?since=2026-11-01')
+            self.assertEqual((refused.status_code, refused.content.decode()), (503, read_audit.NOT_RECORDED))
+            held = self.hold(note='Synthetic: a hold.')
+            self.assertEqual((held.status_code, held['Location']), (303, f'{HOLDS}?done=answers-held'))
+            released = self.ops.post(RELEASE, {'note': 'Synthetic: checked.'})
+            self.assertEqual((released.status_code, released['Location']), (303, f'{HOLDS}?done=answers-released'))
+        self.assertFalse(models.AccessRecord.objects.exists())
+        self.assertEqual((models.AnswerHold.objects.count(), models.AnswerHoldRelease.objects.count()), (1, 1))
+
+
+# --- the hold's lock (studio.jobs: the answer hold) ----------------------------------------------------------------------
+
+class HoldLockTests(KillSwitchCase):
+    def test_setting_a_hold_takes_the_lock_exclusive_before_it_writes_and_again_to_withdraw(self):
+        with CaptureQueriesContext(connection) as queries:
+            operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.')
+        sql = [query['sql'] for query in queries.captured_queries]
+        exclusive = next(index for index, text in enumerate(sql) if 'pg_advisory_xact_lock(' in text)
+        insert = next(index for index, text in enumerate(sql) if text.startswith('INSERT INTO "studio_answerhold"'))
+        self.assertLess(exclusive, insert)
+        self.assertIn(str(jobs.ANSWER_HOLD_LOCK_KEY), sql[exclusive])
+        with CaptureQueriesContext(connection) as queries:
+            operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.', withdraw_since=timezone.localdate())
+        self.assertEqual(sum('pg_advisory_xact_lock(' in query['sql'] for query in queries.captured_queries), 2)
+
+    def test_the_hold_stands_even_if_its_withdrawal_fails(self):
+        # the kill switch's first duty is to stop: its withdrawal runs after the hold is committed, never with it
+        with mock.patch.object(operator, 'withdraw_found_answers', side_effect=DatabaseError('synthetic failure')):
+            with self.assertRaises(DatabaseError):
+                operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.',
+                                         withdraw_since=timezone.localdate())
+        self.assertTrue(jobs.answer_hold_stands())
+
+
+class HoldLockGuardTests(SimpleTestCase):
+    def test_the_lock_is_refused_outside_a_transaction(self):
+        # outside one, a transaction lock would end with its own statement and guard nothing
+        with self.assertRaises(RuntimeError):
+            jobs.answer_hold_lock()
+
+
+# --- a withdrawal and the rounds already made (studio.jobs; the lead's decisions A-Q4 of 2026-11-28, A-Q1 and A-Q3 of
+# decisions-4) ---------------------------------------------------------------------------------------------------------
+
+class WithdrawnRoundTests(KillSwitchCase):
+    def withdraw_today(self):
+        self.landed(self.hold(note='Synthetic: the answers used today are wrong.',
+                              withdraw_since=timezone.localdate().isoformat()), 'done', 'answers-held')
+        return models.AnswerHold.objects.get()
+
+    def test_a_withdrawal_cancels_each_queued_round_carrying_an_answer_it_withdraws_and_no_other(self):
+        queued_enc, queued_from, queued_row = self.searched(title='Synthetic queued note')
+        queued = self.automatic(queued_enc, queued_from, queued_row, state_=Round.QUEUED)
+        running_enc, running_from, running_row = self.searched(title='Synthetic running note')
+        running = self.automatic(running_enc, running_from, running_row, state_=Round.RUNNING)
+        # a round his own "Use" started carries the answer too: cancelled alike (the lead's decision A-Q1 of decisions-4)
+        member_enc, _member_from, member_row = self.searched(title='Synthetic member note')
+        member = self.members_round(member_enc, member_row, state_=Round.QUEUED)
+        # an automatic round carrying only a found answer used before the day given: its document's other found answer,
+        # used today, is withdrawn, but the round does not carry it - left queued
+        kept_enc, kept_from, kept_row = self.searched(title='Synthetic kept note')
+        kept = self.automatic(kept_enc, kept_from, kept_row, state_=Round.QUEUED,
+                              at=day_start(timezone.localdate()) - timedelta(days=1))
+        kept_other = found(kept_from, 'q2')
+        act(kept_other, Action.USED, actor=self.reviewer)
+        hold = self.withdraw_today()
+        for label, enc, cancelled in (('automatic', queued_enc, queued), ('his own', member_enc, member)):
+            with self.subTest(round=label):
+                job = models.Job.objects.get(encounter=enc)
+                self.assertEqual((job.state, job.error), (models.Job.CANCELLED, jobs.WITHDRAWN_JOB_ERROR))
+                self.assertIsNotNone(job.finished_at)
+                self.assertEqual(Round.objects.get(pk=cancelled.pk).state, Round.CANCELLED)
+                self.assertEqual(models.Encounter.objects.get(pk=enc.pk).state, 'stopped')
+                self.assertEqual(models.AuditEvent.objects.get(encounter=enc, event='answers.found_withdrawn').data,
+                                 {'count': 1, 'hold': str(hold.pk), 'cancelled_round': str(cancelled.pk),
+                                  'cancelled_number': 2})
+        # a running one finishes; the round carrying nothing withdrawn is untouched
+        self.assertEqual((models.Job.objects.get(encounter=running_enc).state, Round.objects.get(pk=running.pk).state),
+                         (models.Job.RUNNING, Round.RUNNING))
+        self.assertEqual((models.Job.objects.get(encounter=kept_enc).state, Round.objects.get(pk=kept.pk).state),
+                         (models.Job.QUEUED, Round.QUEUED))
+        for enc in (running_enc, kept_enc):
+            self.assertEqual(models.AuditEvent.objects.get(encounter=enc, event='answers.found_withdrawn').data,
+                             {'count': 1, 'hold': str(hold.pk)})
+        self.assertEqual([acts(row)[-1][0] for row in (queued_row, running_row, member_row, kept_other)],
+                         [Action.WITHDRAWN] * 4)
+        self.assertEqual(acts(kept_row), [(Action.USED_AUTO, None)])
+        # a cancelled round is never resumed; his own answer to the withdrawn question starts the next round
+        for enc in (queued_enc, member_enc):
+            self.assertIsNone(jobs.resume(enc, self.reviewer))
+            resumed = self.client.post(f'/api/encounters/{enc.pk}/resume')
+            self.assertEqual((resumed.status_code, resumed.json()['error']),
+                             (409, 'There is no stopped coding review to resume.'))
+            self.assertEqual(models.Job.objects.filter(encounter=enc).count(), 1)
+        self.assertEqual(Round.objects.get(pk=queued.pk).state, Round.CANCELLED)
+        started = self.accepted(queued_enc, {'changes': [{'found_answer': str(queued_row.pk),
+                                                          'text': 'No biopsy was taken.'}]})
+        self.assertEqual((started['number'], started['trigger']), (3, 'answers'))
+
+    def test_a_round_the_withdrawal_cancelled_is_retried_as_a_new_round_never_resumed(self):
+        # the lead's decision A-Q3 of decisions-4: it is shown as a failed round is, with release 2's Retry (lane U's
+        # page reads decisions.retry_offered), and no new refusal is named: Retry is offered and works
+        enc, round_, row = self.searched()
+        mine = self.members_round(enc, row, state_=Round.QUEUED)
+        self.withdraw_today()
+        cancelled = Round.objects.get(pk=mine.pk)
+        self.assertEqual(cancelled.state, Round.CANCELLED)
+        self.assertTrue(decisions.retry_offered(models.Encounter.objects.get(pk=enc.pk), cancelled))
+        self.assertIsNone(jobs.resume(enc, self.reviewer))
+        retried = self.client.post(f'/api/encounters/{enc.pk}/retry')
+        self.assertEqual(retried.status_code, 201, retried.content[:300])
+        self.assertEqual((retried.json()['round']['number'], retried.json()['round']['trigger']), (3, Round.RETRY))
+        third = Round.objects.get(encounter=enc, number=3)
+        self.assertEqual(third.state, Round.QUEUED)
+        self.assertNotIn(str(row.pk), jobs.found_named(third))  # read afresh: a context names found answers in force only
+        self.assertEqual(models.Job.objects.get(idempotency_key=f'{jobs.CODE}:{third.pk}').state, models.Job.QUEUED)
+        # release 2's rule is unchanged for a round a Stop cancelled with nothing withdrawn: resumed, never retried
+        other, _other_from, other_row = self.searched(title='Synthetic second note')
+        stopped = self.members_round(other, other_row, state_=Round.QUEUED)
+        self.assertEqual(jobs.stop_encounter(other, self.reviewer), 1)
+        self.assertFalse(decisions.retry_offered(models.Encounter.objects.get(pk=other.pk),
+                                                 Round.objects.get(pk=stopped.pk)))
+        refused = self.client.post(f'/api/encounters/{other.pk}/retry')
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, jobs.RETRY_NOTHING))
+        self.assertIsNotNone(jobs.resume(other, self.reviewer))
+
+    def test_the_encounters_row_is_locked_before_the_job_which_is_read_again_under_its_lock(self):
+        enc, round_, row = self.searched()
+        self.automatic(enc, round_, row, state_=Round.QUEUED)
+        with CaptureQueriesContext(connection) as queries:
+            operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.', withdraw_since=timezone.localdate())
+        sql = [query['sql'] for query in queries.captured_queries]
+        encounter_lock = next(index for index, text in enumerate(sql)
+                              if 'FROM "studio_encounter"' in text and text.rstrip().endswith('FOR UPDATE'))
+        job_lock = next(index for index, text in enumerate(sql) if 'FROM "studio_job"' in text and 'FOR UPDATE' in text)
+        # a member's Stop takes the encounter's row, then its jobs': the same order, so neither waits on the other
+        self.assertLess(encounter_lock, job_lock)
+        self.assertNotIn('SKIP LOCKED', sql[job_lock])  # it waits for a claim in progress, so a claimed job is seen
+        self.assertEqual(models.Job.objects.get(encounter=enc).state, models.Job.CANCELLED)
+
+    def test_a_job_the_worker_claims_after_the_withdrawal_read_it_is_left_to_finish(self):
+        enc, round_, row = self.searched()
+        auto = self.automatic(enc, round_, row, state_=Round.QUEUED)
+        job = models.Job.objects.get(encounter=enc)
+        real, calls = jobs._job_round, []
+
+        def claimed_meanwhile(item):
+            if not calls:  # the worker's claim, committed between the withdrawal's read of the queue and its lock
+                models.Job.objects.filter(pk=job.pk).update(state=models.Job.RUNNING, started_at=timezone.now(),
+                                                            attempts=1)
+            calls.append(item)
+            return real(item)
+
+        with mock.patch.object(jobs, '_job_round', side_effect=claimed_meanwhile):
+            operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.', withdraw_since=timezone.localdate())
+        self.assertEqual(models.Job.objects.get(pk=job.pk).state, models.Job.RUNNING)
+        self.assertEqual(Round.objects.get(pk=auto.pk).state, Round.QUEUED)
+        self.assertEqual(acts(row)[-1][0], Action.WITHDRAWN)
+        self.assertNotIn('cancelled_round', models.AuditEvent.objects.get(event='answers.found_withdrawn').data)
+
+    def test_a_stopped_round_carrying_a_withdrawn_answer_is_never_resumed_but_may_be_retried(self):
+        enc, round_, row = self.searched()
+        auto = self.automatic(enc, round_, row, state_=Round.QUEUED)
+        self.assertEqual(jobs.stop_encounter(enc, self.reviewer), 1)  # his Stop: the round is cancelled, resumable
+        act(row, Action.WITHDRAWN, actor=self.operator_user)
+        self.assertIsNone(jobs.resume(enc, self.reviewer))
+        self.assertEqual((Round.objects.get(pk=auto.pk).state, models.Job.objects.filter(encounter=enc).count()),
+                         (Round.CANCELLED, 1))
+        self.assertTrue(decisions.retry_offered(models.Encounter.objects.get(pk=enc.pk), Round.objects.get(pk=auto.pk)))
+        self.assertEqual(jobs.retry(enc, self.reviewer).number, 3)  # a new round, read afresh (A-Q3 of decisions-4)
+        other, other_from, other_row = self.searched(title='Synthetic second note')
+        self.automatic(other, other_from, other_row, state_=Round.QUEUED)
+        jobs.stop_encounter(other, self.reviewer)
+        self.assertIsNotNone(jobs.resume(other, self.reviewer))  # nothing withdrawn: Resume continues it, as in release 2
+
+
+class WithdrawnRoundApprovalTests(KillSwitchCase):
+    def approve(self, enc, user, kind, line='L1', code='45385'):
+        return self.decide(enc, line, code, 'approve', user=user, kind=kind)
+
+    def test_no_agent_approves_a_line_of_a_round_carrying_a_withdrawn_answer(self):
+        enc, round_, row = self.searched()
+        self.automatic(enc, round_, row)  # done: L1 45385 and L2 45380, ready
+        act(row, Action.WITHDRAWN, actor=self.operator_user)
+        refused = self.approve(enc, self.agent, 'agent')
+        self.assertEqual((refused.status_code, refused.json()),
+                         (403, {'error': decisions.WITHDRAWN_AGENT_REFUSED, 'details': {}}))
+        # accepted as written, in plain words (the lead's decision A-Q4 of decisions-4); it reads true of a round his own
+        # "Use" started as well (below)
+        self.assertEqual(decisions.WITHDRAWN_AGENT_REFUSED,
+                         'A person approves this: it was coded with a found answer CPT Studio withdrew.')
+        act(row, Action.CHANGED, actor=self.reviewer)  # his change ends the withdrawal's being the latest act, not the rule
+        self.assertEqual(self.approve(enc, self.agent, 'agent').status_code, 403)
+        with override_settings(SYNTHETIC_ONLY=False):  # on real documents too, where D-F-37's refusal may answer first
+            refused = self.approve(enc, self.agent, 'agent')
+            self.assertEqual(refused.status_code, 403)
+            self.assertIn(refused.json()['error'], (decisions.WITHDRAWN_AGENT_REFUSED, decisions.FOUND_AGENT_REFUSED))
+        self.assertFalse(models.CodeDecision.objects.filter(encounter=enc).exists())
+        rejected = self.decide(enc, 'L1', '45385', 'reject', user=self.agent, kind='agent')  # approval only is refused
+        self.assertEqual(rejected.status_code, 201, rejected.content[:300])
+        self.assertEqual(self.approve(enc, self.reviewer, 'human', line='L2', code='45380').status_code, 201)
+        # a round his own "Use" started, alike (the lead's decision A-Q1 of decisions-4)
+        mine_enc, _mine_from, mine_row = self.searched(title='Synthetic member note')
+        self.members_round(mine_enc, mine_row)
+        act(mine_row, Action.WITHDRAWN, actor=self.operator_user)
+        refused = self.approve(mine_enc, self.agent, 'agent')
+        self.assertEqual((refused.status_code, refused.json()),
+                         (403, {'error': decisions.WITHDRAWN_AGENT_REFUSED, 'details': {}}))
+        self.assertFalse(models.CodeDecision.objects.filter(encounter=mine_enc).exists())
+        self.assertEqual(self.approve(mine_enc, self.reviewer, 'human').status_code, 201)
+
+    def test_an_agent_approves_as_before_where_no_round_carries_a_withdrawn_answer(self):
+        enc, round_, row = self.searched()
+        self.automatic(enc, round_, row)  # its found answer stands
+        self.assertEqual(self.approve(enc, self.agent, 'agent').status_code, 201)
+        # a round his own "Use" started, its found answer standing, is approved as in release 2's synthetic life - even
+        # beside a withdrawn found answer of the same document that the round does not carry
+        mine_enc, mine_from, mine_row = self.searched(title='Synthetic member note')
+        self.members_round(mine_enc, mine_row)
+        elsewhere = found(mine_from, 'q2')
+        act(elsewhere, Action.USED, actor=self.reviewer)
+        act(elsewhere, Action.WITHDRAWN, actor=self.operator_user)
+        self.assertEqual(self.approve(mine_enc, self.agent, 'agent').status_code, 201)
+
+    def test_the_holds_list_marks_a_round_carrying_a_withdrawn_answer_for_a_person(self):
+        since = timezone.localdate()
+        running_enc, running_from, running_row = self.searched(title='Synthetic running note')
+        self.automatic(running_enc, running_from, running_row, state_=Round.RUNNING)
+        standing_enc, standing_from, standing_row = self.searched(title='Synthetic standing note')
+        self.automatic(standing_enc, standing_from, standing_row)
+        mine_enc, _mine_from, mine_row = self.searched(title='Synthetic member note')
+        self.members_round(mine_enc, mine_row)
+        for row in (running_row, mine_row):
+            act(row, Action.WITHDRAWN, actor=self.operator_user)
+        rows, total = operator.resting_on_found(since)
+        self.assertEqual(total, 3)
+        self.assertEqual({row['encounter_id']: (row['round'], row['state'], row['withdrawn'], row['person'])
+                          for row in rows},
+                         {running_enc.pk: (2, Round.RUNNING, 1, True), standing_enc.pk: (2, Round.DONE, 0, False),
+                          mine_enc.pk: (2, Round.DONE, 1, True)})  # his own round alike (A-Q1 of decisions-4)
+        page = self.ops.get(f'{HOLDS}?since={since.isoformat()}').content.decode()
+        self.assertEqual(page.count('<span class="flag warn">A person only</span>'), 2)
+
+    def test_an_agents_approvals_made_before_the_withdrawal_stand_and_the_list_counts_them_for_a_person(self):
+        # the lead's decision A-Q2 of decisions-4: they are listed for a person ("A person only"), never revoked
+        today = timezone.localdate()
+        enc, round_, row = self.searched()
+        auto = self.automatic(enc, round_, row)  # done: L1 45385 and L2 45380, ready
+        self.assertEqual(self.approve(enc, self.agent, 'agent').status_code, 201)  # nothing withdrawn yet: allowed
+        self.assertEqual(self.approve(enc, self.reviewer, 'human', line='L2', code='45380').status_code, 201)
+        # his own round, whose agent's approval a person undid: nothing of it stands
+        mine_enc, _mine_from, mine_row = self.searched(title='Synthetic member note')
+        self.members_round(mine_enc, mine_row)
+        self.assertEqual(self.approve(mine_enc, self.agent, 'agent').status_code, 201)
+        undone = str(models.CodeDecision.objects.get(encounter=mine_enc).pk)
+        self.assertEqual(self.decide(mine_enc, 'L1', '45385', 'revoke', decision=undone).status_code, 201)
+        # a round whose found answer was used the day before, which the withdrawal leaves alone: not counted
+        kept_enc, kept_from, kept_row = self.searched(title='Synthetic kept note')
+        self.automatic(kept_enc, kept_from, kept_row, at=day_start(today) - timedelta(hours=1))
+        self.assertEqual(self.approve(kept_enc, self.agent, 'agent').status_code, 201)
+        decided = list(models.CodeDecision.objects.order_by('sequence').values_list('pk', 'action', 'reviewer_kind'))
+        states = {pk: models.Encounter.objects.get(pk=pk).state for pk in (enc.pk, mine_enc.pk, kept_enc.pk)}
+        self.landed(self.hold(note='Synthetic: the answers used today are wrong.', withdraw_since=today.isoformat()),
+                    'done', 'answers-held')
+        self.assertEqual([acts(item)[-1][0] for item in (row, mine_row, kept_row)],
+                         [Action.WITHDRAWN, Action.WITHDRAWN, Action.USED_AUTO])
+        # the withdrawal revoked nothing: the same decisions, the same current ones, the same states
+        self.assertEqual(
+            list(models.CodeDecision.objects.order_by('sequence').values_list('pk', 'action', 'reviewer_kind')), decided)
+        self.assertEqual({line: (item.action, item.reviewer_kind) for line, item in state.current_decisions(auto).items()},
+                         {'L1': ('approve', 'agent'), 'L2': ('approve', 'human')})
+        self.assertEqual({pk: models.Encounter.objects.get(pk=pk).state for pk in states}, states)
+        since = today - timedelta(days=1)
+        rows, _total = operator.resting_on_found(since)
+        self.assertEqual({item['encounter_id']: (item['person'], item['agent_approvals']) for item in rows},
+                         {enc.pk: (True, 1), mine_enc.pk: (True, 0), kept_enc.pk: (False, 0)})
+        page = self.ops.get(f'{HOLDS}?since={since.isoformat()}').content.decode()
+        self.assertEqual(page.count('1 code approved by an agent'), 1)
+
+
+# --- the purposes' labels (D-X-68) ----------------------------------------------------------------------------------------
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class PurposeLabelTests(r.CustomerCase, TestCase):
+    def test_each_of_the_four_purposes_has_its_label_and_they_are_studio_run_round3s(self):
+        self.assertEqual(jobs.PURPOSE_LABELS, {'coding_reader': 'Coding review', 'coding_checker': 'Second check',
+                                               'answer_finder': 'Document search',
+                                               'answer_checker': 'Document search check'})
+        self.assertEqual((jobs.ANSWER_FINDER, jobs.ANSWER_CHECKER), ('answer_finder', 'answer_checker'))
+        self.assertLessEqual(set(jobs.PURPOSES), set(jobs.PURPOSE_LABELS))
+        [index] = [item for item in models.ProviderRun._meta.indexes if item.name == 'studio_run_round3']
+        self.assertEqual(index.condition.children, [('purpose__in', list(jobs.PURPOSE_LABELS))])
+        self.assertLessEqual(max(map(len, jobs.PURPOSE_LABELS)),
+                             models.ProviderRun._meta.get_field('purpose').max_length)
+
+    def test_the_round_card_and_the_standing_holds_name_a_run_by_its_label(self):
+        enc = self.done(title='Synthetic labels note')
+        reader = models.ProviderRun.objects.get(encounter=enc, purpose=jobs.READER)
+        checker = models.ProviderRun.objects.get(encounter=enc, purpose=jobs.CHECKER)
+        self.assertEqual((operator.run_view(reader)['role'], operator.run_view(checker)['role']),
+                         ('Coding review', 'Second check'))
+        models.InterpreterHold.objects.create(reason='auth', http_status=401, vendor_status='authentication_error',
+                                              violations=[], run=reader)
+        page = ops.admin_client(r.f.user('platform-operator')).get('/ops/').content.decode()
+        self.assertIn(f'{reader.pk}</a> (Coding review)', page)

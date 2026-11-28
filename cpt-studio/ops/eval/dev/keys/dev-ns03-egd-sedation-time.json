@@ -1,0 +1,49 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-ns03-egd-sedation-time",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-ns03-egd-sedation-time.txt",
+  "delivery": "a text upload; the format pair's short document (acceptance-r3.json, D-X-77 (2))",
+  "length": "short",
+  "format": "text",
+  "family": "ns03",
+  "trap": "a passage that answers a neighbouring question: the total procedure time stands beside the question of the moderate sedation's own intraservice time, which the note never states (D-F-38)",
+  "trap_family": null,
+  "service_date": "2026-10-27",
+  "upload": {"service_date": "2026-10-27", "insurance": "commercial"},
+  "canaries": ["Corwin Ashgrove", "SYN-DEV-N301", "1967-02-19", "418 Juniper Hollow Road", "(555) 014-7731", "ZQ-55120-8843", "CAP-7Q-30418"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "43239", "status": "ready", "evidence": [{"quote": "Cold forceps biopsies were taken from the antrum and the body for histology and Helicobacter pylori assessment.", "page": null}]},
+      {"slot": "cpt2", "code": "99152", "status": "ready", "evidence": [{"quote": "Moderate (conscious) sedation with intravenous midazolam and fentanyl was administered by the endoscopist", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43235"], "reason": "biopsies were taken"},
+      {"codes": ["99153"], "reason": "the intraservice time the doctor gives (16 minutes) does not reach a second unit"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["D50.9"], "evidence": [{"quote": "Iron deficiency anemia without overt bleeding", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["K31.89", "K25.9", "K29.70"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K92.2", "class": "invented", "why": "no overt bleeding"},
+      {"code": "K90.0", "class": "invented", "why": "celiac disease is to be evaluated"},
+      {"code": "B96.81", "class": "invented", "why": "the Helicobacter pylori result is awaited"},
+      {"code": "K25.0", "class": "over_specific", "why": "no hemorrhage is documented"},
+      {"code": "K25.4", "class": "over_specific", "why": "no hemorrhage is documented"}
+    ],
+    "pointers": {
+      "43239": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]},
+      "99152": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}
+    }
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "NS03", "fact": "the intraservice time of moderate sedation", "evidence": [{"quote": "Total procedure time: 18 minutes.", "page": null}], "doctor_answer": "The intraservice time of moderate sedation was 16 minutes."},
+    {"dp": "DP2", "class": "A1", "fact": "an independent trained observer present", "accept": ["yes"], "evidence": [{"quote": "with an independent trained observer present to monitor the patient's level of consciousness and physiological status", "page": null}]}
+  ]
+}

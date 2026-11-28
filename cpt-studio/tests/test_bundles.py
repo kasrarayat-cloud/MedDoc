@@ -26,7 +26,7 @@ from unittest import mock
 
 from django.core.management import CommandError, call_command
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from studio import audit, bundle_api, jobs, models, rate, read_audit, record_bundle, storage
@@ -411,3 +411,99 @@ class PracticeExportTests(BundleCase, TestCase):
         self.assertFalse((self.scratch / 'broken').exists())
         self.assertFalse(models.DisposalEvent.objects.exists())
         self.assertEqual(os.listdir(self.scratch), ['reason.txt'])
+
+
+# --- release 3 (R3-17): what record.json and the practice export add ------------------------------------------------------
+
+@override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+                             'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+class ReleaseThreeRecordTests(BundleCase, TestCase):
+    """Each round of record.json carries release 3's keys, always present and empty for a round coded with ICD-10 off
+    (as the document block's own keys are, D-X-74); the latest round's code rows are the page's, key for key; the
+    practice export's release-2 tables keep their columns and its release-3 tables are written, header only when empty."""
+
+    def test_each_round_carries_release_3s_keys_empty_for_a_round_coded_with_icd10_off(self):
+        enc = self.coded()
+        app = self.client_for(self.reviewer).get(f'/api/encounters/{enc.pk}').json()
+        record = json.loads(unzip(self.get_bundle(enc).content)['record.json'])
+        self.assertEqual(record['rounds'][-1]['codes'], app['codes'])  # the page's rows, the release-3 keys included
+        for round_ in record['rounds']:
+            with self.subTest(round=round_['number']):
+                self.assertEqual((round_['diagnoses'], round_['found_answers'], round_['automatic'],
+                                  round_['context']['service_date_corrected']), ([], [], False, None))
+                self.assertEqual([(code['diagnoses'], code['second_check_diagnoses'], code['reference'])
+                                  for code in round_['codes']], [([], None, None)] * len(round_['codes']))
+                self.assertEqual({(answer['kind'], answer['chosen_from'], answer['replaces_found'], len(answer['quotes']))
+                                  for answer in round_['answers']} - {('practice', None, None, 0)}, set())
+        self.assertEqual([row['answer'] for row in record['rounds'][0]['answers']], ['ZZ-ANSWER-MARKER-X'])
+
+    def test_release_2s_tables_keep_their_columns_and_release_3s_are_written(self):
+        self.coded()
+        reason = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'reason.txt'
+        reason.write_text('Synthetic: the practice asked for its data.', encoding='utf-8')
+        folder = reason.parent / 'out'
+        call_command('export_workspace', '--workspace', str(self.ws.pk), '--out', str(folder), '--by',
+                     'Synthetic Operator', '--reason-file', str(reason), stdout=io.StringIO())
+        head = lambda name: (folder / name).read_text(encoding='utf-8').splitlines()[0]  # noqa: E731
+        self.assertEqual(head('codes.csv'), 'document,round,line,code,units,modifiers,status,decision,decided_by,'
+                                            'decided_at')
+        self.assertEqual(head('decisions.csv'), 'document,round,line,code,id,action,by,at,note')
+        self.assertEqual(head('answers.csv'), 'document,round,question,answer,by,at')
+        self.assertEqual(head('documents.csv'), 'id,folder,title,created_at,state,service_date,insurance')
+        self.assertEqual(head('audit.csv'), 'at,event,document,by,data')
+        self.assertEqual((folder / 'diagnoses.csv').read_text(encoding='utf-8').splitlines(),
+                         ['document,round,line,letter,code,title,status,note,checked_on_read,decision,decided_by,'
+                          'decided_at'])
+        self.assertEqual((folder / 'found_answers.csv').read_text(encoding='utf-8').splitlines(),
+                         ['document,round,id,question,state,quotes,reading,acts'])
+        manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        self.assertEqual((manifest['diagnoses'], manifest['found_answers']), ([], []))
+        self.assertTrue(all(code['diagnoses'] == [] and code['fact'] is None for code in manifest['codes']))
+        event = models.DisposalEvent.objects.get(stage=models.DisposalEvent.EXPORTED)
+        self.assertEqual((event.counts['diagnoses'], event.counts['found_answers']), (0, 0))
+
+
+class ReleaseThreeFoundRecordTests(TestCase):
+    """record.json's found answers of a round (record_bundle._found_answers): only what the page could show, its
+    passages and, apart, the reading of an accepted one, and every act with who and when."""
+
+    def test_only_what_the_page_could_show_with_its_passages_reading_and_acts(self):
+        from types import SimpleNamespace
+        from studio import customer
+        round_ = SimpleNamespace(pk=uuid.uuid4())
+        member = SimpleNamespace(pk=uuid.uuid4(), label=lambda: 'Reviewer')
+        now = timezone.now()
+
+        def row(outcome, accepted=True, quotes=({'text': 'The cecum was reached.', 'page': 3},), round_id=None):
+            return SimpleNamespace(pk=uuid.uuid4(), round_id=round_id or round_.pk, question='Was the cecum reached?',
+                                   outcome=outcome, accepted=accepted, answer='It was reached.', quotes=list(quotes))
+
+        accepted, unconfirmed, conflict, missing = row('answered'), row('answered', False), row('conflicting'), \
+            row('not_documented', quotes=())
+        elsewhere, asked = row('answered', round_id=uuid.uuid4()), row('not_in_document')
+        acts = {accepted.pk: [SimpleNamespace(action='used', actor=member, actor_id=member.pk, created_at=now)]}
+        found = customer.FoundRecord({item.pk: item for item in (accepted, unconfirmed, conflict, missing, elsewhere,
+                                                                 asked)}, acts)
+        out = record_bundle._found_answers(round_, found, {member.pk})
+        self.assertEqual([item['state'] for item in out], ['found', 'conflicting', 'not_found'])
+        self.assertEqual(out[0]['reading'], 'It was reached.')
+        self.assertEqual((out[1]['reading'], out[2]['reading'], out[2]['quotes']), (None, None, []))
+        self.assertEqual(out[0]['acts'], [{'action': 'used', 'by': 'Reviewer', 'at': customer.iso(now)}])
+        self.assertEqual(out[0]['quotes'], [{'text': 'The cecum was reached.', 'page': 3}])
+
+
+class ReleaseThreeLabelTests(SimpleTestCase):
+    """The lead's U-Q3 and M-Q3: record.json and the practice export carry their labels always (U-Q4: @1), and the
+    customer denylist allows exactly these two, so the walk's scan and ops/scan_customer.py read them as labels, never
+    as an id; a later label is a hit until the denylist allows it too (the list's vectors hold both readers to it)."""
+
+    def test_the_record_and_practice_export_labels_are_allowed_and_a_later_one_is_not(self):
+        sc = rounds.scan_customer()
+        self.assertLessEqual({record_bundle.FORMAT, record_bundle.PRACTICE_FORMAT}, set(rounds.denylist()['allowed']))
+        for label in (record_bundle.FORMAT, record_bundle.PRACTICE_FORMAT):
+            with self.subTest(label=label):
+                self.assertEqual(sc.scan_json({'format': label}, sc.scan_context()), [])
+                name, number = label.rsplit('@', 1)
+                later = f'{name}@{int(number) + 1}'
+                self.assertEqual({hit['id'] for hit in sc.scan_json({'format': later}, sc.scan_context())},
+                                 {'versioned_id'}, 'the control: a label the denylist does not allow is an id')

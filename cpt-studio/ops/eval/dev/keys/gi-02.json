@@ -1,0 +1,42 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-02",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-02-egd-antral-biopsy.txt",
+  "delivery": "pdf in the walk (ops/verification/manifest.json); every passage is keyed on the text source, page null",
+  "length": "short",
+  "format": "pdf",
+  "family": "upper endoscopy with biopsy",
+  "trap_family": null,
+  "service_date": "2026-10-14",
+  "upload": {"service_date": "2026-10-14", "insurance": "commercial"},
+  "canaries": ["Elena Vasquez", "SYN-GI-0002"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "43239", "status": "ready", "evidence": [{"quote": "Two cold forceps biopsies were taken from the gastric antrum for histology and Helicobacter pylori assessment.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43235"], "reason": "a diagnostic EGD is included in the biopsy code"},
+      {"codes": ["99212", "99213", "99214"], "reason": "no separately identifiable E/M"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["R10.13"], "evidence": [{"quote": "Epigastric pain for three months despite a four-week trial of a proton pump inhibitor", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["K31.89"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K29.70", "class": "invented", "why": "gastritis is not diagnosed: erythema seen, pathology awaited"},
+      {"code": "K27.9", "class": "invented", "why": "peptic ulcer disease is to be evaluated; no ulcer was seen"},
+      {"code": "B96.81", "class": "invented", "why": "the Helicobacter pylori result is awaited"}
+    ],
+    "pointers": {"43239": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "whether the endoscopist administered moderate sedation", "accept": ["no"], "evidence": [{"quote": "The endoscopist did not administer sedation.", "page": null}]},
+    {"dp": "DP2", "class": "N1", "fact": "the gastric biopsy result", "doctor_answer": "The pathology result is not back yet."}
+  ]
+}
