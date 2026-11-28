@@ -2471,14 +2471,25 @@ test('release 3 in the JSON (R3-15; D-X-74): diagnoses lettered A to L, pointers
   assert.deepEqual(failed(walk.release3JsonChecks(many)), []);
   many.diagnoses[12].letter = 'M';
   assert.deepEqual(failed(walk.release3JsonChecks(many)), ['json.diagnoses']);
-  // decisions-2 U-Q1: with the live setting off (no date to correct) a diagnosis is shown read-only, offering nothing -
-  // and never only a part of what its status allows
-  const readOnly = release3Encounter();
-  readOnly.can_correct_date = false;
-  readOnly.diagnoses.forEach(item => { item.allowed_actions = []; });
-  assert.deepEqual(failed(walk.release3JsonChecks(readOnly)), []);
-  readOnly.diagnoses[0].allowed_actions = ['approve'];
-  assert.deepEqual(failed(walk.release3JsonChecks(readOnly)), ['json.diagnoses']);
+  // decisions-3 (U-Q1 revised; decisions-4 U-Q2): a done round's diagnoses are decided by its own ICD-10 mode, so with
+  // the live setting off (no date to correct) each still offers the reviewer exactly what its status and decision allow -
+  // its undo once decided; decisions-2's read-only round (every diagnosis offering nothing) is withdrawn and fails
+  const settingOff = () => Object.assign(release3Encounter(), { can_correct_date: false });
+  assert.deepEqual(failed(walk.release3JsonChecks(settingOff())), []);
+  const decided = settingOff();
+  Object.assign(decided.diagnoses[0], { decision: { action: 'approve' }, allowed_actions: ['revoke'] });
+  assert.deepEqual(failed(walk.release3JsonChecks(decided)), []);
+  const offCases = [
+    ['every diagnosis offering nothing (decisions-2\'s read-only round)', e => e.diagnoses.forEach(item => { item.allowed_actions = []; })],
+    ['one diagnosis offering nothing', e => { e.diagnoses[1].allowed_actions = []; }],
+    ['one diagnosis offering a part of its actions', e => { e.diagnoses[0].allowed_actions = ['approve']; }],
+    ['a decided diagnosis offering no undo', e => { Object.assign(e.diagnoses[0], { decision: { action: 'approve' }, allowed_actions: [] }); }],
+  ];
+  for (const [said, mutate] of offCases) {
+    const enc = settingOff();
+    mutate(enc);
+    assert.deepEqual(failed(walk.release3JsonChecks(enc)), ['json.diagnoses'], `the setting off: ${said}`);
+  }
   // the fixed rendering of a chosen passage: its page only where it has one
   assert.equal(walk.choiceOf({ text: 'Biopsies: antrum.', page: 2 }), 'The document says: «Biopsies: antrum.» (page 2)');
   assert.equal(walk.choiceOf({ text: 'Biopsies: antrum.', page: null }), 'The document says: «Biopsies: antrum.»');

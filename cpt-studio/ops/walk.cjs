@@ -923,10 +923,10 @@ function release3JsonChecks(enc) {
   const diagnoses = diagnosesOf(enc);
   const dx = [];
   const lines = new Set();
-  // decisions-2 U-Q1: a round's diagnoses are shown by its own ICD-10 mode, read-only (no action) once the live setting
-  // is off; can_correct_date (ICD-10 on, a reviewer, no job running) says the setting is on, and then each diagnosis
-  // offers what its status and decision allow
-  const live = enc?.can_correct_date === true;
+  // decisions-3 (U-Q1 revised; decisions-4 U-Q2): a done round's diagnoses are shown AND decided by the round's own
+  // ICD-10 mode, so each offers the walk's reviewer exactly what its status and decision allow, whatever the live
+  // setting says now - can_correct_date false (the setting off) excuses no missing action (decisions-2's read-only rule
+  // is withdrawn), so a document coded with ICD-10 on can always be finished
   diagnoses.forEach((item, index) => {
     const name = `${item.line} ${item.code}`;
     if (!DIAGNOSIS_LINE.test(String(item.line ?? ''))) dx.push(`${name}: not a D or E line`);
@@ -934,8 +934,7 @@ function release3JsonChecks(enc) {
     lines.add(item.line);
     const letter = index < DIAGNOSIS_LETTERS.length ? DIAGNOSIS_LETTERS[index] : null;
     if ((item.letter ?? null) !== letter) dx.push(`${name}: letter ${JSON.stringify(item.letter ?? null)}, not ${JSON.stringify(letter)}`);
-    const readOnly = !live && sameList(item.allowed_actions, []);
-    if (!sameList(item.allowed_actions, expectedDiagnosisActions(item)) && !readOnly) {
+    if (!sameList(item.allowed_actions, expectedDiagnosisActions(item))) {
       dx.push(`${name} offers [${sorted(item.allowed_actions)}], not [${expectedDiagnosisActions(item)}]`);
     }
   });
