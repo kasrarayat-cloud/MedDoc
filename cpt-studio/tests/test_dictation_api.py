@@ -18,7 +18,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import URLPattern
 
 from dictation import access, audio_store, library, sweeps
@@ -611,6 +611,60 @@ class TranscriptTests(DictationCase):
         built = views.doctor_transcript('The cecum was reached.', unreadable)
         self.assertEqual({(w['start_ms'], w['end_ms']) for w in built['words']}, {(None, None)})
         self.assertEqual([s['start_ms'] for s in built['segments']], [None])
+
+
+class AlignmentTests(SimpleTestCase):
+    """The confirmed words are aligned to the machine's for their times only (SPEC 3.5), in bounded work: difflib's own
+    matcher is worse than quadratic on repetitive words (2,600 words of 'the' against 'the a' took 285 s, past the web's
+    120 s timeout), so a gap is compared word by word only when small, split at words unique on both sides, and otherwise
+    left unaligned, its words with no time."""
+
+    def covers(self, a, b, opcodes):
+        at = (0, 0)
+        for tag, i1, i2, j1, j2 in opcodes:
+            self.assertEqual((i1, j1), at)
+            if tag == 'equal':
+                self.assertEqual(a[i1:i2], b[j1:j2])
+            at = (i2, j2)
+        self.assertEqual(at, (len(a), len(b)))
+
+    def test_a_dictations_fixes_align_as_difflibs_exact_matcher_does(self):
+        import random
+        from difflib import SequenceMatcher
+        draw = random.Random(20261128)
+        common = ['the', 'was', 'a', 'of', 'in', 'and', 'at', 'with']
+        content = [f'term{n}' for n in range(400)] + [str(n) for n in range(120)]
+        spoken = [draw.choice(common) if draw.random() < 0.5 else draw.choice(content) for _ in range(1500)]
+        confirmed = list(spoken)
+        for position in draw.sample(range(len(confirmed)), 60):
+            confirmed[position] = 'fixed'
+        confirmed[700:700] = ['added'] * 12
+        opcodes, work = views.align_words(spoken, confirmed)
+        self.covers(spoken, confirmed, opcodes)
+        exact = sum(block.size for block in SequenceMatcher(None, spoken, confirmed, autojunk=False).get_matching_blocks())
+        self.assertEqual(sum(j2 - j1 for tag, _i1, _i2, j1, j2 in opcodes if tag == 'equal'), exact)
+        self.assertNotIn('unaligned', {op[0] for op in opcodes})
+        self.assertLess(work, 20 * (len(spoken) + len(confirmed)))
+
+    def test_repetitive_words_stay_in_bounded_work_and_their_words_get_no_time(self):
+        for spoken, confirmed in ((['the'] * 600, ['the', 'a'] * 300), (['the', 'a'] * 300, ['the'] * 600),
+                                  (['a', 'b'] * 300, ['a'] * 300 + ['b'] * 300)):
+            with self.subTest(first=spoken[:2], second=confirmed[:2]):
+                opcodes, work = views.align_words(spoken, confirmed)
+                self.covers(spoken, confirmed, opcodes)
+                self.assertLess(work, 10 * (len(spoken) + len(confirmed)))
+                self.assertIn('unaligned', {op[0] for op in opcodes})
+        machine = SimpleNamespaceWords(['the'] * 600)
+        built = views.doctor_transcript(' '.join(['the', 'a'] * 300), machine)
+        self.assertGreater(sum(1 for word in built['words'] if word['start_ms'] is None), 590)
+        self.assertEqual(len(built['words']), 600)
+
+
+def SimpleNamespaceWords(tokens):
+    """A machine transcript holding ``tokens`` as lane W's words, each with whole-millisecond times."""
+    from types import SimpleNamespace
+    return SimpleNamespace(words=[{'text': token, 'start_ms': 400 * n, 'end_ms': 400 * n + 300, 'type': 'word'}
+                                  for n, token in enumerate(tokens)])
 
 
 class AnswerShapeTests(DictationCase):

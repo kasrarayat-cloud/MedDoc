@@ -19,12 +19,14 @@ hashes or ids.
 """
 from __future__ import annotations
 
+import bisect
 import hashlib
 import json
 import math
 import re
 import unicodedata
 import uuid
+from collections import Counter
 from datetime import date
 from difflib import SequenceMatcher
 
@@ -698,6 +700,90 @@ def machine_words(version) -> list:
     return out
 
 
+# The alignment's bounds (the confirmed words against the machine's, for their times only): a gap of the two word lists
+# is compared word by word only when it holds at most GAP_CELLS pairs, since difflib's matcher is worse than quadratic
+# on repetitive words (measured: 2,600 words of 'the' against 'the a' took 285 s, past the web's 120 s timeout); a larger
+# gap is split at the words found exactly once on each side; one with none, or any gap once ALIGN_BUDGET word visits are
+# spent, is left unaligned, and its words have no time (SPEC 3.5's 'or None').
+GAP_CELLS = 10_000
+ALIGN_BUDGET = 2_000_000
+
+
+def _increasing(pairs):
+    """The longest run of ``pairs`` (sorted by their first position) whose second positions increase."""
+    tails, ends, before = [], [], [None] * len(pairs)
+    for index, (_i, j) in enumerate(pairs):
+        place = bisect.bisect_left(tails, j)
+        if place == len(tails):
+            tails.append(j)
+            ends.append(index)
+        else:
+            tails[place], ends[place] = j, index
+        before[index] = ends[place - 1] if place else None
+    run, index = [], ends[-1] if ends else None
+    while index is not None:
+        run.append(pairs[index])
+        index = before[index]
+    return run[::-1]
+
+
+def align_words(a, b):
+    """(opcodes, work): how the word keys ``b`` (the confirmed words) map onto ``a`` (the machine's), as difflib's
+    (tag, i1, i2, j1, j2) in order, with one more tag, 'unaligned', for a gap left unmatched (see GAP_CELLS); ``work``
+    is the word visits spent, never more than about ALIGN_BUDGET. Equal ends first, then the words unique on both sides
+    of a gap as anchors (their longest increasing run), then each gap between them the same way. Positions only."""
+    out, work = [], 0
+    stack = [('gap', 0, len(a), 0, len(b))]
+    while stack:
+        item = stack.pop()
+        if item[0] == 'op':
+            out.append(item[1])
+            continue
+        _, alo, ahi, blo, bhi = item
+        head = 0
+        while alo + head < ahi and blo + head < bhi and a[alo + head] == b[blo + head]:
+            head += 1
+        tail = 0
+        while ahi - tail > alo + head and bhi - tail > blo + head and a[ahi - 1 - tail] == b[bhi - 1 - tail]:
+            tail += 1
+        work += head + tail + 1
+        middle = []
+        mlo, mhi, nlo, nhi = alo + head, ahi - tail, blo + head, bhi - tail
+        if mlo == mhi and nlo == nhi:
+            pass
+        elif mlo == mhi:
+            middle = [('op', ('insert', mlo, mlo, nlo, nhi))]
+        elif nlo == nhi:
+            middle = [('op', ('delete', mlo, mhi, nlo, nlo))]
+        elif (mhi - mlo) * (nhi - nlo) <= GAP_CELLS:
+            work += (mhi - mlo) * (nhi - nlo)
+            middle = [('op', (tag, mlo + i1, mlo + i2, nlo + j1, nlo + j2)) for tag, i1, i2, j1, j2 in
+                      SequenceMatcher(None, a[mlo:mhi], b[nlo:nhi], autojunk=False).get_opcodes()]
+        elif work > ALIGN_BUDGET:
+            middle = [('op', ('unaligned', mlo, mhi, nlo, nhi))]
+        else:
+            work += (mhi - mlo) + (nhi - nlo)
+            seen_a, seen_b = Counter(a[mlo:mhi]), Counter(b[nlo:nhi])
+            only_b = {b[j]: j for j in range(nlo, nhi) if seen_b[b[j]] == 1}
+            anchors = _increasing([(i, only_b[a[i]]) for i in range(mlo, mhi)
+                                   if seen_a[a[i]] == 1 and a[i] in only_b])
+            if not anchors:
+                middle = [('op', ('unaligned', mlo, mhi, nlo, nhi))]
+            else:
+                ai, bj = mlo, nlo
+                for i, j in anchors:
+                    middle += [('gap', ai, i, bj, j), ('op', ('equal', i, i + 1, j, j + 1))]
+                    ai, bj = i + 1, j + 1
+                middle.append(('gap', ai, mhi, bj, nhi))
+        # processed in order: the equal head, the middle, the equal tail (a stack, so pushed in reverse)
+        if tail:
+            stack.append(('op', ('equal', ahi - tail, ahi, bhi - tail, bhi)))
+        stack.extend(reversed(middle))
+        if head:
+            stack.append(('op', ('equal', alo, alo + head, blo, blo + head)))
+    return out, work
+
+
 def _span(items):
     timed = [(start, end) for _text, start, end in items if start is not None]
     return (min(start for start, _ in timed), max(end for _, end in timed)) if timed else (None, None)
@@ -716,9 +802,8 @@ def doctor_transcript(text: str, machine) -> dict:
     spoken = machine_words(machine)
     times = [(None, None)] * len(words)
     changed = 0
-    matcher = SequenceMatcher(None, [word_key(item[0]) for item in spoken], [word_key(word) for _, word in words],
-                              autojunk=False)
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+    opcodes, _work = align_words([word_key(item[0]) for item in spoken], [word_key(word) for _, word in words])
+    for tag, i1, i2, j1, j2 in opcodes:
         if tag == 'equal':
             for offset in range(j2 - j1):
                 times[j1 + offset] = spoken[i1 + offset][1:]
@@ -726,6 +811,8 @@ def doctor_transcript(text: str, machine) -> dict:
             span = _span(spoken[i1:i2])
             for position in range(j1, j2):
                 times[position] = span
+            changed += max(i2 - i1, j2 - j1)
+        elif tag == 'unaligned':  # too large to compare word by word: no time, never a guess
             changed += max(i2 - i1, j2 - j1)
         else:
             changed += (i2 - i1) + (j2 - j1)
