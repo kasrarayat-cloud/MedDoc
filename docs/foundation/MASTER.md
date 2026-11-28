@@ -123,6 +123,7 @@ a pointer and go and read the ruling.**
    |---|---|---|
    | the live QUEUE, open items, `## Rules`, `## Invariants` | `docs/foundation/RELAY.md` | **READ IT WHOLE** |
    | which ruling, what STATUS, what it decided | `docs/foundation/RULINGS.md` | **READ IT WHOLE** |
+   | ⚠️ **2026-11-28 — the `RULINGS.md` row above no longer holds:** the index is 154,637 characters, over the read limit again (the `RELAY.md` row still holds: 126,619) | the `READ-PROTOCOL: OVERSIZE` banner at line 3 of `docs/foundation/RULINGS.md` | **read that banner first**: grep by number in both paths, then read by line range, never the whole file |
    | any CLOSED arc — a deploy, a citation, a past item's proof | `docs/foundation/relay/` (26 files) | grep **head AND archives** |
    | any ruling's REASONING — argument, measurements, reversal path | `docs/foundation/rulings/` (5 files) | grep **head AND archives** |
 
