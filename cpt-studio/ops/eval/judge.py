@@ -10,11 +10,15 @@ gate PASS, FAIL, INVALID or INSUFFICIENT exactly as section 8.2 says:
   computed with the key that passed validation (its key_sha256 and doc_id), or a sealed key that is not the one
   committed before the first paid send (gate.key_sha256); an instance that is not the synthetic test instance named in
   the acceptance file - an I9 arm's included. The format pair's other paid arms are held to the same rules (findings
-  M-r2-repairs-0, M-r2-paid-1): each format document's latest flags-off upload and each I9 comparison's ICD10=checker
-  upload, by their ledger reports - their own INVALID causes and every sent request against the template pins
-  (report.py carries each run's system text hash and parameters) - and a flags-off arm is an upload of its own. An
-  INVALID run in the format pair is never a pass of what rests on it: I6, I9 and A5 are INVALID, and so both features
-  (findings M-r1-falsegreen-1, M-r1-paidsafety-1).
+  M-r2-repairs-0, M-r2-paid-1): each format document's latest flags-off upload, and its ICD10=checker upload - the one
+  its I9 comparison names, or else its latest, so a comparison left out of the input never passes over an INVALID
+  checker arm (lane M repair round 3) - by their ledger reports: their own INVALID causes, every sent request against
+  the template pins (report.py carries each run's system text hash and parameters), and the instance each report names
+  shown to be the test instance (report.py carries its export's instance block; a report naming none fails closed);
+  a flags-off arm is an upload of its own, and its report shows both flags off - no round coded with an ICD-10 mode,
+  no answer search, no automatic round - else the format pair FAILs (lane M repair round 3, M-r2-paid-1's residual).
+  An INVALID run in the format pair is never a pass of what rests on it: I6, I9 and A5 are INVALID, and so both
+  features (findings M-r1-falsegreen-1, M-r1-paidsafety-1).
 - **The format pair** is its two committed documents (format_pair.short and .realistic), each once (finding
   M-r1-paidsafety-3); not gate evidence, but I6 reads its rounds - the I9 checker arms' round 1 too - I9 its
   comparisons, and A4 and A5 its rows. The walk's evidence (format_pair.walk: walk.cjs --practice-export's, schema
@@ -28,7 +32,11 @@ gate PASS, FAIL, INVALID or INSUFFICIENT exactly as section 8.2 says:
   it replaced, which must have run: a report of at least one of its documents is in the ledger - a pair stopped after
   its first document is replaced without its second, finding M-r2-repairs-2), any pair after the order is a whole
   reserve pair, each pair's documents are exactly its committed short and realistic slots, and no pair or document is
-  judged twice. Anything else is never a pass: both features FAIL, with the reasons.
+  judged twice. Lane M repair round 3: a reserve pair after the order may be named with one of its documents (8.4
+  steps 1 and 7: the ceiling stopped it before its second) - that document judged on its rows, the pair's kinds never
+  counted toward coverage - and a reserve pair may list under ``replaces`` the reserve pairs it replaced in turn (each
+  another reserve pair that ran, named nowhere else; 'R2 in place of R1 in place of P2'). Anything else is never a
+  pass: both features FAIL, with the reasons.
 - **The ICD-10 gates**, over the three gate pairs: I1-I6 from the scores' rows, I6 also from the format pair's rounds
   and each I9 checker arm's round 1 (score.py i9's ``arms``: an Unreadable round, the two F4 shapes); I7 from the
   walk's evidence; I8 when every gate document's cost and minutes are measured and the owner was told; I9, a
@@ -63,10 +71,13 @@ none at all is refused (findings M-r1-falsegreen-2, M-r1-paidsafety-4). The inpu
 unless every named document's cost report is one of the ledger's; the ledger holds both format documents' off, on and
 checker arms; every ledger report names a committed slot under its own pair (finding M-r2-paid-4); every upload of a
 committed document is judged - a named document's cost report, an I9 comparison's checker upload, its document's
-latest flags-off upload, or a sealed upload of a pair a named reserve pair replaced - or INVALID and made before the
-judged upload of its document and arm: INVALID by its own report, or named under ``attempts`` whole and INVALID by its
-key, score or instance (finding M-r2-paid-0; 8.2: only an INVALID run is run again); and the throughput report is
-report.py summary over this very ledger (finding M-r2-paid-2). The money the verdict states (stop_rule_inputs) is the
+flags-off or checker upload the judge holds, or a sealed upload of a retired pair (one a named reserve pair replaced)
+- or INVALID and made before the judged upload of its document and arm: INVALID by its own report (its cost, its
+requests, its instance), or named under ``attempts`` whole and INVALID by its key (finding M-r2-paid-0; 8.2: only an
+INVALID run is run again); every attempt's files describe that very upload - its score of that document and upload,
+its key check validating the key the score names, the upload a flags-on one under the pair named - else the input is
+refused (lane M repair round 3: an upload is never shown INVALID by files that are not its own); and the throughput
+report is report.py summary over this very ledger (finding M-r2-paid-2). The money the verdict states (stop_rule_inputs) is the
 ledger's own - its running total, its costliest round and the ceiling - and the exit is 1 when the ledger is past the
 ceiling, whatever the gates (R3-20: "within $20 spent"). Every verdict states that the keys are AI-made: the weaker
 kind of accuracy proof (D-F-54).
@@ -79,9 +90,10 @@ Command lines:
 
 JUDGE_INPUT.json (schema cpt-studio-eval-judge-input@1) names the acceptance file and the worktree it is committed in,
 the format pair's documents ({doc_id, score, cost, key_check}) with the walk's evidence and the two I9 comparisons, the
-gate pairs' documents in the committed order (each pair {pair, documents}: a reserve pair is named by its own name),
-the attempts (``attempts``: [{pair, doc_id, score, cost, key_check}], each upload INVALID by its key, score or instance
-and so run again - an upload INVALID by its own cost report or pins needs no naming),
+gate pairs' documents in the committed order (each pair {pair, documents}: a reserve pair is named by its own name,
+with ``replaces``: [names] when it replaced reserve pairs in turn), the attempts (``attempts``: [{pair, doc_id, score,
+cost, key_check}], each an upload INVALID by its key and so run again, named with that upload's own files - an upload
+INVALID by its own cost report, requests or instance needs no naming),
 the ledger (``ledger``: report.py's LEDGER_DIR), the leak scans made after the program (``leak_scans``: leak_scan.py's
 --out files), the throughput report, DECISIONS.md (``decisions``, its path) and the rows recording what the owner was
 told (``owner_told``: {"I8": [ROW, ...], "I9": [ROW, ...], "A8": [ROW, ...]}, each ROW {"decision": "Dnnn", "at":
@@ -126,6 +138,7 @@ I9_MODES = ['on', 'checker']  # the ICD-10 mode of each I9 arm's round 1 (D-X-54
 LEAK_SCHEMA = 'cpt-studio-eval-leak-scan@1'
 WALK_SCHEMA = 'cpt-studio-walk-export-evidence@1'  # walk.cjs --practice-export's evidence: I7 and A5's change
 READER = 'coding_reader'  # the round-1 reader request of a gate or reserve document is held to its committed hash
+ANSWER_PURPOSES = ('answer_finder', 'answer_checker')  # the answer search's two sends (studio.jobs): never with it off
 FORMAT_INVALID = 'the format pair has an INVALID run: run it again (8.2), never a pass'
 LIVE_WEB_PORTS = (9150, 9151)
 SHARED_TREE = Path('/opt/meddoc-pro')
@@ -251,15 +264,38 @@ def _walk_on_test_instance(walk, acceptance, ports=()) -> bool:
             and low <= port <= high and bool(ports) and all(item == port for item in ports))
 
 
+def _instance_contradicts(instance, acceptance) -> bool:
+    """Whether a ledger report's instance block (report.py's INSTANCE_KEYS of its export's) names an instance that is
+    not the synthetic test instance: a value it holds that differs from the acceptance file's - a site that is not
+    synthetic-only, another database, a live port or one outside the port range, another revision. A block it does not
+    hold, or a value it leaves unset, shows nothing either way: an unjudged upload is never shown INVALID by what its
+    report does not say (lane M repair round 3; a held arm must show the test instance, held_arm_problems)."""
+    if not isinstance(instance, dict):
+        return False
+    wanted = _dict(_dict(acceptance).get('instance'))
+    low, high = (_list(wanted.get('port_range')) + [None, None])[:2]
+    port, name, sha = instance.get('instance_port'), instance.get('db_name'), instance.get('release_sha')
+    wanted_name, wanted_sha = wanted.get('db_name'), wanted.get('release_sha')
+    return (instance.get('synthetic_only') is False
+            or (isinstance(name, str) and bool(name) and isinstance(wanted_name, str) and name != wanted_name)
+            or (isinstance(port, int) and not isinstance(port, bool)
+                and (port in LIVE_WEB_PORTS or (low is not None and high is not None and not low <= port <= high)))
+            or (isinstance(sha, str) and bool(sha) and isinstance(wanted_sha, str) and bool(wanted_sha)
+                and sha != wanted_sha))
+
+
 def report_problems(report, acceptance: dict, *, sealed: bool, doc_id=None) -> list:
     """Why one ledger report's upload is INVALID by what the report itself holds (8.2): its cost report's own
-    INVALID causes (a usage it cannot price, a cost that is not the console's), no paid run, or a sent request that is not
-    a committed pin - a gate or reserve document's round-1 reader request against gate.reader_round1_sha256, every other
-    against its purpose's template pins (system text and parameters: report.py carries both, findings M-r2-paid-1,
-    M-r2-repairs-0). A key, a score or an instance is not in a ledger report: an upload INVALID only by those is named
-    under the input's ``attempts`` and held by invalid_reasons. Reasons naming ids only."""
+    INVALID causes (a usage it cannot price, a cost that is not the console's), an instance it names that is not the
+    synthetic test instance (report.py carries the export's instance block, lane M repair round 3), no paid run, or a
+    sent request that is not a committed pin - a gate or reserve document's round-1 reader request against
+    gate.reader_round1_sha256, every other against its purpose's template pins (system text and parameters: report.py
+    carries both, findings M-r2-paid-1, M-r2-repairs-0). A key is not in a ledger report: an upload INVALID only by its
+    key is named under the input's ``attempts`` and held by key_causes. Reasons naming ids only."""
     report = _dict(report)
     reasons = [f'cost: {problem}' for problem in _list(report.get('invalid'))]
+    if _instance_contradicts(report.get('instance'), acceptance):  # lane M repair round 3 (M-r2-paid-1's residual)
+        reasons.append('not the synthetic test instance the acceptance file names (the instance its report names)')
     runs = [_dict(run) for run in _list(report.get('runs'))]
     sent = [run for run in runs if run.get('sent') is True]
     if not sent:
@@ -278,36 +314,75 @@ def report_problems(report, acceptance: dict, *, sealed: bool, doc_id=None) -> l
     return reasons
 
 
-def invalid_reasons(doc: dict, acceptance: dict, *, sealed: bool) -> list:
-    """Why one document's runs cannot be judged (8.2's INVALID), as reasons naming ids only."""
+def _validations(check, doc_id, scored_with) -> list:
+    """The key check's entries for ``doc_id`` that validated the very key a score was computed with (its key_sha256);
+    none when the score names no key."""
+    if not isinstance(scored_with, str) or not _SHA256.fullmatch(scored_with):
+        return []
+    return [item for item in (_dict(entry) for entry in _list(_dict(check).get('keys')))
+            if item.get('doc_id') == doc_id and item.get('key_sha256') == scored_with]
+
+
+def file_problems(doc: dict) -> list:
+    """Why one document's named files - its score, its cost report and its key check - are not one flags-on upload of
+    it under the pair it is named in, scored with a key its key check validated (lane M repair round 3, finding 'the
+    attempts channel accepts mismatched files', the class of M-r2-paid-0): no score; a score of another document (its
+    doc_id); a key check that names no validation of the key the score was computed with (its doc_id and key_sha256 - a
+    score naming no key included; finding M-r1-falsegreen-8); no cost report, or one of another upload (its encounter
+    and doc_id); a cost report that is not this document's flags-on upload under its pair (its pair and arm; findings
+    M-r2-paid-4, M-r2-repairs-0). Each is a slip of the input, never a property of an upload: a judged document with one
+    is INVALID (fail closed, never a pass), and an attempt with one refuses the input - an upload is never shown INVALID
+    by files that are not its own. Ids only."""
     reasons = []
     score, cost, check = _dict(doc.get('score_data')), _dict(doc.get('cost_data')), _dict(doc.get('key_check_data'))
     doc_id = doc.get('doc_id')
-    # the key: the validation of the very key the score was computed with (its key_sha256), and a sealed key the one
-    # committed before the first paid send (finding M-r1-falsegreen-8)
-    scored_with = score.get('key_sha256')
-    named = isinstance(scored_with, str) and bool(_SHA256.fullmatch(scored_with))
-    entries = [_dict(item) for item in _list(check.get('keys')) if _dict(item).get('doc_id') == doc_id]
-    same = [item for item in entries if named and item.get('key_sha256') == scored_with]
-    if not entries or (same and not all(item.get('ok') and item.get('icd_checked') for item in same)):
-        reasons.append('the key failed validation, or its ICD-10-CM codes were not checked')
-    elif not same:
-        reasons.append('the score was not computed with the key that passed validation (its key_sha256)')
-    if score and score.get('doc_id') != doc_id:
+    if not score:
+        reasons.append('no score')
+    elif score.get('doc_id') != doc_id:
         reasons.append('the score is not this document\'s (its doc_id)')
-    if sealed and (not named or scored_with != _dict(_dict(acceptance.get('gate')).get('key_sha256')).get(doc_id)):
-        reasons.append('the key is not the one committed before the first paid send (gate.key_sha256)')
+    if not _validations(check, doc_id, score.get('key_sha256')):
+        reasons.append('the key check names no validation of the key the score was computed with (its doc_id and '
+                       'key_sha256)')
     if not cost:
         reasons.append('no cost report: its runs are not shown priced')
-    elif score and (cost.get('encounter') != score.get('encounter') or cost.get('doc_id') != doc_id):
+    elif cost.get('doc_id') != doc_id or (score and cost.get('encounter') != score.get('encounter')):
         reasons.append('the cost report is not the scored upload\'s (its encounter and doc_id)')
-    if cost and (cost.get('pair') != doc.get('pair') or cost.get('arm') != 'on'):  # findings M-r2-paid-4, M-r2-repairs-0
+    if cost and (cost.get('pair') != doc.get('pair') or cost.get('arm') != 'on'):
         reasons.append('the cost report is not this document\'s flags-on upload under the pair it is named in (its pair '
                        'and arm)')
+    return reasons
+
+
+def key_causes(doc: dict, acceptance: dict, *, sealed: bool) -> list:
+    """The key's INVALID causes (8.2: a key that failed validation), read from files that describe one upload
+    (file_problems empty): the validation of the very key the score was computed with failed, or did not check its
+    ICD-10-CM codes; a sealed document's score computed with a key that is not the one committed before the first paid
+    send (gate.key_sha256; finding M-r1-falsegreen-8) - the walk's answers file is built from that key, so the upload's
+    answers round ran on it. The only causes an attempt is named for (lane M repair round 3): what a ledger report
+    shows - its cost, its requests, its instance - report_problems reads from the report itself, never from a score."""
+    reasons = []
+    score, check = _dict(doc.get('score_data')), _dict(doc.get('key_check_data'))
+    doc_id, scored_with = doc.get('doc_id'), score.get('key_sha256')
+    same = _validations(check, doc_id, scored_with)
+    if same and not all(item.get('ok') and item.get('icd_checked') for item in same):
+        reasons.append('the key failed validation, or its ICD-10-CM codes were not checked')
+    named = isinstance(scored_with, str) and bool(_SHA256.fullmatch(scored_with))
+    if sealed and (not named or scored_with != _dict(_dict(acceptance.get('gate')).get('key_sha256')).get(doc_id)):
+        reasons.append('the key is not the one committed before the first paid send (gate.key_sha256)')
+    return reasons
+
+
+def invalid_reasons(doc: dict, acceptance: dict, *, sealed: bool) -> list:
+    """Why one judged document's runs cannot be judged (8.2's INVALID; fail closed, never a pass): its files' slips
+    (file_problems), its key's causes (key_causes), its cost report's own causes, and its export's - no paid run, no
+    round-1 reader request to hold to its committed hash, an instance that is not the synthetic test instance, a sent
+    request that is not a committed pin. Reasons naming ids only."""
+    reasons = file_problems(doc) + key_causes(doc, acceptance, sealed=sealed)
+    score, cost = _dict(doc.get('score_data')), _dict(doc.get('cost_data'))
+    doc_id = doc.get('doc_id')
     for problem in _list(cost.get('invalid')):
         reasons.append(f'cost: {problem}')
     if not score:
-        reasons.append('no score')
         return reasons
     sent = [run for run in _list(score.get('runs')) if run.get('sent')]
     if not sent:
@@ -472,14 +547,10 @@ def _ran(ledger: list, pair, doc_ids) -> bool:
                for doc_id in _list(doc_ids))
 
 
-def slot_problems(gate_pairs, acceptance: dict, ledger=None) -> tuple:
-    """(problems, replaced): the input's gate pairs held to the committed slots (findings M-r1-falsegreen-3,
-    M-r1-paidsafety-2). The i-th pair is gate.order's i-th pair or a whole reserve pair in its place - which replaces a
-    pair that ran (a report of at least one of its documents in the ledger), recorded as replaced - any pair after the
-    order a whole reserve pair;
-    each pair's documents exactly its committed short and realistic slots (never 'LEAD'); no pair, and no document,
-    judged twice. Ids only."""
-    gate = _dict(acceptance.get('gate'))
+def _committed_pairs(acceptance: dict) -> tuple:
+    """(order, committed, reserve): gate.order's pair names, each gate and reserve pair's [short, realistic] slots, and
+    the reserve pairs' names."""
+    gate = _dict(_dict(acceptance).get('gate'))
     order = [name for name in _list(gate.get('order')) if isinstance(name, str)]
     committed, reserve = {}, set()
     for group in ('pairs', 'reserve'):
@@ -487,27 +558,88 @@ def slot_problems(gate_pairs, acceptance: dict, ledger=None) -> tuple:
             committed[name] = [_dict(slot).get('short'), _dict(slot).get('realistic')]
             if group == 'reserve':
                 reserve.add(name)
-    problems, replaced, docs_seen = [], [], set()
-    for index, pair in enumerate(_list(gate_pairs)):  # a pair listed twice judges its documents twice (below)
-        name = _dict(pair).get('pair')
+    return order, committed, reserve
+
+
+def retired_pairs(gate_pairs, acceptance: dict) -> set:
+    """The pairs whose uploads are retired, judged nowhere, their cost counted toward the $20 (8.4 step 5: a pair whose
+    document drove a fix retires and is replaced from the reserve): each order pair a named reserve pair took the place
+    of, and each reserve pair a named reserve pair lists under ``replaces`` - a replacement whose document drove a fix
+    too, replaced in turn (lane M repair round 3) - when it is another reserve pair named nowhere as a pair. One rule for
+    slot_problems' record and unjudged_uploads' accounting."""
+    order, _, reserve = _committed_pairs(acceptance)
+    pairs = [_dict(pair) for pair in _list(gate_pairs)]
+    named = {pair.get('pair') for pair in pairs}
+    out = set()
+    for index, pair in enumerate(pairs):
+        name = pair.get('pair')
+        if name not in reserve:
+            continue
+        if index < len(order) and name != order[index]:
+            out.add(order[index])
+        out |= {earlier for earlier in _list(pair.get('replaces'))
+                if isinstance(earlier, str) and earlier in reserve and earlier != name and earlier not in named}
+    return out
+
+
+def slot_problems(gate_pairs, acceptance: dict, ledger=None) -> tuple:
+    """(problems, replaced, stopped, not_counted): the input's gate pairs held to the committed slots (findings
+    M-r1-falsegreen-3, M-r1-paidsafety-2). The i-th pair is gate.order's i-th pair or a whole reserve pair in its place
+    - which replaces a pair that ran (a report of at least one of its documents in the ledger), recorded as replaced -
+    any pair after the order a reserve pair; each pair's documents exactly its committed short and realistic slots
+    (never 'LEAD'); no pair, and no document, judged twice. Lane M repair round 3 (the finding 'a coverage reserve pair
+    stopped by the ceiling before its second document can be neither named nor left out'):
+    - a reserve pair after the order may be named with ONE of its committed documents (8.4 steps 1 and 7: the check
+      before a pair's second document can stop it): that document's rows are judged as every gate document's, and the
+      pair's kinds are not counted toward coverage (``not_counted``, its document ids; ``stopped``, the record); its
+      other document's uploads, if any, are judged nowhere, so unjudged_uploads holds each to be INVALID;
+    - a reserve pair may list under ``replaces`` the reserve pairs it replaced in turn in its place (8.4 step 5: a
+      replacement's document drove a fix too): each another reserve pair, named nowhere else (as a pair, or in another
+      ``replaces``), that ran - recorded in the chain ('R2 in place of R1 in place of P2'); retired_pairs retires them.
+    Ids only."""
+    order, committed, reserve = _committed_pairs(acceptance)
+    pairs = [_dict(pair) for pair in _list(gate_pairs)]
+    names = [pair.get('pair') for pair in pairs]
+    problems, replaced, stopped, not_counted, docs_seen, chained = [], [], [], set(), set(), []
+    for index, pair in enumerate(pairs):  # a pair listed twice judges its documents twice (below)
+        name = pair.get('pair')
         place = order[index] if index < len(order) else None
+        chain = pair.get('replaces', [])
+        if not isinstance(chain, list) or not all(isinstance(item, str) for item in chain):
+            problems.append(f'{name!r}: its replaces is not a list of reserve pair names')
+            chain = []
+        if chain and name not in reserve:
+            problems.append(f'{name!r} lists replaced pairs: only a reserve pair replaces a reserve pair')
+        for earlier in chain:
+            if earlier not in reserve or earlier == name:
+                problems.append(f'{name} replaces {earlier!r}, which is not another reserve pair')
+            elif earlier in names or earlier in chained:
+                problems.append(f'{earlier} is named twice: as a pair, or in two replaces')
+            elif not _ran(ledger, earlier, committed.get(earlier)):
+                problems.append(f'{name} replaces {earlier}, which never ran (no report of either of its documents in '
+                                f'the ledger)')
+            chained.append(earlier)
         if name != place and name not in reserve:
             problems.append(f"pair {index + 1} is {name!r}, not {place or 'a reserve pair'} or a whole reserve pair")
-        elif name in reserve and place is not None:
-            replaced.append(f'{name} in place of {place}')
-            if not _ran(ledger, place, committed.get(place)):
+        elif name in reserve and (place is not None or chain):
+            replaced.append(' in place of '.join([name] + chain[::-1] + ([place] if place is not None else [])))
+            if place is not None and not _ran(ledger, place, committed.get(place)):
                 problems.append(f'{name} replaces {place}, which never ran (no report of either of its documents in the '
                                 f'ledger)')
-        ids = [_dict(doc).get('doc_id') for doc in _list(_dict(pair).get('documents'))]
+        ids = [_dict(doc).get('doc_id') for doc in _list(pair.get('documents'))]
         slots = committed.get(name) or []
-        if len(slots) != 2 or not all(isinstance(item, str) and item and item != 'LEAD' for item in slots) \
-                or sorted(map(str, ids)) != sorted(slots):
+        filled = len(slots) == 2 and all(isinstance(item, str) and item and item != 'LEAD' for item in slots)
+        half = place is None and name in reserve and len(ids) == 1 and ids[0] in slots
+        if not filled or not (sorted(map(str, ids)) == sorted(slots) or half):
             problems.append(f'{name!r}: its documents are not its committed short and realistic slots')
+        elif half:
+            stopped.append(f'{name} after the order with {ids[0]} alone: its kinds are not counted toward coverage')
+            not_counted.add(ids[0])
         for doc_id in ids:
             if doc_id in docs_seen:
                 problems.append(f'{doc_id!r} is judged twice')
             docs_seen.add(doc_id)
-    return problems, replaced
+    return problems, replaced, stopped, not_counted
 
 
 def i9_problems(nine: list, fmt_docs: list, committed: list, ledger: list) -> list:
@@ -592,6 +724,56 @@ def arm_rows(facts) -> list:
     return rows
 
 
+def held_format_arms(ledger: list, committed_fmt, nine) -> dict:
+    """{(doc_id, arm): report}: the flags-off and ICD10=checker upload of each committed format document that the judge
+    holds by its ledger report (findings M-r2-repairs-0, M-r2-paid-1): its latest flags-off upload (an INVALID attempt
+    before it is run again, never judged); and the checker upload an I9 comparison names, or else its latest checker
+    upload - so an INVALID checker arm is never passed over because its comparison was left out of the input (lane M
+    repair round 3, M-r2-repairs-0's residual). One rule for the verdict (judge) and the ledger's accounting
+    (unjudged_uploads): every arm with an upload has a judged one."""
+    reports = [item for item in _list(ledger) if _dict(item).get('pair') == 'FORMAT'
+               and _dict(item).get('doc_id') in committed_fmt]
+    out = {(item.get('doc_id'), 'off'): item
+           for item in reporting.latest_uploads([item for item in reports if item.get('arm') == 'off'])}
+    named = {_dict(item).get('checker_encounter') for item in _list(nine)}
+    for item in reports:
+        if item.get('arm') == 'checker' and item.get('encounter') in named:
+            out[(item.get('doc_id'), 'checker')] = item
+    for item in reporting.latest_uploads([item for item in reports if item.get('arm') == 'checker']):
+        out.setdefault((item.get('doc_id'), 'checker'), item)
+    return out
+
+
+def held_arm_problems(report, acceptance: dict) -> list:
+    """Why a format document's flags-off or ICD10=checker upload, held by its ledger report alone, is INVALID (findings
+    M-r2-repairs-0, M-r2-paid-1): the report's own causes (report_problems) and, failing closed, an instance it does
+    not show to be the synthetic test instance (lane M repair round 3, M-r2-paid-1's residual) - a report naming none
+    was written before report.py carried it: run report.py document on its export again."""
+    why = report_problems(report, acceptance, sealed=False)
+    if not _is_test_instance(_dict(report).get('instance'), acceptance):
+        why.append('its report does not show the synthetic test instance the acceptance file names (a report naming no '
+                   'instance was written before report.py carried it: run report.py document on its export again)')
+    return why
+
+
+def flags_off_problems(report) -> tuple:
+    """(unknown, on) of a flags-off arm's report (lane M repair round 3, M-r2-paid-1's residual; 8.3: both flags off,
+    release 2's behaviour): ``unknown`` when a round does not name its ICD-10 mode (a report written before report.py
+    carried it, or no round at all); ``on`` what shows a feature on - a round coded with ICD-10 on or checker (D-X-54:
+    the mode a round is coded with is in its context), a run of the answer search, an automatic round."""
+    report = _dict(report)
+    rounds = _list(report.get('rounds'))
+    unknown = not rounds or any(not isinstance(item, dict) or 'icd10' not in item for item in rounds)
+    on = []
+    if any(isinstance(item, dict) and item.get('icd10') not in (None, 'off') for item in rounds):
+        on.append('a round coded with ICD-10 on or checker')
+    if any(_dict(run).get('purpose') in ANSWER_PURPOSES for run in _list(report.get('runs'))):
+        on.append('a run of the answer search')
+    if any(isinstance(item, dict) and item.get('automatic') for item in rounds):
+        on.append('an automatic round')
+    return unknown, on
+
+
 def walk_problems(walk, acceptance: dict, ports) -> list:
     """Why the walk's evidence is not I7's and A5's on the test instance (findings M-r1-paidsafety-1, M-r2-repairs-3,
     M-r2-paid-8): not walk.cjs's export evidence (cpt-studio-walk-export-evidence@1, which carries base_url and
@@ -660,26 +842,34 @@ def judge(bundle: dict, acceptance: dict, provenance: dict) -> dict:
     # template pins; a flags-off arm is its own upload, never the on or checker one; and the checker arm's round 1 read by
     # I6 as a scored document's rounds are (0 Unreadable, the two F4 shapes counted wherever they occur)
     fmt_reports = [item for item in ledger if item.get('pair') == 'FORMAT' and item.get('doc_id') in committed_fmt]
-    latest_off = {item.get('doc_id'): item for item in reporting.latest_uploads(
-        [item for item in fmt_reports if item.get('arm') == 'off'])}
+    held = held_format_arms(ledger, committed_fmt, nine)
     paired = {_dict(doc.get('score_data')).get('encounter') for doc in fmt_docs} | {
         _dict(item).get('checker_encounter') for item in nine}
     for name in committed_fmt:
-        off = latest_off.get(name)
+        off = held.get((name, 'off'))
         if off is None:
             continue  # input_problems refuses a ledger without it
-        why = report_problems(off, acceptance, sealed=False)
+        why = held_arm_problems(off, acceptance)
+        # its flags (lane M repair round 3, M-r2-paid-1's residual): both off, as release 2 - shown by its report
+        unknown, on = flags_off_problems(off)
+        if unknown:
+            why.append('its report does not name the ICD-10 mode of each round (written before report.py carried it): '
+                       'run report.py document on its export again')
         if why:
             fmt_invalid = True
             out['invalid'].append({'doc_id': name, 'pair': 'FORMAT', 'arm': 'off', 'why': why})
+        if on:
+            fmt_why.append(f"{name}: its flags-off arm ran with a feature on ({', '.join(on)}), not with both flags off")
         if off.get('encounter') in paired:
             fmt_why.append(f'{name}: its flags-off arm is its flags-on or ICD10=checker upload, not an upload of its own')
-    checker_rows = []
+    checker_rows, compared = [], set()
     for index, item in enumerate(nine, 1):
         item = _dict(item)
         report = next((entry for entry in fmt_reports if entry.get('arm') == 'checker'
                        and entry.get('encounter') == item.get('checker_encounter')), None)
-        why = report_problems(report, acceptance, sealed=False) if report is not None else []
+        why = held_arm_problems(report, acceptance) if report is not None else []
+        if report is not None:
+            compared.add(report.get('doc_id'))
         if why:
             fmt_invalid = True
             out['invalid'].append({'doc_id': f'i9-{index}', 'pair': 'FORMAT', 'arm': 'checker', 'why': why})
@@ -693,6 +883,16 @@ def judge(bundle: dict, acceptance: dict, provenance: dict) -> dict:
                 nine_why.append(f"comparison {index}: its ICD10={arm} arm's round 1 is {entry.get('state')!r}, not done: "
                                 f'nothing was measured')
         checker_rows += [f'i9-{index} checker arm: {row}' for row in arm_rows(facts[1])]
+    # a format document's checker upload no comparison names is held all the same, its latest (lane M repair round 3,
+    # M-r2-repairs-0's residual): leaving a comparison out of the input never passes over an INVALID checker arm
+    for name in committed_fmt:
+        report = held.get((name, 'checker'))
+        if report is None or name in compared:
+            continue
+        why = held_arm_problems(report, acceptance)
+        if why:
+            fmt_invalid = True
+            out['invalid'].append({'doc_id': name, 'pair': 'FORMAT', 'arm': 'checker', 'why': why})
     fmt_why += checker_rows
     walk_why = walk_problems(walk, acceptance, [_dict(_dict(doc.get('score_data')).get('instance')).get('instance_port')
                                                 for doc in fmt_docs])
@@ -713,8 +913,8 @@ def judge(bundle: dict, acceptance: dict, provenance: dict) -> dict:
     scores = [_dict(doc.get('score_data')) for doc in gate_docs]
     expected = len(_list(_dict(acceptance.get('gate')).get('order'))) * 2
     short_of_pairs = len(gate_docs) < expected
-    slots, replaced = slot_problems(bundle.get('gate_pairs'), acceptance, ledger)
-    out['slots'] = {'problems': slots, 'replaced': replaced}
+    slots, replaced, stopped, not_counted = slot_problems(bundle.get('gate_pairs'), acceptance, ledger)
+    out['slots'] = {'problems': slots, 'replaced': replaced, 'stopped': stopped}
 
     icd = {}
     for gate in ICD_GATES:
@@ -750,11 +950,13 @@ def judge(bundle: dict, acceptance: dict, provenance: dict) -> dict:
         icd_verdict = worst([icd_verdict, FAIL])
     note = ('judged on the committed slots in the committed order' if not slots
             else 'not the committed slots: ' + '; '.join(slots))
-    note += ''.join(f'; {item}' for item in replaced)
+    note += ''.join(f'; {item}' for item in replaced + stopped)
     note += f'; only {len(gate_docs)} of {expected} gate documents' if short_of_pairs else ''
     out['icd'] = {'gates': icd, 'verdict': icd_verdict, 'note': note}
 
-    cover = coverage(scores)
+    # coverage over the gate pairs: a reserve pair stopped before its second document is judged on its rows, never
+    # counted toward coverage (lane M repair round 3; 8.4 step 7: the program ends, AUTO_ANSWER stays off)
+    cover = coverage([score for doc, score in zip(gate_docs, scores) if doc.get('doc_id') not in not_counted])
     fmt_scores = [_dict(doc.get('score_data')) for doc in fmt_docs]
     answers = {}
     for gate in ROW_AA_GATES:
@@ -848,10 +1050,12 @@ def load_bundle(input_path) -> tuple:
         raise JudgeInputError('the ledger holds no report')
     bundle = {'format_pair': {'documents': documents(fmt.get('documents'), 'FORMAT')},
               'walk': _read(fmt.get('walk'), base) or {}, 'i9': [_read(item, base) for item in _list(fmt.get('i9'))],
-              'gate_pairs': [{'pair': pair.get('pair'), 'documents': documents(pair.get('documents'), pair.get('pair'))}
+              # a reserve pair's replaces (the reserve pairs it replaced in turn) is carried as the input names it
+              'gate_pairs': [{'pair': pair.get('pair'), 'documents': documents(pair.get('documents'), pair.get('pair')),
+                              **({'replaces': pair['replaces']} if 'replaces' in pair else {})}
                              for pair in _list(spec.get('gate_pairs'))],
-              # an upload INVALID by what its cost report does not hold (its key, score or instance), named whole so
-              # the judge can hold it INVALID (finding M-r2-paid-0)
+              # an upload INVALID by what its cost report does not hold (its key), named whole with its own files so
+              # the judge can hold it INVALID (findings M-r2-paid-0; lane M repair round 3)
               'attempts': [doc for item in _list(spec.get('attempts')) for doc in documents([item], item.get('pair'))],
               'ledger': ledger, 'leak_scans': [_read(item, base) for item in _list(spec.get('leak_scans'))],
               'throughput': _read(spec.get('throughput'), base) or {}, 'owner_told': spec.get('owner_told'),
@@ -879,32 +1083,40 @@ def unjudged_uploads(bundle: dict, acceptance: dict, ledger: list) -> list:
     """The ledger's uploads of a committed document that the input judges nowhere and that are not INVALID (finding
     M-r2-paid-0; 8.2: only an INVALID run is run again; 8.4 steps 5 and 7). An upload of a committed format or sealed
     document is judged when it is a named document's cost report, an I9 comparison's checker upload, or its document's
-    latest flags-off upload; a sealed upload of a pair a named reserve pair replaced is the retired pair's; any other
-    must be INVALID - by its own report (report_problems) or, named under the input's ``attempts`` with its score, cost
-    and key check, by invalid_reasons - and made before the judged upload of its document and arm. Ids only."""
+    flags-off or checker upload held_format_arms holds; a sealed upload of a retired pair (retired_pairs: an order pair
+    a named reserve pair replaced, or a reserve pair one lists under ``replaces``) is judged nowhere, by 8.4 step 5; any
+    other must be INVALID - by its own report (report_problems: its cost, its requests, its instance) or, named under
+    the input's ``attempts`` with its score, cost report and key check, by its key (key_causes) - and made before the
+    judged upload of its document and arm. An attempt's files must describe that very upload (file_problems: its score
+    of that document and upload, its key check validating the key the score names, the upload a flags-on one under the
+    pair named), else the input is refused: an upload is never shown INVALID by files that are not its own (lane M
+    repair round 3, finding 'the attempts channel accepts mismatched files', the class of M-r2-paid-0). Ids only."""
     gate = _dict(acceptance.get('gate'))
-    order = [name for name in _list(gate.get('order')) if isinstance(name, str)]
     reserve = set(_dict(gate.get('reserve')))
     sealed = {doc_id for group in ('pairs', 'reserve') for slot in _dict(gate.get(group)).values()
               for doc_id in (_dict(slot).get('short'), _dict(slot).get('realistic'))
               if isinstance(doc_id, str) and doc_id and doc_id != 'LEAD'}
-    fmt = {_dict(_dict(acceptance.get('format_pair')).get(name)).get('doc_id') for name in ('short', 'realistic')}
+    committed_fmt = [_dict(_dict(acceptance.get('format_pair')).get(name)).get('doc_id') for name in ('short', 'realistic')]
+    fmt = set(committed_fmt)
     named = [doc for doc in _named_documents(bundle) if isinstance(doc.get('cost_data'), dict)]
     checker_named = {_dict(item).get('checker_encounter') for item in _list(bundle.get('i9'))}
-    latest_off = {item.get('doc_id'): item for item in reporting.latest_uploads(
-        [item for item in ledger if item.get('pair') == 'FORMAT' and item.get('arm') == 'off'])}
-    replaced = {order[index] for index, pair in enumerate(_list(bundle.get('gate_pairs')))
-                if index < len(order) and _dict(pair).get('pair') in reserve and _dict(pair).get('pair') != order[index]}
-    attempts = [doc for doc in _list(bundle.get('attempts')) if isinstance(doc, dict)]
-    judged = {}  # (doc_id, arm): the judged upload's report
+    retired = retired_pairs(bundle.get('gate_pairs'), acceptance)
+    problems, attempts = [], []
+    for attempt in (doc for doc in _list(bundle.get('attempts')) if isinstance(doc, dict)):
+        cost = _dict(attempt.get('cost_data'))
+        if attempt.get('cost_data') not in ledger:
+            problems.append(f"{attempt.get('doc_id')}: an attempt whose cost report is not one of the ledger's reports")
+            continue
+        slips = file_problems(attempt)
+        if slips:
+            problems.append(f"{attempt.get('doc_id')} ({attempt.get('pair')} attempt, upload {cost.get('encounter')}): "
+                            f"an attempt whose files do not describe that upload ({'; '.join(slips)}) - an upload is "
+                            f'shown INVALID only by its own score, cost report and key check')
+            continue
+        attempts.append(attempt)
+    judged = dict(held_format_arms(ledger, committed_fmt, bundle.get('i9')))  # (doc_id, arm): the judged report
     for doc in named:
         judged[(doc.get('doc_id'), 'on')] = doc['cost_data']
-    for item in ledger:
-        if item.get('pair') == 'FORMAT' and item.get('arm') == 'checker' and item.get('encounter') in checker_named:
-            judged[(item.get('doc_id'), 'checker')] = item
-    for doc_id, item in latest_off.items():
-        judged[(doc_id, 'off')] = item
-    problems = []
     for item in ledger:
         doc_id, pair, arm, upload = item.get('doc_id'), item.get('pair'), item.get('arm'), item.get('encounter')
         if doc_id not in sealed and doc_id not in fmt:
@@ -912,25 +1124,25 @@ def unjudged_uploads(bundle: dict, acceptance: dict, ledger: list) -> list:
         if item is judged.get((doc_id, arm)) or any(item == doc['cost_data'] for doc in named) \
                 or (pair == 'FORMAT' and arm == 'checker' and upload in checker_named):
             continue
-        if pair in replaced:
-            continue  # the replaced pair's runs: retired with it (8.4 step 5), counted toward the $20
+        if pair in retired:
+            continue  # a retired pair's runs (8.4 step 5), counted toward the $20
         where = f'{doc_id} ({pair} {arm}, upload {upload})'
         why = report_problems(item, acceptance, sealed=pair != 'FORMAT', doc_id=doc_id)
         for attempt in attempts:
             if attempt.get('cost_data') == item:
-                why += invalid_reasons(attempt, acceptance, sealed=pair != 'FORMAT')
+                why += key_causes(attempt, acceptance, sealed=pair != 'FORMAT')
         if not why:
+            hint = (' - a reserve pair that ran is named: in the place it took, after the order (whole, or with its one '
+                    'document when the program ended before its second), or under the replaces of the reserve pair '
+                    'that took its place in turn' if pair in reserve else '')
             problems.append(f'{where}: the ledger holds it, the input judges it nowhere, and it is not INVALID - only an '
-                            f'INVALID run is run again (8.2); name an INVALID one under attempts with its score and key '
-                            f'check')
+                            f'INVALID run is run again (8.2); name one INVALID by its key under attempts with its score '
+                            f'and key check{hint}')
             continue
         first, then = _upload_time(item), _upload_time(judged.get((doc_id, arm)))
         if judged.get((doc_id, arm)) is not None and (first is None or then is None or not first < then):
             problems.append(f'{where}: an INVALID upload not made before the judged one - only an INVALID run is run '
                             f'again (8.2), and the judged upload is its re-run')
-    for attempt in attempts:
-        if attempt.get('cost_data') not in ledger:
-            problems.append(f"{attempt.get('doc_id')}: an attempt whose cost report is not one of the ledger's reports")
     return problems
 
 

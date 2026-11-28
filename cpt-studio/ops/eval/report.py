@@ -18,7 +18,8 @@
   slots, the monthly change at a volume the lead gives, and the format pair's paired comparison (flags off against
   on). The judge reads it for I8 and A8; the owner's install message carries it.
 
-Command lines (outputs: ids, purposes, counts, dollars and minutes; never content):
+Command lines (outputs: ids, purposes, counts, dollars and minutes, the instance's settings and each round's ICD-10
+mode; never content):
 
     python -B ops/eval/report.py init --ledger LEDGER_DIR
     python -B ops/eval/report.py document --export EXPORT.json --encounter UUID --doc-id ID \
@@ -66,6 +67,9 @@ LENGTHS = ('short', 'realistic')
 ARMS = ('off', 'on', 'checker')
 PAIRS = ('FORMAT', 'P1', 'P2', 'P3', 'R1', 'R2')  # the format pair, the gate pairs and the reserve pairs (8.4)
 SEALED_PAIRS = ('P1', 'P2', 'P3', 'R1', 'R2')
+# what a report keeps of its export's instance block, the fields the judge holds an upload to (8.2: an instance that is
+# not the synthetic test instance; lane M repair round 3, finding M-r2-paid-1's residual): content-free settings
+INSTANCE_KEYS = ('db_name', 'instance_port', 'release_sha', 'synthetic_only')
 SETTLED = ('succeeded', 'failed')
 TOKEN_KEYS = {'input': 'input_tokens', 'output': 'output_tokens', 'cache_write': 'cache_creation_input_tokens',
               'cache_read': 'cache_read_input_tokens'}
@@ -184,7 +188,11 @@ def price_run(run: dict, pricing=None) -> dict:
 
 def document_report(export: dict, encounter_id: str, *, doc_id: str, length: str, pair: str, arm: str,
                     pricing=None) -> dict:
-    """The cost and time of one document of the program, from its export."""
+    """The cost and time of one document of the program, from its export - and what the judge holds an upload it holds
+    by this report alone to (lane M repair round 3, finding M-r2-paid-1's residual): the export's instance block
+    (``instance``: INSTANCE_KEYS, content-free) and each round's ICD-10 mode (``rounds[].icd10``: the round's context
+    value, 'on' or 'checker', None for a round coded with ICD-10 off, D-X-54), beside its runs' purposes and its
+    automatic rounds - so a flags-off arm is shown to have run with both flags off on the test instance."""
     if not isinstance(export, dict) or export.get('schema') != EXPORT_SCHEMA:
         raise ReportInputError(f'not an export of schema {EXPORT_SCHEMA}')
     if length not in LENGTHS or arm not in ARMS or pair not in PAIRS:
@@ -207,6 +215,7 @@ def document_report(export: dict, encounter_id: str, *, doc_id: str, length: str
         mine = [run for run in priced if run['round'] == item.get('number')]
         by_round.append({'number': item.get('number'), 'trigger': item.get('trigger'),
                          'automatic': bool(item.get('automatic_from')), 'state': item.get('state'),
+                         'icd10': _dict(item.get('context')).get('icd10'),
                          'runs': len(mine),
                          'held_usd': str(sum((money(run['held_usd']) or Decimal(0) for run in mine), Decimal(0))),
                          'seconds_wall': _seconds(item.get('started_at'), item.get('finished_at')),
@@ -238,7 +247,8 @@ def document_report(export: dict, encounter_id: str, *, doc_id: str, length: str
             'final_state': last.get('state'),
             'provider_seconds': round(sum(run['seconds'] or 0 for run in priced), 3),
             'peak_reserved_usd': str(peak), 'invalid': problems,
-            'document_ceiling_usd': _dict(export.get('instance')).get('document_ceiling_usd')}
+            'document_ceiling_usd': _dict(export.get('instance')).get('document_ceiling_usd'),
+            'instance': {key: _dict(export.get('instance')).get(key) for key in INSTANCE_KEYS}}
 
 
 # --- the ledger: every document's report so far ---------------------------------------------------------------------
