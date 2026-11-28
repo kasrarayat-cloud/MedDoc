@@ -1482,8 +1482,9 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     (state.decisions_of), so the state, the codes' decisions and the exports' current marks are of one reading: the state
     is state.derive's (compute's rules) over those decisions, and an export is earlier than the round's newest decision,
     revokes included.
-    Release 3 (R3-15): the features in force for the workspace (feature_modes) are read once, from the category loaded
-    with the encounter; whether a job runs is read once (the progress, the answers' Change, the date's correction); the
+    Release 3 (R3-15): the features in force for the workspace (feature_modes) are read once, from the member's
+    workspace - the encounter's, loaded with its category by the API (access.active_membership), so no statement is
+    added, and none at all on a tree without lane F's module; whether a job runs is read once (the progress, the answers' Change, the date's correction); the
     found answers are two statements (none without a round); the official-list notes add one statement only when a
     stored state is checked again (coded_rows); the corrected date's who and when come from the activity's own rows."""
     now = now or timezone.now()
@@ -1494,7 +1495,8 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     current = current_now if round_ is not None and round_.state == Round.DONE else {}
     value = state.derive(round_, current_now) if round_ is not None else EARLIER
     decided = max((decision.created_at for decision in decided_rows), default=None)
-    icd10, auto_answer = feature_modes(encounter.workspace)
+    # the member's workspace is the encounter's (access.scoped_encounter) and is loaded with its category: no statement
+    icd10, auto_answer = feature_modes(membership.workspace) if _features is not None else (OFF, OFF)
     icd10_on = icd10 in ICD10_ON
     running = jobs.busy(encounter) if round_ is not None or (icd10_on and can_review) else False
     found = found_records(encounter) if round_ is not None else NO_FOUND
