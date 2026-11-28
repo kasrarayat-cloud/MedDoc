@@ -23,11 +23,13 @@ is read as a closed world: a line of it that is not blank, a comment or one arm 
 refusal names no folder, only an exact row with the date and what was read (X3-7). CI runs these tests when the hook, a
 file it calls or sources, or AGENTS.md changes, not only cpt-studio/ (X3-3).
 
+After the after-B wave (X-D5-1): the workflow's path filters are read as GitHub reads them - '*' never crosses '/', '**'
+does, a '!' counts in its order - and a line of the list or a character of a filter this test cannot read fails.
+
 Each case is a fresh copy of one repository holding the hook, the ruling check it calls, the shared library it sources
 and an empty ledger, with no global or system git configuration read and no ALLOW_* variable set. Every staged file is a
 synthetic placeholder, never a document - an office container's parts placeholders too; everything is written under the
 test's own temporary folder and removed with it."""
-import fnmatch
 import io
 import os
 import re
@@ -146,6 +148,53 @@ def allowlist_rows(hook_text: str) -> list:
         pattern = arm.group(1)
         rows.append((pattern[1:-1], True) if pattern.startswith('"') else (pattern, False))
     return rows
+
+
+def workflow_path_filters(text: str, event: str) -> list:
+    """The ``paths`` filters of ``event`` in a workflow's ``on:`` block, in their order (X-D5-1). Only that list is read,
+    never another list of the event's, and it is read as a closed world: each of its lines is blank, a comment, or one
+    item - one filter in single quotes, or in double quotes with no backslash, a comment after it allowed - and any other
+    line fails, so no filter, a negation least of all, is left out of the reading in silence."""
+    triggers = re.search(r'(?ms)^on:\n(.*?)(?=^\S|\Z)', text)
+    block = triggers and re.search(rf'(?ms)^  {event}:\n(.*?)(?=^  \S|\Z)', triggers.group(1))
+    if not block:
+        raise AssertionError(f'no {event} trigger in the workflow')
+    lists = re.findall(r'(?ms)^    paths:\n(.*?)(?=^    \S|\Z)', block.group(1))
+    if len(lists) != 1:
+        raise AssertionError(f'{len(lists)} paths lists under {event}, not one')
+    filters = []
+    for line in lists[0].splitlines():
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        item = re.fullmatch(r'''      - (?:'([^']+)'|"([^"\\]+)")(?:\s+#.*)?\s*''', line)
+        if not item:
+            raise AssertionError(f'a paths line this test cannot read as one filter: {line!r}')
+        filters.append(item.group(1) or item.group(2))
+    return filters
+
+
+def workflow_filter_regex(pattern: str) -> re.Pattern:
+    """One path filter as GitHub matches a changed file's path against it (X-D5-1; its filter pattern cheat sheet): '*'
+    any run of characters but '/'; '**' any run, '/' included, and '**/' at the start or after a '/' any folders or none
+    (GitHub's '**/README.md' matches the root's README.md); every other character itself. A character GitHub gives a
+    meaning this reader does not read ('?', '+', '[', ']', a backslash) fails, never guessed at."""
+    if re.search(r'[?+\[\]\\]', pattern):
+        raise AssertionError(f'a path filter this test does not read: {pattern!r}')
+    translated = {'**/': '(?:.*/)?', '**': '.*', '*': '[^/]*'}
+    return re.compile(re.sub(r'(?:^|(?<=/))\*\*/|\*\*|\*|[^*]+',
+                             lambda token: translated.get(token[0], re.escape(token[0])), pattern), re.DOTALL)
+
+
+def workflow_runs_for(path: str, filters) -> bool:
+    """Whether a change to ``path`` alone starts the workflow under its ``paths`` filters, read in their order as GitHub
+    reads them (X-D5-1): a '!' filter that matches after a match leaves the path out, and a filter that matches after
+    that takes it in again - the last filter that matches decides, and a path no filter matches is left out."""
+    runs = False
+    for one in filters:
+        negated = one.startswith('!')
+        if workflow_filter_regex(one[1:] if negated else one).fullmatch(path):
+            runs = not negated
+    return runs
 
 
 class PreCommitHookTests(SimpleTestCase):
@@ -790,25 +839,84 @@ class PreCommitHookTests(SimpleTestCase):
         self.assertEqual(added, rows[:rows.index(('colon_blank_answers.pdf', True)) + 1] + [('docs/blank-intake.pdf', True)]
                          + rows[rows.index(('colon_blank_answers.pdf', True)) + 1:])
 
+    def ci_workflow(self) -> str:
+        """The text of cpt-studio.yml, the only workflow that runs these tests."""
+        workflow = HOOK_REPOSITORY / '.github' / 'workflows' / 'cpt-studio.yml'
+        if not workflow.is_file():
+            self.skipTest('the tree holds no .github folder here, so there is no workflow to read')
+        return workflow.read_text(encoding='utf-8')
+
+    def ci_misses(self, text: str) -> dict:
+        """{event: each file these tests read whose change alone would start no run} under a workflow text's filters."""
+        needed = [path.relative_to(HOOK_REPOSITORY).as_posix() for path in (Path(__file__).resolve(), HOOK_FILE, HOOK_RULING_CHECK)]
+        needed += [f'scripts/lib/{name}' for name in HOOK_LIBRARY_FILES] + ['AGENTS.md']
+        return {event: [path for path in needed if not workflow_runs_for(path, workflow_path_filters(text, event))]
+                for event in ('pull_request', 'push')}
+
     def test_ci_runs_these_tests_when_the_hook_or_anything_they_read_changes(self):
         """Round 3, hook-0 (X3-3): the only workflow that runs these tests (cpt-studio.yml) started only for changes
         under cpt-studio/, so a pull request that changed the hook alone, AGENTS.md's allowlist table alone or
         scripts/lib/inflight.sh alone ran none of them, and the next pull request under cpt-studio/ failed for a change
         it never made. Both its pull_request and its push paths now cover every file these tests read from the
-        repository: this module, the hook, the ruling check and the library it calls and sources, and AGENTS.md."""
-        workflow = HOOK_REPOSITORY / '.github' / 'workflows' / 'cpt-studio.yml'
-        if not workflow.is_file():
-            self.skipTest('the tree holds no .github folder here, so there is no workflow to read')
-        triggers = re.search(r'(?ms)^on:\n(.*?)^\S', workflow.read_text(encoding='utf-8')).group(1)
-        needed = [path.relative_to(HOOK_REPOSITORY).as_posix() for path in (Path(__file__).resolve(), HOOK_FILE, HOOK_RULING_CHECK)]
-        needed += [f'scripts/lib/{name}' for name in HOOK_LIBRARY_FILES] + ['AGENTS.md']
+        repository: this module, the hook, the ruling check and the library it calls and sources, and AGENTS.md - each
+        held to the filters as GitHub reads them (X-D5-1)."""
+        text = self.ci_workflow()
         for event in ('pull_request', 'push'):
-            with self.subTest(event=event):
-                block = re.search(rf'(?ms)^  {event}:\n(.*?)(?=^  \S|\Z)', triggers)
-                self.assertIsNotNone(block, event)
-                paths = re.findall(r"(?m)^      - '([^']+)'$", block.group(1))
-                self.assertIn('cpt-studio/**', paths)
-                self.assertEqual([path for path in needed if not any(fnmatch.fnmatchcase(path, pattern) for pattern in paths)], [])
+            self.assertIn('cpt-studio/**', workflow_path_filters(text, event), event)
+        self.assertEqual(self.ci_misses(text), {'pull_request': [], 'push': []})
+
+    def test_the_workflow_s_path_filters_are_read_as_github_reads_them(self):
+        """X-D5-1 (the independent check after the after-B wave): X3-3's test read the filters with fnmatch, whose '*'
+        crosses '/' and whose '!' is a letter, and read single-quoted lines only, so filters GitHub starts no run under -
+        'scripts/*' for the hook, a '!' after the hook's folder - passed it, while '**/AGENTS.md', which GitHub reads as
+        the root's AGENTS.md too, failed it. The filters are read as GitHub reads them: '*' never crosses '/', '**' does,
+        and they count in their order, a '!' leaving out what matched before it; a line of the list or a character of a
+        filter this test cannot read fails. GitHub's own examples first, then cases planted in the workflow's text."""
+        # GitHub's filter pattern cheat sheet (workflow syntax, filter patterns): each row's filters, the paths it gives
+        # as matching them, and paths beside them that must not match (the negation row's are GitHub's own)
+        documented = ((('*',), ('README.md', 'server.rb'), ('docs/README.md',)),
+                      (('*.js',), ('app.js', 'index.js'), ('js/index.js',)),
+                      (('**',), ('all/the/files.md',), ()),
+                      (('**.js',), ('index.js', 'js/index.js', 'src/js/app.js'), ('index.jsx',)),
+                      (('docs/*',), ('docs/README.md', 'docs/file.txt'), ('docs/mona/octocat.txt',)),
+                      (('docs/**',), ('docs/README.md', 'docs/mona/octocat.txt'), ('README.md',)),
+                      (('docs/**/*.md',), ('docs/README.md', 'docs/mona/hello-world.md', 'docs/a/markdown/file.md'),
+                       ('docs/mona/octocat.txt',)),
+                      (('**/docs/**',), ('docs/hello.md', 'dir/docs/my-file.txt', 'space/docs/plan/space.doc'),
+                       ('mydocs/hello.md',)),
+                      (('**/README.md',), ('README.md', 'js/README.md'), ('js/README.mdx',)),
+                      (('**/*src/**',), ('a/src/app.js', 'my-src/code/js/app.js'), ('src',)),
+                      (('**/*-post.md',), ('my-post.md', 'path/their-post.md'), ('post.md',)),
+                      (('**/migrate-*.sql',), ('migrate-10909.sql', 'db/migrate-v1.0.sql', 'db/sept/migrate-v1.sql'),
+                       ('migrate.sql',)),
+                      (('*.md', '!README.md'), ('hello.md',), ('README.md', 'docs/hello.md')),
+                      (('*.md', '!README.md', 'README*'), ('hello.md', 'README.md', 'README.doc'), ()))
+        for filters, started, left in documented:
+            with self.subTest(filters=filters):
+                self.assertEqual([path for path in started + left if workflow_runs_for(path, filters)], list(started))
+        text = self.ci_workflow()
+        first, agents, hooks = "      - 'cpt-studio/**'\n", "      - 'AGENTS.md'\n", "      - 'scripts/hooks/**'\n"
+        scripts = hooks + ("      - 'scripts/lib/inflight.sh'\n      - 'scripts/lib/runs-api.sh'\n"
+                           "      - 'scripts/check-ruling-recorded.sh'\n")
+        for anchor in (first, agents, hooks, scripts):
+            self.assertEqual(text.count(anchor), 2, anchor)  # once in each event's list
+        hook, negation = ['scripts/hooks/pre-commit'], "      - '!scripts/hooks/pre-commit'\n"
+        planted = (((hooks, "      - 'scripts/*'\n"), hook),  # '*' never crosses '/'
+                   ((hooks, "      - 'scripts/*/pre-commit'\n"), []),  # ... and stands for one folder's name
+                   ((scripts, "      - 'scripts/**'\n"), []),  # '**' crosses '/'
+                   ((agents, "      - '**/AGENTS.md'\n"), []),  # ... and '**/' stands for no folder too
+                   ((hooks, hooks + negation), hook),  # a '!' after a match leaves the path out
+                   ((hooks, hooks + negation + "      - 'scripts/hooks/pre-*'\n"), []),  # ... and a match after it takes it in
+                   ((first, "      - '!AGENTS.md'\n" + first), []),  # a '!' before any match leaves out nothing
+                   ((hooks, hooks + '      - "!scripts/hooks/*"\n'), hook))  # a filter in double quotes is read too
+        for (old, new), missing in planted:
+            with self.subTest(planted=new):
+                self.assertEqual(self.ci_misses(text.replace(old, new)), {'pull_request': missing, 'push': missing})
+        for unreadable in ("      - scripts/lib/inflight.sh\n", "      - 'scripts/lib/inflight.sh' - 'AGENTS.md'\n",
+                           "      - 'scripts/hooks/pre-commit?'\n", "      - '!scripts/hooks/pre-comm[i]t'\n"):
+            with self.subTest(unreadable=unreadable):
+                with self.assertRaisesRegex(AssertionError, 'this test (cannot|does not) read'):
+                    self.ci_misses(text.replace(hooks, hooks + unreadable))
 
     def test_the_hook_is_executable_and_committed_executable(self):
         self.assertTrue(os.access(HOOK_FILE, os.X_OK))
