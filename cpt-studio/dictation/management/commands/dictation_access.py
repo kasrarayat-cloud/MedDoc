@@ -81,7 +81,7 @@ class Command(BaseCommand):
             raise CommandError('--workspace-id must be a UUID; nothing was recorded.')
         on = options['access'] == 'on'
         with transaction.atomic():
-            workspace = (Workspace.objects.select_for_update().select_related('category')
+            workspace = (Workspace.objects.select_for_update(of=('self',)).select_related('category')
                          .filter(pk=workspace_id).first())
             if workspace is None:
                 raise CommandError(f'No practice has the id {workspace_id}; nothing was recorded.')

@@ -763,7 +763,7 @@ def disk_path(name):
         return storage.stored_path(name)
     practice, dictation, file_name = _dictation_parts(name)
     folder = dictation_store.root_path() / practice / dictation
-    for part in (folder.parent, folder):
+    for part in (folder.parent.parent, folder.parent, folder):  # the store's root, the practice's, the dictation's
         try:
             if os.path.islink(part):
                 raise storage.StoreRefused('a symbolic link')

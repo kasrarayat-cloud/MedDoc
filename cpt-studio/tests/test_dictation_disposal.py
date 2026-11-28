@@ -165,6 +165,24 @@ class PracticeDisposalTests(DisposalCase):
         self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
         self.assertEqual(target.read_bytes(), b'not the store\'s')
 
+    def test_a_linked_store_root_or_folder_refuses_with_nothing_destroyed(self):
+        dictation = self.unsigned()
+        disposal.close(self.ws.pk, by='Synthetic Operator', reason=REASON)
+        root = self.state / 'dictation'
+        moved = Path(self.tmp.name) / 'moved-root'
+        os.rename(root, moved)
+        root.symlink_to(moved, target_is_directory=True)
+        try:
+            with self.assertRaises(disposal.Refused):
+                disposal.plan(disposal.workspace_scope(self.ws.pk), by='Synthetic Operator', reason=REASON)
+            self.assertTrue((moved / str(self.ws.pk) / str(dictation.pk)).exists())
+            with self.assertRaises(disposal.storage.StoreRefused):  # the root is a link: never followed
+                disposal.disk_path(f'dictation/{self.ws.pk}/{dictation.pk}/{"a" * 48}.wav')
+        finally:
+            root.unlink()
+            os.rename(moved, root)
+        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
     def test_both_cannot_reach_lines_verbatim_in_the_tuple_and_in_a_printed_certificate(self):
         self.assertIn(ELEVENLABS, disposal.CANNOT_REACH)
         self.assertIn(ANTHROPIC, disposal.CANNOT_REACH)
