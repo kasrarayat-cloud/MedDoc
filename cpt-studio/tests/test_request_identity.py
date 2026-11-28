@@ -1153,7 +1153,7 @@ class TheCoderIsToldTheCorrectedDateTests(TestCase):
             for case in R3_CORRECTED_CASES:
                 calls, final, context = coded_with_corrected_date(ws, user, case)
                 self.assertEqual(final, models.CodingRound.DONE, case)
-                self.assertEqual(context['service_date_corrected'], R3_CORRECTED_DATE, case)
+                self.assertEqual(context.get('service_date_corrected'), R3_CORRECTED_DATE, case)
                 self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
                 out[case] = calls
         return out

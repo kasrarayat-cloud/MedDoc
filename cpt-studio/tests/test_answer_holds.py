@@ -223,11 +223,17 @@ class HoldLockTests(KillSwitchCase):
     def test_the_hold_stands_even_if_its_withdrawal_fails(self):
         # the kill switch's first duty is to stop: its withdrawal runs after the hold is committed, never with it; the
         # failure is raised as WithdrawalNotRun (refutation round 1, A-r1-withdraw-0), never as a hold that withdrew
+        raised = None
         with mock.patch.object(operator, 'withdraw_found_answers', side_effect=DatabaseError('synthetic failure')):
-            with self.assertRaises(operator.WithdrawalNotRun) as raised:
+            try:
                 operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.',
                                          withdraw_since=timezone.localdate())
-        self.assertIsInstance(raised.exception.__cause__, DatabaseError)
+            except operator.WithdrawalNotRun as exc:
+                raised = exc
+            except DatabaseError as exc:  # the failure left as it came: a 500 that says nothing of the hold
+                self.fail(f'the failed withdrawal was not named as one: {exc!r}')
+        self.assertIsInstance(raised, operator.WithdrawalNotRun)
+        self.assertIsInstance(raised.__cause__, DatabaseError)
         self.assertTrue(jobs.answer_hold_stands())
 
     def test_a_withdrawal_that_did_not_run_says_so_names_what_is_in_force_and_runs_again_under_its_hold(self):
@@ -248,9 +254,12 @@ class HoldLockTests(KillSwitchCase):
                 raise DatabaseError('synthetic: the database refused the withdrawal')
             return real(workspace, event, *args, **kwargs)
 
+        quiet = ops.admin_client(self.operator_user, raise_request_exception=False)  # a 500 is an answer, not a raise
         with mock.patch.object(operator.audit, 'record', side_effect=refused_at_its_last_row):
-            self.landed(self.hold(note='Synthetic: the answers used today are wrong.', withdraw_since=today.isoformat()),
-                        'error', 'withdrawal-not-run')
+            response = quiet.post(HOLDS, {'note': 'Synthetic: the answers used today are wrong.',
+                                          'withdraw_since': today.isoformat()})
+        self.assertEqual(response.status_code, 303, 'the failed withdrawal answered without saying so')
+        self.landed(response, 'error', 'withdrawal-not-run')
         hold = models.AnswerHold.objects.get()
         self.assertEqual(hold.withdraw_since, today)
         self.assertTrue(jobs.answer_hold_stands())
