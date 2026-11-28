@@ -255,7 +255,10 @@ class TheSendDisciplineTests(StageCase):
         again = self.run_stage(writer)
         self.assertEqual((again.state, again.failure_kind, again.error), (dm.DictationJob.FAILED, stage.UNKNOWN,
                                                                           stage.ALREADY_RAN))
+        self.dictation.refresh_from_db()
+        self.assertEqual((self.dictation.state, self.dictation.failure_kind), (dm.Dictation.FAILED, stage.UNKNOWN))
         # a new job (Try again) while the run is unknown: refused before anything is counted or reserved
+        self.back_to_writing()
         retry = self.run_stage(writer, self.job_for(self.dictation))
         self.assert_failed(retry, stage.UNKNOWN)
         self.assertEqual((len(writer.counts), len(writer.sends)), (1, 1))
@@ -398,6 +401,39 @@ class TheSendDisciplineTests(StageCase):
             outcome = self.run_stage(writer)
         self.assert_failed(outcome, stage.UNKNOWN, job_state=dm.DictationJob.UNKNOWN)
         self.assertEqual(self.note_runs()[0].state, dm.DictationRun.UNKNOWN)
+
+    def test_a_dictation_that_moves_on_before_the_lock_is_left_alone_and_nothing_is_sent(self):
+        writer = FakeWriter(self.dictation, [answered()])
+        moved = FakeWriter.count_input_tokens
+
+        def count_then_move(this, request):  # another actor changes the dictation while the request is counted
+            dm.Dictation.objects.filter(pk=self.dictation.pk).update(state=dm.Dictation.REVIEW)
+            return moved(this, request)
+        with mock.patch.object(FakeWriter, 'count_input_tokens', count_then_move):
+            outcome = self.run_stage(writer)
+        self.assertEqual((outcome.state, outcome.error), (dm.DictationJob.CANCELLED, stage.NOT_WAITING))
+        self.dictation.refresh_from_db()
+        self.assertEqual(self.dictation.state, dm.Dictation.REVIEW)
+        self.assertEqual((self.note_runs(), writer.sends), ([], []))
+
+    def test_a_draft_that_cannot_be_stored_ends_failed_not_writing(self):
+        writer = FakeWriter(self.dictation, [answered()])
+        with mock.patch.object(stage, '_store_draft', side_effect=RuntimeError('the database went away')):
+            outcome = self.run_stage(writer)
+        self.assert_failed(outcome, stage.FAILED)
+        [run] = self.note_runs()
+        self.assertEqual(run.state, dm.DictationRun.SUCCEEDED)  # the answer stays in its run
+        self.assertEqual(len(writer.sends), 1)
+
+    def test_a_job_claimed_again_while_its_send_is_in_flight_is_left_to_that_send(self):
+        dm.DictationRun.objects.create(dictation=self.dictation, job=self.job, purpose=dm.DictationRun.WRITE_NOTE,
+                                       account=dm.DictationRun.ANTHROPIC, state=dm.DictationRun.SENDING)
+        writer = FakeWriter(self.dictation, [answered()])
+        outcome = self.run_stage(writer)
+        self.assertEqual((outcome.state, outcome.error), (dm.DictationJob.CANCELLED, stage.ALREADY_RAN))
+        self.dictation.refresh_from_db()
+        self.assertEqual(self.dictation.state, dm.Dictation.WRITING)
+        self.assertEqual((writer.counts, writer.sends), ([], []))
 
     def test_a_new_draft_replaces_the_older_one(self):
         writer = FakeWriter(self.dictation, [answered(), answered()])

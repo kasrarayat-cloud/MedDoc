@@ -190,8 +190,8 @@ def _store_draft(dictation, run, transcript, template, answer, now):
     """The answer stored as the dictation's draft, any older one replaced, the dictation to `review`: one transaction
     under the dictation's lock; None (nothing stored) when the dictation no longer waits for its note."""
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
-        if locked.state != Dictation.WRITING:
+        locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
+        if locked is None or locked.state != Dictation.WRITING:
             return None
         NoteDraft.objects.filter(dictation_id=locked.pk, replaced_at__isnull=True).update(replaced_at=now)
         draft = NoteDraft.objects.create(
@@ -220,9 +220,12 @@ def write_note(job, *, now):
     earlier = list(DictationRun.objects.filter(job_id=job.pk).values_list('state', flat=True))
     if earlier:
         log.warning('write_note job %s already made a send; it is not sent again', job.pk)
-        unsettled = any(state in (DictationRun.SENDING, DictationRun.UNKNOWN) for state in earlier)
-        return NoteOutcome(state=DictationJob.FAILED, failure_kind=UNKNOWN if unsettled else FAILED,
-                           error=ALREADY_RAN)
+        if any(state in (DictationRun.RESERVED, DictationRun.SENDING) for state in earlier):
+            # that send may still be going on in another thread: its outcome is that thread's to record
+            return NoteOutcome(state=DictationJob.CANCELLED, error=ALREADY_RAN)
+        kind = UNKNOWN if DictationRun.UNKNOWN in earlier else FAILED
+        _failed(dictation, kind)
+        return NoteOutcome(state=DictationJob.FAILED, failure_kind=kind, error=ALREADY_RAN)
     # 3. the template, the confirmed transcript, the writer
     template = _template_for(job, dictation)
     transcript = confirmed_transcript(dictation)
@@ -264,8 +267,8 @@ def write_note(job, *, now):
     # 8. reserved under the dictation's lock, before any network traffic
     reserve_failed = False
     with transaction.atomic():
-        locked = Dictation.objects.select_for_update().get(pk=dictation.pk)
-        if locked.state != Dictation.WRITING:
+        locked = Dictation.objects.select_for_update().filter(pk=dictation.pk).first()
+        if locked is None or locked.state != Dictation.WRITING:
             return NoteOutcome(state=DictationJob.CANCELLED, error=NOT_WAITING)
         if unknown_run_stands(locked):
             return _failed(locked, UNKNOWN)
@@ -335,7 +338,12 @@ def write_note(job, *, now):
                 answer = None
         if not isinstance(answer, dict):
             return _failed(dictation, UNREADABLE, run=run)
-        draft = _store_draft(dictation, run, transcript, template, answer, now)
+        try:
+            draft = _store_draft(dictation, run, transcript, template, answer, now)
+        except Exception as exc:  # noqa: BLE001 - the answer stays in its run; the doctor may Try again or Discard
+            log.error('dictation %s: the note draft of run %s could not be stored (%s)', dictation.pk, run.pk,
+                      type(exc).__name__)
+            return _failed(dictation, FAILED, run=run)
         if draft is None:
             return NoteOutcome(state=DictationJob.CANCELLED, run_id=str(run.pk), error=NOT_WAITING)
         audit.record(workspace, 'dictation.note_drafted', dictation=str(dictation.pk), run=str(run.pk),
