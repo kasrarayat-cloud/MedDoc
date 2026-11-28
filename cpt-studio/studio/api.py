@@ -1,4 +1,4 @@
-"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-11-26). Session auth; CSRF enforced on every POST by
+"""The customer JSON API (BUILD-SPEC 6; client contract customer-2026-11-28). Session auth; CSRF enforced on every POST by
 the middleware; every response no-store (access.SecurityHeadersMiddleware).
 
 Every handler resolves the caller's ACTIVE membership first and scopes every row through it, so another workspace's
@@ -434,15 +434,33 @@ def encounter_detail(request, encounter_id):
     return JsonResponse(customer.encounter_json(encounter, membership))
 
 
+# release 3 (R3-14; ruling D-X-64): api._service_date reads an empty value as no date, which a correction may not be
+CORRECTED_DATE_FORM = 'Service date must be a date in YYYY-MM-DD form.'  # the upload's own sentence (_service_date)
+
+
 @require_POST
 @api_view
 def answers(request, encounter_id):
     """{answers: [{question_id, text}]} -> 201 {round}: the answers stored and the next round queued with every answer so
-    far in its context (decisions.record_answers)."""
+    far in its context (decisions.record_answers).
+
+    Release 3 (FEATURES-SPEC R3-14): beside answers - each of which may name chosen_from, the found answer whose passage
+    the member chose in a conflict - a send may carry found [{found_answer, use}], changes [{found_answer, text}] and
+    service_date, the corrected date of service ("YYYY-MM-DD", validated as at upload; an empty one refused, D-X-64).
+    A send with none of them is release 2's, answered exactly as release 2 answers it; any other is
+    decisions.record_changes', whose refusals (404 for another encounter's found answer, 403, 400, 409) are its own."""
     data = _payload(request)
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    round_ = decisions.record_answers(encounter, request.user, decisions.answer_items(data.get('answers')))
+    if not decisions.release_3_send(data):
+        round_ = decisions.record_answers(encounter, request.user, decisions.answer_items(data.get('answers')))
+        return JsonResponse({'round': customer.round_json(round_)}, status=201)
+    corrected = ''
+    if data.get('service_date') is not None:
+        corrected = _service_date(data['service_date'])
+        if not corrected:
+            raise ApiError(400, CORRECTED_DATE_FORM)
+    round_ = decisions.record_changes(encounter, request.user, decisions.change_send(data, corrected))
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
 
 

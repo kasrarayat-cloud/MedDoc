@@ -12,6 +12,22 @@ from the API's free token count, and with no count nothing is sent -, takes one 
 observed before each send. Nothing is ever sent again automatically: a round reuses a read it already paid for; an
 outcome that may have reached the vendor is recorded unknown, and Resume and Retry of its round wait for an operator's
 reconcile; a stage that died is settled as it would have settled itself, never cancelled past a send it made.
+
+ICD-10-CM diagnoses (release 3, R3-8; D430). A round's ICD-10 mode is fixed when the round is made (context_snapshot,
+D-X-54: studio.features.for_workspace's value, kept in the context only when it is 'on' or 'checker') and the round is
+coded by it, never by the live setting, so a Resume after the flag moved never pairs a release-2 reader with a DX
+checker. A round with no mode is coded exactly as release 2 codes it. A round with one is sent the DX texts; its
+reader's diagnoses - and every reader line whose code reads as an ICD-10-CM code (D-X-74 (b)) - are looked up in the
+official lists before the checker is asked, and the checker's additions after the combination: two lookups, each in a
+savepoint of its own that catches DatabaseError only, so a failed lookup records 'not_checked' and the round goes on
+(D-X-53). The official facts enter the checker's text only for a round coded with ICD10=checker (D-F-4), and only when
+its first lookup found the lists holding a release: with none installed, or a lookup that failed, the checker is sent
+exactly what a round coded with ICD10=on is sent - the DX texts with no facts block, never release 2's checker beside
+a DX reader (D-X-54) -, and the lists' staleness warning tells the operator (decisions-2 C-Q8, read so by decisions-3
+C-Q1). The round stores its diagnoses beside its codes, never inside them (CodingRound.diagnoses), and its lookups one
+entry each, as they were made (CodingRound.diagnosis_reference: D-X-81's nested shape, _diagnosis_fields). Nothing here
+holds, drops or changes a code or a status: the lists' facts are shown and, with 'checker', given to the checker (D358;
+the owner's D435).
 """
 from __future__ import annotations
 
@@ -20,19 +36,21 @@ import functools
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 import uuid
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
+from typing import Optional
 
 from django.conf import settings
-from django.db import IntegrityError, close_old_connections, connection, transaction
+from django.db import DatabaseError, IntegrityError, close_old_connections, connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from . import audit, models, state
+from . import audit, features, models, state
 from .storage import OriginalCorrupted, in_practice_folder, read_own_original, store_original
 from .fable import (BUSY, CEILING, CONVERT, DECLINED, DOCUMENT, FAILED, HOLD, STORAGE, TOO_LONG, UNAVAILABLE,
                     UNKNOWN, UNREADABLE)
@@ -48,9 +66,35 @@ log = logging.getLogger(__name__)
 Job, Round, Run = models.Job, models.CodingRound, models.ProviderRun
 CODE = 'code'  # Job.kind of the coding stage
 READER, CHECKER = 'coding_reader', 'coding_checker'  # ProviderRun.purpose of its two sends
+# Release 3 (FEATURES-SPEC R3-11; D-F-14): ProviderRun.purpose of the document search's two sends, the finder's and the
+# answer checker's (13 and 14 of the column's 16 characters; studio_run_round3 names both, migration 0028)
+ANSWER_FINDER, ANSWER_CHECKER = 'answer_finder', 'answer_checker'
 PURPOSES = (READER, CHECKER)
+# Release 3 (ruling D-X-68): what the console calls each coding send - the round card's runs (studio.operator.run_view)
+# and the standing holds' runs (templates/studio/ops_index.html) - and D431's tab once it merges
+PURPOSE_LABELS = {READER: 'Coding review', CHECKER: 'Second check', ANSWER_FINDER: 'Document search',
+                  ANSWER_CHECKER: 'Document search check'}
 PROVIDER = 'anthropic'
-ADAPTER_VERSION = 'cptstudio-fable-coder@1'
+ADAPTER_VERSION = 'cptstudio-fable-coder@2'  # release 3 (R3-8): a label on every coding run, never part of a request
+# Release 3 (D-X-54): the ICD-10 modes a round can be coded with - studio.features.for_workspace's value for its
+# workspace when the round is made, kept in its context under ICD10_KEY only when it is one of these
+ICD10_ON, ICD10_CHECKER = 'on', 'checker'
+ICD10_MODES = (ICD10_ON, ICD10_CHECKER)
+ICD10_KEY = 'icd10'
+# R3-5's state of a code the official lists could not be read for when its round was coded (a database error,
+# D-X-53); a stored one is checked again when the round is read (studio.reference.icd10cm, lane R)
+DX_NOT_CHECKED = 'not_checked'
+# D-X-74 (b): the states of the lists' fact that put a code line whose code reads as an ICD-10-CM code into
+# diagnosis_reference['cpt_lines'] - its code is in an installed release (valid, header, not_in_release, date_unknown),
+# or its lookup could not tell (not_checked, not_installed: checked again when the round is read); with any other
+# (not_icd10cm, no_release_for_date) the line shows no fact
+DX_CPT_LINE_STATES = ('valid', 'header', 'not_in_release', 'date_unknown', 'not_checked', 'not_installed')
+# decisions-2 C-Q8: the key under which a round's first lookup records, when its reader listed a diagnosis, whether the
+# lists held any release when it read them (None: the lookup failed); a round coded with ICD10=checker gives its checker
+# the official facts only when it is True
+DX_LISTS_INSTALLED = 'installed'
+# a date of service as the lists and the page read it (YYYY-MM-DD: studio.reference.icd10cm, studio.customer)
+_DX_DATE_SHAPE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 PROVIDER_LOCK_KEY = 0x435054535455  # 'CPTSTU': slot n is the advisory lock PROVIDER_LOCK_KEY + n
 INSURANCE = ('medicare', 'medicaid', 'commercial', 'unknown')
 # A job that cannot start within this window expires (cancelled, resumable).
@@ -155,14 +199,38 @@ def latest_round(encounter):
 
 def context_snapshot(encounter) -> dict:
     """A round's context (BUILD-SPEC 2): the service date and insurance a member entered (Encounter.user_values),
-    and every answer so far, oldest first."""
+    and every answer so far, oldest first. Release 3 (D-X-54): and, under ICD10_KEY, the ICD-10 mode in force for the
+    encounter's workspace (icd10_mode_for) only when it is 'on' or 'checker' - so a round made with ICD-10 off keeps
+    release 2's context exactly, and a round is coded by the mode it was made with (round_icd10), never the live
+    setting."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
     answers = models.CodingAnswer.objects.filter(encounter_id=encounter.pk).order_by('answered_at', 'pk')
-    return {'service_date': service_date if isinstance(service_date, str) and service_date.strip() else None,
-            'insurance': insurance if insurance in INSURANCE else 'unknown',
-            'answers': [{'question': answer.question, 'answer': answer.answer} for answer in answers]}
+    context = {'service_date': service_date if isinstance(service_date, str) and service_date.strip() else None,
+               'insurance': insurance if insurance in INSURANCE else 'unknown',
+               'answers': [{'question': answer.question, 'answer': answer.answer} for answer in answers]}
+    icd10 = icd10_mode_for(encounter)
+    if icd10 in ICD10_MODES:
+        context[ICD10_KEY] = icd10
+    return context
+
+
+def icd10_mode_for(encounter) -> str:
+    """The ICD-10 mode in force now for ``encounter``'s workspace: studio.features.for_workspace's (lane F; D-F-55: the
+    setting within the features' scope, 'off' outside it), its workspace read with its category in one statement.
+    Read when a round is made; a round is coded by the mode it stored (round_icd10)."""
+    workspace = models.Workspace.objects.select_related('category').get(pk=encounter.workspace_id)
+    icd10, _auto_answer = features.for_workspace(workspace)
+    return icd10
+
+
+def round_icd10(round_) -> Optional[str]:
+    """The ICD-10 mode ``round_`` is coded with (D-X-54): its context's ICD10_KEY when that is 'on' or 'checker'; None
+    for a round made with ICD-10 off, or before release 3, which is coded exactly as release 2 codes it."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    icd10 = context.get(ICD10_KEY)
+    return icd10 if isinstance(icd10, str) and icd10 in ICD10_MODES else None
 
 
 def start_round(encounter, revision, trigger, by):
@@ -223,7 +291,9 @@ def resume(encounter, user):
     job for the same round, which reuses any read the round already has. None when there is nothing to resume - and
     when a send of the round failed though the round was closed as stopped (by an earlier close, say): the round then
     ends failed with that send's kind, and its read is not sent again. Refused while a send of the round awaits an
-    operator's reconcile (awaiting_reconcile)."""
+    operator's reconcile (awaiting_reconcile). None, too, for a round carrying a found answer an operator withdrew
+    (release 3, carries_withdrawn): a withdrawal's cancellation is never undone by a Resume; such a round is retried
+    (retryable)."""
     with transaction.atomic():
         locked = _locked(encounter)
         if practice_closed(locked.workspace_id):
@@ -240,6 +310,8 @@ def resume(encounter, user):
             _update_round(round_, **_abandoned_fields(round_, failed))
             state.refresh(locked)
             return None
+        if carries_withdrawn(round_):  # the lead's decisions A-Q4 and A-Q1: never coded on with a withdrawn answer
+            return None
         clear_stop(locked)
         Round.objects.filter(pk=round_.pk).update(state=Round.QUEUED, error='', failure_kind='', finished_at=None)
         job = enqueue(CODE, encounter=locked, revision=round_.revision,
@@ -249,15 +321,24 @@ def resume(encounter, user):
     return job
 
 
+def retryable(round_) -> bool:
+    """Whether a human retry may code the latest round ``round_`` again, as a new round: it failed - or (release 3) it
+    was cancelled carrying a found answer an operator withdrew (carries_withdrawn), which no Resume continues: the page
+    shows it as it shows a failed round, with release 2's Retry (the lead's decision A-Q3 of 2026-11-28), and the new
+    round's context leaves the withdrawn answer out. The one rule of retry and of studio.decisions.retry_offered."""
+    return round_.state == Round.FAILED or (round_.state == Round.CANCELLED and carries_withdrawn(round_))
+
+
 def retry(encounter, user):
-    """A human retry of a failed round: a new round of the current revision (trigger retry), read afresh. Refused while
-    a send of the failed round awaits an operator's reconcile (awaiting_reconcile)."""
+    """A human retry of a failed round (retryable: or of a cancelled one carrying a withdrawn found answer): a new round
+    of the current revision (trigger retry), read afresh. Refused while a send of the round awaits an operator's
+    reconcile (awaiting_reconcile)."""
     with transaction.atomic():
         locked = _locked(encounter)
         if busy(locked):
             raise Refused(BUSY_MESSAGE)
         round_ = latest_round(locked)
-        if round_ is None or round_.state != Round.FAILED:
+        if round_ is None or not retryable(round_):
             raise Refused(RETRY_NOTHING)
         if awaiting_reconcile(round_):
             raise Refused(RECONCILE_FIRST)
@@ -312,6 +393,142 @@ def _record_hold(run, outcome):
     return existing or models.InterpreterHold.objects.create(
         reason=outcome.hold, http_status=outcome.http_status, vendor_status=outcome.error_type[:40], violations=[],
         run=run)
+
+
+# --- the answer hold (release 3, the kill switch: FEATURES-SPEC R3-13; D-F-19, D-F-36) ---------------------------------
+# An operator's AnswerHold, set and released on the admin host (studio.operator), stands until its release. While one
+# stands no answer step starts, no found answer is accepted, no automatic round is queued and a member's "Use" is refused
+# (studio.decisions.record_changes); rounds finish as in release 2. It is read from the database at each of those
+# moments, so a hold takes effect at once, with no deploy.
+#
+# The hold's transaction lock closes the gap between a read of "no hold" and the act it allows. Every act that records
+# acts on found answers - a member's use, "Not right" or change, and the automatic round's automatic uses - takes the
+# lock SHARED in its transaction before it locks the encounter or reads the hold; setting a hold takes it EXCLUSIVE, so it
+# waits for every such act in flight to commit and holds new ones until the hold is committed. Every act after that
+# reads the hold, and the hold's withdrawal, made once the hold is committed and under the same exclusive lock, sees
+# every use recorded before it (studio.operator.set_answer_hold). Acts never wait for each other (the shared mode). The
+# order - this lock first, then the encounter's row - is the same everywhere: an act waiting for this lock holds no row
+# yet, so the rows a hold's transaction touches (its audit rows name encounters) are never held by an act it waits for,
+# and the two cannot deadlock.
+
+ANSWER_HOLD_LOCK_KEY = 0x435054414E53  # 'CPTANS': apart from PROVIDER_LOCK_KEY's slots and maintenance's key
+
+
+def answer_hold_lock(*, exclusive=False):
+    """Take the answer hold's transaction lock (above): shared for an act on found answers, exclusive for setting a hold.
+    Released when the transaction ends; outside one it would end with its own statement, so that is refused."""
+    if not connection.in_atomic_block:
+        raise RuntimeError('The answer hold lock is taken inside a transaction.')
+    function = 'pg_advisory_xact_lock' if exclusive else 'pg_advisory_xact_lock_shared'
+    with connection.cursor() as cursor:
+        cursor.execute(f'SELECT {function}(%s)', [ANSWER_HOLD_LOCK_KEY])
+
+
+def standing_answer_holds():
+    """Every AnswerHold no release names, oldest first."""
+    return models.AnswerHold.objects.filter(release__isnull=True).order_by('created_at', 'pk')
+
+
+def answer_hold_stands() -> bool:
+    """Whether an answer hold stands now: one statement, read again at every moment that needs it (above)."""
+    return standing_answer_holds().exists()
+
+
+# A withdrawal and the rounds already made (the lead's decisions A-Q4 of 2026-11-28 and, widening it to the rounds a
+# member's own "Use" started, A-Q1 of decisions-4). A round's context names the found answers it is coded with - its
+# "found" entries (context_snapshot, phase A2) - and nothing changes a round's context, so a round made before a
+# withdrawal still carries the answer withdrawn. Every such round is settled here, whoever started it: an automatic one
+# (automatic_from: no person chose to code it), one a member's own "Use" of the answer started, and any other round
+# started while the answer was in force, whose context carries it the same way. The withdrawal cancels a QUEUED one with
+# its job (cancel_withdrawn_rounds). A
+# RUNNING one finishes - a stage is never stopped past a send it may have made - and the holds page names it for a
+# person (studio.operator.resting_on_found). A round carrying a withdrawn answer is never resumed (resume) but may be
+# retried as a new round (retryable; A-Q3), and no agent ever approves one of its lines (studio.decisions.record),
+# whatever SYNTHETIC_ONLY says. Approvals an agent recorded before the withdrawal stand - nothing revokes them - and the
+# holds page counts them for a person (studio.operator.standing_agent_approvals; A-Q2). A found answer once withdrawn
+# stays withdrawn: a release reinstates none, and only a member's change can follow it, which ends its latest act's
+# being "withdrawn" - so the rule reads whether a WITHDRAWN act exists, never only the latest act.
+
+WITHDRAWN_JOB_ERROR = 'Cancelled: a found answer its round carried was withdrawn.'
+
+
+def _found_ids(idents) -> set:
+    """The canonical ids (str) of the UUIDs in ``idents``; anything else names no found answer."""
+    out = set()
+    for ident in idents:
+        try:
+            out.add(str(uuid.UUID(ident)))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def found_named(round_) -> set:
+    """The found answers ``round_``'s context was made with: the found_answer ids of its context's "found" entries, in
+    canonical form; none for a round made without one, as every release-2 round was."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    entries = context.get('found') if isinstance(context.get('found'), list) else []
+    return _found_ids(entry.get('found_answer') for entry in entries if isinstance(entry, dict))
+
+
+def ever_withdrawn(idents) -> set:
+    """Of the found answers ``idents`` names, those an operator has withdrawn: a WITHDRAWN act exists (canonical ids).
+    One statement; none when nothing is named."""
+    keys = _found_ids(idents)
+    if not keys:
+        return set()
+    Action = models.FoundAnswerAction
+    return {str(key) for key in Action.objects.filter(found_answer_id__in=sorted(keys), action=Action.WITHDRAWN)
+            .values_list('found_answer_id', flat=True)}
+
+
+def carries_withdrawn(round_, withdrawn=None) -> bool:
+    """Whether ``round_``'s context carries a found answer an operator has withdrawn (found_named, ever_withdrawn),
+    whoever started the round: it is never resumed, it may be retried, no agent approves its lines, and the holds page
+    names it (above). ``withdrawn``: the withdrawn ids already read for many rounds at once (the holds
+    page); read here otherwise. Nothing is read for a round whose context names no found answer - no release-2 round's
+    does."""
+    named = found_named(round_)
+    if not named:
+        return False
+    return bool(named & (ever_withdrawn(named) if withdrawn is None else withdrawn))
+
+
+# decisions-3's name for carries_withdrawn, from when the rule covered automatic rounds only; kept so a reader written
+# to it (lane A's NEEDS item 13 named it to lane U's customer.py) reads the widened rule
+automatic_carries_withdrawn = carries_withdrawn
+
+
+def cancel_withdrawn_rounds(withdrawn) -> dict:
+    """The withdrawal's cancellation (above): each QUEUED code job whose round carries a found answer withdrawn now,
+    whoever started the round, is cancelled, its round with it. ``withdrawn``: {encounter id: the ids
+    (str) of its found answers withdrawn now}. Called inside the withdrawal's transaction, under the hold's exclusive lock
+    (studio.operator.withdraw_found_answers). The encounter's row is locked before its job's - the order a member's Stop,
+    start_round and resume take, so neither waits for the other in a cycle - and the job is read again under its lock: one
+    the worker claimed meanwhile is running, and finishes; one a Stop cancelled is left as it is. The job ends cancelled
+    with WITHDRAWN_JOB_ERROR, its round cancelled (_cancel_queued_round), the encounter's state refreshed.
+    {encounter id: the round cancelled}."""
+    cancelled = {}
+    if not withdrawn:
+        return cancelled
+    queued = (Job.objects.filter(encounter_id__in=list(withdrawn), kind=CODE, state=Job.QUEUED)
+              .order_by('encounter_id', 'created_at', 'pk'))
+    for job in queued:
+        round_ = _job_round(job)
+        if round_ is None:
+            continue
+        if not (found_named(round_) & _found_ids(withdrawn[job.encounter_id])):
+            continue
+        encounter = models.Encounter.objects.select_for_update().get(pk=job.encounter_id)
+        job = Job.objects.select_for_update().get(pk=job.pk)
+        if job.state != Job.QUEUED:
+            continue
+        job.state, job.error, job.finished_at = Job.CANCELLED, WITHDRAWN_JOB_ERROR, timezone.now()
+        job.save(update_fields=['state', 'error', 'finished_at'])
+        _cancel_queued_round(job)
+        state.refresh(encounter)
+        cancelled[job.encounter_id] = round_
+    return cancelled
 
 
 # --- spend (BUILD-SPEC 3.2) ----------------------------------------------------------------------------------------------
@@ -453,8 +670,9 @@ def _code(job, round_):
         _fail(round_, exc.failure_kind, text=exc.text, data=exc.recorded())
     _keep_view(round_, document, encounter)
     context = round_.context or {}
-    reader_request = fable_client.build_request(system=prompts.READER_SYSTEM, document=document,
-                                                instruction=prompts.reader_instruction(context),
+    icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
+    reader_request = fable_client.build_request(system=prompts.READER_SYSTEM_DX if icd10 else prompts.READER_SYSTEM,
+                                                document=document, instruction=prompts.reader_instruction(context),
                                                 effort=settings.CODING_EFFORT)
     reader_run = _reused(round_, READER) or _send(job, round_, READER, reader_request, coder)
     _update_round(round_, reader_run=reader_run)
@@ -465,9 +683,17 @@ def _code(job, round_):
         log.info('round %s: the reader answer was not readable (%s)', round_.pk, exc)
         _fail(round_, UNREADABLE)
     _update_round(round_, reader_result=reader)
-    checker_request = fable_client.build_request(
-        system=prompts.CHECKER_SYSTEM, document=document,
-        instruction=prompts.checker_instruction(context, fable_result.listing(reader)), effort=settings.CODING_EFFORT)
+    first = _first_lookup(round_, reader) if icd10 else None  # release 3 (R3-8, D-X-53): before the checker is asked
+    if icd10:  # release 3 (R3-6): the DX checker, its facts only with 'checker' (D-F-4)
+        checker_system = prompts.CHECKER_SYSTEM_DX
+        checker_instruction = prompts.checker_instruction_dx(
+            context, fable_result.listing(reader, diagnoses=True),
+            _checker_facts(reader, first) if icd10 == ICD10_CHECKER else '')
+    else:
+        checker_system = prompts.CHECKER_SYSTEM
+        checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
+    checker_request = fable_client.build_request(system=checker_system, document=document,
+                                                 instruction=checker_instruction, effort=settings.CODING_EFFORT)
     checker_run = _reused(round_, CHECKER) or _send(job, round_, CHECKER, checker_request, coder)
     _update_round(round_, checker_run=checker_run)
     checker_message = _settled(round_, checker_run, document)
@@ -476,14 +702,189 @@ def _code(job, round_):
     except fable_result.Unreadable as exc:
         log.info('round %s: the checker answer was not readable (%s)', round_.pk, exc)
         _fail(round_, UNREADABLE)
-    combined = fable_result.combine(reader, checker)
+    combined = fable_result.combine(reader, checker, diagnoses=bool(icd10))
+    found = _diagnosis_fields(round_, first, combined) if icd10 else {}  # release 3 (R3-8): the second lookup
     _update_round(round_, checker_result=checker, codes=combined['codes'], questions=combined['questions'],
-                  problems=combined['problems'], citations=fable_result.citations(reader_message, checker_message),
-                  state=Round.DONE, error='', failure_kind='', finished_at=timezone.now())
+                  problems=combined['problems'],
+                  citations=fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10)),
+                  **found, state=Round.DONE, error='', failure_kind='', finished_at=timezone.now())
     audit.record(encounter.workspace, 'coding.round_done', encounter=encounter, round=str(round_.pk),
-                 codes=len(combined['codes']), questions=len(combined['questions']))
-    return {'round': str(round_.pk), 'reader_run': str(reader_run.pk), 'checker_run': str(checker_run.pk),
+                 codes=len(combined['codes']), questions=len(combined['questions']),
+                 **({'diagnoses': len(found['diagnoses'])} if icd10 else {}))
+    done = {'round': str(round_.pk), 'reader_run': str(reader_run.pk), 'checker_run': str(checker_run.pk),
             'codes': len(combined['codes'])}
+    return {**done, 'diagnoses': len(found['diagnoses'])} if icd10 else done
+
+
+# --- release 3: the official lists' lookups of a round coded with ICD-10 on (R3-5, R3-8; D-X-53, D-X-74 (b)) ---------
+
+def _icd10_check(codes: list, service_date):
+    """studio.reference.icd10cm.check_codes (lane R, R3-5), imported here: {each code as given: its fact} - the official
+    lists' state of the code on ``service_date`` (a date, or None when the round has none), its sentence and the other
+    keys of icd10cm.FACT_KEYS - in one statement, none when no code has the diagnosis shape. It reads the lists and
+    changes nothing (D-F-4); a database error is left to the caller's savepoint (D-X-53)."""
+    from .reference import icd10cm
+    return icd10cm.check_codes(codes, service_date)
+
+
+def _icd10_not_checked(codes: list, service_date) -> dict:
+    """studio.reference.icd10cm.not_checked (lane R), imported here: {each code as given: its fact} for codes the lists
+    could not be read for - state not_checked, its sentence and the code as written, so the round's page checks them
+    again when it is read (R3-5, D-F-40). It reads nothing."""
+    from .reference import icd10cm
+    return icd10cm.not_checked(codes, service_date)
+
+
+def _icd10_installed() -> bool:
+    """Whether the official lists hold any release now (lane R's DiagnosisRelease, R3-2): one statement, asked only by
+    the first lookup of a round whose reader listed a diagnosis, before its codes are looked up (decisions-2 C-Q8). A
+    release is never deleted (ImmutableModel), so one seen here is seen by that lookup too."""
+    return models.DiagnosisRelease.objects.exists()
+
+
+def _icd10_facts(labelled: list) -> str:
+    """studio.reference.icd10cm.checker_facts (lane R; in the blob gate, D-F-42), imported here: the official facts'
+    text for the checker of a round coded with ICD10=checker, from [(line, its fact)] in the order to tell them - its
+    words are R's, so a change to them is a request change with new pins."""
+    from .reference import icd10cm
+    return icd10cm.checker_facts(labelled)
+
+
+def _lists_date(round_) -> Optional[date]:
+    """The round's date of service for the official lists (R3-5, D-F-31): the date a member corrected - its context's
+    service_date_corrected (lane A, R3-14) - when there is one, else the date typed at upload; None when the date chosen
+    is not a calendar date written YYYY-MM-DD, a corrected one included (the lists then answer for every installed
+    release; the typed date never stands in for a corrected one). The page reads the same date
+    (studio.customer.round_service_date, lane U), so what a round stores and what its page checks again are facts of
+    one date."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    chosen = context.get('service_date_corrected') or context.get('service_date')
+    if not isinstance(chosen, str) or not _DX_DATE_SHAPE.fullmatch(chosen):
+        return None
+    try:
+        return date.fromisoformat(chosen)
+    except ValueError:
+        return None
+
+
+def _icd_lines(rows) -> dict:
+    """{line: its code read dotted} of the code ``rows`` whose code reads as an ICD-10-CM code (result.icd_reading: a
+    code line of HCPCS shape, "Z1211" as "Z12.11"): asked about with the diagnoses, never changed (D-X-74 (b),
+    D-F-41)."""
+    found = {}
+    for row in rows:
+        reading = fable_result.icd_reading(row.get('code')) if isinstance(row, dict) else None
+        if reading is not None and isinstance(row.get('line'), str):
+            found[row['line']] = reading
+    return found
+
+
+def _lookup(lines: dict, service_date, *, lists: bool = False) -> dict:
+    """One lookup of the official lists (D-X-53): {'lines': {line: the code asked about}, 'result': {each code asked
+    about: its fact}} - check_codes' answer, with lane R's not_checked fact for every code it gave none for, every code
+    of a lookup that failed among them (the round goes on, and its page checks them again, R3-5). With ``lists`` (the
+    first lookup of a round whose reader listed a diagnosis) also, under DX_LISTS_INSTALLED, whether the lists held any
+    release - None when the lookup failed (decisions-2 C-Q8). It runs in a savepoint of its own and catches
+    DatabaseError only, so a failed lookup never aborts a transaction around it (the read path's, or the automatic
+    round's) and never fails a paid round; any other error is a defect, and propagates. Its codes, each once, in one
+    call: one indexed query a lookup (and with ``lists`` one more, before it)."""
+    codes = list(dict.fromkeys(lines.values()))
+    installed = None
+    try:
+        with transaction.atomic():  # a savepoint inside a transaction, a transaction of its own outside one
+            if lists:
+                installed = _icd10_installed()
+            result = _icd10_check(codes, service_date)
+    except DatabaseError:
+        log.warning('the ICD-10-CM lists could not be read for %d codes; they are kept as not checked', len(codes))
+        installed, result = None, {}
+    result = dict(result) if isinstance(result, dict) else {}
+    missing = [code for code in codes if not isinstance(result.get(code), dict)]
+    if missing:  # the lists did not answer for every code: a lookup that failed, whatever else it saw
+        installed = None
+        result.update(_icd10_not_checked(missing, service_date))
+    lookup = {'lines': dict(lines), 'result': result}
+    if lists:
+        lookup[DX_LISTS_INSTALLED] = installed
+    return lookup
+
+
+def _references(lookup: dict) -> dict:
+    """{line: the official list's fact of the code asked about for it} of one lookup: its result's fact for that code
+    (_lookup gives every code one); for a stored lookup missing it, a not_checked one naming the code (checked again
+    when the round is read)."""
+    result = lookup.get('result') if isinstance(lookup.get('result'), dict) else {}
+    return {line: result[code] if isinstance(result.get(code), dict) else {'state': DX_NOT_CHECKED, 'written': code}
+            for line, code in (lookup.get('lines') or {}).items()}
+
+
+def _first_lookup(round_, reader) -> dict:
+    """The round's first lookup (D-X-53): its reader's diagnosis lines and every reader line whose code reads as an
+    ICD-10-CM code (D-X-74 (b)), before the checker is asked - when the reader listed a diagnosis, with whether the
+    lists held a release (decisions-2 C-Q8: read by _checker_facts for a round coded with ICD10=checker, kept for the
+    record by one coded with ICD10=on, so both keep one shape). Made once per round and stored on it at once, so a
+    later pass of the same round (a Resume, which reuses the reader's paid read) reuses it too: the facts a checker is
+    given, or not given, are always the ones the round keeps, and a request rebuilt on a Resume is the one first built
+    (R3-6)."""
+    stored = round_.diagnosis_reference
+    if isinstance(stored, dict) and isinstance(stored.get('lookups'), list) and stored['lookups']:
+        return stored['lookups'][0]
+    rows = fable_result.reader_diagnoses(reader)
+    lines = {row['line']: row['code'] for row in rows}
+    lines.update(_icd_lines(fable_result.listing(reader)['lines']))
+    service_date = _lists_date(round_)
+    lookup = _lookup(lines, service_date, lists=bool(rows))
+    _update_round(round_, diagnosis_reference={'service_date_used': service_date.isoformat() if service_date else None,
+                                               'lookups': [lookup]})
+    return lookup
+
+
+def _checker_facts(reader, lookup: dict) -> str:
+    """The official facts for the checker's text, given only for a round coded with ICD10=checker (D-F-4, the owner's
+    yes D435): rendered by lane R's icd10cm from the first lookup's fact of each of the reader's diagnosis lines, and
+    only when that lookup found the lists holding a release (decisions-2 C-Q8). '' - the checker then being sent what a
+    round coded with ICD10=on is sent, byte for byte - when none was installed, when the lookup failed (its facts say
+    only that nothing was checked), or when the reader listed no diagnosis."""
+    rows = fable_result.reader_diagnoses(reader)
+    if not rows or lookup.get(DX_LISTS_INSTALLED) is not True:
+        return ''
+    references = _references(lookup)
+    return _icd10_facts([(row['line'], references.get(row['line'], {'state': DX_NOT_CHECKED, 'written': row['code']}))
+                         for row in rows])
+
+
+def _diagnosis_fields(round_, first: dict, combined: dict) -> dict:
+    """The round row's release-3 fields (R3-8). ``diagnoses``: combine's D and E rows, each with its ``reference``, the
+    lists' fact of its code (lane R's icd10cm.FACT_KEYS: state, text, title, ...). ``diagnosis_reference``, nested per
+    lookup (D-X-81, decisions-2 C-Q3: a round makes two lookups, so no one release or state stands for it):
+      {'service_date_used': the date the lists were asked for (ISO), or None,
+       'lookups': [the first lookup, then the second when there was anything to ask - each {'lines': {line: the code
+                   asked about}, 'result': {each code asked about: its fact}}; the first, when the reader listed a
+                   diagnosis, also {'installed': whether the lists held a release, None when it failed}],
+       'cpt_lines': {each code line, L or M, whose code reads as an ICD-10-CM code and whose fact says it is in an
+                     installed release or that its lookup could not tell (DX_CPT_LINE_STATES): {'code' as written,
+                     'dotted', 'state'}}}
+    (D-X-74 (b): lane U shows "{code} is ICD-10-CM {dotted}, not a CPT or HCPCS code." beside such a line, its status
+    unchanged). The second lookup: the checker's missed diagnoses and every code line it added whose code reads as one,
+    after the combination (D-X-53)."""
+    service_date = _lists_date(round_)
+    second = {row['line']: row['code'] for row in combined['diagnoses'] if row.get('listed_by') == 'checker'}
+    second.update(_icd_lines(row for row in combined['codes'] if row.get('listed_by') == 'checker'))
+    lookups = [first] + ([_lookup(second, service_date)] if second else [])
+    references = {}
+    for lookup in lookups:
+        references.update(_references(lookup))
+    rows = [{**row, 'reference': references.get(row['line'], {'state': DX_NOT_CHECKED, 'written': row['code']})}
+            for row in combined['diagnoses']]
+    cpt_lines = {}
+    for row in combined['codes']:
+        dotted = fable_result.icd_reading(row.get('code'))
+        fact = references.get(row.get('line')) if dotted is not None else None
+        if isinstance(fact, dict) and fact.get('state') in DX_CPT_LINE_STATES:
+            cpt_lines[row['line']] = {'code': row['code'], 'dotted': dotted, 'state': fact['state']}
+    return {'diagnoses': rows,
+            'diagnosis_reference': {'service_date_used': service_date.isoformat() if service_date else None,
+                                    'lookups': lookups, 'cpt_lines': cpt_lines}}
 
 
 # The Word originals the converter accepted for a round's own view while the check could not decide, in this process:

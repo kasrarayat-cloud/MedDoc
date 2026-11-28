@@ -53,7 +53,13 @@ require_request_identity() {  # <log>
       TheCoderIsSentWhatRelease1SentTests.test_each_request_is_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_goes_on_the_wire_as_release_1_s \
       TheCodingFilesKeepTheirBlobsTests.test_each_file_on_disk_is_release_1_s_blob \
-      TheCodingFilesKeepTheirBlobsTests.test_git_s_head_names_the_same_blobs; do
+      TheCodingFilesKeepTheirBlobsTests.test_git_s_head_names_the_same_blobs \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_the_out_of_scope_workspaces_are_sent_release_1_s_requests \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_goes_on_the_wire_as_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s; do
     if ! grep -qF "(tests.test_request_identity.$pinned)" "$1" || ! grep -qx 'OK' "$1"; then
       echo "The request identity pin (R2-3): $pinned did not run and pass, or a test of it failed or was skipped." >&2
       exit 1
@@ -77,10 +83,14 @@ require_module_passed() {  # <log> <module> <label>
 }
 "$python" -B -m unittest discover -s ops -p 'test_*.py' -v 2>&1 | tee "$log"
 require_ran "$log" 'ops unit tests'
+# Release 3 (R3-1, D-X-44): test_install_release3 holds the installer's four release-3 settings in every container.
+# Release 3 (the lead's decision 5): each new ops test module joins this list in the commit that creates it - lane R's
+# test_install_icd10cm (the icd10cm phase, its pins and 0022's verdict).
 # Release 3 (decisions item 5, F15): ops/eval is a package (its __init__.py), so the same discovery reaches the
 # evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
 # and that module must show a passing test like the others.
-for module in test_install test_install_coding test_verify_login test_verify_scan_customer eval.test_eval; do
+for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
+    test_install_icd10cm test_install_fk_targets eval.test_eval; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"

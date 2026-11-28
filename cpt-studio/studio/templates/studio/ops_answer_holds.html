@@ -1,0 +1,74 @@
+{% extends "studio/ops_base.html" %}
+{# Release 3, the kill switch (FEATURES-SPEC R3-13; D-F-19, D-F-36; ruling D-X-69): the operator's hold of the document search, its release, and the documents whose latest round rests on a found answer used since a date. Ids and counts only: a document by its short reference and id, never its title, its file name or a found answer's words. Showing the list is recorded as ops.list with the documents it shows (studio.operator.answer_holds). #}
+{% block title %}Answer holds{% endblock %}
+{% block content %}
+<a class="back" href="/ops/">&larr; Every encounter</a>
+<h1>Answer holds</h1>
+<p class="lead">Before the doctor is asked, the document search looks in the document for the answers to the coding review's questions. A hold stops it at once, with no deploy: while one stands, no found answer is accepted, no member can use one and no automatic round is queued, and the next round of every document searches nothing. Rounds finish as before.</p>
+
+{% if holds %}
+<section class="card hold" aria-labelledby="answer-holds-title">
+<div class="card-head"><h2 id="answer-holds-title">Standing answer holds</h2></div>
+<div class="scroll">
+<table>
+  <thead><tr><th>Since</th><th>Set by</th><th>Withdrew the answers used since (UTC)</th><th class="num">Withdrawn</th><th>Note</th></tr></thead>
+  <tbody>
+  {% for item in holds %}
+    <tr><td class="mono">{{ item.hold.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ item.hold.set_by.label }}</td>
+        <td class="mono">{{ item.hold.withdraw_since|date:"Y-m-d"|default:"none" }}</td>
+        <td class="num">{{ item.withdrawn }} found answer{{ item.withdrawn|pluralize }} in {{ item.documents }} document{{ item.documents|pluralize }}</td>
+        <td>{{ item.hold.note }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<form class="inline" method="post" action="/ops/answers/release">{% csrf_token %}
+  <label style="flex: 1 1 420px">Release note <textarea name="note" required maxlength="{{ note_chars }}" placeholder="Why the document search may resume: what was checked."></textarea></label>
+  <button type="submit">Release every answer hold</button>
+</form>
+<p class="muted">A release reinstates no withdrawn found answer.</p>
+</section>
+{% else %}
+<section class="card" aria-labelledby="answer-holds-title">
+<h2 id="answer-holds-title">Standing answer holds</h2>
+<p class="muted">No answer hold stands: the document search runs wherever it is switched on.</p>
+</section>
+{% endif %}
+
+<section class="card" aria-labelledby="set-hold-title">
+<h2 id="set-hold-title">Hold the document search</h2>
+<form method="post" action="/ops/answers/holds">{% csrf_token %}
+  <div class="fields">
+    <label>Note <textarea name="note" required maxlength="{{ note_chars }}" placeholder="Why the document search is held."></textarea></label>
+    <label>Withdraw the found answers used on or after (UTC) <span class="hint">Optional. Every found answer still in force whose use was recorded on or after this day is withdrawn: it leaves every later round, and the doctor is asked to answer that question. A round still queued with one - automatic, or started by the doctor - is cancelled, and can be tried again; one already running finishes, and only a person may approve its codes.</span>
+      <input type="date" name="withdraw_since"></label>
+  </div>
+  <button type="submit">Set the hold</button>
+</form>
+</section>
+
+<h2>Documents resting on found answers</h2>
+<p class="muted">The documents whose latest round was coded with a found answer used on or after the day given, each by its short reference: ids and counts only. Showing the list records which documents it showed. "A person only" marks a round carrying a withdrawn found answer, automatic or started by the doctor: no agent may approve its codes, and it is never resumed (a cancelled one can be tried again). Codes an agent approved before the withdrawal stand - nothing revokes them - and are counted beside the mark, for a person to review.</p>
+<form class="inline" method="get" action="/ops/answers/holds">
+  <label>Used on or after (UTC) <input type="date" name="since" value="{{ since|date:'Y-m-d' }}"></label>
+  <button type="submit" class="secondary">Show</button>
+</form>
+{% if since %}
+<div class="table-card scroll">
+<table>
+  <thead><tr><th>Reference</th><th>Workspace</th><th class="num">Latest round</th><th class="num">Found answers used since {{ since|date:"Y-m-d" }}</th><th class="num">Of them withdrawn</th><th>Approval</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr><td class="mono"><a href="/ops/encounters/{{ row.encounter_id }}">{{ row.reference }}</a></td>
+        <td class="mono muted">{{ row.workspace_id }}</td><td class="num">#{{ row.round }} <span class="muted mono">{{ row.state }}</span></td>
+        <td class="num">{{ row.used }}</td><td class="num">{{ row.withdrawn }}</td>
+        <td>{% if row.person %}<span class="flag warn">A person only</span>{% if row.agent_approvals %} <span class="muted">{{ row.agent_approvals }} code{{ row.agent_approvals|pluralize }} approved by an agent</span>{% endif %}{% endif %}</td></tr>
+  {% empty %}
+    <tr><td colspan="6" class="muted">No document's latest round rests on a found answer used since {{ since|date:"Y-m-d" }}.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="muted">{{ rows|length }} of {{ total }} shown (at most {{ limit }}).</p>
+{% endif %}
+{% endblock %}

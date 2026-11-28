@@ -324,6 +324,13 @@ class ProviderRun(models.Model):
                    # both literals to those names
                    models.Index(F('scope__round'), condition=Q(purpose__in=['coding_reader', 'coding_checker']),
                                 name='studio_run_round'),
+                   # release 3 (FEATURES-SPEC R3-11, R3-13; D-F-14; migration 0028): a round's runs of all four coding
+                   # purposes - the reader's, the checker's, the document search's and its check's - while
+                   # studio_run_round stays (the installer's gate refuses removing an index) and serves the lookups of
+                   # the two that decide how a round ends; tests/test_models.py pins this literal too
+                   models.Index(F('scope__round'), condition=Q(purpose__in=['coding_reader', 'coding_checker',
+                                                                             'answer_finder', 'answer_checker']),
+                                name='studio_run_round3'),
                    models.Index(fields=['created_at'], condition=Q(state__in=['sending', 'reserved']),
                                 name='studio_run_in_flight')]
 
@@ -792,6 +799,73 @@ class ReferenceCodeFact(models.Model):
         indexes = [models.Index(fields=['code'])]
 
 
+# Release 3 (RELEASE-3 R3-2; D430, D-F-2, D-F-3): the official ICD-10-CM code lists, copied from the same CDC and CMS
+# archives QuillMD verified, with the same pins, by CPT Studio's own importer (studio.reference.icd10cm_import) and read
+# by studio.reference.icd10cm. Reference data: no PHI, and no path to an encounter, so neither disposal list holds them.
+# An archive's URL is https on a cdc.gov or cms.gov host, as written (lower-case host; the constraint below and the
+# importer read this one pattern).
+ICD10CM_OFFICIAL_URL = r'^https://([a-z0-9-]+[.])*(cdc|cms)[.]gov/'
+
+
+class DiagnosisRelease(ImmutableModel):
+    """One installed ICD-10-CM release (R3-2): the official archive it came from (its URL, name, size and sha256), its two
+    members - the codes file and the order file, each by its path in the archive and its sha256 -, its counts, and the
+    days it can be in force: [effective_start, fiscal_year_end]. The release for a date of service is the one with the
+    latest effective_start among those whose window holds the date (studio.reference.icd10cm.release_for), so an April
+    update is a row of its own and the October row of its year ends the day before it without being rewritten. Written
+    once, by the importer, never changed (ImmutableModel refuses an update and a delete)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    version = models.CharField(max_length=60, unique=True)  # 'FY2026-October', 'FY2026-April', 'FY2027' (QuillMD's)
+    fiscal_year = models.SmallIntegerField()
+    effective_start = models.DateField()
+    fiscal_year_end = models.DateField()  # 30 September of fiscal_year
+    archive_url = models.CharField(max_length=400)
+    archive_name = models.CharField(max_length=200)
+    archive_size = models.PositiveIntegerField()
+    archive_sha256 = models.CharField(max_length=64)
+    codes_member = models.CharField(max_length=200)
+    codes_sha256 = models.CharField(max_length=64)
+    order_member = models.CharField(max_length=200)
+    order_sha256 = models.CharField(max_length=64)
+    valid_count = models.PositiveIntegerField()
+    header_count = models.PositiveIntegerField()
+    retrieved_at = models.DateTimeField()
+    loaded_at = models.DateTimeField(auto_now_add=True)
+    source_note = models.TextField()  # facts only: the publisher, and the page that states the dates; no permission
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(fiscal_year_end__year=F('fiscal_year'), fiscal_year_end__month=9,
+                                               fiscal_year_end__day=30), name='icd10cm_release_fy_end'),
+            models.CheckConstraint(condition=Q(effective_start__lte=F('fiscal_year_end')) & (
+                Q(effective_start__year=F('fiscal_year') - 1, effective_start__month__gte=10)
+                | Q(effective_start__year=F('fiscal_year'))), name='icd10cm_release_window'),
+            models.CheckConstraint(condition=Q(archive_url__regex=ICD10CM_OFFICIAL_URL), name='icd10cm_release_host'),
+            models.UniqueConstraint(fields=['fiscal_year', 'effective_start'], name='icd10cm_release_start'),
+        ]
+
+
+class DiagnosisCode(ImmutableModel):
+    """One line of an installed release's order file (R3-2): the code dotted ('K21.00', the dot after the third
+    character), whether it is valid for submission (the order file's flag 1) or a category header (flag 0), its order
+    number and its two official titles. Bulk-created with its release by the importer; never updated or deleted
+    (ImmutableModel), and its release is PROTECTed by it. UNIQUE (release, code) serves the lookup of written codes
+    (its index leads with the release, so the foreign key needs none of its own); icd10cm_code_prefix serves the codes
+    under a header by prefix (varchar_pattern_ops: the database's collation is not C)."""
+    id = models.BigAutoField(primary_key=True)
+    release = models.ForeignKey(DiagnosisRelease, on_delete=models.PROTECT, related_name='codes', db_index=False)
+    code = models.CharField(max_length=8)
+    valid = models.BooleanField()
+    order_number = models.PositiveIntegerField()
+    short_title = models.CharField(max_length=60)
+    title = models.CharField(max_length=400)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['release', 'code'], name='icd10cm_code_once')]
+        indexes = [models.Index(fields=['release', 'code'], opclasses=['uuid_ops', 'varchar_pattern_ops'],
+                                name='icd10cm_code_prefix')]
+
+
 # legacy records; read by nothing in the coding path
 class ProviderExchange(models.Model):
     """One HTTP exchange of a participant run's tool loop (HARNESS.md 11.2): what was sent (stored form; a PDF original
@@ -1081,6 +1155,9 @@ class CodingRound(models.Model):
     trigger = models.CharField(max_length=10, choices=TRIGGERS)
     # {"service_date": str|null, "insurance": "medicare"|"medicaid"|"commercial"|"unknown",
     #  "answers": [{"question": str, "answer": str}]}
+    # release 3 (D-X-54): and "icd10": "on"|"checker" - the ICD-10 mode the round is coded with, fixed when it is made
+    # (studio.jobs.context_snapshot) - only when that mode is not off, so a round coded with ICD-10 off keeps release 2's
+    # context exactly
     context = models.JSONField()
     state = models.CharField(max_length=10, choices=STATES, default=QUEUED)
     reader_run = models.ForeignKey(ProviderRun, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
@@ -1101,6 +1178,25 @@ class CodingRound(models.Model):
     # file or a paste, and while nothing was converted.
     view_pdf_storage_name = models.CharField(max_length=200, null=True, blank=True)
     view_pdf_sha256 = models.CharField(max_length=64, null=True, blank=True)
+    # Release 3 (R3-8, D430; migration 0023): a round coded with ICD-10 on keeps its diagnoses here, never inside
+    # ``codes``, which release 2 reads as procedures - after a switch-back they are simply not shown, never shown as
+    # procedures. diagnoses: the reader's D rows and the checker's E rows (studio.fable.result.combine), each with its
+    # ``reference``, the official list's fact for the round's date of service (R3-5); diagnosis_reference: the round's
+    # lookups of the official lists, nested per lookup (D-X-81) - {service_date_used, lookups: [{lines, result}, the
+    # first also {installed} when the reader listed a diagnosis], cpt_lines: {line: {code, dotted, state}}} for the code
+    # lines whose code reads as an ICD-10-CM code (D-X-74 (b); studio.jobs._diagnosis_fields). Both null for a round
+    # coded with ICD-10 off.
+    diagnoses = models.JSONField(null=True, blank=True)
+    diagnosis_reference = models.JSONField(null=True, blank=True)
+    # Release 3 (FEATURES-SPEC R3-11 to R3-13; D-F-22; migration 0024): what the answer step recorded of the document
+    # search - both replies as read, each question's reason and why it did not run or ended early
+    # (studio.fable.answers.result_record) - which is content, read by an operator only through the console's content
+    # opening; and the round an automatic round was started from (policy P1, R3-12: its trigger is 'answers'), null for
+    # a round a member started. Both nullable with no database default, so release 2's web and worker, which never name
+    # them, leave them NULL (ops/install.py migration_verdict: "nullable"). No foreign key to the answer runs: they are
+    # found by scope -> 'round' and purpose, as the coder's runs are.
+    answer_result = models.JSONField(null=True, blank=True)
+    automatic_from = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
 
     class Meta:
         ordering = ['number']
@@ -1121,6 +1217,12 @@ class CodingAnswer(ImmutableModel):
     answer = models.TextField()
     answered_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
     answered_at = models.DateTimeField(auto_now_add=True)
+    # Release 3 (FEATURES-SPEC R3-14; D-F-33, D-F-35; migration 0027): the found answer this member's answer replaces (his
+    # Change of it), and the found answer whose passage he chose in a conflict (his answer is then that passage's fixed
+    # rendering, studio.fable.answers.chosen_rendering). Nullable foreign keys with no database default, so release 2's
+    # inserts leave them NULL; both on this one table, with no reverse accessor on FoundAnswer.
+    replaces_found = models.ForeignKey('FoundAnswer', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    chosen_from = models.ForeignKey('FoundAnswer', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
 
     class Meta:
         ordering = ['answered_at']
@@ -1129,6 +1231,104 @@ class CodingAnswer(ImmutableModel):
         if len(self.answer or '') > self.MAX_CHARS:
             raise ValidationError(f'An answer can be at most {self.MAX_CHARS:,} characters.')
         super().save(*args, **kwargs)
+
+
+class FoundAnswer(ImmutableModel):
+    """Release 3 (FEATURES-SPEC R3-13; D-F-18; migration 0025): what the document search made of one askable question of
+    a searched round, accepted or not - one immutable row per question, UNIQUE (round, question_key), so a Resume that
+    reads the search again can never write a second (ruling D-X-58). The answer step writes the rows
+    (studio.fable.answers.found_rows) in the transaction that writes the round DONE. ``answer`` is the finder's sentence,
+    its reading, never shown as the document's words; ``quotes`` are the API's located passages ({text, page, start,
+    end}), the only text shown as the document's words (D-F-33); ``checker_citations`` every passage the checker's VERIFY
+    section cites, whatever its verdict, none of it read as contrary; ``reason`` the word the acceptance gave
+    (studio.fable.answers.REASONS). A field the finder wrote longer than its column is stored empty, never truncated
+    (D-X-61), so a row is always written. ``outcome``, ``verdict`` and ``reason`` are plain columns whose values live in
+    code, so a new value needs no migration (the installer's gate refuses AlterField)."""
+    ANSWER_CHARS = CodingAnswer.MAX_CHARS  # 2,000, as a member's answer (studio.fable.answers.ANSWER_CHARS)
+    VALUE_CHARS, REASON_CHARS = 200, 500
+    ACCEPTED_REASON = 'accepted'  # studio.fable.answers.ACCEPTED (tests/test_answers.py holds the two equal)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    round = models.ForeignKey(CodingRound, on_delete=models.PROTECT, related_name='found_answers')
+    question_key = models.CharField(max_length=16)  # the round's id of the question: q1, q2, ...
+    question = models.TextField()  # the question as asked
+    outcome = models.CharField(max_length=16, blank=True)
+    answer = models.TextField(blank=True)
+    value = models.CharField(max_length=200, blank=True)
+    quotes = models.JSONField(default=list)
+    checker_citations = models.JSONField(default=list)
+    verdict = models.CharField(max_length=16, blank=True)
+    alone = models.BooleanField(null=True, blank=True)
+    accepted = models.BooleanField(default=False)
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+        constraints = [models.UniqueConstraint(fields=['round', 'question_key'], name='one_found_answer_per_question')]
+
+    def save(self, *args, **kwargs):
+        if len(self.answer or '') > self.ANSWER_CHARS:
+            raise ValidationError(f'A found answer can be at most {self.ANSWER_CHARS:,} characters.')
+        if not self.reason or bool(self.accepted) != (self.reason == self.ACCEPTED_REASON):
+            raise ValidationError('A found answer records why it was or was not used, and only an accepted one says so.')
+        super().save(*args, **kwargs)
+
+
+class FoundAnswerAction(ImmutableModel):
+    """Release 3 (FEATURES-SPEC R3-12 to R3-14; D-F-18, D-F-35, D-F-36, D-F-44; migration 0026): one act on a found
+    answer, append-only - USED_AUTO by the automatic round of mode auto, with no actor; USED by a member's click ("Use",
+    "Use all found answers"); REJECTED by his "Not right"; CHANGED when his own answer replaces it
+    (CodingAnswer.replaces_found); WITHDRAWN by an operator's hold, the operator its actor. Nothing is used for a member
+    by default: a found answer no act names is neither used nor rejected. The key is a sequence, so the acts on one found
+    answer read back in the order they were recorded, and its latest act is never a tie. ``action`` is a plain column
+    whose values live in code (ACTIONS), as ExportArtifact's formats do, so a new value needs no migration (the
+    installer's gate refuses AlterField); save() refuses any other, and an actor on an automatic use or none on any
+    other act."""
+    USED_AUTO, USED, REJECTED, CHANGED, WITHDRAWN = 'used_auto', 'used', 'rejected', 'changed', 'withdrawn'
+    ACTIONS = (USED_AUTO, USED, REJECTED, CHANGED, WITHDRAWN)
+    USES = (USED_AUTO, USED)
+    id = models.BigAutoField(primary_key=True)
+    found_answer = models.ForeignKey(FoundAnswer, on_delete=models.PROTECT, related_name='actions')
+    action = models.CharField(max_length=12)
+    actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if self.action not in self.ACTIONS:
+            raise ValidationError(f'{self.action!r} is not an act on a found answer.')
+        if (self.action == self.USED_AUTO) != (self.actor_id is None):
+            raise ValidationError('An automatic use names no actor, and every other act names who made it.')
+        super().save(*args, **kwargs)
+
+
+class AnswerHold(ImmutableModel):
+    """Release 3, the kill switch (FEATURES-SPEC R3-13; D-F-19, D-F-36; migration 0026): an operator's hold of the
+    document search, set on the admin host. While one stands - no AnswerHoldRelease names it - no answer step starts, no
+    found answer is accepted, no automatic round is queued and a member's "Use" is refused. A hold given
+    ``withdraw_since`` (a date) gives every found answer in force whose use was recorded on or after it a WITHDRAWN act
+    when it is set; a release never reinstates one. Installation-wide, so it names no workspace and has no path to an
+    encounter (no disposal reaches it). Shaped like InterpreterHold: append-only, standing until its release."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    note = models.TextField()
+    set_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    withdraw_since = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+
+class AnswerHoldRelease(ImmutableModel):
+    """The end of one AnswerHold (FEATURES-SPEC R3-13), set on the admin host; the hold row stays. A release never
+    reinstates a withdrawn found answer."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hold = models.OneToOneField(AnswerHold, on_delete=models.PROTECT, related_name='release')
+    released_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    note = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class CodeDecision(ImmutableModel):
