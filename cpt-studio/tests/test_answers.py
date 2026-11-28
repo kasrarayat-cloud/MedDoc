@@ -16,6 +16,8 @@ import hashlib
 import json
 import re
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase
 
 from studio import models
@@ -494,6 +496,7 @@ class AskableTests(SimpleTestCase):
             {'id': 'q7', 'text': 'One of two questions sharing an id?', 'lines': [], 'codes': [], 'source': 'reader'},
             {'id': 'q7', 'text': 'The other of the two?', 'lines': [], 'codes': [], 'source': 'reader'},
             {'id': 'q8', 'text': 'Was the cecum reached?', 'lines': ['L1'], 'codes': ['45385'], 'source': 'checker'},
+            {'id': 'q' + '1' * 16, 'text': 'An id longer than its column?', 'lines': [], 'codes': [], 'source': 'reader'},
             'not a question',
         ]
         found = answers.askable(questions, answered=['  which   INSURANCE applies? '],
@@ -643,3 +646,75 @@ class RoundColumnsTests(StorageCase):
         automatic.refresh_from_db()
         self.assertEqual((automatic.automatic_from_id, automatic.answer_result), (self.round.pk, record))
         self.assertEqual(automatic.trigger, models.CodingRound.ANSWERS)  # no new trigger value: no choices change
+
+
+class FoundAnswerTests(StorageCase):
+    """0025: one immutable row per askable question of a round; the columns hold what studio.fable.answers writes."""
+
+    def found(self, **fields):
+        values = {'question_key': 'q1', 'question': QUESTION, 'outcome': answers.ANSWERED, 'answer': ANSWER,
+                  'value': 'yes', 'quotes': [passage(BIOPSY)], 'checker_citations': [], 'verdict': answers.AGREE,
+                  'alone': True, 'accepted': True, 'reason': answers.ACCEPTED, **fields}
+        return models.FoundAnswer.objects.create(round=self.round, **values)
+
+    def test_the_rows_of_a_search_are_stored_as_found_rows_gives_them(self):
+        questions = QUESTIONS + [{'id': 'q2', 'text': 'Was the cecum reached?', 'lines': ['L1'], 'codes': ['45385'],
+                                  'source': 'checker'}]
+        rows = judge(good_finder(entries=[entry(), entry('q2', outcome=answers.NOT_DOCUMENTED, answer='')]),
+                     questions=questions)
+        for row in rows:
+            models.FoundAnswer.objects.create(round=self.round, **row)
+        stored = list(models.FoundAnswer.objects.filter(round=self.round).order_by('question_key').values(*rows[0]))
+        self.assertEqual(stored, rows)
+        self.assertEqual([(row['accepted'], row['reason']) for row in stored],
+                         [(True, answers.ACCEPTED), (False, answers.NOT_ANSWERED)])
+
+    def test_a_found_answer_is_immutable(self):
+        found = self.found()
+        found.answer = 'Rewritten.'
+        with self.assertRaises(ValidationError):
+            found.save()
+        with self.assertRaises(ValidationError):
+            found.delete()
+        with self.assertRaises(ValidationError):
+            models.FoundAnswer.objects.all().update(answer='Rewritten.')
+        with self.assertRaises(ValidationError):
+            models.FoundAnswer.objects.all().delete()
+        self.assertEqual(models.FoundAnswer.objects.get().answer, ANSWER)
+
+    def test_one_row_per_question_of_a_round(self):
+        self.found()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.found(answer='A second reading of the same question.')  # a Resume that searched again (D-X-58)
+        later = models.CodingRound.objects.create(encounter=self.enc, revision=self.rev, number=2,
+                                                  trigger=models.CodingRound.ANSWERS, context={})
+        models.FoundAnswer.objects.create(round=later, question_key='q1', question=QUESTION, reason=answers.MISSING)
+        self.found(question_key='q2', question='Was the cecum reached?')
+        self.assertEqual(models.FoundAnswer.objects.count(), 3)
+
+    def test_a_row_records_why_and_only_an_accepted_one_says_accepted(self):
+        for fields in ({'reason': ''}, {'accepted': True, 'reason': answers.NOT_AGREED},
+                       {'accepted': False, 'reason': answers.ACCEPTED}):
+            with self.subTest(fields=fields), self.assertRaises(ValidationError):
+                self.found(**fields)
+        self.found(accepted=False, reason=answers.NOT_AGREED)
+        self.assertEqual(models.FoundAnswer.objects.count(), 1)
+
+    def test_an_answer_longer_than_its_column_is_refused_by_the_model_too(self):
+        with self.assertRaises(ValidationError):
+            self.found(answer='x' * (models.FoundAnswer.ANSWER_CHARS + 1))
+        self.assertFalse(models.FoundAnswer.objects.exists())
+
+    def test_the_module_writes_within_the_columns(self):
+        field = models.FoundAnswer._meta.get_field
+        self.assertEqual((answers.ANSWER_CHARS, answers.VALUE_CHARS, answers.ACCEPTED),
+                         (models.FoundAnswer.ANSWER_CHARS, field('value').max_length,
+                          models.FoundAnswer.ACCEPTED_REASON))
+        self.assertEqual((models.FoundAnswer.VALUE_CHARS, models.FoundAnswer.REASON_CHARS),
+                         (field('value').max_length, field('reason').max_length))
+        for column, words in (('outcome', answers.OUTCOMES), ('verdict', answers.VERDICTS),
+                              ('reason', answers.REASONS)):
+            with self.subTest(column=column):
+                self.assertLessEqual(max(map(len, words)), field(column).max_length)
+        self.assertEqual(answers.QUESTION_ID.pattern, r'q[1-9][0-9]{0,14}')  # 16 characters at most
+        self.assertEqual(field('question_key').max_length, 16)

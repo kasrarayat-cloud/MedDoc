@@ -92,7 +92,9 @@ AGREE, DISAGREE = fable_result.AGREE, fable_result.DISAGREE
 VERDICTS = (AGREE, DISAGREE)
 # the source of CPT Studio's own question (result.UNASKED_QUESTION): it is never searched (R3-11 rule 5)
 STUDIO_SOURCE = 'studio'
-QUESTION_ID = re.compile(r'q[1-9][0-9]*')  # a question id a marker can name (result's stored ids: q1, q2, ...)
+# a question id a marker can name (result's stored ids: q1, q2, ...), at most 16 characters: FoundAnswer.question_key's
+# column, so an askable question's row always fits it
+QUESTION_ID = re.compile(r'q[1-9][0-9]{0,14}')
 
 # FoundAnswer's answer and value columns (studio.models; tests.test_answers holds them equal), and a member's answer
 # (studio.models.CodingAnswer.MAX_CHARS), which a chosen passage's rendering must fit (D-X-66)

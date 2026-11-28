@@ -467,7 +467,7 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0017_r1_security', '0018_r1_availability',
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
                                                                 '0021_r2_round_sweep',
-                                                                '0024_r3_round_answers'])
+                                                                '0024_r3_round_answers', '0025_r3_found_answer'])
         for name, model, indexes in (('0019_r2_document_lists', 'encounter', 2), ('0020_r2_run_lookups', 'providerrun', 2),
                                      ('0021_r2_round_sweep', 'codinground', 1)):
             self.assertEqual(migrations['after_baseline'][name],
@@ -506,6 +506,10 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
         self.assertEqual(migrations['after_baseline']['0024_r3_round_answers'],
                          {'safe': True, 'why': ['codinground.answer_result: nullable',
                                                 'codinground.automatic_from: nullable']})
+        # 0025 creates FoundAnswer, one row per askable question, and its one-row-per-question constraint, read safe
+        self.assertEqual(migrations['after_baseline']['0025_r3_found_answer'],
+                         {'safe': True, 'why': ['FoundAnswer: a new table no older revision reads',
+                                                'foundanswer: a constraint on a table this migration creates']})
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 

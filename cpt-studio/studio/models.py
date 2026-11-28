@@ -1140,6 +1140,47 @@ class CodingAnswer(ImmutableModel):
         super().save(*args, **kwargs)
 
 
+class FoundAnswer(ImmutableModel):
+    """Release 3 (FEATURES-SPEC R3-13; D-F-18; migration 0025): what the document search made of one askable question of
+    a searched round, accepted or not - one immutable row per question, UNIQUE (round, question_key), so a Resume that
+    reads the search again can never write a second (ruling D-X-58). The answer step writes the rows
+    (studio.fable.answers.found_rows) in the transaction that writes the round DONE. ``answer`` is the finder's sentence,
+    its reading, never shown as the document's words; ``quotes`` are the API's located passages ({text, page, start,
+    end}), the only text shown as the document's words (D-F-33); ``checker_citations`` every passage the checker's VERIFY
+    section cites, whatever its verdict, none of it read as contrary; ``reason`` the word the acceptance gave
+    (studio.fable.answers.REASONS). A field the finder wrote longer than its column is stored empty, never truncated
+    (D-X-61), so a row is always written. ``outcome``, ``verdict`` and ``reason`` are plain columns whose values live in
+    code, so a new value needs no migration (the installer's gate refuses AlterField)."""
+    ANSWER_CHARS = CodingAnswer.MAX_CHARS  # 2,000, as a member's answer (studio.fable.answers.ANSWER_CHARS)
+    VALUE_CHARS, REASON_CHARS = 200, 500
+    ACCEPTED_REASON = 'accepted'  # studio.fable.answers.ACCEPTED (tests/test_answers.py holds the two equal)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    round = models.ForeignKey(CodingRound, on_delete=models.PROTECT, related_name='found_answers')
+    question_key = models.CharField(max_length=16)  # the round's id of the question: q1, q2, ...
+    question = models.TextField()  # the question as asked
+    outcome = models.CharField(max_length=16, blank=True)
+    answer = models.TextField(blank=True)
+    value = models.CharField(max_length=200, blank=True)
+    quotes = models.JSONField(default=list)
+    checker_citations = models.JSONField(default=list)
+    verdict = models.CharField(max_length=16, blank=True)
+    alone = models.BooleanField(null=True, blank=True)
+    accepted = models.BooleanField(default=False)
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+        constraints = [models.UniqueConstraint(fields=['round', 'question_key'], name='one_found_answer_per_question')]
+
+    def save(self, *args, **kwargs):
+        if len(self.answer or '') > self.ANSWER_CHARS:
+            raise ValidationError(f'A found answer can be at most {self.ANSWER_CHARS:,} characters.')
+        if not self.reason or bool(self.accepted) != (self.reason == self.ACCEPTED_REASON):
+            raise ValidationError('A found answer records why it was or was not used, and only an accepted one says so.')
+        super().save(*args, **kwargs)
+
+
 class CodeDecision(ImmutableModel):
     """A reviewer's decision on one code line of one round (FIX-SPEC 1: the line, L1.. or M1.., and the code it holds).
     Append-only: the current decision for (round, line) is the latest row by sequence, and ``revoke`` clears it."""

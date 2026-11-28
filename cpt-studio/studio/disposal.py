@@ -138,6 +138,9 @@ DISPOSAL_TABLES = (
     (models.MemberAnswer, 'encounter'),
     (models.CodeDecision, 'encounter'),
     (models.CodingAnswer, 'encounter'),
+    # release 3 (FEATURES-SPEC R3-13, 2.6): the document search's rows, after the members' answers that may name them and
+    # before their round
+    (models.FoundAnswer, 'round__encounter'),
     (models.ExportArtifact, 'encounter'),
     (models.ReportArtifact, 'encounter'),
     (models.Proposal, 'assessment__encounter'),

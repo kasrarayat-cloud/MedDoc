@@ -407,7 +407,7 @@ RELEASE_1_BLOBS = {
     'studio/decisions.py': 'adf92a6c91a788abb7b5145fd106bb9edb606c2f',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
-    'studio/fable/answers.py': '8dc12b89cf788aa56305716013ce17fb4487ea4a',
+    'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
 }
 
 
