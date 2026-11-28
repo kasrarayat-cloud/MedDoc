@@ -2248,9 +2248,26 @@ select - none, FY2026-October, FY2026-April, FY2027, none - and any other
 answer stops the phase; its lines land in the receipt (`read_back_lines`), which
 the post-check reads. The phase is idempotent: a release imported already with
 the same pins is verified row by row and nothing is written (`written` 0 in the
-receipt). Until it has run, a round coded with ICD-10 on says the lists are not
-installed yet; the page checks that state again when it is read, so it shows the
-real state once they are.
+receipt).
+
+**Until the read-back passes, the lists may be partial.** Each release is
+committed by its own one-shot, so from the end of the first import that writes
+until the read-back passes (in a run that succeeds, the imports after it, about
+20 s each on the real archives; after a stop, until a rerun's read-back) a date
+of service is read against the releases imported so far. A round coded with
+ICD-10 on before any release is installed says the lists are not installed yet,
+and its page checks that again when it is read, so it shows the real state once
+they are. A round coded while the lists are partial keeps what they said: only
+`not_checked`, `not_installed` and `no_release_for_date` are checked again when
+its page, a report or an export is read. So no round is coded with ICD-10 on
+from the phase's start until its read-back passes. Release 3 installs with
+`ICD10` `off` (**Release 3's features**, 9.9), so its own phase meets none, and
+`ICD10` is turned on only once this phase's read-back has passed. If the phase
+stops after an import (its message says the lists may be partial), rerun it
+before `ICD10` is turned on: each release imported already is verified and
+nothing is written for it. If `ICD10` is on by then, turn it off until the
+rerun's read-back passes, and name in the declaration, by id, every round coded
+with ICD-10 on between the phase's start and that read-back.
 
 **The staleness warning.** The daily maintenance writes `icd10cm_releases`,
 `icd10cm_days_left` and `icd10cm_stale` into its `maintenance.daily` record:
@@ -2272,15 +2289,26 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
    `--archive-size`, `--archive-sha256`, `--codes-member`, `--codes-sha256`,
    `--order-member`, `--order-sha256`, `--valid-count`, `--header-count`,
    `--retrieved-at`) and `--expected-delta <added>,<removed>,<revised>` from the
-   release's own addenda, on a scratch database or the test instance holding the
-   installed releases. Its delta against the release before it must equal the
-   addenda's counts.
+   release's own codes addenda (the archive's codes-addenda file: its `Add:`,
+   `Delete:` and `Revise from:` lines), on a scratch database or the test
+   instance holding the installed releases. Its delta against the release before
+   it must equal the addenda's counts. Both count valid codes only: a header
+   whose title changes is no revision (the order addenda's `Revise from:` lines
+   count headers too - FY2026's 45 against its codes addenda's 38).
 3. Add the release to `ICD10CM_FILES` (its pins, counts and delta) and its
    boundary to `ICD10CM_READ_BACK` (30 September the old release, 1 October the
-   new) in a reviewed PR: data only. The same PR brings this section's release
-   table, its total, the phase's command and the read-back sentence, and the
-   `icd10cm` row of **Phases, in order**, up to date: `ops/test_install_icd10cm.py`
-   holds each of them to `ICD10CM_FILES` and `ICD10CM_READ_BACK`.
+   new) in a reviewed PR. The same PR brings this section's release table, its
+   total, the phase's command and the read-back sentence, and the `icd10cm` row
+   of **Phases, in order**, up to date (`IcdRunbookTests` in
+   `ops/test_install_icd10cm.py` hold each of them to `ICD10CM_FILES` and
+   `ICD10CM_READ_BACK`). It is not data only: it also moves the release-3 values
+   the tests pin - `VERSIONS`, `READ_BACK_LINES` and the counts and totals in
+   `ops/test_install_icd10cm.py`, and `READ_BACK_DATES` in
+   `studio/management/commands/import_icd10cm.py` - and D-F-30's parity test
+   (`guide_mismatches`, its `GUIDE_CODES_YEARS`) fails for any release QuillMD's
+   `docs/coding-reference-guide.md` does not record, since the same date gives
+   the same release in both products (D-F-3). The PR waits until the guide
+   records the release, or carries a ruling that parity is not required for it.
 4. Install it before 1 October through the ruled-act door, with its archive and
    download time beside the others' (`--icd10cm-<release>-zip`,
    `--icd10cm-<release>-retrieved-at`); the read-back confirms the boundary.

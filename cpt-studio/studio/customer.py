@@ -60,7 +60,7 @@ from types import SimpleNamespace
 from typing import NamedTuple, Optional
 
 from django.db import DatabaseError, connection, transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -100,6 +100,11 @@ UNPLACED_CHECK = 'A review by the second check names none of these lines, so thi
 ALSO_UNPLACED = 'Another review by the second check names none of these lines, so this code needs your review.'
 # A note on the encounter for each review that belongs to no line (FIX-SPEC-2 section 3), with its reason as written
 UNPLACED_NOTE = 'The second check made a comment that could not be tied to one line'
+# Release 3 (D-X-52; refutation round 1, truth-0): a diagnosis review no D line holds sends every D and E line to review,
+# so a D line can be reached by one that names ANOTHER of the diagnosis lines (not with that line's code): neither
+# release 2 sentence above is true of it, so it reads release 2's own words, joined - no new words (2.8); laneU
+# NEEDS.md asks the lead to confirm them
+REACHED_CHECK = f'{UNPLACED_NOTE}, so this code needs your review.'
 OPERATOR = 'CPT Studio'  # who an act of anyone but a member of the workspace reads as (a platform operator's)
 STOPPING_MESSAGE = 'Stopping. A step that is already running finishes; nothing after it starts.'
 STOPPED_MESSAGE = 'Stopped by a workspace member. Resume to continue the coding review.'
@@ -744,7 +749,8 @@ def progress_json(encounter, round_, can_review: bool, now, running=None, withdr
     has read it (encounter_json reads it once for the progress, the answers and the date's correction); else read here.
     ``withdrawn`` (release 3): whether the latest round is one stopped with a found answer CPT Studio withdrew
     (withdrawn_stop), which is never resumed: it is shown as a failed round - its own sentence, release 2's Retry
-    exactly when decisions.retry_offered offers it, never Resume (the lead's decisions-4 A-Q3)."""
+    exactly when decisions.retry_offered offers it (retry_now, from what the page has read), never Resume (the lead's
+    decisions-4 A-Q3)."""
     current = FAILED if withdrawn else phase(round_)
     busy = current in BUSY_PHASES
     stopping = busy and encounter.stopped_at is not None
@@ -768,8 +774,23 @@ def progress_json(encounter, round_, can_review: bool, now, running=None, withdr
             'can_stop': can_review and busy and not stopping,
             # a send of the round that awaits an operator's reconcile is never offered again (jobs.resume refuses it)
             'can_resume': can_review and current == STOPPED and not running and not jobs.awaiting_reconcile(round_),
-            'can_retry': can_review and decisions.retry_offered(encounter, round_),
+            'can_retry': can_review and retry_now(encounter, round_, running, withdrawn),
             'error': error}
+
+
+def retry_now(encounter, round_, running: bool, withdrawn: bool) -> bool:
+    """decisions.retry_offered's answer, from what the page has already read (D-F-23: a detail at most 22 statements, a
+    poll 19; refutation round 1, contract-1). For a failed or a cancelled latest round, retry_offered would read again
+    what the page holds: ``running`` (jobs.busy, read once for the progress, the answers and the date) and, for a
+    cancelled round, jobs.retryable's rule - lane A's automatic_carries_withdrawn, which the page has already asked with
+    the withdrawn ids it read (``withdrawn``: withdrawn_stop); only the reconcile is read here, as retry_offered reads it.
+    Any other round (none, queued, running, done) is retry_offered's own: it reads nothing more for them but an earlier
+    review's jobs. tests.test_customer_r3 RetryNowTests holds the two equal in every state."""
+    if round_ is not None and round_.state in (Round.FAILED, Round.CANCELLED):
+        retryable = round_.state == Round.FAILED or bool(withdrawn)
+        return (retryable and round_.failure_kind != jobs.CEILING and not running
+                and not jobs.awaiting_reconcile(round_))
+    return decisions.retry_offered(encounter, round_)
 
 
 def citation_index(round_) -> dict:
@@ -823,20 +844,23 @@ def check_json(row) -> dict:
     written; for a verdict neither exactly agree nor exactly disagree, no verdict and the sentence that says it gave no
     clear one; CPT Studio's sentence where it gave none, or for a line it added, with the status it gave it - and where a
     review could not be placed on a line (fable.result.combine), the sentence that says so, never that the line was not
-    reviewed."""
+    reviewed. Release 3: a diagnosis's second check may also count the reviews that reach it by naming another
+    diagnosis line ('reached', diagnosis_reach); a code line's never does."""
     if row.get('listed_by') == 'checker':
         words = CHECK_STATUS_WORDS.get(row.get('listed_status'))
         return {'agrees': None, 'reason': ADDED_WITH_STATUS.format(status=words) if words else ADDED_BY_CHECK}
     check = row.get('second_check') if isinstance(row.get('second_check'), dict) else {}
     agrees = check.get('agrees') if isinstance(check.get('agrees'), bool) else None
     unmatched, unplaced = _count(check.get('unmatched')), _count(check.get('unplaced'))
+    reached = _count(check.get('reached'))
     if agrees is None:
-        reason = UNMATCHED_CHECK if unmatched else UNPLACED_CHECK if unplaced else NOT_CHECKED
+        reason = (UNMATCHED_CHECK if unmatched else REACHED_CHECK if reached else UNPLACED_CHECK if unplaced
+                  else NOT_CHECKED)
         return {'agrees': None, 'reason': reason}
     words = [_shown_or(check.get('reason'))]
     if agrees is False and check.get('verdict') != fable_result.DISAGREE:  # neither agree nor disagree, as written
         agrees, words = None, [UNCLEAR_VERDICT, *words]
-    words += [ALSO_UNMATCHED] * bool(unmatched) + [ALSO_UNPLACED] * bool(unplaced)
+    words += [ALSO_UNMATCHED] * bool(unmatched) + [REACHED_CHECK] * bool(reached) + [ALSO_UNPLACED] * bool(unplaced)
     return {'agrees': agrees, 'reason': ' '.join(word for word in words if word) or None}
 
 
@@ -918,11 +942,17 @@ def answers_json(encounter, found=None, *, members=None, running=False) -> list:
 
 def notes_json(round_) -> list:
     """The notes on a done round: its documentation problems, then a note for every review of the second check that
-    belongs to no line (fable.result.unmatched_reviews), with its reason as written (FIX-SPEC-2 section 3)."""
+    belongs to no line - its code reviews (fable.result.unmatched_reviews) and, for a round shown by its ICD-10 mode
+    (round_icd10_mode), its diagnosis reviews no D line holds (fable.result.unplaced_diagnosis_reviews, D-X-52; lane
+    C's contract: the page reads their reason as a note on the encounter; refutation round 1, truth-0) -, each with its
+    reason as written (FIX-SPEC-2 section 3). The page, the draft report and record.json read these notes."""
     if round_ is None or round_.state != Round.DONE:
         return []
     notes = [shown(item) for item in round_.problems or () if isinstance(item, str) and item.strip()]
-    for item in fable_result.unmatched_reviews(round_.codes, round_.checker_result):
+    unplaced = list(fable_result.unmatched_reviews(round_.codes, round_.checker_result))
+    if round_icd10_mode(round_) is not None:
+        unplaced += fable_result.unplaced_diagnosis_reviews(getattr(round_, 'diagnoses', None), round_.checker_result)
+    for item in unplaced:
         reason = _shown_or(item['reason'])
         notes.append(f'{UNPLACED_NOTE}: {reason}' if reason else f'{UNPLACED_NOTE}.')
     return notes
@@ -949,9 +979,14 @@ def approved_lines(round_, current) -> list:
 
 
 def export_current(export, latest_round_id, last_decision_at=None) -> bool:
-    """Whether ``export`` is current: made from the latest round, and no decision on that round recorded after it. The
+    """Whether ``export`` is current: made from the latest round, and no decision on that round recorded after it - and
+    (release 3) nothing it prints changed since without a decision: no act on a found answer of the document recorded
+    after it, and no ICD-10-CM release loaded after it for a round whose notes are checked again on reading (the marks
+    with_changed_after reads in the same statement as the export; an export read without them is judged as before). The
     page's rule, and the rule a request for the same report reuses a stored copy by (release 1, C5: studio.exports)."""
-    return export.round_id == latest_round_id and (last_decision_at is None or last_decision_at <= export.created_at)
+    return (export.round_id == latest_round_id
+            and (last_decision_at is None or last_decision_at <= export.created_at)
+            and not getattr(export, 'answered_after', False) and not getattr(export, 'loaded_after', False))
 
 
 def last_decision_at(round_id):
@@ -961,8 +996,9 @@ def last_decision_at(round_id):
 
 
 def report_json(export, latest_round_id, last_decision_at=None) -> dict:
-    """One export as the page lists it; ``current`` while it was made from the latest round and no decision on that
-    round was recorded after it (an earlier one is still listed and served as stored, marked earlier)."""
+    """One export as the page lists it; ``current`` while it was made from the latest round, no decision on that round
+    was recorded after it and nothing it prints changed since (export_current; an earlier one is still listed and served
+    as stored, marked earlier)."""
     current = export_current(export, latest_round_id, last_decision_at)
     return {'id': str(export.pk), 'kind': export.kind, 'fmt': export.fmt, 'filename': export.filename,
             'generated_at': iso(export.created_at), 'download_url': f'/api/reports/{export.pk}/download',
@@ -975,9 +1011,10 @@ _NOT_READ = object()  # reports_json's ``decided`` when its caller has not read 
 def reports_json(encounter, round_, decided=_NOT_READ) -> list:
     """The document's exports, newest first, each marked current or earlier against ``round_`` (the latest round) and
     ``decided`` - when the newest decision on it was recorded, revokes included (None: none was), as encounter_json reads
-    it from the round's decisions (release 2, R2-25); read here (last_decision_at) when not given."""
-    exports = Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk').only(
-        'pk', 'kind', 'fmt', 'filename', 'created_at', 'round_id')
+    it from the round's decisions (release 2, R2-25); read here (last_decision_at) when not given. Release 3: each
+    export carries with_changed_after's marks, read in the same statement (D-F-23: none added)."""
+    exports = with_changed_after(Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk').only(
+        'pk', 'kind', 'fmt', 'filename', 'created_at', 'round_id'), round_)
     if decided is _NOT_READ:
         decided = last_decision_at(round_.pk) if round_ is not None else None
     return [report_json(export, round_.pk if round_ is not None else None, decided) for export in exports]
@@ -1172,6 +1209,46 @@ def fact_state(fact) -> Optional[str]:
     return state_ if isinstance(state_, str) else None
 
 
+def recheck_wanted(rows, stored, facts) -> list:
+    """The codes a round's notes check again on reading (D-F-40): each diagnosis of ``stored`` (diagnosis_rows) whose
+    stored state is among RECHECK_STATES, then each code line of ``rows`` (line_rows) whose stored fact (``facts``:
+    cpt_line_facts) is among CPT_RECHECK_STATES. One rule: coded_round checks these, and rechecked_on_read asks whether
+    there are any."""
+    wanted = [row['code'] for row in stored if stored_reference(row)['state'] in RECHECK_STATES]
+    wanted += [row['code'] for row in rows if fact_state(facts.get(row['line'])) in CPT_RECHECK_STATES]
+    return wanted
+
+
+def rechecked_on_read(round_) -> bool:
+    """Whether a note of ``round_`` - a done round shown by its ICD-10 mode - is checked again on reading (recheck_wanted):
+    what a report of it printed then may differ once another ICD-10-CM release is installed (with_changed_after). No
+    statement: the round's stored rows only."""
+    if round_ is None or round_.state != Round.DONE or round_icd10_mode(round_) is None:
+        return False
+    return bool(recheck_wanted(line_rows(round_), diagnosis_rows(round_), cpt_line_facts(round_)))
+
+
+def with_changed_after(exports_, round_):
+    """``exports_`` - a query of the document's exports - with what makes a report of ``round_``, the latest round,
+    earlier besides a decision (export_current), read in the same statement as the exports, so no statement is added
+    (D-F-23; refutation round 1, bytes-0): ``answered_after``, an act on a found answer of the document recorded after
+    the report was made - an operator's withdrawal starts no round and records no decision (R3-13), yet the reports
+    print it (R3-17: _used's later withdrawal, the draft's acts) -; and, for a round whose notes are checked again on
+    reading (rechecked_on_read), ``loaded_after``, an ICD-10-CM release loaded after it - the report printed what that
+    check said when it was made (D-F-40). A member's own acts start a new round anyway. ``exports_`` as given for no
+    done round, or on a tree without lane A's or lane R's model."""
+    if round_ is None or round_.state != Round.DONE:
+        return exports_
+    marks = {}
+    action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
+    if action_model is not None:
+        marks['answered_after'] = Exists(action_model.objects.filter(
+            found_answer__round__encounter_id=OuterRef('encounter_id'), created_at__gt=OuterRef('created_at')))
+    if release_model is not None and rechecked_on_read(round_):
+        marks['loaded_after'] = Exists(release_model.objects.filter(loaded_at__gt=OuterRef('created_at')))
+    return exports_.annotate(**marks) if marks else exports_
+
+
 def _text_or_none(value) -> Optional[str]:
     return value if isinstance(value, str) and value.strip() else None
 
@@ -1222,27 +1299,41 @@ def diagnosis_letters(rows) -> dict:
     return letters
 
 
-def pointers_json(pointers, letters, codes) -> list:
-    """Pointers as the page shows them, in their written order (the primary first): each named diagnosis's letter, line
-    and code; one that names no diagnosis {letter: null, line, code: null}, kept as written (D-F-5): nothing is chosen,
-    capped or dropped."""
+def pointers_json(pointers, letters, codes, diagnoses=()) -> list:
+    """Pointers as the page shows them, in their written order (the primary first), each read by lane C's one reading
+    of a pointer (fable.result.resolve_pointers over ``diagnoses``, the round's diagnosis rows the page shows: a pointer
+    names the D or E line whose label it is, white space and letter case aside; a single value is a list of one - the
+    console's reading too, so the page and the reports never call a pointer dangling that it resolves; refutation round
+    1, contract-0 and truth-2): each named diagnosis's letter, its line and its code; one that names no diagnosis
+    {letter: null, line, code: null}, its line kept as written (D-F-5): nothing is chosen, capped or dropped."""
     out = []
-    for value in pointers if isinstance(pointers, list) else ():
-        line = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-        out.append({'letter': letters.get(line), 'line': line, 'code': codes.get(line)})
+    for value, named in fable_result.resolve_pointers(pointers, list(diagnoses)):
+        if named is None:
+            written = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+            out.append({'letter': None, 'line': written, 'code': None})
+        else:
+            out.append({'letter': letters.get(named), 'line': named, 'code': codes.get(named)})
     return out
 
 
-def row_pointers(row, letters, codes) -> tuple:
+def _pointer_key(item) -> str:
+    """What a shown pointer (pointers_json) names, compared as lane C compares (white space and letter case aside): its
+    line - the diagnosis's when it names one, as written when it names none."""
+    return item['line'].strip().upper()
+
+
+def row_pointers(row, letters, codes, diagnoses=()) -> tuple:
     """(diagnoses, second_check_diagnoses) of a code row (R3-15): an L row's are the reader's, with the second check's
-    beside them only where they differ (lane C's second_check.diagnosis_pointers: the checker's review of the line, its
-    correct_diagnosis_pointers as written); an M row's are the second check's own, on the line it added. Nothing
-    chooses between them (D-F-32)."""
+    beside them only where they name other diagnoses (lane C's second_check.diagnosis_pointers: the checker's review of
+    the line, its correct_diagnosis_pointers as written; compared by what they name, not by how they are written); an M
+    row's are the second check's own, on the line it added. Nothing chooses between them (D-F-32). ``diagnoses``:
+    pointers_json's."""
     mine = row.get('diagnosis_pointers')
     check = row.get('second_check') if isinstance(row.get('second_check'), dict) else {}
     theirs = check.get('diagnosis_pointers') if row.get('listed_by') != 'checker' else None
-    second = pointers_json(theirs, letters, codes) if isinstance(theirs, list) and theirs and theirs != mine else None
-    return pointers_json(mine, letters, codes), second
+    shown_, second = pointers_json(mine, letters, codes, diagnoses), pointers_json(theirs, letters, codes, diagnoses)
+    differ = [_pointer_key(item) for item in second] != [_pointer_key(item) for item in shown_]
+    return shown_, (second if second and differ else None)
 
 
 def cpt_reference(row, fact, rechecked) -> Optional[dict]:
@@ -1259,16 +1350,55 @@ def cpt_reference(row, fact, rechecked) -> Optional[dict]:
     return {'text': CPT_LINE_FACT.format(written=row['code'], dotted=fact['dotted'])}
 
 
+def diagnosis_reach(round_, rows) -> dict:
+    """{D line: {'unmatched': n, 'reached': n, 'unplaced': n}} of a done round's reader diagnoses (``rows``: the
+    diagnosis rows the page shows): how the diagnosis reviews no D line holds (fable.result.unplaced_diagnosis_reviews -
+    each sends every D and E line to review, D-X-52) reach each D line, for its second check's sentence (check_json):
+    one that names the line or the line's code but not both (release 2's 'unmatched': its line read as lane C reads a
+    review's, white space and letter case aside, its code as a diagnosis code); one that names another of the
+    diagnosis lines (reached); one that names none of them (release 2's 'unplaced'). Lane C stores only their number on
+    each D line (second_check['unplaced']; refutation round 1, truth-0)."""
+    reviews = fable_result.unplaced_diagnosis_reviews(getattr(round_, 'diagnoses', None), round_.checker_result)
+    labels = {row['line'] for row in rows}
+    out = {}
+    for row in rows:
+        if row.get('listed_by') == 'checker':
+            continue
+        counts = {'unmatched': 0, 'reached': 0, 'unplaced': 0}
+        for entry in reviews:
+            item = entry['review'] if isinstance(entry['review'], dict) else {}
+            named = item['line'].strip().upper() if isinstance(item.get('line'), str) else None
+            code = fable_result.diagnosis_code(item.get('code'))
+            if named == row['line'] or (code is not None and code.strip().upper() == row['code'].strip().upper()):
+                counts['unmatched'] += 1
+            elif named in labels:
+                counts['reached'] += 1
+            else:
+                counts['unplaced'] += 1
+        out[row['line']] = counts
+    return out
+
+
+def _reached_row(row, reach) -> dict:
+    """A D row with its second check's unplaced reviews counted as diagnosis_reach counts them; the row as stored when
+    it has no second check, or when its stored count is not the number of reviews read now (a row stored otherwise:
+    lane C's count is then read as before)."""
+    check = row.get('second_check') if isinstance(row.get('second_check'), dict) else None
+    if check is None or reach is None or sum(reach.values()) != _count(check.get('unplaced')):
+        return row
+    return {**row, 'second_check': {**check, **reach}}
+
+
 def diagnosis_json(row, index, decision, can_review: bool, letter, reference, title, *, user=None, round_=None,
-                   withdrawn=None) -> dict:
+                   withdrawn=None, reach=None) -> dict:
     """One diagnosis as the page shows it (R3-15), decided as a code line is (its line names its decision; R3-9).
     ``can_review``: whether the member may act on it - a reviewer; never the live ICD-10 setting (U-Q1, decisions-3).
     ``user``, ``round_`` and ``withdrawn``: code_json's - no approval offered to an agent on a round carrying a found
-    answer CPT Studio withdrew (decisions-5 L-12, decisions-6)."""
+    answer CPT Studio withdrew (decisions-5 L-12, decisions-6). ``reach``: diagnosis_reach's counts for its line."""
     status = row.get('status')
     return {'line': row['line'], 'letter': letter, 'code': row['code'], 'title': title,
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
-            'reason': _shown_or(row.get('reason'), ''), 'second_check': check_json(row),
+            'reason': _shown_or(row.get('reason'), ''), 'second_check': check_json(_reached_row(row, reach)),
             'question': _shown_question(row.get('question')), 'quotes': quotes(row, index), 'reference': reference,
             'decision': decision_json(decision),
             'allowed_actions': decisions.allowed_actions(row, decision, can_review, user=user, round_=round_,
@@ -1304,25 +1434,25 @@ def coded_round(round_, current, can_review: bool, *, savepoint: bool = False, u
     rows = line_rows(round_)  # the rows round_rows read, in its order
     stored = diagnosis_rows(round_)
     facts = cpt_line_facts(round_)
-    wanted = [row['code'] for row in stored if stored_reference(row)['state'] in RECHECK_STATES]
-    wanted += [row['code'] for row in rows if fact_state(facts.get(row['line'])) in CPT_RECHECK_STATES]
-    rechecked = recheck_codes(wanted, round_service_date(round_), savepoint=savepoint)
+    rechecked = recheck_codes(recheck_wanted(rows, stored, facts), round_service_date(round_), savepoint=savepoint)
     letters = diagnosis_letters(stored)
     by_line: dict = {}
     for row in stored:
         by_line.setdefault(row['line'], row['code'])
     out = []
     for code, row in zip(codes, rows):
-        mine, second = row_pointers(row, letters, by_line)
+        mine, second = row_pointers(row, letters, by_line, stored)
         out.append({**code, 'diagnoses': mine, 'second_check_diagnoses': second,
                     'reference': cpt_reference(row, facts.get(row['line']), rechecked)})
     index = citation_index(round_)
     can_decide = bool(can_review)  # the round's own mode shows them, so it decides them too (U-Q1, decisions-3)
+    reach = diagnosis_reach(round_, stored)
     diagnoses, releases = [], {}
     for row in stored:
         note = reference_json(row, rechecked)
         diagnoses.append(diagnosis_json(row, index, current.get(row['line']), can_decide, letters.get(row['line']),
-                                        note.reference, note.title, user=user, round_=round_, withdrawn=withdrawn))
+                                        note.reference, note.title, user=user, round_=round_, withdrawn=withdrawn,
+                                        reach=reach.get(row['line'])))
         releases.setdefault(row['line'], note.release)
     return CodedRound(out, diagnoses, releases)
 
@@ -1697,7 +1827,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     # the practice export's reader holds none (member_modes: both off)
     icd10, auto_answer = member_modes(membership)
     icd10_on = icd10 in ICD10_ON  # the live setting: what the next round is coded with - never a coded round's (U-Q1)
-    running = jobs.busy(encounter) if round_ is not None or (icd10_on and can_review) else False
+    running = jobs.busy(encounter) if round_ is not None else False
     found = found_records(encounter) if round_ is not None else NO_FOUND
     read = activity_read(encounter)
     user, withdrawn = acting(membership, found, user)  # who opens the page, and the withdrawn ids already read
@@ -1721,12 +1851,18 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'reports': reports_json(encounter, round_, decided),
         'activity': activity_json(encounter, read),
         'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),
-        'can_correct_date': can_review and icd10_on and not running,
+        # the correction goes into the next round, which codes the latest round's revision (D-X-64): an earlier review
+        # has none, and lane A's endpoint refuses it there (decisions.record_changes; refutation round 1, truth-1)
+        'can_correct_date': can_review and icd10_on and round_ is not None and not running,
     }
 
 
 def round_json(round_) -> dict:
     """A round as an act's answer gives it (the encounter's ``round`` block). ``automatic`` (release 3, R3-12): the round
-    the answer step started by itself, with every question of the round before it answered from the document."""
+    the answer step started by itself, with every question of the round before it answered from the document.
+    ``found_used`` (release 3, R3-16): how many answers found in the document the round was coded with - those its
+    context names (lane A's jobs.found_named), a withdrawn one included, since a withdrawal changes no round's context:
+    the automatic round's banner says this number (refutation round 1, truth-5); 0 for a round coded with none."""
     return {'number': round_.number, 'trigger': round_.trigger, 'finished_at': iso(round_.finished_at),
-            'automatic': getattr(round_, 'automatic_from_id', None) is not None}
+            'automatic': getattr(round_, 'automatic_from_id', None) is not None,
+            'found_used': len(jobs.found_named(round_))}

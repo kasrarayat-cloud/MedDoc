@@ -267,6 +267,101 @@ class PointerTests(SimpleTestCase):
         self.assertEqual(result.dangling_pointers(combined['codes'], combined['diagnoses']),
                          [{'item': 'L1', 'whose': 'second check', 'pointer': 'D7'}])
 
+    def test_with_two_reviews_of_a_line_its_second_check_keeps_the_shown_reviews_pointers(self):
+        # refutation round 1, C-r1-falsegreen-3 (D-F-32): the review the second check shows (_shown_review) gives its
+        # pointers, never another review of the line - the disagreeing one after an agreeing one, the first of two when
+        # it disagrees, and none when the shown one wrote none
+        reader = f.reader_result([f.pointed(f.code('45385'), 'D1')],
+                                 diagnoses=[f.diagnosis('K63.5'), f.diagnosis('Z12.11')])
+        agree = {**r.review('L1', '45385'), 'correct_diagnosis_pointers': ['D1']}
+        bare = r.review('L1', '45385', 'disagree', reason='The screening is the primary.')
+        disagree = {**bare, 'correct_diagnosis_pointers': ['D2']}
+        for reviews, pointers in (([agree, disagree], ['D2']), ([disagree, agree], ['D2']), ([agree, bare], None)):
+            with self.subTest(verdicts=[item['verdict'] for item in reviews], pointers=pointers):
+                checker = f.checker_result(reviews, diagnosis_reviews=[f.dx_review('D1', 'K63.5'),
+                                                                       f.dx_review('D2', 'Z12.11')])
+                check = rows_by_line(read(reader, checker))['L1']['second_check']
+                self.assertEqual((check['verdict'], check['reason'], check['reviews']),
+                                 ('disagree', 'The screening is the primary.', 2))
+                if pointers is None:
+                    self.assertNotIn('diagnosis_pointers', check)
+                else:
+                    self.assertEqual(check['diagnosis_pointers'], pointers)
+
+
+class ConsoleListTests(SimpleTestCase):
+    """Refutation round 1, C-r1-dataloss-2 and C-r1-routing-4: the operator console's lists - dangling_references and
+    shared_ids - read a round coded with ICD-10 on as its combination reads it (``diagnoses``, the round's own mode): an
+    id a diagnosis line or a diagnosis review defines names a question, so a reference to it is never listed, and what
+    a D line, a diagnosis review or an E line names that is no question is listed. Without ``diagnoses`` (a round coded
+    with ICD-10 off, whose combination never reads those parts) the lists are release 2's: tests/test_r3_dx_parity holds
+    them to release 2's pinned copy, so the cases here pin the difference both ways."""
+
+    def test_an_id_a_diagnosis_line_defines_names_a_question_and_a_reference_to_it_is_never_listed(self):
+        # D1 defines P7 on itself; the check's review of L1 names it ('p7': ids compare with case aside) - the
+        # combination makes one question of it, naming the diagnosis line and the code line the review is about
+        reader = f.reader_result([f.code('45385')], diagnoses=[
+            {**f.diagnosis('K635'), 'question': {'id': 'P7', 'question': 'Did pathology confirm the colon polyp?'}}])
+        checker = f.checker_result([{**r.review('L1', '45385'), 'question_ids': ['p7']}],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+        self.assertEqual([(question['text'], question['lines']) for question in read(reader, checker)['questions']],
+                         [('Did pathology confirm the colon polyp?', ['L1', 'D1'])])
+        self.assertEqual(result.dangling_references(reader, checker, diagnoses=True), [])
+        self.assertEqual(result.dangling_references(reader, checker),  # ICD-10 off: D1 is never read, P7 names nothing
+                         [{'item': 'review 1', 'code': '45385', 'reference': 'p7'}])
+        # the reader's own L1 naming an id its D1 defines inside its question_ids
+        reader = f.reader_result([{**f.code('45385'), 'question_ids': ['P8']}], diagnoses=[
+            {**f.diagnosis('K63.5'), 'question_ids': [{'id': 'P8', 'question': 'Was it removed whole?'}]}])
+        checker = f.checker_result([r.review('L1', '45385')], diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+        self.assertEqual(rows_by_line(read(reader, checker))['L1']['question'], 'Was it removed whole?')
+        self.assertEqual(result.dangling_references(reader, checker, diagnoses=True), [])
+        self.assertEqual(result.dangling_references(reader, checker),
+                         [{'item': 'L1', 'code': '45385', 'reference': 'P8'}])
+
+    def test_what_diagnosis_lines_and_reviews_name_that_is_no_question_is_listed(self):
+        # D1 names an id nothing defines and an item in no id's shape, and writes its question in a shape no line's
+        # question has (kept for the console, never Unreadable: the page then asks CPT Studio's own question about it);
+        # a diagnosis review and E1 name ids nothing defines; L1 too - the only one release 2's reading lists
+        odd = {'text': 'Was the polyp sent to pathology?'}
+        reader = f.reader_result([{**f.code('45385'), 'question_ids': ['X1']}], diagnoses=[
+            {**f.diagnosis('K63.5', 'needs_answer', question_ids=['X2', {'not': 'a question'}]), 'question': odd}])
+        checker = f.checker_result([r.review('L1', '45385')],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', status='needs_answer',
+                                                                  question_ids=['X3'])],
+                                   missed_diagnoses=[f.diagnosis('K57.30', question_ids=['X4'])])
+        combined = read(reader, checker)
+        self.assertIsNone(rows_by_line(combined)['D1']['question'])
+        self.assertEqual([(question['text'], question['lines']) for question in combined['questions']],
+                         [(result.UNASKED_QUESTION.format(code='K63.5'), ['D1'])])
+        self.assertEqual(result.dangling_references(reader, checker, diagnoses=True),
+                         [{'item': 'L1', 'code': '45385', 'reference': 'X1'},
+                          {'item': 'D1', 'code': 'K63.5', 'reference': 'X2'},
+                          {'item': 'D1', 'code': 'K63.5', 'reference': odd},
+                          {'item': 'D1', 'code': 'K63.5', 'reference': {'not': 'a question'}},
+                          {'item': 'diagnosis review 1', 'code': 'K63.5', 'reference': 'X3'},
+                          {'item': 'E1', 'code': 'K57.30', 'reference': 'X4'}])
+        self.assertEqual(result.dangling_references(reader, checker),
+                         [{'item': 'L1', 'code': '45385', 'reference': 'X1'}])
+
+    def test_a_checker_reference_to_an_id_only_a_diagnosis_review_defines_is_never_listed(self):
+        reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K63.5')])
+        checker = f.checker_result(
+            [r.review('L1', '45385')], missed=[{**r.missed('45378'), 'question_ids': ['R7']}],
+            diagnosis_reviews=[{**f.dx_review('D1', 'K63.5'),
+                                'question_ids': [{'id': 'R7', 'question': 'Was the cecum reached?'}]}])
+        self.assertEqual(rows_by_line(read(reader, checker))['M1']['question'], 'Was the cecum reached?')
+        self.assertEqual(result.dangling_references(reader, checker, diagnoses=True), [])
+        self.assertEqual(result.dangling_references(reader, checker),
+                         [{'item': 'M1', 'code': '45378', 'reference': 'R7'}])
+
+    def test_shared_ids_count_the_ids_diagnosis_lines_and_reviews_define(self):
+        reader = f.reader_result([f.code('45385')], diagnoses=[
+            {**f.diagnosis('K63.5'), 'question': {'id': 'S1', 'question': 'Is the polyp confirmed?'}}])
+        checker = f.checker_result([r.review('L1', '45385')], diagnosis_reviews=[
+            {**f.dx_review('D1', 'K63.5'), 'question': {'id': 's1', 'question': 'Is the polyp confirmed?'}}])
+        self.assertEqual(result.shared_ids(reader, checker, diagnoses=True), ['S1'])
+        self.assertEqual(result.shared_ids(reader, checker), [])  # ICD-10 off: neither answer defines it there
+
 
 class QuestionTests(SimpleTestCase):
     def test_questions_name_d_and_e_lines_and_an_unasked_diagnosis_gets_studios_question(self):
@@ -309,19 +404,50 @@ class DiagnosisCitationTests(SimpleTestCase):
                                      f.text_block('\nEND\n')]),
                          {'D1': ['first', 'second', 'third']})
         for line in ('dx d2 z12.11', 'DX D2 Z12.11 (screening)', 'Diagnosis D2: Z12.11', '**DX D2 Z12.11**',
-                     '1. DX D2 Z12.11', 'REVIEW D2 Z12.11', 'DXREVIEW', 'dx l1 45385', 'LINE E1'):
+                     '1. DX D2 Z12.11', 'REVIEW D2 Z12.11', 'DXREVIEW', 'dx l1 45385', 'LINE E1',
+                     # refutation round 1, C-r1-dataloss-0: emphasis on the marker word alone, around its mark
+                     '**DX** D2 Z12.11', '*DX* D2 Z12.11', '`DX` D2 Z12.11', '__DX__ D2 Z12.11', '**Dx**: D2 Z12.11',
+                     '*dxmissed* E1 K57.30', '**Diagnosis** D2: Z12.11'):
             with self.subTest(line=line):
                 self.assertEqual(self.filed([f.text_block('\nDX D1 K63.5\n'), self.cited('first'),
                                              f.text_block(f'\n{line}\n'), self.cited('after')]),
                                  {'D1': ['first'], '_document': ['after']})
 
+    def test_a_line_naming_a_code_and_no_label_ends_nothing(self):
+        # refutation round 1, C-r1-falsegreen-1: a label's number never goes on as a dotted code, so a line naming a
+        # diagnosis code after a marker word ends no section - whatever the code's letter, in a code section or a
+        # diagnosis one: the quote after it stays where release 2 files it (R3-7 ends a section at a label only)
+        for line in ('DX: D12.5, benign neoplasm of the sigmoid colon', 'Diagnosis: D12.5 (tubular adenoma)',
+                     'Dx - E11.9 type 2 diabetes', 'DX: M17.11, osteoarthritis of the knee', 'dx l40.0 psoriasis',
+                     'Review: D12.5 supports medical necessity', 'DX: K63.5, the sigmoid polyp',
+                     '**DX**: polyp of the sigmoid'):
+            with self.subTest(line=line):
+                self.assertEqual(self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('code quote'),
+                                             f.text_block(f'\n{line}\n'), self.cited('after')]),
+                                 {'L1': ['code quote', 'after']})
+                self.assertEqual(self.filed([f.text_block('\nDX D1 K63.5\n'), self.cited('first'),
+                                             f.text_block(f'\n{line}\n'), self.cited('after')]),
+                                 {'D1': ['first', 'after']})
+
     def test_a_dx_quote_after_a_code_section_never_falls_to_the_code_line(self):
-        for line in ('dx d1 k63.5', 'DX D1 K63.5', 'Dx D1 K63.5'):
+        for line in ('dx d1 k63.5', 'DX D1 K63.5', 'Dx D1 K63.5',
+                     # refutation round 1, C-r1-dataloss-0: the polyp quote stayed on L1, the CPT line 45385
+                     '**DX** D1 K63.5', '`DX` D1 K63.5', '__Dx__: D1 K63.5'):
             with self.subTest(line=line):
                 found = self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('code quote'),
                                     f.text_block(f'\n{line}\n'), self.cited('diagnosis quote')])
                 self.assertEqual(found['L1'], ['code quote'])
                 self.assertNotIn('diagnosis quote', found['L1'])
+
+    def test_a_diagnosis_quote_never_falls_to_the_diagnosis_section_before_it(self):
+        # refutation round 1, C-r1-dataloss-0, end to end on the reading: the diverticula quote after "**DX** D2 K57.30"
+        # was filed under D1 (K63.5); it now goes to the document, never to another line
+        found = self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('removed by cold snare'),
+                            f.text_block('\nDX D1 K63.5\n'), self.cited('6 mm sessile polyp'),
+                            f.text_block('\n**DX** D2 K57.30\n'), self.cited('scattered sigmoid diverticula'),
+                            f.text_block('\nEND\n')], diagnoses=(f.diagnosis('K63.5'), f.diagnosis('K57.30')))
+        self.assertEqual(found, {'L1': ['removed by cold snare'], 'D1': ['6 mm sessile polyp'],
+                                 '_document': ['scattered sigmoid diverticula']})
 
     def test_a_marker_naming_another_code_or_another_answers_marker_files_nothing_under_a_line(self):
         self.assertEqual(self.filed([f.text_block('\nDX D1 K57.30\n'), self.cited('wrong code')]),
