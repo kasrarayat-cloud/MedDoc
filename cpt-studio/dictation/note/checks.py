@@ -1,4 +1,1438 @@
-"""The checks of a note draft, N1 to N17 as revision 5 keeps them (lane N owns this module; BUILD-PLAN 2.1; SPEC 3.6;
-V1-D-20, V1-D-21): characters, positions, hashes and ids only; no word list, no rule engine, no clinical judgement
-(D441, D358). Empty in lane F's first commit: only lane N's own modules call into it.
+"""The checks of a note draft (lane N; SPEC 3.6 "The checks: plumbing only" as revision 5 keeps them; V1-D-2, -3, -8,
+-19, -20, -21, -26, -27). Characters, positions, hashes and ids only: no word list, no rule engine, no clinical judgement
+(D441, D358, SPEC 2.4). Everything here is pure - no database, no clock - so the census and the partition property drive
+it directly; dictation.note.compose loads the rows and calls evaluate().
+
+**Words, keys, positions.** A *word* is a run of non-space characters in a segment - every one, a lone "%" or "?"
+included, so no dictated mark can sit between two printed words unseen. Its *key* is the word in NFC with leading and
+trailing punctuation (Unicode category P) removed, case-folded, in NFC again. Its *position* is its index in transcript
+order: the segments in their stored order (S1..Sn), each segment's words in order.
+
+**Located and claimed** (SPEC 3.6). A source is located when its label names a segment (trimmed, case-folded) and its
+keys occur there as one unbroken run (empty `words`: the whole segment). Claims follow one fixed order: first every
+source that occurs exactly once claims that occurrence; then the rest - sentences (sections in template order, items,
+sentences, sources), then the set-aside entries in order - each claims its first occurrence none of whose words is
+claimed yet, else its first occurrence (a word claimed twice).
+
+**What prints** (N3, V1-D-2: every v1 section is exact). A dictated sentence prints its words - located and "kept by
+you" - in transcript order, joined by one space; the first character upper-cased when it is a lower-case letter whose
+capital is one character; one period added when the last character is not ".", "?" or "!". Nothing else changes, so a
+dictated "?", "%" or "#" prints. The writer's own `text` never prints, except through the doctor's "keep as my own" (N2),
+which makes the sentence his typed sentence, as an edit does.
+
+**The list** (N17, V1-D-20). Every position the composed body does not print as a located dictated word is on the
+list, in exactly one entry: the latest edit of his that took it out of a sentence ("removed by your edit", decided by
+that edit); the copy "Keep this one" left out (decided by that act); else the first set-aside entry of the writer that
+covers it (its reason; must-act, one by one); else a run of unclaimed words in one segment ("not placed in the note",
+N6; must-act). An undecided entry holds the sentences its Put it back would offer - the one printing the nearest printed
+dictated word before it and the one printing the nearest after it, in transcript order - and any sentence printing one
+of its own words: an edit, a delete or a keep-as-own of a held sentence is refused (V1-D-20 point 4). No Seen (V1-D-27).
+
+**Acts.** The doctor's edits (NoteEdit.op) and decisions (NoteDecision, stored by the entry's positions [start, end))
+are replayed in the order they were made: an edit by its id, a decision after the edit whose id it recorded
+(`after_edit`, the last edit's id when it was made, under the dictation's lock) and before any later edit. validate_op
+refuses an act on the state it would change, and the same function's state is what N16 recomputes at signing.
+
+What the checks cannot catch is SPEC 3.6's list as revision 5 section 9 amends it: a word the speech engine missed or one
+said outside a take (in neither the transcript nor the list); a whole run placed in the wrong section; a fact marked
+`dictated` with words that do not show it (shown beside the fact); a misfit the writer calls a fit and names no other
+template; the order of whole sentences.
 """
+import bisect
+import hashlib
+import re
+import unicodedata
+from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass, field as dc_field
+from datetime import date
+
+from studio import physician_pdf
+from studio.fable.document import canonical_text
+
+from .schema import STATUS, UNSTORABLE, WHY, fact_item_id, field
+
+DICTATED, TYPED = 'dictated', 'typed'
+PUT_BACK, LEAVE_OUT, KEEP_THIS_ONE = 'put_back', 'leave_out', 'keep_this_one'  # dictation.models.NoteDecision's
+SET_ASIDE, UNPLACED, EDITED, NOT_KEPT = 'set_aside', 'unplaced', 'edit', 'not_kept'
+CORRECTIONS = ('self_correction', 'repetition')
+IDENTIFIER = 'identifier'
+SENTENCE_ENDS = '.?!'
+NOT_DOCUMENTED = 'Not documented.'
+ANSWER_TYPED, ANSWER_NOT_DONE, ANSWER_NOT_APPLICABLE, ANSWER_ELSEWHERE = (
+    'typed', 'not_done', 'not_applicable', 'sedation_elsewhere')
+# V1-D-26: the third answer is accepted on this one fact key (an id comparison, as N10's), and only on a not_dictated
+# answer of the writer's; the line it prints is the template's data, never written here
+SEDATION_TIME = 'sedation_time'
+
+# The Dictate screen's six typed fields (V1-D-3). The identity lines print first (V1-D-19); insurance is never printed.
+FIELDS = ('patient', 'date_of_birth', 'date_of_service', 'place_of_service', 'insurance', 'referring_clinician')
+IDENTITY_FIELDS = (('patient', 'Patient'), ('date_of_birth', 'Date of birth'))
+HEADER_FIELDS = (('date_of_service', 'Date of service'), ('place_of_service', 'Place of service'))
+REFERRING_FIELD = ('referring_clinician', 'Referring clinician')
+ENDOSCOPIST = 'Endoscopist'
+DATE_FIELDS = frozenset({'date_of_birth', 'date_of_service'})
+REQUIRED_FIELDS = frozenset({'patient', 'date_of_birth', 'date_of_service'})
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+FIELD_CHARS, TYPED_CHARS, NAME_CHARS = 200, 4000, 120
+_ISO_DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+FONTS = (physician_pdf.BODY, physician_pdf.BODY_SEMI, physician_pdf.DISPLAY)
+
+# V1-D-21: the refusal when the writer names no other note type, verbatim; and the one when it names the other one
+MISFIT_NONE = ('The note writer found that this dictation does not fit {title} and named no other note type, so it '
+               'cannot be signed as {title}. Both procedures of one session are dictated as two notes. Write it again, '
+               'or discard it.')
+MISFIT_OTHER = ('The note writer found that this dictation fits {other} better than {title}, so it cannot be signed as '
+                '{title}. Write it again as {other} or as {title}, or discard it. Writing it again loses your changes '
+                'to this note.')
+
+# The page's labels, by reason code and choice (SPEC section 1 as revision 5 amends it)
+REASON_LABELS = {'filler': 'Filler', 'spoken_command': 'Spoken command', 'self_correction': 'Self-correction',
+                 'repetition': 'Repetition', 'not_for_the_note': 'Not for the note', 'identifier': 'Identifier',
+                 'other': 'Other', UNPLACED: 'Not placed in the note', EDITED: 'Removed by your edit',
+                 NOT_KEPT: 'The copy you did not keep'}
+CHOICE_LABELS = {PUT_BACK: 'Put it back', LEAVE_OUT: 'Leave it out', KEEP_THIS_ONE: 'Keep this one'}
+CORRECTION_LABELS = {PUT_BACK: 'Keep both', LEAVE_OUT: 'Keep the printed one', KEEP_THIS_ONE: 'Keep this one'}
+IDENTIFIER_LABELS = {PUT_BACK: "This is not the patient's identity: keep it", LEAVE_OUT: 'Leave out'}
+USED_LABELS = {PUT_BACK: 'Keep it in the note', LEAVE_OUT: 'Leave it out'}
+
+# What a refused act answers (409; nothing appended). Fixed sentences: no word of the note, no name, no field.
+REFUSALS = {
+    'shape': 'This change is not understood. Reload the page and try again.',
+    'unreadable': 'The note could not be written from this dictation. Try again, or discard it.',
+    'missing': 'That part of the note is not there any more. Reload the page.',
+    'held': 'First decide the words left out of the note next to this sentence: put them back or leave them out.',
+    'decided': 'That choice was already made. Reload the page.',
+    'choice': 'That choice is not offered here. Reload the page.',
+    'text': 'Type the text, or choose another action.',
+    'too_long': 'The text is too long for one sentence.',
+    'unstorable': 'The text holds a character that cannot be saved. Remove it and try again.',
+    'unprintable': 'The text holds a character the note cannot print ({name}). Remove it and try again.',
+    'keep_own': 'This sentence cannot be kept as written. Edit it instead.',
+    'field': 'That value cannot be used for this field.',
+    'answered': 'This question is already answered from your dictation.',
+    'not_a_gap': 'This section already has text.',
+}
+
+
+class Unreadable(Exception):
+    """The draft cannot be checked: the template, the transcript or the stored answer is not the shape they must be,
+    or the acts do not replay. ``reason`` is a fixed code; the page offers Try again or Discard (V1-D-9)."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class OpRefused(Exception):
+    """An act refused on the current state (409, nothing appended): ``code`` names it; ``message`` is its sentence."""
+
+    def __init__(self, code, **values):
+        super().__init__(code)
+        self.code = code
+        self.message = REFUSALS[code].format(**values) if values else REFUSALS[code]
+
+
+# --- words, keys and printing -----------------------------------------------------------------------------------------
+
+def word_key(word: str) -> str:
+    """The word's key: NFC, leading and trailing punctuation (category P) removed, case-folded, NFC."""
+    text = unicodedata.normalize('NFC', word)
+    start, end = 0, len(text)
+    while start < end and unicodedata.category(text[start]).startswith('P'):
+        start += 1
+    while end > start and unicodedata.category(text[end - 1]).startswith('P'):
+        end -= 1
+    return unicodedata.normalize('NFC', text[start:end].casefold())
+
+
+def print_words(words) -> str:
+    """N3: ``words`` (the transcript's own, in transcript order) joined by one space, the first character's case and at
+    most one closing period the only changes."""
+    text = ' '.join(words)
+    if not text:
+        return ''
+    first = text[0]
+    if first.islower():
+        capital = first.upper()
+        if len(capital) == 1:
+            text = capital + text[1:]
+    if text[-1] not in SENTENCE_ENDS:
+        text += '.'
+    return text
+
+
+def _xml_char(ch: str) -> bool:
+    point = ord(ch)
+    return (ch in '\t\n\r' or 0x20 <= point <= 0xD7FF or 0xE000 <= point <= 0xFFFD
+            or 0x10000 <= point <= 0x10FFFF)
+
+
+def _char_name(ch: str) -> str:
+    return unicodedata.name(ch, f'U+{ord(ch):04X}')
+
+
+def _first_difference(text: str, other: str) -> str:
+    """The first character of ``text`` that a filter changed or removed to make ``other``."""
+    for index, (mine, theirs) in enumerate(zip(text, other)):
+        if mine != theirs:
+            return text[index]
+    if len(text) > len(other):
+        return text[len(other)]
+    return text[-1] if text else ''
+
+
+def _not_canonical(text: str) -> str:
+    """The first character canonical_text would change: a CR or NUL, one NFC replaces, or a combining mark NFC
+    composes with what precedes it."""
+    for ch in text:
+        if ch in '\r\x00' or unicodedata.normalize('NFC', ch) != ch or unicodedata.combining(ch):
+            return ch
+    return text[-1] if text else ''
+
+
+def unprintable(text) -> str:
+    """N11 for one printed string: '' when every character prints exactly as stored - allowed in Word's XML,
+    canonical_text(text) == text, and the PDF's own filters change nothing (clean_text, displayable in each report
+    font) - else the Unicode name of the first character that does not, which the page shows."""
+    if not isinstance(text, str):
+        return 'NOT TEXT'
+    for ch in text:
+        if not _xml_char(ch):
+            return _char_name(ch)
+    if canonical_text(text) != text:
+        return _char_name(_not_canonical(text))
+    cleaned = physician_pdf.clean_text(text)  # also registers the report fonts, which displayable reads
+    if cleaned != text:
+        return _char_name(_first_difference(text, cleaned))
+    for font in FONTS:
+        shown = physician_pdf.displayable(text, font)
+        if shown != text:
+            return _char_name(_first_difference(text, shown) or text[-1])
+    return ''
+
+
+def typed_text(raw, limit=TYPED_CHARS) -> str:
+    """A sentence the doctor typed, as it is stored, shown and signed: canonical_text, white space runs made one space,
+    ends stripped; OpRefused when empty, too long, unstorable or unprintable (N11), so CRLF or NFD typed in a box never
+    changes the signed bytes and no box stores what the note cannot print."""
+    if not isinstance(raw, str):
+        raise OpRefused('shape')
+    if UNSTORABLE.search(raw):
+        raise OpRefused('unstorable')
+    text = ' '.join(canonical_text(raw).split())
+    if not text:
+        raise OpRefused('text')
+    if len(text) > limit:
+        raise OpRefused('too_long')
+    name = unprintable(text)
+    if name:
+        raise OpRefused('unprintable', name=name)
+    return text
+
+
+def _fold(text: str) -> str:
+    return unicodedata.normalize('NFC', text).casefold()
+
+
+def name_to_print_problem(name, username='') -> str:
+    """'' when ``name`` (a PrintName row's stored form) may print as the signer (V1-D-3), else a fixed code: unset;
+    not stored normalised (NFC, white space runs one space, ends stripped, as the console's _field stores a name); over
+    120 characters; a character no one can see or type (studio.console.hidden_in); no letter or digit; unprintable (N11);
+    no ink when printed (studio.physician_pdf.blank); or the account's username, case-folded. Lane A's print-name route
+    and start route may import this rule rather than keep a second copy."""
+    if not isinstance(name, str) or not name:
+        return 'unset'
+    if name != ' '.join(unicodedata.normalize('NFC', name).split()):
+        return 'not_normalised'
+    if len(name) > NAME_CHARS:
+        return 'too_long'
+    from studio.console import hidden_in  # the console's own rule, imported when used (it loads the console module)
+    if hidden_in(name):
+        return 'hidden'
+    if not any(ch.isalnum() for ch in name):
+        return 'no_letter_or_digit'
+    if unprintable(name):
+        return 'unprintable'
+    if physician_pdf.blank(name):
+        return 'no_ink'
+    if isinstance(username, str) and username.strip() and _fold(name) == _fold(username.strip()):
+        return 'username'
+    return ''
+
+
+def date_text(iso: str) -> str:
+    """'14 Jan 2027' for '2027-01-14' (the print zone's date style, V1-D-3; a typed date has no zone)."""
+    day = date.fromisoformat(iso)
+    return f'{day.day} {MONTHS[day.month - 1]} {day.year}'
+
+
+def field_value(name, raw) -> str:
+    """A typed field as an [Edit] stores it (V1-D-19), or OpRefused('field'): a date as YYYY-MM-DD; insurance one of
+    CPT Studio's values; text canonical with white space runs one space, printable, at most 200 characters, the patient's
+    name not empty."""
+    if name in DATE_FIELDS:
+        if not isinstance(raw, str) or not _ISO_DATE.fullmatch(raw):
+            raise OpRefused('field')
+        try:
+            return date.fromisoformat(raw).isoformat()
+        except ValueError:
+            raise OpRefused('field') from None
+    if name == 'insurance':
+        from studio.jobs import INSURANCE
+        if raw not in INSURANCE:
+            raise OpRefused('field')
+        return raw
+    if not isinstance(raw, str) or UNSTORABLE.search(raw):
+        raise OpRefused('field')
+    text = ' '.join(canonical_text(raw).split())
+    if len(text) > FIELD_CHARS or (name in REQUIRED_FIELDS and not text) or (text and unprintable(text)):
+        raise OpRefused('field')
+    return text
+
+
+def field_problem(name, value) -> str:
+    """'' when the typed field ``value`` can print (and reach the hand-off), else a fixed code."""
+    if name in DATE_FIELDS:
+        if not isinstance(value, str) or not _ISO_DATE.fullmatch(value):
+            return 'date'
+        try:
+            date.fromisoformat(value)
+        except ValueError:
+            return 'date'
+        return ''
+    if name == 'insurance':
+        from studio.jobs import INSURANCE
+        return '' if value in INSURANCE else 'insurance'
+    if not isinstance(value, str) or UNSTORABLE.search(value):
+        return 'text'
+    if name in REQUIRED_FIELDS and not value.strip():
+        return 'empty'
+    if len(value) > FIELD_CHARS:
+        return 'too_long'
+    if value and unprintable(value):
+        return 'unprintable'
+    return ''
+
+
+# --- the template and the transcript ----------------------------------------------------------------------------------
+
+class TemplateView:
+    """What the checks read of lane T's template record (a mapping or an object): id, version, title, print_title;
+    sections (key, title, required, shape) in print order; facts (key, scope, section, label, ask, applies); and V1-D-26's
+    fixed line, `sedation_elsewhere_line` (its choice's words `sedation_elsewhere_choice`, else the line). Anything
+    missing or duplicated is Unreadable('template')."""
+
+    def __init__(self, record):
+        if record is None:
+            raise Unreadable('template')
+        self.id = field(record, 'id')
+        self.version = field(record, 'version')
+        self.title = field(record, 'title') or ''
+        self.print_title = field(record, 'print_title') or self.title
+        if not isinstance(self.id, str) or not self.id or not isinstance(self.print_title, str):
+            raise Unreadable('template')
+        self.sections, self.section = [], {}
+        for entry in field(record, 'sections') or ():
+            key = field(entry, 'key')
+            if not isinstance(key, str) or not key or key in self.section:
+                raise Unreadable('template')
+            section = {'key': key, 'title': field(entry, 'title') or '', 'required': bool(field(entry, 'required')),
+                       'shape': field(entry, 'shape') or 'paragraphs'}
+            if not isinstance(section['title'], str):
+                raise Unreadable('template')
+            self.sections.append(section)
+            self.section[key] = section
+        if not self.sections:
+            raise Unreadable('template')
+        self.section_keys = [section['key'] for section in self.sections]
+        self.facts, self.fact = [], {}
+        for entry in field(record, 'facts') or ():
+            key = field(entry, 'key')
+            if not isinstance(key, str) or not key or key in self.fact:
+                raise Unreadable('template')
+            fact = {'key': key, 'scope': field(entry, 'scope') or 'note', 'section': field(entry, 'section'),
+                    'label': field(entry, 'label') or '', 'ask': field(entry, 'ask') or '',
+                    'applies': field(entry, 'applies') or ''}
+            self.facts.append(fact)
+            self.fact[key] = fact
+        line = field(record, 'sedation_elsewhere_line') or ''
+        self.sedation_line = line if isinstance(line, str) else ''
+        choice = field(record, 'sedation_elsewhere_choice') or ''
+        self.sedation_choice = choice if isinstance(choice, str) and choice else self.sedation_line
+
+
+@dataclass(frozen=True)
+class Word:
+    position: int
+    segment: int
+    text: str
+    key: str
+
+
+class Transcript:
+    """The confirmed transcript's segments@1, read from TranscriptVersion.segments: a list of rows, each with `label`
+    ("S1"...) and `text` (no line break); anything else is Unreadable('transcript')."""
+
+    def __init__(self, segments):
+        self.labels, self.segment_words, self.words, self._index = [], [], [], {}
+        for number, (label, text) in enumerate(segments):
+            folded = label.strip().casefold()
+            if not folded or folded in self._index:
+                raise Unreadable('transcript')
+            self._index[folded] = number
+            self.labels.append(label.strip())
+            words = []
+            for token in text.split():
+                word = Word(position=len(self.words), segment=number, text=token, key=word_key(token))
+                self.words.append(word)
+                words.append(word)
+            self.segment_words.append(words)
+
+    @classmethod
+    def read(cls, rows):
+        if not isinstance(rows, list) or not rows:
+            raise Unreadable('transcript')
+        pairs = []
+        for row in rows:
+            if not isinstance(row, Mapping):
+                raise Unreadable('transcript')
+            label, text = row.get('label'), row.get('text')
+            if not isinstance(label, str) or not isinstance(text, str) or '\n' in text or '\r' in text:
+                raise Unreadable('transcript')
+            pairs.append((label, text))
+        return cls(pairs)
+
+    def segment_of(self, label):
+        return self._index.get(label.strip().casefold()) if isinstance(label, str) else None
+
+
+def occurrences(transcript: Transcript, source) -> list:
+    """Every run of positions where ``source`` is located, in order (see the module)."""
+    number = transcript.segment_of(source.get('segment'))
+    if number is None:
+        return []
+    words = transcript.segment_words[number]
+    wanted = source.get('words')
+    if not isinstance(wanted, str):
+        return []
+    if not wanted.strip():
+        return [tuple(word.position for word in words)] if words else []
+    keys = [word_key(token) for token in wanted.split()]
+    size = len(keys)
+    return [tuple(words[start + offset].position for offset in range(size))
+            for start in range(len(words) - size + 1)
+            if all(words[start + offset].key == keys[offset] for offset in range(size))]
+
+
+def _ranked(found: list, ranks) -> tuple | None:
+    """The first occurrence meeting the first rank any occurrence meets; else the first occurrence; None if none."""
+    for rank in ranks:
+        for occurrence in found:
+            if rank(occurrence):
+                return occurrence
+    return found[0] if found else None
+
+
+# --- the working note -------------------------------------------------------------------------------------------------
+
+@dataclass
+class Sentence:
+    id: str
+    kind: str
+    writer_text: str = ''
+    text: str = ''
+    raw_sources: list = dc_field(default_factory=list)
+    sources: list = dc_field(default_factory=list)      # each located run of positions, or None (N2)
+    positions: set = dc_field(default_factory=set)      # what it prints, as located dictated words
+    kept: set = dc_field(default_factory=set)           # of those, the words "kept by you"
+    origin: str = 'writer'                              # writer, typed (an edit or keep-as-own), answer, gap
+
+
+@dataclass
+class Item:
+    id: str
+    section: str
+    sentences: list
+    origin: str = 'writer'                              # writer, move, answer (a fact's own item), gap
+
+
+@dataclass
+class Entry:
+    """One decidable entry of the list: a writer's set-aside entry or a run of unclaimed words (N6), keyed by its
+    positions [start, end); its `listed` positions (not printed, owned by it) and `used` ones (printed: N6's "used and
+    set aside") are filled per state."""
+    key: tuple
+    kind: str
+    reason: str
+    positions: tuple
+    writer_id: str = ''
+    raw_kept_as: list = dc_field(default_factory=list)
+    kept_as: tuple | None = None
+    listed: list = dc_field(default_factory=list)
+    used: list = dc_field(default_factory=list)
+    offers: list = dc_field(default_factory=list)
+    decision: tuple | None = None
+
+    @property
+    def id(self):
+        return f'{self.key[0]}:{self.key[1]}'
+
+
+def _act_order(act):
+    if act[0] == 'edit':
+        return (act[1], 0, act[1])
+    data = act[5] if isinstance(act[5], Mapping) else {}
+    after = data.get('after_edit', 0)
+    return (after if type(after) is int else 0, 1, act[1])
+
+
+class Evaluation:
+    """One draft checked (see evaluate). After building: `readable` and `reason`; the note (`sections`); `printed`
+    {position: [sentence ids]}; `entries` (decidable) and `list_entries` (every entry with listed words, in transcript
+    order); `holds` {sentence id: [entry ids]}; `open` (every must-act item, flag and gap, N16's list); `composition`,
+    `text` and `sha256` (N12's text: the identity lines, the header lines, the body)."""
+
+    def __init__(self):
+        self.readable, self.reason = True, ''
+        self.template = self.transcript = None
+        self.sections = {}
+        self.entries, self.entry_by_key, self.list_entries = [], {}, []
+        self.removed, self.not_kept, self.decisions = {}, {}, {}
+        self.doctor_answers, self.gap_answers = {}, {}
+        self.printed, self.holds, self.open = {}, {}, []
+        self.composition, self.text, self.sha256 = None, '', ''
+        self.typed, self.name_to_print, self.username, self.practice_name = {}, '', '', ''
+        self.other_templates, self.writer_facts, self.slots, self.fit = {}, [], [], {}
+        self.last_edit = 0
+
+    # --- lookups
+    def find_sentence(self, sentence_id):
+        for key in self.template.section_keys:
+            for item in self.sections[key]:
+                for index, sentence in enumerate(item.sentences):
+                    if sentence.id == sentence_id:
+                        return item, index, sentence
+        return None
+
+    def find_item(self, item_id):
+        for key in self.template.section_keys:
+            for index, item in enumerate(self.sections[key]):
+                if item.id == item_id:
+                    return key, index, item
+        return None
+
+    def dictated(self):
+        for key in self.template.section_keys:
+            for item in self.sections[key]:
+                for sentence in item.sentences:
+                    if sentence.kind == DICTATED:
+                        yield sentence
+
+    def printed_map(self) -> dict:
+        printed = defaultdict(list)
+        for sentence in self.dictated():
+            for position in sentence.positions:
+                printed[position].append(sentence.id)
+        return dict(printed)
+
+    def sentence_text(self, sentence) -> str:
+        if sentence.kind == TYPED:
+            return sentence.text
+        return print_words(self.transcript.words[p].text for p in sorted(sentence.positions))
+
+    def words_of(self, positions) -> str:
+        return ' '.join(self.transcript.words[p].text for p in sorted(positions))
+
+    def valid_link(self, entry) -> bool:
+        return (entry.reason in CORRECTIONS and entry.kept_as is not None
+                and all(position in self.printed for position in entry.kept_as))
+
+    # --- building
+    def build(self, template, answer, segments, acts, typed, name_to_print, username, other_templates, practice_name):
+        self.template = TemplateView(template)
+        self.transcript = Transcript.read(segments)
+        self.answer = _stored_answer(answer, self.template)
+        self.typed = {name: (typed or {}).get(name, '') if isinstance(typed, Mapping) else '' for name in FIELDS}
+        self.name_to_print = name_to_print or ''
+        self.username = username or ''
+        self.practice_name = practice_name
+        self.other_templates = {key: value for key, value in (other_templates or {}).items()
+                                if key != self.template.id}
+        self._build_note()
+        self._claim()
+        self._locate_links_and_facts()
+        acts = list(acts)
+        self.last_edit = max([act[1] for act in acts if act[0] == 'edit'], default=0)
+        for act in sorted(acts, key=_act_order):
+            if act[0] == 'edit':
+                self._apply_edit(act[1], act[2])
+            elif act[0] == 'decision':
+                self._apply_decision(act[1], (act[2], act[3]), act[4], act[5])
+            else:
+                raise Unreadable('replay')
+        self._derive()
+
+    def _build_note(self):
+        by_key = {section['section']: section for section in self.answer['sections']}
+        self.sections = {key: [] for key in self.template.section_keys}
+        for key in self.template.section_keys:
+            for item in (by_key.get(key) or {}).get('items', ()):
+                self.sections[key].append(Item(id=item['id'], section=key, sentences=[
+                    Sentence(id=sentence['id'], kind=DICTATED, writer_text=sentence['text'],
+                             raw_sources=list(sentence['sources']), sources=[None] * len(sentence['sources']))
+                    for sentence in item['sentences']]))
+        self.original_items = {key: [item.id for item in items] for key, items in self.sections.items()}
+
+    def _claim(self):
+        order = []
+        for key in self.template.section_keys:
+            for item in self.sections[key]:
+                for sentence in item.sentences:
+                    for index, source in enumerate(sentence.raw_sources):
+                        order.append(('s', sentence, index, source))
+        for entry in self.answer['set_aside']:
+            order.append(('a', entry, 0, {'segment': entry['segment'], 'words': entry['words']}))
+        found_all = [occurrences(self.transcript, source) for (_, _, _, source) in order]
+        claims = defaultdict(list)
+        chosen = [None] * len(order)
+        for number, found in enumerate(found_all):
+            if len(found) == 1:
+                chosen[number] = found[0]
+                for position in found[0]:
+                    claims[position].append(order[number][0])
+        for number, found in enumerate(found_all):
+            if len(found) == 1 or not found:
+                continue
+            free = next((run for run in found if not any(claims.get(p) for p in run)), None)
+            chosen[number] = free if free is not None else found[0]
+            for position in chosen[number]:
+                claims[position].append(order[number][0])
+        set_aside_runs = {}
+        for number, (kind, owner, index, _) in enumerate(order):
+            if kind == 's':
+                owner.sources[index] = chosen[number]
+                if chosen[number] is not None:
+                    owner.positions.update(chosen[number])
+            else:
+                set_aside_runs[owner['id']] = chosen[number]
+        self.claims = {p: owners for p, owners in claims.items() if owners}
+        self.claimed_by_sentence = {p for p, owners in self.claims.items() if 's' in owners}
+        taken = set()  # entries are disjoint: a word two set-aside entries name belongs to the first
+        for entry in self.answer['set_aside']:
+            run = [p for p in (set_aside_runs[entry['id']] or ()) if p not in taken]
+            if not run:
+                continue  # names no word of the transcript, or only words an earlier entry holds
+            taken.update(run)
+            made = Entry(key=(min(run), max(run) + 1), kind=SET_ASIDE, reason=entry['why'], positions=tuple(run),
+                         writer_id=entry['id'], raw_kept_as=list(entry['kept_as']))
+            self.entries.append(made)
+            self.entry_by_key[made.key] = made
+        for segment_words in self.transcript.segment_words:
+            run = []
+            for word in segment_words + [None]:
+                if word is not None and word.position not in self.claims:
+                    run.append(word.position)
+                    continue
+                if run:
+                    made = Entry(key=(run[0], run[-1] + 1), kind=UNPLACED, reason=UNPLACED, positions=tuple(run))
+                    self.entries.append(made)
+                    self.entry_by_key[made.key] = made
+                    run = []
+
+    def _locate_links_and_facts(self):
+        claimed = self.claimed_by_sentence
+        sentence_claims = defaultdict(set)
+        for key in self.template.section_keys:
+            for item in self.sections[key]:
+                for sentence in item.sentences:
+                    for position in sentence.positions:
+                        sentence_claims[position].add((key, item.id))
+        for entry in self.entries:
+            if entry.kind != SET_ASIDE or entry.reason not in CORRECTIONS or not entry.raw_kept_as:
+                continue
+            own = set(entry.positions)
+            runs = [_ranked(occurrences(self.transcript, source),
+                            [lambda run: all(p in claimed for p in run) and not own.intersection(run)])
+                    for source in entry.raw_kept_as]
+            if runs and all(run is not None for run in runs):
+                entry.kept_as = tuple(sorted(set().union(*runs)))
+        self.writer_facts = []
+        for answer in self.answer['facts']:
+            fact = self.template.fact[answer['fact']]
+            item_id = fact_item_id(fact['scope'], fact['section'], answer['item_number'], self.original_items)
+            if answer.get('item', item_id) is not None and answer.get('item', item_id) != item_id:
+                raise Unreadable('answer')  # stored re-keyed to another item than the stored order gives
+
+            def in_scope(run, item_id=item_id, section=fact['section'], scope=fact['scope']):
+                if scope == 'note':
+                    return all(any(owner[0] == section for owner in sentence_claims[p]) for p in run)
+                return all(any(owner[1] == item_id for owner in sentence_claims[p]) for p in run)
+            runs = [_ranked(occurrences(self.transcript, source), [in_scope, lambda run: all(p in claimed for p in run)])
+                    for source in answer['sources']]
+            self.writer_facts.append({'fact': answer['fact'], 'item': item_id, 'status': answer['status'],
+                                      'runs': runs, 'missing': answer['missing']})
+
+    # --- the acts
+    def _sentence_or_fail(self, sentence_id):
+        found = self.find_sentence(sentence_id)
+        if found is None:
+            raise Unreadable('replay')
+        return found
+
+    def _apply_edit(self, edit_id, op):
+        if not isinstance(op, Mapping):
+            raise Unreadable('replay')
+        kind = op.get('op')
+        if kind in ('edit', 'keep_own'):
+            _, _, sentence = self._sentence_or_fail(op.get('sentence'))
+            if sentence.kind == DICTATED:
+                self.removed[edit_id] = set(sentence.positions)
+                sentence.positions, sentence.kept = set(), set()
+            sentence.kind, sentence.text, sentence.origin = TYPED, op.get('text', ''), 'typed'
+        elif kind == 'delete':
+            item, index, sentence = self._sentence_or_fail(op.get('sentence'))
+            item.sentences.pop(index)
+            if sentence.kind == DICTATED:
+                self.removed[edit_id] = set(sentence.positions)
+        elif kind == 'move':
+            item, index, sentence = self._sentence_or_fail(op.get('sentence'))
+            item.sentences.pop(index)
+            if op.get('item'):
+                found = self.find_item(op['item'])
+                if found is None:
+                    raise Unreadable('replay')
+                target = found[2]
+            else:
+                section = op.get('section')
+                if section not in self.sections:
+                    raise Unreadable('replay')
+                target = Item(id=f'n{edit_id}', section=section, sentences=[], origin='move')
+                self.sections[section].append(target)
+            ids = [each.id for each in target.sentences]
+            before = op.get('before')
+            target.sentences.insert(ids.index(before) if before in ids else len(ids), sentence)
+        elif kind == 'delete_item':
+            found = self.find_item(op.get('item'))
+            if found is None:
+                raise Unreadable('replay')
+            key, index, item = found
+            self.sections[key].pop(index)
+            self.removed[edit_id] = set().union(*[s.positions for s in item.sentences if s.kind == DICTATED])
+        elif kind == 'place':
+            span = set(range(op.get('start', 0), op.get('end', 0)))
+            for sentence in self.dictated():
+                if sentence.id != op.get('sentence'):
+                    sentence.positions -= span
+                    sentence.kept -= span
+        elif kind == 'fact':
+            slot = (op.get('fact'), op.get('item', ''))
+            self.doctor_answers[slot] = (edit_id, op.get('answer'))
+            if op.get('answer') == ANSWER_TYPED:
+                typed = Sentence(id=f't{edit_id}', kind=TYPED, text=op.get('text', ''), origin='answer')
+                if slot[1]:
+                    found = self.find_item(slot[1])
+                    if found is None:
+                        raise Unreadable('replay')
+                    found[2].sentences.append(typed)
+                else:
+                    section = (self.template.fact.get(slot[0]) or {}).get('section')
+                    if section not in self.sections:
+                        raise Unreadable('replay')
+                    self.sections[section].append(Item(id=f'n{edit_id}', section=section, sentences=[typed],
+                                                       origin='answer'))
+        elif kind == 'gap':
+            section = op.get('section')
+            if section not in self.sections:
+                raise Unreadable('replay')
+            self.gap_answers[section] = (edit_id, op.get('answer'))
+            if op.get('answer') == ANSWER_TYPED:
+                self.sections[section].append(Item(id=f'n{edit_id}', section=section, origin='gap', sentences=[
+                    Sentence(id=f't{edit_id}', kind=TYPED, text=op.get('text', ''), origin='gap')]))
+        elif kind == 'field':
+            if op.get('field') not in FIELDS:
+                raise Unreadable('replay')
+            self.typed[op['field']] = op.get('value', '')
+        else:
+            raise Unreadable('replay')
+
+    def _apply_decision(self, decision_id, key, choice, data):
+        entry = self.entry_by_key.get(key)
+        if entry is None or key in self.decisions or not isinstance(data, Mapping):
+            raise Unreadable('replay')
+        self.decisions[key] = (decision_id, choice, dict(data))
+        printed = self.printed_map()
+        own = set(entry.positions)
+        taken = set().union(*self.removed.values(), *self.not_kept.values())
+        missing = [p for p in entry.positions if p not in printed and p not in taken]  # its listed words now
+        if choice == PUT_BACK:
+            if missing:
+                found = self.find_sentence(data.get('sentence'))
+                if found is None or found[2].kind != DICTATED:
+                    raise Unreadable('replay')
+                found[2].positions.update(missing)
+                found[2].kept.update(missing)
+        elif choice == LEAVE_OUT:
+            if entry.kind == SET_ASIDE:  # none of its words print: a "used and set aside" word leaves its sentence
+                for sentence in self.dictated():
+                    sentence.positions -= own
+                    sentence.kept -= own
+        elif choice == KEEP_THIS_ONE:
+            kept = set(entry.kept_as or ())
+            if not kept or not all(p in printed for p in kept):
+                raise Unreadable('replay')
+            holder_id = printed[min(kept)][0]
+            for sentence in self.dictated():
+                sentence.positions -= kept
+                sentence.kept -= kept
+            self.not_kept[decision_id] = kept
+            holder = self.find_sentence(holder_id)[2]
+            holder.positions.update(missing)
+            holder.kept.update(missing)
+        else:
+            raise Unreadable('replay')
+
+    # --- the derived state
+    def _derive(self):
+        words = self.transcript.words
+        self.printed = printed = self.printed_map()
+        owner = {}
+        for edit_id in sorted(self.removed):
+            for position in self.removed[edit_id]:
+                if position not in printed:
+                    owner[position] = (EDITED, edit_id)
+        for decision_id in sorted(self.not_kept):
+            for position in self.not_kept[decision_id]:
+                if position not in printed and position not in owner:
+                    owner[position] = (NOT_KEPT, decision_id)
+        for entry in self.entries:
+            for position in entry.positions:
+                if position not in printed and position not in owner:
+                    owner[position] = ('entry', entry.key)
+        if any(position not in printed and position not in owner for position in range(len(words))):
+            raise Unreadable('unowned')  # every position is printed or on the list, in exactly one entry
+        owned = defaultdict(list)
+        for position in sorted(owner):
+            owned[owner[position]].append(position)
+        ordered = sorted(printed)
+        holds = defaultdict(list)
+        for entry in self.entries:
+            entry.listed = owned.get(('entry', entry.key), [])
+            entry.used = [p for p in entry.positions if p in printed] if entry.kind == SET_ASIDE else []
+            entry.decision = self.decisions.get(entry.key)
+            entry.offers = []
+            if entry.listed:
+                low, high = entry.listed[0], entry.listed[-1]
+                at = bisect.bisect_left(ordered, low)
+                before = ordered[at - 1] if at > 0 else None
+                after_at = bisect.bisect_right(ordered, high)
+                after = ordered[after_at] if after_at < len(ordered) else None
+                for position in (before, after):
+                    if position is not None:
+                        for sentence_id in printed[position]:
+                            if sentence_id not in entry.offers:
+                                entry.offers.append(sentence_id)
+            if entry.decision is None and (entry.listed or entry.used):
+                for sentence_id in entry.offers + [s for p in entry.used for s in printed[p]]:
+                    if entry.id not in holds[sentence_id]:
+                        holds[sentence_id].append(entry.id)
+        self.holds = dict(holds)
+        lists = []
+        for entry in self.entries:
+            if entry.listed:
+                lists.append({'entry': entry, 'key': entry.key, 'positions': entry.listed})
+        for kind in (EDITED, NOT_KEPT):
+            for act_id in sorted({act for (owner_kind, act) in owned if owner_kind == kind}):
+                positions = owned[(kind, act_id)]
+                lists.append({'entry': None, 'kind': kind, 'act': act_id, 'key': (positions[0], positions[-1] + 1),
+                              'positions': positions})
+        lists.sort(key=lambda listed: listed['positions'][0])
+        self.list_entries = lists
+        self._facts_and_slots()
+        self._compose()
+        self._open_items()
+
+    def _live(self, item) -> bool:
+        return any(self.sentence_text(sentence) for sentence in item.sentences)
+
+    def _facts_and_slots(self):
+        by_slot = defaultdict(list)
+        for answer in self.writer_facts:
+            if answer['item'] is not None:
+                by_slot[(answer['fact'], answer['item'])].append(answer)
+        self.slots = []
+        for fact in self.template.facts:
+            if fact['scope'] == 'note':
+                items = ['']
+            else:
+                items = [item.id for item in self.sections.get(fact['section'], ())
+                         if item.origin != 'answer' and self._live(item)]
+            for item_id in items:
+                slot = (fact['key'], item_id)
+                answers = by_slot.get(slot, [])
+                state = self._slot_state(fact, item_id, answers)
+                self.slots.append({'slot': slot, 'fact': fact, 'item': item_id, 'answers': answers, **state})
+
+    def _slot_state(self, fact, item_id, answers) -> dict:
+        doctor = self.doctor_answers.get((fact['key'], item_id))
+        choices = [ANSWER_TYPED]
+        if fact['label']:
+            choices += [ANSWER_NOT_DONE, ANSWER_NOT_APPLICABLE]
+        if (fact['key'] == SEDATION_TIME and self.template.sedation_line and len(answers) == 1
+                and answers[0]['status'] == 'not_dictated'):
+            choices.append(ANSWER_ELSEWHERE)
+        if doctor is not None:
+            return {'state': 'answered', 'reason': doctor[1], 'choices': choices, 'doctor': doctor}
+        if not answers:
+            return {'state': 'open', 'reason': 'not_checked', 'choices': choices}
+        if len(answers) > 1:
+            return {'state': 'open', 'reason': 'answered_twice', 'choices': choices}
+        answer = answers[0]
+        if answer['status'] in ('dictated', 'not_applicable'):
+            if not answer['runs'] or any(run is None for run in answer['runs']):
+                return {'state': 'open', 'reason': 'fact_not_found', 'choices': choices}
+            if answer['status'] == 'not_applicable':
+                if not fact['applies']:
+                    return {'state': 'open', 'reason': 'not_applicable_refused', 'choices': choices}
+                return {'state': 'resolved', 'reason': 'not_applicable', 'choices': []}
+            positions = set().union(*answer['runs'])
+            if any(p not in self.printed for p in positions):
+                return {'state': 'open', 'reason': 'fact_not_in_note', 'choices': choices}
+            scope = self._scope_sentences(fact, item_id)
+            if any(not scope.intersection(self.printed[p]) for p in positions):
+                return {'state': 'open', 'reason': 'found_elsewhere', 'choices': choices}
+            return {'state': 'resolved', 'reason': 'dictated', 'choices': []}
+        return {'state': 'open', 'reason': answer['status'], 'choices': choices}
+
+    def _scope_sentences(self, fact, item_id) -> set:
+        if fact['scope'] == 'note':
+            return {s.id for item in self.sections.get(fact['section'], ()) for s in item.sentences}
+        found = self.find_item(item_id)
+        return {s.id for s in found[2].sentences} if found else set()
+
+    def _fixed_line(self, fact, answer) -> str:
+        if answer == ANSWER_NOT_DONE:
+            return f"{fact['label']}: not done."
+        if answer == ANSWER_NOT_APPLICABLE:
+            return f"{fact['label']}: not applicable."
+        if answer == ANSWER_ELSEWHERE:
+            return self.template.sedation_line
+        return ''
+
+    def _compose(self):
+        template = self.template
+        lines_of_item = defaultdict(list)    # finding facts' fixed lines, in the order he answered
+        lines_of_section = defaultdict(list)  # note facts' fixed lines
+        for slot in sorted((s for s in self.slots if s['state'] == 'answered'), key=lambda s: s['doctor'][0]):
+            line = self._fixed_line(slot['fact'], slot['doctor'][1])
+            if not line:
+                continue
+            if slot['item']:
+                lines_of_item[slot['item']].append((slot['slot'], line))
+            else:
+                lines_of_section[slot['fact']['section']].append((slot['slot'], line))
+        sections, self.section_printed = [], {}
+        for section in template.sections:
+            key, blocks = section['key'], []
+            for item in self.sections[key]:
+                parts = [{'kind': sentence.kind, 'id': sentence.id, 'text': self.sentence_text(sentence)}
+                         for sentence in item.sentences]
+                parts = [part for part in parts if part['text']]
+                if parts:
+                    parts += [{'kind': 'fixed', 'id': f'{slot[0]}:{slot[1]}', 'text': line}
+                              for slot, line in lines_of_item.get(item.id, ())]
+                    blocks.append({'item': item.id, 'parts': parts})
+            for slot, line in lines_of_section.get(key, ()):
+                blocks.append({'item': '', 'parts': [{'kind': 'fixed', 'id': f'{slot[0]}:', 'text': line}]})
+            self.section_printed[key] = bool(blocks)
+            if not blocks and section['required'] and (self.gap_answers.get(key) or (None, None))[1] == LEAVE_OUT:
+                blocks.append({'item': '', 'parts': [{'kind': 'not_documented', 'id': key, 'text': NOT_DOCUMENTED}]})
+            for number, block in enumerate(blocks, start=1):
+                block['text'] = ' '.join(part['text'] for part in block['parts'])
+                block['number'] = number if section['shape'] == 'numbered' else None
+                block['line'] = f"{number}. {block['text']}" if block['number'] else block['text']
+            if blocks:
+                sections.append({'key': key, 'title': section['title'], 'heading': section['title'].upper(),
+                                 'shape': section['shape'], 'blocks': blocks})
+        identity = []
+        for key, label in IDENTITY_FIELDS:
+            value = self._field_shown(key)
+            if value:
+                identity.append({'key': key, 'label': label, 'value': value, 'text': f'{label}: {value}'})
+        header = []
+        for key, label in HEADER_FIELDS:
+            value = self._field_shown(key)
+            if value:
+                header.append({'key': key, 'label': label, 'value': value, 'text': f'{label}: {value}'})
+        if self.name_to_print:
+            header.append({'key': 'endoscopist', 'label': ENDOSCOPIST, 'value': self.name_to_print,
+                           'text': f'{ENDOSCOPIST}: {self.name_to_print}'})
+        value = self._field_shown(REFERRING_FIELD[0])
+        if value:
+            header.append({'key': REFERRING_FIELD[0], 'label': REFERRING_FIELD[1], 'value': value,
+                           'text': f'{REFERRING_FIELD[1]}: {value}'})
+        lines = [template.print_title] + [line['text'] for line in header]
+        for section in sections:
+            lines += ['', section['heading']] + [block['line'] for block in section['blocks']]
+        self.text = '\n'.join([line['text'] for line in identity] + lines)
+        self.sha256 = hashlib.sha256(self.text.encode('utf-8')).hexdigest()
+        service = self.typed.get('date_of_service', '')
+        self.composition = {
+            'schema': 'note-composition@1',
+            'template': {'id': template.id, 'version': template.version, 'title': template.title,
+                         'print_title': template.print_title},
+            'title': template.print_title, 'practice_name': self.practice_name,
+            'identity_lines': identity, 'header_lines': header, 'sections': sections,
+            'lines': lines, 'text': self.text, 'sha256': self.sha256,
+            'service_date': service if not field_problem('date_of_service', service) else '',
+            'insurance': self.typed.get('insurance', ''), 'name_to_print': self.name_to_print,
+        }
+
+    def _field_shown(self, key) -> str:
+        value = self.typed.get(key, '')
+        if key in DATE_FIELDS and not field_problem(key, value):
+            return date_text(value)
+        return value if isinstance(value, str) else ''
+
+    def _open_items(self):
+        template, opened = self.template, []
+        fit = self.answer['template_fit']
+        better = fit['better_template'] if fit['better_template'] != template.id else ''
+        if better and better in self.other_templates:
+            self.fit = {'fits': False, 'better_template': better, 'misfit': True, 'kind': 'other',
+                        'sentence': MISFIT_OTHER.format(other=self.other_templates[better], title=template.print_title)}
+        elif better or not fit['fits']:
+            self.fit = {'fits': False, 'better_template': '', 'misfit': True, 'kind': 'none',
+                        'sentence': MISFIT_NONE.format(title=template.print_title)}
+        else:
+            self.fit = {'fits': True, 'better_template': '', 'misfit': False, 'kind': '', 'sentence': ''}
+        if self.fit['misfit']:
+            opened.append({'id': 'fit', 'kind': 'fit', 'reason': self.fit['kind']})
+        problem = name_to_print_problem(self.name_to_print, self.username)
+        if problem:
+            opened.append({'id': 'name_to_print', 'kind': 'name_to_print', 'reason': problem})
+        for key in FIELDS:
+            problem = field_problem(key, self.typed.get(key, ''))
+            if problem:
+                opened.append({'id': f'field:{key}', 'kind': 'typed_field', 'field': key, 'reason': problem})
+        letterhead = self.practice_name
+        if not isinstance(letterhead, str) or not letterhead.strip() or unprintable(letterhead) or \
+                physician_pdf.blank(letterhead):
+            opened.append({'id': 'practice_name', 'kind': 'practice_name', 'reason': 'unprintable'})
+        template_texts = [template.print_title] + [s['heading'] for s in self.composition['sections']]
+        template_texts += [p['text'] for s in self.composition['sections'] for b in s['blocks']
+                           for p in b['parts'] if p['kind'] in ('fixed', 'not_documented')]
+        bad = next((name for name in (unprintable(text) for text in template_texts) if name), '')
+        if bad:
+            opened.append({'id': 'template_text', 'kind': 'template_text', 'character': bad})
+        for key in template.section_keys:
+            for item in self.sections[key]:
+                for sentence in item.sentences:
+                    text = self.sentence_text(sentence)
+                    if sentence.kind == DICTATED:
+                        if any(run is None for run in sentence.sources):
+                            opened.append({'id': f'n2:{sentence.id}', 'kind': 'not_found', 'sentence': sentence.id})
+                        if self._joined(sentence):
+                            opened.append({'id': f'n15:{sentence.id}', 'kind': 'joined', 'sentence': sentence.id})
+                    name = unprintable(text) if text else ''
+                    if name:
+                        opened.append({'id': f'n11:{sentence.id}', 'kind': 'unprintable', 'sentence': sentence.id,
+                                       'character': name})
+        twice = [p for p in sorted(self.printed) if len(self.printed[p]) > 1]
+        group = []
+        for position in twice + [None]:
+            if group and (position is None or position != group[-1] + 1
+                          or self.printed[position] != self.printed[group[-1]]):
+                opened.append({'id': f'n6:{group[0]}:{group[-1] + 1}', 'kind': 'used_twice', 'start': group[0],
+                               'end': group[-1] + 1, 'sentences': list(self.printed[group[0]])})
+                group = []
+            if position is not None:
+                group.append(position)
+        for section in template.sections:
+            key = section['key']
+            if section['required'] and not self.section_printed[key] and \
+                    (self.gap_answers.get(key) or (None, None))[1] != LEAVE_OUT:
+                opened.append({'id': f'gap:{key}', 'kind': 'gap', 'section': key})
+        for entry in sorted(self.entries, key=lambda each: each.key):
+            if entry.decision is None and (entry.listed or entry.used):
+                opened.append({'id': f'entry:{entry.id}', 'kind': 'entry', 'entry': entry.id,
+                               'used': bool(entry.used)})
+        for slot in self.slots:
+            if slot['state'] == 'open':
+                opened.append({'id': f"fact:{slot['fact']['key']}:{slot['item']}", 'kind': 'flag',
+                               'fact': slot['fact']['key'], 'item': slot['item'], 'reason': slot['reason']})
+        self.open = opened
+
+    def _joined(self, sentence) -> bool:
+        """N15: the sentence's printed words, in transcript order, are one run, skipping only words on the list; and its
+        located sources come in transcript order."""
+        positions = sorted(sentence.positions)
+        for low, high in zip(positions, positions[1:]):
+            if any(between in self.printed for between in range(low + 1, high)):
+                return True
+        last = -1
+        for run in sentence.sources:
+            if run is None:
+                continue
+            if min(run) <= last:
+                return True
+            last = max(run)
+        return False
+
+    # --- what the page and the sign check read
+    def choices(self, entry) -> list:
+        """The choices of an undecided entry, in the page's order (V1-D-20 point 2)."""
+        if entry.decision is not None or not (entry.listed or entry.used):
+            return []
+        out = []
+        if entry.offers or not entry.listed:
+            out.append(PUT_BACK)
+        out.append(LEAVE_OUT)
+        if self.valid_link(entry):
+            out.append(KEEP_THIS_ONE)
+        return out
+
+    def choice_labels(self, entry) -> dict:
+        if self.valid_link(entry):
+            return CORRECTION_LABELS
+        if entry.reason == IDENTIFIER:
+            return IDENTIFIER_LABELS
+        if entry.used and not entry.listed:
+            return USED_LABELS
+        return CHOICE_LABELS
+
+    def can_sign(self) -> bool:
+        return self.readable and not self.open
+
+    def review(self) -> dict:
+        """Everything the review screen draws (lane P), from this state alone; no database id but the sentence, item
+        and entry ids the acts name."""
+        if not self.readable:
+            return {'readable': False, 'reason': self.reason, 'refusal': REFUSALS['unreadable'], 'open_count': 1,
+                    'can_sign': False}
+        marks = defaultdict(list)
+        for item in self.open:
+            for key in ('sentence',):
+                if item.get(key):
+                    marks[item[key]].append(item['id'])
+            for sentence_id in item.get('sentences', ()):
+                marks[sentence_id].append(item['id'])
+        entry_of = {}
+        for listed in self.list_entries:
+            listed_id = f"{listed['key'][0]}:{listed['key'][1]}"
+            for position in listed['positions']:
+                entry_of[position] = listed_id
+        transcript = [{'label': label, 'words': [
+            {'position': word.position, 'text': word.text, 'printed': word.position in self.printed,
+             'entry': entry_of.get(word.position, '')} for word in words]}
+            for label, words in zip(self.transcript.labels, self.transcript.segment_words)]
+        sections, numbering = [], {}
+        for section in self.composition['sections']:
+            for block in section['blocks']:
+                if block['item'] and block['number']:
+                    numbering[block['item']] = block['number']
+        location = {}
+        for section in self.template.sections:
+            items = []
+            for item in self.sections[section['key']]:
+                sentences = []
+                for sentence in item.sentences:
+                    text = self.sentence_text(sentence)
+                    location[sentence.id] = (section, item.id, text)
+                    shown = {'id': sentence.id, 'kind': sentence.kind, 'origin': sentence.origin, 'text': text,
+                             'positions': sorted(sentence.positions), 'kept': sorted(sentence.kept),
+                             'held': bool(self.holds.get(sentence.id)), 'held_by': list(self.holds.get(sentence.id, ())),
+                             'marks': marks.get(sentence.id, [])}
+                    if f'n2:{sentence.id}' in marks.get(sentence.id, []):
+                        shown['keep_own_text'] = ' '.join(canonical_text(sentence.writer_text).split())
+                    sentences.append(shown)
+                items.append({'id': item.id, 'origin': item.origin, 'number': numbering.get(item.id),
+                              'sentences': sentences})
+            sections.append({'key': section['key'], 'title': section['title'], 'required': section['required'],
+                             'shape': section['shape'], 'printed': self.section_printed[section['key']],
+                             'items': items,
+                             'gap': f"gap:{section['key']}" if any(o['id'] == f"gap:{section['key']}"
+                                                                  for o in self.open) else '',
+                             'not_documented': not self.section_printed[section['key']] and section['required'] and
+                             (self.gap_answers.get(section['key']) or (None, None))[1] == LEAVE_OUT})
+        not_in_note = []
+        for listed in self.list_entries:
+            entry = listed['entry']
+            listed_id = f"{listed['key'][0]}:{listed['key'][1]}"
+            shown = {'id': listed_id, 'start': listed['key'][0], 'end': listed['key'][1],
+                     'positions': list(listed['positions']), 'words': self.words_of(listed['positions'])}
+            if entry is None:
+                shown.update({'kind': listed['kind'], 'reason': listed['kind'],
+                              'reason_label': REASON_LABELS[listed['kind']], 'decided': True,
+                              'decision': listed['kind'], 'choices': [], 'offers': []})
+            else:
+                shown.update(self._entry_shown(entry, location))
+            not_in_note.append(shown)
+        used_only = [self._entry_shown(entry, location) | {'id': entry.id, 'start': entry.key[0], 'end': entry.key[1],
+                                                           'positions': list(entry.used),
+                                                           'words': self.words_of(entry.used)}
+                     for entry in self.entries if entry.used and not entry.listed and entry.decision is None]
+        facts = []
+        for slot in self.slots:
+            words = ''
+            if slot['answers'] and len(slot['answers']) == 1:
+                runs = [run for run in slot['answers'][0]['runs'] if run]
+                words = self.words_of(set().union(*runs)) if runs else ''
+            facts.append({'id': f"fact:{slot['fact']['key']}:{slot['item']}", 'fact': slot['fact']['key'],
+                          'item': slot['item'], 'label': slot['fact']['label'], 'question': slot['fact']['ask'],
+                          'state': slot['state'], 'reason': slot['reason'], 'words': words,
+                          'missing': slot['answers'][0]['missing'] if len(slot['answers']) == 1 else '',
+                          'choices': slot['choices'] if slot['state'] != 'resolved' else [],
+                          'elsewhere_choice': self.template.sedation_choice
+                          if ANSWER_ELSEWHERE in slot['choices'] else '',
+                          'elsewhere_line': self.template.sedation_line
+                          if ANSWER_ELSEWHERE in slot['choices'] else ''})
+        identity = {line['key']: line['value'] for line in self.composition['identity_lines']}
+        return {
+            'readable': True, 'reason': '',
+            'template': dict(self.composition['template']),
+            'identity_lines': [line['text'] for line in self.composition['identity_lines']],
+            'header_lines': [self.template.print_title] + [line['text'] for line in self.composition['header_lines']],
+            'sections': sections, 'transcript': transcript,
+            'not_in_note': not_in_note, 'not_in_note_count': len(not_in_note), 'used_and_set_aside': used_only,
+            'facts': facts, 'fit': dict(self.fit), 'open': list(self.open), 'open_count': len(self.open),
+            'can_sign': self.can_sign(), 'shown_text': self.text, 'shown_sha256': self.sha256,
+            'sign_box': {'patient': identity.get('patient', ''), 'date_of_birth': identity.get('date_of_birth', ''),
+                         'name_to_print': self.name_to_print},
+        }
+
+    def _entry_shown(self, entry, location) -> dict:
+        labels = self.choice_labels(entry)
+        offers = []
+        for sentence_id in entry.offers:
+            section, item_id, text = location.get(sentence_id, (None, '', ''))
+            found = self.find_item(item_id)
+            number = None
+            if found is not None:
+                for block in next((s['blocks'] for s in self.composition['sections'] if s['key'] == found[0]), ()):
+                    if block['item'] == item_id:
+                        number = block['number']
+            offers.append({'sentence': sentence_id, 'section': section['key'] if section else '',
+                           'section_title': section['title'] if section else '', 'item': item_id,
+                           'item_number': number, 'text': text})
+        decision = entry.decision
+        return {'kind': entry.kind, 'reason': entry.reason, 'reason_label': REASON_LABELS.get(entry.reason, ''),
+                'decided': decision is not None, 'decision': decision[1] if decision else '',
+                'choices': [{'choice': choice, 'label': labels.get(choice, CHOICE_LABELS[choice])}
+                            for choice in self.choices(entry)],
+                'offers': offers if decision is None else [],
+                'kept_as': list(entry.kept_as) if entry.kept_as and self.valid_link(entry) else [],
+                'kept_as_words': self.words_of(entry.kept_as) if entry.kept_as and self.valid_link(entry) else '',
+                'used_positions': list(entry.used)}
+
+
+def _stored_answer(answer, template: TemplateView) -> dict:
+    """The stored answer checked against its own shape and the draft's template; Unreadable('answer') otherwise."""
+    def need(condition):
+        if not condition:
+            raise Unreadable('answer')
+    need(isinstance(answer, Mapping))
+    for key in ('template_fit', 'sections', 'facts', 'set_aside'):
+        need(key in answer)
+    fit = answer['template_fit']
+    need(isinstance(fit, Mapping) and type(fit.get('fits')) is bool and isinstance(fit.get('better_template'), str))
+    seen_sections, seen_ids = set(), set()
+
+    def source_ok(source):
+        return isinstance(source, Mapping) and isinstance(source.get('segment'), str) and \
+            isinstance(source.get('words'), str)
+    need(isinstance(answer['sections'], list))
+    for section in answer['sections']:
+        need(isinstance(section, Mapping) and section.get('section') in template.section)
+        need(section['section'] not in seen_sections)
+        seen_sections.add(section['section'])
+        need(isinstance(section.get('items'), list))
+        for item in section['items']:
+            need(isinstance(item, Mapping) and isinstance(item.get('id'), str) and item['id'] not in seen_ids)
+            seen_ids.add(item['id'])
+            need(isinstance(item.get('sentences'), list))
+            for sentence in item['sentences']:
+                need(isinstance(sentence, Mapping) and isinstance(sentence.get('id'), str))
+                need(sentence['id'] not in seen_ids and isinstance(sentence.get('text'), str))
+                seen_ids.add(sentence['id'])
+                need(isinstance(sentence.get('sources'), list) and sentence['sources'])
+                need(all(source_ok(source) for source in sentence['sources']))
+    need(isinstance(answer['facts'], list))
+    for fact in answer['facts']:
+        need(isinstance(fact, Mapping) and fact.get('fact') in template.fact and fact.get('status') in STATUS)
+        need(type(fact.get('item_number')) is int and fact['item_number'] >= 0)
+        need(isinstance(fact.get('sources'), list) and all(source_ok(source) for source in fact['sources']))
+        need(isinstance(fact.get('missing'), str))
+    need(isinstance(answer['set_aside'], list))
+    for entry in answer['set_aside']:
+        need(isinstance(entry, Mapping) and isinstance(entry.get('id'), str) and entry['id'] not in seen_ids)
+        seen_ids.add(entry['id'])
+        need(entry.get('why') in WHY and source_ok(entry))
+        need(isinstance(entry.get('kept_as'), list) and all(source_ok(source) for source in entry['kept_as']))
+    return answer
+
+
+def evaluate(template, answer, segments, *, acts=(), typed=None, name_to_print='', username='', other_templates=None,
+             practice_name='') -> Evaluation:
+    """One draft checked from scratch: ``template`` (lane T's record of the draft's own version), ``answer`` (the stored
+    answer, schema.read_answer's), ``segments`` (the confirmed transcript's), ``acts`` (('edit', id, op) and
+    ('decision', id, start, end, choice, data), any order), ``typed`` (the six fields as started), the name to print
+    in force and the account's username, ``other_templates`` ({id: print title} of the other enabled templates) and the
+    letterhead. Never raises for the draft's own shape: an Evaluation with readable False instead."""
+    evaluation = Evaluation()
+    try:
+        evaluation.build(template, answer, segments, acts, typed, name_to_print, username, other_templates,
+                         practice_name)
+    except Unreadable as refused:
+        evaluation.readable, evaluation.reason = False, refused.reason
+        evaluation.open = [{'id': 'unreadable', 'kind': 'unreadable', 'reason': refused.reason}]
+    return evaluation
+
+
+# --- the acts, validated on the state they would change ---------------------------------------------------------------
+
+def _exact(raw, required, optional=()):
+    keys = set(raw)
+    if not set(required) <= keys or not keys <= set(required) | set(optional):
+        raise OpRefused('shape')
+
+
+def _sentence(evaluation, sentence_id):
+    found = evaluation.find_sentence(sentence_id) if isinstance(sentence_id, str) else None
+    if found is None:
+        raise OpRefused('missing')
+    return found
+
+
+def _not_held(evaluation, sentence_id):
+    if evaluation.holds.get(sentence_id):
+        raise OpRefused('held')
+
+
+def _position_span(evaluation, raw):
+    start, end = raw.get('start'), raw.get('end')
+    if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(evaluation.transcript.words):
+        raise OpRefused('shape')
+    return start, end
+
+
+def validate_op(evaluation: Evaluation, raw) -> tuple:
+    """(kind, stored) for one act the doctor sent - ('edit', the NoteEdit op) or ('decision', its fields) - checked on
+    the current state; OpRefused when it may not be made (see the module and V1-D-20 point 4)."""
+    if not evaluation.readable:
+        raise OpRefused('unreadable')
+    if not isinstance(raw, Mapping):
+        raise OpRefused('shape')
+    kind = raw.get('op')
+    if kind == 'edit':
+        _exact(raw, ('op', 'sentence', 'text'))
+        _, _, sentence = _sentence(evaluation, raw['sentence'])
+        _not_held(evaluation, sentence.id)
+        return 'edit', {'op': 'edit', 'sentence': sentence.id, 'text': typed_text(raw['text'])}
+    if kind == 'delete':
+        _exact(raw, ('op', 'sentence'))
+        _, _, sentence = _sentence(evaluation, raw['sentence'])
+        _not_held(evaluation, sentence.id)
+        return 'edit', {'op': 'delete', 'sentence': sentence.id}
+    if kind == 'keep_own':
+        _exact(raw, ('op', 'sentence'))
+        _, _, sentence = _sentence(evaluation, raw['sentence'])
+        if sentence.kind != DICTATED:
+            raise OpRefused('choice')
+        _not_held(evaluation, sentence.id)
+        try:
+            text = typed_text(sentence.writer_text)
+        except OpRefused:
+            raise OpRefused('keep_own') from None
+        return 'edit', {'op': 'keep_own', 'sentence': sentence.id, 'text': text}
+    if kind == 'move':
+        _exact(raw, ('op', 'sentence'), ('item', 'section', 'before'))
+        _, _, sentence = _sentence(evaluation, raw['sentence'])
+        stored = {'op': 'move', 'sentence': sentence.id}
+        if ('item' in raw) == ('section' in raw):
+            raise OpRefused('shape')
+        if 'item' in raw:
+            found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
+            if found is None:
+                raise OpRefused('missing')
+            stored['item'] = found[2].id
+            if 'before' in raw:
+                if raw['before'] not in [each.id for each in found[2].sentences] or raw['before'] == sentence.id:
+                    raise OpRefused('missing')
+                stored['before'] = raw['before']
+        else:
+            if raw['section'] not in evaluation.template.section or 'before' in raw:
+                raise OpRefused('missing')
+            stored['section'] = raw['section']
+        return 'edit', stored
+    if kind == 'delete_item':
+        _exact(raw, ('op', 'item'))
+        found = evaluation.find_item(raw['item']) if isinstance(raw['item'], str) else None
+        if found is None:
+            raise OpRefused('missing')
+        for sentence in found[2].sentences:
+            _not_held(evaluation, sentence.id)
+        return 'edit', {'op': 'delete_item', 'item': found[2].id}
+    if kind == 'place':
+        _exact(raw, ('op', 'start', 'end', 'sentence'))
+        start, end = _position_span(evaluation, raw)
+        _, _, sentence = _sentence(evaluation, raw['sentence'])
+        others = set()
+        for position in range(start, end):
+            holders = evaluation.printed.get(position, [])
+            if sentence.id not in holders or len(holders) < 2:
+                raise OpRefused('choice')
+            others.update(holder for holder in holders if holder != sentence.id)
+        for other in others:
+            _not_held(evaluation, other)
+        return 'edit', {'op': 'place', 'start': start, 'end': end, 'sentence': sentence.id}
+    if kind == 'fact':
+        _exact(raw, ('op', 'fact', 'item', 'answer'), ('text',))
+        slot = next((s for s in evaluation.slots if s['slot'] == (raw['fact'], raw['item'])), None)
+        if slot is None:
+            raise OpRefused('missing')
+        if slot['state'] == 'resolved':
+            raise OpRefused('answered')
+        if raw['answer'] not in slot['choices']:
+            raise OpRefused('choice')
+        stored = {'op': 'fact', 'fact': raw['fact'], 'item': raw['item'], 'answer': raw['answer']}
+        if raw['answer'] == ANSWER_TYPED:
+            stored['text'] = typed_text(raw.get('text'))
+        elif 'text' in raw:
+            raise OpRefused('shape')
+        return 'edit', stored
+    if kind == 'gap':
+        _exact(raw, ('op', 'section', 'answer'), ('text',))
+        if not any(item['id'] == f"gap:{raw['section']}" for item in evaluation.open
+                   if isinstance(raw['section'], str)):
+            raise OpRefused('not_a_gap')
+        stored = {'op': 'gap', 'section': raw['section'], 'answer': raw['answer']}
+        if raw['answer'] == ANSWER_TYPED:
+            stored['text'] = typed_text(raw.get('text'))
+        elif raw['answer'] != LEAVE_OUT or 'text' in raw:
+            raise OpRefused('shape')
+        return 'edit', stored
+    if kind == 'field':
+        _exact(raw, ('op', 'field', 'value'))
+        if raw['field'] not in FIELDS:
+            raise OpRefused('shape')
+        return 'edit', {'op': 'field', 'field': raw['field'], 'value': field_value(raw['field'], raw['value'])}
+    if kind == 'decide':
+        _exact(raw, ('op', 'start', 'end', 'choice'), ('sentence',))
+        key = _position_span(evaluation, raw)
+        entry = evaluation.entry_by_key.get(key)
+        if entry is None or not (entry.listed or entry.used):
+            raise OpRefused('missing')
+        if entry.decision is not None:
+            raise OpRefused('decided')
+        if raw['choice'] not in evaluation.choices(entry):
+            raise OpRefused('choice')
+        stored = {'start': key[0], 'end': key[1], 'choice': raw['choice']}
+        if raw['choice'] == PUT_BACK and entry.listed:
+            if raw.get('sentence') not in entry.offers:
+                raise OpRefused('choice')  # one of the sentences offered, neither preselected
+            stored['sentence'] = raw['sentence']
+        elif 'sentence' in raw:
+            raise OpRefused('shape')
+        return 'decision', stored
+    raise OpRefused('shape')
