@@ -94,7 +94,7 @@
       "name": "list", "method": "GET", "path": "/api/dictations", "view": "dictation.views.dictations", "owner": "A", "contract": true, "read": "dictation.list",
       "answer": {"status": [200], "keys": {"dictations": {"items": {"ref": "list_row"}}, "more": "boolean", "print_name": {"ref": "print_name"}}},
       "order": "unsigned first, newest first; then signed, newest signed first; at most 100 rows (more is true when a signed row was left out)",
-      "records": "one AccessRecord dictation.list before the answer, naming the dictations shown (filters.dictations, in order) and their count"
+      "records": "one AccessRecord dictation.list before the answer, naming the dictations shown (filters.dictations, in order) and their count - at most one a minute per sign-in for the same dictations in the same order, on the same UTC day"
     },
     {
       "name": "detail", "method": "GET", "path": "/api/dictations/<id>", "view": "dictation.views.detail", "owner": "A", "contract": true, "read": "dictation.detail",

@@ -410,7 +410,8 @@ def _list_row(dictation) -> dict:
 @read_audit.phi_read(read_audit.DICTATION_LIST)
 def dictations(request):
     """GET: the doctor's own dictations (the contract's "list"), unsigned first then signed, at most LIST_ROWS, with his
-    name to print; recorded as dictation.list naming the dictations shown, before the answer. POST: start()."""
+    name to print; recorded as dictation.list naming the dictations shown, before the answer - at most one row a minute
+    per sign-in for the same dictations in the same order (dictation.reads.list_seen_recently). POST: start()."""
     membership = request.dictation_membership
     if request.method == 'POST':
         return start(request, membership)
@@ -428,8 +429,9 @@ def dictations(request):
         _refuse(503, 'zone_unavailable')
     answer = {'dictations': rows, 'more': more, 'print_name': print_name_payload(membership, request.user)}
     ids = [row['id'] for row in rows]
-    _recorded(request, reads.LIST, membership.workspace_id, {'dictations': ids}, count=len(ids),
-              as_of=timezone.now())
+    if not reads.list_seen_recently(request, membership.workspace_id, ids):
+        _recorded(request, reads.LIST, membership.workspace_id, {'dictations': ids}, count=len(ids),
+                  as_of=timezone.now())
     return JsonResponse(answer)
 
 

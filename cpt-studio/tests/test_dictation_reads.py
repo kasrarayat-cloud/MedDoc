@@ -132,6 +132,23 @@ class ReadRowTests(DictationCase):
             self.assertEqual(self.client.get(path).status_code, 200)
         self.assertEqual(len(self.records(view=read_audit.DICTATION_DETAIL)), 4)
 
+    def test_the_list_writes_one_row_a_minute_for_the_same_dictations_in_the_same_order(self):
+        for _ in range(3):
+            self.assertEqual(self.client.get('/api/dictations').status_code, 200)
+        self.assertEqual(len(self.records(view=read_audit.DICTATION_LIST)), 1)
+        newer = ds.dictation(self.membership)  # the list now shows another dictation: its own row
+        self.assertEqual(self.client.get('/api/dictations').json()['dictations'][0]['id'], str(newer.pk))
+        self.assertEqual(len(self.records(view=read_audit.DICTATION_LIST)), 2)
+        self.assertEqual(doctor_client(self.user).get('/api/dictations').status_code, 200)  # another sign-in
+        self.assertEqual(len(self.records(view=read_audit.DICTATION_LIST)), 3)
+        later = dt.datetime.now(UTC) + dt.timedelta(seconds=settings.READ_AUDIT_DETAIL_DEDUPE_SECONDS + 1)
+        with mock.patch('dictation.reads.timezone.now', return_value=later):
+            self.assertEqual(self.client.get('/api/dictations').status_code, 200)
+        self.assertEqual(len(self.records(view=read_audit.DICTATION_LIST)), 4)
+        rows = self.records(view=read_audit.DICTATION_LIST)
+        self.assertEqual(rows[0].filters['dictations'], [str(self.unsigned.pk), str(self.signed.pk)])
+        self.assertEqual(rows[1].filters['dictations'], [str(newer.pk), str(self.unsigned.pk), str(self.signed.pk)])
+
     def test_each_part_of_the_recording_writes_its_own_row_and_the_parts_join_to_the_stored_wav(self):
         long = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED)
         data = big_wav(views.AUDIO_PART_BYTES + 100_000)

@@ -9,7 +9,8 @@ SPEC 3.3 and 3.10, DS-13, DS-D-36; revision 5's V1-D-3).
   started it, in the practice his sign-in serves (DS-D-36): another doctor's, another practice's and a missing one are
   the same 404, and when the dictation exists a refused row is written first, so probing shows in the reads.
 - detail_seen_recently(): the detail writes at most one row a minute per sign-in and dictation, polled or read back after
-  an act (SPEC 3.10): the house's own helper serves member.detail alone.
+  an act (SPEC 3.10): the house's own helper serves member.detail alone. list_seen_recently(): the list the same, for
+  the same dictations shown in the same order.
 - times(): every time and date a read shows, computed here in the print zone and sent as text (V1-D-3): never from
   TIME_ZONE, the browser or a UTC formatter. A deletion date is the print-zone date of the moment the sweep deletes (the
   stored time plus the keep days of elapsed time), never the stored value's own date. While the zone's data cannot be
@@ -97,10 +98,9 @@ def _utc_day_start(moment):
     return moment.astimezone(dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def detail_seen_recently(request, dictation_id) -> bool:
-    """Whether this sign-in already has a served dictation.detail row for ``dictation_id`` within
-    READ_AUDIT_DETAIL_DEDUPE_SECONDS, on today's UTC day: the detail then writes no row of its own (SPEC 3.10). A session
-    with no sign-in reference always records."""
+def _seen_recently(request, kind, **match) -> bool:
+    """Whether this sign-in already has a served row of ``kind`` matching ``match`` within
+    READ_AUDIT_DETAIL_DEDUPE_SECONDS, on today's UTC day. A session with no sign-in reference always records."""
     user = getattr(request, 'user', None)
     if not getattr(user, 'is_authenticated', False):
         return False
@@ -109,9 +109,23 @@ def detail_seen_recently(request, dictation_id) -> bool:
         return False
     now = timezone.now()
     since = max(now - timedelta(seconds=settings.READ_AUDIT_DETAIL_DEDUPE_SECONDS), _utc_day_start(now))
-    return AccessRecord.objects.filter(
-        actor_id=user.pk, sign_in_ref=sign_in, view=DETAIL, outcome=read_audit.SERVED, created_at__gte=since,
-        filters__dictation=str(uuid.UUID(str(dictation_id)))).exists()
+    return AccessRecord.objects.filter(actor_id=user.pk, sign_in_ref=sign_in, view=kind, outcome=read_audit.SERVED,
+                                       created_at__gte=since, **match).exists()
+
+
+def detail_seen_recently(request, dictation_id) -> bool:
+    """Whether this sign-in already has a served dictation.detail row for ``dictation_id`` within the minute, on
+    today's UTC day: the detail then writes no row of its own (SPEC 3.10)."""
+    return _seen_recently(request, DETAIL, filters__dictation=str(uuid.UUID(str(dictation_id))))
+
+
+def list_seen_recently(request, workspace_id, dictation_ids) -> bool:
+    """Whether this sign-in already has a served dictation.list row of the practice showing exactly ``dictation_ids``,
+    in that order, within the minute, on today's UTC day: a list read again then writes no row of its own, so a page
+    refreshing its list grows the trail by at most one row a minute (the house's bound, studio.read_audit). A list that
+    shows any other dictation, or the same ones in another order, records."""
+    return _seen_recently(request, LIST, workspace_id=workspace_id,
+                          filters={'dictations': [str(item) for item in dictation_ids]})
 
 
 # --- the times a read shows (V1-D-3) -------------------------------------------------------------------------------
