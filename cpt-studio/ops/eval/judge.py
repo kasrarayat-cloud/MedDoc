@@ -152,11 +152,18 @@ def invalid_reasons(doc: dict, acceptance: dict, *, sealed: bool) -> list:
     keys = [item for item in _list(check.get('keys')) if item.get('doc_id') == doc_id]
     if not keys or not keys[0].get('ok') or not keys[0].get('icd_checked'):
         reasons.append('the key failed validation, or its ICD-10-CM codes were not checked')
+    if not cost:
+        reasons.append('no cost report: its runs are not shown priced')
     for problem in _list(cost.get('invalid')):
         reasons.append(f'cost: {problem}')
     if not score:
         reasons.append('no score')
         return reasons
+    sent = [run for run in _list(score.get('runs')) if run.get('sent')]
+    if not sent:
+        reasons.append('no paid run in the export')
+    elif sealed and not any(run.get('first_reader') for run in sent):
+        reasons.append('no round-1 reader request to hold to its committed hash')
     wanted = _dict(acceptance.get('instance'))
     instance = _dict(score.get('instance'))
     port = instance.get('instance_port')

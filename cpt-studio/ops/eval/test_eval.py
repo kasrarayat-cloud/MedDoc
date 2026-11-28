@@ -788,6 +788,10 @@ class JudgeTests(unittest.TestCase):
             'another database': lambda doc: doc['score_data']['instance'].update(db_name='cptstudio'),
             'another revision': lambda doc: doc['score_data']['instance'].update(release_sha='b' * 40),
             'not synthetic': lambda doc: doc['score_data']['instance'].update(synthetic_only=False),
+            'no cost report': lambda doc: doc.update(cost_data=None),
+            'no run at all': lambda doc: doc['score_data'].update(runs=[]),
+            'no round-1 reader': lambda doc: doc['score_data']['runs'][0].update(sent=False),
+            'no score': lambda doc: doc.update(score_data=None),
         }
         for name, change in cases.items():
             with self.subTest(name):
