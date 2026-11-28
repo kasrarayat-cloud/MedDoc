@@ -676,6 +676,9 @@ class NeverResendTests(StepCase):
                 self.assertEqual(fake.roles(), [])  # nothing sent again
                 self.assertEqual(round_.state, Round.DONE)
                 self.assertFalse(Found.objects.filter(round=round_).exists())
+                # rule 6 skips the step: the round is written once, done, as release 2 writes it
+                self.assertIsNone(round_.answer_result)
+                self.assertEqual(self.events('answers.searched'), [])
 
     def test_a_kept_run_made_for_another_request_is_never_read_nor_sent_again(self):
         # D-X-58: a succeeded answer run is reused only for the very request this pass builds; one made for another
