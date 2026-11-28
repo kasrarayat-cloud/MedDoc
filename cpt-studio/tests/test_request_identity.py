@@ -75,6 +75,7 @@ tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so no
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import subprocess
 import tempfile
@@ -425,7 +426,9 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 # kept byte for byte - tests/test_r3_dx_prompts.py compares them with release 2's pinned copy), studio/fable/result.py
 # (R3-7) and studio/decisions.py (R3-9). Release 2's blob ids: prompts b353b913, result fc0ad228, decisions adf92a6c.
 RELEASE_3_BLOBS = {
-    'studio/fable/prompts.py': '4837f76334cd715ebea28fce2d332318fc065b06',
+    # (lane A, refutation round 1, A-r1-idempotent-1: practice_context's corrected-date sentence, D-X-65 - pinned with
+    # TheCoderIsToldTheCorrectedDateTests; every request of a round with no correction keeps its pin; it was 4837f763)
+    'studio/fable/prompts.py': 'f470d99a333dcb1e4bed0bcab4fb90be0bc879a8',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 1, 2026-11-28: the diagnosis end rule's emphasis and dotted-code reading, and the
     # console's lists with a round's diagnoses - no request's bytes move, the F2 pins unchanged; it was d72d014b4eed5070)
@@ -440,7 +443,10 @@ RELEASE_3_BLOBS = {
     # (the integration's merge of lane A, 2026-11-28: lane C's d072c5a7 and lane A's c95cff7d merged into one file)
     # (lane A, the lead's decisions-5 of 2026-11-28: the action list withholds an agent's approval record refuses;
     # A-12's one constant for the two same-word refusals)
-    'studio/decisions.py': 'cbb89bbe3e534151e984d64ce4041688f74bc2ad',
+    # (lane A, refutation round 1: a send of the answers endpoint waits for an unknown outcome's reconcile,
+    # A-r1-idempotent-0, and the correction in force sent again alone is a page left open, A-r1-idempotent-3; it was
+    # cbb89bbe)
+    'studio/decisions.py': '65ab3f4106a678bd4ae0a5a1bfbba2f75d0abc5a',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
@@ -451,7 +457,10 @@ RELEASE_3_BLOBS = {
     'studio/reference/icd10cm.py': 'e0bf03023917d36d1caf66e9978aa595ac00a48c',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
-    'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
+    # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
+    # A-r1-support-1; options told apart by the page's key, A-r1-support-2 - nothing either request carries moves; it
+    # was 43af6ef4)
+    'studio/fable/answers.py': '631d97f886755165b48ed8eaf227f7fd7c7cf579',
 }
 
 
@@ -1156,3 +1165,119 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                      request.attempts) for role, request in calls]
         self.assertEqual({case: identities(calls) for case, calls in measured.items()},
                          {case: identities(calls) for case, calls in on.items()})
+
+
+# --- release 3, lane A: a round made after a member corrected the date of service (R3-14, D-F-31; ruling D-X-65;
+# refutation round 1, A-r1-idempotent-1) ----------------------------------------------------------------------------------
+# With ICD-10 on, a round started after a correction carries it in its context (studio.jobs.context_snapshot's
+# service_date_corrected), and both of its requests tell the coder in D-X-65's own sentence, after the upload sentence:
+# "The practice corrected the date of service after upload (not part of the document): <date>." A round with no
+# correction is sent the requests pinned above (F2), byte for byte. Pinned three ways and on the wire, as F2 is, over a
+# pasted text and a PDF; measured twice, in two fresh processes on two test databases (r3a2 and r3a3, lane A's repair
+# round 1), equal value for value. A failure here is the alarm working: these move only through the coding-path gate.
+R3_CORRECTED_DATE = '2026-10-30'
+R3_CORRECTED_CASES = ('paste', 'pdf')
+R3_CORRECTED_DATE_SENTENCE = ('The practice corrected the date of service after upload (not part of the document): '
+                              f'{R3_CORRECTED_DATE}.')
+R3_CORRECTED_DATE_REQUESTS = {
+    'paste': (
+        ('reader', 'd37e731357c3fa3af0f6865f3befe56a777ff31bee7e132f090894c378c9ac94',
+         'd37e731357c3fa3af0f6865f3befe56a777ff31bee7e132f090894c378c9ac94', 2),
+        ('checker', 'ec537ea634ecee65950bcf759f596c55277bc9c5e8e0cdfabfc72c66e309bdfc',
+         'ec537ea634ecee65950bcf759f596c55277bc9c5e8e0cdfabfc72c66e309bdfc', 2),
+    ),
+    'pdf': (
+        ('reader', '014585257698706af580a41e03e51c7b0ae34b114504e12cdb5397842b79f4e4',
+         '81a943e415365039ad50595120e837f8ce0ea0f5cce89dc60b3bd7db5e33fffe', 2),
+        ('checker', '3aae5047a7c59f4214fadab14db7542bb8aa562a32df717b32207786b7622e9a',
+         '107480d530d4f04ff54b22c34bf6dc4e2af214c4c09377478fe639dcf1513dd9', 2),
+    ),
+}
+R3_CORRECTED_DATE_WIRE = {
+    'paste': (
+        ('reader', '0ca7a3a11616063c0625e83e89c851e846b16d327cf736f7dad777febc9cc4cb',
+         '701b3a7d215419a3c8087473e86f6bef3898cbf80f4a337120b8ecdb766f3324'),
+        ('checker', '5f6ebb2935f3b0f75362e5c9e7de5ce8f938d2ae7b37dba69e67bc27f7e9f7cc',
+         '7edfcacb23dd846dcadbc19d4c185097869b87472e46791496d8abc5f6e3be8e'),
+    ),
+    'pdf': (
+        ('reader', '3b2089dbf6552059d41d7c009a120ead2b7f773dc6d61baab4a428d8400fce7d',
+         'ca8330e2513dee41c24f80dc4fa4ea7abad7bcae83739b8a2278cd996611d9da'),
+        ('checker', '15ece29b7387b48df430fddda82e245c2a0fa473646e1d2d37160bb6603e0bfd',
+         'a537276faac45d24f0c39ed54d5faf315a46a6a1109b2a1bbf378f63480db413'),
+    ),
+}
+
+
+def coded_with_corrected_date(ws, user, case) -> tuple:
+    """coded_dx() for a round made after a member corrected the date of service to R3_CORRECTED_DATE (the answers
+    endpoint's user_values.service_date_corrected, beside the date entered at upload): the (role, Request) pairs the coder
+    was sent, in order, the round's final state and its context."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    models.Encounter.objects.filter(pk=enc.pk).update(user_values={
+        'service_date': '2026-11-02', 'insurance': 'medicare', 'service_date_corrected': R3_CORRECTED_DATE})
+    enc.refresh_from_db()
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    round_ = models.CodingRound.objects.get(encounter=enc)
+    return list(fake.calls), round_.state, round_.context
+
+
+class TheCoderIsToldTheCorrectedDateTests(TestCase):
+    """Release 3, lane A (D-X-65): the requests of a round coded with ICD-10 on after a correction of the date of
+    service, pinned; each is F2's request with the correction's sentence added, and nothing else moves."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def corrected(self):
+        ws = f.workspace('Requests with a corrected date', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**R3_ON):
+            for case in R3_CORRECTED_CASES:
+                calls, final, context = coded_with_corrected_date(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual(context.get('service_date_corrected'), R3_CORRECTED_DATE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                out[case] = calls
+        return out
+
+    def test_each_request_tells_the_coder_the_corrected_date_and_is_pinned(self):
+        measured = self.corrected()
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = tuple((role, request.sha256,
+                              hashlib.sha256(fable_client.canonical(request.params)).hexdigest(), request.attempts)
+                             for role, request in calls)
+                self.assertEqual(sent, R3_CORRECTED_DATE_REQUESTS.get(case))  # an empty table shows the value here
+                for (role, request), uncorrected in zip(calls, R3_ICD10_ON_REQUESTS[case]):
+                    self.assertIn(R3_CORRECTED_DATE_SENTENCE, json.dumps(request.params), role)
+                    self.assertNotEqual(request.sha256, uncorrected[1], role)  # F2's round has no correction
+
+    def test_each_request_goes_on_the_wire_as_pinned(self):
+        for case, calls in self.corrected().items():
+            with self.subTest(case=case):
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), R3_CORRECTED_DATE_WIRE.get(case))

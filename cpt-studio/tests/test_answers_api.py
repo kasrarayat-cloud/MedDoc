@@ -10,13 +10,14 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import date
 
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
-from studio import api, decisions, jobs, models, state
-from studio.fable import answers
+from studio import api, customer, decisions, jobs, models, state
+from studio.fable import answers, prompts
 from tests.support import rounds as r
 from tests.support.found_answers import (BIOPSY, CECUM, CODES, Q1, Q3, QUESTIONS, Action, FoundAnswersMixin, Round, act,
                                          acts, found, qid, quote)
@@ -236,6 +237,17 @@ class ChosenPassageTests(AnswersCase):
         self.refused(enc, self.chosen(round_, f'The document says: «{BIOPSY}» (page 1)', ident=str(conflict.pk)), 409,
                      decisions.ROUND_CHANGED)
 
+    def test_one_sentence_a_pasted_text_says_twice_is_one_passage_and_no_option(self):
+        # refutation round 1 (A-r1-support-2): its two places render alike (no page, D-X-66), so it is one passage - help,
+        # never chosen "between passages that say different things" - as the page shows it (customer.found_quotes)
+        said = 'No polyps were seen.'
+        enc, round_, conflict = self.conflict([{'text': said, 'page': None, 'start': 62, 'end': 82},
+                                               {'text': said, 'page': None, 'start': 120, 'end': 140}])
+        self.assertEqual(answers.options({'outcome': conflict.outcome, 'quotes': conflict.quotes}), [])
+        self.refused(enc, self.chosen(round_, f'The document says: «{said}»', ident=str(conflict.pk)), 409,
+                     decisions.ROUND_CHANGED)
+        self.assertFalse(models.CodingAnswer.objects.filter(encounter=enc).exists())
+
     def test_no_passage_is_an_option_when_one_cannot_fit_an_answer(self):
         # D-X-66: offering some passages and not others would be selective, so one that cannot fit withholds them all
         edge = answers.CODING_ANSWER_CHARS - len(answers.chosen_rendering(quote('', 2)))
@@ -301,8 +313,158 @@ class CorrectedDateTests(AnswersCase):
         self.refused(self.enc, {'service_date': '2026-10-30'}, 403, api.REVIEWER_ONLY,
                      client=self.client_for(self.viewer))
 
+    def finish(self, enc):
+        """The round the last send queued, done as the worker leaves it (its job succeeded): nothing runs."""
+        models.Job.objects.filter(encounter=enc, state=models.Job.QUEUED).update(state=models.Job.SUCCEEDED)
+        Round.objects.filter(pk=state.latest_round(enc).pk).update(state=Round.DONE)
+
+    @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_the_round_a_correction_starts_carries_it_and_its_coder_is_told_it(self):
+        # refutation round 1 (A-r1-idempotent-1; D-X-65, R3-14, D-F-31): the next round's context carries the corrected
+        # date beside the date entered at upload, its coder is told it in D-X-65's own sentence, and the official lists
+        # are read for it - as the page reads it - never for the date typed at upload
+        first = state.latest_round(self.enc)
+        self.assertNotIn('service_date_corrected', first.context)
+        self.accepted(self.enc, {'service_date': '2026-10-30'})
+        second = state.latest_round(self.enc)
+        # round 1 was written before ICD-10 was on (setUp): round 2 adds the mode and the correction, nothing else
+        self.assertEqual(second.context, {**first.context, 'icd10': 'on', 'service_date_corrected': '2026-10-30'})
+        self.assertEqual(second.context['service_date'], '2026-11-02')  # the date entered at upload stays
+        told = ('The practice corrected the date of service after upload (not part of the document): 2026-10-30.')
+        self.assertEqual(prompts.reader_instruction(second.context),
+                         prompts.reader_instruction(first.context).replace('insurance: Medicare.',
+                                                                           f'insurance: Medicare. {told}'))
+        self.assertNotIn(told, prompts.reader_instruction(first.context))
+        self.assertEqual((jobs._lists_date(first), jobs._lists_date(second)), (date(2026, 11, 2), date(2026, 10, 30)))
+        self.assertEqual(customer.round_service_date(second), date(2026, 10, 30))
+
+    @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_the_round_a_correction_starts_is_coded_with_it(self):
+        # the shipped path, end to end: the endpoint, then the code stage with the fake coder (nothing is sent) - both
+        # requests carry the correction, and the round records the lists as read for the corrected date
+        self.accepted(self.enc, {'service_date': '2026-10-30'})
+        fake = self.use(r.f.FakeCoder(reader=r.f.succeeded(r.dx_reader_message(r.READER_DX)),
+                                      checker=r.f.succeeded(r.dx_checker_message(r.CHECKER_DX))))
+        self.run_next()
+        second = state.latest_round(self.enc)
+        self.assertEqual(second.state, Round.DONE)
+        told = 'The practice corrected the date of service after upload (not part of the document): 2026-10-30.'
+        self.assertEqual([(role, told in json.dumps(request.params)) for role, request in fake.calls],
+                         [('reader', True), ('checker', True)])
+        self.assertEqual(second.diagnosis_reference['service_date_used'], '2026-10-30')
+
+    def test_a_round_made_with_icd10_off_never_carries_a_correction(self):
+        # D-X-65: the key only with ICD-10 on - a round made once ICD-10 is off keeps release 2's context exactly, its
+        # coder told the date entered at upload alone
+        models.Encounter.objects.filter(pk=self.enc.pk).update(
+            user_values={'service_date': '2026-11-02', 'insurance': 'medicare', 'service_date_corrected': '2026-10-30'})
+        for settings_ in ({'ICD10': 'off', 'FEATURE_SPECIALTIES': (GASTRO,)},
+                          {'ICD10': 'on', 'FEATURE_SPECIALTIES': ('neurosurgery',)}):
+            with self.subTest(**settings_), override_settings(AUTO_ANSWER='off', **settings_):
+                context = jobs.context_snapshot(models.Encounter.objects.get(pk=self.enc.pk))
+                self.assertEqual(context, {'service_date': '2026-11-02', 'insurance': 'medicare', 'answers': []})
+                self.assertNotIn('corrected', prompts.practice_context(context))
+
+    @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_the_correction_in_force_sent_again_is_a_page_left_open(self):
+        # refutation round 1 (A-r1-idempotent-3; R3-14: a page left open is refused 409): the same correction sent again
+        # - a second tab, the form offered again after a lost response - changes nothing and would pay for the same reads
+        # again, so it is refused as release 2 refuses a stale page and nothing is recorded; a different date is not
+        self.accepted(self.enc, {'service_date': '2026-10-30'})
+        self.finish(self.enc)
+        self.refused(self.enc, {'service_date': '2026-10-30'}, 409, decisions.ROUND_CHANGED)
+        self.assertEqual(self.accepted(self.enc, {'service_date': '2026-10-29'})['number'], 3)
+        self.finish(self.enc)
+        # beside another field the same date is dropped: his answer is recorded, the correction is not again
+        asking = r.write_round(self.enc, codes=CODES, questions=QUESTIONS)
+        self.assertEqual(self.accepted(self.enc, {'service_date': '2026-10-29', 'answers': [
+            {'question_id': qid(asking, 'q1'), 'text': 'Yes, two from the cecum.'}]})['number'], 5)
+        self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc).answer, 'Yes, two from the cecum.')
+        self.assertEqual(models.AuditEvent.objects.filter(encounter=self.enc,
+                                                          event='encounter.service_date_corrected').count(), 2)
+        self.assertEqual(models.Encounter.objects.get(pk=self.enc.pk).user_values['service_date_corrected'],
+                         '2026-10-29')
+
+
+def unknown_send(round_, purpose=jobs.READER):
+    """A send of ``round_`` that may have reached the vendor with no outcome known and no operator's reconcile (FIX-SPEC
+    4): an UNKNOWN run of it, as the stale sweep leaves one after a worker died inside the send."""
+    return models.ProviderRun.objects.create(
+        encounter=round_.encounter, revision=round_.revision, provider=jobs.PROVIDER, adapter_version=jobs.ADAPTER_VERSION,
+        request_sha256='0' * 64, request_body={}, contexts=[], state=models.ProviderRun.UNKNOWN, sent=True,
+        purpose=purpose, scope={'round': str(round_.pk), 'worst_usd': '0.01'})
+
+
+class ReconcileFirstTests(AnswersCase):
+    """FIX-SPEC 4 (refutation round 1, A-r1-idempotent-0): while a send of the latest round may have reached the vendor
+    with no outcome known and no operator's reconcile, its read is sent again by nobody - a corrected date, a "Not right"
+    or a change no more than Retry and Resume (jobs.awaiting_reconcile, RECONCILE_FIRST, release 2's sentence); each is
+    accepted once the run is reconciled."""
+
+    def unknown(self, round_, round_state=Round.FAILED):
+        fields = ({'failure_kind': jobs.UNKNOWN, 'error': jobs.FAILURE_TEXT[jobs.UNKNOWN]} if round_state == Round.FAILED
+                  else {})
+        Round.objects.filter(pk=round_.pk).update(state=round_state, **fields)
+        run = unknown_send(round_)
+        self.assertTrue(jobs.awaiting_reconcile(round_))
+        return run
+
+    def reconcile(self, enc, run):
+        operator_user = models.User.objects.filter(username='synthetic-operator').first() or r.f.user('synthetic-operator')
+        self.assertTrue(jobs.reconcile(enc, run, operator_user, 'The vendor console shows one bill.'))
+
+    @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_a_corrected_date_waits_for_the_reconcile_as_retry_and_resume_do(self):
+        specialty, _ = models.Category.objects.get_or_create(
+            slug=GASTRO, defaults={'name': 'Gastroenterology', 'profiles_version': 'synthetic@1'})
+        models.Workspace.objects.filter(pk=self.ws.pk).update(category=specialty)
+        for round_state, act in ((Round.FAILED, 'retry'), (Round.CANCELLED, 'resume')):
+            with self.subTest(round_state=round_state):
+                enc = self.encounter(pdf=False, title=f'Synthetic {round_state} note')
+                run = self.unknown(r.write_round(enc, codes=[r.row('45385', 'ready')]), round_state)
+                self.refused(enc, {'service_date': '2026-10-30'}, 409, jobs.RECONCILE_FIRST)
+                release_2 = self.client.post(f'/api/encounters/{enc.pk}/{act}')  # release 2's own door, alike
+                self.assertEqual((release_2.status_code, release_2.json()['error']), (409, jobs.RECONCILE_FIRST))
+                self.reconcile(enc, run)
+                self.assertEqual(self.accepted(enc, {'service_date': '2026-10-30'})['number'], 2)
+
+    def test_not_right_and_a_change_wait_for_the_reconcile(self):
+        for name, body in (('not right', lambda row: {'found': [{'found_answer': str(row.pk), 'use': False}]}),
+                           ('a change', lambda row: {'changes': [{'found_answer': str(row.pk),
+                                                                  'text': 'No biopsy was taken.'}]})):
+            with self.subTest(send=name):
+                enc, _round, row = self.searched(title=f'Synthetic note, {name}')
+                mine = self.members_round(enc, row)  # his "Use" started round 2: the found answer is in force
+                run = self.unknown(mine)  # its reader's send ended unknown, nobody reconciled it
+                self.refused(enc, body(row), 409, jobs.RECONCILE_FIRST)
+                self.assertEqual(acts(row), [(Action.USED, self.reviewer.pk)])
+                self.reconcile(enc, run)
+                self.assertEqual(self.accepted(enc, body(row))['number'], 3)
+
 
 class AgentTests(AnswersCase):
+    @override_settings(SYNTHETIC_ONLY=False, ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+    def test_on_real_documents_an_agent_may_correct_the_date_and_choose_a_passage(self):
+        # refutation round 1 (A-r1-agent-2): the refusal's limit - R3-14 and D-F-37 refuse an agent's found answers and
+        # changes only; D-X-64 lets can_review correct the date, and a chosen passage is his own answer (D-F-33), not an
+        # act on the found answer - so neither is refused on real documents
+        specialty, _ = models.Category.objects.get_or_create(
+            slug=GASTRO, defaults={'name': 'Gastroenterology', 'profiles_version': 'synthetic@1'})
+        models.Workspace.objects.filter(pk=self.ws.pk).update(category=specialty)
+        agent = self.client_for(self.agent)
+        enc = self.encounter(pdf=False)
+        r.write_round(enc, codes=[r.row('45385', 'ready')])  # done, asking nothing
+        self.accepted(enc, {'service_date': '2026-10-30'}, client=agent)
+        self.assertEqual(models.Encounter.objects.get(pk=enc.pk).user_values['service_date_corrected'], '2026-10-30')
+        other = self.encounter(pdf=False, title='Synthetic conflict note')
+        round_ = r.write_round(other, codes=CODES, questions=QUESTIONS)
+        conflict = found(round_, 'q1', accepted=False, outcome=answers.CONFLICTING,
+                         quotes=[quote(BIOPSY, 1), quote('No biopsy was taken.', 2)])
+        option = answers.options({'outcome': conflict.outcome, 'quotes': conflict.quotes})[1]
+        self.accepted(other, {'answers': [{'question_id': qid(round_, 'q1'), 'text': option,
+                                           'chosen_from': str(conflict.pk)}]}, client=agent)
+        self.assertEqual(models.CodingAnswer.objects.get(encounter=other).chosen_from_id, conflict.pk)
+
     @override_settings(SYNTHETIC_ONLY=False)
     def test_on_real_documents_an_agents_found_answers_and_changes_are_refused(self):
         enc, round_, first = self.searched()
