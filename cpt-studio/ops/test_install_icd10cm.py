@@ -1,7 +1,7 @@
 """Offline tests of release 3's icd10cm phase (ops/install.py ICD10CM_FILES, ICD10CM_READ_BACK, icd10cm_arguments,
 icd10cm_command, phase_icd10cm and its PHASES entry; RELEASE-3 R3-4, 9.4 rows 6 and 8; D-F-30; D-X-46 to D-X-49,
-D-X-51). No Docker, sudo, nginx, database or network: test_install's host guard refuses each of them, and the phase's
-one-shots and its files-volume helper are fakes that record what they were asked.
+D-X-51), and of what ops/INSTALL.md says of it. No Docker, sudo, nginx, database or network: test_install's host guard
+refuses each of them, and the phase's one-shots and its files-volume helper are fakes that record what they were asked.
 
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_*.py' -v
 
@@ -523,6 +523,59 @@ class IcdPhaseTests(TemporaryDirectoryTest):
         self.world.read_back_code = 1
         with self.assertRaisesRegex(install.InstallError, r'read-back \(exit 1\)'):
             self.phase()
+
+
+# --- the runbook: ops/INSTALL.md ---------------------------------------------------------------------------------------
+
+INSTALL_MD = Path(__file__).resolve().parent / 'INSTALL.md'
+NEXT_SECTION = re.compile(r'^## ', re.M)
+
+
+def install_section(title) -> str:
+    """The text of INSTALL.md's '## ' section whose title starts with ``title``, up to the next '## ' heading (its '###'
+    parts included)."""
+    text = INSTALL_MD.read_text(encoding='utf-8')
+    heading = re.search(rf'^## {re.escape(title)}.*$', text, re.M)
+    if heading is None:
+        raise AssertionError(f'INSTALL.md has no section whose title starts "{title}"')
+    following = NEXT_SECTION.search(text, heading.end())
+    return text[heading.start():following.start() if following else len(text)]
+
+
+class IcdRunbookTests(unittest.TestCase):
+    """ops/INSTALL.md states what install.py takes and pins: the icd10cm row of "Phases, in order" (the lead's answer
+    to lane R's question 5) and the release-3 section, each held to ICD10CM_FILES and ICD10CM_READ_BACK - so adding a
+    release (the annual update's step 3) cannot leave either stale, and a merge of INSTALL.md that drops the row fails
+    here rather than nowhere."""
+
+    def test_the_phases_table_has_one_icd10cm_row_after_app_naming_every_release_s_arguments(self):
+        rows = [line for line in install_section('Phases, in order').splitlines() if line.startswith('| ')]
+        phases = [row.split('|')[2].strip() for row in rows]
+        self.assertEqual(phases.count('`icd10cm`'), 1, phases)
+        self.assertLess(phases.index('`app`'), phases.index('`icd10cm`'))  # app applies 0022 (its migrate --check)
+        row = rows[phases.index('`icd10cm`')]
+        self.assertIn('`--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>`', row)
+        # <release> is each version in lower case, as parse_args spells the options (IcdArgumentTests): every release
+        # of ICD10CM_FILES is named, and no other
+        self.assertEqual(set(re.findall(r'`(fy[0-9]{4}(?:-[a-z]+)?)`', row)),
+                         {version.lower() for version in install.ICD10CM_FILES})
+
+    def test_the_release_3_section_states_the_pins_the_command_and_the_read_back(self):
+        section = install_section('The ICD-10-CM lists')
+        said = ' '.join(section.split())
+        table = {line.split('|')[1].strip(): line.rstrip() for line in section.splitlines() if line.startswith('| ')}
+        for version, pinned in install.ICD10CM_FILES.items():
+            slug, rows = version.lower(), pinned['valid'] + pinned['headers']
+            with self.subTest(version=version):
+                line = table.get(version, '')
+                self.assertTrue(line.startswith(f"| {version} | {pinned['effective_start']} to "), line)
+                self.assertTrue(line.endswith(f"| {rows:,} ({pinned['valid']:,} + {pinned['headers']:,}) |"), line)
+                self.assertIn(f'--icd10cm-{slug}-zip <abs> --icd10cm-{slug}-retrieved-at <ISO-8601 with offset>', said)
+        total = sum(pinned['valid'] + pinned['headers'] for pinned in install.ICD10CM_FILES.values())
+        self.assertIn(f'That is {total:,} rows', said)
+        days = list(install.ICD10CM_READ_BACK)
+        chosen = [release or 'none' for release in install.ICD10CM_READ_BACK.values()]
+        self.assertIn(f"{', '.join(days[:-1])} and {days[-1]} each select - {', '.join(chosen)} -", said)
 
 
 if __name__ == '__main__':
