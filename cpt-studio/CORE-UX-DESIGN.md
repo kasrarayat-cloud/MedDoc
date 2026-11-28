@@ -30,6 +30,12 @@ Upload or paste a document with its date of service and insurance -> watch the c
 answer its questions (a new round) -> approve or reject each code -> download the draft or the approved report as a PDF
 (the only report; TXT and CSV files made before 2026-11-21 stay listed under Earlier downloads).
 
+Release 3 (FEATURES-SPEC R3-15 to R3-17), in gastroenterology workspaces only: the coding review also lists the
+diagnoses (ICD-10-CM), each decided as a code is, with the official list's note; and it may find the answers to its own
+questions in the document, which the member uses, rejects, changes or chooses between - nothing is used for him by
+default. An owner or a reviewer may correct the date of service. Outside the features' scope, and with both features
+off, the page and the reports are release 2's.
+
 ## 2. Where it lives
 
 `studio/templates/studio/index.html` (the shell and its dialogs), `studio/static/studio/app.js` (the page),
@@ -76,6 +82,21 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   latest; a PDF that cannot be made is refused (503, nothing stored). A download serves the stored bytes; an export from
   an earlier round, or made before a decision recorded after it on the same round, is marked earlier (`current: false`;
   the page says "made before a later decision or coding review").
+- Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
+  CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
+  `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3` and its bytes, which is every report with both
+  features off (tests/test_physician_report_r3.py measures it against release 2's own modules). `@4` adds the Diagnoses
+  (ICD-10-CM) section (letter, code, official title, line, release, status, decision, evidence and the official list's
+  note in the page's sentence; the approved report lists the approved diagnoses only, lettered A.. among themselves),
+  each code line's letters and the second check's where they differ, its CPT-line fact, and "The order of the diagnoses
+  and each line's pointers are the coding review's suggestion. The biller sets the claim's order and pointers."; the
+  draft's answers found in the document (each passage the document's words, each reading under "The coding review read
+  this as:", who acted on which), the approved report's "Answers this coding review used" with the addendum sentence and
+  "Add the chosen reading to the record." on the lines a chosen answer affects; the corrected date. The letters label
+  the report, never the claim. record.json (the bundle) and the practice export carry the diagnoses with their notes and
+  decisions, the answers found with their passages, readings and acts, the answers' kinds and the corrected date, keys
+  always present (`studio/record_bundle.py`). What any of them shows follows the round's own ICD-10 mode, never the
+  setting in force now (section 6).
 
 ## 6. Flow
 
@@ -86,6 +107,26 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   the server offers them (`progress.can_stop`, `can_resume`, `can_retry`).
 - Questions: answering sends every answer at once and starts a new round, which reads the document again with every
   answer so far.
+- Release 3, answers found in the document (R3-16; D-F-33, D-F-35, D-X-66, D-X-73): under a question, "Found in the
+  document" with each passage as a button that opens its page and marks its words, then "The coding review read this
+  as: ..." apart, and Use / Not right, neither pre-selected; "Not found in the document."; for a conflict with at least
+  two located passages that all fit an answer, "The document says different things:" with each passage as an option,
+  then "Not documented" and "Other" (his own words) - one passage only is shown as help, never as an option. His answer
+  box is never pre-filled. "Use all found answers" names each accepted one. Earlier answers keep Change and Not right on
+  a found answer while no job runs, a withdrawn one says "Withdrawn by CPT Studio on {date}. Answer this question
+  yourself.", a chosen one is labelled "Chosen between passages that say different things". "Send changes" sends a
+  change, a Not right or a corrected date with no typed answer, beside the earlier answers and the date, whenever no job
+  runs and one waits. A Use refused by the operator's hold says "Answers found in the document are paused; answer the
+  question yourself." and keeps saying it across the page's reload. The automatic round's banner: "This coding review
+  used {n} answers found in the document. You can change any of them below."; the progress step "Looking for answers in
+  the document".
+- Release 3, diagnoses and the date of service (R3-16; D-X-54, the lead's U-Q1): a round's diagnoses are shown by the
+  round's own ICD-10 mode, fixed when the round was made, with their pointers on each code line and the official list's
+  note; they are decided as codes are, with the diagnosis attestation. Once ICD-10 is turned off for the workspace, a
+  round coded with it on keeps showing them, read-only (no decision buttons), and keeps its corrected date; the setting
+  in force governs the rounds made from then on and the controls. "Correct the date of service" is offered to an owner
+  or a reviewer with ICD-10 on while no job runs; the corrected date reads "Date of service corrected by {who} on
+  {date}: {corrected} (entered at upload: {typed})."
 - Decisions: Approve opens the review dialog with the attestation; Reject asks for an optional note; Undo revokes. A
   decision is made on a line and names the round the page shows (`{round, line, code, action, acknowledgement,
   note}`); an Undo also names the decision it undoes (`decision`: the id the page shows for it), and a row whose
@@ -159,6 +200,17 @@ Right, top to bottom:
 - `section#notesPanel` ("Documentation notes": the coding review's notes about the documentation, then each comment of
   the second check that could not be tied to one line) and the export button, `button[data-action=export]` ("Download"),
   offered whenever a draft or the approved codes can be made or an earlier download exists.
+- Release 3 (R3-16; the hooks lane M's walk drives): `section#diagnosesSection` ("Diagnoses (ICD-10-CM)"), after the
+  codes and never inside `ol#codesList` (the walk counts that list against `codes.length`), its rows
+  `ol.diagnoses-list > li.code-row[data-line=D<n>|E<n>]` with the codes' decision buttons; on a code row,
+  `p.code-pointers` ("Diagnoses: A K63.5 · B Z12.11", "Second check suggests: ..."); `section.date-panel` with
+  `button[data-action=correct-date]` and, once opened, `input#correctDate`; under a question, `.found-box` with each
+  passage a `button.code-quote[data-quote][data-view-page]`, `.found-reading`, the picks `button[data-found-pick=use|
+  reject][data-question]` (`aria-pressed`, neither pressed at first) and, for a conflict, `input[data-found-choice]`
+  radios; `button[data-action=use-all]`; in `section#answersPanel`, `button[data-answer-change]` and
+  `button[data-answer-reject]`; `button[data-action=send-changes]` beside the earlier answers and the date;
+  `p.found-banner` for the automatic round. The progress panel's phase `answering` reads "Looking for answers in the
+  document".
 
 Status badges: Ready for approval (green), Needs your answer (amber), Needs your review (amber outline), Not supported
 (gray); once decided, Approved (green) or Rejected (gray).
