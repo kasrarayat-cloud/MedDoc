@@ -41,10 +41,14 @@ the requests are unchanged, so this module holds them to release 1's - at the co
    round 2, pins[0] to pins[2]). The SDK's x-stainless-* telemetry is not pinned. Nothing leaves the process: the base
    URL is a closed local port as a second guard, the key is synthetic, and the credentials loader is replaced, so no
    credentials file is read.
-3. The blob gate (specification 2.1). The seven files that are what the coder is asked and how its answer is read and
-   priced keep the git blob ids they had at 9ee0c85be: each file on disk hashed as git hashes a blob (so an edit that
-   was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image has no
-   .git: there the second check says so and is skipped, and the first still runs.
+3. The blob gate (specification 2.1). The files that are what the coder is asked and how its answer is read and priced
+   keep the git blob ids the blob table names (RELEASE_3_BLOBS): each file on disk hashed as git hashes a blob (so an
+   edit that was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image
+   has no .git: there the second check says so and is skipped, and the first still runs. Release 2's table held seven
+   files at the blobs they had at 9ee0c85be. Release 3 renamed it (FEATURES-SPEC 2.1 and R3-1) and, under the owner's
+   decision D430, changes a row, or adds one (studio/fable/answers.py, studio/reference/icd10cm.py), only in the
+   commit that changes that file, with the file's own pins: the table is the list, so no count is written here, and
+   every row release 3 has not changed still names release 2's blob.
 
 A failure here is the alarm working (R2-3's risk: a new SDK version - seen on the wire - or a changed document rebuild
 breaks the equality), never a value to re-pin: what the coder is sent may change only through the coding-path gate
@@ -54,6 +58,15 @@ efforts, and leave to change the effort if the quality held); the lead set the c
 after the paid test's result (D434: at "high" every code, unit and modifier matched "max", at 84% less cost), and these
 pins were re-measured on release 1's tree at "high" rather than taken from release 2's. Synthetic data only; nothing
 reaches the network.
+
+Release 3 (FEATURES-SPEC 2.1 and R3-1; D430, D-X-41). With both of its features off - ICD10 and AUTO_ANSWER 'off',
+the defaults, and in every workspace outside FEATURE_SPECIALTIES (D-F-55) - the coder is sent release 2's requests,
+byte for byte, so this module is the flags-off expectation, beside release 2's clean-Word pin (tests/test_r2_word.py)
+and the instructions fixture (tests/test_question_ids.py): its 22 request and 22 wire values and its two tests stay as
+they are, and no release-3 lane re-pins them. The module grows: the settings test also holds release 3's four
+settings at their defaults; the blob table is release 3's (RELEASE_3_BLOBS), whose rows change on purpose under D430,
+each in the commit that changes its file, with that file's own pins (lanes R, C and A). CI runs this module's five
+tests by id (scripts/ci/verify-cpt-studio.sh), so none of those five is renamed.
 """
 from __future__ import annotations
 
@@ -396,8 +409,11 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 
 # Specification 2.1: the files of the coding path that keep the blob ids they have at 9ee0c85be (the request's prompts,
 # its pricing, the reading of its answer, the credentials it is sent with, the package's kinds, the client, and the
-# decision rules).
-RELEASE_1_BLOBS = {
+# decision rules). Release 3 (FEATURES-SPEC 2.1; the owner's decision D430, which changes what the coder is sent and how
+# its answers are read): this is release 3's table, renamed from release 2's with its seven values as they were. A row
+# changes, or is added (studio/fable/answers.py, studio/reference/icd10cm.py), on purpose under D430 and only in the
+# commit that changes its file, with that file's pins; every row not changed keeps release 2's blob.
+RELEASE_3_BLOBS = {
     'studio/fable/prompts.py': 'b353b913e8fdd0c2bb84e76fa70bd13238de5155',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     'studio/fable/result.py': 'fc0ad228732cfb77459056836110fea4f0db88a3',
@@ -499,6 +515,12 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
         # every pin here was measured at; a run under another one is sent another request, so say it first
         self.assertEqual(settings.CODING_EFFORT, 'high')
         self.assertEqual(hashlib.sha256(PDF).hexdigest(), PDF_SHA256)
+        # release 3 (R3-1; D-F-8, D-F-55): both features off by default and scoped to gastroenterology, the answer sends
+        # at 'high' - the settings under which the pins below are release 2's requests; a default that is not 'off'
+        # changes every request at the install, so say it here too
+        self.assertEqual((settings.ICD10, settings.AUTO_ANSWER), ('off', 'off'))
+        self.assertEqual(settings.ANSWER_EFFORT, 'high')
+        self.assertEqual(settings.FEATURE_SPECIALTIES, ('gastroenterology',))
 
     def test_each_request_is_release_1_s(self):
         ws = f.workspace('Requests')
@@ -540,7 +562,7 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
 
 class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
     def test_each_file_on_disk_is_release_1_s_blob(self):
-        for path, blob in RELEASE_1_BLOBS.items():
+        for path, blob in RELEASE_3_BLOBS.items():
             with self.subTest(path=path):
                 self.assertEqual(git_blob_id((ROOT / path).read_bytes()), blob)
 
@@ -553,10 +575,10 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
         if prefix.returncode != 0 or prefix.stdout.decode().strip() != 'cpt-studio/':
             self.skipTest('not a git checkout of the repository (the image has no .git); the files on disk are checked '
                           'above')
-        listed = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--full-name', 'HEAD', '--', *RELEASE_1_BLOBS],
+        listed = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--full-name', 'HEAD', '--', *RELEASE_3_BLOBS],
                                 capture_output=True, check=True).stdout.decode()
         found = {}
         for line in listed.splitlines():
             meta, path = line.split('\t', 1)
             found[path.removeprefix('cpt-studio/')] = meta.split()[2]
-        self.assertEqual(found, RELEASE_1_BLOBS)
+        self.assertEqual(found, RELEASE_3_BLOBS)

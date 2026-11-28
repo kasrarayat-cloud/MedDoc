@@ -221,6 +221,11 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
          'effort_env': 'CPT_STUDIO_CODING_EFFORT', 'module': 'studio.fable.credentials',
          'loader': 'load_anthropic_credentials', 'setting': 'ANTHROPIC_CREDENTIALS_FILE',
          'required': ('ANTHROPIC_API_KEY',), 'optional': ('ANTHROPIC_WORKSPACE_ID',)}
+# Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
+# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT.
+FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
+                        'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
+                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -230,6 +235,20 @@ CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts
 # (the migrate, dispose and manage runs); never to the converter (converter_args), the database (db_args) or a root
 # helper, which run no coder.
 CODING_EFFORT = 'high'
+# Release 3's four settings (FEATURES-SPEC R3-1; D430, D-F-8, D-F-21, D-F-55; cptstudio/settings.py says what each value
+# means), which runtime_env gives, as FEATURE_SETTINGS_ENV names them, to every container it gives CODING_EFFORT: the
+# web and the worker, the incoming web and a switch-back's earlier pair (service_args), and every one-shot of the app
+# image (oneshot, migrate_bounded, the dispose step). Release 3 installs both features off - ICD10 and AUTO_ANSWER
+# 'off', so the coder is sent release 2's requests, byte for byte - the answer sends at 'high', and the features scoped
+# to gastroenterology (neurosurgery and orthopedic surgery join after their own pair, D390 (f)). A feature is turned on
+# or off, or a specialty added to the scope, only by a reviewed change of its constant here and an app phase under its
+# own small declaration (FEATURES-SPEC 9.9); ops/test_install_release3.py pins these values, so that change carries its
+# test. FEATURE_SPECIALTIES is written comma-separated. Release 2's settings read named keys only, so a switch-back's
+# release-2 pair ignores all four.
+ICD10 = 'off'
+AUTO_ANSWER = 'off'
+ANSWER_EFFORT = 'high'
+FEATURE_SPECIALTIES = ('gastroenterology',)
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
@@ -3077,6 +3096,17 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
     return figures
 
 
+def feature_settings_env() -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
+    the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
+    its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
+    (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
+    constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it."""
+    return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
+            FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
+            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
+
+
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
                 interpreter_file=False, coding=None, coding_file=False):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
@@ -3086,8 +3116,9 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT) and the two owner figures
-    (CODING_FIGURES, at the revision's settings values)."""
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
+    (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
+    figures (CODING_FIGURES, at the revision's settings values)."""
     values = {'CPT_STUDIO_DB_HOST': DB_CONTAINER, 'CPT_STUDIO_DB_PORT': '5432', 'CPT_STUDIO_DB_NAME': DB_NAME,
               'CPT_STUDIO_DB_USER': DB_USER, 'CPT_STUDIO_HTTPS': '1', 'CPT_STUDIO_TRUST_PROXY': '1',
               'CPT_STUDIO_PROVIDER_MODE': provider_mode, 'CPT_STUDIO_AUTHORIZATION_REF': authorization_ref}
@@ -3111,6 +3142,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
+    values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -5935,7 +5967,12 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the four settings this switch starts
+    # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
+    # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
+    # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
+    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps,
+              'features': feature_settings_env()}
     reached = [None]
 
     def step(name):
@@ -7396,6 +7433,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
+    # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
+    # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
+    # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
+    features = feature_settings_env()
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
     # it derived. Blue/green (I-state): only once the drained old web has stopped too (switch_services' S5). Nothing is
@@ -7416,10 +7458,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     except BaseException as error:  # noqa: BLE001 — the pair is installed: the receipt says what is left to do
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
-                           details={**services, 'states_recomputed': states, 'coding': coding}) from error
+                           details={**services, 'states_recomputed': states, 'coding': coding,
+                                    'features': features}) from error
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts,
+            'install_counts': counts, 'features': features,
             'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)})'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}
@@ -7713,6 +7756,11 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the four settings this switch-back
+    # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
+    # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
+    # before B2 started nothing and records none
+    record['features'] = feature_settings_env()
     reached = [None]
 
     def step(name):

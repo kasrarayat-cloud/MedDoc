@@ -13,7 +13,11 @@ only some of them OneValueTests failed, naming the copy that differed, until bot
 told to reload instead of meeting the new API. Release 2 (RELEASE-2-SPEC R2-24 and section 7, D-R2-3) makes it
 customer-2026-11-26, every copy in one commit: release 1's page would read a page of a list as the whole list, so it is
 told to reload on every list call, and release 1's build is named nowhere in this tree but here, where it is refused
-(the old value left in one copy fails that test)."""
+(the old value left in one copy fails that test). Release 3 (FEATURES-SPEC section 7 and R3-1, D-X-43) makes it
+customer-2026-11-28, every copy in one commit by lane F (the copy list is git grep -l of release 2's value at the branch
+point, 22 files: section 7's table missed ARCHITECTURE.md and tests/frontend/session_news_browser.cjs, which join
+VERSION_COPIES): a page of release 2 left open across release 3's install is told to reload, and release 2's build, the
+build before this one, is now the one named nowhere but here, where it is refused, beside release 1's."""
 from __future__ import annotations
 
 import importlib.util
@@ -33,13 +37,19 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# release 2 (RELEASE-2-SPEC R2-24, D-R2-3): the build every copy names
-CURRENT_BUILD = 'customer-2026-11-26'
-# release 1's build (RELEASE-1-SPEC 3.6): what a page left open across release 2's switch sends. This module is the only
-# file of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's
-# test or tool that must name it (a search refused to release 1's page, a bench of release 1) imports RELEASE_1_BUILD
+# release 3 (FEATURES-SPEC section 7 and R3-1, D-X-43; lane F's build date): the build every copy names
+CURRENT_BUILD = 'customer-2026-11-28'
+# The build before this one: release 2's (RELEASE-2-SPEC R2-24, D-R2-3), the installed build, what a page left open
+# across release 3's switch sends. The name is release 2's, when the build before was release 1's, and is kept so that
+# its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
+# build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
+# of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
+# tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-11-24'
+RELEASE_1_BUILD = 'customer-2026-11-26'
+# Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6) and
+# release 2's, the build before this one
+BUILDS_BEFORE = ('customer-2026-11-24', RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'
@@ -52,13 +62,16 @@ SEALED_FOLDERS = {'acceptance-a1'}
 # the working log, which names release 1's build where it was decided (refutation round 1, compat[1]); as release 1's
 # install declaration, outside this tree, is left as written.
 RECORDS = {'docs/gemini-migration/DECISIONS.md'}
-# RELEASE-2-SPEC section 7: every file that holds a copy of the value
+# Every file that holds a copy of the value: RELEASE-2-SPEC section 7's table, and the two copies release 2 added
+# outside it (ARCHITECTURE.md's client-version paragraph; the session-news browser test's own header), which release 3
+# lists (FEATURES-SPEC section 7, D-X-43): with this module, the 22 files git grep -l named at release 3's branch point
 VERSION_COPIES = (
     'studio/client_contract.py', 'studio/static/studio/app.js', 'ops/verify_login.py', 'ops/walk.cjs',
     'ops/scan_customer.py', 'ops/verification/customer-contract.json', 'tests/test_frontend.py',
     'tests/test_api_customer.py', 'tests/test_stale_actions.py', 'tests/frontend/app.test.cjs',
     'ops/test_verify_login.py', 'ops/test_walk.cjs', 'ops/verification/test_contract_v2.py', 'API.md',
-    'CORE-UX-DESIGN.md', 'ops/INSTALL.md', 'studio/api.py', 'studio/customer.py', 'ops/dev_preview_server.cjs')
+    'CORE-UX-DESIGN.md', 'ops/INSTALL.md', 'studio/api.py', 'studio/customer.py', 'ops/dev_preview_server.cjs',
+    'ARCHITECTURE.md', 'tests/frontend/session_news_browser.cjs')
 
 
 def without_contract(client):
@@ -253,10 +266,13 @@ class OneValueTests(SimpleTestCase):
                 self.assertIn(client_contract.VERSION, (ROOT / name).read_text(encoding='utf-8'))
 
     def test_the_build_before_this_one_is_named_nowhere_else(self):
-        # one value everywhere (R2-24): a copy left at release 1's value - in code, a test or a document - fails here;
-        # a sentence about release 1 names its build by date ("the build of 2026-11-24"), as release 1 did for its own
+        # one value everywhere (R2-24; release 3, D-X-43): a copy left at an earlier build's value - release 2's, the
+        # build before this one, or release 1's - in code, a test or a document fails here; a sentence about an earlier
+        # release names its build by date ("the build of 2026-11-26"), as releases 1 and 2 did for their own
+        self.assertEqual(BUILDS_BEFORE[-1], RELEASE_1_BUILD)
+        self.assertNotIn(CURRENT_BUILD, BUILDS_BEFORE)
         here = Path(__file__).resolve()
-        needle = RELEASE_1_BUILD.encode('ascii')
+        needles = [build.encode('ascii') for build in BUILDS_BEFORE]
         found, seen = [], set()
         for folder, dirs, files in os.walk(ROOT):
             dirs[:] = sorted(name for name in dirs if name not in NOT_THE_TREES_OWN_FILES | SEALED_FOLDERS)
@@ -264,8 +280,10 @@ class OneValueTests(SimpleTestCase):
                 path = Path(folder) / name
                 relative = path.relative_to(ROOT).as_posix()
                 seen.add(relative)
-                if relative not in RECORDS and path.resolve() != here and needle in path.read_bytes():
-                    found.append(relative)
+                if relative in RECORDS or path.resolve() == here:
+                    continue
+                data = path.read_bytes()
+                found += [f'{relative}: {needle.decode()}' for needle in needles if needle in data]
         # the walk read the tree (the page and the server among it), so an empty list is the tree's
         self.assertLessEqual({'studio/static/studio/app.js', 'studio/client_contract.py', 'API.md'}, seen)
         self.assertEqual(found, [])
