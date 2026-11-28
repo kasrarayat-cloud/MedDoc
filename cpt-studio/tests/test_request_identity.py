@@ -434,7 +434,10 @@ RELEASE_3_BLOBS = {
     # TheCoderIsToldTheCorrectedDateTests; every request of a round with no correction keeps its pin; it was 4837f763)
     # (lane A, phase A2: practice_context's found block, R3-12 and D-X-66 - pinned with TheDocumentSearchIsPinnedTests;
     # every request of a round with no found answer in force keeps its pin; it was f470d99a)
-    'studio/fable/prompts.py': '7727f5550e476425c24ce906c9230fb4371cdf8a',
+    # (lane A2, refutation round 1, guess-3 and compliance-1: the found block's question, passages and reading each on
+    # one line, every run of white space one space - a value already on one line is written as it was, so no pinned
+    # request's bytes move; it was 7727f555)
+    'studio/fable/prompts.py': '09469aa8be7aefaae66db80c0296adef5cf4e979',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 2, 2026-11-28: D-X-83 - the diagnosis section reader fails closed, combine's
     # sections_read - no request's bytes move, the F2 pins unchanged; it was 6257018c6577cd12, and d72d014b4eed5070

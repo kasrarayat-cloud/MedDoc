@@ -222,6 +222,17 @@ FOUND_HEADING = ("Passages found in the document for earlier questions, and how 
 FOUND_READING = 'The coding review read this as: '
 
 
+def _one_line(text: str) -> str:
+    """``text`` written on one line (lane A2's refutation round 1, guess-3 and compliance-1): every run of white space
+    in it - every line break of any kind among them (str.split: line feed, carriage return, the vertical tab, form
+    feed, the file, group and record separators, U+0085, U+2028, U+2029) - as one space. The found block's question,
+    passages and reading are model or document text, and the block is read line by line (R3-12, D-F-16, D-F-33), so
+    none of them may start a line of its own: every line of the block begins with the block's own label, and a value
+    that holds a label's words holds them inside its own line. A value already on one line, its words one space apart,
+    is written as it is."""
+    return ' '.join(text.split())
+
+
 def practice_context(context: dict) -> str:
     """The practice's information for one round (CodingRound.context): the date of service and insurance entered at
     upload and every earlier answer, said to be outside the document. Release 3 (D-X-65, lane A): a date of service a
@@ -230,8 +241,9 @@ def practice_context(context: dict) -> str:
     round was made (the context's found, present only when one was: R3-12, D-F-33) are a block of their own after the
     practice's answers - each question, then each of its passages as the document's own words
     (studio.fable.answers.passage_rendering: with its page, or none for a text or pasted document, D-X-66), then the
-    coding review's reading, labelled as its reading and never as the practice's answer. A context with neither renders
-    release 2's text exactly."""
+    coding review's reading, labelled as its reading and never as the practice's answer; each of those values on one
+    line (_one_line), so no model or document text starts a line the coder reads as the block's or the practice's.
+    A context with neither renders release 2's text exactly."""
     context = context if isinstance(context, dict) else {}
     service_date = context.get('service_date')
     if not isinstance(service_date, str) or not service_date.strip():
@@ -255,11 +267,11 @@ def practice_context(context: dict) -> str:
         from .answers import passage_rendering  # here: studio.fable.answers imports this module
 
         text += f'\n\n{FOUND_HEADING}\n' + '\n'.join(
-            '\n'.join([f"Q: {item['question']}"]
-                      + [passage_rendering(quote) for quote in (item.get('quotes') if isinstance(item.get('quotes'), list)
-                                                                 else ()) if isinstance(quote, dict)
-                         and isinstance(quote.get('text'), str)]
-                      + [FOUND_READING + item['reading']])
+            '\n'.join([f"Q: {_one_line(item['question'])}"]
+                      + [passage_rendering({**quote, 'text': _one_line(quote['text'])})
+                         for quote in (item.get('quotes') if isinstance(item.get('quotes'), list) else ())
+                         if isinstance(quote, dict) and isinstance(quote.get('text'), str)]
+                      + [FOUND_READING + _one_line(item['reading'])])
             for item in found)
     return text
 
