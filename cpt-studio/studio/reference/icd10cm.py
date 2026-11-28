@@ -210,7 +210,10 @@ def _fact(**values) -> dict:
 def _lookup(dotted):
     """One statement (R3-5: one indexed query per lookup): every installed release, each joined to its rows of these
     codes and of the codes under them (a prefix read, which icd10cm_code_prefix serves), titles for the codes themselves
-    only. (releases in effective_start order, {release id: {code: (valid, title)}})."""
+    only. (releases in effective_start order, {release id: {code: (valid, title)}}). The LATERAL read ends with OFFSET 0,
+    which keeps the planner from flattening it into a join: flattened, it read the whole codes table, as neither index
+    serves the OR'd prefixes without the release that leads it (F12 over the three real releases: 116.8 ms for twenty
+    codes); kept per release, each release's rows are read through icd10cm_code_prefix (about 1.2 ms of execution)."""
     quote = connection.ops.quote_name
     releases_table = quote(models.DiagnosisRelease._meta.db_table)
     codes_table = quote(models.DiagnosisCode._meta.db_table)
@@ -219,7 +222,7 @@ def _lookup(dotted):
     sql = (f'SELECT r.id, r.version, r.fiscal_year, r.effective_start, r.fiscal_year_end, r.codes_sha256, '
            f'm.code, m.valid, m.title FROM {releases_table} r LEFT JOIN LATERAL (SELECT c.code, c.valid, '
            f'CASE WHEN c.code = ANY(%s) THEN c.title END AS title FROM {codes_table} c '
-           f'WHERE c.{release_column} = r.id AND ({prefixes})) m ON TRUE')
+           f'WHERE c.{release_column} = r.id AND ({prefixes}) OFFSET 0) m ON TRUE')
     releases, rows = {}, {}
     with connection.cursor() as cursor:
         cursor.execute(sql, [list(dotted), *(code + '%' for code in dotted)])

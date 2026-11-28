@@ -522,6 +522,74 @@ class CheckerFactsTests(SyntheticReleases, TestCase):
         self.assertEqual(len(icd10cm.checker_facts([('D1', fact)]).splitlines()), 2)
 
 
+# --- F12 (spec 8.1): the lookup's plan at a release's order of size ---------------------------------------------------
+
+def plan_nodes(node):
+    yield node
+    for child in node.get('Plans', ()):
+        yield from plan_nodes(child)
+
+
+class LookupPlanTests(TestCase):
+    """F12 (spec 8.1: the ICD lookup by an index, at most 1 ms), as lane R's measurement over the three real releases
+    found it (test wave 1, 2026-11-28; laneR/F12-MEASURE.json): the lookup's one statement read studio_diagnosiscode
+    whole - the planner flattened its LATERAL read into a hash join, where neither index serves the twenty OR'd prefixes
+    without the release that leads both - 116.8 ms for twenty codes; read release by release through
+    icd10cm_code_prefix, the same rows took about 1.2 ms of execution (laneR/F12-DIAG2.json). Here three synthetic
+    releases of a release's order of size are written straight into the table (the importer's whole-release checks are
+    not what this measures), ANALYZEd as the server's autovacuum soon would be, and the statement check_codes sends for
+    twenty codes is EXPLAINed: it reads the codes table through icd10cm_code_prefix, never sequentially."""
+
+    CATEGORIES = 2600  # A00 to Z99, each a header over ten valid codes (A00.0 to A00.9): 28,600 rows a release
+    CODES = ('K21', 'K21.9', 'K63.5', 'Z12.1', 'K57.3', 'D12.5', 'K21.0', 'Z87.8', 'R10.9', 'Q99.9', 'D12.6', 'K92.1',
+             'Z86.0', 'K31', 'K60.1', 'Z83.7', 'Z83.1', 'K63.8', 'XX1.1', 'B99.9')
+
+    def setUp(self):
+        super().setUp()
+        table = models.DiagnosisCode._meta.db_table
+        column = models.DiagnosisCode._meta.get_field('release').column
+        category = "chr(65 + n / 100) || lpad((n %% 100)::text, 2, '0')"
+        with connection.cursor() as cursor:
+            for release in (release_row(version=FY26_OCT, fiscal_year=2026, effective_start=date(2025, 10, 1),
+                                        fiscal_year_end=date(2026, 9, 30)),
+                            release_row(version=FY26_APR, fiscal_year=2026, effective_start=date(2026, 4, 1),
+                                        fiscal_year_end=date(2026, 9, 30)),
+                            release_row()):
+                release.save()
+                cursor.execute(f'INSERT INTO {table} ({column}, code, valid, order_number, short_title, title) '
+                               "SELECT %s, code, valid, row_number() OVER (ORDER BY code), 'Short ' || code, "
+                               "'Synthetic title of ' || code FROM ("
+                               f'SELECT {category} AS code, false AS valid FROM generate_series(0, %s) n UNION ALL '
+                               f"SELECT {category} || '.' || digit, true FROM generate_series(0, %s) n, "
+                               'generate_series(0, 9) digit) codes',
+                               [release.pk, self.CATEGORIES - 1, self.CATEGORIES - 1])
+            cursor.execute(f'ANALYZE {table}')
+            cursor.execute(f'ANALYZE {models.DiagnosisRelease._meta.db_table}')
+        self.assertEqual(models.DiagnosisCode.objects.count(), 3 * 11 * self.CATEGORIES)
+
+    def test_twenty_codes_over_three_releases_are_read_through_the_prefix_index(self):
+        seen = []
+
+        def capture(execute, sql, params, many, context):
+            seen.append((sql, params))
+            return execute(sql, params, many, context)
+        with connection.execute_wrapper(capture):
+            facts = icd10cm.check_codes(self.CODES, '2026-10-03')
+        self.assertEqual(len(seen), 1)  # one statement still (R3-5)
+        self.assertEqual((facts['K21']['state'], facts['K21']['valid_under_total'], facts['K21.9']['state'],
+                          facts['XX1.1']['state'], facts['K21.9']['release']), ('header', 10, 'valid', 'not_icd10cm', FY27))
+        with connection.cursor() as cursor:
+            cursor.execute('EXPLAIN (FORMAT JSON) ' + seen[0][0], seen[0][1])
+            found = cursor.fetchone()[0]
+        nodes = list(plan_nodes((json.loads(found) if isinstance(found, str) else found)[0]['Plan']))
+        shown = [' '.join(str(node.get(key) or '-') for key in ('Node Type', 'Relation Name', 'Index Name'))
+                 for node in nodes]
+        table = models.DiagnosisCode._meta.db_table
+        self.assertFalse([node for node in nodes if node.get('Node Type') == 'Seq Scan'
+                          and node.get('Relation Name') == table], shown)
+        self.assertIn('icd10cm_code_prefix', {node.get('Index Name') for node in nodes}, shown)
+
+
 # --- the property test: the check never changes a code or a status ------------------------------------------------------
 
 def coded_lists(value):
