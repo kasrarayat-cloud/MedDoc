@@ -279,14 +279,19 @@ class ForWorkspaceTests(TestCase):
 
     def test_every_scope_the_settings_give_is_answered(self):
         # the refusal's other side: each scope cptstudio/settings.py can give - one or more of the three specialties,
-        # each once, in any order - is answered, never refused, and the other features' values come through as set
+        # each once, in any order - is answered, never refused (a refusal here FAILS, it is not an error), and the
+        # switches' values come through in it as set
         for size in (1, 2, 3):
             for listed in itertools.permutations(SPECIALTIES, size):
                 with self.subTest(listed=listed), \
                         override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=listed):
                     given = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=','.join(listed)).FEATURE_SPECIALTIES
                     self.assertEqual(given, listed)  # a scope settings.py itself gives
-                    self.assertEqual(self.in_force(),
+                    try:
+                        answered = self.in_force()
+                    except ImproperlyConfigured as refused:
+                        self.fail(f'a scope cptstudio/settings.py gives was refused: {refused}')
+                    self.assertEqual(answered,
                                      {slug: ('checker', 'auto') if slug in listed else OFF for slug in SPECIALTIES})
 
     @override_settings(ICD10='checker', AUTO_ANSWER='show')
