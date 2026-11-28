@@ -4902,6 +4902,8 @@ module.exports = {
   changeRequestProblems, changeRecordProblems, readZip, fetchBundle, recordDocumentProblems, recordRoundProblems,
   bundleChecks, namesCheck, i7Of, a5Of, filesUnder, sumsProblems, exportDocumentProblems, practiceExportChecks, walkI7,
   scanEvidenceI7, runPracticeExport, scorerDocument, writeReading,
+  // test wave 1: the answers-file mode's driver (B2 calls it)
+  verifyDocument,
   // decisions-3 M-Q2: no bundle read on live
   LIVE_WEB_PORTS, liveSite, readBundle,
 };
