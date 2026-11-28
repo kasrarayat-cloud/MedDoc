@@ -324,6 +324,13 @@ class ProviderRun(models.Model):
                    # both literals to those names
                    models.Index(F('scope__round'), condition=Q(purpose__in=['coding_reader', 'coding_checker']),
                                 name='studio_run_round'),
+                   # release 3 (FEATURES-SPEC R3-11, R3-13; D-F-14; migration 0028): a round's runs of all four coding
+                   # purposes - the reader's, the checker's, the document search's and its check's - while
+                   # studio_run_round stays (the installer's gate refuses removing an index) and serves the lookups of
+                   # the two that decide how a round ends; tests/test_models.py pins this literal too
+                   models.Index(F('scope__round'), condition=Q(purpose__in=['coding_reader', 'coding_checker',
+                                                                             'answer_finder', 'answer_checker']),
+                                name='studio_run_round3'),
                    models.Index(fields=['created_at'], condition=Q(state__in=['sending', 'reserved']),
                                 name='studio_run_in_flight')]
 
@@ -1181,6 +1188,15 @@ class CodingRound(models.Model):
     # coded with ICD-10 off.
     diagnoses = models.JSONField(null=True, blank=True)
     diagnosis_reference = models.JSONField(null=True, blank=True)
+    # Release 3 (FEATURES-SPEC R3-11 to R3-13; D-F-22; migration 0024): what the answer step recorded of the document
+    # search - both replies as read, each question's reason and why it did not run or ended early
+    # (studio.fable.answers.result_record) - which is content, read by an operator only through the console's content
+    # opening; and the round an automatic round was started from (policy P1, R3-12: its trigger is 'answers'), null for
+    # a round a member started. Both nullable with no database default, so release 2's web and worker, which never name
+    # them, leave them NULL (ops/install.py migration_verdict: "nullable"). No foreign key to the answer runs: they are
+    # found by scope -> 'round' and purpose, as the coder's runs are.
+    answer_result = models.JSONField(null=True, blank=True)
+    automatic_from = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
 
     class Meta:
         ordering = ['number']
@@ -1201,6 +1217,12 @@ class CodingAnswer(ImmutableModel):
     answer = models.TextField()
     answered_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
     answered_at = models.DateTimeField(auto_now_add=True)
+    # Release 3 (FEATURES-SPEC R3-14; D-F-33, D-F-35; migration 0027): the found answer this member's answer replaces (his
+    # Change of it), and the found answer whose passage he chose in a conflict (his answer is then that passage's fixed
+    # rendering, studio.fable.answers.chosen_rendering). Nullable foreign keys with no database default, so release 2's
+    # inserts leave them NULL; both on this one table, with no reverse accessor on FoundAnswer.
+    replaces_found = models.ForeignKey('FoundAnswer', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    chosen_from = models.ForeignKey('FoundAnswer', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
 
     class Meta:
         ordering = ['answered_at']
@@ -1209,6 +1231,104 @@ class CodingAnswer(ImmutableModel):
         if len(self.answer or '') > self.MAX_CHARS:
             raise ValidationError(f'An answer can be at most {self.MAX_CHARS:,} characters.')
         super().save(*args, **kwargs)
+
+
+class FoundAnswer(ImmutableModel):
+    """Release 3 (FEATURES-SPEC R3-13; D-F-18; migration 0025): what the document search made of one askable question of
+    a searched round, accepted or not - one immutable row per question, UNIQUE (round, question_key), so a Resume that
+    reads the search again can never write a second (ruling D-X-58). The answer step writes the rows
+    (studio.fable.answers.found_rows) in the transaction that writes the round DONE. ``answer`` is the finder's sentence,
+    its reading, never shown as the document's words; ``quotes`` are the API's located passages ({text, page, start,
+    end}), the only text shown as the document's words (D-F-33); ``checker_citations`` every passage the checker's VERIFY
+    section cites, whatever its verdict, none of it read as contrary; ``reason`` the word the acceptance gave
+    (studio.fable.answers.REASONS). A field the finder wrote longer than its column is stored empty, never truncated
+    (D-X-61), so a row is always written. ``outcome``, ``verdict`` and ``reason`` are plain columns whose values live in
+    code, so a new value needs no migration (the installer's gate refuses AlterField)."""
+    ANSWER_CHARS = CodingAnswer.MAX_CHARS  # 2,000, as a member's answer (studio.fable.answers.ANSWER_CHARS)
+    VALUE_CHARS, REASON_CHARS = 200, 500
+    ACCEPTED_REASON = 'accepted'  # studio.fable.answers.ACCEPTED (tests/test_answers.py holds the two equal)
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    round = models.ForeignKey(CodingRound, on_delete=models.PROTECT, related_name='found_answers')
+    question_key = models.CharField(max_length=16)  # the round's id of the question: q1, q2, ...
+    question = models.TextField()  # the question as asked
+    outcome = models.CharField(max_length=16, blank=True)
+    answer = models.TextField(blank=True)
+    value = models.CharField(max_length=200, blank=True)
+    quotes = models.JSONField(default=list)
+    checker_citations = models.JSONField(default=list)
+    verdict = models.CharField(max_length=16, blank=True)
+    alone = models.BooleanField(null=True, blank=True)
+    accepted = models.BooleanField(default=False)
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+        constraints = [models.UniqueConstraint(fields=['round', 'question_key'], name='one_found_answer_per_question')]
+
+    def save(self, *args, **kwargs):
+        if len(self.answer or '') > self.ANSWER_CHARS:
+            raise ValidationError(f'A found answer can be at most {self.ANSWER_CHARS:,} characters.')
+        if not self.reason or bool(self.accepted) != (self.reason == self.ACCEPTED_REASON):
+            raise ValidationError('A found answer records why it was or was not used, and only an accepted one says so.')
+        super().save(*args, **kwargs)
+
+
+class FoundAnswerAction(ImmutableModel):
+    """Release 3 (FEATURES-SPEC R3-12 to R3-14; D-F-18, D-F-35, D-F-36, D-F-44; migration 0026): one act on a found
+    answer, append-only - USED_AUTO by the automatic round of mode auto, with no actor; USED by a member's click ("Use",
+    "Use all found answers"); REJECTED by his "Not right"; CHANGED when his own answer replaces it
+    (CodingAnswer.replaces_found); WITHDRAWN by an operator's hold, the operator its actor. Nothing is used for a member
+    by default: a found answer no act names is neither used nor rejected. The key is a sequence, so the acts on one found
+    answer read back in the order they were recorded, and its latest act is never a tie. ``action`` is a plain column
+    whose values live in code (ACTIONS), as ExportArtifact's formats do, so a new value needs no migration (the
+    installer's gate refuses AlterField); save() refuses any other, and an actor on an automatic use or none on any
+    other act."""
+    USED_AUTO, USED, REJECTED, CHANGED, WITHDRAWN = 'used_auto', 'used', 'rejected', 'changed', 'withdrawn'
+    ACTIONS = (USED_AUTO, USED, REJECTED, CHANGED, WITHDRAWN)
+    USES = (USED_AUTO, USED)
+    id = models.BigAutoField(primary_key=True)
+    found_answer = models.ForeignKey(FoundAnswer, on_delete=models.PROTECT, related_name='actions')
+    action = models.CharField(max_length=12)
+    actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if self.action not in self.ACTIONS:
+            raise ValidationError(f'{self.action!r} is not an act on a found answer.')
+        if (self.action == self.USED_AUTO) != (self.actor_id is None):
+            raise ValidationError('An automatic use names no actor, and every other act names who made it.')
+        super().save(*args, **kwargs)
+
+
+class AnswerHold(ImmutableModel):
+    """Release 3, the kill switch (FEATURES-SPEC R3-13; D-F-19, D-F-36; migration 0026): an operator's hold of the
+    document search, set on the admin host. While one stands - no AnswerHoldRelease names it - no answer step starts, no
+    found answer is accepted, no automatic round is queued and a member's "Use" is refused. A hold given
+    ``withdraw_since`` (a date) gives every found answer in force whose use was recorded on or after it a WITHDRAWN act
+    when it is set; a release never reinstates one. Installation-wide, so it names no workspace and has no path to an
+    encounter (no disposal reaches it). Shaped like InterpreterHold: append-only, standing until its release."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    note = models.TextField()
+    set_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    withdraw_since = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+
+class AnswerHoldRelease(ImmutableModel):
+    """The end of one AnswerHold (FEATURES-SPEC R3-13), set on the admin host; the hold row stays. A release never
+    reinstates a withdrawn found answer."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hold = models.OneToOneField(AnswerHold, on_delete=models.PROTECT, related_name='release')
+    released_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    note = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class CodeDecision(ImmutableModel):

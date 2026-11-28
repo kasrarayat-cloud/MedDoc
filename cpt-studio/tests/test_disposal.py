@@ -39,7 +39,8 @@ Round, Job, Event = models.CodingRound, models.Job, models.DisposalEvent
 DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 DOCX_BYTES = b'PK\x03\x04 synthetic word bytes, never opened by the tests'
 CONVERTED = b'%PDF-1.7\n% the synthetic conversion of a Word file\n%%EOF\n'
-MARKERS = ('ZZ-TITLE-MARKER', 'ZZ-TEXT-MARKER', 'ZZ-ANSWER-MARKER', 'zz-file-marker')  # what must never be printed
+MARKERS = ('ZZ-TITLE-MARKER', 'ZZ-TEXT-MARKER', 'ZZ-ANSWER-MARKER', 'zz-file-marker',  # what must never be printed
+           'ZZ-QUESTION-MARKER', 'ZZ-FOUND-MARKER', 'ZZ-QUOTE-MARKER')  # release 3: the document search's rows
 
 
 def close(workspace):
@@ -206,6 +207,28 @@ def legacy(enc, user, marker):
     return run
 
 
+def found_answer_rows(enc, user, marker):
+    """Release 3 (FEATURES-SPEC R3-13, 2.6): the document search's rows on ``enc``'s latest round, in the shapes the answer
+    step and the answers endpoint write them, so each of its tables holds rows of the practice to destroy: a FoundAnswer
+    with its located passage, its use by ``user`` and then its change, his answer that replaced it and one he chose from
+    its passage (the members' answers that name a found answer, CodingAnswer.replaces_found and chosen_from)."""
+    round_ = Round.objects.filter(encounter=enc).latest('number')
+    found = models.FoundAnswer.objects.create(
+        round=round_, question_key='q1', question=f'ZZ-QUESTION-MARKER {marker}?', outcome='answered',
+        answer=f'ZZ-FOUND-MARKER {marker}', value='yes',
+        quotes=[{'text': f'ZZ-QUOTE-MARKER {marker}', 'page': 1, 'start': None, 'end': None}],
+        verdict='agree', alone=True, accepted=True, reason='accepted')
+    for action in (models.FoundAnswerAction.USED, models.FoundAnswerAction.CHANGED):
+        models.FoundAnswerAction.objects.create(found_answer=found, action=action, actor=user)
+    models.CodingAnswer.objects.create(encounter=enc, round=round_, question=found.question,
+                                       answer=f'ZZ-ANSWER-MARKER {marker} changed', answered_by=user,
+                                       replaces_found=found)
+    models.CodingAnswer.objects.create(encounter=enc, round=round_, question=found.question,
+                                       answer=f'The document says: «ZZ-QUOTE-MARKER {marker}» (page 1)',
+                                       answered_by=user, chosen_from=found)
+    return found
+
+
 class PracticeCase(rounds.CustomerCase):
     """Two synthetic practices with full data: A (self.ws) and B (self.other_ws). Each has a coded PDF document with
     decisions, answers, a second round and a report, a coded Word document with its converted PDF, one row of every
@@ -238,6 +261,7 @@ class PracticeCase(rounds.CustomerCase):
         report = client.post(f'/api/encounters/{enc.pk}/reports', json.dumps({'kind': 'draft', 'fmt': 'pdf', 'round': 2}),
                              content_type='application/json')
         self.assertEqual(report.status_code, 201)
+        found_answer_rows(enc, member, marker)
         word = f.encounter(ws, member, title=f'ZZ-TITLE-MARKER {marker} word')
         f.upload(word, member, data=DOCX_BYTES + marker.encode(), filename=f'zz-file-marker-{marker}.docx',
                  media_type=DOCX)

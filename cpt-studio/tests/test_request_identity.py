@@ -424,9 +424,17 @@ RELEASE_3_BLOBS = {
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
-    'studio/decisions.py': 'd072c5a7b0b88cbbb0bfa62d9dd0981d31b5a5a7',
+    # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
+    # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
+    # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
+    # them again, and the merge pins the merged file's blob (release 1's was adf92a6c91a788abb7b5145fd106bb9edb606c2f)
+    # (the integration's merge of lane A, 2026-11-28: lane C's d072c5a7 and lane A's c95cff7d merged into one file)
+    'studio/decisions.py': '0beea09a7befd2f966d8d1b38e2502685a39ba53',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     'studio/reference/icd10cm.py': '189189774f7fced9292ad2a1e24028f617a78434',
+    # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
+    # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
+    'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
 }
 
 

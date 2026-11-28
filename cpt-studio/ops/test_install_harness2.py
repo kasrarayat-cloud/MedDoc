@@ -469,7 +469,10 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0017_r1_security', '0018_r1_availability',
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
                                                                 '0021_r2_round_sweep', '0022_r3_icd10cm',
-                                                                '0023_r3_round_diagnoses'])
+                                                                '0023_r3_round_diagnoses',
+                                                                '0024_r3_round_answers', '0025_r3_found_answer',
+                                                                '0026_r3_found_actions', '0027_r3_answer_replaces',
+                                                                '0028_r3_run_lookups'])
         # release 3 (R3-8, D-X-51): 0023 adds two nullable JSON columns to studio_codinground - a round's diagnoses and
         # its lookups of the official lists - read safe (ReleaseThreeDiagnosisMigrationTests below pins its shape)
         self.assertEqual(migrations['after_baseline']['0023_r3_round_diagnoses'],
@@ -512,6 +515,29 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
         self.assertEqual(migrations['after_baseline']['0022_r3_icd10cm'],
                          {'safe': True, 'why': ['DiagnosisRelease: a new table no older revision reads',
                                                 'DiagnosisCode: a new table no older revision reads']})
+        # release 3, lane A (FEATURES-SPEC R3-11 to R3-13 and section 6; D-F-22; ruling D-X-51 (c)): 0024 adds two
+        # nullable columns to studio_codinground - the search's record and the automatic round's origin - read safe
+        self.assertEqual(migrations['after_baseline']['0024_r3_round_answers'],
+                         {'safe': True, 'why': ['codinground.answer_result: nullable',
+                                                'codinground.automatic_from: nullable']})
+        # 0025 creates FoundAnswer, one row per askable question, and its one-row-per-question constraint, read safe
+        self.assertEqual(migrations['after_baseline']['0025_r3_found_answer'],
+                         {'safe': True, 'why': ['FoundAnswer: a new table no older revision reads',
+                                                'foundanswer: a constraint on a table this migration creates']})
+        # 0026 creates the answer hold, its release and the acts on found answers, read safe
+        self.assertEqual(migrations['after_baseline']['0026_r3_found_actions'],
+                         {'safe': True, 'why': ['AnswerHold: a new table no older revision reads',
+                                                'AnswerHoldRelease: a new table no older revision reads',
+                                                'FoundAnswerAction: a new table no older revision reads']})
+        # 0027 adds two nullable keys to FoundAnswer on studio_codinganswer (a member's change, a passage he chose), read
+        # safe
+        self.assertEqual(migrations['after_baseline']['0027_r3_answer_replaces'],
+                         {'safe': True, 'why': ['codinganswer.replaces_found: nullable',
+                                                'codinganswer.chosen_from: nullable']})
+        # 0028 adds Django's own non-unique index of a round's runs of the four coding purposes to studio_providerrun,
+        # read safe
+        self.assertEqual(migrations['after_baseline']['0028_r3_run_lookups'],
+                         {'safe': True, 'why': ['providerrun: an index (writes are not refused)']})
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 

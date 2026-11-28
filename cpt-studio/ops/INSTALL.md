@@ -15,7 +15,7 @@ run the next. Nothing here was executed by the session that wrote it.
 | image | `cpt-studio:<sha12>`, built from `git archive <revision> cpt-studio/`, label `org.opencontainers.image.revision=<revision>` |
 | database | container `cpt-studio-db` (postgres 17.11, pinned by digest), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory and memory + swap equal, its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
 | web | container `cpt-studio-web`, gunicorn: four sync processes forked from one master that has loaded and warmed the application, in 1 GiB of memory without swap (memory and memory + swap equal), each keeping its own database connection (release 2, R2-5 to R2-7; **Known limits**); read-only root, uid 10150, `127.0.0.1:9150` or `127.0.0.1:9151` → 8000: a fresh host starts on 9150, and each install after it starts the incoming web `cpt-studio-web-next` on the other port and switches to it (blue/green, **app**), so the port alternates |
-| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 60 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; the bound is `studio.jobs.CODE_STALE_SECONDS`, the age at which the stale sweep takes a running coding job for a dead worker's; a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the Fable coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
+| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 70 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; release 3's document search adds two more sends to that stage, which a worker asked to stop never starts (it reads its stopping flag before each, ruling D-X-57), so the bound is what a parked worker can still run, and the stale sweep's threshold for a running coding job, `studio.jobs.CODE_STALE_SECONDS`, is never below it (release 3 raises it for a round's four sends, D-F-20); a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the Fable coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
 | network | `cpt-studio-net` (bridge). Web and worker reach the database as `cpt-studio-db:5432` |
 | files | volume `cpt-studio-files` at `/var/lib/cpt-studio` (originals, reference copies) |
 | secrets | `/etc/cpt-studio/` root 0700: `app.env`, `db.env` (root 0600), `initial-credentials.json` (root 0600), `operator-enrolment.json` (root 0600, the platform operator's single-use setup code, valid 30 minutes: **operators** and **manage**; release 1, A6). No operator password is written to a file: an `operator-credentials.json` an earlier install wrote is left untouched, and deleting it is the owner's decision (D12). The Fable coding build (DECISIONS D351-D353) neither reads Corti's source nor writes Corti's copy: a `corti-credentials.env` an earlier install wrote is left as it is, and only a `switch-back` to an earlier pair given `--provider-mode live` mounts it |
@@ -2509,14 +2509,21 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
   values under 8 characters (they would match by chance), nor a value
   transformed (encoded, or partly printed). It reads only the file of the
   holder whose output it scans (in an `app`, the coder's Anthropic file).
-- The worker's stop timeout (3,600 s; the Fable coding build) covers its one
-  stage: the document's preparation (a Word file's conversion, at most 60 s in
-  its bounded child), the reader's send and the checker's, one after the other,
-  each a stream of up to 96,000 output tokens (`max_tokens`: about 1,000 s at
-  the slowest rate measured, whatever the effort), on each of the worker's
-  `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads at once - a worker asked to stop
-  lets each thread finish its job and claims nothing new. It is the coding
-  job's stale-stage threshold too (`studio.jobs.CODE_STALE_SECONDS`): a stage
+- The worker's stop timeout (3,600 s; the Fable coding build) covers what a
+  worker asked to stop can still run: the document's preparation (a Word
+  file's conversion, at most 70 s in its bounded child), the reader's send and
+  the checker's, one after the other, each a stream of up to 96,000 output
+  tokens (`max_tokens`: about 1,000 s at the slowest rate measured, whatever
+  the effort), on each of the worker's `CPT_STUDIO_CONCURRENT_DOCUMENTS`
+  threads at once - a worker asked to stop lets each thread finish its job and
+  claims nothing new. Release 3's document search adds two sends to that
+  stage, the finder's and its checker's, but a worker asked to stop starts
+  neither: it reads its stopping flag before each answer send and skips the
+  step, the round ending done with its questions (ruling D-X-57). The coding
+  job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
+  below the stop timeout (release 3's answer step raises it to cover a round's
+  four sends, D-F-20), so the stale sweep never settles a stage a parked worker
+  could still be finishing; a stage
   still running when the 3,600 s pass is killed with the worker and settled as
   any stage cut short (a send in flight recorded unknown, never sent again; the
   stale sweep, or an undo's close). Parking or removing a worker that is inside a

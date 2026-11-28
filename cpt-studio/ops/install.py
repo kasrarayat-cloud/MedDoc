@@ -78,16 +78,21 @@ SERVICES = {'web': 'cpt-studio-web', 'worker': 'cpt-studio-worker'}
 # inside a send. The Fable coding build's one stage (studio.jobs.stage_code, DECISIONS D351-D353) prepares the document
 # - a Word file is converted in a bounded child of at most 70 s (studio.fable.document.CONVERT_SECONDS) - then makes two
 # streamed sends one after the other, the reader's and the checker's, each of up to 96,000 output tokens (max_tokens):
-# about 1,000 s each at the slowest rate measured, whatever the effort - the bound is max_tokens at that rate
-# (studio.jobs.CODE_STALE_SECONDS' own reckoning) - so one round can run
-# past 2,000 s and the 1,800 s of the pipeline before it would cut the checker's send into an UNKNOWN outcome. The stage
-# must be recorded before Docker kills the worker, or a request that reached the vendor is left 'sending' (HARNESS.md 8,
-# 11.2). So 3,600 s outlasts the stage, and it is studio.jobs.CODE_STALE_SECONDS, the age at which the stale-stage sweep
-# takes a running code job for a dead worker's: a stage still running when the stop timeout passes is one that sweep
-# would settle as cut short anyway, so waiting longer buys nothing. A deploy may so wait up to 60 minutes for a worker
+# about 1,000 s each at the slowest rate measured, whatever the effort - the bound is max_tokens at that rate - so one
+# round can run past 2,000 s and the 1,800 s of the pipeline before it would cut the checker's send into an UNKNOWN
+# outcome. The stage must be recorded before Docker kills the worker, or a request that reached the vendor is left
+# 'sending' (HARNESS.md 8, 11.2). Release 3 (ruling D-X-57; FEATURES-SPEC R3-11, D-F-20) adds the document search to the
+# same stage, two more streamed sends after the coder's - the finder's and its checker's - but a worker asked to stop
+# starts neither: it reads its stopping flag before each answer send and skips the step, the round ending done with its
+# questions, so what a parked worker can still run is the preparation and the coder's two sends. So 3,600 s outlasts
+# that stage. The stale-stage sweep's threshold for a running code job, studio.jobs.CODE_STALE_SECONDS, is never below
+# the stop timeout (release 3's answer step raises it to cover a round's four sends, D-F-20), so the sweep never takes
+# a stage a parked worker could still be finishing for a dead worker's; and a stage still running when the stop timeout
+# passes has outrun the bound of its own sends, so it is settled as cut short (a send in flight recorded unknown, never
+# sent again) anyway, so waiting longer buys nothing. A deploy may so wait up to 60 minutes for a worker
 # to stop (before the Fable coding build 1,800 s: round r3's question stage, DECISIONS D322 (4)); a worker of the
 # earlier pipeline, parked by this installer on the way in or started again by a switch-back, stops as soon as its own
-# stage (1,588 s at the longest) ends.
+# stage (1,588 s at the longest) ends. ops/test_install_coding.py StopBoundTests holds the rule, not one value.
 STOP_SECONDS = {'web': 30, 'worker': 3600}
 # The incoming web of a blue/green install, renamed to SERVICES['web'] once the old web is drained and stopped.
 INCOMING_WEB = SERVICES['web'] + '-next'
