@@ -84,7 +84,7 @@
     {% if item.round.error %}<tr><th>Customer sentence</th><td>{{ item.round.error }}</td></tr>{% endif %}
     <tr><th>Queued / started / finished</th><td>{{ item.round.created_at|date:"Y-m-d H:i:s" }} / {{ item.round.started_at|date:"Y-m-d H:i:s"|default:"-" }} / {{ item.round.finished_at|date:"Y-m-d H:i:s"|default:"-" }}</td></tr>
     <tr><th>Cost (USD, estimated)</th><td class="mono">{{ item.cost }}{% if item.unpriced %} <span class="flag warn">{{ item.unpriced }} run(s) with no known cost yet</span>{% endif %}</td></tr>
-    <tr><th>Context</th><td>{% if content %}date of service {{ item.service_date|default:"not given" }} · insurance {{ item.insurance|default:"unknown" }} · {% endif %}{{ item.answer_count }} answer(s)</td></tr>
+    <tr><th>Context</th><td>{% if content %}date of service {% if item.service_date_corrected %}{{ item.service_date_corrected }} (corrected by the practice; entered at upload {{ item.service_date|default:"not given" }}){% else %}{{ item.service_date|default:"not given" }}{% endif %} · insurance {{ item.insurance|default:"unknown" }} · {% endif %}{{ item.answer_count }} answer(s)</td></tr>
     <tr><th>Codes and questions</th><td>{{ item.code_count }} code line(s) · {{ item.question_count }} question(s)</td></tr>
     <tr><th>Revision</th><td class="mono">{{ item.round.revision_id }}</td></tr>
     {% if item.round.view_pdf_sha256 %}<tr><th>Converted PDF read</th><td class="mono">sha256 {{ item.round.view_pdf_sha256 }}</td></tr>{% endif %}

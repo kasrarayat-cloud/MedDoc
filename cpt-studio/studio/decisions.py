@@ -528,8 +528,9 @@ def record_changes(encounter, user, send) -> models.CodingRound:
     found answer that is not this encounter's; 403 for an agent's found answers or changes on real documents; 400 for a
     question both used and answered; 409 for typed answers to questions no longer asked, a use while an answer hold
     stands, (ROUND_CHANGED, as release 2 refuses a stale page) a corrected date where ICD-10 is off, the correction in
-    force sent again alone, a chosen passage that does not match, or a use, rejection or change the found answer's acts
-    no longer allow, and (jobs.Refused) a job running, or (RECONCILE_FIRST, FIX-SPEC 4) a send of the latest round
+    force sent again alone when the latest round was coded with it (the round it would start reads exactly what that
+    round read), a chosen passage that does not match, or a use, rejection or change the found answer's acts no longer
+    allow, and (jobs.Refused) a job running, or (RECONCILE_FIRST, FIX-SPEC 4) a send of the latest round
     whose outcome is not known and no operator has reconciled - its read is not sent again before someone has looked,
     as Retry and Resume refuse it."""
     Action = models.FoundAnswerAction
@@ -566,11 +567,15 @@ def record_changes(encounter, user, send) -> models.CodingRound:
             raise jobs.Refused(jobs.RECONCILE_FIRST)
         values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
         correcting = bool(send.service_date) and values.get('service_date_corrected') != send.service_date
-        if send.service_date and not correcting and not (send.items or send.found or send.changes):
+        if (send.service_date and not correcting and not (send.items or send.found or send.changes)
+                and jobs.context_snapshot(locked) == latest.context):
             # refutation round 1 (A-r1-idempotent-3): the correction in force sent again alone - a page left open, a
-            # second tab, a lost response - changes nothing and would pay for the same reads again: release 2's refusal
-            # of a stale page, so the page reloads (R3-14: a page left open is refused 409); beside another field the
-            # same date is dropped and the rest recorded
+            # second tab, a lost response - when the latest round was coded with it changes nothing and would pay for
+            # the same reads again: release 2's refusal of a stale page, so the page reloads (R3-14: a page left open is
+            # refused 409); beside another field the same date is dropped and the rest recorded. Only then (refutation
+            # round 2, A-r2-clinical-3): a latest round made while ICD-10 was off, or by release 2's web after a
+            # switch-back, was coded without the correction, so the round it would start reads otherwise - the same
+            # correction sent alone starts it, writing neither the value nor its audit row again
             raise Refused(409, ROUND_CHANGED)
         for question, text, chosen in send.items:
             if chosen is not None and not _chosen_matches(found[chosen], latest, question, text):

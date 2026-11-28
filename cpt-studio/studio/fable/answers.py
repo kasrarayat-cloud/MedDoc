@@ -27,31 +27,43 @@ list of objects, each naming its question by a string "question_id". The finder'
 and an unreadable finder writes no row. A string that is not one of the instructions' words is no shape error: it fails
 acceptance below, with its own reason, so each rule has its own test.
 
-The sections (D-X-59). The message's text blocks are joined in order and read line by line. A marker is a line holding
-exactly `ANSWER q<n>` (the finder's) or `VERIFY q<n>` (the checker's): case-sensitive, n a whole number without a
-leading zero, nothing before it and only white space after it. A section starts at a marker and ends at the next marker
-of its kind, at a line holding END (white space aside), at a fence, at a marker-like line, or at the start of the final
-answer, after which nothing starts a section. A marker-like line is one that begins - after anything that is not a
-letter: white space, list, quote, table, heading or emphasis marks, a number - with "answer" or "verify" in any letter
-case, then anything that is neither a letter nor a digit (none, white space, a colon, brackets, a dash, emphasis), and a
-q-numbered id, white space allowed after its q ("ANSWER Q1", "answer q1", "## ANSWER q1", "1. VERIFY q2", "**ANSWER q3**
-(the biopsy)", "ANSWER: q2", "**ANSWER:** q2", "• ANSWER q2", "| ANSWER q2 |", "ANSWER (q2)", "ANSWER - q2", "ANSWERq2",
-"ANSWER q 2"), the other kind's marker included: it starts no section and ends the one it is in, so a citation after a
-malformed marker never falls to the question before it (refutation round 1, A-r1-support-0). A line that puts a word
-before "answer" or between it and the id ("Next, ANSWER q2", "Answer to q2") is prose and ends nothing - so a
-restatement inside a section ("Answer to q1: yes") never ends it -, a recorded limit. A heading, and prose that names a
-line or a code ("line L1 (45380)"), end nothing: the coder's line-label rule (result._MARKER_LIKE) is not applied. A
-citation counts for the section its text block lies in; every citation of a block that itself holds a section change
-counts for none, because the code cannot tell which part of the block each one belongs to (as result.citations). A
-question whose marker opens more than one section is not used, and none of its citations counts: no passage is kept for
-it, so a conflict of it offers no option (refutation round 1, A-r1-support-1).
+The sections (D-X-59), read exactly or not at all (the lead's D-X-83). The message's text blocks are joined in order and
+read line by line up to the start of the final answer; nothing at or after it is read as a section. A marker is a line
+holding exactly `ANSWER q<n>` (the finder's) or `VERIFY q<n>` (the checker's): case-sensitive, n a whole number without
+a leading zero, nothing before it and only white space after it; END is a line holding END, white space aside. A section
+starts at a marker and ends at the next marker, at END, at a fence or at the start of the final answer. A line is
+marker-like when its first word is one of the step's section words - ANSWER, VERIFY or END, in any letter case - once
+its letters' compatibility forms are folded (a full-width letter is its letter), its emphasis read past (an asterisk is
+removed wherever it stands; an underscore, markdown's other emphasis mark, is read as a mark or a separator, never as a
+letter: "__ANSWER q2__", "END_OF_SECTIONS"), and whatever stands before that word set aside: white space, bullets, list
+numbering or lettering ("1.", "2.1", "a)", "(iv)"), quote, table and heading marks and any other punctuation. A word is
+a run of letters - "Answers", "Ending" and "Endoscopy" are other words, but a hyphen is punctuation, so
+"END-OF-SECTIONS" begins with END, and so does "End-stage" (a false refusal) - and a section word joined to a question
+id ("ANSWERq2") is one. Lane C's section words (DX, DXREVIEW, DXMISSED) name no section of these replies and are prose
+here. A reply is MALFORMED - wholly unusable for the step - when any marker-like line is not exactly a marker of its own
+kind or END ("ANSWER Q2", "**ANSWER q2**", "__ANSWER q2__", "- ANSWER q2", "1. ANSWER q2", "a. ANSWER q2", "ANSWER 2",
+"ANSWER: q2", "Answer to q2:", "END.", "**END**", the other kind's marker), when a marker repeats, or when its markers
+are not exactly the questions it was given (the finder's: the askable questions; the checker's: the proposals), each
+once, in the order given - a marker out of that order, one naming an id it was not given, and a question given that
+opens no section each make it so; the last is what refuses a label no line rule can see ("### q2", "Q2:", "ANSWERS q2",
+"Next, ANSWER q2"), because the question it was meant for then opens no section. A malformed reply files nothing: no
+section of it counts for any question - no partial filing, ever -, the step writes no found-answer row for it, and
+answer_result and answers.searched record MALFORMED, so the doctor's questions stay open, as with no reply (D-X-83,
+which ends refutation rounds 1 and 2's marker-by-marker repairs: A-r1-support-0 and -1, A-r2-repairs-0 and -1,
+A-r2-clinical-0 and -2). Its cost is a false refusal, never a false acceptance: a line that begins "Answer:" or "End of"
+anywhere before the final answer, or a question left without its section, refuses the whole reply. END may close every
+section; it opens none. In a usable reply a heading, and prose that names a line or a code ("line L1 (45380)"), end
+nothing: the coder's line-label rule (result._MARKER_LIKE) is not applied. A citation counts for the section its text
+block lies in; every citation of a block that itself holds a section change counts for none, because the code cannot
+tell which part of the block each one belongs to (as result.citations). What no structural rule can see stays V0's
+recorded limit (the LIMIT pins): a passage the model writes in another question's exact section - a marker set one
+passage too late, or two labels swapped - is that section's, and only the checker can refuse it.
 
 V0 and the agree rule (R3-10 item 3; structural only). A found answer is used only when every one of these holds, read in
 this order (the first that fails is its row's reason):
  - the finder answered its question in exactly one entry (MISSING, ANSWERED_TWICE);
  - its answer and its value fit their columns (TOO_LONG: the over-long field is stored empty, never truncated; D-X-61);
  - its outcome is exactly "answered" (NOT_ANSWERED) and its answer is not blank (result.blank_question; BLANK_ANSWER);
- - its marker opens one section only (SECTION_REPEATED);
  - at least one API citation lies in its own ANSWER section (NO_CITATION), and every citation there is located
    (NOT_LOCATED, located()): it names this request's document (document_index 0, and the document's title when it
    names one) and is not blank; for a text or pasted document it is a character location whose cited characters equal
@@ -63,15 +75,16 @@ this order (the first that fails is its row's reason):
    verdict for the question (NO_VERDICT, VERDICT_TWICE), whose "verdict" is exactly "agree" (NOT_AGREED) and whose
    "alone" is exactly true (NOT_ALONE): the checker's own judgement, given with the whole document in view; code reads
    the field and cannot verify it (D-F-38).
-Only the questions that pass the structural part - every rule before the hold - are put to the answer checker.
-Anything else is not used: the question stays the doctor's, its located passages kept as help (none for a question whose
-marker opens more than one section).
+These rules are read only over a reply whose sections were read exactly (the sections, above): a malformed reply gives
+no row at all. Only the questions that pass the structural part - every rule before the hold - are put to the answer
+checker. Anything else is not used: the question stays the doctor's, its located passages kept as help.
 
 The rows (R3-13, D-F-18). found_rows gives one row per askable question - FoundAnswer's fields - accepted or not: the
 question as asked, the finder's outcome (when it is one of OUTCOMES), answer and value, its located passages ({text,
 page, start, end}: the page for a PDF, the character range for text), the passages the checker's VERIFY section cites
 (whatever its verdict; none of it is read as contrary), the checker's verdict (when it is one of VERDICTS) and its
-alone (when it is a boolean), whether it is accepted, and the reason. An unreadable finder gives no row (D-X-61).
+alone (when it is a boolean), whether it is accepted, and the reason. An unreadable finder gives no row (D-X-61), and
+neither does a malformed reply of either kind (D-X-83): the round's record then says MALFORMED (result_record).
 
 The renderings (D-X-66). A passage's fixed text has its page when it has one and none when it has none (a text or pasted
 document's citation carries character indices): "The document says: «…» (page N)" for a passage a member chooses in a
@@ -88,6 +101,7 @@ from __future__ import annotations
 import bisect
 import json
 import re
+import unicodedata
 from collections import Counter
 from typing import NamedTuple, Optional
 
@@ -113,17 +127,24 @@ CODING_ANSWER_CHARS = 2000
 
 # FoundAnswer.reason, in the order the rules are read (module docstring: V0 and the agree rule)
 MISSING, ANSWERED_TWICE, TOO_LONG = 'missing', 'answered_twice', 'too_long'
-NOT_ANSWERED, BLANK_ANSWER, SECTION_REPEATED = 'not_answered', 'blank_answer', 'section_repeated'
+NOT_ANSWERED, BLANK_ANSWER = 'not_answered', 'blank_answer'
 NO_CITATION, NOT_LOCATED = 'no_citation', 'not_located'
 HOLD = 'hold'
 NOT_CHECKED, CHECKER_UNREADABLE = 'not_checked', 'checker_unreadable'
 NO_VERDICT, VERDICT_TWICE, NOT_AGREED, NOT_ALONE = 'no_verdict', 'verdict_twice', 'not_agreed', 'not_alone'
 ACCEPTED = 'accepted'
-STRUCTURAL_REASONS = (MISSING, ANSWERED_TWICE, TOO_LONG, NOT_ANSWERED, BLANK_ANSWER, SECTION_REPEATED, NO_CITATION,
-                      NOT_LOCATED)
+STRUCTURAL_REASONS = (MISSING, ANSWERED_TWICE, TOO_LONG, NOT_ANSWERED, BLANK_ANSWER, NO_CITATION, NOT_LOCATED)
 REASONS = STRUCTURAL_REASONS + (HOLD, NOT_CHECKED, CHECKER_UNREADABLE, NO_VERDICT, VERDICT_TWICE, NOT_AGREED, NOT_ALONE,
                                 ACCEPTED)
 PROPOSED = ''  # the reason of a row that passed V0's structural part and waits for the checker (proposals, judged)
+
+# D-X-83 (module docstring: the sections): what answer_result's "skipped" and answers.searched's reason say of a
+# search one of whose replies is malformed - no row is written -, and why a reply is malformed (Reply.malformed: fixed
+# words, never its text)
+MALFORMED = 'malformed'
+MALFORMED_LINE = 'a line that reads as a marker is not exactly one'
+MALFORMED_REPEATED = 'a marker opens more than one section'
+MALFORMED_ORDER = 'its markers are not the questions it was given, each once, in the order given'
 
 # Uncertain wording, named by the ICD-10-CM Official Guidelines' own words (section IV.H) as a class (ruling D-X-56)
 _HEDGES = ('Uncertain or qualified wording (probable, suspected, questionable, rule out, compatible with, consistent '
@@ -247,35 +268,50 @@ class Unreadable(Exception):
 class Reply(NamedTuple):
     """One reply as read: ``entries`` - its JSON entries (None when it is Unreadable); ``problem`` - why it is
     Unreadable ('' when it is not); ``cited`` - the citations, as written, of each section, by the id its marker names
-    (None: outside every section); ``repeated`` - the ids whose marker opens more than one section."""
+    (None: outside every section), and none at all for a malformed reply; ``malformed`` - why its sections could not be
+    read exactly (MALFORMED_LINE, MALFORMED_REPEATED or MALFORMED_ORDER), '' when they were (module docstring: the
+    sections; D-X-83)."""
     entries: Optional[list]
     problem: str
     cited: dict
-    repeated: frozenset
+    malformed: str
 
 
-# a line that would be a marker but for its letter case or the marks around it (module docstring: the sections): after
-# anything that is not a letter, "answer" or "verify" in any case, then anything that is neither a letter nor a digit,
-# and a q-numbered id (white space allowed after its q)
-_MARK_LIKE = re.compile(r'[\W\d_]*(?i:answer|verify)[\W_]*(?i:q)\s*[0-9]+\b')
+# The step's own section words (module docstring: the sections; D-X-83): a line whose first word is one of them, read
+# past its emphasis marks and whatever stands before that word, is marker-like.
+_SECTION_WORDS = frozenset(word.casefold() for word in (ANSWER_MARK, VERIFY_MARK, END_MARK))
+# an asterisk, markdown's emphasis even inside a word, is removed wherever it stands; an underscore is no letter, so
+# it is read as the mark or the separator it is ("__ANSWER q2__", "END_OF_SECTIONS")
+_EMPHASIS = str.maketrans('', '', '*')
+_NOT_A_LETTER = re.compile(r'[\W\d_]+')  # white space, bullets, numbering, quote, table and heading marks, punctuation
+# list lettering before the first word: one letter, or a roman numeral up to 39, closed by . ) ] or : with no letter
+# after it
+_LIST_LETTER = re.compile(r'(?:[^\W\d_]|(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3}))[.)\]:](?![^\W\d_])', re.IGNORECASE)
+# a word: a run of letters; a hyphen is punctuation, so "END-OF-SECTIONS" and "End-stage" both begin with END
+_WORD = re.compile(r'[^\W\d_]+')
+_JOINED_ID = re.compile(r'(?:answer|verify)q[0-9]', re.IGNORECASE)  # a section word joined to a question id: "ANSWERq2"
 _FENCE = re.compile(r'[ \t]*(?:`{3,}|~{3,})')  # a line opening or closing a fenced block
 
 
-def read_finder(message) -> Reply:
-    """The finder's reply (module docstring): its entries, each {question_id, outcome, answer, value, read}."""
-    return _read(message, ANSWER_MARK, 'answers', _finder_entry, 'the document search')
+def read_finder(message, questions) -> Reply:
+    """The finder's reply (module docstring): its entries, each {question_id, outcome, answer, value, read}, and its
+    sections, read against ``questions`` - the askable questions it was given (finder_instruction), in their order."""
+    return _read(message, ANSWER_MARK, 'answers', _finder_entry, 'the document search',
+                 [question['id'] for question in questions])
 
 
-def read_checker(message) -> Reply:
-    """The answer checker's reply (module docstring): its entries, each {question_id, verdict, alone, reason}."""
-    return _read(message, VERIFY_MARK, 'verdicts', _checker_entry, 'the answer check')
+def read_checker(message, proposed) -> Reply:
+    """The answer checker's reply (module docstring): its entries, each {question_id, verdict, alone, reason}, and its
+    sections, read against ``proposed`` - the proposals it was given (checker_instruction), in their order."""
+    return _read(message, VERIFY_MARK, 'verdicts', _checker_entry, 'the answer check',
+                 [row['question_key'] for row in proposed])
 
 
-def _read(message, mark: str, key: str, entry, role: str) -> Reply:
+def _read(message, mark: str, key: str, entry, role: str, ids: list) -> Reply:
     blocks = _text_blocks(message)
     text = ''.join(block['text'] for block in blocks)
     final = fable_result.final_answer(text)
-    cited, repeated = _sections(blocks, text, mark, final)
+    cited, malformed = _sections(blocks, text, mark, final, ids)
     try:
         if final is None or not isinstance(final[0], dict):
             raise Unreadable(f'{role} holds no final JSON object that can be read')
@@ -284,8 +320,8 @@ def _read(message, mark: str, key: str, entry, role: str) -> Reply:
             raise Unreadable(f'{role} gives no list of {key}')
         entries = [entry(item, role) for item in items]
     except Unreadable as exc:
-        return Reply(None, str(exc), cited, repeated)
-    return Reply(entries, '', cited, repeated)
+        return Reply(None, str(exc), cited, malformed)
+    return Reply(entries, '', cited, malformed)
 
 
 def _text_blocks(message) -> list[dict]:
@@ -324,19 +360,50 @@ def _marker(line: str, mark: str) -> Optional[str]:
     return found.group(1) if found else None
 
 
-def _sections(blocks: list[dict], text: str, mark: str, final) -> tuple[dict, frozenset]:
-    """({id or None: [citation as written]}, the ids whose marker opens more than one section) of the text blocks of
-    one reply, joined as ``text``; ``final``: result.final_answer(text) (module docstring: the sections)."""
-    events, offset = [], 0  # (where a section starts or ends, the id it is of: None for an end)
+def _marker_like(line: str) -> bool:
+    """Whether ``line``'s first word is one of the step's section words (module docstring: the sections; D-X-83): its
+    letters' compatibility forms folded and its asterisks removed, then, again and again, whatever is not a letter and
+    any list lettering before that word set aside."""
+    text = unicodedata.normalize('NFKC', line).translate(_EMPHASIS)
+    while True:
+        before = _NOT_A_LETTER.match(text)
+        if before is not None:
+            text = text[before.end():]
+        lettered = _LIST_LETTER.match(text)
+        if lettered is None:
+            break
+        text = text[lettered.end():]
+    word = _WORD.match(text)
+    return word is not None and (word.group().casefold() in _SECTION_WORDS or _JOINED_ID.match(text) is not None)
+
+
+def _sections(blocks: list[dict], text: str, mark: str, final, ids: list) -> tuple[dict, str]:
+    """({id or None: [citation as written]}, why the reply is malformed - '' when its sections were read exactly) of the
+    text blocks of one reply, joined as ``text``; ``final``: result.final_answer(text); ``ids``: the questions the reply
+    was given, in their order (module docstring: the sections). A malformed reply files nothing: {} (D-X-83)."""
+    stop = final[1] if final is not None else len(text)  # nothing at or after the final answer's start is read
+    events, order, malformed, offset = [], [], '', 0  # events: (where a section starts or ends, its id; None: an end)
     for line in text.split('\n'):
-        ident = _marker(line, mark)
+        if offset >= stop:
+            break
+        read = line[:stop - offset]  # the line, up to the final answer when it starts inside it
+        ident = _marker(read, mark)
         if ident is not None:
             events.append((offset, ident))
-        elif line.strip() == END_MARK or _FENCE.match(line) or _MARK_LIKE.match(line):
-            events.append((offset + len(line) - len(line.lstrip()), None))
+            order.append(ident)
+        elif read.strip() == END_MARK or _FENCE.match(read):
+            events.append((offset + len(read) - len(read.lstrip()), None))
+        elif not malformed and _marker_like(read):
+            malformed = MALFORMED_LINE
         offset += len(line) + 1
-    if final is not None:  # the final answer, wherever it starts: nothing at or after its start is a section
-        events = [event for event in events if event[0] < final[1]] + [(final[1], None)]
+    if not malformed and len(set(order)) != len(order):
+        malformed = MALFORMED_REPEATED
+    if not malformed and order != list(ids):
+        malformed = MALFORMED_ORDER
+    if malformed:
+        return {}, malformed  # D-X-83: no section of a malformed reply counts for any question - never a partial filing
+    if final is not None:
+        events.append((stop, None))  # the final answer, wherever it starts, ends the section it is in
     offsets = [at for at, _ in events]
     cited, start = {}, 0
     for block in blocks:
@@ -347,8 +414,7 @@ def _sections(blocks: list[dict], text: str, mark: str, final) -> tuple[dict, fr
         for citation in citations if isinstance(citations, list) else ():
             cited.setdefault(key, []).append(citation)
         start = end
-    opened = Counter(ident for _, ident in events if ident is not None)
-    return cited, frozenset(ident for ident, count in opened.items() if count > 1)
+    return cited, ''
 
 
 # --- V0 and the agree rule -------------------------------------------------------------------------------------------------
@@ -396,10 +462,10 @@ def _passage(citation) -> Optional[dict]:
 
 
 def structural(questions, finder: Reply, document) -> list[dict]:
-    """One row per askable question (``questions``: askable()), in order - FoundAnswer's fields - with V0's structural
-    part read (module docstring): reason PROPOSED for a question that passed it, else the first rule it failed. [] for
-    an unreadable finder (D-X-61)."""
-    if finder.entries is None:
+    """One row per askable question (``questions``: askable(), as read_finder read the reply against), in order -
+    FoundAnswer's fields - with V0's structural part read (module docstring): reason PROPOSED for a question that passed
+    it, else the first rule it failed. [] for an unreadable finder (D-X-61) and for a malformed one (D-X-83)."""
+    if finder.entries is None or finder.malformed:
         return []
     entries: dict[str, list] = {}
     for entry in finder.entries:
@@ -407,9 +473,7 @@ def structural(questions, finder: Reply, document) -> list[dict]:
     rows = []
     for question in questions:
         key = question['id']
-        # a question whose marker opens two sections keeps none of their citations: the code cannot tell which section
-        # was meant for it, so no passage of either is its (help or a conflict's option)
-        cited = [] if key in finder.repeated else finder.cited.get(key, [])
+        cited = finder.cited.get(key, [])
         quotes = [quote for quote in (located(citation, document) for citation in cited) if quote is not None]
         row = {'question_key': key, 'question': question['text'], 'outcome': '', 'answer': '', 'value': '',
                'quotes': quotes, 'checker_citations': [], 'verdict': '', 'alone': None, 'accepted': False,
@@ -431,8 +495,6 @@ def structural(questions, finder: Reply, document) -> list[dict]:
                 row['reason'] = NOT_ANSWERED
             elif fable_result.blank_question(entry['answer']):
                 row['reason'] = BLANK_ANSWER
-            elif key in finder.repeated:
-                row['reason'] = SECTION_REPEATED
             elif not cited:
                 row['reason'] = NO_CITATION
             elif len(quotes) != len(cited):
@@ -449,8 +511,11 @@ def proposals(rows) -> list[dict]:
 def judged(rows, checker: Optional[Reply], *, held: bool = False) -> list[dict]:
     """The rows (structural()) with the agree rule read (module docstring): each proposal accepted or not, with its
     reason, and its checker's citations, verdict and alone as the reply wrote them; every other row as it was.
-    ``checker``: the checker's reply, None when it was not asked or its run did not succeed; ``held``: whether an
-    answer hold stands now, read again by the caller right before this acceptance."""
+    ``checker``: the checker's reply (read_checker over proposals(rows)), None when it was not asked or its run did not
+    succeed; ``held``: whether an answer hold stands now, read again by the caller right before this acceptance. [] -
+    no row at all - for a malformed checker reply (D-X-83)."""
+    if checker is not None and checker.malformed:
+        return []
     verdicts: dict[str, list] = {}
     if checker is not None and checker.entries is not None:
         for entry in checker.entries:
@@ -491,18 +556,25 @@ def judged(rows, checker: Optional[Reply], *, held: bool = False) -> list[dict]:
 
 def found_rows(questions, finder: Reply, checker: Optional[Reply], *, document, held: bool = False) -> list[dict]:
     """The FoundAnswer rows of a searched round (module docstring: the rows): one per askable question, accepted or not;
-    none for an unreadable finder."""
+    none for an unreadable finder, and none when either reply is malformed (D-X-83)."""
     return judged(structural(questions, finder, document), checker, held=held)
 
 
 def result_record(*, finder: Optional[Reply] = None, checker: Optional[Reply] = None, rows=(), skipped: str = '') -> dict:
     """What CodingRound.answer_result holds of the search (R3-11, R3-13): why it did not run or ended early (a fixed
-    word, '' when it ran to the end), both replies as read - their entries, the checker's reasons among them, and why
-    either was unreadable -, each question's reason, and how many rows were written (rows: 0 for an unreadable finder,
-    D-X-61). It is content: the operator reads it only through the console's content opening."""
-    return {'skipped': skipped,
-            'finder': None if finder is None else {'problem': finder.problem, 'answers': finder.entries},
-            'checker': None if checker is None else {'problem': checker.problem, 'verdicts': checker.entries},
+    word, '' when it ran to the end; MALFORMED, unless the caller names another, when either reply is malformed -
+    D-X-83: the step's answers.searched row takes the same word as its reason), both replies as read - their entries,
+    the checker's reasons among them, why either was unreadable and why either was malformed -, each question's
+    reason, and how many rows were written (rows: 0 for an unreadable finder, D-X-61, and 0 whenever a reply is
+    malformed, whatever ``rows`` says, D-X-83). It is content: the operator reads it only through the console's
+    content opening."""
+    malformed = any(reply is not None and reply.malformed for reply in (finder, checker))
+    rows = () if malformed else rows
+    return {'skipped': skipped or (MALFORMED if malformed else ''),
+            'finder': None if finder is None else {'problem': finder.problem, 'malformed': finder.malformed,
+                                                   'answers': finder.entries},
+            'checker': None if checker is None else {'problem': checker.problem, 'malformed': checker.malformed,
+                                                     'verdicts': checker.entries},
             'reasons': {row['question_key']: row['reason'] for row in rows}, 'rows': len(rows)}
 
 

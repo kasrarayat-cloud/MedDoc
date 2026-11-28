@@ -450,7 +450,9 @@ RELEASE_3_BLOBS = {
     # (lane A, refutation round 1: a send of the answers endpoint waits for an unknown outcome's reconcile,
     # A-r1-idempotent-0, and the correction in force sent again alone is a page left open, A-r1-idempotent-3; it was
     # cbb89bbe)
-    'studio/decisions.py': '65ab3f4106a678bd4ae0a5a1bfbba2f75d0abc5a',
+    # (lane A, repair round 2, 2026-11-28: that refusal only when the latest round was coded with the correction - the
+    # round the send would start reads exactly what it read -, A-r2-clinical-3; no request's bytes move; it was 65ab3f41)
+    'studio/decisions.py': 'f5a4f6b659dae80c87be01cf00747aec72578a88',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
@@ -464,7 +466,12 @@ RELEASE_3_BLOBS = {
     # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
     # A-r1-support-1; options told apart by the page's key, A-r1-support-2 - nothing either request carries moves; it
     # was 43af6ef4)
-    'studio/fable/answers.py': '631d97f886755165b48ed8eaf227f7fd7c7cf579',
+    # (lane A, repair round 2, 2026-11-28: the lead's D-X-83 - the replies' sections read exactly or not at all, a
+    # malformed reply filing nothing and recorded as MALFORMED; A-r2-repairs-0 and -1, A-r2-clinical-0 and -2 - the
+    # replies are read, never sent, so nothing either request carries moves; it was 631d97f8)
+    # (lane A, repair round 2, 2026-11-28: a hyphen read as punctuation in D-X-83's first word, so "END-OF-SECTIONS"
+    # is marker-like - nothing either request carries moves; it was 3a5d69bb)
+    'studio/fable/answers.py': '3223226f2b445e407af52463961003a8323cab9d',
 }
 
 
