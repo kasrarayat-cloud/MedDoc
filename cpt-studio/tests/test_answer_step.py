@@ -850,7 +850,7 @@ class AutomaticRoundTests(StepCase):
         with mock.patch.object(jobs, '_automatic_over_ceiling', side_effect=DatabaseError('synthetic: lost')):
             first, job = self.code()
         self.assertEqual((first.state, job.state), (Round.DONE, Job.SUCCEEDED))
-        self.assertTrue(Found.objects.get(round=first).accepted)  # the search is kept
+        self.assertEqual(list(Found.objects.filter(round=first).values_list('accepted', flat=True)), [True])  # kept
         self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
         self.assertFalse(Action.objects.exists())
         self.assertEqual(self.searched()['accepted'], 1)
