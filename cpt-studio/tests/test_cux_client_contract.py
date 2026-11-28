@@ -426,8 +426,9 @@ class OneValueTests(SimpleTestCase):
         # request the walk writes is read (walk_requests). Each that names no CLIENT_HEADERS and may read the customer
         # API - one in the page, which cannot name it whatever it reads, or one written with an /api/ path - reads one
         # of DOWNLOADS where its path is written; the functions holding them are WALK_READS_WITHOUT_THE_HEADER, no more
-        # and no fewer; and DOWNLOADS' paragraph names each. A walk read that drops the header, a new read in the page,
-        # or a listed read that names the header again fails here until the list and the paragraph say so.
+        # and no fewer; and DOWNLOADS' paragraph names each. A walk read of one of DOWNLOADS that drops the header, a
+        # new read in the page, or a listed read that names the header again fails here until the list and the
+        # paragraph say so; a walk read of any other /api/ path that drops the header fails here whatever they say.
         requests = walk_requests((ROOT / 'ops' / 'walk.cjs').read_text(encoding='utf-8'))
         # the scan reads the walk's direct API calls at all: its session and bundle requests name the header
         self.assertTrue([call for call in requests if call['kind'] == 'context' and call['header'] and call['path']])
