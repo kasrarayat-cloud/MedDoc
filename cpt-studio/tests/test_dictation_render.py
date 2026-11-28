@@ -384,7 +384,7 @@ class PatientTests(RenderCase):
         self.assertEqual([page.count('ZZPATIENTZZ') for page in pages], [1] * len(pages))
         self.assertIn(f'Patient: {PATIENT}', pages[0])
         for page in pages[1:]:
-            self.assertIn(f'Patient: {PATIENT} · Date of birth: {BIRTH}', page)
+            self.assertIn(f'Patient: {PATIENT} \u00b7 Date of birth: {BIRTH}', page)
         parts = docx_parts(docx)
         counts = {name: part.count('ZZPATIENTZZ') for name, part in parts.items()}
         self.assertEqual(counts.pop('word/document.xml'), 1)
@@ -392,7 +392,7 @@ class PatientTests(RenderCase):
         self.assertEqual(set(counts.values()), {0})
         self.assertFalse([name for name in parts if 'ZZPATIENTZZ' in name or name.startswith('docProps/')])
         word = docx_read(docx)
-        self.assertEqual(word['header'][0], f'Patient: {PATIENT} · Date of birth: {BIRTH}')
+        self.assertEqual(word['header'][0], f'Patient: {PATIENT} \u00b7 Date of birth: {BIRTH}')
         self.assertEqual(word['first_header'], [''])
         self.assertNotIn('ZZPATIENTZZ', text)
         self.assertNotIn(BIRTH, text)
@@ -411,10 +411,10 @@ class PatientTests(RenderCase):
         self.assertIn(f'Patient: {edited_name}', pages[0])
         self.assertIn(f'Date of birth: {edited_birth}', pages[0])
         for page in pages[1:]:
-            self.assertIn(f'Patient: {edited_name} · Date of birth: {edited_birth}', page)
+            self.assertIn(f'Patient: {edited_name} \u00b7 Date of birth: {edited_birth}', page)
         parts = docx_parts(docx)
         self.assertIn(f'Patient: {edited_name}', parts['word/document.xml'])
-        self.assertIn(f'Patient: {edited_name} · Date of birth: {edited_birth}', parts['word/header2.xml'])
+        self.assertIn(f'Patient: {edited_name} \u00b7 Date of birth: {edited_birth}', parts['word/header2.xml'])
         everything = [text, ' '.join(pages), ' '.join(pdf_metadata(pdf).values()), *parts.values(), *parts]
         for value in ('ZZSTARTEDZZ', '1960-02-02', '2 Feb 1960', '1960'):
             self.assertFalse([where for where in everything if value in where], value)
@@ -454,9 +454,9 @@ class NamesTests(RenderCase):
     def test_a_name_to_print_the_signature_cannot_print_is_refused(self):
         sig = signature(username='drsynthetic3')
         for name, why in (('drsynthetic3', 'the username'), ('DRSYNTHETIC3', 'the username in another case'),
-                          ('Dr  Two Spaces', 'not normalised'), (' Dr Leading', 'a leading no-break space'),
-                          ('Dr Trailing ', 'a trailing space'), ('Dr ‮Reversed', 'U+202E'),
-                          ('Dr Soft­Hyphen', 'U+00AD'), ('...', 'no letter or digit'), ('D' * 121, 'too long')):
+                          ('Dr  Two Spaces', 'not normalised'), ('\u00a0Dr Leading', 'a leading no-break space'),
+                          ('Dr Trailing ', 'a trailing space'), ('Dr \u202eReversed', 'U+202E'),
+                          ('Dr Soft\u00adHyphen', 'U+00AD'), ('...', 'no letter or digit'), ('D' * 121, 'too long')):
             with self.subTest(why):
                 sig.print_name = dm.PrintName(membership_id=sig.print_name.membership_id, name=name)
                 with self.assertRaises(note_document.NotPrintable):
@@ -617,18 +617,18 @@ class PagesTests(RenderCase):
 class RefusalTests(RenderCase):
     def test_what_cannot_print_as_signed_is_refused(self):
         sig = signature()
-        for text, why in (('A ‮reversed‬ number.', 'U+202E'), ('A zero​width space.', 'U+200B'),
-                          ('A soft­hyphen.', 'U+00AD'), ('A\ttab.', 'a tab'), ('Two\nlines.', 'a line feed'),
-                          ('Two\r\nlines.', 'CRLF'), ('Café.', 'NFD'), ('A trailing space. ', 'padded'),
-                          ('A bell\x07.', 'a control character'), ('⠀', 'no ink'),
-                          ('A private  character.', 'a character the fonts cannot draw'), ('', 'empty')):
+        for text, why in (('A \u202ereversed\u202c number.', 'U+202E'), ('A zero\u200bwidth space.', 'U+200B'),
+                          ('A soft\u00adhyphen.', 'U+00AD'), ('A\ttab.', 'a tab'), ('Two\nlines.', 'a line feed'),
+                          ('Two\r\nlines.', 'CRLF'), ('Cafe\u0301.', 'NFD'), ('A trailing space. ', 'padded'),
+                          ('A bell\x07.', 'a control character'), ('\u2800', 'no ink'),
+                          ('A private \ue000 character.', 'a character the fonts cannot draw'), ('', 'empty')):
             with self.subTest(why):
                 sections = [section('findings', 'Findings', [sentence(text)], shape='numbered')]
                 with self.assertRaises(note_document.NotPrintable):
                     note_document.build(composition(sections=sections), sig)
 
     def test_a_practice_name_that_cannot_print_is_refused(self):
-        for name, why in (('   ', 'blank'), ('Practice‮', 'U+202E')):
+        for name, why in (('   ', 'blank'), ('Practice\u202e', 'U+202E')):
             with self.subTest(why):
                 with self.assertRaises(note_document.NotPrintable):
                     note_document.build(composition(), signature(practice=name))

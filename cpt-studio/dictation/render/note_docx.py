@@ -14,7 +14,7 @@ xml.sax.saxutils.escape), so the image gains no dependency: python-docx stays a 
   into an EMR) and the signature line. The running header (pages 2 onward: Word's own first-page header is empty) holds
   the identity lines, then the title and the date of service. The footer of every page: "Copy of note DS-7Q2K9 version
   1, signed 14 Jan 2027. Changes to this file are not part of the signed note.", the synthetic line while the practice
-  is synthetic-only, and "QuillMD Dictation Studio · Page n of N".
+  is synthetic-only, and "QuillMD Dictation Studio \u00b7 Page n of N".
 - The file is not protected: doctors edit and paste. Its own gate, problems(content), runs on every file render makes,
   before a byte is returned: this writer's parts, in its order, stored, dated, well-formed, no DTD, no field but PAGE and
   NUMPAGES, and the house Word package gate (studio.fable.docx_package.safe_package) giving the same bytes back - it

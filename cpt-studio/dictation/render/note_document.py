@@ -68,7 +68,7 @@ TITLE_MAX = 60  # the template format's print_title (SPEC 3.7)
 PDF_FONTS = (physician_pdf.BODY, physician_pdf.BODY_SEMI)
 SYNTHETIC_LINE = 'Synthetic data - Not for clinical use'
 MARK = 'QuillMD Dictation Studio'
-SEPARATOR = ' · '  # the running header's separator, as the house report's header draws it
+SEPARATOR = ' \u00b7 '  # the running header's separator, as the house report's header draws it
 # The note's reference: 'DS-' and five characters of Crockford's base32 from the signature's id (SPEC 3.8, "DS-7Q2K9").
 _REFERENCE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
