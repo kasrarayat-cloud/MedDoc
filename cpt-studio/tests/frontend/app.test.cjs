@@ -8987,12 +8987,21 @@ test('R2-19, R2-20, R2-24: the dev preview pages its list and answers the search
   assert.equal(preview.searchAnswer(many, { text: 'é'.repeat(240), before: null })[0], 200, '240 characters are words');
 });
 
-test('R2: the page script and the stylesheet stay 1% under section 8\'s static weight, an early warning (node\'s gzip is not WhiteNoise\'s byte for byte; the bench reads the .gz itself)', () => {
+test('R3 (D-X-71): the page script and the stylesheet stay under their early gates, a warning ahead of the binding gate (WhiteNoise\'s own gzip, tests/test_static_weight.py, over the same record)', () => {
   // node bundles Chromium's zlib, whose level-9 deflate stream differs from Python's (WhiteNoise's compress_gzip):
-  // measured -13..+3 B on styles.css and +148..+197 B on app.js, so a pass here is a pass there with 1% to spare
+  // measured -13..+3 B on styles.css and +148..+197 B on app.js (release 2), so app.js's early gate sits 200 B under its
+  // binding gate and styles.css's at 99% of its own; a baseline not yet recorded keeps both gates closed
+  const weights = JSON.parse(fs.readFileSync(path.join(__dirname, 'static-weight.json'), 'utf8'));
   const gzipped = file => zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length;
-  assert.ok(gzipped(BUNDLE) <= 79200, `app.js: ${gzipped(BUNDLE)} B gzipped by node, the early gate 79,200 (section 8: 80,000)`);
-  assert.ok(gzipped(STYLES) <= 15840, `styles.css: ${gzipped(STYLES)} B gzipped by node, the early gate 15,840 (section 8: 16,000)`);
+  assert.deepEqual(Object.keys(weights.files), ['app.js', 'styles.css']);
+  for (const [name, file] of [['app.js', BUNDLE], ['styles.css', STYLES]]) {
+    const item = weights.files[name];
+    assert.ok(Number.isInteger(item.whitenoise_gzip) && item.whitenoise_gzip > 0, `${name}: release 2's baseline (blob ${item.blob}) is not recorded in static-weight.json; the gate stays closed (D-X-71)`);
+    const binding = item.whitenoise_gzip + item.budget;
+    const early = name === 'app.js' ? binding - item.early.below_binding : Math.floor(binding * item.early.ratio);
+    assert.ok(Number.isInteger(early) && early < binding, `${name}: the early gate ${early} is under the binding gate ${binding}`);
+    assert.ok(gzipped(file) <= early, `${name}: ${gzipped(file)} B gzipped by node, the early gate ${early} (binding ${binding}: release 2's ${item.whitenoise_gzip} + ${item.budget})`);
+  }
 });
 
 // --- I1-13 (session-0): the sign-in page and the account page tell this browser's app tabs they were reached
