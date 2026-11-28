@@ -109,6 +109,16 @@ class RealListsTests(RealListsCase):
                          [expected['codes']['Z12.11'], expected['codes']['K63.5']])
         self.assertEqual({row['reference']['state'] for row in round_.diagnoses}, {'not_installed'})
 
+    def test_a_code_of_no_icd10cm_shape_is_kept_as_written_and_flagged_by_the_lists(self):
+        install_synthetic_release()
+        reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('k63.5'), f.diagnosis('K635')])
+        checker = f.checker_result([r.review('L1', '45385')],
+                                   diagnosis_reviews=[f.dx_review('D1', 'k63.5'), f.dx_review('D2', 'K635')])
+        with ON:
+            round_, _fake = self.code(reader, checker)
+        self.assertEqual([(row['code'], row['reference']['state']) for row in round_.diagnoses],
+                         [('k63.5', 'not_a_shape'), ('K63.5', 'valid')])  # kept as written; the dotless one read dotted
+
     def test_the_header_and_its_child_keep_their_codes_and_statuses(self):
         install_synthetic_release()
         reader = f.reader_result([f.pointed(f.code('43239'), 'D1')], diagnoses=[f.diagnosis('K21.0')])
