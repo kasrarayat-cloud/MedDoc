@@ -31,6 +31,7 @@ from django.conf import settings
 from django.db import connection
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import Resolver404, resolve
 
 from studio import client_contract, jobs, models, request_meta
 from tests.support import coding as f
@@ -126,11 +127,19 @@ class ContractTests(TestCase):
     def test_a_download_is_a_navigation_and_outside_the_contract(self):
         client = without_contract(self.signed_in())
         # the views run (and answer their own 404 for a report or document that is not there), never 409: every download
-        # the walk may fetch without the header (DOWNLOADS) is one the server serves without it
+        # the walk may fetch without the header (DOWNLOADS) is one the server serves without it. Each is first held to a
+        # route the server has: a path that names none is answered the router's 404 too, so the status alone would let
+        # a mistyped or removed download pass (lane F's refutation repair round 1: proof FX-3 survived once lane M's
+        # walk named the build on its bundle request too, 5c045eb21, and no other check read the list's entries)
         self.assertEqual(len(DOWNLOADS), 3)
         for path in DOWNLOADS:
             with self.subTest(path=path):
-                self.assertEqual(client.get(path.format(id=uuid.uuid4())).status_code, 404)
+                url = path.format(id=uuid.uuid4())
+                try:
+                    resolve(url)
+                except Resolver404:
+                    self.fail(f'{path} names no route the server has')
+                self.assertEqual(client.get(url).status_code, 404)
 
     def test_the_operator_console_is_outside_the_contract(self):
         # a member who is no operator is answered the operator gate's 404, never the contract's 409
