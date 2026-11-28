@@ -364,19 +364,31 @@ def render_pdf(snap, encounter, round_) -> bytes:
 # --- making and serving an export ------------------------------------------------------------------------------------------
 
 def current_export(encounter, round_, kind, fmt):
-    """The latest stored export of ``round_`` of this kind and format when it is still current
-    (customer.export_current: release 3's marks - customer.with_changed_after, the state it was made from and the state
-    now, D-X-84 - read in the same statement; the answer step read only for a draft that needs it, from the workspace
-    loaded with the document), or None. Its bytes are not read: the caller lists it."""
-    latest = (customer.with_changed_after(
+    """The newest stored export of ``round_`` of this kind and format that is still current (customer.export_current:
+    release 3's marks - customer.with_changed_after, the state it was made from and the state now, D-X-84 - read in the
+    same statement; the answer step read only when a draft needs it, from the workspace loaded with the document), or
+    None. Its bytes are not read: the caller lists it.
+
+    Every stored copy of that round, kind and format is judged, newest first - not the newest alone: the answer step is
+    the one part of a report's state that can switch back (customer.changed_since: a draft that listed what its round
+    offers of the answers found is current again once the step is on again, and one that withheld them once it is off
+    again), so a copy older than the newest can be the one the page lists as current, and a request for that report
+    answers it rather than storing one more copy of the same report (release 1, C5; refutation round 3). Every other
+    part of the state only moves forward - decisions, acts and installed releases are only ever added -, so where the
+    step decides nothing the newest copy is current or none is, as before. The copy answered carries the step it was
+    judged with (``step_now``), so the request's answer says current as the page lists it (customer.report_json)."""
+    stored = list(customer.with_changed_after(
         Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt).defer('content'),
-        round_).order_by('-created_at', '-pk').first())
-    if latest is None:
+        round_).order_by('-created_at', '-pk'))
+    if not stored:
         return None
-    step = customer.answer_step(encounter.workspace) if customer.wants_step(latest) else None
-    if not customer.export_current(latest, round_.pk, customer.last_decision_at(round_.pk), step):
-        return None
-    return latest
+    step = customer.answer_step(encounter.workspace) if any(customer.wants_step(item) for item in stored) else None
+    decided = customer.last_decision_at(round_.pk)
+    for item in stored:
+        if customer.export_current(item, round_.pk, decided, step):
+            item.step_now = step
+            return item
+    return None
 
 
 def _checked(encounter, kind, round_number):

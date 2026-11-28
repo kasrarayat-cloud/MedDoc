@@ -9488,6 +9488,63 @@ test('R3 (D-X-72): the preview plays the answer step and takes the answers POST 
   assert.equal(preview.HOLD, R3_HOLD);
 });
 
+test('R3 (repair round 3): the preview refuses each malformed answers POST as the server does, in its order and words', () => {
+  // refutation round 3 (U-r2-repairs-5): tests/fixtures/customer/answers-sends.json holds each body and the server's
+  // answer - tests/test_customer_r3.py PreviewAnswersParityTests sends every body to the real endpoint - and the preview
+  // answers each the same: a refusal's status and whole answer, a 201's round (its trigger, automatic and found_used)
+  const table = fixture('answers-sends.json');
+  const session = fixture('session.json');
+  const asking = preview.releaseThreeAsking();
+  const automatic = preview.automaticAnswers({ answers: [], started: Date.parse('2026-11-20T10:00:00Z') });
+  // the table's documents as the preview serves them: asking - its first question offers a found answer nobody acted
+  // on; earlier - asking nothing, an earlier found answer in force (the other one CPT Studio withdrew is not); running -
+  // the same while the round it started is coded (busy: nothing changes then)
+  const earlier = { ...asking, questions: [], answers: automatic };
+  const running = { ...earlier, progress: fixture('encounter-checking.json').progress, can_correct_date: false,
+    round: { ...asking.round, number: asking.round.number + 1, trigger: 'answers', finished_at: null },
+    answers: automatic.map(item => ({ ...item, can_change: false })) };
+  const [offered, , other] = asking.questions;
+  const inForce = automatic.find(item => !item.withdrawn).id;
+  const kept = { $IN_FORCE: inForce, $IN_FORCE_UPPER: inForce.toUpperCase(), $IN_FORCE_BRACED: `{${inForce}}` };
+  const documents = {
+    asking: [asking, { $Q_OFFERED: offered.id, $Q_OTHER: other.id, $OFFERED: offered.found.id, $OFFERED_UPPER: offered.found.id.toUpperCase() }],
+    earlier: [earlier, kept],
+    running: [running, kept],
+  };
+  assert.equal(offered.found.state, 'found');
+  assert.deepEqual(Object.keys(table.names).sort(), [...new Set(Object.values(documents).flatMap(([, names]) => Object.keys(names)))].sort(),
+    'every name of the table is made for the preview\'s documents');
+  // a body of the table made for one document, as tests/test_customer_r3.py answers_send_body makes it
+  const made = (value, names) => {
+    if (typeof value === 'string') return Object.hasOwn(names, value) ? names[value] : value;
+    if (Array.isArray(value)) return value.map(item => made(item, names));
+    if (value === null || typeof value !== 'object') return value;
+    const keys = Object.keys(value);
+    if (keys.length === 1 && keys[0] === '$repeat') return value.$repeat[0].repeat(value.$repeat[1]);
+    if (keys.length === 1 && keys[0] === '$many') return Array.from({ length: value.$many[1] }, () => made(value.$many[0], names));
+    return Object.fromEntries(keys.map(key => [key, made(value[key], names)]));
+  };
+  assert.ok(table.cases.length >= 60);
+  const differ = [];
+  for (const item of table.cases) {
+    const [doc, names] = documents[item.document];
+    const body = made(item.body, names);
+    assert.ok(!JSON.stringify(body).includes('$'), `${item.name}: every name of the table is made`);
+    const [status, answer] = preview.answersAnswer(doc, body, session);
+    const [code, error] = item.answer;
+    const want = code === 201 ? [201, { trigger: 'answers', automatic: false, found_used: item.found_used }]
+      : [code, code === 404 ? { error } : { error, details: {} }];
+    const got = code === 201 && status === 201
+      ? [status, { trigger: answer.round.trigger, automatic: answer.round.automatic, found_used: answer.round.found_used }] : [status, answer];
+    try {
+      assert.deepEqual(got, want);
+    } catch {
+      differ.push({ case: item.name, preview: got, server: want });
+    }
+  }
+  assert.deepEqual(differ, [], 'the preview answers every send of the table as the server does');
+});
+
 test('R3 (D-X-72): the preview\'s retry answers customer.round_json, every key of the contract\'s round', () => {
   // refutation round 1, contract-4: the retry act answers the round as the server's does (automatic false: a retry
   // round is never the automatic one; found_used, the found answers in force it is coded with)

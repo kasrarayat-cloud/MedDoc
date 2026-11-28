@@ -27,7 +27,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, transaction
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -1432,3 +1432,97 @@ class DenylistTests(SimpleTestCase):
                          {where(choice)})
         around = planted(clean, choice, f'The document says: «{vendor}» (page 2) by claude-opus-5')  # not the rendering
         self.assertIn(where(choice), {hit['where'] for hit in sc.scan_json(around, sc.scan_context(sc.quotations(around)))})
+
+
+# --- the preview's answers POST beside the server's (refutation round 3, U-r2-repairs-5) ---------------------------------
+
+ANSWERS_SENDS = Path(__file__).resolve().parent / 'fixtures' / 'customer' / 'answers-sends.json'
+
+
+def answers_send_body(value, names):
+    """A body of tests/fixtures/customer/answers-sends.json made for one document: each value that is exactly one of
+    ``names`` replaced by what it means there, {"$repeat": [text, n]} the text n times, {"$many": [value, n]} a list of n
+    copies (the reading tests/frontend/app.test.cjs gives the same table)."""
+    if isinstance(value, str):
+        return names.get(value, value)
+    if isinstance(value, list):
+        return [answers_send_body(item, names) for item in value]
+    if isinstance(value, dict):
+        if set(value) == {'$repeat'}:
+            text, times = value['$repeat']
+            return text * times
+        if set(value) == {'$many'}:
+            item, times = value['$many']
+            return [answers_send_body(item, names) for _ in range(times)]
+        return {key: answers_send_body(item, names) for key, item in value.items()}
+    return value
+
+
+@override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology',))
+class PreviewAnswersParityTests(r.CustomerCase, TestCase):
+    """Refutation round 3 (U-r2-repairs-5): the preview's answers POST (ops/dev_preview_server.cjs answersAnswer) refused
+    some malformed sends otherwise than the server - another order, other words, a 201 for what the server refuses. One
+    table, tests/fixtures/customer/answers-sends.json, now holds each body and the server's answer, and two tests read
+    it: this one sends every body to the real endpoint (studio.api.answers, studio.decisions) - each in a savepoint rolled
+    back, so every case meets its document as built - and tests/frontend/app.test.cjs feeds the same bodies to the
+    preview ("the preview refuses each malformed answers POST as the server does"). The table is the server's own answer,
+    so the preview cannot drift from the server unseen. A 201's found_used - how many answers found in the document the
+    round it starts is coded with - is the table's only where the server's rounds name the found answers in force (lane
+    A's phase A2, jobs.FOUND_KEY); a tree without it codes every round with none, and answers 0. Real rows: a GI practice,
+    ICD-10 on, the answer step showing."""
+
+    def documents(self):
+        """{name: (the encounter, the table's names for it)} for the table's three documents, of one reviewer."""
+        ws = f.workspace('Practice answers parity', slug=f.GI)
+        self.user = f.member(ws)
+
+        def searched():
+            enc = f.encounter(ws, self.user, service_date='2026-11-02', insurance='medicare')
+            f.paste(enc, self.user)
+            round_ = r.write_round(enc, codes=fa.CODES, questions=fa.QUESTIONS)
+            return enc, round_, fa.found(round_)
+
+        def in_force(state_):
+            enc, _round, row = searched()
+            act(row, Action.USED, actor=self.user)
+            later = r.write_round(enc, state_=state_, codes=[r.row('45385', 'ready')] if state_ == models.CodingRound.DONE
+                                  else (), trigger=models.CodingRound.ANSWERS)
+            models.CodingRound.objects.filter(pk=later.pk).update(context={**later.context, 'found': [fa.entry(row)]})
+            if state_ == models.CodingRound.QUEUED:
+                jobs.enqueue(jobs.CODE, encounter=enc, revision=later.revision, key=f'{jobs.CODE}:{later.pk}',
+                             requested_by=self.user)
+            ident = str(row.pk)
+            return enc, {'$IN_FORCE': ident, '$IN_FORCE_UPPER': ident.upper(), '$IN_FORCE_BRACED': f'{{{ident}}}'}
+
+        enc, round_, row = searched()
+        offered = str(row.pk)
+        return {'asking': (enc, {'$Q_OFFERED': fa.qid(round_, 'q1'), '$Q_OTHER': fa.qid(round_, 'q2'),
+                                 '$OFFERED': offered, '$OFFERED_UPPER': offered.upper()}),
+                'earlier': in_force(models.CodingRound.DONE), 'running': in_force(models.CodingRound.QUEUED)}
+
+    def test_every_send_of_the_table_is_answered_as_the_table_says(self):
+        table = json.loads(ANSWERS_SENDS.read_text(encoding='utf-8'))
+        documents = self.documents()
+        client = self.client_for(self.user)
+        self.assertGreaterEqual(len(table['cases']), 60)
+        for case in table['cases']:
+            with self.subTest(case=case['name']):
+                enc, names = documents[case['document']]
+                body = answers_send_body(case['body'], names)
+                self.assertNotIn('$', json.dumps(body), 'every name of the table is made')
+                with transaction.atomic():
+                    response = client.post(f'/api/encounters/{enc.pk}/answers', data=json.dumps(body),
+                                           content_type='application/json')
+                    transaction.set_rollback(True)
+                answered = response.json()
+                status, *error = case['answer']
+                if status == 201:
+                    used = case['found_used'] if hasattr(jobs, 'FOUND_KEY') else 0
+                    # read so that a refusal where the table says 201 fails here by assertion, never by a KeyError
+                    round_ = answered.get('round') if isinstance(answered.get('round'), dict) else {}
+                    self.assertEqual((response.status_code, round_.get('trigger'), round_.get('automatic'),
+                                      round_.get('found_used')), (201, 'answers', False, used), response.content[:300])
+                elif status == 404:
+                    self.assertEqual((response.status_code, answered), (404, {'error': error[0]}))
+                else:
+                    self.assertEqual((response.status_code, answered), (status, {'error': error[0], 'details': {}}))

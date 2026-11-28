@@ -371,8 +371,10 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 `201 {id, kind, fmt, filename, generated_at, download_url, current}`, or `200` with the same shape when a report of that
 round, kind and format is still current (made from the latest round, no decision on it since, and nothing it prints
 changed since - `reports[].current`'s rule): the stored copy is
-returned, not made again, and an `export.reused` audit row records the request (release 1, C5). The stored copy
-counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
+returned, not made again, and an `export.reused` audit row records the request (release 1, C5). Every stored copy of
+that round, kind and format is judged, newest first, and the newest current one is answered, with `current` true, as
+`reports[]` lists it: a draft's answer step can be switched off and back on, which makes an older copy the current one
+again (refutation round 3). The stored copy counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
 is named
 `CPT-Studio-<kind>-r<round>-<UTC time>.pdf`. The PDF is the only report made (owner direction 2026-11-21). Refused: a
 kind that is not one, or any format but `pdf` (400 "Choose a draft or an approved PDF report."); no round named (400); `round` is not the latest round's number (409 "This coding
