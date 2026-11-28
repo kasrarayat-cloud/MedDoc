@@ -1,0 +1,325 @@
+"""Dictation in the disposal (lane F, F2; DS-8 as revision 5 shrinks it; V1-D-22).
+
+studio.disposal destroys a practice's dictations - every row of every Dictation table, the names to print, every file
+under STATE_DIR/dictation/<practice>/ - and a document's disposal the dictation it became, beside the coder's tables, in
+the same transaction, the files after the commit, the folder proved empty. Each test names the shape it fails on: a
+dictation table or file left (mutation F-12's other half; the widened graph test in tests/test_disposal.py is its first);
+a disposal that commits under dictation work in flight or a standing dictation hold (F-13); Anthropic's line dropped or
+narrowed, a queued row left out of the certificate's counts, another practice's row counted, a document's certificate
+counting a dictation it did not remove, or a failed count printed as a number (F-14); a replay that leaves a restored
+dictation. Synthetic data only; files in a temporary STATE_DIR.
+"""
+import json
+import os
+import tempfile
+import uuid
+from datetime import timedelta
+from pathlib import Path
+from unittest import mock
+
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from dictation import audio_store, sweeps
+from dictation import models as dm
+from studio import disposal, models
+from tests import dictation_support as ds
+from tests.support import coding as f
+
+LAYERS = 'docs/foundation/mutations/synthetic-dictation-disposal.md@0000000'
+REASON = 'Synthetic: the practice ended its contract and chose destruction in writing.'
+ELEVENLABS = ("ElevenLabs' copies of this practice's dictations, each recording and its transcript in the account's "
+              "speech-to-text history: each transcript we can name is deleted by us after our audio is deleted, where "
+              "the vendor-copy setting allows it, and kept until the owner's go where it does not; whether that delete "
+              "also removes the vendor's recording is not confirmed; those of the dictations this certificate covers "
+              "that were not yet deleted when it was made are counted on it; a send whose outcome was never known, "
+              "that ended in a server error, or whose answer could not be read may have left copies we cannot name; "
+              "its debugging and moderation logs may still keep related data, and deleted items stay in its backups "
+              "up to 30 days.")
+ANTHROPIC = ("Anthropic's copies of what was sent to write a note (each confirmed transcript, every Write again and Try "
+             "again included, whether the note was signed, discarded or never finished), until its 30-day retention "
+             "ends, unless zero data retention was expressly authorized.")
+PCM = b'\x02\x00' * 8000
+
+
+class DisposalCase(TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.state = Path(self.tmp.name) / 'state'
+        override = override_settings(STATE_DIR=self.state, ORIGINALS_DIR=self.state / 'originals',
+                                     FILES_ENCRYPTION='off', FILES_KEK_FILE='')
+        override.enable()
+        self.addCleanup(override.disable)
+        idle = mock.patch.object(disposal, 'switch_in_progress', return_value='')
+        idle.start()
+        self.addCleanup(idle.stop)
+        self.ws, self.other_ws = ds.practice(), ds.practice()
+        self.doctor, self.membership = ds.owner(self.ws)
+        self.outsider, self.other_membership = ds.owner(self.other_ws)
+
+    def files_for(self, dictation, *, signed=False):
+        segment = audio_store.store_segment(dictation, PCM)
+        dm.AudioSegment.objects.create(dictation=dictation, index=0, client_key=uuid.uuid4(), size=segment.size,
+                                       sha256=segment.sha256, stored_name=segment.name)
+        wav = audio_store.store_wav(dictation, b'RIFF' + b'\x00' * 40 + PCM)
+        dm.Dictation.objects.filter(pk=dictation.pk).update(wav_name=wav.name, wav_sha256=wav.sha256)
+        if signed:
+            pdf = audio_store.store_note_file(dictation, 'pdf', b'%PDF-1.7 synthetic dictated note %%EOF')
+            dm.NoteFile.objects.create(signature=dictation.signature, fmt='pdf', stored_name=pdf.name,
+                                       download_name='QuillMD-note.pdf', sha256=pdf.sha256, size=pdf.size,
+                                       renderer_version='synthetic@1')
+
+    def signed(self, membership=None, *, document=False):
+        membership = membership or self.membership
+        dictation = ds.dictation(membership, state=dm.Dictation.SIGNED)
+        self.files_for(dictation, signed=True)
+        encounter = None
+        if document:
+            encounter = f.encounter(membership.workspace, membership.user, title='ZZ-TITLE-MARKER dictated')
+            revision = f.paste(encounter, membership.user, text=dictation.signature.text)
+            dm.DictationLink.objects.create(dictation=dictation, signature=dictation.signature, revision=revision,
+                                            text_sha256=dictation.signature.text_sha256)
+        return dictation, encounter
+
+    def unsigned(self, membership=None):
+        dictation = ds.dictation(membership or self.membership, state=dm.Dictation.TRANSCRIBED)
+        ds.speech_run(dictation)
+        self.files_for(dictation)
+        return dictation
+
+    def folder(self, dictation):
+        return self.state / 'dictation' / str(dictation.workspace_id) / str(dictation.pk)
+
+    def dispose_practice(self, ws=None):
+        ws = ws or self.ws
+        disposal.close(ws.pk, by='Synthetic Operator', reason=REASON)
+        plan = disposal.plan(disposal.workspace_scope(ws.pk), by='Synthetic Operator', reason=REASON)
+        event, outcome = disposal.execute(plan.pk, by='Synthetic Operator', approved_by='Synthetic Approver',
+                                          authorization_ref=LAYERS)
+        return plan, event, outcome
+
+    def dispose_document(self, encounter):
+        plan = disposal.plan(disposal.document_scope(encounter.pk), by='Synthetic Operator', reason=REASON)
+        event, outcome = disposal.execute(plan.pk, by='Synthetic Operator', approved_by='Synthetic Approver',
+                                          authorization_ref=LAYERS)
+        return plan, event, outcome
+
+    def rows_of(self, ws):
+        """{table: rows} of every Dictation table a disposal deletes, for practice ``ws``."""
+        scope = disposal.Scope(disposal.WORKSPACE, ws.pk, ())
+        return {model._meta.db_table: disposal.dictation_rows(model, scope).count()
+                for model in disposal.dictation_models_listed()}
+
+
+class PracticeDisposalTests(DisposalCase):
+    def test_every_dictation_row_and_file_goes_and_the_queue_and_the_switch_rows_stay(self):
+        unsigned, (signed, _) = self.unsigned(), self.signed()
+        theirs = self.unsigned(self.other_membership)
+        before_theirs = self.rows_of(self.other_ws)
+        self.assertTrue(all(self.rows_of(self.ws)[model._meta.db_table] for model in
+                            (dm.Dictation, dm.AudioSegment, dm.DictationRun, dm.NoteSignature, dm.NoteFile,
+                             dm.PrintName)))
+        plan, event, outcome = self.dispose_practice()
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertEqual(self.rows_of(self.ws), {table: 0 for table in self.rows_of(self.ws)})
+        self.assertEqual(plan.counts['rows'][dm.Dictation._meta.db_table], 2)
+        self.assertEqual(event.counts['deleted'][dm.PrintName._meta.db_table], 1)
+        self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())  # the folder, proved empty and removed
+        self.assertEqual((event.files['remaining'], event.files['deleted']), (0, 5))  # 2 segments, 2 WAVs, 1 PDF
+        self.assertTrue(dm.DictationAccess.objects.filter(workspace=self.ws).exists())  # kept, with its reason
+        queued = dm.VendorCopyDeletion.objects.filter(workspace_id=self.ws.pk)
+        self.assertEqual(sorted(row.dictation_id for row in queued), sorted([unsigned.pk, signed.pk]))
+        self.assertEqual({row.origin for row in queued}, {dm.VendorCopyDeletion.DISPOSAL})
+        self.assertEqual(self.rows_of(self.other_ws), before_theirs)  # another practice untouched
+        self.assertTrue(self.folder(theirs).exists())
+        self.assertEqual(event.counts['vendor_copies'],
+                         {'confirmed': 0, 'left': 2, 'no_id': 0, 'waiting': 2, 'not_confirmed': 0})
+
+    def test_the_manifest_names_each_dictation_file_and_a_change_makes_the_plan_stale(self):
+        dictation = self.unsigned()
+        disposal.close(self.ws.pk, by='Synthetic Operator', reason=REASON)
+        plan = disposal.plan(disposal.workspace_scope(self.ws.pk), by='Synthetic Operator', reason=REASON)
+        manifest = {entry['name']: entry for entry in disposal.plan_manifest(plan)}
+        mine = sorted(name for name in manifest if name.startswith(f'dictation/{self.ws.pk}/{dictation.pk}/'))
+        self.assertEqual(len(mine), 2)
+        for name in mine:
+            path = self.folder(dictation) / name.rsplit('/', 1)[1]
+            self.assertEqual(manifest[name]['bytes'], path.stat().st_size)
+        self.assertEqual(plan.files['files'], 2)
+        audio_store.store_segment(dictation, b'\x03\x00' * 10)  # a file added after the plan
+        with self.assertRaises(disposal.Refused) as refused:
+            disposal.execute(plan.pk, by='Synthetic Operator', approved_by='Synthetic Approver',
+                             authorization_ref=LAYERS)
+        self.assertIn('stale', ' '.join(refused.exception.reasons))
+        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
+    def test_an_entry_the_command_does_not_understand_refuses_with_nothing_destroyed(self):
+        dictation = self.unsigned()
+        disposal.close(self.ws.pk, by='Synthetic Operator', reason=REASON)
+        target = Path(self.tmp.name) / 'elsewhere'
+        target.write_bytes(b'not the store\'s')
+        (self.folder(dictation) / 'a-link').symlink_to(target)
+        with self.assertRaises(disposal.Refused):
+            disposal.plan(disposal.workspace_scope(self.ws.pk), by='Synthetic Operator', reason=REASON)
+        self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+        self.assertEqual(target.read_bytes(), b'not the store\'s')
+
+    def test_both_cannot_reach_lines_verbatim_in_the_tuple_and_in_a_printed_certificate(self):
+        self.assertIn(ELEVENLABS, disposal.CANNOT_REACH)
+        self.assertIn(ANTHROPIC, disposal.CANNOT_REACH)
+        self.assertEqual((disposal.ELEVENLABS_COPIES, disposal.ANTHROPIC_NOTE_COPIES), (ELEVENLABS, ANTHROPIC))
+        self.signed()
+        _, event, _ = self.dispose_practice()
+        text = disposal.certificate(event)
+        self.assertIn(f'- {ELEVENLABS}', text)
+        self.assertIn(f'- {ANTHROPIC}', text)
+        # the coder's own Anthropic line stays as it was beside it
+        self.assertIn("Anthropic's copies of what was sent for coding", text)
+
+
+class OpenWorkTests(DisposalCase):
+    """F-13: a disposal never commits under a transcription in flight, a queued note, or a standing dictation hold."""
+
+    def refused_for(self, words):
+        with self.assertRaises(disposal.Refused) as refused:
+            disposal.plan(disposal.workspace_scope(self.ws.pk), by='Synthetic Operator', reason=REASON)
+        self.assertIn(words, ' '.join(refused.exception.reasons))
+
+    def test_each_kind_of_open_work_refuses_until_it_ends(self):
+        disposal.close(self.ws.pk, by='Synthetic Operator', reason=REASON)
+        dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+        for state in (dm.DictationJob.QUEUED, dm.DictationJob.RUNNING):
+            with self.subTest(job=state):
+                job = dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.TRANSCRIBE, state=state)
+                self.refused_for('dictation job(s) are queued or running')
+                dm.DictationJob.objects.filter(pk=job.pk).update(state=dm.DictationJob.SUCCEEDED)
+        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+            with self.subTest(run=state):
+                run = ds.speech_run(dictation, state=state)
+                self.refused_for('dictation send(s) are reserved or in flight')
+                dm.DictationRun.objects.filter(pk=run.pk).update(state=dm.DictationRun.FAILED)
+        failed = ds.speech_run(dictation, state=dm.DictationRun.FAILED, transcription_id='')
+        hold = dm.DictationHold.objects.create(account='elevenlabs', reason='auth', http_status=401, run=failed)
+        self.refused_for('dictation hold(s) set by its runs still stand')
+        scope = disposal.workspace_scope(self.ws.pk)
+        self.assertEqual(disposal.open_work(scope, holds_only=True),
+                         ['1 dictation hold(s) set by its runs still stand; release them first.'])
+        dm.DictationHoldRelease.objects.create(hold=hold, released_by=ds.OPERATOR, note='synthetic release')
+        plan = disposal.plan(scope, by='Synthetic Operator', reason=REASON)
+        self.assertEqual(plan.stage, models.DisposalEvent.PLANNED)
+
+    def test_a_replay_refuses_on_a_standing_hold_but_not_on_work_a_restore_left(self):
+        dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+        dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.TRANSCRIBE)
+        ds.speech_run(dictation, state=dm.DictationRun.SENDING)
+        scope = disposal.workspace_scope(self.ws.pk)
+        self.assertEqual(disposal.open_work(scope, holds_only=True), [])
+        self.assertEqual(len(disposal.open_work(scope)), 2)
+
+
+class DocumentDisposalTests(DisposalCase):
+    def test_a_document_takes_the_dictation_it_became_and_nothing_else(self):
+        mine, encounter = self.signed(document=True)
+        kept, other_encounter = self.signed(document=True)
+        unsigned = self.unsigned()
+        plan, event, outcome = self.dispose_document(encounter)
+        self.assertEqual(event.stage, models.DisposalEvent.COMPLETED, disposal.certificate(event))
+        self.assertFalse(dm.Dictation.objects.filter(pk=mine.pk).exists())
+        self.assertFalse(self.folder(mine).exists())
+        for dictation in (kept, unsigned):
+            self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+            self.assertTrue(self.folder(dictation).exists())
+        self.assertTrue(dm.PrintName.objects.filter(membership=self.membership).exists())  # a document keeps it
+        self.assertEqual(plan.counts['rows'][dm.DictationLink._meta.db_table], 1)
+        self.assertEqual(event.counts['deleted'][dm.DictationLink._meta.db_table], 1)
+        self.assertEqual(outcome.dictation_ids, (mine.pk,))
+        self.assertEqual(event.counts['vendor_copies'], {'confirmed': 0, 'left': 1, 'no_id': 0, 'waiting': 1,
+                                                         'not_confirmed': 0})
+        self.assertIn(f'- {ELEVENLABS}', disposal.certificate(event))
+        self.assertIn(f'- {ANTHROPIC}', disposal.certificate(event))
+
+
+class VendorCopyCountTests(DisposalCase):
+    """V1-D-22's certificate counts: the deletes confirmed and the copies left, by kind, in the disposal's scope."""
+
+    def test_under_delete_with_the_drain_not_run_the_copies_are_left_never_zero(self):
+        self.signed()  # its audio still kept: no queue row yet; the disposal writes it
+        with override_settings(DICTATION_VENDOR_DELETE='delete'):
+            _, event, _ = self.dispose_practice()
+        self.assertEqual(event.counts['vendor_copies'], {'confirmed': 0, 'left': 1, 'no_id': 0, 'waiting': 0,
+                                                         'not_confirmed': 1})
+        text = disposal.certificate(event)
+        self.assertIn('0 delete(s) confirmed; 1 copy or copies left', text)
+        self.assertIn('1 not yet confirmed deleted', text)
+        self.assertNotIn('0 copy or copies left', text)
+
+    def test_each_kind_is_counted_in_the_practices_scope_only(self):
+        signed, _ = self.signed()
+        done_row = dm.VendorCopyDeletion.objects.create(account='elevenlabs', transcription_id='synth' + 'd' * 15,
+                                                        workspace_id=self.ws.pk, dictation_id=uuid.uuid4(),
+                                                        run_id=uuid.uuid4(), origin=dm.VendorCopyDeletion.SWEEP)
+        dm.VendorCopyDeletionDone.objects.create(queue=done_row, http_status=200)
+        discarded = uuid.uuid4()  # a dictation this practice discarded earlier: its no_id row stays and is counted
+        dm.VendorCopyDeletion.objects.create(account='elevenlabs', no_id=True, workspace_id=self.ws.pk,
+                                             dictation_id=discarded, run_id=None, origin=dm.VendorCopyDeletion.WORKER)
+        dm.VendorCopyDeletion.objects.create(account='elevenlabs', transcription_id='synth' + 'e' * 15,
+                                             workspace_id=self.other_ws.pk, dictation_id=uuid.uuid4(),
+                                             run_id=uuid.uuid4(), origin=dm.VendorCopyDeletion.SWEEP)
+        _, event, _ = self.dispose_practice()
+        copies = event.counts['vendor_copies']
+        self.assertEqual(copies, {'confirmed': 1, 'left': 2, 'no_id': 1, 'waiting': 1, 'not_confirmed': 0})
+        in_scope = dm.VendorCopyDeletion.objects.filter(workspace_id=self.ws.pk)
+        self.assertEqual(copies['left'], in_scope.filter(done__isnull=True).count())
+        self.assertIn('1 may be at the vendor', disposal.certificate(event))
+        self.assertIn('1 waiting for the owner\'s go to delete', disposal.certificate(event))
+
+    def test_a_documents_certificate_counts_the_dictation_it_removed_and_no_other(self):
+        sweeps_now = timezone.now()
+        early = [self.signed()[0] for _ in range(2)]
+        for dictation in early:  # signed 31 days ago: the audio sweep writes their waiting rows
+            dm.Dictation.objects.filter(pk=dictation.pk).update(signed_at=sweeps_now - timedelta(days=31))
+        with self.captureOnCommitCallbacks(execute=True):
+            sweeps.run(sweeps_now)
+        self.assertEqual(dm.VendorCopyDeletion.objects.filter(dictation_id__in=[d.pk for d in early]).count(), 2)
+        third, encounter = self.signed(document=True)
+        dm.VendorCopyDeletion.objects.create(account='elevenlabs', no_id=True, workspace_id=self.ws.pk,
+                                             dictation_id=third.pk, run_id=None, origin=dm.VendorCopyDeletion.WORKER)
+        _, event, _ = self.dispose_document(encounter)
+        self.assertEqual(event.counts['vendor_copies'], {'confirmed': 0, 'left': 2, 'no_id': 1, 'waiting': 1,
+                                                         'not_confirmed': 0})
+
+    def test_a_count_that_fails_is_not_known_never_a_number_and_the_run_fails(self):
+        self.signed()
+        with mock.patch.object(disposal, 'vendor_copy_counts', side_effect=RuntimeError('synthetic count failure')):
+            _, event, _ = self.dispose_practice()
+        self.assertEqual(event.stage, models.DisposalEvent.FAILED)
+        self.assertIsNone(event.counts['vendor_copies'])
+        self.assertIn('counts: RuntimeError', event.counts['problems'])
+        text = disposal.certificate(event)
+        self.assertIn('deletes confirmed not known; copies left not known', text)
+        self.assertNotIn('copy or copies left (', text)
+
+    def test_an_event_from_before_dictation_prints_no_vendor_line(self):
+        self.assertEqual(disposal.vendor_copy_lines({'audit_rows_kept': 3}), [])
+
+
+class ReplayTests(DisposalCase):
+    def test_a_replay_destroys_a_restored_dictation_again(self):
+        self.signed()
+        self.dispose_practice()
+        ledger = disposal.ledger_lines()
+        # a restore from a backup older than the disposal brings a dictation, its files and its name back
+        restored = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBED)
+        self.files_for(restored)
+        ds.print_name(self.membership, 'Dr Restored Synthetic')
+        report = disposal.replay(ledger)  # the dry run sees it
+        item = next(item for item in report['items'] if item['needed'])
+        self.assertTrue(item['remains']['rows'][dm.Dictation._meta.db_table])
+        self.assertGreater(item['remains']['files'], 0)
+        report = disposal.replay(ledger, execute_it=True, by='Synthetic Operator', approved_by='Synthetic Approver',
+                                 authorization_ref=LAYERS)
+        self.assertIsNone(report['stopped'], json.dumps(report, default=str)[:2000])
+        self.assertFalse(dm.Dictation.objects.filter(pk=restored.pk).exists())
+        self.assertFalse(dm.PrintName.objects.filter(membership__workspace=self.ws).exists())
+        self.assertFalse((self.state / 'dictation' / str(self.ws.pk)).exists())
