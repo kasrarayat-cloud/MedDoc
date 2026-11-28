@@ -725,6 +725,19 @@ class EndsEarlyTests(StepCase):
     def test_a_round_settled_while_the_answer_checker_sends_gets_nothing_of_the_step(self):
         self.assert_settled_meanwhile_gets_nothing(self)
 
+    def test_a_guard_that_cannot_write_logs_no_error_message(self):
+        # lane A2's refutation round 1 (falsegreen-5): the step logs an error's class only - a database error's message
+        # can quote the row it refused - and AnswerStepUnsettled carries none of the guard's error, so run_job's
+        # traceback of it holds no message either
+        marker = 'synthetic-row-text-7f3c'
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, '_end_search', side_effect=DatabaseError(marker)), \
+                self.assertLogs('studio.jobs', 'ERROR') as logged:
+            round_, job = self.code(fake)
+        self.assertEqual((round_.state, job.state), (Round.RUNNING, Job.FAILED))
+        self.assertTrue([line for line in logged.output if 'AnswerStepUnsettled' in line])  # its traceback was logged
+        self.assertNotIn(marker, '\n'.join(logged.output))
+
     def test_a_write_the_guard_cannot_make_either_is_left_to_the_sweep_never_failed(self):
         # D-X-60: an exception after the combination is written never makes the round FAILED - not even when the
         # guard's own write fails: the round stays running, the stale sweep cancels it, and a Resume finishes it

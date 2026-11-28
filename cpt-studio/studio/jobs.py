@@ -998,7 +998,9 @@ def _answer_step(job, round_, document, coder, plan, round_done) -> dict:
         return _end_search(job, round_, document, plan, search, round_done, guard=True)
     except Exception as exc:  # noqa: BLE001 - logged; the stale sweep settles the round (D-X-60)
         log.error('the answer step could not write round %s done (%s)', round_.pk, type(exc).__name__)
-        raise AnswerStepUnsettled(str(round_.pk)) from exc
+        # from None (lane A2's refutation round 1, falsegreen-5): run_job logs this exception's traceback, which would
+        # carry the guard's error and its message - a database error's can quote the row it refused - as its cause
+        raise AnswerStepUnsettled(str(round_.pk)) from None
 
 
 def _search(job, round_, document, coder, plan, search):
