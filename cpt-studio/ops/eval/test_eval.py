@@ -1001,19 +1001,23 @@ class CostAndTimeTests(unittest.TestCase):
             base = Path(folder)
             ledger = report.init_ledger(base / 'ledger')
             export = self.upload(base, ENCOUNTER, '2026-12-01T10:00:00+00:00')
-            for pair, arm in (('p2', 'on'), ('P2 ', 'on'), ('', 'on'), ('P4', 'on'), ('P2', 'off'), ('R1', 'checker')):
+            for pair, arm, said in (('p2', 'on', 'invalid choice'), ('P2 ', 'on', 'invalid choice'), ('', 'on', 'invalid choice'),
+                                    ('P4', 'on', 'invalid choice'), ('P2', 'off', 'has one arm, on'),
+                                    ('R1', 'checker', 'has one arm, on')):
                 with self.subTest(pair=pair, arm=arm):
                     with self.assertRaises(report.ReportInputError):
                         report.document_report(synthetic_export(), ENCOUNTER, doc_id='p2r', length='realistic',
                                                pair=pair, arm=arm)
-                    with contextlib.redirect_stderr(io.StringIO()):
-                        try:  # argparse refuses a pair or an arm that is not one of its choices (SystemExit 2)
+                    stderr = io.StringIO()
+                    with contextlib.redirect_stderr(stderr):
+                        try:  # argparse refuses a pair that is not one of its choices (SystemExit 2), the rest main
                             code = report.main(['document', '--export', str(export), '--encounter', ENCOUNTER, '--doc-id',
                                                 'p2r', '--length', 'realistic', '--pair', pair, '--arm', arm, '--ledger',
                                                 str(ledger)])
                         except SystemExit as exc:
                             code = exc.code
                     self.assertEqual(code, 2)
+                    self.assertIn(said, stderr.getvalue())
                     self.assertEqual(list(ledger.glob('*.json')), [ledger / report.LEDGER_MARKER])  # nothing filed
         acceptance = final_acceptance()
 
@@ -1029,7 +1033,7 @@ class CostAndTimeTests(unittest.TestCase):
                             ('a format document filed under P3', doc('P3', FORMAT_DOCS[1])),
                             ('a document no slot names, under P2', doc('P2', 'p2-real')),
                             ('a document no slot names, under FORMAT', doc('FORMAT', 'dev-other')),
-                            ('a pair that is not one of the six', doc('p2', 'p2r'))):
+                            ('a pair that is not one of the six', doc('p2', 'p2-other'))):
             with self.subTest(name):
                 with self.assertRaises(report.ReportInputError) as raised:
                     report.ceiling_check(ledger + [wrong], acceptance, 'pair')
@@ -1037,6 +1041,12 @@ class CostAndTimeTests(unittest.TestCase):
         # the draft's slots are LEAD: a sealed pair's documents are not held to slots no one filled
         draft = json.loads((EVAL / 'acceptance-r3.json').read_text(encoding='utf-8'))
         self.assertEqual(report.ceiling_check(ledger + [doc('P2', 'p2-real')], draft, 'pair')['verdict'], 'STOP')
+        # but a committed document is held to its own pair even under a pair whose slots are not filled
+        partial = final_acceptance()
+        partial['gate']['reserve']['R2'] = {'short': 'LEAD', 'realistic': 'LEAD'}
+        with self.assertRaises(report.ReportInputError) as raised:
+            report.ceiling_check(ledger + [doc('R2', 'p2r')], partial, 'pair')
+        self.assertIn("committed under P2, not R2", str(raised.exception))
 
     def test_the_time_and_throughput_report(self):
         export = synthetic_export()
@@ -1588,6 +1598,10 @@ class JudgeTests(unittest.TestCase):
             'an attempt the ledger does not hold': (
                 lambda data: attempt(data, again(gate_doc(data, 'p3r')), ok=False),
                 'p3r', "an attempt whose cost report is not one of the ledger's reports"),
+            # finding M-r2-paid-4: a ledger report names a committed slot under its own pair
+            'an upload filed under another pair': (
+                lambda data: data['ledger'].append(again(gate_doc(data, 'p3r'), pair='P2', invalid=['cost_mismatch'])),
+                "'p3r' (pair 'P2', upload 'enc-p3r-other')", 'committed under P3, not P2'),
         }
         for name, (change, where, why) in refused.items():
             with self.subTest(name):
