@@ -338,6 +338,11 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   only the worker mounts the file there, read-only (the web builds nothing that
   needs it). Every one-shot runs with the coder disabled. No access check runs:
   the install sends nothing to the vendor.
+  Release 3 (FEATURES-SPEC R3-1): the web, the worker and every one-shot are
+  also given its four settings, `CPT_STUDIO_ICD10`, `CPT_STUDIO_AUTO_ANSWER`,
+  `CPT_STUDIO_ANSWER_EFFORT` and `CPT_STUDIO_FEATURE_SPECIALTIES`, at the
+  installer's own constants, and the receipt records them as `features`
+  (**Release 3's features: on, off, and a specialty added**, below).
   After migrating (as before), and right before anything is started or
   stopped, it reads how the site is served and so how the pair is replaced
   (containers first, the vhost only where it decides), refusing - starting and
@@ -1176,6 +1181,121 @@ stage is live (or copy its vhost receipts into the new one): without the receipt
 the stage is not provably this installer's and `rollback-vhost` refuses. `verify` compares the other
 Let's Encrypt lineages only; this domain's own lineage may already be in the
 reinstall's preflight baseline.
+
+## Release 3's features: on, off, and a specialty added (FEATURES-SPEC 9.9)
+
+Release 3 (FEATURES-SPEC R3-1) adds four settings. Each is a constant in
+`ops/install.py` beside `CODING_EFFORT`, written by `runtime_env` into every
+container it gives the coder's effort: the web and the worker of an `app` (the
+incoming web of a blue/green switch included), a `switch-back`'s earlier pair,
+and every one-shot of the app image (the migrate, the dispose step, `manage`).
+`cptstudio/settings.py` refuses any other value at start, so neither the web nor
+the worker starts with one.
+
+| constant | environment | release 3 installs | allowed |
+|---|---|---|---|
+| `ICD10` | `CPT_STUDIO_ICD10` | `off` | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
+| `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
+| `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
+| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `gastroenterology` | one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
+
+The two features act only in a workspace whose specialty is in
+`FEATURE_SPECIALTIES` (`studio.features.for_workspace`): in every other
+workspace both are off, whatever `ICD10` and `AUTO_ANSWER` say (D-F-55). With
+both off, and outside the scope, the coder is sent release 2's requests, byte
+for byte, for every document with no found answer in force (F1; pinned by
+`tests/test_request_identity.py`).
+
+**A value changes only with the revision.** It is no argument of `app`, and no
+file on the host holds it (a line for it in `/etc/cpt-studio/app.env` is
+refused: only the secret key and the database password may stand there). The
+installer that starts a container writes its own constants, and
+`ops/test_install_release3.py` pins every value, so a change fails CI until that
+test changes with it, in the same reviewed commit. `cptstudio/settings.py`'s
+defaults never move with it: they stay `off`, `off`, `high` and
+`gastroenterology`, release 2's behaviour, so the flags-off pins hold on every
+head (D-X-41).
+Each `app` receipt records the four as `features`: the environment names and
+the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated,
+beside `coding` - in the receipt of a success, and in that of a failure once
+the new pair runs. The post-check reads the same four names from the running
+web and worker (FEATURES-SPEC 9.6).
+
+**At once, for the auto-answer: the answer hold (R3-13), with no deploy.** On
+the admin host's operator console, with the operator's second factor: `POST
+/ops/answers/holds` (a note, and optionally `withdraw_since`, a date) sets a
+hold; `POST /ops/answers/release` (a note) releases it; the GET of the first
+lists, ids and counts only, the encounters whose latest round rests on a found
+answer used since a date the operator gives. While a hold stands no answer step
+starts, no found answer is accepted, a member's "Use" is refused (409), and
+rounds finish as in release 2: at once for acceptances, automatic rounds and
+"Use", and at the next round for searches. With `withdraw_since`, every found
+answer in force whose use was recorded on or after that date is withdrawn: it
+leaves every later context, and a release never reinstates it. A confirmed
+wrong automatic answer sets the hold, its `withdraw_since` covering the answers
+it may have touched, until its class is fixed. ICD-10 has no hold: it changes
+by setting alone.
+
+**By setting: a reviewed change of the constant, then `app` under its own small
+declaration.**
+
+1. **The gate first.** A feature is turned on only when its own gates allow:
+   `ICD10` `on` once its gates pass (FEATURES-SPEC 8), and `checker` only after
+   I9's report (D-F-4; the owner's yes is given, D435); `AUTO_ANSWER` `show`
+   once the A gates pass with every decision-point kind asked at least once
+   (D-F-47), and `auto` once they pass on the zero-touch path, the owner has
+   looked (class c), and no sooner than 14 days after release 3's install with
+   no `switch-back` (D-F-43); `ANSWER_EFFORT` as the format pair measured it
+   (R3-20). **On the live site `AUTO_ANSWER` stays `off` while D429's flag
+   stands**: until the Anthropic BAA is signed, or the owner confirms the live
+   documents hold no patient details (D-F-45; sooner is the owner's risk to
+   accept, as security official, D411); and before the search serves real
+   documents, a recorded human sample audit of automatic answers is in place
+   (D-F-36). Turning a feature off waits for no gate: it is the same reviewed
+   change and `app`.
+2. **The change**: on a branch from `main`, one PR holding the constant in
+   `ops/install.py` and the declared values in `ops/test_install_release3.py`
+   (its `DECLARED` and `DeclaredValuesTests`), and no other code; merged through
+   `scripts/merge-pr.sh`, its merge commit's runs cited.
+3. **The declaration**, committed before the act, in
+   `docs/foundation/mutations/` (the ruled-act door's directory). It names the
+   new revision, and its expected delta is **nothing but the image ids and the
+   setting**: the web's and the worker's image ids; the changed key at its new
+   value in both containers' environment, the other three as they were; no
+   migration (if `image` reads one, this is not a settings change: stop); no
+   session ended; the clinical counts unchanged. Its HIPAA line is dated and
+   never "none": turning the search on adds sends of the same document to the
+   same vendor (D-F-45). A specialty joining carries its pair's results.
+4. **The phases**, as for any new revision (**Reinstalling a new revision**),
+   with `converter` before `app`, which refuses until a healthy converter of
+   this revision runs: `preflight`, `image`, `converter`, `app` in the running
+   pair's coding mode (on the live site `--coding-mode live --authorization-ref
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md`), `passages`,
+   `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
+   out, a tab open across it is asked to reload, and coding pauses while the
+   worker is handed over.
+5. **After**: the `app` receipt's `features` names the new value; the
+   post-check reads the four from the running containers and compares them with
+   the declaration. A difference the declaration does not name is the finding.
+
+**A `switch-back` does not undo a setting.** It starts the earlier pair with
+this installer's constants, the four as it gives every container (as it does
+the coder's effort), so after a settings change it returns the earlier image
+with the new value. The way back is the reverse change by the same procedure;
+for the auto-answer, the hold first, at once. A `switch-back` to release 2
+shows neither feature only because release 2 reads none of the four
+(FEATURES-SPEC 9.7).
+
+**Neurosurgery and orthopedic surgery, later.** Both features stay off in those
+workspaces (D-F-55) until their own pair - one short and one realistic
+document, one pair at a time (D390 (f)) - has run with the owner's go; its cost
+is outside release 3's $20 (class d). Then the specialty joins by the same
+reviewed change - `FEATURE_SPECIALTIES` gains its slug, and `DECLARED` the
+comma-separated value (`gastroenterology,neurosurgery`) - and an `app`, the
+pair's results in its small declaration. Only a slug `cptstudio/settings.py`
+already holds (`SPECIALTY_SLUGS`) can join: a new specialty is first a
+provisioning change and a release of its own (`tests/test_features.py` holds the
+settings' slugs equal to `provision`'s and to the installer's names).
 
 ## Switching back (post-success rollback without interruption)
 
