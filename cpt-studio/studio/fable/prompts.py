@@ -217,12 +217,21 @@ LISTING_KEYS_DX = LISTING_KEYS + ('diagnosis_pointers',)
 DIAGNOSIS_LISTING_KEYS = ('line', 'code', 'status', 'question_ids')
 
 
+FOUND_HEADING = ("Passages found in the document for earlier questions, and how the coding review read them (not the "
+                 "practice's answers; read each passage in the document):")
+FOUND_READING = 'The coding review read this as: '
+
+
 def practice_context(context: dict) -> str:
     """The practice's information for one round (CodingRound.context): the date of service and insurance entered at
     upload and every earlier answer, said to be outside the document. Release 3 (D-X-65, lane A): a date of service a
     member corrected after upload (the context's service_date_corrected, present only in a round coded with ICD-10 on:
-    studio.jobs.context_snapshot) is its own sentence after the upload sentence; a context without it renders release
-    2's text exactly."""
+    studio.jobs.context_snapshot) is its own sentence after the upload sentence; and the found answers in force when the
+    round was made (the context's found, present only when one was: R3-12, D-F-33) are a block of their own after the
+    practice's answers - each question, then each of its passages as the document's own words
+    (studio.fable.answers.passage_rendering: with its page, or none for a text or pasted document, D-X-66), then the
+    coding review's reading, labelled as its reading and never as the practice's answer. A context with neither renders
+    release 2's text exactly."""
     context = context if isinstance(context, dict) else {}
     service_date = context.get('service_date')
     if not isinstance(service_date, str) or not service_date.strip():
@@ -239,6 +248,19 @@ def practice_context(context: dict) -> str:
     if answers:
         text += '\n\nThe practice answered earlier questions:\n' + '\n'.join(
             f"Q: {item['question']}\nA: {item['answer']}" for item in answers)
+    found = context.get('found')
+    found = [item for item in (found if isinstance(found, list) else ())
+             if isinstance(item, dict) and isinstance(item.get('question'), str) and isinstance(item.get('reading'), str)]
+    if found:
+        from .answers import passage_rendering  # here: studio.fable.answers imports this module
+
+        text += f'\n\n{FOUND_HEADING}\n' + '\n'.join(
+            '\n'.join([f"Q: {item['question']}"]
+                      + [passage_rendering(quote) for quote in (item.get('quotes') if isinstance(item.get('quotes'), list)
+                                                                 else ()) if isinstance(quote, dict)
+                         and isinstance(quote.get('text'), str)]
+                      + [FOUND_READING + item['reading']])
+            for item in found)
     return text
 
 

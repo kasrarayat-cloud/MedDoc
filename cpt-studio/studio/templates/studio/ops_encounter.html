@@ -78,7 +78,7 @@
 
 {% for item in rounds %}
 <section class="card">
-<h2>Round {{ item.round.number }} · {{ item.round.trigger }} · {{ item.round.state }}{% if item.round.failure_kind %} · <span class="flag bad">{{ item.round.failure_kind }}</span>{% endif %}</h2>
+<h2>Round {{ item.round.number }} · {{ item.round.trigger }}{% if item.automatic_after %} · automatic, after round {{ item.automatic_after }}{% endif %} · {{ item.round.state }}{% if item.round.failure_kind %} · <span class="flag bad">{{ item.round.failure_kind }}</span>{% endif %}</h2>
 <div class="scroll"><table class="kv">
   <tbody>
     {% if item.round.error %}<tr><th>Customer sentence</th><td>{{ item.round.error }}</td></tr>{% endif %}
