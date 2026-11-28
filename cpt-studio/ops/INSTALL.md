@@ -1215,11 +1215,12 @@ test changes with it, in the same reviewed commit. `cptstudio/settings.py`'s
 defaults never move with it: they stay `off`, `off`, `high` and
 `gastroenterology`, release 2's behaviour, so the flags-off pins hold on every
 head (D-X-41).
-Each `app` receipt records the four as `features`: the environment names and
+The `app` receipt records the four as `features`: the environment names and
 the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated,
 beside `coding` - in the receipt of a success, and in that of a failure once
-the new pair runs. The post-check reads the same four names from the running
-web and worker (FEATURES-SPEC 9.6).
+the new pair runs (a refusal before the switch started nothing and records
+none). The post-check reads the same four names from the running web and
+worker (FEATURES-SPEC 9.6).
 
 **At once, for the auto-answer: the answer hold (R3-13), with no deploy.** On
 the admin host's operator console, with the operator's second factor: `POST
@@ -1262,16 +1263,17 @@ declaration.**
    new revision, and its expected delta is **nothing but the image ids and the
    setting**: the web's and the worker's image ids; the changed key at its new
    value in both containers' environment, the other three as they were; no
-   migration (if `image` reads one, this is not a settings change: stop); no
-   session ended; the clinical counts unchanged. Its HIPAA line is dated and
+   migration applied (the change carries none: a revision with a migration the
+   running one lacks is not a settings change, and stops here); no session
+   ended; the clinical counts unchanged. Its HIPAA line is dated and
    never "none": turning the search on adds sends of the same document to the
    same vendor (D-F-45). A specialty joining carries its pair's results.
 4. **The phases**, as for any new revision (**Reinstalling a new revision**),
    with `converter` before `app`, which refuses until a healthy converter of
    this revision runs: `preflight`, `image`, `converter`, `app` in the running
    pair's coding mode (on the live site `--coding-mode live --authorization-ref
-   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md`), `passages`,
-   `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md`) and under the door's
+   ceiling (**Invocation**), `passages`, `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
    out, a tab open across it is asked to reload, and coding pauses while the
    worker is handed over.
 5. **After**: the `app` receipt's `features` names the new value; the
