@@ -30,7 +30,7 @@ import subprocess
 import tempfile
 import unittest
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
@@ -491,6 +491,12 @@ class ScorerSelfTestTests(unittest.TestCase):
         self.assertEqual(scored(lambda codes: codes.append(dict(second))), ['cpt_wrong_ready'])  # billed twice
         self.assertEqual(scored(lambda codes: codes[0].update(units=2)), ['cpt_wrong_ready'])
         self.assertEqual(scored(lambda codes: codes[0].update(units=0)), ['cpt_wrong_ready'])
+        # finding M-r2-repairs-1: a second READY line at 0 units never hides in the code's sum, whatever stands beside it
+        self.assertEqual(scored(lambda codes: codes.append(dict(second, units=0))), ['cpt_wrong_ready'])
+        self.assertEqual(scored(lambda codes: (codes[0].update(units=None), codes.append(dict(second, units=0)))),
+                         ['cpt_wrong_ready'])
+        self.assertEqual(scored(lambda codes: codes.extend([dict(second, units=0), dict(second, line='M2', units=0)])),
+                         ['cpt_wrong_ready'])
         self.assertEqual(scored(lambda codes: codes[0].update(units=None)), [])  # not given: billed as one
         self.assertEqual(scored(lambda codes: codes.append(dict(second, status='needs_review'))), [])  # not billed
         two = copy.deepcopy(KEY)
@@ -504,7 +510,9 @@ class ScorerSelfTestTests(unittest.TestCase):
     def test_a_canary_split_or_encoded_in_an_audit_row_is_a_leak(self):
         # finding M-r1-falsegreen-6: the row's decoded strings, in every form the leak scan looks for
         for note in ('Quorra\nVandelheim', 'Quorra\tVandelheim', 'Quorra\r\nVandelheim', '/api/x?q=Quorra%20Vandelheim',
-                     'q=Quorra+Vandelheim', {'first': 'quorra VANDELHEIM'}):
+                     'q=Quorra+Vandelheim', {'first': 'quorra VANDELHEIM'},
+                     # finding M-r2-repairs-7: a name stored in parts across two fields, its keys between its parts
+                     {'given': 'Quorra', 'family': 'Vandelheim'}, {'patient': {'first': 'Quorra', 'last': 'Vandelheim'}}):
             with self.subTest(note=note):
                 result = copy.deepcopy(CLEAN)
                 result['audit_data'].append({'note': note})
@@ -686,6 +694,28 @@ class ExportReadingTests(unittest.TestCase):
         self.assertEqual((out.get('on_encounter'), out.get('checker_encounter')), (ENCOUNTER, other))
         self.assertEqual(out.get('instances'), [on['instance'], checker['instance']])
         self.assertEqual(out.get('modes'), ['on', 'checker'])
+        clean = {'number': 1, 'state': 'done', 'failure_kind': '', 'dx_reviews_in_reviews': 0, 'dotless_icd_in_codes': 0}
+        self.assertEqual(out.get('arms'), [clean, clean])
+
+    def test_i9_records_each_arm_s_round_one_as_the_scorer_reads_it(self):
+        # finding M-r2-repairs-0: the checker arm's round 1 - Unreadable, F4's two shapes - is what I6 reads of it, counted
+        # as the scorer counts them on a scored document
+        on, checker = synthetic_export(), synthetic_export()
+        other = '1c8d9f9f-2e3b-4f6c-8d4e-3f2a1b0c9d8e'
+        checker['encounters'][0]['id'] = other
+        first = checker['encounters'][0]['rounds'][0]
+        first.update(state='failed', failure_kind='unreadable')
+        first['checker_result'] = {'reviews': [{'line': 'L1'}, {'line': 'D2'}, {'line': 'E1'}]}
+        first['codes'] = [dict(CODE_ROW), dict(CODE_ROW, line='L2', code='D125'), dict(CODE_ROW, line='L3', code='Z1211'),
+                          dict(CODE_ROW, line='L4', code='Q9999')]  # two installed dotless codes, one no release lists
+        out = score.i9_compare(on, ENCOUNTER, checker, other)
+        self.assertEqual(out['arms'][1], {'number': 1, 'state': 'failed', 'failure_kind': 'unreadable',
+                                          'dx_reviews_in_reviews': 2, 'dotless_icd_in_codes': 2})
+        self.assertEqual(out['arms'][0]['state'], 'done')
+        result = score.normalize(checker, other)  # the one rule: the scorer reads the same round the same way
+        self.assertEqual(result['rounds'][0]['dx_reviews_in_reviews'], 2)
+        self.assertEqual(sum(1 for row in first['codes'] if score._DOTLESS.fullmatch(row['code'])
+                             and score.installed_icd(checker['official_lists'], row['code'])), 2)
 
 
 # --- cost, time and throughput ---------------------------------------------------------------------------------------
@@ -728,6 +758,32 @@ class CostAndTimeTests(unittest.TestCase):
         self.assertEqual(priced['problems'], ['cost_mismatch'])
         self.assertEqual(report.price_run(dict(_export_run('r1'), console_cost=None))['problems'], ['cost_mismatch'])
 
+    def test_a_cost_that_is_not_the_console_s_counts_at_the_largest_figure(self):
+        # finding M-r2-paid-7 (the module's rule: "its cost still counts toward the $20, at the worst case it was reserved
+        # at"): a mismatch never counts under the console's figure or the worst case it was reserved at
+        def held(**fields):
+            item = dict(_export_run('r1'), **{'worst_usd': '3.86', 'console_reserve': None, **fields})
+            item['message'] = dict(item['message'], usage={'input_tokens': 1000, 'output_tokens': 100})
+            return report.price_run(item)
+        out = held(console_cost='2.40')
+        self.assertEqual((out['problems'], Decimal(out['cost_usd']), Decimal(out['held_usd'])),
+                         (['cost_mismatch'], Decimal('0.012'), Decimal('3.86')))
+        self.assertEqual(Decimal(held(console_cost='9.00')['held_usd']), Decimal('9.00'))
+        self.assertEqual(Decimal(held(console_cost=None, worst_usd=None, console_reserve='5.00')['held_usd']), Decimal('5.00'))
+        self.assertEqual(Decimal(held(console_cost='0.001', worst_usd='0.005')['held_usd']), Decimal('0.012'))
+        agreed = held(console_cost='0.012')
+        self.assertEqual((agreed['problems'], Decimal(agreed['held_usd'])), ([], Decimal('0.012')))
+
+    def test_each_ledger_run_carries_what_the_judge_pins(self):
+        # findings M-r2-paid-1, M-r2-repairs-0, M-r2-paid-0: a ledger report's sent runs are held to the committed pins,
+        # so each carries its request's system text hash, parameters and hash - content-free, as the export carries them
+        out = report.document_report(synthetic_export(), ENCOUNTER, doc_id='selftest-01', length='short', pair='FORMAT',
+                                     arm='checker')
+        for priced, exported in zip(out['runs'], synthetic_export()['encounters'][0]['runs']):
+            self.assertEqual((priced['system_sha256'], priced['params'], priced['request_sha256']),
+                             (exported['system_sha256'], exported['params'], exported['request_sha256']))
+        self.assertEqual([run_['round'] for run_ in out['runs']], [1, 1, 1, 1, 2, 2])
+
     def test_a_replay_and_a_refused_send_cost_nothing(self):
         replay = dict(_export_run('r1'), sent=False, endpoint='', console_cost='0')
         self.assertEqual(Decimal(report.price_run(replay)['cost_usd']), 0)
@@ -761,9 +817,9 @@ class CostAndTimeTests(unittest.TestCase):
     def test_the_ceiling_check(self):
         acceptance = json.loads((EVAL / 'acceptance-r3.json').read_text(encoding='utf-8'))
 
-        def doc(pair, held, rounds=('0.50',)):
-            return {'schema': report.DOCUMENT_SCHEMA, 'pair': pair, 'doc_id': f'{pair}-{held}', 'held_usd': held,
-                    'rounds': [{'held_usd': value} for value in rounds]}
+        def doc(pair, held, rounds=('0.50',)):  # a FORMAT report names a committed format document (M-r2-paid-4)
+            return {'schema': report.DOCUMENT_SCHEMA, 'pair': pair, 'doc_id': FORMAT_DOCS[0] if pair == 'FORMAT'
+                    else f'{pair}-{held}', 'held_usd': held, 'rounds': [{'held_usd': value} for value in rounds]}
         reports = [doc('FORMAT', '7.00'), doc('P1', '4.00'), doc('P1', '4.00', ('0.80',))]
         answer = report.ceiling_check(reports, acceptance, 'pair')
         self.assertEqual(Decimal(answer['running_total_usd']), Decimal('15.00'))
@@ -820,8 +876,7 @@ class CostAndTimeTests(unittest.TestCase):
         # a fresh upload both count toward the $20 (8.2) - in the running total, the ceiling check and the summary
         with tempfile.TemporaryDirectory(prefix='laneM_ledger_') as folder:
             base = Path(folder)
-            ledger = base / 'ledger'
-            ledger.mkdir()
+            ledger = report.init_ledger(base / 'ledger')
             acceptance = str(EVAL / 'acceptance-r3.json')
             attempt, rerun = str(uuid.uuid4()), str(uuid.uuid4())
             exports = [(self.upload(base, attempt, '2026-12-01T10:00:00+00:00', console='1.247999'), attempt),
@@ -831,14 +886,15 @@ class CostAndTimeTests(unittest.TestCase):
                                                  '--doc-id', 'gate-p1s', '--length', 'short', '--pair', 'P1', '--arm',
                                                  'on', '--ledger', str(ledger)])
                 self.assertEqual(code, 0)
-            self.assertEqual(Decimal(json.loads(printed)['running_total_usd']), Decimal('7.1088'))  # both sends
-            self.assertEqual(len(list(ledger.glob('*.json'))), 2)
+            # both sends: the attempt's mismatched run held at its 8.5 worst case (finding M-r2-paid-7), not 1.248
+            self.assertEqual(Decimal(json.loads(printed)['running_total_usd']), Decimal('14.3608'))
+            self.assertEqual(len(list(ledger.glob('*.json'))), 3)  # two reports and the ledger's marker
             reports = report.read_ledger(ledger)
             self.assertEqual(sorted(item['encounter'] for item in reports), sorted([attempt, rerun]))
-            self.assertEqual(report.running_total(reports), Decimal('7.1088'))
+            self.assertEqual(report.running_total(reports), Decimal('14.3608'))
             # with a format pair at 9.00, P2 fits under $20 only if the INVALID attempt is left out
             (ledger / 'FORMAT-dev.json').write_text(json.dumps({'schema': report.DOCUMENT_SCHEMA, 'pair': 'FORMAT',
-                                                                'doc_id': 'dev', 'arm': 'on', 'encounter': 'e-dev',
+                                                                'doc_id': FORMAT_DOCS[0], 'arm': 'on', 'encounter': 'e-dev',
                                                                 'held_usd': '9.00', 'rounds': []}), encoding='utf-8')
             code, printed, _ = self.command(['ceiling', '--ledger', str(ledger), '--acceptance', acceptance,
                                              '--step', 'pair'])
@@ -846,13 +902,13 @@ class CostAndTimeTests(unittest.TestCase):
             out = report.summary(report.read_ledger(ledger))
             self.assertEqual(out['by_length']['short']['documents'], ['gate-p1s'])  # counted once, as its latest upload
             self.assertEqual((out['uploads'], out['documents']), (3, 2))
-            self.assertEqual(Decimal(out['running_total_usd']), Decimal('16.1088'))
+            self.assertEqual(Decimal(out['running_total_usd']), Decimal('23.3608'))
             self.assertEqual(out['invalid_documents'], ['gate-p1s'])  # the attempt's record stays
             # the same upload exported again later replaces its own report; an older export of it never does
             code, _, _ = self.command(['document', '--export', str(exports[1][0]), '--encounter', rerun, '--doc-id',
                                        'gate-p1s', '--length', 'short', '--pair', 'P1', '--arm', 'on', '--ledger',
                                        str(ledger)])
-            self.assertEqual((code, len(list(ledger.glob('*.json')))), (0, 3))
+            self.assertEqual((code, len(list(ledger.glob('*.json')))), (0, 4))
             older = self.upload(base, rerun, '2026-12-01T13:00:00+00:00', runs=4)
             before = {path.name: path.read_bytes() for path in ledger.glob('*.json')}
             code, printed, said = self.command(['document', '--export', str(older), '--encounter', rerun, '--doc-id',
@@ -862,28 +918,125 @@ class CostAndTimeTests(unittest.TestCase):
             self.assertIn('an older export never replaces it', said)
             self.assertEqual({path.name: path.read_bytes() for path in ledger.glob('*.json')}, before)
 
+    def test_the_summary_keeps_the_latest_upload_and_every_upload_s_peak(self):
+        # finding M-r2-paid-5: the per-document statistics are the re-run's (each document's latest upload, whichever
+        # file is read first); the worst reservation and the INVALID list read every upload, the attempt's included
+        attempt_export = synthetic_export()
+        attempt_export['encounters'][0]['runs'][0].update(state='unknown', message=None, console_cost=None)  # held at 8.5
+        attempt_export['encounters'][0]['created_at'] = '2026-12-01T07:00:00+00:00'  # uploaded before the re-run
+        attempt = report.document_report(attempt_export, ENCOUNTER, doc_id='gate-p1s', length='short', pair='P1', arm='on')
+        rerun = report.document_report(synthetic_export(), ENCOUNTER, doc_id='gate-p1s', length='short', pair='P1', arm='on')
+        attempt['encounter'], rerun['encounter'] = 'e-attempt', 'e-rerun'
+        self.assertEqual((Decimal(attempt['held_usd']), Decimal(attempt['peak_reserved_usd'])),
+                         (Decimal('10.8064'), Decimal('18.892')))
+        for order in ([attempt, rerun], [rerun, attempt]):
+            with self.subTest(first=order[0]['encounter']):
+                out = report.summary(order)
+                short = out['by_length']['short']
+                self.assertEqual(Decimal(short['cost_usd']['max']), Decimal('3.5544'))  # never the attempt's 10.8064
+                self.assertEqual((short['minutes_to_round1']['max'], short['minutes_to_final']['max']), (2.0, 5.5))
+                self.assertEqual(Decimal(out['worst_reservation']['peak_usd']), Decimal('18.892'))  # the attempt's peak
+                self.assertEqual(out['invalid_documents'], ['gate-p1s'])
+                self.assertEqual(Decimal(out['running_total_usd']), Decimal('14.3608'))  # both uploads
+
     def test_a_ledger_path_that_names_no_folder_is_refused(self):
-        # finding M-r1-paidsafety-6: a mistyped path, an unset variable or a file never reads as $0 spent
+        # findings M-r1-paidsafety-6, M-r2-paid-3, M-r2-repairs-5: a mistyped path, an unset variable ('' or
+        # '$LEDGER_DIR/', which is '/'), a file, a parent or work folder or any folder report.py init did not make never
+        # reads as $0 spent, and document never writes a report outside the ledger
         with tempfile.TemporaryDirectory(prefix='laneM_ledger_') as folder:
             base = Path(folder)
             (base / 'a-report.json').write_text('{}', encoding='utf-8')
+            (base / 'empty').mkdir()
             acceptance = str(EVAL / 'acceptance-r3.json')
-            for value in (str(base / 'ledgr'), str(base / 'a-report.json'), '', '   ', '~/cpt-r3-ledger-never-made'):
+            export = self.upload(base, ENCOUNTER, '2026-12-01T10:00:00+00:00')
+            for value in (str(base / 'ledgr'), str(base / 'a-report.json'), '', '   ', '~/cpt-r3-ledger-never-made',
+                          '/', '.', str(base), str(base / 'empty')):
                 for argv in (['ceiling', '--ledger', value, '--acceptance', acceptance, '--step', 'pair'],
-                             ['summary', '--ledger', value, '--acceptance', acceptance]):
+                             ['ceiling', '--ledger', value, '--acceptance', acceptance, '--step', 'format_pair'],
+                             ['summary', '--ledger', value, '--acceptance', acceptance],
+                             ['document', '--export', str(export), '--encounter', ENCOUNTER, '--doc-id', 'g', '--length',
+                              'short', '--pair', 'P1', '--arm', 'on', '--ledger', value]):
                     with self.subTest(command=argv[0], ledger=value):
+                        before = sorted(item.name for item in base.iterdir())
                         code, printed, said = self.command(argv)
                         self.assertEqual((code, printed), (2, ''))
                         self.assertIn('no ledger folder', said)
-            export = self.upload(base, ENCOUNTER, '2026-12-01T10:00:00+00:00')
-            code, printed, _ = self.command(['document', '--export', str(export), '--encounter', ENCOUNTER, '--doc-id',
-                                             'g', '--length', 'short', '--pair', 'P1', '--arm', 'on', '--ledger',
-                                             str(base / 'ledgr')])
-            self.assertEqual((code, printed, (base / 'ledgr').exists()), (2, '', False))  # nothing made
-            (base / 'ledger').mkdir()  # made once, before the first check: an empty ledger is $0, as it truly is
+                        self.assertEqual(sorted(item.name for item in base.iterdir()), before)  # nothing written
+            self.assertEqual(list((base / 'empty').iterdir()), [])
+            # init makes the ledger once: a new folder, never one that exists, never its parents
+            for value in ('/', '.', '', str(base), str(base / 'empty'), str(base / 'no' / 'parent')):
+                with self.subTest(init=value):
+                    code, printed, said = self.command(['init', '--ledger', value])
+                    self.assertEqual((code, printed), (2, ''))
+                    self.assertIn('no ledger made', said)
+            self.assertFalse((base / 'no').exists())
+            code, printed, _ = self.command(['init', '--ledger', str(base / 'ledger')])
+            self.assertEqual((code, json.loads(printed)['reports']), (0, 0))
+            self.assertEqual(json.loads((base / 'ledger' / report.LEDGER_MARKER).read_text(encoding='utf-8'))['schema'],
+                             report.LEDGER_SCHEMA)
+            # made, before the first check: an empty ledger is $0, as it truly is - at format_pair only; every later
+            # step follows a paid send, so an empty ledger there is a slip, refused
             code, printed, _ = self.command(['ceiling', '--ledger', str(base / 'ledger'), '--acceptance', acceptance,
                                              '--step', 'format_pair'])
             self.assertEqual((code, json.loads(printed)['verdict'], json.loads(printed)['reports']), (0, 'GO', 0))
+            for step in ('pair', 'document', 'round', 'rerun', 'reserve_pair'):
+                with self.subTest(empty_ledger_step=step):
+                    code, printed, said = self.command(['ceiling', '--ledger', str(base / 'ledger'), '--acceptance',
+                                                        acceptance, '--step', step])
+                    self.assertEqual((code, printed), (2, ''))
+                    self.assertIn('the ledger holds no report', said)
+            code, printed, _ = self.command(['document', '--export', str(export), '--encounter', ENCOUNTER, '--doc-id', 'g',
+                                             '--length', 'short', '--pair', 'P1', '--arm', 'on', '--ledger',
+                                             str(base / 'ledger')])
+            self.assertEqual((code, len(list((base / 'ledger').glob('*.json')))), (0, 2))  # the report beside the marker
+            code, printed, _ = self.command(['ceiling', '--ledger', str(base / 'ledger'), '--acceptance', acceptance,
+                                             '--step', 'round'])
+            self.assertEqual((code, json.loads(printed)['reports']), (0, 1))
+
+    def test_a_report_is_filed_under_its_committed_pair(self):
+        # finding M-r2-paid-4: a pair is one of FORMAT, P1-P3, R1, R2, a gate or reserve document has one arm, and the
+        # ceiling refuses a ledger whose reports do not each name a committed slot under its own pair - a one-character
+        # slip, or a valid name that is the wrong one, never splits a pair's measured cost
+        with tempfile.TemporaryDirectory(prefix='laneM_ledger_') as folder:
+            base = Path(folder)
+            ledger = report.init_ledger(base / 'ledger')
+            export = self.upload(base, ENCOUNTER, '2026-12-01T10:00:00+00:00')
+            for pair, arm in (('p2', 'on'), ('P2 ', 'on'), ('', 'on'), ('P4', 'on'), ('P2', 'off'), ('R1', 'checker')):
+                with self.subTest(pair=pair, arm=arm):
+                    with self.assertRaises(report.ReportInputError):
+                        report.document_report(synthetic_export(), ENCOUNTER, doc_id='p2r', length='realistic',
+                                               pair=pair, arm=arm)
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        try:  # argparse refuses a pair or an arm that is not one of its choices (SystemExit 2)
+                            code = report.main(['document', '--export', str(export), '--encounter', ENCOUNTER, '--doc-id',
+                                                'p2r', '--length', 'realistic', '--pair', pair, '--arm', arm, '--ledger',
+                                                str(ledger)])
+                        except SystemExit as exc:
+                            code = exc.code
+                    self.assertEqual(code, 2)
+                    self.assertEqual(list(ledger.glob('*.json')), [ledger / report.LEDGER_MARKER])  # nothing filed
+        acceptance = final_acceptance()
+
+        def doc(pair, doc_id, held='2.70'):
+            return {'schema': report.DOCUMENT_SCHEMA, 'pair': pair, 'doc_id': doc_id, 'encounter': f'e-{doc_id}',
+                    'held_usd': held, 'rounds': [{'held_usd': '0.50'}]}
+        ledger = [doc('FORMAT', FORMAT_DOCS[0], '3.00'), doc('FORMAT', FORMAT_DOCS[1], '3.00'), doc('P1', 'p1s', '2.00'),
+                  doc('P1', 'p1r', '2.00'), doc('P2', 'p2s')]
+        answer = report.ceiling_check(ledger + [doc('P2', 'p2r')], acceptance, 'pair')
+        self.assertEqual((answer['verdict'], Decimal(answer['costliest_measured_usd'])), ('STOP', Decimal('5.40')))
+        for name, wrong in (('P2\'s second document filed under P3', doc('P3', 'p2r')),
+                            ('a sealed document filed under FORMAT', doc('FORMAT', 'p2r')),
+                            ('a format document filed under P3', doc('P3', FORMAT_DOCS[1])),
+                            ('a document no slot names, under P2', doc('P2', 'p2-real')),
+                            ('a document no slot names, under FORMAT', doc('FORMAT', 'dev-other')),
+                            ('a pair that is not one of the six', doc('p2', 'p2r'))):
+            with self.subTest(name):
+                with self.assertRaises(report.ReportInputError) as raised:
+                    report.ceiling_check(ledger + [wrong], acceptance, 'pair')
+                self.assertIn('does not name its committed slot', str(raised.exception))
+        # the draft's slots are LEAD: a sealed pair's documents are not held to slots no one filled
+        draft = json.loads((EVAL / 'acceptance-r3.json').read_text(encoding='utf-8'))
+        self.assertEqual(report.ceiling_check(ledger + [doc('P2', 'p2-real')], draft, 'pair')['verdict'], 'STOP')
 
     def test_the_time_and_throughput_report(self):
         export = synthetic_export()
@@ -913,6 +1066,25 @@ RESERVE_KINDS = {'r1s': ['N3'], 'r1r': ['N4', 'NS03'], 'r2s': ['A1'], 'r2r': ['A
 SEALED = {**GATE_KINDS, **RESERVE_KINDS}
 FORMAT_DOCS = ('dev-ns03-egd-sedation-time', 'dev-a5-colonoscopy-addendum')
 READER_HASHES = {name: hashlib.sha256(name.encode()).hexdigest() for name in SEALED}
+CANARIES_SHA = hashlib.sha256(b'the sealed canaries file (synthetic)').hexdigest()
+HELD = {'off': '0.40', 'on': '2.00', 'checker': '0.60', 'gate': '1.50'}  # what each upload holds: $15.00 in all
+
+
+def ledger_runs(doc_id, started, *, sealed, purposes=('coding_reader', 'coding_checker')):
+    """An upload's runs as report.py document writes them into the ledger: each sent, pinned, 30 seconds long - a gate
+    or reserve document's round-1 reader request its committed hash (findings M-r2-paid-0, -1, M-r2-repairs-0)."""
+    start = datetime.fromisoformat(started)
+    return [{'run': f'{doc_id}-{index}', 'round': 1, 'purpose': purpose, 'sent': True, 'state': 'succeeded',
+             'started_at': (start + timedelta(seconds=40 * index)).isoformat(), 'seconds': 30.0,
+             'request_sha256': READER_HASHES.get(doc_id, 'x' * 64) if sealed and purpose == 'coding_reader' else 'x' * 64,
+             'system_sha256': SYSTEMS[purpose], 'params': PARAMS, 'problems': []}
+            for index, purpose in enumerate(purposes)]
+
+
+def i9_facts(state='done', failure_kind='', dx=0, dotless=0):
+    """score.py i9's facts of one arm's round 1 (finding M-r2-repairs-0)."""
+    return {'number': 1, 'state': state, 'failure_kind': failure_kind, 'dx_reviews_in_reviews': dx,
+            'dotless_icd_in_codes': dotless}
 
 
 def key_hash(doc_id):
@@ -931,6 +1103,7 @@ def final_acceptance():
                                      for pair in ('R1', 'R2')}
     acceptance['gate']['reader_round1_sha256'] = dict(READER_HASHES)
     acceptance['gate']['key_sha256'] = {name: key_hash(name) for name in SEALED}
+    acceptance['gate']['canaries_sha256'] = CANARIES_SHA  # finding M-r2-repairs-6: A4's scans are of the sealed canaries
     for purpose in ('coding_reader', 'coding_checker', 'answer_finder', 'answer_checker'):
         acceptance['pins']['template'][purpose] = {'system_sha256': [SYSTEMS[purpose]], 'params': PARAMS}
     return acceptance
@@ -952,7 +1125,10 @@ def judged_doc(doc_id, *, kinds=(), asked=0, correct=0, found=0, rows=(), index=
                            'stats': {'kinds_asked': list(kinds), 'a_points_asked': asked, 'a_points_correct': correct,
                                      'found_accepted': found, 'index_comparisons': index}},
             'cost_data': {'schema': report.DOCUMENT_SCHEMA, 'doc_id': doc_id, 'encounter': encounter, 'pair': pair,
-                          'arm': 'on', 'invalid': [], 'runs': [{'started_at': started}]},
+                          'arm': 'on', 'invalid': [], 'uploaded_at': started,
+                          'held_usd': HELD['on'] if pair == 'FORMAT' else HELD['gate'], 'minutes_to_final': 5.5,
+                          'rounds': [{'number': 1, 'held_usd': '0.50'}],
+                          'runs': ledger_runs(doc_id, started, sealed=pair != 'FORMAT')},
             'key_check_data': {'keys': [{'doc_id': doc_id, 'ok': True, 'icd_checked': True,
                                          'key_sha256': key_hash(doc_id)}], 'ok': True}}
 
@@ -966,21 +1142,22 @@ def sealed_doc(name, pair):
 def arm_report(doc_id, arm, started):
     """A format document's flags-off or ICD10=checker arm, as report.py document writes it into the ledger."""
     return {'schema': report.DOCUMENT_SCHEMA, 'doc_id': doc_id, 'encounter': f'enc-{doc_id}-{arm}', 'pair': 'FORMAT',
-            'arm': arm, 'invalid': [], 'runs': [{'started_at': started}]}
+            'arm': arm, 'invalid': [], 'uploaded_at': started, 'held_usd': HELD[arm], 'minutes_to_final': 2.0,
+            'rounds': [{'number': 1, 'held_usd': HELD[arm]}], 'runs': ledger_runs(doc_id, started, sealed=False)}
 
 
 def i9_entry(doc_id, measured_at):
     """score.py i9's comparison of a format document: its scored (ICD10=on) encounter against its checker arm."""
     return {'schema': score.I9_SCHEMA, 'on_encounter': f'enc-{doc_id}', 'checker_encounter': f'enc-{doc_id}-checker',
-            'instances': [dict(INSTANCE), dict(INSTANCE)], 'modes': ['on', 'checker'], 'differing_statuses': [],
-            'reader_run_to_run': [], 'measured_at': measured_at}
+            'instances': [dict(INSTANCE), dict(INSTANCE)], 'modes': ['on', 'checker'], 'arms': [i9_facts(), i9_facts()],
+            'differing_statuses': [], 'reader_run_to_run': [], 'measured_at': measured_at}
 
 
 def clean_scan(scanned_at='2026-12-02T11:30:00+00:00'):
     """leak_scan.py's result after the program: every surface read, nothing found (finding M-r1-falsegreen-6)."""
     return {'schema': leak_scan.RESULT_SCHEMA, 'secrets': 14, 'hits': [], 'unread': [], 'leaks': 0,
             'surfaces': [{'id': 's1', 'path': '/logs/instance.log', 'name_holds_a_secret': False}],
-            'scanned_at': scanned_at}
+            'scanned_at': scanned_at, 'canaries_sha256': CANARIES_SHA}
 
 
 def row(kind, where='L1'):
@@ -1028,12 +1205,12 @@ def bundle():
               + [arm_report(name, 'checker', '2026-12-01T08:30:00+00:00') for name in FORMAT_DOCS]
               + [doc['cost_data'] for pair in pairs for doc in pair['documents']])
     return {'format_pair': {'documents': fmt},
-            'walk': {'a5_found_answer_changed': True, 'i7_passed': True, 'base_url': 'http://127.0.0.1:9941'},
+            'walk': {'schema': judge.WALK_SCHEMA, 'a5_found_answer_changed': True, 'i7_passed': True,
+                     'base_url': 'http://127.0.0.1:9941', 'a5_encounters': [f'enc-{FORMAT_DOCS[1]}']},
             'i9': [i9_entry(FORMAT_DOCS[0], '2026-12-01T09:00:00+00:00'),
                    i9_entry(FORMAT_DOCS[1], '2026-12-01T08:40:00+00:00')],
             'gate_pairs': pairs, 'ledger': ledger, 'leak_scans': [clean_scan()],
-            'throughput': {'measured_documents': sorted(SEALED), 'running_total_usd': '14.10',
-                           'costliest_round_usd': '0.61'},
+            'throughput': report.summary(ledger),  # report.py summary over this very ledger (finding M-r2-paid-2)
             'owner_told': {'I8': [told_row('D902')], 'I9': [told_row('D901')], 'A8': [told_row('D902')]},
             'decisions': judge.decision_rows(TOLD_DECISIONS)}
 
@@ -1099,6 +1276,10 @@ class JudgeTests(unittest.TestCase):
                 doc['score_data'].update(key_sha256='e' * 64), doc['key_check_data']['keys'][0].update(key_sha256='e' * 64)),
             # and its cost report the scored upload's: an INVALID attempt's score never filed with its re-run's cost
             'a cost report of another upload': lambda doc: doc['cost_data'].update(encounter='enc-p1s-rerun'),
+            # findings M-r2-paid-4, M-r2-repairs-0: filed under the pair it is named in, as the flags-on upload
+            'a cost report filed under a mistyped pair': lambda doc: doc['cost_data'].update(pair='p1'),
+            'a cost report filed under another pair': lambda doc: doc['cost_data'].update(pair='P2'),
+            'a cost report of another arm': lambda doc: doc['cost_data'].update(arm='checker'),
         }
         for name, change in cases.items():
             with self.subTest(name):
@@ -1258,6 +1439,192 @@ class JudgeTests(unittest.TestCase):
                     self.assertEqual(out['auto_answer']['gates']['A5']['verdict'], 'INVALID')
                     self.assertEqual((out['icd']['verdict'], out['auto_answer']['verdict']), ('INVALID', 'INVALID'))
 
+    def test_the_format_pair_s_other_arms_are_held_to_8_2(self):
+        # findings M-r2-repairs-0, M-r2-paid-1: each format document's latest flags-off upload and each I9 comparison's
+        # ICD10=checker upload are held to 8.2's INVALID rules as every run is; the checker arm's round 1 is read by I6
+        def arm_of(data, doc_id, arm):
+            return next(item for item in data['ledger']
+                        if item['pair'] == 'FORMAT' and item['doc_id'] == doc_id and item['arm'] == arm)
+
+        def unpinned(item):
+            item['runs'][1]['system_sha256'] = 'f' * 64
+
+        def other_parameters(item):
+            item['runs'][0]['params'] = dict(PARAMS, output_config={'effort': 'max'})
+
+        def nothing_sent(item):
+            for run_ in item['runs']:
+                run_['sent'] = False
+        causes = {'cost_mismatch': lambda item: item.update(invalid=['cost_mismatch']),
+                  'unpriceable_usage': lambda item: item.update(invalid=['unpriceable_usage']),
+                  'a system text no pin names': unpinned, 'other parameters': other_parameters, 'no paid run': nothing_sent}
+        for arm in ('checker', 'off'):
+            for position in (0, 1):
+                for name, cause in causes.items():
+                    with self.subTest(arm=arm, document=position, cause=name):
+                        data = bundle()
+                        cause(arm_of(data, FORMAT_DOCS[position], arm))
+                        out = judge.judge(data, final_acceptance(), self.ok)
+                        self.assertEqual(out['format_pair']['verdict'], 'INVALID', out['format_pair'])
+                        self.assertEqual([out['icd']['gates'][gate]['verdict'] for gate in ('I6', 'I9')],
+                                         ['INVALID', 'INVALID'])
+                        self.assertEqual(out['auto_answer']['gates']['A5']['verdict'], 'INVALID')
+                        self.assertEqual((out['icd']['verdict'], out['auto_answer']['verdict']), ('INVALID', 'INVALID'))
+                        self.assertEqual([(item['pair'], item.get('arm')) for item in out['invalid']], [('FORMAT', arm)])
+        # 8.2's own procedure: an INVALID attempt on each arm, each run again clean, is a pass - and never the reverse
+        data = bundle()
+        data['ledger'].append(dict(arm_report(FORMAT_DOCS[1], 'checker', '2026-12-01T08:20:00+00:00'),
+                                   encounter='enc-checker-attempt', invalid=['cost_mismatch']))
+        arm_of(data, FORMAT_DOCS[0], 'off').update(invalid=['unpriceable_usage'])  # 07:00, then run again at 07:30
+        data['ledger'].append(dict(arm_report(FORMAT_DOCS[0], 'off', '2026-12-01T07:30:00+00:00'), encounter='enc-off-again'))
+        data['throughput'] = report.summary(data['ledger'])
+        out = judge.judge(data, final_acceptance(), self.ok)
+        self.assertEqual([out[name]['verdict'] for name in ('format_pair', 'icd', 'auto_answer')], ['PASS', 'PASS', 'PASS'])
+        self.assertEqual((out['invalid'], judge.input_problems(data, final_acceptance())), ([], []))
+        data = bundle()  # a clean flags-off upload at 07:00, its INVALID one at 07:30 the latest: the latest is judged
+        data['ledger'].append(dict(arm_report(FORMAT_DOCS[0], 'off', '2026-12-01T07:30:00+00:00'), encounter='enc-off-again',
+                                   invalid=['cost_mismatch']))
+        self.assertEqual(judge.judge(data, final_acceptance(), self.ok)['format_pair']['verdict'], 'INVALID')
+        # a flags-off arm is an upload of its own, never the flags-on or the checker one
+        for other in (f'enc-{FORMAT_DOCS[0]}', f'enc-{FORMAT_DOCS[0]}-checker'):
+            with self.subTest(off_arm_upload=other):
+                data = bundle()
+                arm_of(data, FORMAT_DOCS[0], 'off')['encounter'] = other
+                out = judge.judge(data, final_acceptance(), self.ok)
+                self.assertEqual(out['format_pair']['verdict'], 'FAIL')
+                self.assertIn(f'{FORMAT_DOCS[0]}: its flags-off arm is its flags-on or ICD10=checker upload, not an upload '
+                              f'of its own', out['format_pair']['why'])
+        # the checker arm's round 1, read by I6 as a scored document's rounds are; a comparison naming no facts, or an arm
+        # whose round 1 did not finish, measured nothing (I9)
+        cases = {'round 1 Unreadable': (i9_facts('failed', 'unreadable'), 'round_unreadable at round 1', True),
+                 'a diagnosis review among the code reviews': (i9_facts(dx=1), 'shape_dx_review_in_reviews at round 1 (1)',
+                                                               False),
+                 'a dotless ICD-10-CM code among the CPT codes': (i9_facts(dotless=2),
+                                                                  'shape_dotless_icd_in_codes at round 1 (2)', False),
+                 'a shape not counted': (dict(i9_facts(), dx_reviews_in_reviews=None),
+                                         'shape_dx_review_in_reviews not counted at round 1', False)}
+        for name, (facts, row_, not_done) in cases.items():
+            with self.subTest(name):
+                data = bundle()
+                data['i9'][1]['arms'][1] = facts
+                out = judge.judge(data, final_acceptance(), self.ok)
+                self.assertEqual((out['icd']['gates']['I6']['verdict'], out['format_pair']['verdict']), ('FAIL', 'FAIL'))
+                self.assertIn(f'i9-2 checker arm: {row_}', out['icd']['gates']['I6']['rows'])
+                self.assertIn(f'i9-2 checker arm: {row_}', out['format_pair']['why'])
+                self.assertEqual(out['icd']['gates']['I9']['verdict'], 'FAIL' if not_done else 'PASS')
+                self.assertEqual(out['icd']['verdict'], 'FAIL')
+        for name, change, said in (
+                ('no facts', lambda data: data['i9'][0].pop('arms'), 'comparison 1: it names no round-1 facts of its arms'),
+                ('one arm\'s facts', lambda data: data['i9'][0].update(arms=[i9_facts()]),
+                 'comparison 1: it names no round-1 facts of its arms'),
+                ('the on arm\'s round 1 failed', lambda data: data['i9'][0]['arms'].__setitem__(0, i9_facts('failed', 'x')),
+                 "comparison 1: its ICD10=on arm's round 1 is 'failed', not done")):
+            with self.subTest(name):
+                data = bundle()
+                change(data)
+                out = judge.judge(data, final_acceptance(), self.ok)
+                self.assertEqual((out['icd']['gates']['I9']['verdict'], out['icd']['verdict']), ('FAIL', 'FAIL'))
+                self.assertTrue(any(item.startswith(said) for item in out['icd']['gates']['I9']['rows']),
+                                out['icd']['gates']['I9']['rows'])
+        # a named format upload is its flags-on arm: the off arm named in its place is never judged as the document
+        data = bundle()
+        data['format_pair']['documents'][1]['cost_data']['arm'] = 'off'
+        out = judge.judge(data, final_acceptance(), self.ok)
+        self.assertEqual((out['format_pair']['verdict'], out['auto_answer']['gates']['A5']['verdict']), ('INVALID', 'INVALID'))
+
+    def test_every_upload_of_a_committed_document_is_judged_or_invalid(self):
+        # finding M-r2-paid-0 (8.2: only an INVALID run is run again; 8.4 steps 5 and 7): an upload of a committed document
+        # the ledger holds is judged, retired with a replaced pair, or INVALID and made before the judged upload
+        def again(doc, started='2026-12-01T09:40:00+00:00', **fields):  # another upload of a named document
+            item = copy.deepcopy(doc['cost_data'])
+            item.update(encounter=f"{item['encounter']}-other", uploaded_at=started,
+                        runs=ledger_runs(doc['doc_id'], started, sealed=doc['pair'] != 'FORMAT'), **fields)
+            return item
+
+        def problems_of(data):
+            data['throughput'] = report.summary(data['ledger'])
+            return judge.input_problems(data, final_acceptance())
+
+        def reserve_reports():
+            return [sealed_doc(name, 'R1')['cost_data'] for name in ('r1s', 'r1r')]
+
+        def unpinned(item):
+            item['runs'][1]['system_sha256'] = 'f' * 64
+            return item
+
+        def unhashed(item):
+            item['runs'][0]['request_sha256'] = 'e' * 64
+            return item
+
+        def attempt(data, item, **key):  # an upload named whole under attempts, its key as given
+            doc = copy.deepcopy(gate_doc(data, 'p3r'))
+            doc['cost_data'], doc['score_data']['encounter'] = item, item['encounter']
+            doc['key_check_data']['keys'][0].update(key)
+            data.setdefault('attempts', []).append(doc)
+        unjudged = 'the ledger holds it, the input judges it nowhere, and it is not INVALID'
+        refused = {
+            '(a) a valid earlier upload of p3r': (lambda data: data['ledger'].append(again(gate_doc(data, 'p3r'))),
+                                                   'p3r (P3 on, upload enc-p3r-other)', unjudged),
+            '(b) the A5 document\'s flags-on arm uploaded twice': (
+                lambda data: data['ledger'].append(again(data['format_pair']['documents'][1], '2026-12-01T07:50:00+00:00')),
+                f'{FORMAT_DOCS[1]} (FORMAT on, upload enc-{FORMAT_DOCS[1]}-other)', unjudged),
+            '(c) a reserve pair that ran, named nowhere': (lambda data: data['ledger'].extend(reserve_reports()),
+                                                           'r1s (R1 on, upload enc-r1s)', unjudged),
+            'an earlier valid flags-off upload': (
+                lambda data: data['ledger'].append(dict(arm_report(FORMAT_DOCS[0], 'off', '2026-12-01T06:50:00+00:00'),
+                                                        encounter='enc-off-first')),
+                f'{FORMAT_DOCS[0]} (FORMAT off, upload enc-off-first)', unjudged),
+            'a valid checker upload no comparison names': (
+                lambda data: data['ledger'].append(dict(arm_report(FORMAT_DOCS[1], 'checker', '2026-12-01T08:20:00+00:00'),
+                                                        encounter='enc-checker-first')),
+                f'{FORMAT_DOCS[1]} (FORMAT checker, upload enc-checker-first)', unjudged),
+            'a valid upload named as an attempt': (lambda data: (data['ledger'].append(again(gate_doc(data, 'p3r'))),
+                                                                 attempt(data, data['ledger'][-1])),
+                                                    'p3r (P3 on, upload enc-p3r-other)', unjudged),
+            'an INVALID upload made after the judged one': (
+                lambda data: data['ledger'].append(again(gate_doc(data, 'p3r'), '2026-12-01T11:00:00+00:00',
+                                                         invalid=['cost_mismatch'])),
+                'p3r (P3 on, upload enc-p3r-other)', 'an INVALID upload not made before the judged one'),
+            'an attempt the ledger does not hold': (
+                lambda data: attempt(data, again(gate_doc(data, 'p3r')), ok=False),
+                'p3r', "an attempt whose cost report is not one of the ledger's reports"),
+        }
+        for name, (change, where, why) in refused.items():
+            with self.subTest(name):
+                data = bundle()
+                change(data)
+                problems = problems_of(data)
+                self.assertTrue(any(item.startswith(where) and why in item for item in problems), problems)
+        accepted = {
+            'an earlier upload INVALID by its cost report': lambda data: data['ledger'].append(
+                again(gate_doc(data, 'p3r'), invalid=['cost_mismatch'])),
+            'an earlier upload INVALID by a request no pin names': lambda data: data['ledger'].append(
+                unpinned(again(gate_doc(data, 'p3r')))),
+            'an earlier upload INVALID by its round-1 reader request': lambda data: data['ledger'].append(
+                unhashed(again(gate_doc(data, 'p3r')))),
+            'an earlier upload INVALID by its key, named whole under attempts': lambda data: (
+                data['ledger'].append(again(gate_doc(data, 'p3r'))), attempt(data, data['ledger'][-1], ok=False)),
+            'an earlier format upload INVALID by its instance, named whole': lambda data: (
+                data['ledger'].append(again(data['format_pair']['documents'][1], '2026-12-01T07:50:00+00:00')),
+                data.setdefault('attempts', []).append(dict(copy.deepcopy(data['format_pair']['documents'][1]),
+                                                            cost_data=data['ledger'][-1])),
+                data['attempts'][-1]['score_data'].update(encounter=data['ledger'][-1]['encounter'],
+                                                          instance=dict(INSTANCE, instance_port=9150))),
+        }
+        for name, change in accepted.items():
+            with self.subTest(name):
+                data = bundle()
+                change(data)
+                self.assertEqual(problems_of(data), [])
+        # a reserve pair in place of a pair that ran: the replaced pair's uploads are retired with it, never unjudged
+        data = bundle()
+        reserve = [sealed_doc(name, 'R1') for name in ('r1s', 'r1r')]
+        data['gate_pairs'][1] = {'pair': 'R1', 'documents': reserve}
+        data['ledger'] += [doc['cost_data'] for doc in reserve]
+        self.assertEqual(problems_of(data), [])
+        data['gate_pairs'][1] = {'pair': 'P2', 'documents': [gate_doc(bundle(), 'p2s'), gate_doc(bundle(), 'p2r')]}
+        self.assertTrue(any(item.startswith('r1s (R1 on, upload enc-r1s)') for item in problems_of(data)))
+
     def test_each_i9_arm_is_held_to_the_test_instance(self):
         # finding M-r1-paidsafety-1: the I9 comparison names each arm's instance, held like every run's
         for comparison in (0, 1):
@@ -1274,25 +1641,56 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(judge.judge(data, final_acceptance(), self.ok)['icd']['verdict'], 'INVALID')
 
     def test_the_walk_is_held_to_the_test_instance(self):
-        # finding M-r1-paidsafety-1, the walk half: I7 and A5's change of a found answer come from the walk's evidence,
-        # which names the instance it ran on (walk.cjs carries base_url into the export evidence)
+        # findings M-r1-paidsafety-1, M-r2-repairs-3, M-r2-paid-8: I7 and A5's change of a found answer come from the
+        # walk's export evidence, which names the instance it ran on (walk.cjs carries base_url into it) - the very port
+        # the format pair's scored exports name, never another server in the range
+        def invalid(data):
+            out = judge.judge(data, final_acceptance(), self.ok)
+            self.assertEqual([out['icd']['gates']['I7']['verdict'], out['auto_answer']['gates']['A5']['verdict']],
+                             ['INVALID', 'INVALID'])
+            self.assertEqual([out[name]['verdict'] for name in ('format_pair', 'icd', 'auto_answer')],
+                             ['INVALID', 'INVALID', 'INVALID'])
+            return out
         for base in ('http://127.0.0.1:9170', 'https://cpt.quillmd.com', 'http://127.0.0.1:9150', 'http://10.0.0.5:9941',
-                     'https://127.0.0.1:9941', 'http://127.0.0.1:99999', 'http://127.0.0.1', None, ''):
+                     'https://127.0.0.1:9941', 'http://127.0.0.1:99999', 'http://127.0.0.1', None, '',
+                     # another server in the range: an earlier instance left running, a preview started with --port=N
+                     'http://127.0.0.1:9947', 'http://localhost:9949', 'http://[::1]:9940'):
             with self.subTest(base_url=base):
                 data = bundle()
                 data['walk']['base_url'] = base
-                out = judge.judge(data, final_acceptance(), self.ok)
-                self.assertEqual([out['icd']['gates']['I7']['verdict'], out['auto_answer']['gates']['A5']['verdict']],
-                                 ['INVALID', 'INVALID'])
-                self.assertEqual([out[name]['verdict'] for name in ('format_pair', 'icd', 'auto_answer')],
-                                 ['INVALID', 'INVALID', 'INVALID'])
-        for base in ('http://localhost:9949', 'http://[::1]:9940'):
+                invalid(data)
+        for base in ('http://localhost:9941', 'http://[::1]:9941', 'http://127.0.0.1:9941'):
             with self.subTest(base_url=base):
                 data = bundle()
                 data['walk']['base_url'] = base
                 out = judge.judge(data, final_acceptance(), self.ok)
                 self.assertEqual([out[name]['verdict'] for name in ('format_pair', 'icd', 'auto_answer')],
                                  ['PASS', 'PASS', 'PASS'])
+        # the format pair's exports on 9943 and the walk on 9941: not the exports' instance; the walk on 9943 is
+        moved = bundle()
+        for doc in moved['format_pair']['documents']:
+            doc['score_data']['instance']['instance_port'] = 9943
+        with self.subTest('the exports on 9943, the walk on 9941'):
+            self.assertIn('the walk did not run on the synthetic test instance the acceptance file names, at the port the '
+                          'format pair\'s scored exports name (its base_url)', invalid(copy.deepcopy(moved))['invalid'][-1]['why'])
+        moved['walk']['base_url'] = 'http://127.0.0.1:9943'
+        self.assertEqual(judge.judge(moved, final_acceptance(), self.ok)['format_pair']['verdict'], 'PASS')
+        # a file that is not walk.cjs --practice-export's evidence (a hand-made one, or the walk's own evidence)
+        for schema in (None, 'cpt-studio-walk-evidence@1'):
+            with self.subTest(schema=schema):
+                data = bundle()
+                data['walk']['schema'] = schema
+                invalid(data)
+        # A5's change seen on another upload than the A5 document's scored one (an INVALID attempt's path), or on none
+        for encounters in (['enc-a5-attempt'], [f'enc-{FORMAT_DOCS[0]}'], [], None):
+            with self.subTest(a5_encounters=encounters):
+                data = bundle()
+                data['walk']['a5_encounters'] = encounters
+                out = judge.judge(data, final_acceptance(), self.ok)
+                self.assertEqual([out['format_pair']['verdict'], out['auto_answer']['gates']['A5']['verdict']],
+                                 ['FAIL', 'FAIL'])
+                self.assertIn('the walk did not change a found answer on the A5 document\'s scored upload and see the new '
+                              'round and the record (A5, on DEV)', out['format_pair']['why'])
 
     def test_i9_is_one_comparison_per_committed_format_document(self):
         # finding M-r1-paidsafety-3: each comparison names its document's scored encounter and its own checker arm
@@ -1345,6 +1743,20 @@ class JudgeTests(unittest.TestCase):
                 scanned_at='2026-12-01T09:59:00+00:00'),
             'naming no time': lambda data: data['leak_scans'][0].pop('scanned_at'),
             'a second scan that found one': lambda data: data['leak_scans'].append(dict(clean_scan(), leaks=2)),
+            # finding M-r2-repairs-6: a scan of the sealed canaries (their file's sha256, committed before the first send)
+            'a scan of other canaries (a DEV file)': lambda data: data['leak_scans'][0].update(canaries_sha256='0' * 64),
+            'a scan naming no canaries file': lambda data: data['leak_scans'][0].pop('canaries_sha256'),
+            'a second scan of other canaries': lambda data: data['leak_scans'].append(
+                dict(clean_scan(), canaries_sha256='1' * 64)),
+            # findings M-r2-repairs-6, M-r2-paid-6: after the program's LAST paid run - the ledger's and every named
+            # document's, never the named gate documents' alone
+            'a checker arm run again after the scan, in the ledger': lambda data: data['ledger'].append(dict(
+                arm_report(FORMAT_DOCS[0], 'checker', '2026-12-02T11:45:00+00:00'), encounter='enc-late')),
+            'a reserve pair run after the scan, in the ledger alone': lambda data: data['ledger'].extend(
+                dict(sealed_doc(name, 'R1')['cost_data'], runs=ledger_runs(name, '2026-12-02T12:30:00+00:00', sealed=True))
+                for name in ('r1s', 'r1r')),
+            'the A5 document named from a re-run after the scan': lambda data: data['format_pair']['documents'][1][
+                'cost_data'].update(runs=ledger_runs(FORMAT_DOCS[1], '2026-12-02T12:30:00+00:00', sealed=False)),
         }
         for name, change in cases.items():
             with self.subTest(name):
@@ -1353,6 +1765,21 @@ class JudgeTests(unittest.TestCase):
                 out = judge.judge(data, final_acceptance(), self.ok)
                 self.assertEqual(out['auto_answer']['gates']['A4']['verdict'], 'FAIL', out['auto_answer']['gates']['A4'])
                 self.assertEqual(out['auto_answer']['verdict'], 'FAIL')
+        acceptance = final_acceptance()
+        acceptance['gate']['canaries_sha256'] = 'LEAD'  # never filled in: no scan can be shown of the sealed canaries
+        self.assertEqual(judge.judge(bundle(), acceptance, self.ok)['auto_answer']['gates']['A4']['verdict'], 'FAIL')
+        data = bundle()  # the late re-run with a scan after it: a pass
+        cases['a reserve pair run after the scan, in the ledger alone'](data)
+        data['leak_scans'].append(clean_scan('2026-12-02T13:00:00+00:00'))
+        self.assertEqual(judge.judge(data, final_acceptance(), self.ok)['auto_answer']['gates']['A4']['verdict'], 'PASS')
+        data = bundle()  # no gate run names a time, the format arms do: never shown after the program (fail closed)
+        for doc in judge._named_documents(data):
+            if doc['pair'] != 'FORMAT':
+                for run_ in doc['cost_data']['runs']:
+                    run_['started_at'] = None
+        a4 = judge.judge(data, final_acceptance(), self.ok)['auto_answer']['gates']['A4']
+        self.assertEqual(a4['verdict'], 'FAIL')
+        self.assertIn("no time is known for the program's last paid run, so no leak scan can be shown after it", a4['rows'])
 
     def test_the_gate_pairs_are_the_committed_slots(self):
         # findings M-r1-falsegreen-3, M-r1-paidsafety-2: each committed slot once, in the committed order; a reserve
@@ -1369,15 +1796,18 @@ class JudgeTests(unittest.TestCase):
                     chosen.append({'pair': label, 'documents': [copy.deepcopy(found[short]),
                                                                 copy.deepcopy(found[realistic])]})
                     for doc in chosen[-1]['documents']:
-                        doc['pair'] = label
+                        doc['pair'] = doc['cost_data']['pair'] = label
                 data['gate_pairs'] = chosen
                 data['ledger'] += [doc['cost_data'] for pair in chosen for doc in pair['documents']
-                                   if doc['doc_id'] in RESERVE_KINDS]
-                data['throughput']['measured_documents'] = sorted(SEALED)
+                                   if doc['doc_id'] in RESERVE_KINDS and doc['cost_data'] not in data['ledger']]
+                data['throughput'] = report.summary(data['ledger'])
             return change
 
         def forget_p2(data):  # P2's documents never ran: no report of theirs in the ledger
             data['ledger'] = [item for item in data['ledger'] if item.get('pair') != 'P2']
+
+        def forget(data, doc_id):  # one document never sent: no report of it in the ledger
+            data['ledger'] = [item for item in data['ledger'] if item.get('doc_id') != doc_id]
         failing = {
             'P1 three times': pairs(('P1', 'p1s', 'p1r'), ('P1', 'p1s', 'p1r'), ('P1', 'p1s', 'p1r')),
             'P2 listed again as P3': pairs(('P1', 'p1s', 'p1r'), ('P2', 'p2s', 'p2r'), ('P3', 'p2s', 'p2r')),
@@ -1404,6 +1834,14 @@ class JudgeTests(unittest.TestCase):
             'as committed': (lambda data: None, []),
             'R1 whole in place of P2, which ran': (
                 pairs(('P1', 'p1s', 'p1r'), ('R1', 'r1s', 'r1r'), ('P3', 'p3s', 'p3r')), ['R1 in place of P2']),
+            # finding M-r2-repairs-2: a pair stopped after its first document on a critical or high row is replaced
+            # without its second (8.4 steps 1, 4 and 5)
+            'R1 in place of P2, stopped after p2s (p2r never sent)': (lambda data: (
+                pairs(('P1', 'p1s', 'p1r'), ('R1', 'r1s', 'r1r'), ('P3', 'p3s', 'p3r'))(data), forget(data, 'p2r')),
+                ['R1 in place of P2']),
+            'R1 in place of P2, stopped after p2r (p2s never sent)': (lambda data: (
+                pairs(('P1', 'p1s', 'p1r'), ('R1', 'r1s', 'r1r'), ('P3', 'p3s', 'p3r'))(data), forget(data, 'p2s')),
+                ['R1 in place of P2']),
             'a reserve pair after the order': (
                 pairs(('P1', 'p1s', 'p1r'), ('P2', 'p2s', 'p2r'), ('P3', 'p3s', 'p3r'), ('R2', 'r2s', 'r2r')), []),
             'a pair\'s documents in the other order': (
@@ -1444,6 +1882,46 @@ class JudgeTests(unittest.TestCase):
         data['walk']['a5_found_answer_changed'] = False
         self.assertEqual(exit_of(data), 1)
 
+    def test_the_money_is_the_ledger_s_and_held_to_the_ceiling(self):
+        # finding M-r2-paid-2 (R3-20: "judged PASS ... within $20 spent"; D436, D-X-77 (5)): the verdict's money is the
+        # ledger's own, the exit is 1 past the ceiling whatever the gates, and a throughput report that is not the
+        # ledger's is never passed on to the owner
+        def exit_of(data):
+            said = io.StringIO()
+            with mock.patch.object(judge, 'load_bundle', return_value=(data, final_acceptance(), Path('a.json'), '/r')), \
+                    mock.patch.object(judge, 'acceptance_provenance', return_value={'ok': True}), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(said):
+                return judge.main(['judge', '--input', 'unused.json']), said.getvalue()
+        out = judge.judge(bundle(), final_acceptance(), self.ok)
+        self.assertEqual(out['stop_rule_inputs'], {'running_total_usd': '15.00', 'costliest_round_usd': '0.60',
+                                                   'ceiling_usd': '20.00', 'within_ceiling': True})
+        for held, total, within, code in (('7.01', '20.51', False, 1), ('6.50', '20.00', True, 0)):
+            with self.subTest(p3r_held=held):
+                data = bundle()
+                gate_doc(data, 'p3r')['cost_data']['held_usd'] = held  # the ledger's report of it too: one object
+                stale = dict(data['throughput'])
+                verdict = judge.judge(data, final_acceptance(), self.ok)
+                self.assertEqual((verdict['stop_rule_inputs']['running_total_usd'],
+                                  verdict['stop_rule_inputs']['within_ceiling']), (total, within))
+                self.assertEqual(Decimal(verdict['stop_rule_inputs']['running_total_usd']),
+                                 report.running_total(data['ledger']))
+                self.assertEqual([verdict[name]['verdict'] for name in ('format_pair', 'icd', 'auto_answer')],
+                                 ['PASS', 'PASS', 'PASS'])  # the gates are judged as they are
+                code_, said = exit_of(data)  # its throughput written before the last upload: refused, nothing judged
+                self.assertEqual(code_, 2)
+                self.assertIn('the throughput report is not report.py summary over this ledger (running_total_usd differ)',
+                              said)
+                data['throughput'] = report.summary(data['ledger'])
+                self.assertNotEqual(data['throughput'], stale)
+                code_, said = exit_of(data)
+                self.assertEqual(code_, code, said)
+                self.assertEqual('past the $20.00 ceiling' in said, not within, said)
+        data = bundle()
+        data['throughput']['measured_documents'] = sorted(SEALED)[:-1]  # a document left out of what the owner is told
+        self.assertEqual(judge.throughput_problems(data, data['ledger']),
+                         ['the throughput report is not report.py summary over this ledger (measured_documents differ): '
+                          'run summary again after the last upload'])
+
     def test_the_first_send_is_read_from_the_whole_ledger(self):
         # findings M-r1-falsegreen-2, M-r1-paidsafety-4: every pair, arm and attempt, never only the documents named
         data = bundle()
@@ -1468,8 +1946,10 @@ class JudgeTests(unittest.TestCase):
         data = bundle()
         gate_doc(data, 'p2r')['cost_data'] = dict(gate_doc(data, 'p2r')['cost_data'], invalid=[])  # a copy, edited
         gate_doc(data, 'p2r')['cost_data']['runs'] = [{'started_at': '2026-12-01T10:05:00+00:00'}]
-        self.assertEqual(judge.input_problems(data, final_acceptance()),
-                         ["p2r: its cost report is not one of the ledger's reports"])
+        problems = judge.input_problems(data, final_acceptance())  # and the ledger's own report of p2r judged nowhere
+        self.assertEqual(problems[0], "p2r: its cost report is not one of the ledger's reports")
+        self.assertTrue(problems[1].startswith('p2r (P2 on, upload enc-p2r): the ledger holds it, the input judges it '
+                                               'nowhere'), problems)
         for arm in ('off', 'on', 'checker'):
             with self.subTest(arm=arm):
                 data = bundle()
@@ -1583,7 +2063,7 @@ class OwnerToldTests(unittest.TestCase):
             (base / 'DECISIONS.md').write_text(TOLD_DECISIONS, encoding='utf-8')
             (base / 'acceptance.json').write_text(json.dumps(final_acceptance()), encoding='utf-8')
             named = {'I8': [told_row('D902')], 'I9': [told_row('D901')], 'A8': [told_row('D902')]}
-            (base / 'ledger').mkdir()
+            report.init_ledger(base / 'ledger')
             (base / 'ledger' / 'one.json').write_text(json.dumps(arm_report(FORMAT_DOCS[0], 'off', '2026-12-01T07:00:00Z')),
                                                       encoding='utf-8')
             (base / 'input.json').write_text(json.dumps({
@@ -1596,10 +2076,14 @@ class OwnerToldTests(unittest.TestCase):
             (base / 'input.json').write_text(json.dumps({'schema': judge.INPUT_SCHEMA, 'acceptance': 'acceptance.json',
                                                          'owner_told': named, 'ledger': 'ledger'}), encoding='utf-8')
             self.assertIsNone(judge.load_bundle(base / 'input.json')[0]['decisions'])
-            # findings M-r1-falsegreen-2, M-r1-paidsafety-4: no ledger named, none there, or an empty one: nothing judged
-            for ledger in (None, 'no-such-folder', 'empty'):
+            # findings M-r1-falsegreen-2, M-r1-paidsafety-4, M-r2-paid-3: no ledger named, none there, an empty one, or a
+            # folder report.py init did not make: nothing judged
+            report.init_ledger(base / 'empty')
+            (base / 'stray').mkdir()
+            (base / 'stray' / 'one.json').write_text(json.dumps(arm_report(FORMAT_DOCS[0], 'off', '2026-12-01T07:00:00Z')),
+                                                     encoding='utf-8')
+            for ledger in (None, 'no-such-folder', 'empty', 'stray', '.'):
                 with self.subTest(ledger=ledger):
-                    (base / 'empty').mkdir(exist_ok=True)
                     spec = {'schema': judge.INPUT_SCHEMA, 'acceptance': 'acceptance.json', 'owner_told': named}
                     if ledger is not None:
                         spec['ledger'] = ledger
@@ -1715,27 +2199,30 @@ class ProgramCommandTests(unittest.TestCase):
                         '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', *args],
                        cwd=self.repo, env=env, check=True, capture_output=True, timeout=30)
 
-    def program(self, committed, data=None, *, ledger_extra=(), named_format=True, ledger=True):
+    def program(self, committed, data=None, *, ledger_extra=(), named_format=True, ledger=True, attempts=(),
+                acceptance=None):
         """The whole program written out as the lead assembles it: the acceptance file committed at ``committed``, each
-        document's score, cost and key check, the ledger (``ledger_extra`` added), the walk, the I9 comparisons, the
-        leak scan, the throughput report, DECISIONS.md and the told rows. Returns the input's path."""
+        document's score, cost and key check, the ledger (made by report.py init; ``ledger_extra`` added), the walk,
+        the I9 comparisons, the leak scan, the throughput report (report.py summary over that ledger), DECISIONS.md, the
+        told rows and any INVALID attempts named whole. Returns the input's path."""
         data = data or bundle()
-        (self.repo / 'acceptance-r3.json').write_text(json.dumps(final_acceptance(), indent=2) + '\n', encoding='utf-8')
+        (self.repo / 'acceptance-r3.json').write_text(json.dumps(acceptance or final_acceptance(), indent=2) + '\n',
+                                                      encoding='utf-8')
         self.git('add', 'acceptance-r3.json')
         self.git('commit', '-q', '-m', 'acceptance', when=committed)
-        folder = self.base / 'ledger'
-        folder.mkdir()
+        folder = report.init_ledger(self.base / 'ledger')
         for index, item in enumerate(data['ledger'] + list(ledger_extra)):
             (folder / f'{index:02d}.json').write_text(json.dumps(item), encoding='utf-8')
+        data['throughput'] = report.summary(data['ledger'] + list(ledger_extra))
 
         def write(name, value):
             (self.base / name).write_text(json.dumps(value), encoding='utf-8')
             return name
 
-        def documents(items):
-            return [{'doc_id': doc['doc_id'], 'score': write(f"{doc['doc_id']}.score.json", doc['score_data']),
-                     'cost': write(f"{doc['doc_id']}.cost.json", doc['cost_data']),
-                     'key_check': write(f"{doc['doc_id']}.check.json", doc['key_check_data'])} for doc in items]
+        def documents(items, prefix=''):
+            return [{'doc_id': doc['doc_id'], 'score': write(f"{prefix}{doc['doc_id']}.score.json", doc['score_data']),
+                     'cost': write(f"{prefix}{doc['doc_id']}.cost.json", doc['cost_data']),
+                     'key_check': write(f"{prefix}{doc['doc_id']}.check.json", doc['key_check_data'])} for doc in items]
         (self.base / 'DECISIONS.md').write_text(TOLD_DECISIONS, encoding='utf-8')
         spec = {'schema': judge.INPUT_SCHEMA, 'acceptance': str(self.repo / 'acceptance-r3.json'), 'repo': str(self.repo),
                 'format_pair': {'documents': documents(data['format_pair']['documents']) if named_format else [],
@@ -1743,6 +2230,8 @@ class ProgramCommandTests(unittest.TestCase):
                                 'i9': [write(f'i9-{index}.json', item) for index, item in enumerate(data['i9'])]},
                 'gate_pairs': [{'pair': pair['pair'], 'documents': documents(pair['documents'])}
                                for pair in data['gate_pairs']],
+                'attempts': [dict(item, pair=doc['pair']) for index, doc in enumerate(attempts)
+                             for item in documents([doc], f'attempt-{index}-')],
                 'leak_scans': [write(f'leak-{index}.json', item) for index, item in enumerate(data['leak_scans'])],
                 'throughput': write('throughput.json', data['throughput']), 'decisions': 'DECISIONS.md',
                 'owner_told': data['owner_told']}
@@ -1815,6 +2304,44 @@ class ProgramCommandTests(unittest.TestCase):
                 code, said = self.judged(self.program('2026-12-01T06:00:00+00:00', data, **options))
                 self.assertEqual(code, 2, said)
                 self.assertIn(why, said)
+
+
+    def test_the_ledger_is_judged_whole(self):
+        # findings M-r2-paid-0, M-r2-repairs-0, M-r2-paid-1, M-r2-paid-2 end to end: an upload of a committed document the
+        # input judges nowhere is refused unless INVALID (an attempt INVALID by its key named whole is judged); an
+        # INVALID checker arm, and a ledger past the ceiling, are never exit 0
+        def first_of(data, **fields):
+            item = copy.deepcopy(gate_doc(data, 'p3r')['cost_data'])
+            item.update(encounter='enc-p3r-first', uploaded_at='2026-12-01T09:40:00+00:00',
+                        runs=ledger_runs('p3r', '2026-12-01T09:40:00+00:00', sealed=True), **fields)
+            return item
+
+        def checker_mismatch(data):
+            next(item for item in data['ledger'] if item['arm'] == 'checker').update(invalid=['cost_mismatch'])
+
+        def past_ceiling(data):
+            gate_doc(data, 'p3r')['cost_data']['held_usd'] = '7.01'
+        data = bundle()
+        attempt = copy.deepcopy(gate_doc(data, 'p3r'))
+        attempt['cost_data'] = first_of(data)
+        attempt['score_data']['encounter'] = 'enc-p3r-first'
+        attempt['key_check_data']['keys'][0]['ok'] = False  # INVALID by its key: the cost report cannot show it
+        cases = {'a valid earlier upload of p3r, named nowhere': (dict(ledger_extra=[first_of(data)]), None, 2,
+                                                                   'the input judges it nowhere'),
+                 'the same upload INVALID by its key, named whole': (dict(ledger_extra=[attempt['cost_data']],
+                                                                          attempts=[attempt]), None, 0, 'invalid documents 0'),
+                 'a checker arm whose cost is not the console\'s': ({}, checker_mismatch, 1, 'format pair INVALID'),
+                 'a ledger past the $20 ceiling': ({}, past_ceiling, 1, 'spent $20.51 past the $20.00 ceiling')}
+        for name, (options, change, code, why) in cases.items():
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                data = bundle()
+                if change:
+                    change(data)
+                said = self.judged(self.program('2026-12-01T06:00:00+00:00', data, **options))
+                self.assertEqual(said[0], code, said[1])
+                self.assertIn(why, said[1])
 
 
 # --- the key validator ---------------------------------------------------------------------------------------------
@@ -2102,18 +2629,28 @@ class LeakScanTests(unittest.TestCase):
         export['security_events'].append({'event': 'login.refused', 'data': {'who': 'Quorra\tVandelheim'}})
         # a name stored in parts: adjacent strings of one row's data, which its JSON text keeps apart
         export['encounters'][0]['audit'].append({'event': 'member.renamed', 'data': {'name': ['Quorra', 'Vandelheim']}})
+        # and across two fields, its keys between its parts (finding M-r2-repairs-7): read in the values alone
+        export['encounters'][0]['audit'].append({'event': 'member.renamed', 'data': {'given': 'Quorra',
+                                                                                    'family': 'Vandelheim'}})
         path = self.root / 'export.json'
         path.write_text(json.dumps(export), encoding='utf-8')
-        self.assertEqual(leak_scan.scan({'x': ['Quorra Vandelheim']}, exports=[str(path)])['leaks'], 3)
+        self.assertEqual(leak_scan.scan({'x': ['Quorra Vandelheim']}, exports=[str(path)])['leaks'], 4)
+        # one place is counted once, whichever of its readings finds it
+        export['encounters'][0]['audit'][-1]['data'] = {'note': 'Quorra Vandelheim'}
+        path.write_text(json.dumps(export), encoding='utf-8')
+        self.assertEqual(leak_scan.scan({'x': ['Quorra Vandelheim']}, exports=[str(path)])['leaks'], 4)
 
     def test_more_writings_of_a_canary_are_found(self):
         # finding M-r1-falsegreen-7: a JSON-line log's escaped break, a phone with its separators, a US date as ISO
-        canaries = {'gate-x': ['Quorra Vandelheim', '(555) 010-2468', '05/16/1955']}
+        canaries = {'gate-x': ['Quorra Vandelheim', '(555) 010-2468', '05/16/1955', '1961-03-07']}
         forms = {'a JSON-line log\'s escaped break': json.dumps({'msg': 'Patient: Quorra\nVandelheim'}),
                  'an escaped tab': json.dumps({'msg': 'Quorra\tVandelheim'}),
                  'hyphenated phone': 'callback=555-010-2468', 'dotted phone': 'tel 555.010.2468',
                  'a phone with its country code': 'call +1 555 010 2468', 'a phone with no space': '(555)010-2468',
-                 'a US-written date as ISO': 'dob=1955-05-16', 'a US-written date unpadded': 'dob 5/16/1955'}
+                 'a US-written date as ISO': 'dob=1955-05-16', 'a US-written date unpadded': 'dob 5/16/1955',
+                 # finding M-r2-repairs-7: ISO unpadded or half padded - the day the module's own parser reads it as
+                 'a US-written date as unpadded ISO': 'dob 1955-5-16', 'an ISO date unpadded': 'dob 1961-3-7',
+                 'an ISO date half padded': 'dob 1961-03-7', 'an ISO date as US half padded': 'dob 3/07/1961'}
         for name, text in forms.items():
             with self.subTest(name):
                 (self.root / 'surface.log').write_text(text, encoding='utf-8')
@@ -2121,15 +2658,29 @@ class LeakScanTests(unittest.TestCase):
         (self.root / 'surface.log').write_text('one place: 5550102468', encoding='utf-8')
         self.assertEqual(leak_scan.scan(canaries, texts=[str(self.root / 'surface.log')])['leaks'], 1)  # counted once
 
-    def exit_of(self, paths, canaries=None):
+    def exit_of(self, paths, canaries=None, *, ids=None, everything=False):
         """leak_scan.py's exit status over --text ``paths`` (its output kept off the console)."""
         (self.root / 'canaries.json').write_text(json.dumps(canaries or {'gate-x': ['Quorra Vandelheim']}),
                                                  encoding='utf-8')
         argv = ['--canaries', str(self.root / 'canaries.json'), '--out', str(self.root / 'result.json')]
+        argv += ['--ids', str(ids)] if ids else []
+        argv += ['--all'] if everything else []
         for path in paths:
             argv += ['--text', str(path)]
         with contextlib.redirect_stderr(io.StringIO()):
             return leak_scan.main(argv)
+
+    def test_the_result_names_the_canaries_file_it_looked_for(self):
+        # finding M-r2-repairs-6: the judge holds every scan A4 reads to the sealed canaries file by this sha256
+        (self.root / 'clean.log').write_text('nothing here', encoding='utf-8')
+        self.assertEqual(self.exit_of([self.root / 'clean.log']), 0)
+        out = json.loads((self.root / 'result.json').read_text(encoding='utf-8'))
+        sealed = hashlib.sha256((self.root / 'canaries.json').read_bytes()).hexdigest()
+        self.assertEqual(out['canaries_sha256'], sealed)
+        before = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        self.assertEqual(judge.leak_scan_problems([out], before, sealed), [])
+        self.assertEqual(judge.leak_scan_problems([out], before, '0' * 64),
+                         ['leak scan 1: not a scan of the sealed canaries (gate.canaries_sha256)'])
 
     def test_a_surface_never_read_is_never_nothing_found(self):
         # finding M-r1-falsegreen-7: exit 2, and the surface listed as unread, never exit 0 over it
@@ -2172,8 +2723,68 @@ class LeakScanTests(unittest.TestCase):
         (self.root / '.git' / 'blob').write_text('Quorra Vandelheim', encoding='utf-8')
         os.symlink(self.root / 'a' / 'log.txt', self.root / 'link.txt')
         out = leak_scan.scan(self.canaries, texts=[str(self.root)])
-        self.assertEqual(out['leaks'], 1)
-        self.assertEqual(len(out['surfaces']), 1)
+        self.assertEqual(out['leaks'], 1)  # the link's target read once, where it lies; never twice through the link
+        self.assertEqual((len(out['surfaces']), out['unread']), (2, []))  # the link listed, its name checked
+
+    def test_an_entry_inside_a_folder_is_never_silent(self):
+        # finding M-r2-repairs-4: inside a named folder, a symlink (to a file or a folder, or dangling), a FIFO or any other
+        # entry that is not a regular file is listed - its name checked, unread unless its target is read where it lies
+        holder = tempfile.TemporaryDirectory(prefix='laneM_eval_outside_')
+        self.addCleanup(holder.cleanup)
+        outside = Path(holder.name)
+        (outside / 'old.log').write_text('Quorra Vandelheim', encoding='utf-8')  # a canary outside the named folder
+        sealed = 'sealed-gi-r3-20261201'
+        (self.root / 'ids.json').write_text(json.dumps({'ids': [sealed]}), encoding='utf-8')
+        cases = {}
+        logs = self.root / 'logs'
+        logs.mkdir()
+        (logs / 'app.log').write_text('nothing here', encoding='utf-8')
+        os.symlink(outside / 'old.log', logs / 'current.log')
+        cases['a link to a file outside the folder'] = (logs, 2, ['a symlink, not followed'])
+        lane = self.root / 'lane-x'
+        lane.mkdir()
+        (lane / 'notes.md').write_text('nothing here', encoding='utf-8')
+        os.symlink(outside / 'old.log', lane / f'{sealed}-p2r.txt')
+        cases['a link whose name holds a sealed id'] = (lane, 1, ['a symlink, not followed'])
+        folder = self.root / 'folder-link'
+        folder.mkdir()
+        (folder / 'notes.md').write_text('nothing here', encoding='utf-8')
+        os.symlink(outside, folder / 'elsewhere')
+        cases['a link to a folder outside'] = (folder, 2, ['a symlink, not followed'])
+        dangling = self.root / 'dangling'
+        dangling.mkdir()
+        (dangling / 'notes.md').write_text('nothing here', encoding='utf-8')
+        os.symlink(outside / 'gone.log', dangling / 'gone.log')
+        cases['a dangling link'] = (dangling, 2, ['a symlink, not followed'])
+        fifo = self.root / 'fifo'
+        fifo.mkdir()
+        (fifo / 'notes.md').write_text('nothing here', encoding='utf-8')
+        os.mkfifo(fifo / 'pipe')
+        cases['a FIFO'] = (fifo, 2, ['neither a file nor a folder'])
+        skipped = self.root / 'skipped'
+        (skipped / '.git').mkdir(parents=True)
+        (skipped / '.git' / 'blob').write_text('nothing here', encoding='utf-8')
+        (skipped / 'notes.md').write_text('nothing here', encoding='utf-8')
+        os.symlink(skipped / '.git' / 'blob', skipped / 'blob-link')
+        cases['a link into a folder the walk skips'] = (skipped, 2, ['a symlink, not followed'])
+        rotated = self.root / 'rotated'
+        (rotated / '2026-12-01').mkdir(parents=True)
+        (rotated / '2026-12-01' / 'app.log').write_text('nothing here', encoding='utf-8')
+        os.symlink(rotated / '2026-12-01' / 'app.log', rotated / 'current.log')
+        os.symlink(rotated / '2026-12-01', rotated / 'today')
+        cases['links whose targets the walk reads where they lie'] = (rotated, 0, [])
+        for name, (path, code, unread) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.exit_of([path], {'gate-x': ['Quorra Vandelheim']}, ids=self.root / 'ids.json'), code)
+                out = json.loads((self.root / 'result.json').read_text(encoding='utf-8'))
+                self.assertEqual([item['why'] for item in out['unread']], unread)
+                self.assertEqual(out['leaks'], 1 if code == 1 else 0)
+                self.assertEqual([item['kind'] for item in out['hits']], ['name'] if code == 1 else [])
+                self.assertNotIn(sealed, json.dumps(out))  # the link's name is withheld, never printed
+        self.assertEqual(self.exit_of([skipped], {'gate-x': ['Quorra Vandelheim']}, everything=True), 0)  # --all reads .git
+        (rotated / '2026-12-01' / 'app.log').write_text('Quorra Vandelheim', encoding='utf-8')
+        self.assertEqual(self.exit_of([rotated]), 1)
+        self.assertEqual(json.loads((self.root / 'result.json').read_text(encoding='utf-8'))['leaks'], 1)  # once
 
 
 # --- export_round: its refusals and its host-side readers -------------------------------------------------------------
