@@ -6299,9 +6299,12 @@ test('X3-5 (round 3, file-0): every R2-18 end aborts the fetch of a file the pag
   ];
   const refusal = error => error.message === 'The download could not be started. Try again.' && error.status !== 401;
   const name = 'CPT-Studio-approved-r2-20261128T010005.xlsx';
+  // each timing its own copy of the end's answers, checked given: the page's fetch takes an answer once (withPage), so one
+  // array shared by the four timings met the end in the first alone
   for (const [what, answers, end] of ends) {
     for (const [when, mode, reads] of timings) {
-      await withSignedInPage({ answers }, async ({ calls }) => {
+      const given = [...answers];
+      await withSignedInPage({ answers: given }, async ({ calls }) => {
         const made = [];
         URL.createObjectURL = blob => { made.push(blob); return 'blob:after-the-end'; };
         app.state.leaving = false;
@@ -6309,6 +6312,7 @@ test('X3-5 (round 3, file-0): every R2-18 end aborts the fetch of a file the pag
         try {
           const watch = watchDownload(address, mode);
           const saving = app.saveDownload(address, name);
+          saving.catch(() => {});  // its refusal is asserted below; where the browser answers the end at once, it comes first
           await settle(() => watch.held.length === 1);
           if (mode.body) {
             watch.held[0]();
@@ -6317,6 +6321,7 @@ test('X3-5 (round 3, file-0): every R2-18 end aborts the fetch of a file the pag
           assert.ok(watch.signals[0] instanceof AbortSignal && !watch.signals[0].aborted, `${what}, ${when}: the fetch carries a signal no end has aborted`);
           await end();
           await settle(() => false);
+          assert.equal(given.length, 0, `${what}, ${when}: the end's own answer was given`);
           assert.equal(watch.signals[0].aborted, true, `${what}, ${when}: the end aborted the fetch`);
           if (mode.answer === 'held') watch.held[0]();
           if (mode.body === 'deaf') watch.bodies[0]();
@@ -6351,7 +6356,8 @@ test('X3-5 (round 3, file-0): every R2-18 end aborts the fetch of a file the pag
       () => app.saveDownload(another, '').catch(() => {})]];
   for (const [what, answers, run] of quiet) {
     for (const [when, mode] of timings) {
-      await withSignedInPage({ answers }, async ({ calls }) => {
+      const given = [...answers];
+      await withSignedInPage({ answers: given }, async ({ calls }) => {
         const made = [];
         URL.createObjectURL = blob => { made.push(blob); return 'blob:saved'; };
         app.state.leaving = false;
@@ -6361,6 +6367,7 @@ test('X3-5 (round 3, file-0): every R2-18 end aborts the fetch of a file the pag
           const saving = app.saveDownload(address, name);
           await settle(() => watch.held.length === 1);
           await run();
+          assert.equal(given.length, 0, `${what}, ${when}: the control's own answer was given`);
           watch.held[0]();
           if (mode.body) {
             await settle(() => watch.reads === 1);
