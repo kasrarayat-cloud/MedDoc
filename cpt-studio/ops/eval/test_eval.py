@@ -1327,6 +1327,10 @@ class JudgeTests(unittest.TestCase):
             change(data)
             out = judge.judge(data, final_acceptance(), self.ok)
             self.assertIn('the format pair is not its two committed documents, each once', out['format_pair']['why'])
+        data = bundle()
+        data['i9'] = data['i9'][:1]  # one comparison: the measurement is two, one per committed format document
+        self.assertIn('run on both format documents, each once',
+                      judge.judge(data, final_acceptance(), self.ok)['icd']['gates']['I9']['rows'])
 
     def test_a4_needs_a_clean_leak_scan_after_the_program(self):
         # finding M-r1-falsegreen-6: leak_scan.py's result is an input A4 requires, made after the last paid run
@@ -2096,9 +2100,11 @@ class LeakScanTests(unittest.TestCase):
         export = synthetic_export()
         export['encounters'][0]['audit'].append({'event': 'answers.recorded', 'data': {'note': 'Patient: Quorra\nVandelheim'}})
         export['security_events'].append({'event': 'login.refused', 'data': {'who': 'Quorra\tVandelheim'}})
+        # a name stored in parts: adjacent strings of one row's data, which its JSON text keeps apart
+        export['encounters'][0]['audit'].append({'event': 'member.renamed', 'data': {'name': ['Quorra', 'Vandelheim']}})
         path = self.root / 'export.json'
         path.write_text(json.dumps(export), encoding='utf-8')
-        self.assertEqual(leak_scan.scan({'x': ['Quorra Vandelheim']}, exports=[str(path)])['leaks'], 2)
+        self.assertEqual(leak_scan.scan({'x': ['Quorra Vandelheim']}, exports=[str(path)])['leaks'], 3)
 
     def test_more_writings_of_a_canary_are_found(self):
         # finding M-r1-falsegreen-7: a JSON-line log's escaped break, a phone with its separators, a US date as ISO
