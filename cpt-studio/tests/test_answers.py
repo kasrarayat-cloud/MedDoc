@@ -6,9 +6,11 @@ renderings of a passage.
 Each V0 rule has its own case beside a baseline that passes every rule, so a mutant of any one rule fails its own test
 (the free table's F8). The LIMIT pins hold what V0 cannot see by design: a title, a passage stating another fact and a
 passage answering a neighbouring question all pass the structure, and only the checker - its exact "agree" and its own
-"alone" - can refuse them (D-F-38). The section grammar is D-X-59's: prose naming a line and a code ends nothing, a
-marker in the wrong case is no section and ends the one it is in. Synthetic text only; nothing is sent, no database is
-read.
+"alone" - can refuse them (D-F-38). The section grammar is D-X-59's, read exactly or not at all (the lead's D-X-83):
+prose naming a line and a code ends nothing; a line whose first word is a section word but which is not exactly a marker
+or END, a repeated marker, or markers that are not the questions given, each once, in their order, make the whole reply
+unusable - no row is written, so nothing is ever filed in part (one planted case per normalization the ruling names).
+Synthetic text only; nothing is sent, no database is read.
 """
 from __future__ import annotations
 
@@ -115,12 +117,22 @@ DEFAULT = object()
 
 
 def judge(finder, checker=DEFAULT, *, questions=QUESTIONS, document=None, held=False):
-    """The rows of one search: both replies read, then studio.fable.answers.found_rows. ``checker`` None: it was not
-    asked."""
+    """The rows of one search, as the step makes them: the finder's reply read against the askable questions it was
+    given, the checker's - asked only when there are proposals - against those proposals, then
+    studio.fable.answers.found_rows. ``checker`` None: it was not asked."""
     document = document or text_document()
     checker = good_checker() if checker is DEFAULT else checker
-    read = None if checker is None else answers.read_checker(checker)
-    return answers.found_rows(questions, answers.read_finder(finder), read, document=document, held=held)
+    read = answers.read_finder(finder, questions)
+    proposed = answers.proposals(answers.structural(questions, read, document))
+    checked = None if checker is None or not proposed else answers.read_checker(checker, proposed)
+    return answers.found_rows(questions, read, checked, document=document, held=held)
+
+
+def proposed_by(finder=None, questions=QUESTIONS, document=None):
+    """The proposals the checker is given for ``finder`` (good_finder()), as the step gives them."""
+    finder = good_finder() if finder is None else finder
+    read = answers.read_finder(finder, questions)
+    return answers.proposals(answers.structural(questions, read, document or text_document()))
 
 
 def instruction_json(text):
@@ -167,11 +179,17 @@ class V0RuleTests(SimpleTestCase):
                 self.assertEqual((row['accepted'], row['reason']), (False, answers.BLANK_ANSWER))
 
     def test_an_id_the_round_did_not_ask_answers_nothing(self):
-        # the finder answers q9, which is no askable question of the round: q1 is missing, q9's section is no one's
-        finder = finder_reply(('ANSWER q9', cited(BIOPSY, at(BIOPSY))), entries=[entry('q9')])
+        # the finder's JSON answers q9, which is no askable question of the round, beside q1's own section: q1 is
+        # missing, and the entry for q9 is no one's
+        finder = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY))), entries=[entry('q9')])
         [row] = judge(finder)
         self.assertEqual((row['question_key'], row['accepted'], row['reason'], row['quotes']),
-                         ('q1', False, answers.MISSING, []))
+                         ('q1', False, answers.MISSING, [passage(BIOPSY)]))
+        # a section opened for q9 is a marker naming an id the finder was not given: the reply is malformed (D-X-83),
+        # and no row is written
+        finder = finder_reply(('ANSWER q9', cited(BIOPSY, at(BIOPSY))), entries=[entry('q9')])
+        self.assertEqual(answers.read_finder(finder, QUESTIONS).malformed, answers.MALFORMED_ORDER)
+        self.assertEqual(judge(finder), [])
 
     def test_a_question_answered_twice_is_not_used(self):
         for second in (entry(answer='No biopsy was taken.', value='no'), entry()):
@@ -206,8 +224,13 @@ class V0RuleTests(SimpleTestCase):
                                                   cited(f.fenced(result), at(BIOPSY))]),
         }
         for name, finder in layouts.items():
+            # the round asked what the reply's sections answer (D-X-83: a question given that opens no section makes
+            # the reply malformed, which is its own test)
+            questions = two if name == "in another question's section" else QUESTIONS
             with self.subTest(layout=name):
-                rows = judge(finder, questions=two)
+                read = answers.read_finder(finder, questions)
+                self.assertEqual(read.malformed, '')
+                rows = judge(finder, questions=questions)
                 self.assertEqual((rows[0]['accepted'], rows[0]['reason'], rows[0]['quotes']),
                                  (False, answers.NO_CITATION, []))
 
@@ -294,7 +317,7 @@ class V0RuleTests(SimpleTestCase):
                               ('ANSWER q3', plain('The report says so.')),
                               entries=[entry(read='ZZ-READ-NOT-SENT'), entry('q2', outcome='not_documented', answer=''),
                                        entry('q3', answer='The cecum was reached.')])
-        rows = answers.structural(questions, answers.read_finder(finder), text_document())
+        rows = answers.structural(questions, answers.read_finder(finder, questions), text_document())
         self.assertEqual([(row['question_key'], row['reason']) for row in rows],
                          [('q1', answers.PROPOSED), ('q2', answers.NOT_ANSWERED), ('q3', answers.NO_CITATION)])
         proposed = answers.proposals(rows)
@@ -330,7 +353,7 @@ class V0LimitTests(SimpleTestCase):
             questions = [{'id': 'q1', 'text': question, 'lines': ['L2'], 'codes': ['45380'], 'source': 'reader'}]
             finder = finder_reply(('ANSWER q1', cited(quote, at(quote))), entries=[entry(answer=answer)])
             with self.subTest(case=name):
-                rows = answers.structural(questions, answers.read_finder(finder), text_document())
+                rows = answers.structural(questions, answers.read_finder(finder, questions), text_document())
                 self.assertEqual([row['reason'] for row in rows], [answers.PROPOSED])
                 [used] = judge(finder, good_checker(), questions=questions)
                 self.assertEqual((used['accepted'], used['reason']), (True, answers.ACCEPTED))
@@ -340,18 +363,78 @@ class V0LimitTests(SimpleTestCase):
                     self.assertEqual((row['accepted'], row['reason']), (False, reason))
 
 
-# --- the sections (D-X-59) ----------------------------------------------------------------------------------------------
+# --- the sections (D-X-59), read exactly or not at all (the lead's D-X-83) --------------------------------------------
 
-# A marker for q2 written as a model may write it (refutation round 1, A-r1-support-0): each is marker-like, so it ends
-# the section it is in and opens none - the first seventeen fell to the question before them until that round; the last
-# four were caught already and stay so.
+TWO = QUESTIONS + [{'id': 'q2', 'text': 'Was a polyp removed?', 'lines': ['L1'], 'codes': ['45385'],
+                   'source': 'reader'}]
+POLYP = 'A polyp was removed by snare.'
+TWO_ENTRIES = [entry(), entry('q2', answer=POLYP)]
+
+
+def two_finder(inside_q1=(), after=()):
+    """The finder's answers to both of TWO, each section exact and citing its own passage - q1 the biopsies, q2 the
+    polyp: a reply partial filing would accept for both -, with ``inside_q1`` (blocks) at the end of q1's section and
+    ``after`` (blocks) after the last section's END."""
+    blocks = [plain('I read every page of the document.\n'), plain('\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)),
+              *inside_q1, plain('\nANSWER q2\n'), cited(SNARE, at(SNARE)), plain('\nEND\n'), *after]
+    return reply(*blocks, result={'answers': TWO_ENTRIES})
+
+
+def two_checker(*sections):
+    """The checker agreeing with both proposals of TWO, in its own VERIFY sections (by default, exact and in order)."""
+    sections = sections or (('VERIFY q1', cited('The cecal biopsies are stated.', at(BIOPSY))),
+                            ('VERIFY q2', cited('The snare removal is stated.', at(SNARE))))
+    return checker_reply(*sections, entries=[verdict(), verdict('q2')])
+
+
+def planted(line):
+    """two_finder() with ``line`` - a marker for q2 written as a model may write it - planted in q1's section, before a
+    passage that is not q1's: partial filing (refutation round 1's reader) would end q1's section there and accept
+    both."""
+    return two_finder(inside_q1=(plain(f'\n{line}\n'), cited(TITLE, at(TITLE))))
+
+
+# D-X-83's planted cases: one per normalization the ruling names (emphasis, bullet, number, letter, case, missing q),
+# each a line whose first word is ANSWER once that normalization is read past, but which is no exact marker
+PLANTED = {'emphasis': '**ANSWER q2**', 'emphasis (underscores)': '__ANSWER q2__', 'bullet': '- ANSWER q2',
+           'number': '1. ANSWER q2', 'letter': 'a. ANSWER q2', 'case': 'Answer q2', 'missing q': 'ANSWER 2'}
+# Every marker form the refutation found, as a model may write a marker for q2: refutation round 1's (A-r1-support-0),
+# round 2's underscore emphasis (A-r2-repairs-0), its ids without their q (A-r2-repairs-1), forms with a word before the
+# id or the word (NEEDS 25(b)), letter forms D-X-83 reads past (compatibility forms, emphasis inside the word), and END
+# written as a model may write it, which left the last section open (NEEDS 25(a))
 MALFORMED_MARKERS = ('ANSWER: q2', 'ANSWER:q2', '**ANSWER:** q2', '**ANSWER**: q2', '### ANSWER: q2', 'ANSWER (q2)',
                      'ANSWER [q2]', 'ANSWER `q2`', 'ANSWER #q2', 'ANSWER - q2', 'ANSWER — q2', '• ANSWER q2',
                      '– ANSWER q2', '| ANSWER q2 |', 'ANSWER q 2', 'ANSWERq2', 'ANSWER_q2',
                      '1) ANSWER q2', 'ANSWER\tq2', 'ANSWER q2', 'ANSWER q2.')
+UNDERSCORED = ('__ANSWER q2__', '_ANSWER q2_', '**_ANSWER q2_**', '___ANSWER q2___', '__ANSWER: q2__', '*ANSWER* _q2_',
+               'ANSWER _q2_', '__VERIFY q2__')
+WITHOUT_Q = ('ANSWER 2', 'ANSWER #2', '**ANSWER 2**', 'ANSWER q-2', 'ANSWER Q-2', 'ANSWER q:2', 'ANSWER Q.2',
+             'ANSWER q#2', 'ANSWER q_2', 'ANSWER q–2', 'ANSWER (2)', 'Answer 2:', '## ANSWER 2', 'ANSWER 2.',
+             '1. ANSWER 2', 'ANSWER [2]', 'VERIFY 2', 'ANSWER 2 (the polyp)')
+WORDED = ('Answer to q2:', 'ANSWER for q2', 'a. ANSWER q2', '(b) ANSWER q2', 'iv. ANSWER q2', '2.1 ANSWER q2',
+          'ANSWER-q2', 'ANSWER2', 'ＡＮＳＷＥＲ q2', 'ANSWER q２', '**ANS**WER q2', 'VERIFY_q2', 'answer q2', 'Answer Q2',
+          '> ANSWER q2', '“ANSWER q2”', ' ANSWER q2', 'ANSWER q02')
+END_FORMS = ('END.', '**END**', '## END', 'End', '`END`', 'END:', '-- END --', 'End of the sections.',
+             'END_OF_SECTIONS', 'Ｅｎｄ')
+# labels with no section word: no line rule sees them, so the question they were meant for opens no section - and the
+# order rule refuses the reply (A-r2-clinical-2: they gave the question before them the next question's passage)
+LABELS = ('### q2', 'Q2:', '**q2.**', 'Question q2', 'ANSWERS q2', 'q2 ANSWER', 'Next, ANSWER q2', 'Polyp (q2):')
 
 
 class SectionGrammarTests(SimpleTestCase):
+    def assert_files_nothing(self, finder, why, questions=TWO):
+        """``finder`` is malformed for ``why`` (D-X-83): its JSON read and recorded, nothing of it filed - no row, with
+        the checker asked or not, and the round's record says MALFORMED with 0 rows."""
+        read = answers.read_finder(finder, questions)
+        self.assertEqual((read.malformed, read.cited), (why, {}))
+        self.assertIsNotNone(read.entries)
+        self.assertEqual(answers.structural(questions, read, text_document()), [])
+        self.assertEqual(answers.found_rows(questions, read, None, document=text_document()), [])
+        self.assertEqual(judge(finder, two_checker(), questions=questions), [])
+        record = answers.result_record(finder=read, rows=[])
+        self.assertEqual((record['skipped'], record['rows'], record['reasons'], record['finder']['malformed']),
+                         (answers.MALFORMED, 0, {}, why))
+
     def test_prose_naming_a_line_and_a_code_ends_no_section(self):
         [row] = judge(good_finder())
         self.assertEqual((row['accepted'], row['quotes']), (True, [passage(BIOPSY)]))
@@ -359,57 +442,167 @@ class SectionGrammarTests(SimpleTestCase):
         self.assertIsNotNone(fable_result._MARKER_LIKE.search(
             'The question concerns line L2 (45380). The report states: ' + BIOPSY))
 
-    def test_a_marker_in_the_wrong_case_or_shape_is_no_section(self):
+    def test_a_marker_in_the_wrong_case_or_shape_is_no_section_and_the_reply_files_nothing(self):
+        # D-X-59's own case (ANSWER Q1 is no section), now with D-X-83's consequence: the whole reply is unusable
         for marker in ('ANSWER Q1', 'answer q1', 'Answer q1', 'ANSWER q01', 'ANSWER  q1', ' ANSWER q1', 'ANSWER q1:',
                        '## ANSWER q1', '**ANSWER q1**', '1. ANSWER q1', '> ANSWER q1', 'ANSWER q1 (the biopsies)',
                        'VERIFY q1', 'ANSWERq1', 'ANSWER\tq1'):
             with self.subTest(marker=marker):
-                [row] = judge(finder_reply((marker, cited(BIOPSY, at(BIOPSY)))))
-                self.assertEqual((row['accepted'], row['reason'], row['quotes']), (False, answers.NO_CITATION, []))
+                self.assert_files_nothing(finder_reply((marker, cited(BIOPSY, at(BIOPSY)))), answers.MALFORMED_LINE,
+                                          questions=QUESTIONS)
 
-    def test_a_marker_like_line_ends_the_section_it_is_in(self):
-        two = QUESTIONS + [{'id': 'q2', 'text': 'Was a polyp removed?', 'lines': ['L1'], 'codes': ['45385'],
-                            'source': 'reader'}]
-        for marker in ('ANSWER Q2', '## ANSWER q2', '**ANSWER q2**', 'answer q2', 'VERIFY q2') + MALFORMED_MARKERS:
-            finder = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY)), plain(f'\n{marker}\n'),
-                                   cited(SNARE, at(SNARE))),
-                                  entries=[entry(), entry('q2', answer='A polyp was removed by snare.')])
-            with self.subTest(marker=marker):
-                first, second = judge(finder, questions=two)
-                # the polyp's passage after the malformed marker never falls to q1
-                self.assertEqual((first['accepted'], first['quotes']), (True, [passage(BIOPSY)]))
-                self.assertEqual((second['accepted'], second['reason'], second['quotes']),
-                                 (False, answers.NO_CITATION, []))
+    def test_the_control_two_exact_sections_in_order_file_each_question_its_own_passage(self):
+        read = answers.read_finder(two_finder(), TWO)
+        self.assertEqual((read.malformed, read.cited), ('', {'q1': [at(BIOPSY)], 'q2': [at(SNARE)]}))
+        first, second = judge(two_finder(), two_checker(), questions=TWO)
+        self.assertEqual([(first['accepted'], first['quotes']), (second['accepted'], second['quotes'])],
+                         [(True, [passage(BIOPSY)]), (True, [passage(SNARE)])])
 
-    def test_a_malformed_marker_never_gives_the_question_before_it_another_questions_passage(self):
-        # refutation round 1 (A-r1-support-0): q1's own section cites nothing, so V0's code-enforced rule - a citation in
-        # the question's own section - refuses it; the polyp's passage after a malformed marker for q2 is no one's, never
-        # q1's only quote (as help, as an option, or as what the checker is told the finder relied on)
-        two = QUESTIONS + [{'id': 'q2', 'text': 'Was a polyp removed?', 'lines': ['L1'], 'codes': ['45385'],
-                            'source': 'reader'}]
-        entries = [entry(), entry('q2', answer='A polyp was removed by snare.')]
-        for marker in MALFORMED_MARKERS:
-            finder = finder_reply(('ANSWER q1', plain('Yes, as the analysis above shows.'), plain(f'\n{marker}\n'),
-                                   cited(SNARE, at(SNARE))), entries=entries)
-            with self.subTest(marker=marker):
-                first, second = answers.structural(two, answers.read_finder(finder), text_document())
-                self.assertEqual((first['reason'], first['quotes']), (answers.NO_CITATION, []))
-                self.assertEqual((second['reason'], second['quotes']), (answers.NO_CITATION, []))
-                self.assertEqual(answers.proposals([first, second]), [])
-                # a conflict of q1 keeps its own two passages only: the polyp's is no option of it
-                conflict = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY)), plain('\n'), cited(TITLE, at(TITLE)),
-                                         plain(f'\n{marker}\n'), cited(SNARE, at(SNARE))),
-                                        entries=[entry(outcome='conflicting', answer=''), entries[1]])
-                [row, _] = answers.structural(two, answers.read_finder(conflict), text_document())
-                self.assertEqual(row['quotes'], [passage(BIOPSY), passage(TITLE)])
-                self.assertEqual(answers.options(row), [answers.chosen_rendering(passage(BIOPSY)),
-                                                        answers.chosen_rendering(passage(TITLE))])
-        # the control: the exact marker opens q2's own section, where its passage counts for q2 and q2 only
-        finder = finder_reply(('ANSWER q1', plain('Yes, as the analysis above shows.')),
-                              ('ANSWER q2', cited(SNARE, at(SNARE))), entries=entries)
-        first, second = answers.structural(two, answers.read_finder(finder), text_document())
-        self.assertEqual([(first['reason'], first['quotes']), (second['reason'], second['quotes'])],
-                         [(answers.NO_CITATION, []), (answers.PROPOSED, [passage(SNARE)])])
+    def test_d_x_83_one_planted_case_per_normalization_and_the_reply_files_nothing(self):
+        # the lead's D-X-83: a marker-like line that is not exactly a marker makes the WHOLE reply unusable - q1's own
+        # exact section, and q2's, which partial filing would file and the checker accept, are filed for no one
+        for name, line in PLANTED.items():
+            with self.subTest(normalization=name, line=line):
+                self.assertTrue(answers._marker_like(line))
+                self.assert_files_nothing(planted(line), answers.MALFORMED_LINE)
+
+    def test_d_x_83_a_repeated_marker_and_markers_out_of_order_file_nothing(self):
+        cases = {
+            # the repeat round 1's repair dropped for its own id alone (A-r1-support-1, A-r2-clinical-0)
+            'repeated': (two_finder(inside_q1=(plain('\nANSWER q1\n'), cited(TITLE, at(TITLE)))),
+                         answers.MALFORMED_REPEATED),
+            'out of order': (reply(plain('Read.\n\nANSWER q2\n'), cited(SNARE, at(SNARE)), plain('\nANSWER q1\n'),
+                                   cited(BIOPSY, at(BIOPSY)), plain('\nEND\n'), result={'answers': TWO_ENTRIES}),
+                             answers.MALFORMED_ORDER),
+        }
+        for name, (finder, why) in cases.items():
+            with self.subTest(case=name):
+                self.assert_files_nothing(finder, why)
+
+    def test_a_repeat_gives_no_question_the_labels_after_it(self):
+        # refutation round 2 (A-r2-clinical-0): with a repeated marker, every label after it is suspect - a conflict of
+        # the biopsy question was offered the cecum's two passages, which a member could choose; now no section of such
+        # a reply counts for any question, so nothing is offered as help or as an option, and the checker is never asked
+        questions = [{'id': 'q1', 'text': 'Was a polyp removed, and how?', 'lines': ['L1'], 'codes': ['45385'],
+                      'source': 'reader'},
+                     {'id': 'q2', 'text': 'Were biopsies taken?', 'lines': ['L2'], 'codes': ['45380'],
+                      'source': 'reader'},
+                     {'id': 'q3', 'text': 'Was the cecum reached?', 'lines': ['L1'], 'codes': ['45385'],
+                      'source': 'checker'}]
+        entries = [entry(answer='Removed by cold snare.'), entry('q2', outcome='conflicting', answer=''),
+                   entry('q3', answer='The cecum was reached.')]
+        sections = [('ANSWER q1', cited(SNARE, at(SNARE))),
+                    ('ANSWER q1', cited(BIOPSY, at(BIOPSY)), plain('\n'), cited(TITLE, at(TITLE))),
+                    ('ANSWER q2', cited('Plan: follow up per pathology.', at('Plan: follow up per pathology.')))]
+        for third in ('answered', 'not_documented'):  # NEEDS 25(b)'s "answered" trigger alone would miss the second
+            finder = finder_reply(*sections, entries=entries[:2] + [entry('q3', outcome=third, answer='')])
+            with self.subTest(q3=third):
+                self.assert_files_nothing(finder, answers.MALFORMED_REPEATED, questions=questions)
+        # the control: the same reply labelled q1, q2, q3 offers the biopsy question its own two passages
+        labelled = finder_reply(sections[0], ('ANSWER q2',) + sections[1][1:], ('ANSWER q3',) + sections[2][1:],
+                                entries=entries)
+        rows = answers.structural(questions, answers.read_finder(labelled, questions), text_document())
+        self.assertEqual(answers.options(rows[1]), [answers.chosen_rendering(passage(BIOPSY)),
+                                                    answers.chosen_rendering(passage(TITLE))])
+
+    def test_every_marker_form_the_refutation_found_makes_the_reply_unusable(self):
+        for group, lines in (('round 1', MALFORMED_MARKERS), ('underscores', UNDERSCORED), ('without q', WITHOUT_Q),
+                             ('worded and lettered', WORDED)):
+            for line in lines:
+                with self.subTest(group=group, line=line):
+                    self.assertTrue(answers._marker_like(line))
+                    self.assert_files_nothing(planted(line), answers.MALFORMED_LINE)
+                    # where q2's marker belongs, the same line leaves no section open for it either
+                    finder = finder_reply(('ANSWER q1', plain('Yes, as the analysis above shows.')),
+                                          (line, cited(SNARE, at(SNARE))), entries=TWO_ENTRIES)
+                    self.assert_files_nothing(finder, answers.MALFORMED_LINE)
+
+    def test_end_written_as_a_model_may_write_it_makes_the_reply_unusable(self):
+        # NEEDS 25(a): "END." left the last section open, so a closing summary's passage joined the last question
+        for line in END_FORMS:
+            with self.subTest(line=line):
+                self.assertTrue(answers._marker_like(line))
+                finder = reply(plain('Read.\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)),
+                               plain('\nANSWER q2\nThe polyp.\n'), plain(f'{line}\nIn summary: '),
+                               cited(SNARE, at(SNARE)), result={'answers': TWO_ENTRIES})
+                self.assert_files_nothing(finder, answers.MALFORMED_LINE)
+        # the control: the exact END closes the section, so the summary's passage counts for no one
+        finder = reply(plain('Read.\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)), plain('\nANSWER q2\nThe polyp.\n'),
+                       plain('END\nIn summary: '), cited(SNARE, at(SNARE)), result={'answers': TWO_ENTRIES})
+        first, second = answers.structural(TWO, answers.read_finder(finder, TWO), text_document())
+        self.assertEqual((first['reason'], second['reason'], second['quotes']),
+                         (answers.PROPOSED, answers.NO_CITATION, []))
+
+    def test_a_label_no_line_rule_sees_leaves_its_question_no_section_and_the_reply_files_nothing(self):
+        # refutation round 2 (A-r2-clinical-2): a label with no section word is prose, so its passage would fall to the
+        # question before it; the question it was meant for then opens no section, and the order rule refuses the reply
+        for line in LABELS:
+            with self.subTest(line=line):
+                self.assertFalse(answers._marker_like(line))
+                finder = finder_reply(('ANSWER q1', plain('Yes, as the analysis above shows.')),
+                                      (line, cited(SNARE, at(SNARE))), entries=TWO_ENTRIES)
+                self.assert_files_nothing(finder, answers.MALFORMED_ORDER)
+                # a JSON entry of not_documented for q2 changes nothing (the refuted narrower backstop missed it)
+                finder = finder_reply(('ANSWER q1', plain('Yes, as the analysis above shows.')),
+                                      (line, cited(SNARE, at(SNARE))),
+                                      entries=[entry(), entry('q2', outcome='not_documented', answer='')])
+                self.assert_files_nothing(finder, answers.MALFORMED_ORDER)
+
+    def test_a_shifted_numbering_or_a_question_left_out_files_nothing(self):
+        # askable q2 and q3 (q1 was answered by the practice): a finder numbering its sections from q1 names an id it
+        # was not given; a reply leaving out q3's section, or adding a section for an id not given, is not the
+        # questions given in their order - each is refused whole, before any label could give a question another's
+        # passage
+        askable = [TWO[1], {'id': 'q3', 'text': 'Was the cecum reached?', 'lines': ['L1'], 'codes': ['45385'],
+                            'source': 'checker'}]
+        entries = [entry('q2', answer=POLYP), entry('q3', answer='The cecum was reached.')]
+        cases = {
+            'numbered from q1': finder_reply(('ANSWER q1', cited(SNARE, at(SNARE))),
+                                             ('ANSWER q2', cited(BIOPSY, at(BIOPSY))), entries=entries),
+            'a question left out': finder_reply(('ANSWER q2', cited(SNARE, at(SNARE))), entries=entries),
+            'an id not given added': finder_reply(('ANSWER q2', cited(SNARE, at(SNARE))),
+                                                  ('ANSWER q3', plain('Reached.')), ('ANSWER q4', plain('Extra.')),
+                                                  entries=entries),
+            'no section at all': reply(plain('I read every page.\n'), cited(SNARE, at(SNARE)),
+                                       result={'answers': entries}),
+        }
+        for name, finder in cases.items():
+            with self.subTest(case=name):
+                self.assert_files_nothing(finder, answers.MALFORMED_ORDER, questions=askable)
+
+    def test_prose_whose_first_word_is_no_section_word_reads_as_prose(self):
+        # no false refusal where nothing is malformed: headings, rules, other words that begin like a section word,
+        # lane C's DX words, and END closing every section all leave the reply usable and q1 accepted
+        prose = ('### Findings', '**Findings**', '---', '# Pathology', '__Impression__', 'Endoscopy was performed.',
+                 'Endoscopic findings:', 'End-stage renal disease is not mentioned.', 'Answers follow in order.',
+                 'Answering this needs the pathology.', 'Verified against page 1.', 'Ending the analysis here.',
+                 'q1 is about the biopsies.', 'Dx: tubular adenoma per pathology.', 'DX D1 the polyp',
+                 '12 end-to-end checks were described.', 'e.g. the report says so', 'Mild: end of the colon')
+        for line in prose:
+            for where in ('inside', 'preface'):
+                with self.subTest(line=line, where=where):
+                    self.assertFalse(answers._marker_like(line))
+                    if where == 'inside':
+                        finder = finder_reply(('ANSWER q1', plain(f'{line}\n'), cited(BIOPSY, at(BIOPSY))))
+                    else:
+                        finder = reply(plain(f'Read.\n{line}\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)),
+                                       plain('\nEND\n'), result={'answers': [entry()]})
+                    [row] = judge(finder)
+                    self.assertEqual((row['accepted'], row['quotes']), (True, [passage(BIOPSY)]))
+        # END may close every section: it opens none
+        finder = reply(plain('Read.\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)), plain('\nEND\n\nANSWER q2\n'),
+                       cited(SNARE, at(SNARE)), plain('\nEND\n'), result={'answers': TWO_ENTRIES})
+        self.assertEqual([row['accepted'] for row in judge(finder, two_checker(), questions=TWO)], [True, True])
+
+    def test_the_cost_is_a_false_refusal_never_a_false_acceptance(self):
+        # recorded on purpose (D-X-83 fails closed): a section word opening a line of plain prose refuses the whole
+        # reply - the doctor answers, as with no reply - and so does a question left without its section
+        for line in ('Answer: yes, two biopsies were taken.', 'End of the analysis.', 'Verify the date of service.'):
+            with self.subTest(line=line):
+                finder = finder_reply(('ANSWER q1', plain(f'{line}\n'), cited(BIOPSY, at(BIOPSY))))
+                self.assert_files_nothing(finder, answers.MALFORMED_LINE, questions=QUESTIONS)
+        self.assert_files_nothing(finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY))), entries=TWO_ENTRIES),
+                                  answers.MALFORMED_ORDER)
 
     def test_a_heading_a_rule_or_bold_text_inside_a_section_ends_nothing(self):
         for inside in ('### Findings', '**Findings**', '---', '# Pathology', '__Impression__'):
@@ -425,46 +618,59 @@ class SectionGrammarTests(SimpleTestCase):
                 [row] = judge(finder)
                 self.assertEqual((row['accepted'], row['reason']), (False, answers.NO_CITATION))
 
-    def test_nothing_after_the_final_answer_starts_a_section(self):
-        finder = f.message([plain('Read.\n'), plain(f.fenced({'answers': [entry()]})), plain('\nANSWER q1\n'),
-                            cited(BIOPSY, at(BIOPSY))])
-        reply_read = answers.read_finder(finder)
-        self.assertEqual(reply_read.entries, [entry()])  # the final answer is read
+    def test_nothing_after_the_final_answer_is_read_as_a_section(self):
+        # a marker after the final answer is not read: it neither repeats q1's nor opens one ...
+        finder = f.message([plain('Read.\n\nANSWER q1\nThe report states it.\nEND\n'),
+                            plain(f.fenced({'answers': [entry()]})), plain('\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY))])
+        read = answers.read_finder(finder, QUESTIONS)
+        self.assertEqual((read.entries, read.malformed), ([entry()], ''))  # the final answer is read
         [row] = judge(finder)
         self.assertEqual((row['accepted'], row['reason']), (False, answers.NO_CITATION))
+        # ... nor a line there that reads as a marker (a JSON field named "answer" is no marker line)
+        finder = f.message([plain('Read.\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)), plain('\nEND\n'),
+                            plain('```json\n' + json.dumps({'answers': [entry()]}, indent=1) + '\n```\n**END**\n')])
+        self.assertEqual(answers.read_finder(finder, QUESTIONS).malformed, '')
+        self.assertEqual([row['accepted'] for row in judge(finder)], [True])
+        # with its only marker after the final answer, the question opens no section: refused whole
+        finder = f.message([plain('Read.\n'), plain(f.fenced({'answers': [entry()]})), plain('\nANSWER q1\n'),
+                            cited(BIOPSY, at(BIOPSY))])
+        self.assert_files_nothing(finder, answers.MALFORMED_ORDER, questions=QUESTIONS)
 
-    def test_a_question_whose_marker_opens_two_sections_is_not_used(self):
-        finder = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY))), ('ANSWER q1', plain('Again, the biopsies.')))
-        [row] = judge(finder)
-        # none of its citations counts: no passage is kept for it (refutation round 1, A-r1-support-1)
-        self.assertEqual((row['accepted'], row['reason'], row['quotes']), (False, answers.SECTION_REPEATED, []))
-
-    def test_a_conflict_whose_marker_opens_two_sections_keeps_no_passage_and_offers_no_option(self):
-        # refutation round 1 (A-r1-support-1): the second 'ANSWER q1' was meant for the next question; the code cannot
-        # tell which section is q1's, so neither section's passage is offered for it - help or option - and the page
-        # (studio.customer.found_shown_state) hides a conflict with no passage
-        questions = [{'id': 'q1', 'text': 'Was a polyp removed, and how?', 'lines': ['L1'], 'codes': ['45385'],
-                      'source': 'reader'}]
-        finder = finder_reply(('ANSWER q1', cited(SNARE, at(SNARE)), plain('\n'), cited(TITLE, at(TITLE))),
-                              ('ANSWER q1', cited(BIOPSY, at(BIOPSY))),
-                              entries=[entry(outcome='conflicting', answer='')])
-        read = answers.read_finder(finder)
-        self.assertEqual(read.repeated, frozenset({'q1'}))
-        [row] = answers.structural(questions, read, text_document())
-        self.assertEqual((row['outcome'], row['quotes']), (answers.CONFLICTING, []))
-        self.assertEqual(answers.options(row), [])
-        # the control: the second section labelled q2, as the finder meant it - q1 keeps its own two passages
-        single = finder_reply(('ANSWER q1', cited(SNARE, at(SNARE)), plain('\n'), cited(TITLE, at(TITLE))),
-                              ('ANSWER q2', cited(BIOPSY, at(BIOPSY))), entries=[entry(outcome='conflicting', answer='')])
-        [kept] = answers.structural(questions, answers.read_finder(single), text_document())
-        self.assertEqual(answers.options(kept), [answers.chosen_rendering(passage(SNARE)),
-                                                 answers.chosen_rendering(passage(TITLE))])
-
-    def test_the_checkers_sections_are_its_verify_markers_only(self):
-        checker = checker_reply(('ANSWER q1', cited('The biopsies are stated.', at(BIOPSY))))
-        [row] = judge(good_finder(), checker)
-        self.assertEqual((row['accepted'], row['checker_citations']), (True, []))  # its verdict is its JSON's
-        self.assertEqual(answers.read_checker(good_checker()).cited, {'q1': [at(BIOPSY)]})
+    def test_the_checkers_sections_are_its_verify_markers_read_exactly(self):
+        self.assertEqual(answers.read_checker(good_checker(), proposed_by()).cited, {'q1': [at(BIOPSY)]})
+        # D-X-83 holds for the checker's reply too: a malformed one makes the search write no row at all - not even the
+        # finder's, whose sections were exact - and the record says MALFORMED
+        cases = {
+            'the finder\'s marker': (checker_reply(('ANSWER q1', cited('Stated.', at(BIOPSY)))),
+                                     answers.MALFORMED_LINE),
+            **{f'planted: {name}': (checker_reply(('VERIFY q1', cited('Stated.', at(BIOPSY)), plain(f'\n{line}\n'))),
+                                    answers.MALFORMED_LINE)
+               for name, line in {'emphasis': '**VERIFY q1**', 'bullet': '- VERIFY q1', 'number': '1. VERIFY q1',
+                                  'letter': 'b) VERIFY q1', 'case': 'Verify q1', 'missing q': 'VERIFY 1'}.items()},
+            'repeated': (checker_reply(('VERIFY q1', cited('Stated.', at(BIOPSY))), ('VERIFY q1', plain('Again.'))),
+                         answers.MALFORMED_REPEATED),
+            'no section': (reply(plain('I agree.\n'), result={'verdicts': [verdict()]}), answers.MALFORMED_ORDER),
+        }
+        for name, (checker, why) in cases.items():
+            with self.subTest(case=name):
+                read = answers.read_checker(checker, proposed_by())
+                self.assertEqual((read.malformed, read.cited, read.entries is not None), (why, {}, True))
+                rows = answers.structural(QUESTIONS, answers.read_finder(good_finder(), QUESTIONS), text_document())
+                self.assertEqual(answers.judged(rows, read), [])
+                self.assertEqual(judge(good_finder(), checker), [])
+                record = answers.result_record(finder=answers.read_finder(good_finder(), QUESTIONS), checker=read,
+                                               rows=judge(good_finder()))
+                self.assertEqual((record['skipped'], record['rows'], record['checker']['malformed']),
+                                 (answers.MALFORMED, 0, why))
+        # out of order and a proposal left out, over two proposals
+        for name, sections in (('out of order', (('VERIFY q2', plain('Snare.')), ('VERIFY q1', plain('Biopsies.')))),
+                               ('a proposal left out', (('VERIFY q1', plain('Biopsies.')),))):
+            with self.subTest(case=name):
+                proposals = proposed_by(two_finder(), questions=TWO)
+                self.assertEqual([row['question_key'] for row in proposals], ['q1', 'q2'])
+                read = answers.read_checker(two_checker(*sections), proposals)
+                self.assertEqual(read.malformed, answers.MALFORMED_ORDER)
+                self.assertEqual(judge(two_finder(), two_checker(*sections), questions=TWO), [])
 
 
 # --- strict reading (D-X-61) ----------------------------------------------------------------------------------------------
@@ -493,16 +699,16 @@ class StrictReadingTests(SimpleTestCase):
         }
         for name, finder in shapes.items():
             with self.subTest(shape=name):
-                read = answers.read_finder(finder)
+                read = answers.read_finder(finder, QUESTIONS)
                 self.assertIsNone(read.entries)
                 self.assertTrue(read.problem)
-                self.assertEqual(answers.found_rows(QUESTIONS, read, answers.read_checker(good_checker()),
-                                                    document=text_document()), [])
+                self.assertEqual(answers.found_rows(QUESTIONS, read, None, document=text_document()), [])
+                self.assertEqual(judge(finder), [])  # no proposal, so the checker is never asked
                 self.assertEqual(answers.result_record(finder=read, rows=[])['rows'], 0)
 
     def test_null_or_absent_text_fields_read_as_empty(self):
         finder = good_finder(entries=[{'question_id': 'q1', 'outcome': 'answered', 'answer': ANSWER, 'value': None}])
-        self.assertEqual(answers.read_finder(finder).entries,
+        self.assertEqual(answers.read_finder(finder, QUESTIONS).entries,
                          [{'question_id': 'q1', 'outcome': 'answered', 'answer': ANSWER, 'value': '', 'read': ''}])
         [row] = judge(finder)
         self.assertEqual((row['accepted'], row['value']), (True, ''))
@@ -510,7 +716,7 @@ class StrictReadingTests(SimpleTestCase):
     def test_a_reply_with_no_fence_is_read_as_the_coders_reader_reads_it(self):
         spanned = f.message([plain('Read.\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)),
                              plain('\nEND\n' + json.dumps({'answers': [entry()]}))])
-        self.assertEqual(answers.read_finder(spanned).entries, [entry()])
+        self.assertEqual(answers.read_finder(spanned, QUESTIONS).entries, [entry()])
         self.assertEqual(fable_result.final_answer(''.join(block['text'] for block in spanned['content']))[0],
                          {'answers': [entry()]})  # the coder's own reader reads the same
         [row] = judge(spanned)
@@ -527,7 +733,7 @@ class StrictReadingTests(SimpleTestCase):
         for name, result in shapes.items():
             with self.subTest(shape=name):
                 checker = sections_reply([('VERIFY q1', cited('Stated.', at(BIOPSY)))], result, 'Read.\n')
-                self.assertIsNone(answers.read_checker(checker).entries)
+                self.assertIsNone(answers.read_checker(checker, proposed_by()).entries)
                 [row] = judge(good_finder(), checker)  # the finder's row is still written
                 self.assertEqual((row['accepted'], row['reason']), (False, answers.CHECKER_UNREADABLE))
 
@@ -541,7 +747,7 @@ class StrictReadingTests(SimpleTestCase):
                 finder = good_finder(entries=[entry(**{field: over})])
                 [row] = judge(finder)
                 self.assertEqual((row[field], row['accepted'], row['reason']), ('', False, answers.TOO_LONG))
-                rows = answers.structural(QUESTIONS, answers.read_finder(finder), text_document())
+                rows = answers.structural(QUESTIONS, answers.read_finder(finder, QUESTIONS), text_document())
                 self.assertEqual(answers.proposals(rows), [])  # never put to the checker
 
 
@@ -597,7 +803,7 @@ class RequestTests(SimpleTestCase):
     def test_the_checker_request_carries_the_located_passages(self):
         document = pdf_document()
         finder = finder_reply(('ANSWER q1', cited(BIOPSY, f.page_cite(BIOPSY, 3))))
-        proposed = answers.proposals(answers.structural(QUESTIONS, answers.read_finder(finder), document))
+        proposed = proposed_by(finder, document=document)
         request = answers.checker_request(document=document, proposed=proposed, questions=QUESTIONS, rows=ROWS,
                                           context=CONTEXT, effort='high')
         self.assertEqual(request.stored['system'], answers.ANSWER_CHECKER_SYSTEM)
@@ -637,15 +843,36 @@ class RequestTests(SimpleTestCase):
 
 class RecordTests(SimpleTestCase):
     def test_the_round_record_holds_both_replies_and_each_reason(self):
-        finder, checker = answers.read_finder(good_finder()), answers.read_checker(good_checker())
+        finder = answers.read_finder(good_finder(), QUESTIONS)
+        checker = answers.read_checker(good_checker(), proposed_by())
         rows = answers.found_rows(QUESTIONS, finder, checker, document=text_document())
         record = answers.result_record(finder=finder, checker=checker, rows=rows)
-        self.assertEqual(record, {'skipped': '', 'finder': {'problem': '', 'answers': [entry()]},
-                                  'checker': {'problem': '', 'verdicts': [verdict()]},
+        self.assertEqual(record, {'skipped': '', 'finder': {'problem': '', 'malformed': '', 'answers': [entry()]},
+                                  'checker': {'problem': '', 'malformed': '', 'verdicts': [verdict()]},
                                   'reasons': {'q1': answers.ACCEPTED}, 'rows': 1})
         self.assertEqual(json.loads(json.dumps(record)), record)  # storable as JSON as it is
         self.assertEqual(answers.result_record(skipped='hold'),
                          {'skipped': 'hold', 'finder': None, 'checker': None, 'reasons': {}, 'rows': 0})
+
+    def test_a_malformed_reply_is_recorded_as_one_with_no_row(self):
+        # D-X-83: the record says MALFORMED (the step's answers.searched reason takes the same word) and 0 rows, and
+        # says which reply and why - fixed words, never the reply's text; rows handed in for it are never counted
+        finder = answers.read_finder(finder_reply(('**ANSWER q1**', cited(BIOPSY, at(BIOPSY)))), QUESTIONS)
+        self.assertEqual(answers.result_record(finder=finder, rows=judge(good_finder())),
+                         {'skipped': answers.MALFORMED,
+                          'finder': {'problem': '', 'malformed': answers.MALFORMED_LINE, 'answers': [entry()]},
+                          'checker': None, 'reasons': {}, 'rows': 0})
+        good = answers.read_finder(good_finder(), QUESTIONS)
+        checker = answers.read_checker(checker_reply(('VERIFY q1', plain('Agreed.')), ('VERIFY q1', plain('Again.'))),
+                                       proposed_by())
+        record = answers.result_record(finder=good, checker=checker,
+                                       rows=answers.found_rows(QUESTIONS, good, checker, document=text_document()))
+        self.assertEqual((record['skipped'], record['rows'], record['finder']['malformed'],
+                          record['checker']['malformed']), (answers.MALFORMED, 0, '', answers.MALFORMED_REPEATED))
+        # a skip the step names itself is kept
+        self.assertEqual(answers.result_record(finder=finder, skipped='busy')['skipped'], 'busy')
+        for why in (answers.MALFORMED_LINE, answers.MALFORMED_REPEATED, answers.MALFORMED_ORDER):
+            self.assertNotIn(BIOPSY, why)
 
     def test_every_reason_is_a_distinct_word_and_the_limits_are_a_members_answer(self):
         self.assertEqual(len(set(answers.REASONS)), len(answers.REASONS))
@@ -751,8 +978,9 @@ class FoundAnswerTests(StorageCase):
     def test_the_rows_of_a_search_are_stored_as_found_rows_gives_them(self):
         questions = QUESTIONS + [{'id': 'q2', 'text': 'Was the cecum reached?', 'lines': ['L1'], 'codes': ['45385'],
                                   'source': 'checker'}]
-        rows = judge(good_finder(entries=[entry(), entry('q2', outcome=answers.NOT_DOCUMENTED, answer='')]),
-                     questions=questions)
+        finder = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY))), ('ANSWER q2', plain('Nothing settles it.')),
+                              entries=[entry(), entry('q2', outcome=answers.NOT_DOCUMENTED, answer='')])
+        rows = judge(finder, questions=questions)
         for row in rows:
             models.FoundAnswer.objects.create(round=self.round, **row)
         stored = list(models.FoundAnswer.objects.filter(round=self.round).order_by('question_key').values(*rows[0]))

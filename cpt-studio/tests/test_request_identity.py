@@ -460,7 +460,10 @@ RELEASE_3_BLOBS = {
     # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
     # A-r1-support-1; options told apart by the page's key, A-r1-support-2 - nothing either request carries moves; it
     # was 43af6ef4)
-    'studio/fable/answers.py': '631d97f886755165b48ed8eaf227f7fd7c7cf579',
+    # (lane A, repair round 2, 2026-11-28: the lead's D-X-83 - the replies' sections read exactly or not at all, a
+    # malformed reply filing nothing and recorded as MALFORMED; A-r2-repairs-0 and -1, A-r2-clinical-0 and -2 - the
+    # replies are read, never sent, so nothing either request carries moves; it was 631d97f8)
+    'studio/fable/answers.py': '3a5d69bbfbab79e0e842cfc44b0129ed015f8d46',
 }
 
 
