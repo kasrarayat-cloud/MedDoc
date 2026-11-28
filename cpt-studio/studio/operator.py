@@ -34,7 +34,9 @@ studio.customer). Vendor and model names, usage, costs, hashes and request ids a
                                              documents whose latest round rests on a found answer used since the date
                                              given (?since=YYYY-MM-DD), ids and counts only, recorded as ops.list
     POST /ops/answers/holds                  an answer hold: note, and optionally withdraw_since (every found answer in
-                                             force whose use was recorded on or after that day is withdrawn)
+                                             force whose use was recorded on or after that day is withdrawn); or
+                                             withdraw_again: a standing hold's withdrawal run again under the same hold
+                                             (for one whose withdrawal did not run: the page names what it left)
     POST /ops/answers/release                every standing answer hold released: note
 
 Every POST carries the CSRF token (checked after the gate, for operators only) and answers with a redirect to the page
@@ -51,7 +53,7 @@ from importlib import import_module
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Count, OuterRef, Subquery
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
@@ -784,12 +786,23 @@ WITHDRAW_SINCE_RULE = 'The withdrawal date is a date, YYYY-MM-DD, no later than 
 ERRORS.update({
     'answer-note': 'A hold needs a note saying why the document search is held.',
     'withdraw-since': WITHDRAW_SINCE_RULE,
+    # refutation round 1 (A-r1-withdraw-0, A-r1-idempotent-2): the hold stands, its withdrawal rolled back whole
+    'withdrawal-not-run': ('The answer hold is set, but its withdrawal did not run: no found answer was withdrawn. The '
+                           'row of the hold below names the found answers still in force; withdraw them from there.'),
+    'withdraw-again': 'That is not a standing answer hold with a withdrawal date.',
 })
 DONE.update({
     'answers-held': ('The answer hold is set: until it is released, no found answer is accepted or used and no '
                      'automatic round is queued.'),
     'answers-released': 'The answer holds were released. A withdrawn found answer stays withdrawn.',
+    'answers-withdrawn': 'The withdrawal of the hold ran: no found answer used since its date is still in force.',
 })
+
+
+class WithdrawalNotRun(Exception):
+    """A hold's withdrawal failed in its own transaction (a database error: a lost connection, a deadlock, a refusal at
+    commit) and was rolled back whole - no found answer was withdrawn, no round cancelled - while the hold, committed
+    before it, stands (set_answer_hold). The holds page names what is still in force; run_withdrawal runs it again."""
 
 
 def _day_start(day):
@@ -820,22 +833,31 @@ def clean_withdraw_since(value):
     return day
 
 
-def withdraw_found_answers(hold, user) -> dict:
-    """The withdrawal of a hold given withdraw_since (R3-13; D-F-36), made once the hold is committed, under the hold's
-    exclusive lock (set_answer_hold): every found answer in force - accepted, its latest act a use - whose use was
-    recorded on or after the start of that day (UTC) gets a WITHDRAWN act naming ``user``, and each document so touched
-    one audit row answers.found_withdrawn {count, hold}. A found answer is in force only while its latest act is a use,
-    so a withdrawn one leaves every later context; a release reinstates none. A QUEUED round carrying one of them,
-    whoever started it, is cancelled with its job (studio.jobs.cancel_withdrawn_rounds; the lead's decisions A-Q4 of
-    2026-11-28 and A-Q1 of decisions-4), and its document's row adds cancelled_round and cancelled_number; a running one
-    finishes, and the holds list names it. {encounter id: how many were withdrawn}."""
+def in_force_used_since(day):
+    """The found answers in force - accepted, their latest act a use - whose use was recorded on or after the start of
+    ``day`` (UTC): what a hold given that withdraw_since withdraws (withdraw_found_answers), and, for a standing hold,
+    what its withdrawal left in force (the holds page: while a hold stands no use is recorded, so a withdrawal that ran
+    leaves none and one that did not run leaves them all). One rule, one name."""
     Action = models.FoundAnswerAction
     latest = Action.objects.filter(found_answer=OuterRef('pk')).order_by('-pk')
-    in_force = (models.FoundAnswer.objects.filter(accepted=True)
-                .annotate(last_action=Subquery(latest.values('action')[:1]),
-                          last_at=Subquery(latest.values('created_at')[:1]))
-                .filter(last_action__in=Action.USES, last_at__gte=_day_start(hold.withdraw_since))
-                .select_related('round__encounter__workspace').order_by('round__encounter_id', 'created_at', 'pk'))
+    return (models.FoundAnswer.objects.filter(accepted=True)
+            .annotate(last_action=Subquery(latest.values('action')[:1]),
+                      last_at=Subquery(latest.values('created_at')[:1]))
+            .filter(last_action__in=Action.USES, last_at__gte=_day_start(day)))
+
+
+def withdraw_found_answers(hold, user) -> dict:
+    """The withdrawal of a hold given withdraw_since (R3-13; D-F-36), made once the hold is committed, under the hold's
+    exclusive lock (run_withdrawal): every found answer in force - accepted, its latest act a use - whose use was
+    recorded on or after the start of that day (UTC) (in_force_used_since) gets a WITHDRAWN act naming ``user``, and
+    each document so touched one audit row answers.found_withdrawn {count, hold}. A found answer is in force only while
+    its latest act is a use, so a withdrawn one leaves every later context; a release reinstates none. A QUEUED round
+    carrying one of them, whoever started it, is cancelled with its job (studio.jobs.cancel_withdrawn_rounds; the
+    lead's decisions A-Q4 of 2026-11-28 and A-Q1 of decisions-4), and its document's row adds cancelled_round and
+    cancelled_number; a running one finishes, and the holds list names it. {encounter id: how many were withdrawn}."""
+    Action = models.FoundAnswerAction
+    in_force = (in_force_used_since(hold.withdraw_since).select_related('round__encounter__workspace')
+                .order_by('round__encounter_id', 'created_at', 'pk'))
     counts, encounters, withdrawn = {}, {}, {}
     for found in in_force:
         Action.objects.create(found_answer=found, action=Action.WITHDRAWN, actor=user)
@@ -855,18 +877,33 @@ def withdraw_found_answers(hold, user) -> dict:
 def set_answer_hold(*, user, note, withdraw_since=None):
     """Set an answer hold (R3-13) naming ``user``, with ``note`` and, when given, ``withdraw_since``. The AnswerHold row is
     committed in a transaction of its own, after the hold's exclusive lock (studio.jobs: the answer hold), so the hold
-    stands even if its withdrawal fails; the withdrawal follows in a second transaction under the same lock. Nothing is
-    lost between the two: every use in flight committed before the hold, and every act after it reads the hold, so no
-    use can be recorded in between. (the hold, {encounter id: how many found answers were withdrawn there})."""
+    stands even if its withdrawal fails; the withdrawal follows in a second transaction under the same lock
+    (run_withdrawal). Nothing is lost between the two: every use in flight committed before the hold, and every act after
+    it reads the hold, so no use can be recorded in between. (the hold, {encounter id: how many found answers were
+    withdrawn there}); WithdrawalNotRun, the hold standing, when its withdrawal failed (refutation round 1,
+    A-r1-withdraw-0)."""
     with transaction.atomic():
         jobs.answer_hold_lock(exclusive=True)
         hold = models.AnswerHold.objects.create(note=note, set_by=user, withdraw_since=withdraw_since)
     withdrawn = {}
     if withdraw_since is not None:
+        withdrawn = run_withdrawal(hold, user)
+    return hold, withdrawn
+
+
+def run_withdrawal(hold, user) -> dict:
+    """The withdrawal a standing ``hold`` given withdraw_since owes (withdraw_found_answers), in a transaction of its own
+    under the hold's exclusive lock: when the hold is set (set_answer_hold), and again under the same hold when the
+    operator asks for it from the holds page - for a hold whose withdrawal did not run, whose row names the found answers
+    it left in force (refutation round 1, A-r1-idempotent-2). Run again, it withdraws exactly what is still in force and
+    used since that day, so a second run after one that ran finds nothing. A database error rolls the withdrawal back
+    whole and is raised as WithdrawalNotRun. {encounter id: how many found answers were withdrawn there}."""
+    try:
         with transaction.atomic():
             jobs.answer_hold_lock(exclusive=True)
-            withdrawn = withdraw_found_answers(hold, user)
-    return hold, withdrawn
+            return withdraw_found_answers(hold, user)
+    except DatabaseError as exc:
+        raise WithdrawalNotRun(str(hold.pk)) from exc
 
 
 def release_answer_holds(*, user, note):
@@ -894,9 +931,10 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     person may approve its lines (studio.jobs.automatic_carries_withdrawn; the lead's decisions A-Q4 and A-Q1), and
     ``agent_approvals``: on a round so marked, how many of its lines stand approved by an agent - approvals recorded
     before the withdrawal, which stand and are listed here for a person, never revoked (standing_agent_approvals; the
-    lead's decision A-Q2), 0 on any other round; the latest rounds newest first, at most ``limit``. ``total``: how
-    many documents there are. A destroyed document keeps no found answer (its disposal removes them) and is never
-    listed."""
+    lead's decision A-Q2), 0 on any other round. Every round marked ``person`` is listed, newest first - none is ever
+    cut, so no approval an agent made before a withdrawal falls off the page (refutation round 1, A-r1-agent-0) -, then
+    the other latest rounds newest first, at most ``limit`` rows in all unless more are so marked. ``total``: how many
+    documents there are. A destroyed document keeps no found answer (its disposal removes them) and is never listed."""
     Action = models.FoundAnswerAction
     used, practice = {}, {}
     for found_id, encounter_id, workspace_id in (
@@ -918,14 +956,18 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
         if ids:
             resting.append((round_, ids))
     resting.sort(key=lambda item: (item[0].created_at, str(item[0].pk)), reverse=True)
-    shown = resting[:limit]
+    # the lead's decisions A-Q4 and A-Q1: a round carrying a withdrawn found answer - cancelled by the withdrawal while
+    # queued, still running (it finishes), or done - is named for a person, by the rule studio.decisions.record applies;
+    # read over every resting round, before any cut: a round so named is never cut from the list (A-Q2: the approvals
+    # an agent made on it before the withdrawal are listed for a person - refutation round 1, A-r1-agent-0), and they
+    # come first, then the others newest first up to ``limit`` in all
+    ever = jobs.ever_withdrawn({found for round_, _ in resting for found in jobs.found_named(round_)})
+    person = {round_.pk: jobs.automatic_carries_withdrawn(round_, ever) for round_, _ in resting}
+    flagged = [item for item in resting if person[item[0].pk]]
+    shown = flagged + [item for item in resting if not person[item[0].pk]][:max(limit - len(flagged), 0)]
     last_acts = {str(found): action for found, action in (
         Action.objects.filter(found_answer_id__in=sorted({found for _, ids in shown for found in ids}))
         .order_by('found_answer_id', '-pk').distinct('found_answer_id').values_list('found_answer_id', 'action'))}
-    # the lead's decisions A-Q4 and A-Q1: a round carrying a withdrawn found answer - cancelled by the withdrawal while
-    # queued, still running (it finishes), or done - is named for a person, by the rule studio.decisions.record applies
-    ever = jobs.ever_withdrawn({found for round_, _ in shown for found in jobs.found_named(round_)})
-    person = {round_.pk: jobs.automatic_carries_withdrawn(round_, ever) for round_, _ in shown}
     approved = standing_agent_approvals([round_ for round_, _ in shown if person[round_.pk]])
     rows = [{'encounter_id': round_.encounter_id, 'reference': short_reference(round_.encounter_id),
              'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'state': round_.state,
@@ -971,7 +1013,12 @@ def _withdrawn_by(holds) -> dict:
 
 def _hold_answers(request):
     """POST /ops/answers/holds: an answer hold with this operator's note and, optionally, withdraw_since
-    (set_answer_hold); each refusal a 303 back to the holds page with its code."""
+    (set_answer_hold) - or, given withdraw_again, a standing hold's withdrawal run again (_withdraw_again); each refusal
+    a 303 back to the holds page with its code. A hold whose withdrawal failed stands, and says so: withdrawal-not-run
+    (refutation round 1, A-r1-withdraw-0), never the 'hold set' sentence."""
+    again = request.POST.get('withdraw_again', '')
+    if again:
+        return _withdraw_again(request, again)
     try:
         note = _note(request).strip()
     except jobs.Refused as exc:
@@ -982,8 +1029,27 @@ def _hold_answers(request):
         since = clean_withdraw_since(request.POST.get('withdraw_since', ''))
     except ValueError:
         return _see_other(f'{ANSWER_HOLDS_URL}?error=withdraw-since')
-    set_answer_hold(user=request.user, note=note, withdraw_since=since)
+    try:
+        set_answer_hold(user=request.user, note=note, withdraw_since=since)
+    except WithdrawalNotRun:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=withdrawal-not-run')
     return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-held')
+
+
+def _withdraw_again(request, ident):
+    """POST /ops/answers/holds with withdraw_again (a hold's id): the withdrawal of that standing hold given
+    withdraw_since run again under the same hold (run_withdrawal) - the act the holds page offers beside a hold whose
+    withdrawal left found answers in force (refutation round 1, A-r1-idempotent-2). Its audit rows name that hold; run
+    when nothing is left, it withdraws nothing. Records no read."""
+    try:
+        hold = jobs.standing_answer_holds().filter(withdraw_since__isnull=False).get(pk=ident)
+    except (models.AnswerHold.DoesNotExist, ValueError, ValidationError):
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=withdraw-again')
+    try:
+        run_withdrawal(hold, request.user)
+    except WithdrawalNotRun:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=withdrawal-not-run')
+    return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-withdrawn')
 
 
 @operator_view
@@ -997,14 +1063,18 @@ def answer_holds(request):
     if request.method == 'POST':
         return _hold_answers(request)
     since = _date_given(request.GET.get('since', ''))
-    rows, total = resting_on_found(since) if since is not None else ([], 0)
+    rows, total = resting_on_found(since, limit=LIST_LIMIT) if since is not None else ([], 0)
     read_audit.record(request, view=read_audit.OPS_LIST, encounter_ids=[row['encounter_id'] for row in rows],
                       count=len(rows), filters={'list': ANSWER_HOLDS_LIST, 'since': since})
     holds = list(jobs.standing_answer_holds().select_related('set_by'))
     withdrew = _withdrawn_by(holds)
+    # what each hold's withdrawal left in force (in_force_used_since: none after one that ran, every one after one that
+    # did not run - refutation round 1, A-r1-withdraw-0 and A-r1-idempotent-2), a count only
     return render(request, 'studio/ops_answer_holds.html', {
         'holds': [{'hold': hold, 'documents': withdrew.get(str(hold.pk), (0, 0))[0],
-                   'withdrawn': withdrew.get(str(hold.pk), (0, 0))[1]} for hold in holds],
+                   'withdrawn': withdrew.get(str(hold.pk), (0, 0))[1],
+                   'not_withdrawn': in_force_used_since(hold.withdraw_since).count() if hold.withdraw_since else 0}
+                  for hold in holds],
         'since': since, 'rows': rows, 'total': total, 'limit': LIST_LIMIT, 'note_chars': MAX_NOTE_CHARS,
         'error': ERRORS.get(request.GET.get('error', '')), 'done': DONE.get(request.GET.get('done', '')),
         'release': settings.RELEASE_SHA, 'section': 'encounters'})

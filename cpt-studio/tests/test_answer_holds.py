@@ -9,11 +9,13 @@ The rounds, found answers and acts are tests.support.found_answers'. Synthetic d
 """
 from __future__ import annotations
 
+import threading
+import time
 from datetime import timedelta
 from unittest import mock
 
 from django.db import DatabaseError, connection
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -219,12 +221,76 @@ class HoldLockTests(KillSwitchCase):
         self.assertEqual(sum('pg_advisory_xact_lock(' in query['sql'] for query in queries.captured_queries), 2)
 
     def test_the_hold_stands_even_if_its_withdrawal_fails(self):
-        # the kill switch's first duty is to stop: its withdrawal runs after the hold is committed, never with it
+        # the kill switch's first duty is to stop: its withdrawal runs after the hold is committed, never with it; the
+        # failure is raised as WithdrawalNotRun (refutation round 1, A-r1-withdraw-0), never as a hold that withdrew
         with mock.patch.object(operator, 'withdraw_found_answers', side_effect=DatabaseError('synthetic failure')):
-            with self.assertRaises(DatabaseError):
+            with self.assertRaises(operator.WithdrawalNotRun) as raised:
                 operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.',
                                          withdraw_since=timezone.localdate())
+        self.assertIsInstance(raised.exception.__cause__, DatabaseError)
         self.assertTrue(jobs.answer_hold_stands())
+
+    def test_a_withdrawal_that_did_not_run_says_so_names_what_is_in_force_and_runs_again_under_its_hold(self):
+        # refutation round 1 (A-r1-withdraw-0, A-r1-idempotent-2): the withdrawal fails late - after its acts and its
+        # cancellation were written - and rolls back whole while the hold stands. The operator is told so, never "the
+        # hold is set" alone; the holds page names the found answers still in force (the rule the withdrawal applies),
+        # never "0 found answers in 0 documents" alone, which reads like a withdrawal that found nothing; and its row
+        # runs the withdrawal again under the same hold, with no second hold
+        today = timezone.localdate()
+        done_enc, _done_from, done_row = self.searched(title='Synthetic done note')
+        done = self.members_round(done_enc, done_row)  # round 2 rests on its found answer
+        queued_enc, _queued_from, queued_row = self.searched(title='Synthetic queued note')
+        queued = self.members_round(queued_enc, queued_row, state_=Round.QUEUED)  # round 2 queued, carrying it
+        real = operator.audit.record
+
+        def refused_at_its_last_row(workspace, event, *args, **kwargs):
+            if event == 'answers.found_withdrawn':
+                raise DatabaseError('synthetic: the database refused the withdrawal')
+            return real(workspace, event, *args, **kwargs)
+
+        with mock.patch.object(operator.audit, 'record', side_effect=refused_at_its_last_row):
+            self.landed(self.hold(note='Synthetic: the answers used today are wrong.', withdraw_since=today.isoformat()),
+                        'error', 'withdrawal-not-run')
+        hold = models.AnswerHold.objects.get()
+        self.assertEqual(hold.withdraw_since, today)
+        self.assertTrue(jobs.answer_hold_stands())
+        # rolled back whole: both still in force, the queued round and its job still queued, the agent not refused
+        self.assertEqual([acts(row) for row in (done_row, queued_row)], [[(Action.USED, self.reviewer.pk)]] * 2)
+        self.assertEqual((models.Job.objects.get(encounter=queued_enc).state, Round.objects.get(pk=queued.pk).state),
+                         (models.Job.QUEUED, Round.QUEUED))
+        self.assertFalse(jobs.automatic_carries_withdrawn(done))
+        self.assertEqual(len(operator.in_force_used_since(today)), 2)
+        page = self.ops.get(HOLDS).content.decode()
+        self.assertIn('<span class="flag warn">Not withdrawn</span> 2 found answers used since then still in force', page)
+        self.assertIn(f'name="withdraw_again" value="{hold.pk}"', page)
+        # the row runs it again under the same hold: both withdrawn, the queued round cancelled, its rows naming it
+        self.landed(self.ops.post(HOLDS, {'withdraw_again': str(hold.pk)}), 'done', 'answers-withdrawn')
+        self.assertEqual(models.AnswerHold.objects.count(), 1)
+        self.assertEqual([acts(row)[-1] for row in (done_row, queued_row)],
+                         [(Action.WITHDRAWN, self.operator_user.pk)] * 2)
+        self.assertEqual((models.Job.objects.get(encounter=queued_enc).state, Round.objects.get(pk=queued.pk).state),
+                         (models.Job.CANCELLED, Round.CANCELLED))
+        events = {event.encounter_id: event.data
+                  for event in models.AuditEvent.objects.filter(event='answers.found_withdrawn')}
+        self.assertEqual(events, {done_enc.pk: {'count': 1, 'hold': str(hold.pk)},
+                                  queued_enc.pk: {'count': 1, 'hold': str(hold.pk), 'cancelled_round': str(queued.pk),
+                                                  'cancelled_number': 2}})
+        self.assertTrue(jobs.automatic_carries_withdrawn(done))
+        page = self.ops.get(HOLDS).content.decode()
+        self.assertIn('2 found answers in 2 documents', page)
+        self.assertNotIn('Not withdrawn', page)
+        # run again with nothing left, it withdraws nothing
+        self.landed(self.ops.post(HOLDS, {'withdraw_again': str(hold.pk)}), 'done', 'answers-withdrawn')
+        self.assertEqual(models.FoundAnswerAction.objects.filter(action=Action.WITHDRAWN).count(), 2)
+        self.assertEqual(models.AuditEvent.objects.filter(event='answers.found_withdrawn').count(), 2)
+        # only a standing hold given a withdrawal date runs one
+        undated, _withdrawn = operator.set_answer_hold(user=self.operator_user, note='Synthetic: held, nothing withdrawn.')
+        released = models.AnswerHold.objects.create(note='Synthetic: released.', set_by=self.operator_user,
+                                                    withdraw_since=today)
+        models.AnswerHoldRelease.objects.create(hold=released, released_by=self.operator_user, note='Synthetic: done.')
+        for ident in (str(undated.pk), str(released.pk), '00000000-0000-0000-0000-000000000000', 'not-an-id'):
+            with self.subTest(withdraw_again=ident):
+                self.landed(self.ops.post(HOLDS, {'withdraw_again': ident}), 'error', 'withdraw-again')
 
 
 class HoldLockGuardTests(SimpleTestCase):
@@ -572,6 +638,161 @@ class WithdrawnRoundApprovalTests(KillSwitchCase):
                          {enc.pk: (True, 1), mine_enc.pk: (True, 0), kept_enc.pk: (False, 0)})
         page = self.ops.get(f'{HOLDS}?since={since.isoformat()}').content.decode()
         self.assertEqual(page.count('1 code approved by an agent'), 1)
+
+    def test_no_round_marked_for_a_person_is_ever_cut_from_the_list(self):
+        # refutation round 1 (A-r1-agent-0; the lead's decision A-Q2 of decisions-4): the list stops at its limit, newest
+        # first - and the rounds made before a withdrawal are the oldest - so the cut fell on exactly the rows a person
+        # must see. Every round marked "A person only" is listed, first; the others fill the rest, newest first
+        today = timezone.localdate()
+        old_enc, old_from, old_row = self.searched(title='Synthetic oldest note')
+        oldest = self.automatic(old_enc, old_from, old_row)  # done: L1 45385 and L2 45380, ready
+        self.assertEqual(self.approve(old_enc, self.agent, 'agent').status_code, 201)  # nothing withdrawn yet: allowed
+        newer = [self.searched(title=f'Synthetic newer note {n}') for n in range(3)]
+        rounds = [self.automatic(*item) for item in newer]
+        act(old_row, Action.WITHDRAWN, actor=self.operator_user)
+        now = timezone.now()
+        Round.objects.filter(pk=oldest.pk).update(created_at=now - timedelta(hours=5))
+        for hours, round_ in zip((3, 2, 1), rounds):
+            Round.objects.filter(pk=round_.pk).update(created_at=now - timedelta(hours=hours))
+        rows, total = operator.resting_on_found(today, limit=2)
+        self.assertEqual(total, 4)
+        self.assertEqual([(item['encounter_id'], item['person'], item['agent_approvals']) for item in rows],
+                         [(old_enc.pk, True, 1), (newer[2][0].pk, False, 0)])
+        # the page, with the console's limit lowered: the marked document and its agent's approval are on it
+        with mock.patch.object(operator, 'LIST_LIMIT', 2):
+            page = self.ops.get(f'{HOLDS}?since={today.isoformat()}').content.decode()
+        self.assertIn(str(old_enc.pk)[:8], page)
+        self.assertEqual(page.count('1 code approved by an agent'), 1)
+        self.assertIn('2 of 4 shown: every document marked "A person only" first', page)
+        record = models.AccessRecord.objects.filter(view=read_audit.OPS_LIST).latest('created_at')
+        self.assertEqual(record.encounter_ids, [str(old_enc.pk), str(newer[2][0].pk)])
+        # more marked rounds than the limit: every one is listed, and nothing else
+        for _enc, _from, row in newer[:2]:
+            act(row, Action.WITHDRAWN, actor=self.operator_user)
+        rows, total = operator.resting_on_found(today, limit=2)
+        self.assertEqual((total, [(item['encounter_id'], item['person']) for item in rows]),
+                         (4, [(newer[1][0].pk, True), (newer[0][0].pk, True), (old_enc.pk, True)]))
+
+
+# --- a withdrawal racing a member's act, on two real connections (refutation round 1, A-r1-withdraw-1) ------------------
+
+class WithdrawalRaceTests(FoundAnswersMixin, r.CustomerCase, TransactionTestCase):
+    """His "Use" started round 2, carrying the found answer F; his Stop cancelled it. He clicks Resume while an operator
+    sets a hold withdrawing F. The withdrawal locks the rows of the encounters it withdraws from before it reads the
+    queue, and every member act takes its encounter's row first (studio.jobs.cancel_withdrawn_rounds), so the two are
+    serialized either way round: a Resume already in flight commits first and the withdrawal cancels the round it queued;
+    a Resume that comes after waits for the withdrawal and reads it. Each ordering is forced through the database's own
+    lock waits (pg_blocking_pids), never a sleep inside a transaction; both ended with round 2 queued again, carrying a
+    withdrawn answer, before that round."""
+
+    def setUp(self):
+        super().setUp()
+        self.operator_user = r.f.user('platform-operator')
+        self.enc, _from, self.row = self.searched()
+        self.mine = self.members_round(self.enc, self.row, state_=Round.QUEUED)
+        self.assertEqual(jobs.stop_encounter(self.enc, self.reviewer), 1)  # round 2 cancelled by his Stop: resumable
+        self.results, self.pids = {}, {}
+
+    def start(self, name, act):
+        """``act`` on a thread of its own, named ``name``, on its own connection: its backend's pid, then its outcome."""
+        def run():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT pg_backend_pid()')
+                    self.pids[name] = cursor.fetchone()[0]
+                self.results[name] = ('done', act())
+            except BaseException as exc:  # noqa: BLE001 - kept for the assertions
+                self.results[name] = ('raised', exc)
+            finally:
+                connection.close()
+        thread = threading.Thread(target=run, name=name, daemon=True)
+        thread.start()
+        return thread
+
+    def waits_for(self, waiter, holder) -> bool:
+        if waiter not in self.pids or holder not in self.pids:
+            return False
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT %s::int = ANY(pg_blocking_pids(%s::int))', [self.pids[holder], self.pids[waiter]])
+            return bool(cursor.fetchone()[0])
+
+    def until(self, condition, message, timeout=20.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if condition():
+                return
+            time.sleep(0.02)
+        self.fail(message)
+
+    def resume(self):
+        return jobs.resume(self.enc, self.reviewer)
+
+    def withdraw(self):
+        return operator.set_answer_hold(user=self.operator_user, note='Synthetic: the answers used today are wrong.',
+                                        withdraw_since=timezone.localdate())
+
+    def assert_no_round_carries_it_queued(self):
+        self.assertEqual(acts(self.row)[-1], (Action.WITHDRAWN, self.operator_user.pk))
+        self.assertEqual(Round.objects.get(pk=self.mine.pk).state, Round.CANCELLED)
+        self.assertFalse(models.Job.objects.filter(encounter=self.enc, state=models.Job.QUEUED).exists())
+        self.assertIsNone(jobs.claim_next())  # nothing the worker could code with the withdrawn answer
+
+    def test_a_resume_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued(self):
+        read, go = threading.Event(), threading.Event()
+        real = jobs.automatic_carries_withdrawn
+
+        def read_then_wait(round_, withdrawn=None):
+            answer = real(round_, withdrawn)
+            if threading.current_thread().name == 'resume':
+                read.set()  # Resume holds the encounter's row and has read "not withdrawn"
+                go.wait(30)
+            return answer
+
+        threads = []
+        with mock.patch.object(jobs, 'automatic_carries_withdrawn', side_effect=read_then_wait):
+            try:
+                threads.append(self.start('resume', self.resume))
+                self.assertTrue(read.wait(20), 'the Resume never read the rule')
+                threads.append(self.start('withdrawal', self.withdraw))
+                self.until(lambda: self.waits_for('withdrawal', 'resume'), 'the withdrawal never waited for the Resume')
+            finally:
+                go.set()
+                for thread in threads:
+                    thread.join(30)
+        self.assertEqual([self.results[name][0] for name in ('resume', 'withdrawal')], ['done', 'done'], self.results)
+        resumed = self.results['resume'][1]
+        self.assertIsNotNone(resumed)  # it committed first, re-queuing round 2 ...
+        self.assertEqual((models.Job.objects.get(pk=resumed.pk).state, models.Job.objects.get(pk=resumed.pk).error),
+                         (models.Job.CANCELLED, jobs.WITHDRAWN_JOB_ERROR))  # ... and the withdrawal cancelled it
+        self.assertEqual(models.AuditEvent.objects.get(event='answers.found_withdrawn').data['cancelled_round'],
+                         str(self.mine.pk))
+        self.assert_no_round_carries_it_queued()
+
+    def test_a_resume_after_the_withdrawal_read_its_queue_waits_for_it_and_reads_it(self):
+        paused, go = threading.Event(), threading.Event()
+        real = operator.audit.record
+
+        def paused_after_the_queue(workspace, event, *args, **kwargs):
+            if event == 'answers.found_withdrawn' and threading.current_thread().name == 'withdrawal':
+                paused.set()  # its acts written and the queue read, not yet committed
+                go.wait(30)
+            return real(workspace, event, *args, **kwargs)
+
+        threads = []
+        with mock.patch.object(operator.audit, 'record', side_effect=paused_after_the_queue):
+            try:
+                threads.append(self.start('withdrawal', self.withdraw))
+                self.assertTrue(paused.wait(20), 'the withdrawal never reached its audit row')
+                threads.append(self.start('resume', self.resume))
+                self.until(lambda: 'resume' in self.results or self.waits_for('resume', 'withdrawal'),
+                           'the Resume neither finished nor waited')
+            finally:
+                go.set()
+                for thread in threads:
+                    thread.join(30)
+        self.assertEqual([self.results[name][0] for name in ('withdrawal', 'resume')], ['done', 'done'], self.results)
+        self.assertIsNone(self.results['resume'][1])  # it waited, then read the withdrawal: nothing to resume
+        self.assert_no_round_carries_it_queued()
 
 
 # --- the purposes' labels (D-X-68) ----------------------------------------------------------------------------------------

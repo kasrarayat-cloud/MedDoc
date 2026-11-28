@@ -16,7 +16,9 @@
   {% for item in holds %}
     <tr><td class="mono">{{ item.hold.created_at|date:"Y-m-d H:i:s" }}</td><td>{{ item.hold.set_by.label }}</td>
         <td class="mono">{{ item.hold.withdraw_since|date:"Y-m-d"|default:"none" }}</td>
-        <td class="num">{{ item.withdrawn }} found answer{{ item.withdrawn|pluralize }} in {{ item.documents }} document{{ item.documents|pluralize }}</td>
+        <td class="num">{{ item.withdrawn }} found answer{{ item.withdrawn|pluralize }} in {{ item.documents }} document{{ item.documents|pluralize }}{% if item.not_withdrawn %}
+          <p><span class="flag warn">Not withdrawn</span> {{ item.not_withdrawn }} found answer{{ item.not_withdrawn|pluralize }} used since then still in force: this hold's withdrawal did not run.</p>
+          <form class="inline" method="post" action="/ops/answers/holds">{% csrf_token %}<input type="hidden" name="withdraw_again" value="{{ item.hold.pk }}"><button type="submit" class="secondary">Withdraw them now</button></form>{% endif %}</td>
         <td>{{ item.hold.note }}</td></tr>
   {% endfor %}
   </tbody>
@@ -69,6 +71,6 @@
   </tbody>
 </table>
 </div>
-<p class="muted">{{ rows|length }} of {{ total }} shown (at most {{ limit }}).</p>
+<p class="muted">{{ rows|length }} of {{ total }} shown: every document marked "A person only" first, then the others newest first, at most {{ limit }} in all unless more are so marked.</p>
 {% endif %}
 {% endblock %}
