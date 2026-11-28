@@ -69,6 +69,11 @@
 // upload, the automatic round instead (round.automatic, the answers it used, one of them withdrawn by CPT Studio). POST
 // /__preview__/hold makes a "Use" answer 409 with the hold's sentence until the next reset. Every other document, and
 // every upload before /__preview__/release3, plays as release 2's (the walk's and the speed gate's documents unchanged).
+// A decision may name a diagnosis line of the round shown (R3-9), decided as a code line is: its approval carries the
+// session's diagnosis_acknowledgement, a code line's the acknowledgement, never the other (decisionAnswer). Every send a
+// played document accepts plays one more coding review, numbered one higher than the one the page showed, as the send's
+// 201 answer says - and so does the automatic round - so a second send is round 3, never round 2 again (decisions-3,
+// M-Q5).
 
 const http = require('node:http');
 const fs = require('node:fs');
@@ -546,6 +551,9 @@ function reconvert(again = true) {
   });
 }
 
+// The number of the coding review a play shows: its round, or the next one once a send or the automatic round began it.
+const shownRound = play => play.round + (play.answered || play.automatic ? 1 : 0);
+
 // An uploaded or retried document, one stage further on each read of it (advance), with its times taken from the upload
 // or the retry.
 function played(id, advance) {
@@ -568,7 +576,7 @@ function played(id, advance) {
       original_url: play.kind === 'paste' ? null : `/api/encounters/${id}/original`, ...playedView(id, play),
     },
     progress: { ...base.progress, started_at: iso(play.started), server_time: iso(now), finished_at: done ? iso(now - 1000) : null },
-    round: { number: play.round + (next ? 1 : 0), trigger: next ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null,
+    round: { number: shownRound(play), trigger: next ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null,
       automatic: Boolean(play.automatic) },
     answers: play.automatic ? automaticAnswers(play) : play.answers,
     // release 3: the corrected date once sent; the date correctable while nothing runs
@@ -682,6 +690,8 @@ function answersAnswer(doc, body, session) {
       }),
       ...changes.map(item => row(earlier.get(item.found_answer).question, words(item.text)))];
     if (date !== undefined) play.corrected = { date, by, at };
+    // the round this send starts is one more than the round the page showed, so every later send moves it again
+    play.round = shownRound(play);
     play.answered = true;
     play.automatic = false;
     play.reads = 0;
@@ -690,8 +700,18 @@ function answersAnswer(doc, body, session) {
   return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false } }];
 }
 
+// POST /__preview__/automatic: the played upload's next coding review is the automatic one (R3-12), numbered one higher
+// than the one it shows, as a send's is; false when no upload was played through the answer step.
+function beginAutomatic(id) {
+  const play = plays.get(id);
+  if (!play?.release3) return false;
+  Object.assign(play, { round: shownRound(play), automatic: true, answered: false, reads: 0, started: Date.now() + 1000 });
+  return true;
+}
+
 // A document by id: a played one (only a read of the document itself moves it on), else a fixture.
 function encounterFor(id, advance = false) {
+  fixtures = fixtures || loadFixtures();
   if (plays.has(id)) return played(id, advance);
   return fixtures.byId.get(id) || null;
 }
@@ -810,17 +830,20 @@ function latestFinished(doc, round) {
 }
 
 // [status, payload] of POST decisions on `doc`, as the server answers it: 409 CHANGED unless `round` is the number of the
-// document's latest coding review, that review has finished, `line` is one of its lines and `code` is that line's code;
-// then the line's own allowed actions, the exact approval statement, and for an Undo the id of the line's current
-// decision (an Undo naming another one is 409 CHANGED: it would undo a decision the member never saw). Nothing here
-// changes a fixture.
+// document's latest coding review, that review has finished, `line` is one of its lines - a code line, or (release 3,
+// R3-9) a diagnosis line - and `code` is that line's code; then the line's own allowed actions, the exact approval
+// statement of its kind (a diagnosis's diagnosis_acknowledgement, a code's acknowledgement, never the other), and for
+// an Undo the id of the line's current decision (an Undo naming another one is 409 CHANGED: it would undo a decision
+// the member never saw). Nothing here changes a fixture.
 function decisionAnswer(doc, body, session) {
-  const line = latestFinished(doc, body.round) ? (doc.codes || []).find(item => item.line === body.line) : null;
+  const diagnoses = doc.diagnoses || [];
+  const line = latestFinished(doc, body.round) ? [...(doc.codes || []), ...diagnoses].find(item => item.line === body.line) : null;
   if (!line || line.code !== body.code) return [409, { error: CHANGED, details: {} }];
   if (!ACTIONS.has(body.action)) return [400, { error: 'Choose approve, reject or undo.', details: {} }];
   if (!line.allowed_actions.includes(body.action)) return [409, { error: 'This action is not available for this line right now.', details: {} }];
   if (body.action === 'revoke' && (typeof body.decision !== 'string' || body.decision !== line.decision?.id)) return [409, { error: CHANGED, details: {} }];
-  if (body.action === 'approve' && body.acknowledgement !== session.acknowledgement) return [400, { error: 'An approval needs the exact confirmation statement.', details: {} }];
+  const attestation = diagnoses.includes(line) ? session.diagnosis_acknowledgement : session.acknowledgement;
+  if (body.action === 'approve' && body.acknowledgement !== attestation) return [400, { error: 'An approval needs the exact confirmation statement.', details: {} }];
   return [201, { line: line.line, code: line.code, id: crypto.randomUUID(), action: body.action, by: session.user.label, at: iso(Date.now()), note: typeof body.note === 'string' ? body.note : '' }];
 }
 
@@ -905,9 +928,7 @@ async function handle(req, res) {
     return send(res, 204, '');
   }
   if (req.method === 'POST' && url.pathname === '/__preview__/automatic') {
-    const play = plays.get(fixtures.reading.id);
-    if (!play?.release3) return send(res, 409, 'Upload a document after POST /__preview__/release3 first.');
-    Object.assign(play, { automatic: true, answered: false, reads: 0, started: Date.now() + 1000 });
+    if (!beginAutomatic(fixtures.reading.id)) return send(res, 409, 'Upload a document after POST /__preview__/release3 first.');
     return send(res, 204, '');
   }
   if (req.method === 'POST' && url.pathname === '/__preview__/outdated') {
@@ -993,4 +1014,4 @@ if (require.main === module) {
 
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
   viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
-  answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags };
+  answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays };

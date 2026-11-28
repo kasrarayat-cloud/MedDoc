@@ -9451,3 +9451,65 @@ test('R3 (D-X-72): the preview plays the answer step and takes the answers POST 
   }
   assert.equal(preview.HOLD, R3_HOLD);
 });
+
+test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with the diagnosis attestation, and every send plays one more round', () => {
+  const session = fixture('session.json');
+  // a code line is approved with the code attestation, never the diagnosis one (R3-9)
+  const same = fixture('encounter-same-code.json');
+  const approveM1 = acknowledgement => preview.decisionAnswer(same, { round: 2, line: 'M1', code: '45380', action: 'approve', acknowledgement, note: '' }, session);
+  assert.equal(approveM1(session.diagnosis_acknowledgement)[0], 400);
+  assert.equal(approveM1(session.acknowledgement)[0], 201, 'the control');
+  // a document of this test's own, played through the answer step as an upload after POST /__preview__/release3 is
+  const id = 'f9900000-0000-4000-8000-0000000000a1';
+  preview.startPlay(id, { at: Date.parse('2026-11-20T08:00:00Z'), answers: [], round: 1, trigger: 'upload', release3: true,
+    title: 'synthetic-colonoscopy-note', name: 'synthetic-colonoscopy-note.txt', kind: 'upload', mediaType: 'text/plain', size: 64,
+    context: { service_date: null, insurance: 'medicare' } });
+  // each read plays it one stage on, as the page's polling does; the first settled reading is what the page then shows
+  const settled = () => {
+    for (let read = 0; read < 12; read += 1) {
+      const doc = preview.encounterFor(id, true);
+      if (!doc.progress.busy) return doc;
+    }
+    throw new Error('the played document never settled');
+  };
+  try {
+    const first = settled();
+    assert.deepEqual([first.round.number, first.round.trigger, first.diagnoses.map(item => item.line)], [1, 'upload', ['D1', 'D2']]);
+    // a diagnosis line is decided as a code line is (R3-9): by the round shown, its line and its code, an approval with
+    // the session's diagnosis_acknowledgement - lane M's walk approves D1 through the dialog on this round
+    const decide = extra => preview.decisionAnswer(first, { round: 1, line: 'D1', code: 'K63.5', action: 'approve',
+      acknowledgement: session.diagnosis_acknowledgement, note: '', ...extra }, session);
+    const [status, made] = decide();
+    assert.equal(status, 201);
+    assert.deepEqual([made.line, made.code, made.action, made.by], ['D1', 'K63.5', 'approve', 'Reviewer']);
+    assert.equal(decide({ acknowledgement: session.acknowledgement })[0], 400, 'the code attestation never approves a diagnosis');
+    assert.equal(decide({ line: 'D2', code: 'Z12.11', action: 'reject', acknowledgement: '' })[0], 201);
+    for (const stale of [{ code: 'K63.9' }, { line: 'D3' }, { round: 2 }]) {
+      assert.deepEqual(decide(stale), [409, { error: preview.CHANGED, details: {} }], JSON.stringify(stale));
+    }
+    assert.equal(decide({ action: 'revoke', acknowledgement: '', decision: made.id })[0], 409, 'an undecided diagnosis takes no Undo');
+    // every send the document accepts plays one more round, numbered as the send's answer says (lane M's change.new_round)
+    const send = (doc, body) => {
+      const [code, answer] = preview.answersAnswer(doc, body, session);
+      assert.equal(code, 201, JSON.stringify(body));
+      const next = settled();
+      assert.deepEqual([next.round.number, next.round.trigger], [doc.round.number + 1, 'answers']);
+      assert.equal(answer.round.number, next.round.number, 'the round the answer names is the one that plays');
+      return next;
+    };
+    const second = send(first, { found: [{ found_answer: first.questions[0].found.id, use: true }] });
+    const used = second.answers.find(item => item.kind === 'found');
+    assert.ok(used, 'the used found answer is among the earlier answers');
+    const third = send(second, { answers: [], changes: [{ found_answer: used.id, text: 'Removed with a cold snare.' }] });
+    assert.equal(third.round.number, 3, 'a second send is round 3, never round 2 again');
+    // the automatic round is one more round too, and a send after it one more again
+    assert.equal(preview.beginAutomatic(id), true);
+    const automatic = settled();
+    assert.deepEqual([automatic.round.number, automatic.round.automatic], [4, true]);
+    const inForce = automatic.answers.find(item => item.kind === 'found' && !item.withdrawn);
+    assert.equal(send(automatic, { found: [{ found_answer: inForce.id, use: false }] }).round.number, 5);
+  } finally {
+    preview.plays.delete(id);
+  }
+  assert.equal(preview.beginAutomatic(id), false, 'no played upload, no automatic round');
+});
