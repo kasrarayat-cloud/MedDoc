@@ -398,9 +398,11 @@ class LookupFailureTests(DiagnosisJobCase):
 
 
 class RoundModeTests(DiagnosisJobCase):
-    """C-10: a round is coded by the ICD-10 mode it was made with, never the live setting (D-X-54) - each of its three
-    halves: the checker's system, the reader's system (a reader never sent is sent as first built) and whether the
-    official facts are told (refutation round 1, C-r1-falsegreen-0: C-10r and C-10f in PROOFS.md)."""
+    """C-10: a round is coded by the ICD-10 mode it was made with, never the live setting (D-X-54) - each of its four
+    parts: the checker's system, the reader's system (a reader never sent is sent as first built), whether the official
+    facts are told (refutation round 1, C-r1-falsegreen-0: C-10r and C-10f in PROOFS.md), and the stored reading - the
+    citations' diagnosis sections and D-X-83's reading of them, combine's diagnoses (refutation round 2,
+    C-r2-repairs-1: C-10c and C-83j in PROOFS.md)."""
 
     def crash_before(self, enc, rev, purpose, reader_msg=None):
         """Start round 1 of ``enc`` and let its worker die as the send of ``purpose`` begins, after its request was
@@ -487,6 +489,12 @@ class RoundModeTests(DiagnosisJobCase):
         # the first lookup was stored and reused: one more call only, the second lookup's
         self.assertEqual(self.check.call_count, first_calls + 1)
         self.assertEqual(round_.diagnosis_reference['lookups'][0]['lines'], {'D1': 'Z12.11', 'D2': 'K63.5'})
+        # the stored reading is the round's own too (refutation round 2, C-r2-repairs-1): its diagnosis sections file
+        # under the D and E lines, never under a code line (C-10c: citations read with the live setting)
+        self.assertEqual(round_.citations, fable_result.citations(
+            r.dx_reader_message(r.READER_DX), r.dx_checker_message(r.CHECKER_DX), diagnoses=True))
+        self.assertNotIn(f.DX_QUOTE, [item['text'] for item in round_.citations['L1'] + round_.citations['L2']])
+        self.assertEqual([item['text'] for item in round_.citations['E1']], [f.DX_QUOTE])
 
     def test_a_round_made_with_icd10_off_resumes_with_release_2_s_checker_after_the_flag_goes_on(self):
         with OFF:
@@ -500,6 +508,43 @@ class RoundModeTests(DiagnosisJobCase):
         self.assertNotIn('icd10', round_.context)
         self.assertIsNone(round_.diagnoses)
         self.check.assert_not_called()
+
+    def test_a_round_made_with_icd10_off_reads_its_answers_as_release_2_after_the_flag_goes_on(self):
+        # refutation round 2, C-r2-repairs-1, the other direction: a round made with ICD-10 off whose reader wrote DX
+        # sections nobody asked for is read as release 2 reads it whatever the live setting is at its Resume - no D or
+        # E line filed, its codes release 2's (C-10c in either form)
+        reader_msg, checker_msg = r.dx_reader_message(r.READER_DX), r.dx_checker_message(r.CHECKER_DX)
+        with OFF:
+            enc, rev = self.document()
+            round_ = self.crash_before_the_checker(enc, rev, reader_msg)
+        with ON:
+            self.resume(enc, checker_msg)
+        round_.refresh_from_db()
+        old = release2.module('result')
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertIsNone(round_.diagnoses)
+        self.assertEqual(round_.citations, old.citations(reader_msg, checker_msg))
+        self.assertEqual(round_.codes, old.combine(old.read_reader(reader_msg), old.read_checker(checker_msg))['codes'])
+
+    def test_the_round_s_own_mode_reads_its_diagnosis_sections_across_a_resume(self):
+        # D-X-83 with D-X-54: a round made with ICD-10 on whose reader wrote a marker-like line is read failing closed
+        # when the flag has gone off by its Resume - every D and E line needs a person, nothing is filed under one
+        # (C-83j: the reading asked by the live setting)
+        reader_msg = r.dx_reader_message(r.READER_DX, sections=[
+            f.text_block('\nLINE L1 45385\n'), f.text_block('A.', [f.page_cite('removed by cold snare', 1)]),
+            f.text_block('\nDX D1 Z12.11\n'), f.text_block('B.', [f.page_cite(f.DX_QUOTE, 1)]),
+            f.text_block('\n• DX D2 K63.5\n'), f.text_block('C.', [f.page_cite('a second polyp quote', 1)]),
+            f.text_block('\nEND\n')])
+        with ON:
+            enc, rev = self.document()
+            round_ = self.crash_before_the_checker(enc, rev, reader_msg)
+        with OFF:
+            self.resume(enc, r.dx_checker_message(r.CHECKER_DX))
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in round_.diagnoses],
+                         [(line, 'needs_review', fable_result.SECTIONS_UNREAD) for line in ('D1', 'D2', 'E1')])
+        self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
 
     def test_a_resume_keeps_the_first_lookup_s_record_of_the_lists(self):
         # C-Q8 with D-X-54: the first lookup found no release installed; one installed before the Resume changes
@@ -520,6 +565,82 @@ class RoundModeTests(DiagnosisJobCase):
         self.facts.assert_not_called()
         self.installed.assert_called_once_with()
         self.assertIs(round_.diagnosis_reference['lookups'][0]['installed'], False)
+
+
+class SectionsFailClosedJobTests(DiagnosisJobCase):
+    """D-X-83 through the job (the lead's decisions-7; refutation round 2): a round whose reader or checker wrote a
+    marker-like line that is no marker, or a marker repeated or out of order, sends every D and E line to needs_review
+    with CPT Studio's reason (fable_result.SECTIONS_UNREAD) and files no quote under one - one planted case per
+    normalization; the code lines, the lookups and the reader's own reasons are what the round reads either way. The
+    mutants that restore partial filing (C-83a, C-83b, C-83c) are in PROOFS.md (round 2)."""
+
+    EXACT = ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'DX D2 K63.5', 'END')
+    PLANTED = {'emphasis': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', '**DX D2 K63.5**', 'END'),
+               'bullet': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', '• DX D2 K63.5', 'END'),
+               'number': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', '1. DX D2 K63.5', 'END'),
+               'letter': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'a) DX D2 K63.5', 'END'),
+               'case': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'dx d2 k63.5', 'END'),
+               'missing label letter': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'DX 2 K63.5', 'END'),
+               'repeated': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 Z12.11', 'DX D1 Z12.11', 'DX D2 K63.5', 'END'),
+               'out of order': ('LINE L1 45385', 'LINE L2 45380', 'DX D2 K63.5', 'DX D1 Z12.11', 'END')}
+
+    def reader_with(self, lines):
+        """READER_DX's answer whose sections are ``lines`` in order, each but END with its quote - a code marker's the
+        code lines' ('removed by cold snare'), any other line's tests.support.coding.DX_QUOTE -, then the final JSON."""
+        blocks = []
+        for line in lines:
+            blocks.append(f.text_block(f'\n{line}\n'))
+            if line != 'END':
+                quote = 'removed by cold snare' if line.startswith('LINE ') else f.DX_QUOTE
+                blocks.append(f.text_block('A sentence.', [f.page_cite(quote, 1)]))
+        return r.dx_reader_message(r.READER_DX, sections=blocks)
+
+    def assert_unread(self, round_):
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in round_.diagnoses],
+                         [(line, 'needs_review', fable_result.SECTIONS_UNREAD) for line in ('D1', 'D2', 'E1')])
+        self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])  # no partial filing
+        self.assertNotIn(f.DX_QUOTE, [item['text'] for key in ('L1', 'L2') for item in round_.citations.get(key, [])])
+        combined = fable_result.combine(r.READER_DX, r.CHECKER_DX, diagnoses=True)
+        self.assertEqual(round_.codes, combined['codes'])  # the code lines as the round reads them either way
+        self.assertEqual(round_.questions, combined['questions'])
+        # each line keeps what it read: the reader's reason, the second check, the lists' fact
+        self.assertEqual([{key: value for key, value in row.items() if key not in ('status', 'studio_reason',
+                                                                                  'reference')}
+                          for row in round_.diagnoses],
+                         [{key: value for key, value in row.items() if key != 'status'}
+                          for row in combined['diagnoses']])
+        self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['valid'] * 3)
+
+    def test_the_exact_reply_is_read_and_filed(self):
+        with ON:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, reader_msg=self.reader_with(self.EXACT))
+        self.assertEqual([(row['line'], row['status']) for row in round_.diagnoses],
+                         [('D1', 'ready'), ('D2', 'needs_review'), ('E1', 'needs_review')])
+        self.assertFalse(any('studio_reason' in row for row in round_.diagnoses))
+        self.assertEqual([item['text'] for item in round_.citations['D2']], [f.DX_QUOTE, f.DX_QUOTE])
+
+    def test_one_planted_case_per_normalization_sends_every_diagnosis_line_to_review(self):
+        for normalization, lines in self.PLANTED.items():
+            with self.subTest(normalization=normalization):
+                with ON:
+                    enc, rev = self.document()
+                    round_, _fake = self.code(enc, rev, reader_msg=self.reader_with(lines))
+                self.assert_unread(round_)
+
+    def test_the_checker_s_malformed_reply_does_the_same(self):
+        checker_msg = r.dx_checker_message(r.CHECKER_DX, sections=[
+            f.text_block('\nREVIEW L1 45385\n'), f.text_block('A.', [f.page_cite('cold snare', 2)]),
+            f.text_block('\nREVIEW L2 45380\n'), f.text_block('B.', [f.page_cite('cold snare', 2)]),
+            f.text_block('\n- DXREVIEW D1 Z12.11\n'), f.text_block('C.', [f.page_cite(f.DX_QUOTE, 2)]),
+            f.text_block('\nDXREVIEW D2 K63.5\n'), f.text_block('D.', [f.page_cite(f.DX_QUOTE, 2)]),
+            f.text_block('\nDXMISSED E1 K57.30\n'), f.text_block('E.', [f.page_cite(f.DX_QUOTE, 2)]),
+            f.text_block('\nEND\n')])
+        with ON:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, checker_msg=checker_msg)
+        self.assert_unread(round_)
 
 
 class ListsDateTests(DiagnosisJobCase):
