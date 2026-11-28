@@ -198,6 +198,10 @@ class V0RuleTests(SimpleTestCase):
             'in the block that opens the section': reply(plain('Read.\n'),
                                                          cited('\nANSWER q1\nTwo biopsies were taken.', at(BIOPSY)),
                                                          plain('\nEND\n'), result=result),
+            # after the marker, but in a block that itself holds the section's END: which part it cites is unknown
+            'in a block that closes the section': reply(plain('Read.\n\nANSWER q1\n'),
+                                                        cited('Two biopsies were taken.\nEND\n', at(BIOPSY)),
+                                                        result=result),
             'inside the final answer': f.message([plain('Read.\n\nANSWER q1\nThe report states it.\nEND\n'),
                                                   cited(f.fenced(result), at(BIOPSY))]),
         }
