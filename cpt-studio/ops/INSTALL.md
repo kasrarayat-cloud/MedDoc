@@ -2258,16 +2258,28 @@ of service is read against the releases imported so far. A round coded with
 ICD-10 on before any release is installed says the lists are not installed yet,
 and its page checks that again when it is read, so it shows the real state once
 they are. A round coded while the lists are partial keeps what they said: only
-`not_checked`, `not_installed` and `no_release_for_date` are checked again when
-its page, a report or an export is read. So no round is coded with ICD-10 on
-from the phase's start until its read-back passes. Release 3 installs with
-`ICD10` `off` (**Release 3's features**, 9.9), so its own phase meets none, and
-`ICD10` is turned on only once this phase's read-back has passed. If the phase
-stops after an import (its message says the lists may be partial), rerun it
-before `ICD10` is turned on: each release imported already is verified and
-nothing is written for it. If `ICD10` is on by then, turn it off until the
-rerun's read-back passes, and name in the declaration, by id, every round coded
-with ICD-10 on between the phase's start and that read-back.
+a diagnosis's `not_checked`, `not_installed` and `no_release_for_date` and a
+CPT line's `not_checked` and `not_installed` are checked again when its page, a
+report or an export is read. The lists can be partial only when a run starts
+with two or more of `ICD10CM_FILES`' releases not installed - a first install,
+or a PR that adds two releases at once - and they stay so until a read-back
+passes. So no round is coded with ICD-10 on from the start of such a run until
+a read-back passes. Release 3 installs with `ICD10` `off` (**Release 3's
+features**, 9.9), so its own phase meets none, and `ICD10` is turned on only
+once this phase's read-back has passed. An annual update adds one release, so
+its run commits that one alone (each release installed already is verified and
+nothing is written for it): a date of service is read against the lists as
+they were until it commits, as for any round coded before an update, and
+against the whole set after - never a partial set - so `ICD10` stays as it is.
+Every stop of the phase from its first copy on says the lists may be partial,
+since the phase does not read what was installed before it ran, and its
+receipt's `details.imported` names the releases it imported before it stopped.
+Rerun it before `ICD10` is turned on: each release imported already is
+verified and nothing is written for it. If `ICD10` is on by then and the
+stopped run started with two or more releases to commit (those of
+`ICD10CM_FILES` the last passing run's receipt does not list), turn it off
+until the rerun's read-back passes, and name in the declaration, by id, every
+round coded with ICD-10 on between the phase's start and that read-back.
 
 **The staleness warning.** The daily maintenance writes `icd10cm_releases`,
 `icd10cm_days_left` and `icd10cm_stale` into its `maintenance.daily` record:
@@ -2309,9 +2321,19 @@ or CMS issue one; neither lists one for 2027 as of 2026-11-26):
    `docs/coding-reference-guide.md` does not record, since the same date gives
    the same release in both products (D-F-3). The PR waits until the guide
    records the release, or carries a ruling that parity is not required for it.
+   It adds the release's `GUIDE_CODES_YEARS` row: `guide_mismatches` reads each
+   release's codes hash from the guide's sentence for its year ("The extracted
+   FY<year> Index XML is ..., and complete codes text is ..."), wherever that
+   year's block stands, so a release the guide words otherwise - or a guide
+   reworded for the releases already pinned, which turns the test red on the
+   next CPT Studio change, since a QuillMD change to `docs/` alone runs no CPT
+   Studio check - needs `guide_mismatches` re-derived from the guide as it then
+   reads.
 4. Install it before 1 October through the ruled-act door, with its archive and
    download time beside the others' (`--icd10cm-<release>-zip`,
-   `--icd10cm-<release>-retrieved-at`); the read-back confirms the boundary.
+   `--icd10cm-<release>-retrieved-at`); the read-back confirms the boundary. Its
+   run commits the new release alone, so `ICD10` stays as it is (**Until the
+   read-back passes, the lists may be partial**, above).
 
 ## Known limits
 

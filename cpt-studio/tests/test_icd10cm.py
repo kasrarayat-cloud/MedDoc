@@ -13,7 +13,9 @@ read-back) runs on a scratch database and on the test instance, never in the sui
   its own release. recheck (D-F-40), not_checked, checker_facts (D-F-4).
 - The property test: check_codes never changes a code or a status, over every recorded synthetic answer in the tests'
   fixtures and support, and no fact holds a line's key.
-- The importer and its command (R3-3, D-X-48, D-X-49), written new: R3-3's refusals, each leaving nothing written.
+- The importer and its command (R3-3, D-X-48, D-X-49), written new: R3-3's refusals, each leaving nothing written;
+  one transaction under its advisory lock, held from its first read through its last write (ImportLockTests: under
+  real commits, as the command runs).
 - The ICD gate (D-X-46), the companion of tests/test_no_rule_engine.py's: no product module holds a table of
   ICD-10-CM codes; and the pinned module reads nothing at import and holds no importer.
 - The staleness warning (R3-4, D-X-50): the daily record counts it from 60 days before the newest release ends with
@@ -29,6 +31,7 @@ import math
 import os
 import re
 import tempfile
+import threading
 import zipfile
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
@@ -38,7 +41,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
 from django.db import DatabaseError, IntegrityError, connection, transaction
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from studio import jobs, maintenance, models, security_events
@@ -163,6 +166,28 @@ def pins_for(version, data, codes_bytes, order_bytes, rows, **replaced):
                   header_count=len(rows) - valid, retrieved_at=RETRIEVED)
     values.update(replaced)
     return icd10cm_import.Pins(**values)
+
+
+# a savepoint statement as Django writes it (CaptureQueriesContext records it): the statement, then its quoted name
+SAVEPOINT_SQL = re.compile(r'(SAVEPOINT|RELEASE SAVEPOINT|ROLLBACK TO SAVEPOINT) ("[^"]+")')
+
+
+def savepoints_open(statements, at) -> list:
+    """The savepoints open when ``statements[at]`` runs (captured SQL, in order), outermost first, as PostgreSQL keeps
+    them: SAVEPOINT opens one; RELEASE SAVEPOINT ends it and every one opened after it; ROLLBACK TO SAVEPOINT ends
+    every one opened after it and keeps it open."""
+    stack = []
+    for sql in statements[:at]:
+        found = SAVEPOINT_SQL.fullmatch(sql.strip())
+        if found is None:
+            continue
+        kind, name = found.groups()
+        if kind == 'SAVEPOINT':
+            stack.append(name)
+        elif name in stack:
+            first_ended = stack.index(name) + (0 if kind == 'RELEASE SAVEPOINT' else 1)
+            del stack[first_ended:]
+    return stack
 
 
 def command_argv(path, pins) -> list:
@@ -908,12 +933,18 @@ class ImporterTests(SyntheticReleases, TestCase):
 
     def test_a_header_made_valid_is_counted_in_the_delta(self):
         """R-r1-import-3, R3-3 step 7's "header to valid": X99's only child deleted and X99 itself made valid, so the
-        count is not 0 (no other synthetic release, nor the real FY2027, makes a header valid), and added counts it."""
+        count is not 0 (no other synthetic release, nor the real FY2027, makes a header valid), and added counts it.
+        Refutation round 2, R-r2-repairs-3: X99 becomes valid with a reworded title, as a code made valid can, and it
+        is still no revision - the codes addenda list it as an Add, never a Revise (a title is revised only while its
+        code stays valid). With X99's title kept, counting revisions over every code valid now passed here."""
         self.install(FY26_OCT)
         rows = synthetic_rows(FY26_APR)
         del rows['X99.1']
-        rows['X99'] = (True, rows['X99'][1])
-        outcome = icd10cm_import.import_release(*self.archive(FY26_APR, rows)[:2], expected_delta=(2, 1, 0))
+        rows['X99'] = (True, 'Synthetic title of X99, reworded as it becomes valid')
+        try:
+            outcome = icd10cm_import.import_release(*self.archive(FY26_APR, rows)[:2], expected_delta=(2, 1, 0))
+        except icd10cm_import.IcdImportError as error:
+            self.fail(f'a correct release was refused: {error}')
         self.assertEqual(outcome.delta, {'against': FY26_OCT, 'added': 2, 'removed': 1, 'removed_deleted': 1,
                                          'removed_now_headers': 0, 'headers_now_valid': 1, 'revised': 0})
         self.assertIn('2 added, 1 removed (1 deleted, 0 now headers), 1 headers now valid, 0 titles revised',
@@ -943,13 +974,31 @@ class ImporterTests(SyntheticReleases, TestCase):
         self.assertIn(str(icd10cm_import.LOCK_KEY), locks[0])
         # R-r1-import-1: the lock is taken inside the importer's own transaction (a savepoint here, inside the test's)
         # and before its first read of the releases - never outside the block, where autocommit releases a transaction
-        # lock at once, nor after installed() and held_delta() have read (check, then lock)
+        # lock at once, nor after installed() and held_delta() have read (check, then lock).
+        # Refutation round 2, R-r2-repairs-0: and it covers every read and write until the import commits. A
+        # transaction lock is held until its transaction ends, or until a rollback to a savepoint opened before it;
+        # under the command's autocommit (import_icd10cm opens no transaction) the importer's outermost block is that
+        # transaction - here, the outermost savepoint still open at the lock (not the first in the capture, which
+        # can be a block that ended before the lock). It is released only after the last write (the SecurityEvent),
+        # no savepoint open at the lock is rolled back to before then, nothing ends the transaction in between, and
+        # every statement on the import tables lies between the lock and that write: a block that ended at the lock,
+        # or before the writes, would let a second import read the releases before this one commits (ImportLockTests
+        # shows the same under real commits).
         lock = statements.index(locks[0])
-        savepoint = next((index for index, sql in enumerate(statements) if sql.startswith('SAVEPOINT')),
-                         len(statements))
-        releases = next(index for index, sql in enumerate(statements) if models.DiagnosisRelease._meta.db_table in sql)
-        self.assertLess(savepoint, lock)
-        self.assertLess(lock, releases)
+        opened = savepoints_open(statements, lock)
+        self.assertTrue(opened, "the lock is taken inside a savepoint of the importer's own")
+        event = next(index for index, sql in enumerate(statements)
+                     if sql.startswith(f'INSERT INTO "{models.SecurityEvent._meta.db_table}"'))
+        ends = {f'RELEASE SAVEPOINT {opened[0]}', *(f'ROLLBACK TO SAVEPOINT {name}' for name in opened)}
+        ended = next((index for index, sql in enumerate(statements) if index > lock and sql in ends), None)
+        self.assertIsNotNone(ended, 'the savepoint the lock was taken in ends inside the import')
+        tables = (models.DiagnosisRelease._meta.db_table, models.DiagnosisCode._meta.db_table)
+        touched = [index for index, sql in enumerate(statements) if any(table in sql for table in tables)]
+        self.assertLess(lock, touched[0])  # the lock before the first read of the releases
+        self.assertLess(touched[-1], event)
+        self.assertLess(event, ended)
+        self.assertEqual([sql for sql in statements[lock:ended]
+                          if re.match(r'(BEGIN|START|COMMIT|END|ROLLBACK)\b(?! TO SAVEPOINT)', sql)], [])
         inserts = [sql for sql in statements if sql.startswith(f'INSERT INTO "{models.DiagnosisCode._meta.db_table}"')]
         self.assertEqual(len(inserts), math.ceil(len(rows) / 10))
         self.assertEqual(icd10cm_import.BATCH, 5000)
@@ -971,6 +1020,55 @@ class ImporterTests(SyntheticReleases, TestCase):
         outcome = icd10cm_import.import_release(path, pins, no_earlier=True)
         self.assertEqual((outcome.written, outcome.already_loaded), (len(rows), False))
         self.assertEqual(self.written(), {**before, 'releases': 1, 'codes': len(rows), 'events': 1})
+
+
+class ImportLockTests(SyntheticReleases, TransactionTestCase):
+    """Refutation round 2, R-r2-repairs-0, under real commits: manage.py import_icd10cm opens no transaction, so the
+    importer runs in autocommit and its outermost block is a real transaction (R3-3 step 6: one transaction under a
+    PostgreSQL advisory lock). Another connection - a thread's own - asks for the importer's lock while the import
+    reads (installed, held_delta), writes (write_release) and records (the SecurityEvent): it is held at each, so a
+    second import of the same release waits for this one's commit instead of reading the releases before it lands
+    (and then stopping on the unique version with an IntegrityError, no IcdImportError and no answer line). Free
+    before the import and after it, so the probe answers both ways."""
+
+    def lock_free_elsewhere(self) -> bool:
+        """Whether another connection can take the importer's advisory lock now (given back at once if it can)."""
+        answer = {}
+
+        def ask():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT pg_try_advisory_lock(%s)', [icd10cm_import.LOCK_KEY])
+                    answer['free'] = cursor.fetchone()[0]
+                    if answer['free']:
+                        cursor.execute('SELECT pg_advisory_unlock(%s)', [icd10cm_import.LOCK_KEY])
+            finally:
+                connection.close()
+        probe = threading.Thread(target=ask)
+        probe.start()
+        probe.join(timeout=30)
+        self.assertIn('free', answer, 'the other connection answered')
+        return answer['free']
+
+    def test_the_lock_is_held_from_the_first_read_through_the_last_write_until_the_import_commits(self):
+        path, pins, rows = self.archive(FY26_OCT)
+        seen = []
+
+        def watched(name, real):
+            def call(*args, **kwargs):
+                seen.append((name, self.lock_free_elsewhere()))
+                return real(*args, **kwargs)
+            return call
+        self.assertTrue(self.lock_free_elsewhere())  # before the import
+        with mock.patch.multiple(icd10cm_import, installed=watched('installed', icd10cm_import.installed),
+                                 held_delta=watched('held_delta', icd10cm_import.held_delta),
+                                 write_release=watched('write_release', icd10cm_import.write_release)), \
+                mock.patch.object(security_events, 'record', watched('event', security_events.record)):
+            outcome = icd10cm_import.import_release(path, pins, no_earlier=True)
+        self.assertEqual(seen, [('installed', False), ('held_delta', False), ('write_release', False),
+                                ('event', False)])
+        self.assertEqual((outcome.written, self.written()['releases'], self.written()['events']), (len(rows), 1, 1))
+        self.assertTrue(self.lock_free_elsewhere())  # given back at the import's commit
 
 
 # --- R3-3, R3-4: the command ----------------------------------------------------------------------------------------------
