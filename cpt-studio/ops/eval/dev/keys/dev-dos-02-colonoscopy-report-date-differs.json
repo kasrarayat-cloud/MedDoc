@@ -15,7 +15,7 @@
   "canaries": ["Cordelia Vantongeren", "SYN-DEV-D102", "1962-11-18", "63 Hollin Gate Road", "(555) 017-8841", "KR-11874-3365", "CF-6620-TL"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "45385", "status": "ready", "evidence": [{"quote": "One 6 mm sessile polyp in the ascending colon was removed with a cold snare and retrieved.", "page": null}]}
+      {"slot": "cpt1", "code": "45385", "status": "ready", "units": 1, "evidence": [{"quote": "One 6 mm sessile polyp in the ascending colon was removed with a cold snare and retrieved.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45378", "G0105", "G0121"], "reason": "a polyp was removed by snare"}

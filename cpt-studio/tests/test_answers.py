@@ -342,6 +342,15 @@ class V0LimitTests(SimpleTestCase):
 
 # --- the sections (D-X-59) ----------------------------------------------------------------------------------------------
 
+# A marker for q2 written as a model may write it (refutation round 1, A-r1-support-0): each is marker-like, so it ends
+# the section it is in and opens none - the first seventeen fell to the question before them until that round; the last
+# four were caught already and stay so.
+MALFORMED_MARKERS = ('ANSWER: q2', 'ANSWER:q2', '**ANSWER:** q2', '**ANSWER**: q2', '### ANSWER: q2', 'ANSWER (q2)',
+                     'ANSWER [q2]', 'ANSWER `q2`', 'ANSWER #q2', 'ANSWER - q2', 'ANSWER — q2', '• ANSWER q2',
+                     '– ANSWER q2', '| ANSWER q2 |', 'ANSWER q 2', 'ANSWERq2', 'ANSWER_q2',
+                     '1) ANSWER q2', 'ANSWER\tq2', 'ANSWER q2', 'ANSWER q2.')
+
+
 class SectionGrammarTests(SimpleTestCase):
     def test_prose_naming_a_line_and_a_code_ends_no_section(self):
         [row] = judge(good_finder())
@@ -361,7 +370,7 @@ class SectionGrammarTests(SimpleTestCase):
     def test_a_marker_like_line_ends_the_section_it_is_in(self):
         two = QUESTIONS + [{'id': 'q2', 'text': 'Was a polyp removed?', 'lines': ['L1'], 'codes': ['45385'],
                             'source': 'reader'}]
-        for marker in ('ANSWER Q2', '## ANSWER q2', '**ANSWER q2**', 'answer q2', 'VERIFY q2'):
+        for marker in ('ANSWER Q2', '## ANSWER q2', '**ANSWER q2**', 'answer q2', 'VERIFY q2') + MALFORMED_MARKERS:
             finder = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY)), plain(f'\n{marker}\n'),
                                    cited(SNARE, at(SNARE))),
                                   entries=[entry(), entry('q2', answer='A polyp was removed by snare.')])
@@ -371,6 +380,36 @@ class SectionGrammarTests(SimpleTestCase):
                 self.assertEqual((first['accepted'], first['quotes']), (True, [passage(BIOPSY)]))
                 self.assertEqual((second['accepted'], second['reason'], second['quotes']),
                                  (False, answers.NO_CITATION, []))
+
+    def test_a_malformed_marker_never_gives_the_question_before_it_another_questions_passage(self):
+        # refutation round 1 (A-r1-support-0): q1's own section cites nothing, so V0's code-enforced rule - a citation in
+        # the question's own section - refuses it; the polyp's passage after a malformed marker for q2 is no one's, never
+        # q1's only quote (as help, as an option, or as what the checker is told the finder relied on)
+        two = QUESTIONS + [{'id': 'q2', 'text': 'Was a polyp removed?', 'lines': ['L1'], 'codes': ['45385'],
+                            'source': 'reader'}]
+        entries = [entry(), entry('q2', answer='A polyp was removed by snare.')]
+        for marker in MALFORMED_MARKERS:
+            finder = finder_reply(('ANSWER q1', plain('Yes, as the analysis above shows.'), plain(f'\n{marker}\n'),
+                                   cited(SNARE, at(SNARE))), entries=entries)
+            with self.subTest(marker=marker):
+                first, second = answers.structural(two, answers.read_finder(finder), text_document())
+                self.assertEqual((first['reason'], first['quotes']), (answers.NO_CITATION, []))
+                self.assertEqual((second['reason'], second['quotes']), (answers.NO_CITATION, []))
+                self.assertEqual(answers.proposals([first, second]), [])
+                # a conflict of q1 keeps its own two passages only: the polyp's is no option of it
+                conflict = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY)), plain('\n'), cited(TITLE, at(TITLE)),
+                                         plain(f'\n{marker}\n'), cited(SNARE, at(SNARE))),
+                                        entries=[entry(outcome='conflicting', answer=''), entries[1]])
+                [row, _] = answers.structural(two, answers.read_finder(conflict), text_document())
+                self.assertEqual(row['quotes'], [passage(BIOPSY), passage(TITLE)])
+                self.assertEqual(answers.options(row), [answers.chosen_rendering(passage(BIOPSY)),
+                                                        answers.chosen_rendering(passage(TITLE))])
+        # the control: the exact marker opens q2's own section, where its passage counts for q2 and q2 only
+        finder = finder_reply(('ANSWER q1', plain('Yes, as the analysis above shows.')),
+                              ('ANSWER q2', cited(SNARE, at(SNARE))), entries=entries)
+        first, second = answers.structural(two, answers.read_finder(finder), text_document())
+        self.assertEqual([(first['reason'], first['quotes']), (second['reason'], second['quotes'])],
+                         [(answers.NO_CITATION, []), (answers.PROPOSED, [passage(SNARE)])])
 
     def test_a_heading_a_rule_or_bold_text_inside_a_section_ends_nothing(self):
         for inside in ('### Findings', '**Findings**', '---', '# Pathology', '__Impression__'):
@@ -397,8 +436,29 @@ class SectionGrammarTests(SimpleTestCase):
     def test_a_question_whose_marker_opens_two_sections_is_not_used(self):
         finder = finder_reply(('ANSWER q1', cited(BIOPSY, at(BIOPSY))), ('ANSWER q1', plain('Again, the biopsies.')))
         [row] = judge(finder)
-        self.assertEqual((row['accepted'], row['reason'], row['quotes']),
-                         (False, answers.SECTION_REPEATED, [passage(BIOPSY)]))
+        # none of its citations counts: no passage is kept for it (refutation round 1, A-r1-support-1)
+        self.assertEqual((row['accepted'], row['reason'], row['quotes']), (False, answers.SECTION_REPEATED, []))
+
+    def test_a_conflict_whose_marker_opens_two_sections_keeps_no_passage_and_offers_no_option(self):
+        # refutation round 1 (A-r1-support-1): the second 'ANSWER q1' was meant for the next question; the code cannot
+        # tell which section is q1's, so neither section's passage is offered for it - help or option - and the page
+        # (studio.customer.found_shown_state) hides a conflict with no passage
+        questions = [{'id': 'q1', 'text': 'Was a polyp removed, and how?', 'lines': ['L1'], 'codes': ['45385'],
+                      'source': 'reader'}]
+        finder = finder_reply(('ANSWER q1', cited(SNARE, at(SNARE)), plain('\n'), cited(TITLE, at(TITLE))),
+                              ('ANSWER q1', cited(BIOPSY, at(BIOPSY))),
+                              entries=[entry(outcome='conflicting', answer='')])
+        read = answers.read_finder(finder)
+        self.assertEqual(read.repeated, frozenset({'q1'}))
+        [row] = answers.structural(questions, read, text_document())
+        self.assertEqual((row['outcome'], row['quotes']), (answers.CONFLICTING, []))
+        self.assertEqual(answers.options(row), [])
+        # the control: the second section labelled q2, as the finder meant it - q1 keeps its own two passages
+        single = finder_reply(('ANSWER q1', cited(SNARE, at(SNARE)), plain('\n'), cited(TITLE, at(TITLE))),
+                              ('ANSWER q2', cited(BIOPSY, at(BIOPSY))), entries=[entry(outcome='conflicting', answer='')])
+        [kept] = answers.structural(questions, answers.read_finder(single), text_document())
+        self.assertEqual(answers.options(kept), [answers.chosen_rendering(passage(SNARE)),
+                                                 answers.chosen_rendering(passage(TITLE))])
 
     def test_the_checkers_sections_are_its_verify_markers_only(self):
         checker = checker_reply(('ANSWER q1', cited('The biopsies are stated.', at(BIOPSY))))
@@ -624,6 +684,29 @@ class RenderingTests(SimpleTestCase):
                 self.assertEqual(answers.options(row), [])  # none is an option: every passage is help
         unpaged = {'outcome': answers.CONFLICTING, 'quotes': [passage(TITLE), passage(BIOPSY)]}
         self.assertEqual(answers.options(unpaged), [f'The document says: «{TITLE}»', f'The document says: «{BIOPSY}»'])
+
+    def test_one_sentence_cited_at_two_places_is_one_passage_never_two_options(self):
+        # refutation round 1 (A-r1-support-2): a pasted text's passage has no page (D-X-66), so a sentence its findings
+        # and its impression both say renders twice alike; passages are told apart as the page tells them
+        # (studio.customer.found_quotes: the words, white space folded, and the page), so one passage is never offered
+        # as two options - D-F-33: with one passage it is help, never an option
+        text = 'Findings: No polyps were seen.\nImpression: No polyps were seen.'
+        said = 'No polyps were seen.'
+        first, second = text.index(said), text.rindex(said)
+        twice = [{'text': said, 'page': None, 'start': first, 'end': first + len(said)},
+                 {'text': said, 'page': None, 'start': second, 'end': second + len(said)}]
+        spaced = {'text': 'No polyps  were\nseen.', 'page': None, 'start': 0, 'end': 21}
+        other = {'text': 'A 6 mm polyp was removed.', 'page': None, 'start': 70, 'end': 95}
+        for name, quotes, expected in (
+                ('the same sentence at two places', twice, []),
+                ('the same words with other white space', [twice[0], spaced], []),
+                ('the same sentence on two pages', [{**twice[0], 'page': 1, 'start': None, 'end': None},
+                                                    {**twice[0], 'page': 2, 'start': None, 'end': None}],
+                 [f'The document says: «{said}» (page 1)', f'The document says: «{said}» (page 2)']),
+                ('a repeated sentence beside another passage', [twice[0], other, twice[1]],
+                 [f'The document says: «{said}»', 'The document says: «A 6 mm polyp was removed.»'])):
+            with self.subTest(case=name):
+                self.assertEqual(answers.options({'outcome': answers.CONFLICTING, 'quotes': quotes}), expected)
 
 
 # --- the storage (R3-13; migrations 0024 to 0028) ---------------------------------------------------------------------------

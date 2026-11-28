@@ -9309,14 +9309,20 @@ test('R3: the date of service: corrected by whom and when beside the date entere
   assert.deepEqual(app.answersPayload({ ...none, questions: [] }, null, null, { date: '2026-11-07' }), 'Write an answer to at least one question, then send.', 'never sent where it cannot be corrected');
 });
 
-test('R3: the automatic round\'s banner names how many answers found in the document it used', () => {
+test('R3: the automatic round\'s banner says how many answers found in the document it was coded with, a withdrawn one included', () => {
+  // refutation round 1, truth-5: the round's own count (round.found_used, the answers its context names); a withdrawal
+  // changes no round, so the count stays what the round used - r3Doc's two found answers, the second withdrawn since
   const doc = r3Doc();
-  doc.round.automatic = true;
-  assert.equal(dom(render(doc)).one('.found-banner').text, 'This coding review used 1 answer found in the document. You can change any of them below.');
-  doc.answers.push({ ...doc.answers[0], id: 'f9800000-0000-4000-8000-000000000006' });
-  assert.match(dom(app.automaticBanner(doc)).one('.found-banner').text, /^This coding review used 2 answers found in the document\./);
-  doc.round.automatic = false;
-  assert.equal(app.automaticBanner(doc), '');
+  Object.assign(doc.round, { automatic: true, found_used: 2 });
+  assert.equal(dom(render(doc)).one('.found-banner').text, 'This coding review used 2 answers found in the document. You can change any of them below.');
+  const only = r3Doc();
+  Object.assign(only.round, { automatic: true, found_used: 1 });
+  only.answers = only.answers.filter(item => item.id === R3_WITHDRAWN);
+  assert.match(dom(app.automaticBanner(only)).one('.found-banner').text, /^This coding review used 1 answer found in the document\./, 'its only answer withdrawn since: still the round it was');
+  doc.round.found_used = 0;
+  assert.equal(app.automaticBanner(doc), '', 'coded with none');
+  Object.assign(doc.round, { automatic: false, found_used: 2 });
+  assert.equal(app.automaticBanner(doc), '', 'a round a member started');
 });
 
 test('R3: the diagnoses after the codes and never inside their list; each decided by its own line; the pointers and the CPT-line fact on a code row', () => {
@@ -9430,29 +9436,58 @@ test('R3 (D-X-72): the preview plays the answer step and takes the answers POST 
   const session = fixture('session.json');
   const answer = body => preview.answersAnswer(asking, body, session);
   const [first, second, third] = asking.questions;
-  const ok = [201, { round: { number: 2, trigger: 'answers', finished_at: null, automatic: false } }];
+  // the act answers customer.round_json: found_used, the found answers in force once the send is recorded
+  const ok = (used = 0) => [201, { round: { number: 2, trigger: 'answers', finished_at: null, automatic: false, found_used: used } }];
+  assert.deepEqual(Object.keys(ok()[1].round).sort(), Object.keys(CONTRACT.encounter.keys.round.keys).sort(), 'every key of the contract\'s round');
+  const changed = [409, { error: preview.CHANGED, details: {} }];
   assert.deepEqual(answer({ answers: [] }), [400, { error: 'Write an answer to at least one question.', details: {} }]);
-  assert.deepEqual(answer({ answers: [{ question_id: third.id, text: 'Not recorded.' }] }), ok, 'release 2\'s send');
-  assert.deepEqual(answer({ answers: [], found: [{ found_answer: first.found.id, use: true }] }), ok, 'a found answer used, no typed answer');
-  assert.deepEqual(answer({ found: [{ found_answer: second.found.id, use: true }] }), [409, { error: preview.CHANGED, details: {} }], 'a conflict is never "used"');
-  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: second.found.options[1].choice, chosen_from: second.found.id }] }), ok);
-  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: `${second.found.options[1].choice} (edited)`, chosen_from: second.found.id }] })[0], 400);
-  assert.deepEqual(answer({ service_date: '2026-11-07' }), ok);
-  assert.deepEqual(answer({ service_date: '2026-11-7' })[0], 400);
-  assert.deepEqual(preview.answersAnswer({ ...asking, can_correct_date: false }, { service_date: '2026-11-07' }, session)[0], 400);
+  assert.deepEqual(answer({ answers: [{ question_id: third.id, text: 'Not recorded.' }] }), ok(), 'release 2\'s send');
+  assert.deepEqual(answer({ answers: [], found: [{ found_answer: first.found.id, use: true }] }), ok(1), 'a found answer used, no typed answer');
+  assert.deepEqual(answer({ found: [{ found_answer: second.found.id, use: true }] }), changed, 'a conflict is never "used"');
+  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: second.found.options[1].choice, chosen_from: second.found.id }] }), ok());
+  // refutation round 1, contract-3: refused with the server's status and words (studio.decisions, studio.api; the lead's
+  // decisions-3 A-Q2 - a page that no longer matches is release 2's 409 "has changed")
+  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: `${second.found.options[1].choice} (edited)`, chosen_from: second.found.id }] }), changed, 'not one of the options shown: a stale page');
+  assert.deepEqual(answer({ service_date: '2026-11-07' }), ok());
+  assert.deepEqual(answer({ service_date: '2026-11-7' }), [400, { error: 'Service date must be a date in YYYY-MM-DD form.', details: {} }]);
+  assert.deepEqual(preview.answersAnswer({ ...asking, can_correct_date: false }, { service_date: '2026-11-07' }, session), changed, 'a date where it cannot be corrected (ICD-10 off)');
+  for (const day of ['2026-02-30', '2026-13-01', '2026-01-32', '0000-01-01', '']) {
+    assert.deepEqual(answer({ service_date: day }), [400, { error: 'Service date must be a date in YYYY-MM-DD form.', details: {} }], `${JSON.stringify(day)}: no day of the calendar`);
+  }
+  assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: true }, { found_answer: first.found.id, use: false }] }), [400, { error: 'Name each found answer once.', details: {} }]);
+  assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: 'yes' }] }), [400, { error: 'Each found answer is named by its id, with use true or false.', details: {} }]);
+  assert.deepEqual(answer({ answers: [{ question_id: third.id, text: 'Not recorded.' }], service_date: null }), ok(), 'a null date is no date (studio.decisions.release_3_send)');
+  assert.deepEqual(answer({ answers: [{ question_id: third.id, text: 'Not recorded.', chosen_from: null }] }), ok(), 'nor is a null chosen_from');
   const earlier = { ...asking, questions: [], answers: automatic };
-  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[1].id, text: 'Done.' }] }, session), ok, 'a withdrawn answer keeps Change');
-  assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[0].id, use: false }] }, session), ok, 'Not right alone');
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[1].id, text: 'Done.' }] }, session), ok(1), 'a withdrawn answer keeps Change; the one in force stays');
+  assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[0].id, use: false }] }, session), ok(), 'Not right alone');
   assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[1].id, use: false }] }, session)[0], 409, 'a withdrawn answer is not in force');
   assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id, text: '  ' }] }, session)[0], 400);
   preview.flags.hold = true;
   try {
     assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: true }] }), [409, { error: preview.HOLD, details: {} }]);
-    assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: false }] }), ok, 'the hold pauses "Use" only');
+    assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: false }] }), ok(), 'the hold pauses "Use" only');
   } finally {
     preview.flags.hold = false;
   }
   assert.equal(preview.HOLD, R3_HOLD);
+});
+
+test('R3 (D-X-72): the preview\'s retry answers customer.round_json, every key of the contract\'s round', () => {
+  // refutation round 1, contract-4: the retry act answers the round as the server's does (automatic false: a retry
+  // round is never the automatic one; found_used, the found answers in force it is coded with)
+  const failed = { ...fixture('encounter-failed.json'), id: 'f9900000-0000-4000-8000-0000000000b1' };  // this test's own play
+  try {
+    const [status, answer] = preview.retryAnswer(failed);
+    assert.equal(status, 201);
+    assert.deepEqual(answer, { round: { number: failed.round.number + 1, trigger: 'retry', finished_at: null, automatic: false, found_used: 0 } });
+    assert.deepEqual(Object.keys(answer.round).sort(), Object.keys(CONTRACT.encounter.keys.round.keys).sort());
+    const played = preview.encounterFor(failed.id, true);
+    assert.deepEqual([played.round.number, played.round.trigger, played.round.automatic, played.round.found_used], [answer.round.number, 'retry', false, 0]);
+  } finally {
+    preview.plays.delete(failed.id);
+  }
+  assert.deepEqual(preview.retryAnswer(fixture('encounter-ready.json')), [409, { error: 'This document cannot be retried right now.', details: {} }]);
 });
 
 test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with the diagnosis attestation, and every send plays one more round', () => {
@@ -9498,6 +9533,7 @@ test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with
       const next = settled();
       assert.deepEqual([next.round.number, next.round.trigger], [doc.round.number + 1, 'answers']);
       assert.equal(answer.round.number, next.round.number, 'the round the answer names is the one that plays');
+      assert.equal(answer.round.found_used, next.round.found_used, 'and the found answers it was coded with');
       return next;
     };
     const second = send(first, { found: [{ found_answer: first.questions[0].found.id, use: true }] });
@@ -9508,7 +9544,7 @@ test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with
     // the automatic round is one more round too, and a send after it one more again
     assert.equal(preview.beginAutomatic(id), true);
     const automatic = settled();
-    assert.deepEqual([automatic.round.number, automatic.round.automatic], [4, true]);
+    assert.deepEqual([automatic.round.number, automatic.round.automatic, automatic.round.found_used], [4, true, 2], 'the two it used, one withdrawn since');
     const inForce = automatic.answers.find(item => item.kind === 'found' && !item.withdrawn);
     assert.equal(send(automatic, { found: [{ found_answer: inForce.id, use: false }] }).round.number, 5);
   } finally {

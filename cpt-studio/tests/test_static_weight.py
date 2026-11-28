@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.test import SimpleTestCase
@@ -25,6 +26,10 @@ WEIGHTS = json.loads(RECORD.read_text(encoding='utf-8'))
 BASE = 'a680d837b0d1e9895683cb1eb27b3dc59a1af03e'  # release 2 frozen (D-R2-53): release 3's base (D-X-35)
 BLOBS = {'app.js': 'a7b0ffe6b1be14b2776f70f130a6efbc9cefc23b', 'styles.css': 'c6b431f90cee86f91062480bec665ba40b33beaa'}
 BUDGETS = {'app.js': 6000, 'styles.css': 1000}  # D-X-71; spec 2.2 for app.js
+# WhiteNoise's gzip of BLOBS, measured from the blobs (c3e5b3872, D-X-71) and pinned here as BLOBS and BUDGETS are, so
+# the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
+# check against the blobs below skips (refutation round 1, contract-7)
+BASELINES = {'app.js': 78982, 'styles.css': 15714}
 # What ManifestStaticFilesStorage rewrites inside a file it serves: a CSS url() or @import, and a source map's address
 # (CSS and JavaScript). With none of them the built file is the file itself, byte for byte, so its .gz is WhiteNoise's
 # compression of these very bytes and no collectstatic is needed to measure it.
@@ -37,12 +42,16 @@ def whitenoise_gzip(data: bytes) -> int:
 
 
 def binding_gate(name: str) -> int:
-    """The binding gate of ``name``: its recorded baseline plus its budget (D-X-71)."""
+    """The binding gate of ``name``: its recorded baseline plus its budget (D-X-71) - a baseline that is not release 2's
+    file's own (BASELINES) closes it, wherever it runs."""
     item = WEIGHTS['files'][name]
     baseline = item['whitenoise_gzip']
     if type(baseline) is not int or baseline <= 0:
         raise AssertionError(f'{name}: the WhiteNoise baseline of release 2\'s file (blob {item["blob"]}) is not recorded '
                              f'in {RECORD.name}; the gate stays closed until it is measured from the blob (D-X-71)')
+    if baseline != BASELINES[name]:
+        raise AssertionError(f"{name}: the recorded baseline {baseline} is not release 2's file's own "
+                             f"({BASELINES[name]}, measured from blob {item['blob']}, D-X-71)")
     return baseline + item['budget']
 
 
@@ -63,8 +72,9 @@ class StaticWeightRecordTests(SimpleTestCase):
                                   f'{name} holds something the static storage rewrites: measure the built file instead')
 
     def test_the_recorded_baselines_are_the_frozen_files_own(self):
-        # the record is checked against the blobs themselves wherever the repository holds them (a checkout with git
-        # and the base commit); the image and a shallow clone have neither, and the gates below do not depend on this
+        # the pinned baselines are checked against the blobs themselves wherever the repository holds them (a checkout
+        # with git and the base commit); the image and a shallow clone - CI's depth-1 checkout among them - have neither,
+        # and skip here: the binding gate holds the record to the pinned BASELINES there (refutation round 1, contract-7)
         git = shutil.which('git')
         if git is None:
             self.skipTest('git is not installed here; the baselines are checked where the repository is')
@@ -73,7 +83,8 @@ class StaticWeightRecordTests(SimpleTestCase):
                 found = subprocess.run([git, 'cat-file', 'blob', blob], cwd=ROOT, capture_output=True, timeout=60)
                 if found.returncode != 0:
                     self.skipTest(f'blob {blob} is not in this checkout (a shallow clone or the image)')
-                self.assertEqual(whitenoise_gzip(found.stdout), binding_gate(name) - BUDGETS[name])
+                self.assertEqual(whitenoise_gzip(found.stdout), BASELINES[name])
+                self.assertEqual(binding_gate(name) - BUDGETS[name], BASELINES[name])
 
 
 class StaticWeightGateTests(SimpleTestCase):
@@ -84,6 +95,17 @@ class StaticWeightGateTests(SimpleTestCase):
                 measured = whitenoise_gzip((STATIC / name).read_bytes())
                 self.assertLessEqual(measured, gate, f'{name}: {measured:,} B gzipped by WhiteNoise, the gate {gate:,} B '
                                                      f'(release 2\'s file + {BUDGETS[name]:,} B, D-X-71)')
+
+    def test_a_recorded_baseline_not_release_twos_own_closes_the_gate_in_every_checkout(self):
+        # refutation round 1, contract-7: with no blob to check it against (CI's depth-1 checkout), a record moved by a
+        # visible edit would carry the gate up with it; the pinned BASELINES close the gate instead
+        for name in BLOBS:
+            with self.subTest(file=name):
+                self.assertEqual(binding_gate(name), BASELINES[name] + BUDGETS[name])
+                with mock.patch.dict(WEIGHTS['files'][name], {'whitenoise_gzip': BASELINES[name] + 2518}):
+                    with self.assertRaisesRegex(AssertionError, "is not release 2's file's own"):
+                        binding_gate(name)
+                self.assertEqual(WEIGHTS['files'][name]['whitenoise_gzip'], BASELINES[name], 'the record is restored')
 
     def test_the_instrument_is_whitenoises_own(self):
         # the gate measures what is served: gzip at level 9 with no file name and no time, so a file's .gz depends on

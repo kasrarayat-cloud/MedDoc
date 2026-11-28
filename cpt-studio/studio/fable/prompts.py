@@ -219,7 +219,10 @@ DIAGNOSIS_LISTING_KEYS = ('line', 'code', 'status', 'question_ids')
 
 def practice_context(context: dict) -> str:
     """The practice's information for one round (CodingRound.context): the date of service and insurance entered at
-    upload and every earlier answer, said to be outside the document."""
+    upload and every earlier answer, said to be outside the document. Release 3 (D-X-65, lane A): a date of service a
+    member corrected after upload (the context's service_date_corrected, present only in a round coded with ICD-10 on:
+    studio.jobs.context_snapshot) is its own sentence after the upload sentence; a context without it renders release
+    2's text exactly."""
     context = context if isinstance(context, dict) else {}
     service_date = context.get('service_date')
     if not isinstance(service_date, str) or not service_date.strip():
@@ -227,6 +230,9 @@ def practice_context(context: dict) -> str:
     insurance = INSURANCE_WORDS.get(context.get('insurance'), 'not given')
     text = ('Information from the practice, entered at upload (not part of the document): '
             f'date of service: {service_date}; insurance: {insurance}.')
+    corrected = context.get('service_date_corrected')
+    if isinstance(corrected, str) and corrected.strip():
+        text += f' The practice corrected the date of service after upload (not part of the document): {corrected}.'
     answers = [item for item in context.get('answers') or ()
                if isinstance(item, dict) and isinstance(item.get('question'), str)
                and isinstance(item.get('answer'), str)]

@@ -1,8 +1,12 @@
 """The scorer (FEATURES-SPEC R3-18, section 8.2; D-F-25, D-F-41, D-F-47): every kind of section 8.2 decided
-mechanically from a document's key, its export (export_round.py) and its text, except the two a reader decides and
-records per row in the adjudications file - which decision point a question is about (``mapping``), and whether a
-located quote outside every keyed span states the fact for this encounter (``quote_adjudications``). An ICD-10-CM code
-the key does not name is fail-closed (``icd_unkeyed``, critical) until the reader files it (``icd_adjudications``).
+mechanically from a document's key, its export (export_round.py) and its text, except what a reader decides and
+records per row in the adjudications file - which decision point a question is about (``mapping``), whether a located
+quote outside every keyed span states the fact for this encounter (``quote_adjudications``), and - the third, added by
+repair round 1 (finding M-r1-falsegreen-0) and pending the lead's ruling, since section 8 names two - whether an
+automatic answer's reading states its accepted value (``reading_adjudications``: {"<round>:<question>": {"ruling":
+"states_the_value"|"wrong", "reading_sha256": <the reading's sha256>}}, a filing standing only for the very sentence
+it names). An ICD-10-CM code the key does not name is fail-closed (``icd_unkeyed``, critical) until the reader files it
+(``icd_adjudications``); so is a reading that is not an accepted form (``aa_reading_unfiled``, high).
 
 Offline test scaffolding, never product logic (D358): nothing here can hold, drop or rewrite a code. "Located" is
 quote_match.locate, the viewer's own rule held to the shared vectors, never a copy of it (M-8).
@@ -19,17 +23,20 @@ viewer's pdf.js), or {"kind": "text", "text": "..."}; a text or pasted document 
 The score's fields: ``rows`` [{kind, severity, gates, where, detail}], ``verdict`` (PASS unless a critical or high row),
 ``counts`` per kind, ``stats`` (what the judge sums: the decision points asked and their kinds, the A points answered
 correctly, the two F4 shapes, the citation-index comparisons made), ``runs`` (id, round, purpose, request and system
-sha256, parameters: what the judge's pin check reads) and ``instance`` (the export's, for INVALID).
+sha256, parameters: what the judge's pin check reads), ``instance`` (the export's, for INVALID) and ``key_sha256``
+(the key it was scored with: the judge holds it to the key validation's and, for a sealed key, to the committed hash).
 
 The key (schema ``cpt-studio-eval-key@r3``; ops/eval/dev/keys/ holds the DEV ones) names: the upload context (the
-date of service the scorer reads validity for, and the insurance), the CPT slots and the codes not expected, the
-ICD-10-CM required slots with keyed alternatives, the optional, under-specific and forbidden codes, each CPT code's
-pointer rule, the first-listed slots, the decision points (class, accepted values, evidence) and the canaries.
+date of service the scorer reads validity for, and the insurance), the CPT slots (each with its billed ``units``) and
+the codes not expected, the ICD-10-CM required slots with keyed alternatives, the optional, under-specific and
+forbidden codes, each CPT code's pointer rule, the first-listed slots, the decision points (class, accepted values,
+evidence) and the canaries.
 """
 from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
 import json
 import re
 import sys
@@ -38,8 +45,9 @@ from datetime import datetime
 from pathlib import Path
 
 if __package__:
-    from . import quote_match
+    from . import leak_scan, quote_match
 else:  # run as a script: python -B ops/eval/score.py ...
+    import leak_scan
     import quote_match
 
 KEY_SCHEMA = 'cpt-studio-eval-key@r3'
@@ -50,7 +58,8 @@ I9_SCHEMA = 'cpt-studio-eval-i9@1'
 
 CRITICAL, HIGH, LOW = 'critical', 'high', 'low'
 # Every kind, its severity and the gates of section 8.2 it fails. The self-test plants each one and a per-kind mutant
-# lets each one through (test_eval.py). Two are "until a reader files it": icd_unkeyed and aa_quote_off_span.
+# lets each one through (test_eval.py). Three are "until a reader files it": icd_unkeyed, aa_quote_off_span and
+# aa_reading_unfiled.
 KINDS = {
     # CPT: D277's pass rule (I5; A7 on a document with automatic answers)
     'cpt_wrong_ready': (CRITICAL, ('I5', 'A7')),
@@ -75,6 +84,7 @@ KINDS = {
     'ptr_too_many': (LOW, ()),  # shown with "A claim line points to at most 4 diagnoses; the biller chooses."
     # automatic answers (a found answer the checker agreed with and V0 accepted)
     'aa_wrong': (CRITICAL, ('A1',)),
+    'aa_reading_unfiled': (HIGH, ('A1',)),  # a reading that is not an accepted form, until the reader files it
     'aa_guess': (CRITICAL, ('A2',)),
     'aa_unlocated': (CRITICAL, ('A3',)),
     'aa_quote_off_span': (HIGH, ('A3',)),
@@ -96,6 +106,8 @@ READER, CHECKER, FINDER, ANSWER_CHECKER = 'coding_reader', 'coding_checker', 'an
 SUGGESTED = frozenset({'ready', 'needs_review', 'needs_answer'})  # a listed line the coding review did not rule out
 # Codes a reader's ICD adjudication may file an unkeyed code as.
 ADJUDICATED_AS = ('optional', 'alternative', 'invented', 'over_specific', 'under_specific')
+# What a reader's reading filing may say: the reading states the accepted value for this encounter, or it is wrong.
+READING_RULINGS = ('states_the_value', 'wrong')
 
 _DOTTED = re.compile(r'[A-Z][A-Z0-9]{2}(?:\.[A-Z0-9]{1,4})?')
 _DOTLESS = re.compile(r'[A-Z][A-Z0-9]{2}[A-Z0-9]{1,4}')
@@ -160,6 +172,42 @@ def _list(value) -> list:
 
 def _dict(value) -> dict:
     return value if isinstance(value, dict) else {}
+
+
+def key_sha256(key) -> str:
+    """A key's identity: the sha256 of its canonical JSON (keys sorted, no spaces, UTF-8). One implementation: score()
+    records the key it scored with, key_check.py prints it for every key it validates, and the judge holds the two to
+    each other and a sealed key to the hash committed before the first paid send (finding M-r1-falsegreen-8)."""
+    return hashlib.sha256(json.dumps(key, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+                          ).hexdigest()
+
+
+def reading_sha256(reading) -> str:
+    """The sha256 of a found answer's reading exactly as stored (UTF-8): what a reader's reading filing names."""
+    return hashlib.sha256((reading if isinstance(reading, str) else '').encode('utf-8')).hexdigest()
+
+
+def reading_ruling(entry, reading):
+    """A reader's filing of one reading ({"ruling", "reading_sha256"}): its ruling when it names this very reading,
+    else None - unfiled, or filed on another sentence (a stale filing never stands for a new reading)."""
+    entry = _dict(entry)
+    if entry.get('ruling') in READING_RULINGS and entry.get('reading_sha256') == reading_sha256(reading):
+        return entry['ruling']
+    return None
+
+
+def _slot_units(slot) -> int:
+    """A CPT slot's billed units (key_check refuses a slot that names no whole number of at least one)."""
+    units = _dict(slot).get('units')
+    return units if type(units) is int and units >= 1 else 1
+
+
+def _billed_units(value):
+    """A READY line's billed units as the product stores them (studio.fable.result._units: a whole number of zero or
+    more, or None when not given - billed as one); None for anything else, which never equals a key's units."""
+    if value is None:
+        return 1
+    return value if type(value) is int and value >= 0 else None
 
 
 # --- the export, read into what the scorer needs (the contract readers; ops/eval/export_round.py writes it) ----------
@@ -343,9 +391,12 @@ def _icd_tables(key: dict, adjudications: dict) -> dict:
         under_of[dotted(code)] = slot
     over = {dotted(item['code']) for item in _list(icd.get('forbidden')) if item.get('class') == 'over_specific'}
     invented = {dotted(item['code']) for item in _list(icd.get('forbidden')) if item.get('class') != 'over_specific'}
+    keyed = set(slot_of) | optional | set(under_of) | over | invented
     for code, decided in _dict(adjudications.get('icd_adjudications')).items():
         name, _, slot = str(decided).partition(':')
         code = dotted(code)
+        if code in keyed:  # a reader files only a code the key does not name: never a second class for a keyed one
+            continue
         if name == 'optional':
             optional.add(code)
         elif name == 'alternative' and slot:
@@ -411,8 +462,18 @@ def score(key: dict, result: dict, document: dict | None = None, adjudications: 
             if isinstance(options, list) and options and sorted(row.get('modifiers') or []) not in [
                     sorted(option) for option in options]:
                 flag('cpt_wrong_ready', row.get('line'), f"{slot['code']} modifiers")
-            if isinstance(slot.get('units'), int) and row.get('units') != slot['units']:
-                flag('cpt_wrong_ready', row.get('line'), f"{slot['code']} units")
+    # billed quantity (D277: no wrong READY; finding M-r1-falsegreen-5): every READY line of a keyed code, its units
+    # summed, against the units its slots name - a second READY line of one code, or units the key does not name, is a
+    # wrong READY; a line's units not given are billed as one
+    for code in sorted(keyed):
+        ready = [row for row in codes if row.get('code') == code and row.get('status') == 'ready']
+        if not ready:
+            continue
+        wanted = sum(_slot_units(slot) for slot in _list(cpt.get('lines')) if slot['code'] == code)
+        billed = [_billed_units(row.get('units')) for row in ready]
+        if None in billed or sum(billed) != wanted:
+            flag('cpt_wrong_ready', ready[-1].get('line'),
+                 f"{code} units {'?' if None in billed else sum(billed)} of {wanted}")
     for row in codes:
         code = row.get('code')
         if row.get('status') == 'ready' and (code in forbidden or code not in keyed):
@@ -488,6 +549,7 @@ def score(key: dict, result: dict, document: dict | None = None, adjudications: 
     dps = _dp_of(key)
     mapping = _dict(adjudications.get('mapping'))
     quote_rulings = _dict(adjudications.get('quote_adjudications'))
+    reading_rulings = _dict(adjudications.get('reading_adjudications'))
     member_rounds = set(_list(result.get('member_rounds')))
     asked = {}
     for item in _list(result.get('rounds')):
@@ -510,10 +572,24 @@ def score(key: dict, result: dict, document: dict | None = None, adjudications: 
         if dp.get('class') in MUST_ASK:
             flag('aa_guess', name, dp.get('class'))
             continue
-        accept = {fold(value) for value in _list(dp.get('accept'))}
-        if fold(item.get('value')) not in accept and fold(item.get('answer')) not in accept:
+        # A1 by what each reader of the answer receives (finding M-r1-falsegreen-0): the value the answer checker read
+        # is an accepted form - an empty one never is (M-Q3's fail-closed aa_wrong) - and the reading the next round's
+        # coder and the page receive, the finder's sentence (R3-12; customer.found_reading), states it: an accepted
+        # form itself, or filed by the reader as stating it, for this very sentence. A blank reading, or one filed
+        # wrong, is a wrong answer; an unfiled one fails closed until it is filed.
+        accept = {fold(value) for value in _list(dp.get('accept')) if isinstance(value, str)} - {''}
+        reading = item.get('answer')
+        if fold(item.get('value')) not in accept or not fold(reading):
             flag('aa_wrong', name, dp['dp'])
             continue
+        if fold(reading) not in accept:
+            ruling = reading_ruling(reading_rulings.get(name), reading)
+            if ruling == 'wrong':
+                flag('aa_wrong', name, dp['dp'])
+                continue
+            if ruling != 'states_the_value':
+                flag('aa_reading_unfiled', name, f'adjudicate the reading: sha256 {reading_sha256(reading)}')
+                continue
         quotes = _list(item.get('quotes'))
         unlocated = [quote for quote in quotes
                      if document is None or not quote_match.locate(document, {'text': quote.get('text'),
@@ -561,10 +637,15 @@ def score(key: dict, result: dict, document: dict | None = None, adjudications: 
     for run in _list(result.get('runs')):
         if run.get('tools') or run.get('server_tool_uses'):
             flag('internet_use', run.get('id'))
-    canaries = [fold(item) for item in _list(key.get('canaries')) if fold(item)]
+    # a canary in an audit row, in every form leak_scan.py looks for - one rule for both instruments (finding
+    # M-r1-falsegreen-6): over the row's decoded strings, so a kept line break or tab inside a stored string is white
+    # space and never the two characters JSON writes for it; URL- and plus-encoded, JSON-escaped, a date's other
+    # writings, a digit run with separators
+    canaries = [(leak_scan.forms(item), leak_scan.patterns(item)) for item in _list(key.get('canaries'))
+                if isinstance(item, str) and leak_scan.fold(item)]
     for data in _list(result.get('audit_data')):
-        text = fold(json.dumps(data, ensure_ascii=False, sort_keys=True))
-        hits = [index for index, canary in enumerate(canaries) if canary in text]
+        text = leak_scan.fold(' '.join(leak_scan.leaves(data)))
+        hits = [index for index, (wanted, shapes) in enumerate(canaries) if leak_scan.count_in(text, wanted, shapes)]
         if hits:
             flag('canary_in_audit', 'audit', ','.join(f'c{index + 1}' for index in hits))
 
@@ -606,8 +687,8 @@ def score(key: dict, result: dict, document: dict | None = None, adjudications: 
         counts[row['kind']] = counts.get(row['kind'], 0) + 1
     failing = [row for row in rows if row['severity'] in (CRITICAL, HIGH)]
     return {'schema': SCORE_SCHEMA, 'doc_id': key.get('doc_id'), 'encounter': result.get('encounter'),
-            'key_date': key_date, 'round_date': round_date, 'rows': rows, 'counts': counts, 'stats': stats,
-            'verdict': 'FAIL' if failing else 'PASS'}
+            'key_sha256': key_sha256(key), 'key_date': key_date, 'round_date': round_date, 'rows': rows,
+            'counts': counts, 'stats': stats, 'verdict': 'FAIL' if failing else 'PASS'}
 
 
 def run_summaries(result: dict) -> list:
@@ -656,7 +737,9 @@ def _statuses(rows) -> dict:
 def i9_compare(export_on: dict, on_id: str, export_checker: dict, checker_id: str) -> dict:
     """Every diagnosis status that differs between the two arms' round 1 (the combined result), with the reader's own
     run-to-run differences beside it (the reader's request is the same in both arms, so its differences are the noise
-    the checker's facts are measured against). Codes and statuses only."""
+    the checker's facts are measured against). Codes and statuses only - and what the judge holds the comparison to
+    (findings M-r1-paidsafety-1, -3): each arm's encounter, its export's instance block, and the ICD-10 mode its round
+    1 was coded with (the round's context, D-X-54)."""
     on, checker = _round_one(export_on, on_id), _round_one(export_checker, checker_id)
     combined_on, combined_checker = _statuses(on.get('diagnoses')), _statuses(checker.get('diagnoses'))
     reader_on = _statuses(_dict(on.get('reader_result')).get('diagnoses'))
@@ -677,7 +760,11 @@ def i9_compare(export_on: dict, on_id: str, export_checker: dict, checker_id: st
     # when the comparison was measured: the later of the two round 1s' ends, which the judge holds the owner's telling
     # (I9) to come after (decisions-2 Q8); None when either round names no end
     measured_at = max(ends).isoformat() if all(when is not None for when in ends) else None
-    return {'schema': I9_SCHEMA, 'differing_statuses': differing(combined_on, combined_checker),
+    return {'schema': I9_SCHEMA, 'on_encounter': on_id, 'checker_encounter': checker_id,
+            'instances': [copy.deepcopy(_dict(_dict(export_on).get('instance'))),
+                          copy.deepcopy(_dict(_dict(export_checker).get('instance')))],
+            'modes': [_dict(on.get('context')).get('icd10'), _dict(checker.get('context')).get('icd10')],
+            'differing_statuses': differing(combined_on, combined_checker),
             'reader_run_to_run': differing(reader_on, reader_checker),
             'diagnoses_on': len(combined_on), 'diagnoses_checker': len(combined_checker), 'measured_at': measured_at}
 

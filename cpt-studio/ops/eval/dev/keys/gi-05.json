@@ -14,7 +14,7 @@
   "canaries": ["Grace Whitfield", "SYN-GI-0005"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "99213", "status": "ready", "evidence": [{"quote": "Low: one stable chronic illness (constipation controlled on current therapy) and surveillance planning for a prior adenoma history", "page": null}]}
+      {"slot": "cpt1", "code": "99213", "status": "ready", "units": 1, "evidence": [{"quote": "Low: one stable chronic illness (constipation controlled on current therapy) and surveillance planning for a prior adenoma history", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45378", "45380", "45385", "G0105", "G0121"], "reason": "the colonoscopy is planned (future) or historical (2021)"}
