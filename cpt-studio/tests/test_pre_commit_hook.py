@@ -16,10 +16,13 @@ holding a workbook's parts is a spreadsheet, never admitted, beside the five spr
 document door never admits a spreadsheet; a refusal that says a spreadsheet is never committed offers no door; and no
 refusal's words are ever run.
 
-Each case is a fresh copy of one repository holding the hook, the ruling check it calls and an empty ledger, with no
-global or system git configuration read and no ALLOW_* variable set. Every staged file is a synthetic placeholder, never
-a document - an office container's parts placeholders too; everything is written under the test's own temporary folder
-and removed with it."""
+Round 3: both doors take a declared reason by the one rule in scripts/lib/inflight.sh, which the hook sources - 12 or more
+characters once trimmed, a letter among them, never a bare token - and a hook that cannot read it opens no door (X3-1).
+
+Each case is a fresh copy of one repository holding the hook, the ruling check it calls, the shared library it sources
+and an empty ledger, with no global or system git configuration read and no ALLOW_* variable set. Every staged file is a
+synthetic placeholder, never a document - an office container's parts placeholders too; everything is written under the
+test's own temporary folder and removed with it."""
 import io
 import os
 import re
@@ -36,6 +39,8 @@ from django.test import SimpleTestCase
 HOOK_REPOSITORY = Path(settings.BASE_DIR).resolve().parent
 HOOK_FILE = HOOK_REPOSITORY / 'scripts' / 'hooks' / 'pre-commit'
 HOOK_RULING_CHECK = HOOK_REPOSITORY / 'scripts' / 'check-ruling-recorded.sh'
+# the shared declared-reason check the hook sources (X3-1), and the transport that library loads with it
+HOOK_LIBRARY_FILES = ('inflight.sh', 'runs-api.sh')
 HOOK_PLACEHOLDER = b'synthetic placeholder bytes, not a document\n'
 HOOK_SPREADSHEETS = ('xlsx', 'xlsm', 'xltx', 'ods', 'fods', 'xltm', 'xlsb', 'xls', 'ots', 'numbers')
 HOOK_DOCUMENTS = ('docx', 'pdf')
@@ -115,9 +120,12 @@ class PreCommitHookTests(SimpleTestCase):
         cls.home.mkdir()
         cls.base = root / 'base'
         (cls.base / 'scripts' / 'hooks').mkdir(parents=True)
+        (cls.base / 'scripts' / 'lib').mkdir(parents=True)
         (cls.base / 'docs' / 'foundation').mkdir(parents=True)
-        for source, target in ((HOOK_FILE, cls.base / 'scripts' / 'hooks' / 'pre-commit'),
-                               (HOOK_RULING_CHECK, cls.base / 'scripts' / 'check-ruling-recorded.sh')):
+        copies = [(HOOK_FILE, cls.base / 'scripts' / 'hooks' / 'pre-commit'),
+                  (HOOK_RULING_CHECK, cls.base / 'scripts' / 'check-ruling-recorded.sh')]
+        copies += [(HOOK_REPOSITORY / 'scripts' / 'lib' / name, cls.base / 'scripts' / 'lib' / name) for name in HOOK_LIBRARY_FILES]
+        for source, target in copies:
             target.write_bytes(source.read_bytes())
             target.chmod(0o755)
         (cls.base / 'docs' / 'foundation' / 'RULINGS.md').write_bytes(b'')
@@ -439,35 +447,68 @@ class PreCommitHookTests(SimpleTestCase):
                 self.assertEqual(result.returncode, 1, result.stderr[-400:])
                 self.assertIn(b'BLOCKED: a staged file cannot be read.', result.stderr)
 
-    def test_only_a_declared_reason_opens_either_door_as_declare_cancellation_s_check_takes_one(self):
-        """Round 2, hook-6: ALLOW_CONFLICT_MARKER opened on any non-empty value, 0 and no included. Both doors now open on
-        a declared reason alone - 12 or more characters, never a bare token - and on exactly the values
-        scripts/lib/inflight.sh's inflight_declaration_ok, DECLARE_CANCELLATION's check, takes; an opened door says
-        what it admitted and why."""
+    def test_only_a_declared_reason_opens_either_door_by_the_one_shared_rule(self):
+        """Round 2, hook-6: ALLOW_CONFLICT_MARKER opened on any non-empty value, 0 and no included. Round 3, hook-6
+        (X3-1): twelve blanks, tabs, dots or digits then opened both doors, and inflight_declaration_ok,
+        DECLARE_CANCELLATION's check, took each of them too. The one rule now lives in scripts/lib/inflight.sh alone,
+        which the hook sources: 12 or more characters once the white space around them is trimmed, a letter among them,
+        never a bare token. Both doors open on exactly the values that check takes - an empty value on neither, as no
+        declaration was made - in the C locale and in C.UTF-8, where a letter is the locale's (under C, ASCII only);
+        an opened door says what it admitted and why."""
         library = HOOK_REPOSITORY / 'scripts' / 'lib' / 'inflight.sh'
-        values = (*HOOK_BARE, HOOK_REASON, 'x' * 12, '1' * 12, 'yes yes yes ', 'é' * 12)
-        opened = []
-        for value in values:
-            with self.subTest(value=value):
-                theirs = value != '' and subprocess.run(
-                    [self.bash, '-c', '. "$1" && inflight_declaration_ok "$2"', 'inflight', str(library), value],
-                    env=hook_environment(self.home), capture_output=True).returncode == 0
+        refused = (*HOOK_BARE, ' ' * 12, '\t' * 12, '.' * 12, '-' * 12, '1' * 12, ' \t' * 6, '  yes yes yes  ',
+                   ' ' * 6 + 'abcdefghijk', 'abcdefghijk' + '\t' * 3, '  true' + ' ' * 10)
+        opened = (HOOK_REASON, 'x' * 12, '  a synthetic reason, padded  ', 'a1b2c3d4e5f6', '\ta reason after a tab')
+        by_locale = {'é' * 12: {'C': False, 'C.UTF-8': True}}
+        self.assertEqual(len(set(refused) | set(opened) | set(by_locale)), len(refused) + len(opened) + len(by_locale))
+        for locale in ('C', 'C.UTF-8'):
+            expected = {**dict.fromkeys(refused, False), **dict.fromkeys(opened, True),
+                        **{value: verdicts[locale] for value, verdicts in by_locale.items()}}
+            for value, opens in expected.items():
+                with self.subTest(locale=locale, value=value):
+                    theirs = value != '' and subprocess.run(
+                        [self.bash, '-c', '. "$1" && inflight_declaration_ok "$2"', 'inflight', str(library), value],
+                        env=hook_environment(self.home, LC_ALL=locale), capture_output=True).returncode == 0
+                    self.assertEqual(theirs, opens, 'inflight_declaration_ok, DECLARE_CANCELLATION\'s check')
+                    repo = self.repository()
+                    self.stage(repo, 'conflict.txt', HOOK_MARKER)
+                    conflict = self.hook(repo, ALLOW_CONFLICT_MARKER=value, LC_ALL=locale)
+                    self.assertIn(b'BLOCKED: a conflict marker is staged.', conflict.stderr)
+                    repo = self.repository()
+                    self.stage(repo, 'unlisted-blank-form.docx')
+                    document = self.hook(repo, ALLOW_CLINICAL_DOC=value, LC_ALL=locale)
+                    self.assertEqual((conflict.returncode, document.returncode), (0, 0) if opens else (1, 1),
+                                     (conflict.stderr[-300:], document.stderr[-300:]))
+                    if opens:
+                        self.assertIn(f'ALLOW_CONFLICT_MARKER declared: {value}'.encode(), conflict.stderr)
+                        self.assertIn(f'ALLOW_CLINICAL_DOC declared: {value}'.encode(), document.stderr)
+                        self.assertIn(b'unlisted-blank-form.docx', document.stderr)
+
+    def test_a_hook_that_cannot_read_the_shared_check_opens_no_door(self):
+        """X3-1: the doors' rule lives in scripts/lib/inflight.sh alone, and the hook keeps no copy of it. A hook beside
+        no readable library, or beside one that cannot load its own transport (whose check then refuses every
+        declaration), opens neither door, still refuses what it refuses, and holds up no commit that needs no door."""
+        hook_text = HOOK_FILE.read_text(encoding='utf-8')
+        self.assertEqual(hook_text.count('inflight_declaration_ok "$1"'), 1)
+        self.assertNotIn('force|skip', hook_text)  # the bare tokens are listed in the library alone
+        for missing, says in (('scripts/lib/inflight.sh', b'scripts/lib/inflight.sh cannot be read'),
+                              ('scripts/lib/runs-api.sh', b'lib/runs-api.sh is missing or unreadable')):
+            with self.subTest(missing=missing):
                 repo = self.repository()
-                self.stage(repo, 'conflict.txt', HOOK_MARKER)
-                conflict = self.hook(repo, ALLOW_CONFLICT_MARKER=value)
-                self.assertIn(b'BLOCKED: a conflict marker is staged.', conflict.stderr)
-                repo = self.repository()
-                self.stage(repo, 'unlisted-blank-form.docx')
-                document = self.hook(repo, ALLOW_CLINICAL_DOC=value)
-                self.assertEqual((conflict.returncode == 0, document.returncode == 0), (theirs, theirs),
-                                 (conflict.stderr[-300:], document.stderr[-300:]))
-                self.assertEqual((conflict.returncode, document.returncode), (0, 0) if theirs else (1, 1))
-                if theirs:
-                    opened.append(value)
-                    self.assertIn(f'ALLOW_CONFLICT_MARKER declared: {value}'.encode(), conflict.stderr)
-                    self.assertIn(f'ALLOW_CLINICAL_DOC declared: {value}'.encode(), document.stderr)
-                    self.assertIn(b'unlisted-blank-form.docx', document.stderr)
-        self.assertEqual(opened, [HOOK_REASON, 'x' * 12, '1' * 12, 'yes yes yes ', 'é' * 12])  # both verdicts were met
+                (repo / missing).unlink()
+                self.stage(repo, 'notes.txt')
+                self.assertEqual(self.hook(repo).returncode, 0, 'a commit that needs no door')
+                results = []
+                for name, data, door in (('conflict.txt', HOOK_MARKER, 'ALLOW_CONFLICT_MARKER'),
+                                         ('unlisted-blank-form.docx', HOOK_PLACEHOLDER, 'ALLOW_CLINICAL_DOC')):
+                    repo = self.repository()
+                    (repo / missing).unlink()
+                    self.stage(repo, name, data)
+                    results.append(self.hook(repo, **{door: HOOK_REASON}))
+                self.assertEqual([result.returncode for result in results], [1, 1])
+                for result in results:
+                    self.assertNotIn(b'declared:', result.stderr)
+                    self.assertIn(says, result.stderr)
 
     def test_a_spreadsheet_is_never_admitted_and_a_refusal_that_says_never_offers_no_door(self):
         """Round 2, hook-1: the refusal said a spreadsheet is never committed, then offered ALLOW_CLINICAL_DOC=1, which

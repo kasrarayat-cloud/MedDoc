@@ -66,26 +66,37 @@
 #     git config core.hooksPath scripts/hooks
 #
 # Deliberate exception, when you are certain the file is blank and have read
-# it: declare why, in words - a reason of 12 or more characters, as
-# DECLARE_CANCELLATION takes one, never a bare value such as 1:
+# it: declare why, in words - a reason of 12 or more characters once trimmed,
+# a letter among them, as DECLARE_CANCELLATION takes one, never a bare value
+# such as 1:
 #     ALLOW_CLINICAL_DOC='the blank intake form, read and adjudicated' git commit …
 # It admits the documents its refusal lists, and says so; never a spreadsheet.
 # ============================================================================
 
 set -euo pipefail
 
-# A DECLARED REASON, as DECLARE_CANCELLATION takes one (scripts/lib/inflight.sh,
-# inflight_declaration_ok; tests/test_pre_commit_hook.py holds the two to the
-# same verdicts): 12 or more characters, and never a bare token - 1, true, yes,
-# y, on, force, skip - nor 0, no or nothing, which are under 12. Any non-empty
-# value opened the conflict door, 0 and no included (round 2). An audit trail's
-# why is somebody's words or nothing.
+# A DECLARED REASON is checked by the ONE rule every door shares, never a copy
+# of it: scripts/lib/inflight.sh's inflight_declaration_ok, which
+# DECLARE_CANCELLATION takes too - 12 or more characters once the white space
+# around them is trimmed, a letter among them, never a bare token such as 1,
+# true or yes (the Excel lane's refutation round 3, X3-1: this hook's own copy
+# let twelve blanks, tabs or dots open both doors). Any non-empty value opened
+# the conflict door, 0 and no included (round 2). The library is read from
+# beside this hook; a hook that cannot read it opens no door, since a
+# declaration nothing can check is none, and every refusal still refuses. An
+# audit trail's why is somebody's words or nothing.
+INFLIGHT_LIBRARY="$(dirname "${BASH_SOURCE[0]}")/../lib/inflight.sh"
+if [ -r "$INFLIGHT_LIBRARY" ]; then
+    # shellcheck source=../lib/inflight.sh
+    . "$INFLIGHT_LIBRARY"
+fi
 declared() {
-    local reason=${1:-}
-    case "${reason,,}" in
-        ''|1|true|yes|y|on|force|skip) return 1 ;;
-    esac
-    [ "${#reason}" -ge 12 ]
+    [ -n "${1:-}" ] || return 1
+    if ! declare -F inflight_declaration_ok > /dev/null; then
+        printf '  REFUSED - scripts/lib/inflight.sh cannot be read, so no declared reason can be checked.\n' >&2
+        return 1
+    fi
+    inflight_declaration_ok "$1"
 }
 
 # ============================================================================
@@ -184,8 +195,8 @@ if [ -n "$conflicted" ]; then
   re-added look identical.
 
   If a file legitimately contains such a line (a test fixture ABOUT conflict
-  markers, documentation quoting one), declare why - a reason of 12 or more
-  characters, never a bare value such as 1:
+  markers, documentation quoting one), declare why in words - 12 or more
+  characters once trimmed, never a bare value such as 1:
       ALLOW_CONFLICT_MARKER='a test fixture about conflict markers' git commit …
 MSG
     } >&2
@@ -335,8 +346,8 @@ fi
       apps/transcribe-md/tests/e2e/fixtures/
       apps/transcribe-md/src/<folder>/__fixtures__/
 
-  If you are certain and this is a one-off, declare why - a reason of 12 or
-  more characters, never a bare value such as 1:
+  If you are certain and this is a one-off, declare why in words - 12 or
+  more characters once trimmed, never a bare value such as 1:
       ALLOW_CLINICAL_DOC='the blank intake form, read and adjudicated' git commit …
 
 MSG
