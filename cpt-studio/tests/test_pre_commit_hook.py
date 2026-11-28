@@ -17,7 +17,8 @@ document door never admits a spreadsheet; a refusal that says a spreadsheet is n
 refusal's words are ever run.
 
 Round 3: both doors take a declared reason by the one rule in scripts/lib/inflight.sh, which the hook sources - 12 or more
-characters once trimmed, a letter among them, never a bare token - and a hook that cannot read it opens no door (X3-1).
+characters once trimmed, a letter among them, never a bare token - and a hook that cannot read it opens no door (X3-1). An
+OLE2 file whose directory names a Workbook or Book stream, or an EncryptedPackage, is a spreadsheet (X3-2).
 
 Each case is a fresh copy of one repository holding the hook, the ruling check it calls, the shared library it sources
 and an empty ledger, with no global or system git configuration read and no ALLOW_* variable set. Every staged file is a
@@ -27,6 +28,7 @@ import io
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -81,6 +83,34 @@ def hook_container(kind: str) -> bytes:
             archive.writestr({'ooxml-workbook': 'xl/workbook.xml', 'ooxml-word': 'word/document.xml'}[kind],
                              HOOK_PLACEHOLDER)
     return buffer.getvalue()
+
+
+def hook_ole2(*streams: str, sector_shift: int = 9, content: bytes = b'') -> bytes:
+    """A synthetic OLE2 compound file whose streams are empty placeholders, never a document (X3-2): a header, one FAT
+    sector, one directory sector holding a root entry and one stream entry per name in ``streams`` - UTF-16LE and ended
+    by a NUL, as the format writes names, each entry 128 bytes - and, when ``content`` is given, one more sector of those
+    bytes, where a stream's bytes would be, never in the directory. ``sector_shift`` 9 is version 3's 512-byte sector,
+    12 version 4's 4096-byte one."""
+    size, free, end, none = 1 << sector_shift, 0xFFFFFFFF, 0xFFFFFFFE, 0xFFFFFFFF
+    header = (bytes.fromhex('d0cf11e0a1b11ae1') + bytes(16)
+              + struct.pack('<5H', 0x3E, 3 if sector_shift == 9 else 4, 0xFFFE, sector_shift, 6) + bytes(6)
+              # directory sectors (version 3 counts none), FAT sectors, the first directory sector, the transaction,
+              # the mini stream's cutoff, the mini FAT's first sector and count, the DIFAT's first sector and count
+              + struct.pack('<9I', 0 if sector_shift == 9 else 1, 1, 1, 0, 4096, end, 0, end, 0)
+              + struct.pack('<109I', 0, *[free] * 108))  # the FAT is sector 0
+    fat = struct.pack(f'<{size // 4}I', 0xFFFFFFFD, end, end if content else free, *[free] * (size // 4 - 3))
+
+    def entry(name, kind, child=none, right=none):
+        encoded = name.encode('utf-16-le') + b'\0\0'
+        return (encoded.ljust(64, b'\0') + struct.pack('<HBB', len(encoded), kind, 1) + struct.pack('<3I', none, right, child)
+                + bytes(16) + struct.pack('<I', 0) + bytes(16) + struct.pack('<IQ', end, 0))
+
+    entries = [entry('Root Entry', 5, child=1 if streams else none)]
+    entries += [entry(name, 2, right=index + 2 if index + 1 < len(streams) else none) for index, name in enumerate(streams)]
+    if len(header) != 512 or any(len(item) != 128 for item in entries) or len(entries) * 128 > size or len(content) > size:
+        raise ValueError('not a compound file of this shape')
+    body = header.ljust(size, b'\0') + fat + b''.join(entries).ljust(size, b'\0')
+    return body + content.ljust(size, b'\0') if content else body
 
 
 def hook_zip(names, size=0) -> bytes:
@@ -622,6 +652,48 @@ class PreCommitHookTests(SimpleTestCase):
                          {'approved.bin': 0})
         self.assertEqual(self.verdicts([('approved.bin', sheets['ooxml-workbook'])], ALLOW_CLINICAL_DOC=HOOK_REASON),
                          {'approved.bin': 1})
+
+    def test_an_ole2_file_whose_directory_names_a_workbook_is_a_spreadsheet(self):
+        """Round 3, hook-1 and the check's finding 1 (X3-2): every OLE2 file was a document, so an Excel 97-2003
+        workbook's bytes under a download's or a backup's name were admitted by the door, and at a fixture folder by no
+        door at all, and so was a password-encrypted workbook. An OLE2 file whose directory names a Workbook stream, a
+        Book stream (Excel 5.0 and 95) or an EncryptedPackage - in any case, at any entry, in 512- or 4096-byte
+        sectors - is a spreadsheet: refused at every name, by no door. Any other OLE2 file is a document, held to the
+        allowlist and admitted by the door as before - a Word file, a name that only begins with Workbook or Book, and
+        a stream's bytes that hold the name off an entry's boundary among them."""
+        door = {'ALLOW_CLINICAL_DOC': HOOK_REASON}
+        workbook = hook_ole2('Workbook')
+        sheets = [('approved.xls.bak', workbook, door), ('CPT-Studio-approved-r2-20261126T184000.xls.crdownload', workbook, door),
+                  ('apps/transcribe-md/tests/e2e/fixtures/approved.bin', workbook, {}), ('WM IOV Template.docx', workbook, {}),
+                  ('approved.xls', workbook, door), ('approved-95.bin', hook_ole2('Book'), door),
+                  ('approved-upper.bin', hook_ole2('WORKBOOK'), door), ('approved-v4.bin', hook_ole2('workbook', sector_shift=12), door),
+                  ('approved-second-entry.bin', hook_ole2('\x05SummaryInformation', 'Workbook'), door),
+                  ('approved-encrypted.bin', hook_ole2('EncryptionInfo', 'EncryptedPackage'), door),
+                  ('approved-encrypted-v4.bin', hook_ole2('EncryptionInfo', 'encryptedpackage', sector_shift=12), door)]
+        for name, data, extra in sheets:
+            with self.subTest(spreadsheet=name):
+                repo = self.repository()
+                self.stage(repo, name, data)
+                result = self.hook(repo, **extra)
+                self.assertEqual(result.returncode, 1, result.stderr[-400:])
+                self.assertIn(b'BLOCKED: a spreadsheet is staged.', result.stderr)
+                self.assertNotIn(b'ALLOW_', result.stderr)  # it says never: no door is offered
+        word = hook_ole2('WordDocument', '1Table')
+        quoted = hook_ole2('WordDocument', content=b'synthetic placeholder text ' + 'Workbook'.encode('utf-16-le') + b'\0\0')
+        documents = [('approved.bin', word), ('approved-workbooks.bin', hook_ole2('Workbooks')), ('approved-book1.bin', hook_ole2('Book1')),
+                     ('quoted.bin', quoted), ('bare-header.bin', hook_container('ole2'))]
+        self.assertEqual(quoted.index('Workbook'.encode('utf-16-le')) % 128, 27)  # off a directory entry's boundary
+        for name, data in documents:
+            with self.subTest(document=name):
+                self.assertEqual(self.verdicts([(name, data)], **door), {name: 0})  # the door admits a document
+                repo = self.repository()
+                self.stage(repo, name, data)
+                refused = self.hook(repo)  # and without it, it is refused as a document, never as a spreadsheet
+                self.assertEqual(refused.returncode, 1)
+                self.assertIn(b'BLOCKED: a clinical document is being added', refused.stderr)
+                self.assertNotIn(b'spreadsheet is staged', refused.stderr)
+        self.assertEqual(self.verdicts([('WM IOV Template.docx', word), ('apps/transcribe-md/tests/e2e/fixtures/sample-form.docx', word)]),
+                         {'WM IOV Template.docx': 0, 'apps/transcribe-md/tests/e2e/fixtures/sample-form.docx': 0})
 
     def test_no_refusal_s_words_are_ever_run(self):
         """Round 2, hook-4: the conflict refusal's here-document was unquoted, so the backticks around '| tail' ran as a

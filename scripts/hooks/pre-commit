@@ -21,11 +21,14 @@
 # one writes flat ODS. A staged file is read for WHAT IT IS too, by its bytes,
 # whatever its name (the Excel lane's refutation, round 2): a zip that holds a
 # workbook's parts (OOXML's xl/workbook, an ODF spreadsheet's mimetype) is a
-# spreadsheet, and any other office container - an OOXML package (its
-# [Content_Types].xml part), an ODF package (its mimetype part) or an OLE2
-# compound file (Excel 97-2003, Word, PowerPoint) - is a document, held to the
-# allowlist as a .docx is: 'approved.xlsx.crdownload', 'approved.bak' and a
-# workbook saved as .xls are what they are. A spreadsheet is refused before the
+# spreadsheet, as is an OLE2 compound file whose directory names a Workbook or
+# Book stream (Excel 97-2003, Excel 5.0 and 95) or an EncryptedPackage (Office's
+# password encryption, which hides what the package is: a doubt; round 3,
+# X3-2); any other office container - an OOXML package (its
+# [Content_Types].xml part), an ODF package (its mimetype part) or any other
+# OLE2 file (Word's, PowerPoint's) - is a document, held to the allowlist as a
+# .docx is: 'approved.xlsx.crdownload', 'approved.bak' and a workbook saved as
+# .xls are what they are. A spreadsheet is refused before the
 # allowlist is read, so no row of it - an exact name or a fixture folder's
 # glob, both written for blank .docx and .pdf forms - admits one, and no
 # variable does. The extension is matched WITHOUT REGARD TO CASE
@@ -218,12 +221,28 @@ fi
 # Its first bytes are read as output, never by an exit status: head closes the
 # pipe early, and under pipefail that is a failure (SIGPIPE), not an answer. A
 # zip stores its parts' names as written, so they are found in its bytes.
+#
+# AN OLE2 WORKBOOK, BY ITS DIRECTORY (round 3, X3-2: the bytes of an Excel
+# 97-2003 workbook, or of a password-encrypted one, were a document, so the
+# door and the fixture rows admitted a spreadsheet). A directory entry is 128
+# bytes at a 128-byte boundary of the file - its sectors are 512 or 4096 bytes,
+# after a header of one sector - and begins with its name, UTF-16LE and ended
+# by a NUL. So the file is read as rows of 128 bytes in hex, and a row that
+# begins with Workbook, Book or EncryptedPackage, matched without regard to
+# case as the format compares names, is the directory naming that stream.
+OLE2_WORKBOOK='^ ([57]7 00 [46]f 00 [57]2 00 [46]b 00 [46]2 00 [46]f 00 [46]f 00 [46]b|[46]2 00 [46]f 00 [46]f 00 [46]b|[46]5 00 [46]e 00 [46]3 00 [57]2 00 [57]9 00 [57]0 00 [57]4 00 [46]5 00 [46]4 00 [57]0 00 [46]1 00 [46]3 00 [46]b 00 [46]1 00 [46]7 00 [46]5) 00 00 00'
 contents() {
     local mode=$1 blob=$2 magic
     case "$mode" in 100644|100755) ;; *) return 0 ;; esac
     magic=$(git cat-file blob "$blob" 2>/dev/null | head -c 8 | od -An -tx1 | tr -d ' \n' || true)
     case "$magic" in
-        d0cf11e0a1b11ae1) echo document; return 0 ;;  # an OLE2 compound file
+        d0cf11e0a1b11ae1)                             # an OLE2 compound file
+            if [ "$(git cat-file blob "$blob" | od -An -v -tx1 -w128 | LC_ALL=C grep -cE "$OLE2_WORKBOOK")" != 0 ]; then
+                echo spreadsheet
+            else
+                echo document
+            fi
+            return 0 ;;
         504b0304*) ;;                                 # a zip
         *) return 0 ;;
     esac
