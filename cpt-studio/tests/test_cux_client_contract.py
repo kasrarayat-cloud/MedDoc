@@ -72,6 +72,13 @@ VERSION_COPIES = (
     'ops/test_verify_login.py', 'ops/test_walk.cjs', 'ops/verification/test_contract_v2.py', 'API.md',
     'CORE-UX-DESIGN.md', 'ops/INSTALL.md', 'studio/api.py', 'studio/customer.py', 'ops/dev_preview_server.cjs',
     'ARCHITECTURE.md', 'tests/frontend/session_news_browser.cjs')
+# The customer API's downloads, each a browser navigation that sends no header of the page's and so outside the contract
+# (studio.client_contract): a report's download and the in-page view of the original (api_view(contract=False)), and the
+# record bundle (studio.bundle_api, release 1's D2). ContractTests proves the server serves each without the header
+# (the view's own 404 for an id that is not there, never the 409), so OneValueTests lets the walk fetch these, and only
+# these, without CLIENT_HEADERS, as the browser does (release 3: lane M's walk fetches the bundle that way). {id} is the
+# path's id.
+DOWNLOADS = ('/api/reports/{id}/download', '/api/encounters/{id}/original', '/api/encounters/{id}/bundle')
 
 
 def without_contract(client):
@@ -118,9 +125,12 @@ class ContractTests(TestCase):
 
     def test_a_download_is_a_navigation_and_outside_the_contract(self):
         client = without_contract(self.signed_in())
-        # the views run (and answer their own 404 for a report or document that is not there), never 409
-        self.assertEqual(client.get(f'/api/reports/{uuid.uuid4()}/download').status_code, 404)
-        self.assertEqual(client.get(f'/api/encounters/{uuid.uuid4()}/original').status_code, 404)
+        # the views run (and answer their own 404 for a report or document that is not there), never 409: every download
+        # the walk may fetch without the header (DOWNLOADS) is one the server serves without it
+        self.assertEqual(len(DOWNLOADS), 3)
+        for path in DOWNLOADS:
+            with self.subTest(path=path):
+                self.assertEqual(client.get(path.format(id=uuid.uuid4())).status_code, 404)
 
     def test_the_operator_console_is_outside_the_contract(self):
         # a member who is no operator is answered the operator gate's 404, never the contract's 409
@@ -245,15 +255,20 @@ class OneValueTests(SimpleTestCase):
         contract = (ROOT / 'ops' / 'verification' / 'customer-contract.json').read_text(encoding='utf-8')
         self.assertIn(client_contract.VERSION, contract)  # the contract the scanner and the walk read names its build
         # every direct customer API call the walk makes names it: its JSON reader (getJson, which every polled read goes
-        # through) and each call written with an /api/ path (downloads and the page's own assets excepted)
+        # through) and each call written with an /api/ path (downloads and the page's own assets excepted: a call to one
+        # of DOWNLOADS, its ${...} parts read as {id}, may go without the header, as the browser's navigation does)
         reader = re.search(r'async function getJson\(page, ctx, where\) \{\n[^\n]*request\.get\([^\n]*', walk)
         self.assertIsNotNone(reader)
         self.assertIn('...CLIENT_HEADERS', reader.group(0))
         direct = list(re.finditer(r'request\.(?:get|post)\(`[^`]*(/api/[^`]*)`[^\n]*', walk))
-        self.assertTrue(direct)
+        checked = 0
         for match in direct:
+            if re.sub(r'\$\{[^}]*\}', '{id}', match.group(1)) in DOWNLOADS:
+                continue
+            checked += 1
             with self.subTest(match.group(1)):
                 self.assertIn('CLIENT_HEADERS', match.group(0))
+        self.assertTrue(checked)  # at least one call of the walk's own was held to the rule
 
     def test_every_copy_the_release_lists_names_this_build(self):
         # RELEASE-2-SPEC section 7's table, file by file: the server, the page, the tools, the tests and the documents
