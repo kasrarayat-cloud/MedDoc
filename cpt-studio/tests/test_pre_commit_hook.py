@@ -18,7 +18,8 @@ refusal's words are ever run.
 
 Round 3: both doors take a declared reason by the one rule in scripts/lib/inflight.sh, which the hook sources - 12 or more
 characters once trimmed, a letter among them, never a bare token - and a hook that cannot read it opens no door (X3-1). An
-OLE2 file whose directory names a Workbook or Book stream, or an EncryptedPackage, is a spreadsheet (X3-2).
+OLE2 file whose directory names a Workbook or Book stream, or an EncryptedPackage, is a spreadsheet (X3-2). The allowlist
+is read as a closed world: a line of it that is not blank, a comment or one arm fails the test (X3-4).
 
 Each case is a fresh copy of one repository holding the hook, the ruling check it calls, the shared library it sources
 and an empty ledger, with no global or system git configuration read and no ALLOW_* variable set. Every staged file is a
@@ -125,15 +126,22 @@ def hook_zip(names, size=0) -> bytes:
 
 def allowlist_rows(hook_text: str) -> list:
     """The hook's allowlist as it reads it: each arm of the case over the staged name, (pattern, exact) - read from the
-    hook's own text, so a row added later is tested the day it lands."""
+    hook's own text, so a row added later is tested the day it lands. Read as a closed world (round 3, hook-5, X3-4):
+    every line of the case is blank, a comment, or one arm - one quoted exact name or one bare glob, then ') continue
+    ;;' - and any other line fails, so an arm this reader cannot read (a trailing comment, two names in one arm, a
+    'continue;;') is never silently left out of the tests that read the list while the hook admits its file."""
     found = re.findall(r'(?ms)^  case "\$f" in\n(.*?)^  esac\n', hook_text)
-    assert len(found) == 1, len(found)
+    if len(found) != 1:
+        raise AssertionError(f'{len(found)} allowlist blocks, not one')
     rows = []
     for line in found[0].splitlines():
-        arm = re.fullmatch(r'\s*("[^"]+"|[^\s#()"]+)\)\s+continue ;;\s*', line)
-        if arm:
-            pattern = arm.group(1)
-            rows.append((pattern[1:-1], True) if pattern.startswith('"') else (pattern, False))
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        arm = re.fullmatch(r'\s*("[^"|]+"|[^\s#()"|]+)\)\s+continue ;;\s*', line)
+        if not arm:
+            raise AssertionError(f'an allowlist line this test cannot read as one arm: {line!r}')
+        pattern = arm.group(1)
+        rows.append((pattern[1:-1], True) if pattern.startswith('"') else (pattern, False))
     return rows
 
 
@@ -732,6 +740,32 @@ class PreCommitHookTests(SimpleTestCase):
         rows = re.findall(r'(?m)^\| `([^`]+)` \|', table.group(1))
         self.assertEqual(len(rows), len(table.group(1).splitlines()))  # every row of the table read
         self.assertEqual(rows, [pattern for pattern, _ in allowlist_rows(HOOK_FILE.read_text(encoding='utf-8'))])
+
+    def test_the_allowlist_is_read_as_a_closed_world(self):
+        """Round 3, hook-5 (X3-4): allowlist_rows dropped every line of the case it could not parse, so a row written
+        with a trailing comment, as two names in one arm, or with 'continue;;' admitted its file while every test that
+        reads the list - the AGENTS.md table's among them - read one row fewer and passed. Every line is now blank, a
+        comment or one arm, and any other line fails; the hook's own list reads whole, and a row added in the plain form
+        is read as one more row."""
+        text = HOOK_FILE.read_text(encoding='utf-8')
+        rows = allowlist_rows(text)
+        block = re.search(r'(?ms)^  case "\$f" in\n(.*?)^  esac\n', text).group(1)
+        arms = [line for line in block.splitlines() if line.strip() and not line.lstrip().startswith('#')]
+        self.assertEqual(len(rows), len(arms))  # every arm of the hook's list read
+        self.assertGreaterEqual(len(rows), 8)
+        anchor = '    "colon_blank_answers.pdf")                           continue ;;\n'
+        self.assertEqual(text.count(anchor), 1)
+        for planted in ('    "docs/blank-intake.pdf") continue ;;  # read 2026-12-01: blank\n',
+                        '    "docs/blank-intake.pdf"|"docs/blank-consent.pdf") continue ;;\n',
+                        '    docs/forms/*|docs/blank/*) continue ;;\n',
+                        '    "docs/blank-intake.pdf") continue;;\n',
+                        '    "docs/blank-intake.pdf")\n        continue ;;\n'):
+            with self.subTest(planted=planted):
+                with self.assertRaises(AssertionError):
+                    allowlist_rows(text.replace(anchor, anchor + planted))
+        added = allowlist_rows(text.replace(anchor, anchor + '    "docs/blank-intake.pdf") continue ;;\n'))
+        self.assertEqual(added, rows[:rows.index(('colon_blank_answers.pdf', True)) + 1] + [('docs/blank-intake.pdf', True)]
+                         + rows[rows.index(('colon_blank_answers.pdf', True)) + 1:])
 
     def test_the_hook_is_executable_and_committed_executable(self):
         self.assertTrue(os.access(HOOK_FILE, os.X_OK))
