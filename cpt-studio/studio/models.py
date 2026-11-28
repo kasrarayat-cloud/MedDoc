@@ -792,6 +792,73 @@ class ReferenceCodeFact(models.Model):
         indexes = [models.Index(fields=['code'])]
 
 
+# Release 3 (RELEASE-3 R3-2; D430, D-F-2, D-F-3): the official ICD-10-CM code lists, copied from the same CDC and CMS
+# archives QuillMD verified, with the same pins, by CPT Studio's own importer (studio.reference.icd10cm_import) and read
+# by studio.reference.icd10cm. Reference data: no PHI, and no path to an encounter, so neither disposal list holds them.
+# An archive's URL is https on a cdc.gov or cms.gov host, as written (lower-case host; the constraint below and the
+# importer read this one pattern).
+ICD10CM_OFFICIAL_URL = r'^https://([a-z0-9-]+[.])*(cdc|cms)[.]gov/'
+
+
+class DiagnosisRelease(ImmutableModel):
+    """One installed ICD-10-CM release (R3-2): the official archive it came from (its URL, name, size and sha256), its two
+    members - the codes file and the order file, each by its path in the archive and its sha256 -, its counts, and the
+    days it can be in force: [effective_start, fiscal_year_end]. The release for a date of service is the one with the
+    latest effective_start among those whose window holds the date (studio.reference.icd10cm.release_for), so an April
+    update is a row of its own and the October row of its year ends the day before it without being rewritten. Written
+    once, by the importer, never changed (ImmutableModel refuses an update and a delete)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    version = models.CharField(max_length=60, unique=True)  # 'FY2026-October', 'FY2026-April', 'FY2027' (QuillMD's)
+    fiscal_year = models.SmallIntegerField()
+    effective_start = models.DateField()
+    fiscal_year_end = models.DateField()  # 30 September of fiscal_year
+    archive_url = models.CharField(max_length=400)
+    archive_name = models.CharField(max_length=200)
+    archive_size = models.PositiveIntegerField()
+    archive_sha256 = models.CharField(max_length=64)
+    codes_member = models.CharField(max_length=200)
+    codes_sha256 = models.CharField(max_length=64)
+    order_member = models.CharField(max_length=200)
+    order_sha256 = models.CharField(max_length=64)
+    valid_count = models.PositiveIntegerField()
+    header_count = models.PositiveIntegerField()
+    retrieved_at = models.DateTimeField()
+    loaded_at = models.DateTimeField(auto_now_add=True)
+    source_note = models.TextField()  # facts only: the publisher, and the page that states the dates; no permission
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(fiscal_year_end__year=F('fiscal_year'), fiscal_year_end__month=9,
+                                               fiscal_year_end__day=30), name='icd10cm_release_fy_end'),
+            models.CheckConstraint(condition=Q(effective_start__lte=F('fiscal_year_end')) & (
+                Q(effective_start__year=F('fiscal_year') - 1, effective_start__month__gte=10)
+                | Q(effective_start__year=F('fiscal_year'))), name='icd10cm_release_window'),
+            models.CheckConstraint(condition=Q(archive_url__regex=ICD10CM_OFFICIAL_URL), name='icd10cm_release_host'),
+            models.UniqueConstraint(fields=['fiscal_year', 'effective_start'], name='icd10cm_release_start'),
+        ]
+
+
+class DiagnosisCode(ImmutableModel):
+    """One line of an installed release's order file (R3-2): the code dotted ('K21.00', the dot after the third
+    character), whether it is valid for submission (the order file's flag 1) or a category header (flag 0), its order
+    number and its two official titles. Bulk-created with its release by the importer; never updated or deleted
+    (ImmutableModel), and its release is PROTECTed by it. UNIQUE (release, code) serves the lookup of written codes
+    (its index leads with the release, so the foreign key needs none of its own); icd10cm_code_prefix serves the codes
+    under a header by prefix (varchar_pattern_ops: the database's collation is not C)."""
+    id = models.BigAutoField(primary_key=True)
+    release = models.ForeignKey(DiagnosisRelease, on_delete=models.PROTECT, related_name='codes', db_index=False)
+    code = models.CharField(max_length=8)
+    valid = models.BooleanField()
+    order_number = models.PositiveIntegerField()
+    short_title = models.CharField(max_length=60)
+    title = models.CharField(max_length=400)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['release', 'code'], name='icd10cm_code_once')]
+        indexes = [models.Index(fields=['release', 'code'], opclasses=['uuid_ops', 'varchar_pattern_ops'],
+                                name='icd10cm_code_prefix')]
+
+
 # legacy records; read by nothing in the coding path
 class ProviderExchange(models.Model):
     """One HTTP exchange of a participant run's tool loop (HARNESS.md 11.2): what was sent (stored form; a PDF original

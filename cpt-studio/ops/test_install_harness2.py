@@ -457,6 +457,8 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
         # existing table (the paged lists' two to studio_encounter, a round's runs and the runs in flight to
         # studio_providerrun, the open rounds to studio_codinground), read safe (ops/test_install.py
         # ReleaseTwoMigrationTests also pins the one-table rule)
+        # release 3 (RELEASE-3 R3-2 and section 6; D-X-51 (c)): 0022 creates the two ICD-10-CM tables with their own
+        # constraints and index - CreateModel only, locking no existing table - read safe (its verdict below)
         self.assertEqual(sorted(migrations['after_baseline']), ['0006_services_completeness_second_review',
                                                                 '0007_harness_participants_retrieval', MIGRATION_0008,
                                                                 '0009_cux_review', '0010_cux_operator', '0011_cux_flow',
@@ -466,7 +468,7 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0015_inventory_appraisal', '0016_fable_coding',
                                                                 '0017_r1_security', '0018_r1_availability',
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
-                                                                '0021_r2_round_sweep'])
+                                                                '0021_r2_round_sweep', '0022_r3_icd10cm'])
         for name, model, indexes in (('0019_r2_document_lists', 'encounter', 2), ('0020_r2_run_lookups', 'providerrun', 2),
                                      ('0021_r2_round_sweep', 'codinground', 1)):
             self.assertEqual(migrations['after_baseline'][name],
@@ -500,6 +502,10 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                 'CodeDecision: a new table no older revision reads',
                                                 'ExportArtifact: a new table no older revision reads',
                                                 'codinground: a constraint on a table this migration creates']})
+        # release 3, lane R (D-X-51 (c)): 0022's two tables, their constraints and index inside CreateModel's options
+        self.assertEqual(migrations['after_baseline']['0022_r3_icd10cm'],
+                         {'safe': True, 'why': ['DiagnosisRelease: a new table no older revision reads',
+                                                'DiagnosisCode: a new table no older revision reads']})
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 

@@ -78,7 +78,10 @@ require_module_passed() {  # <log> <module> <label>
 "$python" -B -m unittest discover -s ops -p 'test_*.py' -v 2>&1 | tee "$log"
 require_ran "$log" 'ops unit tests'
 # Release 3 (R3-1, D-X-44): test_install_release3 holds the installer's four release-3 settings in every container.
-for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3; do
+# Release 3 (the lead's decision 5): each new ops test module joins this list in the commit that creates it - lane R's
+# test_install_icd10cm (the icd10cm phase, its pins and 0022's verdict).
+for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
+    test_install_icd10cm; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"
