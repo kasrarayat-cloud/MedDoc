@@ -291,13 +291,52 @@ CODING_MODE = _env('CODING_MODE', 'disabled')
 if CODING_MODE not in {'disabled', 'replay', 'live'}:
     raise RuntimeError('CPT_STUDIO_CODING_MODE must be disabled, replay or live.')
 CODING_REPLAY_DIR = _env('CODING_REPLAY_DIR', '')
+# The efforts a coding send may run at (output_config.effort), one set for the coder's and the answer sends' (release 3,
+# ANSWER_EFFORT below: "any value CODING_EFFORT allows", R3-1), so the two cannot drift apart.
+CODING_EFFORTS = frozenset({'low', 'medium', 'high', 'xhigh', 'max'})
 CODING_EFFORT = _env('CODING_EFFORT', 'high')
-if CODING_EFFORT not in {'low', 'medium', 'high', 'xhigh', 'max'}:
+if CODING_EFFORT not in CODING_EFFORTS:
     raise RuntimeError('CPT_STUDIO_CODING_EFFORT must be low, medium, high, xhigh or max.')
 _read_timeout = _env('CODING_READ_TIMEOUT_SECONDS', '900')
 if not (_read_timeout.isascii() and _read_timeout.isdigit()) or int(_read_timeout) < 1:
     raise RuntimeError('CPT_STUDIO_CODING_READ_TIMEOUT_SECONDS must be a whole number of seconds, at least 1.')
 CODING_READ_TIMEOUT_SECONDS = int(_read_timeout)
+# Release 3 (FEATURES-SPEC R3-1; D430, D-F-8, D-F-55, D-X-45): the switches of its two features, the answer sends'
+# effort and the features' scope. The installer writes each into every container from its own constant
+# (ops/install.py ICD10, AUTO_ANSWER, ANSWER_EFFORT, FEATURE_SPECIALTIES), and release 3 installs both features off; a
+# feature is turned on, or a specialty added to the scope, by a reviewed change of that constant and an app phase (9.9).
+# - ICD10: 'off' (the default; the coder is sent release 2's requests, byte for byte), 'on' (ICD-10-CM diagnoses read,
+#   stored and shown) or 'checker' ('on', and the official list's facts in the checker's request, D-F-4).
+# - AUTO_ANSWER: 'off' (the default), 'show' (answers found in the document are shown, and used only when a member
+#   clicks) or 'auto' (also the automatic round, R3-12).
+# - ANSWER_EFFORT: the answer sends' output_config.effort, any of CODING_EFFORTS, 'high' by default (D-F-21).
+# - FEATURE_SPECIALTIES: the workspace categories, by slug and comma-separated, in which the two features act,
+#   'gastroenterology' by default; a workspace of any other category is coded and shown with both features off,
+#   whatever ICD10 and AUTO_ANSWER say (D-F-55). Each slug must be one of SPECIALTY_SLUGS, each named once, with no
+#   spaces; an empty list is refused. The value is a tuple, in the order given.
+# Nothing but studio.features reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES: every reader of a feature asks
+# features.for_workspace for the values in force in a workspace (tests/test_features.py holds this by reading the
+# source). A value outside its set is refused here, at import, so neither the web nor the worker starts with it.
+ICD10 = _env('ICD10', 'off')
+if ICD10 not in {'off', 'on', 'checker'}:
+    raise RuntimeError('CPT_STUDIO_ICD10 must be off, on or checker.')
+AUTO_ANSWER = _env('AUTO_ANSWER', 'off')
+if AUTO_ANSWER not in {'off', 'show', 'auto'}:
+    raise RuntimeError('CPT_STUDIO_AUTO_ANSWER must be off, show or auto.')
+ANSWER_EFFORT = _env('ANSWER_EFFORT', 'high')
+if ANSWER_EFFORT not in CODING_EFFORTS:
+    raise RuntimeError('CPT_STUDIO_ANSWER_EFFORT must be low, medium, high, xhigh or max.')
+# The category slugs a workspace may be provisioned for, as a literal: provision.SPECIALTIES
+# (studio/management/commands/provision.py) loads the models at import, so settings cannot read it (D-X-45).
+# tests/test_features.py holds this set equal to provision.SPECIALTIES and to the installer's SPECIALTY_NAMES, and the
+# installer's FEATURE_SPECIALTIES inside it.
+SPECIALTY_SLUGS = {'gastroenterology', 'neurosurgery', 'orthopedic-surgery'}
+_feature_specialties = _env('FEATURE_SPECIALTIES', 'gastroenterology').split(',')
+if (any(slug not in SPECIALTY_SLUGS for slug in _feature_specialties)
+        or len(set(_feature_specialties)) != len(_feature_specialties)):
+    raise RuntimeError('CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of gastroenterology, neurosurgery and '
+                       'orthopedic-surgery, comma-separated with no spaces, each once.')
+FEATURE_SPECIALTIES = tuple(_feature_specialties)
 # The owner's two figures (class d), one default each here, which the installer gives every container: the most one
 # document's revision may cost - every coding run already on it, priced from its usage (a run whose cost is not known
 # counts at its reserved worst case), plus the next send's worst case (jobs.spent_usd, fable.pricing.worst_case_usd) -
