@@ -6307,3 +6307,149 @@ do not threaten; "write only" would idle release 3's critical path (the A2 refut
 The flags' own text states the rule, and the lead lifts them once the install's post-check (window step g) has passed.
 
 (Copied from the lead's decisions files named above, by their sha256, on 2026-11-28 by session 799ffbc5, the lead.)
+
+### Session record, 2026-11-28 (799ffbc5) — release 3: D-X-90 to D-X-100 and the lead's decisions-9 to -13, recorded at the integration
+
+Recorded by the lead on `feat/cpt-r3-integration-20261128`, in one documents-only commit after lane A2's repairs merged
+(`b2d936342`). They follow the owner's D458 (2026-11-28T16:52:54.735Z: "Do what ever you need to do and dotn ask me
+question but make sure you not using a lot") and D459 (2026-11-28T16:59:20.481Z: "ICD-10 and audit agent is gotta be
+work for every medical categor ywe add in our app so be caution to put for everyone not for only GI"), recorded verbatim
+in DECISIONS.md. D459 and D-X-92 supersede the GI-only scope this archive records earlier (D-F-8, D436's deferral,
+D-X-45's subset sentence, D-X-87's "unchanged"); those entries stand as history. Nothing above is changed and no line
+is removed. Each file wins where an earlier one differs.
+
+**Sources, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-9.md` (`63e931432c835f292d58ba538920bef28c89c65f24f00f9c1173d612f1d69bb4`); `R3-LEAD-DECISIONS-10.md` (`e9b9b8b6f51b55696234dce9ba0c7a06eb373a71468665792c3fc0f2adb7127e`); `R3-LEAD-DECISIONS-11.md` (`4591b92a38431d66b7046afc686765e08936ecd8d11a7eb624341bf3033fd9b0`); `R3-LEAD-DECISIONS-12.md` (`80f6338004d7d9ff3a3a682361c332f55af25765f2831f0aa6eb93a993c59ce8`); `R3-LEAD-DECISIONS-13.md` (`db0351caef4ac08ff53ba2a27fc6955e78362bc233904d2bc4c622cd024f2c48`).
+
+#### `R3-LEAD-DECISIONS-9.md`, copied verbatim
+
+# Release 3: the lead's decisions, 9 (2026-11-28 ~16:55Z, after the owner's D458). Wins where earlier differ.
+
+The owner, 2026-11-28T16:52:54.735Z, verbatim: "Do what ever you need to do and dotn ask me question but make sure you
+not using a lot" (DECISIONS D458).
+
+**D-X-90 · The features at install: D-X-87's yes route.** The owner's message answers the open question by delegation
+(the lead's reading, recorded as such): release 3 installs with ICD10 `on` and AUTO_ANSWER `show`, ANSWER_EFFORT `high`,
+FEATURE_SPECIALTIES `('gastroenterology',)` unchanged. ICD10 is `on`, not `checker` (D-F-4: `checker` only after I9's
+report). `auto` waits 14 days with no switch-back (D-F-43). The change is a reviewed edit of `ops/install.py`'s two
+constants with the release-3 installer tests and the "installs both features off" comments, made on the integration
+branch after repair round 3's re-merge and BEFORE the revision the paid stands and the final suite are taken on. The
+declaration quotes D458 with its time as D-F-45's confirmation by delegation, beside the plain fact that the live site
+is synthetic-only, and the act's guard (D-X-88 (2)) reads that line.
+
+**D-X-91 · Usage is a constraint (D458's "not using a lot").** One agent where one suffices; no fresh refutation rounds
+beyond the mandatory clinical ones; a repair round's check is one checker per lane; the package's second review is one
+checker over the repair round's changes (no four-lens round 2); Dictation Studio's refutation waits until release 3 is
+installed and then runs only its mandatory lanes (N, R, and T1/T2). The gates themselves (the full suite, the
+integrated pass on the clinical path, the paid gate pairs, the rehearsal) are not cut.
+
+**D-X-92 · Every category (the owner's D459, 2026-11-28T16:59:20.481Z, class a): "ICD-10 and audit agent is gotta be
+work for every medical categor ywe add in our app ... put for everyone not for only GI".**
+- The scope gains one value meaning EVERY workspace category, present and future: `CPT_STUDIO_FEATURE_SPECIALTIES=all`,
+  read by cptstudio/settings.py as the tuple `('all',)` (the shape stays a tuple of strings, so the installer's AST
+  reader and the package's readers need no new shape); `studio.features.for_workspace` returns the settings' values for
+  every workspace that has a category when the scope is `('all',)`, and 'off'/'off' for an unsaved one with none, as now.
+  `all` mixed with a slug, a different case, spaces or an empty member is refused, fail closed. A slug list still works
+  (the out-of-scope tests keep a GI-only scope explicitly, so the gate itself stays proven).
+- The installer's constants at install: ICD10 `on`, AUTO_ANSWER `show`, ANSWER_EFFORT `high`, FEATURE_SPECIALTIES
+  `('all',)` (D-X-90's change, now with this scope), with the release-3 installer tests, the comments that said "both
+  features off" or "gastroenterology alone until another specialty's own pair is run" (provision.py's docstring
+  included), and one behavioural test per other specialty (a neurosurgery and an orthopedic-surgery workspace: the
+  answer step runs and ICD-10 is shown) plus one for a category slug that is not in SPECIALTY_SLUGS (a category added
+  later gets both). Each guard with a mutation proof. Made on the integration branch with D-X-90's change, after repair
+  round 3's re-merge, before the paid-stands revision.
+- The paid program: the GI gate pairs as planned; ONE structural pair on non-GI documents (one neurosurgery, one
+  orthopedic-surgery, synthetic, from the existing test documents) judged on structure only - every round ends, no
+  reply read as an answer unless canonical (D-X-83), every diagnosis carries its official-list state, no found answer
+  without a located citation - inside D436's $20, after the gate pairs. The declaration tells the owner that accuracy is
+  measured on GI and the other specialties are checked to run, not scored.
+
+**D-X-93 · The minutes between app and the ICD-10-CM read-back (found by the every-category build, 2026-11-28).** With
+ICD10 `on` at install, app (phase 5) starts the new pair before icd10cm (phase 6a, which needs app's migration 0022)
+imports the lists, so a round coded in that window is checked against no list (re-checked when read: safe) or a partial
+set (its state kept: not re-checked). Ruled: (a) and (b), never (c). The site is synthetic-only and app already starts
+in a quiet window (pre-app's gates); icd10cm runs at once after app; the post-check lists by id every round coded with
+ICD-10 on between app's S1 and the read-back's end (expected 0), and a non-zero list is a stop-and-judge whose remedy
+is re-coding those synthetic rounds after the read-back (recorded in the act's report). A partial icd10cm stop is
+answered by its continuation at once, the rounds coded meanwhile listed the same way; ICD10 is not switched off in an
+incident (that would be a new reviewed change and app phase). ops/INSTALL.md's ICD-10-CM section and the tests that pin
+its words change with this; the package's post_check_r3.sh gains the count and the declaration the window's sentence.
+The rulings that recorded the GI-only scope (D-F-8, D436's deferral, D-X-45's subset sentence, D-X-87's "unchanged")
+stand as history, superseded by D459 and D-X-92.
+
+#### `R3-LEAD-DECISIONS-10.md`, copied verbatim
+
+# Release 3: the lead's decisions, 10 (2026-11-28 ~19:00Z, after A2's repair round 1 and its check). Wins where earlier differ.
+
+**D-X-94 · An agent never replaces a found answer on real documents.** A typed answer that would replace a found
+answer in force (guess-0's repair) is refused 403 PERSON_APPROVES when the user is an agent and SYNTHETIC_ONLY is off,
+exactly as an agent's own found-answer act and change are; on a synthetic-only site it stands, as other agent acts do.
+
+**D-X-95 · The practice's words win over a found answer (fail closed).** A found answer leaves force when the practice
+types an answer to (1) the same question (folded exact text, as now), (2) a question of a later round that carries the
+same question key (round_questions' lines or codes for its question_key: structural, never a word list), or (3) any
+question of a round whose coder context carried that found answer. More questions going back to the doctor is the safe
+direction.
+
+**D-X-96 · R3-11 rule 5 is the list.** A question this revision's search already read is never searched again on that
+revision (money-0's reading, built in A2's repair round 1); a new revision is searched again. The verifier who called
+the second search declared behaviour is overruled; the spec's summary sentence stands as written.
+
+**D-X-97 · Accepted as built, recorded.** compliance-0's wider rule (no activity sentence when the search did not reach a
+result) stands; lane U adds no "did not finish" sentence (D-X-91). The rule-5 gaps the repairer named (a question whose
+earlier search wrote no row; a re-worded question; revision 2 after revision 1) are recorded limits: each fails toward
+a second paid search, never toward a guess, and each is bounded by the ceiling.
+
+**D-X-98 · A pre-existing risk, told, not fixed in release 3.** Release 2's answers block writes each question exactly as
+the coder asked it, so model text with a line break can shape that block's lines, flags on or off. Fixing it moves
+release 2's bytes (flags off) and belongs where questions are read (lane C's reader); it is recorded for the next
+release and told in release 3's declaration. The live site holds synthetic data only.
+
+#### `R3-LEAD-DECISIONS-11.md`, copied verbatim
+
+# Release 3: the lead's decisions, 11 (2026-11-28 ~19:40Z, after the package's repair round 1 and its check). Wins where earlier differ.
+
+Answers to the package repairer's questions (release/PKG-REPAIR-R1-RESULT.json) and its checker's findings:
+1. D-X-92 stands: FEATURE_SPECIALTIES 'all'; accuracy is measured on GI, the other specialties are checked to run.
+2. D-F-45 by delegation: the residual risk is TOLD, never asked (D458): one told line in the install message - switching the
+   agent on before an Anthropic BAA is his risk as the security official (FEATURES-SPEC section 12), the live site is
+   synthetic-only by his directive and D425 while D429 flags uploads made from real charts. No question, no stop.
+3. The live cost per document and the throughput change are told under D-F-29 (D458: no question).
+4. R3-G8 accepted: coding_note stays as built; the declaration's correction sits beside the receipt and the act's report
+   says it (D-X-91: no installer change now).
+5. BUILD-PLAN's own wording (section 7's heading, its class-d label, :46) is the lead's history and is not edited.
+6. The rulings record (D-X-90 to D-X-98 and decisions-9 to -11, plus this file) lands as a docs-only commit on the
+   integration branch after A2's repair round 2 merges, before the declaration.
+7. The rehearsal lows (scripts-0, scripts-1, safety-2) are fixed in rehearsal_r3.sh in the package's repair round 2.
+8. Every act and post-check mutant is RUN (not only anchor-checked) in repair round 2: they cost processes, not words.
+9. The checker's four MEDIUM: (a) a declaration with a feature on whose gates did not pass is not committed - the remedy
+   is the reviewed change of that constant to 'off'; (b) with FEATURE_SPECIALTIES 'all', the structural pair not run or
+   failing a structural check stops the commit until the lead decides and records it; (c) the declaration's ICD-10 text
+   is written by ICD10's value, with D-X-93's window count and its stop; (d) step i is NOT asked (D458, D457), recorded
+   'not asked: D458', step j not run - as release 2. The checker's LOWs are fixed where cheap, D-X-98's told risk with
+   them.
+
+#### `R3-LEAD-DECISIONS-12.md`, copied verbatim
+
+# Release 3: the lead's decisions, 12 (2026-11-28 ~20:00Z, after A2's repair round 2 and its check). Wins where earlier differ.
+
+**D-X-99 · D-X-95 applies to his changes too.** When the practice CHANGES a found answer, every other found answer in
+force that the changed one answers by D-X-95's three conditions (same folded question; a later round's question sharing a
+line or code; a round whose context carried it) leaves force the same way, fail closed, recorded by a CHANGED act and an
+answers.found_changed row. One repair agent with its tests and mutation proofs; no separate checker this time: the
+integrated refutation pass over the finished diff (mandatory, next) attacks it with everything else (D-X-91).
+**Accepted as built:** D-X-95 (3) in mode auto takes every carried found answer out of force with one activity line
+each (lane U's sentence); replaces_found stays empty when only (3) applies; condition (2)'s wide reading; and
+_reached counting an 'answered' proposal that V0 rejected ("found none" is true of usable answers).
+
+#### `R3-LEAD-DECISIONS-13.md`, copied verbatim
+
+# Release 3: the lead's decisions, 13 (2026-11-28 ~20:25Z, after A2's repair round 3). Wins where earlier differ.
+
+**D-X-100 · His change wins in every direction (closes REPAIR-R3.md open point 1).** When he changes a found answer R,
+every other found answer in force of the SAME round or a LATER round whose stored question names a line or a code R's
+question names also leaves force (fail closed exactly as D-X-95 (2): a question that names none, or cannot be read,
+matches), with D-X-99's records. This makes D-X-95/99 symmetric: no found answer about the same line or code survives
+his contradicting change, whichever round it came from. One agent (test for shapes (a) and (b) + mutation proofs); the
+integrated refutation pass attacks it with the finished diff.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-28 by session 799ffbc5, the lead.)
