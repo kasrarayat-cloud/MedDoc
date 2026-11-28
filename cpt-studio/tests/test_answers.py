@@ -885,6 +885,7 @@ class SectionGrammarTests(SimpleTestCase):
                     else:
                         finder = reply(plain(f'Read.\n{line}\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)),
                                        plain('\nEND\n'), result={'answers': [entry()]})
+                    self.assertEqual(answers.read_finder(finder, QUESTIONS).malformed, '')  # read exactly: a row
                     [row] = judge(finder)
                     self.assertEqual((row['accepted'], row['quotes']), (True, [passage(BIOPSY)]))
         # END may close every section: it opens none
