@@ -990,10 +990,11 @@ def reports_json(encounter, round_, decided=_NOT_READ) -> list:
 # - lane C: jobs.round_icd10(round_) (the round's own ICD-10 mode, 'on' or 'checker', None for a round coded with it
 #   off), CodingRound.diagnoses (the D and E rows: line, code, status, reason, evidence, question, second_check,
 #   listed_by, and reference - lane R's fact: R3-5's state, its sentence, the release in force and, for a code in the
-#   lists, the official title), the pointers (an L row's diagnosis_pointers, its second_check's
-#   correct_diagnosis_pointers - the checker's - and an M row's diagnosis_pointers),
-#   CodingRound.diagnosis_reference['cpt_lines'] ({line: {code, dotted, reference: lane R's fact}}, D-X-74 (b)), the D
-#   and E lines' citations in CodingRound.citations, and decisions.diagnosis_acknowledgement_for;
+#   lists, the official title), the pointers (an L row's diagnosis_pointers, its second_check's diagnosis_pointers -
+#   the checker's correct_diagnosis_pointers as written - and an M row's diagnosis_pointers),
+#   CodingRound.diagnosis_reference['cpt_lines'] ({line: {code, dotted, state}}: the state of lane R's fact, D-X-74
+#   (b)) - lane C's stored shapes as the lead's decisions-4 SHAPES fixed them -, the D and E lines' citations in
+#   CodingRound.citations, and decisions.diagnosis_acknowledgement_for;
 # - lane A: FoundAnswer and FoundAnswerAction (R3-13), CodingAnswer.chosen_from, CodingRound.automatic_from, the
 #   user_values.service_date_corrected its answers endpoint writes (a YYYY-MM-DD text) and the audit rows it writes;
 # - lane R: studio.reference.icd10cm.check_codes(codes, service_date) for the check on reading (D-F-40).
@@ -1138,9 +1139,9 @@ def diagnosis_rows(round_) -> list:
 
 
 def cpt_line_facts(round_) -> dict:
-    """{line: {code, dotted, reference}}: the round's CPT lines whose code read dotted is an ICD-10-CM code - lane C's
-    CodingRound.diagnosis_reference['cpt_lines'], never inside codes (D-F-41, D-X-74 (b)) - each with the fact its
-    lookup gave (lane R's: its state, among them not_checked or not_installed when the lookup could not tell)."""
+    """{line: {code, dotted, state}}: the round's CPT lines whose code read dotted is an ICD-10-CM code - lane C's
+    CodingRound.diagnosis_reference['cpt_lines'], never inside codes (D-F-41, D-X-74 (b)) - each with the state of the
+    fact its lookup gave (lane R's: among them not_checked or not_installed when the lookup could not tell)."""
     reference = getattr(round_, 'diagnosis_reference', None)
     lines = reference.get('cpt_lines') if isinstance(reference, dict) else None
     if not isinstance(lines, dict):
@@ -1150,9 +1151,10 @@ def cpt_line_facts(round_) -> dict:
 
 
 def fact_state(fact) -> Optional[str]:
-    """The state of a CPT line's stored fact (cpt_line_facts: its reference's), or None when it holds none."""
-    reference = fact.get('reference') if isinstance(fact, dict) else None
-    return reference.get('state') if isinstance(reference, dict) else None
+    """The state a CPT line's stored fact holds (cpt_line_facts: lane C's {code, dotted, state}), or None when it holds
+    none."""
+    state_ = fact.get('state') if isinstance(fact, dict) else None
+    return state_ if isinstance(state_, str) else None
 
 
 def _text_or_none(value) -> Optional[str]:
@@ -1218,11 +1220,12 @@ def pointers_json(pointers, letters, codes) -> list:
 
 def row_pointers(row, letters, codes) -> tuple:
     """(diagnoses, second_check_diagnoses) of a code row (R3-15): an L row's are the reader's, with the second check's
-    beside them only where they differ (lane C's second_check.correct_diagnosis_pointers: the checker's review of the
-    line); an M row's are the second check's own, on the line it added. Nothing chooses between them (D-F-32)."""
+    beside them only where they differ (lane C's second_check.diagnosis_pointers: the checker's review of the line, its
+    correct_diagnosis_pointers as written); an M row's are the second check's own, on the line it added. Nothing
+    chooses between them (D-F-32)."""
     mine = row.get('diagnosis_pointers')
     check = row.get('second_check') if isinstance(row.get('second_check'), dict) else {}
-    theirs = check.get('correct_diagnosis_pointers') if row.get('listed_by') != 'checker' else None
+    theirs = check.get('diagnosis_pointers') if row.get('listed_by') != 'checker' else None
     second = pointers_json(theirs, letters, codes) if isinstance(theirs, list) and theirs and theirs != mine else None
     return pointers_json(mine, letters, codes), second
 

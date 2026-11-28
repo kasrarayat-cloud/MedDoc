@@ -11,17 +11,23 @@ rewritten, a database error leaving the stored state shown; no status or code ev
 a found answer never used by default, its passages the document's words and its reading labelled apart, a conflict
 offered as options only with at least two located passages that all fit (D-X-66); the activity's seven sentences
 (D-X-74 (d)); the corrected date's who and when from its audit row, never shown with ICD-10 off; the phase 'answering'.
+The lead's decisions-4 SHAPES: lane C's stored shapes are read as lane C's real writer stores them - LaneCWriterTests
+codes a round through the shipped job path, so it needs lanes F's, R's and C's heads and errors until they are merged.
 Synthetic data only.
 """
+import tempfile
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from django.db import DatabaseError, connection
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from studio import customer, decisions, jobs, models
+from studio.fable import client as fable_client
+from tests.support import coding as f
 from tests.support import rounds as r
 
 Round = models.CodingRound
@@ -73,20 +79,21 @@ def dx(line, code, status='ready', *, ref=None, listed_by='reader', **extra):
 
 def cpt(line, code, status='ready', *, pointers=None, check_pointers=None, listed_by='reader'):
     """One stored code row (tests.support.rounds.row) with lane C's pointers (fable.result.combine): an L row's
-    diagnosis_pointers (the reader's) and its second check's correct_diagnosis_pointers (the checker's); an M row's own
-    diagnosis_pointers."""
+    diagnosis_pointers (the reader's) and its second check's diagnosis_pointers (the checker's
+    correct_diagnosis_pointers as written); an M row's own diagnosis_pointers. Lane C's stored shapes (the lead's
+    decisions-4 SHAPES), held to lane C's real writer by LaneCWriterTests."""
     row = r.row(code, status, line=line, listed_by=listed_by)
     if pointers is not None:
         row['diagnosis_pointers'] = pointers
     if check_pointers is not None and row['second_check'] is not None:
-        row['second_check']['correct_diagnosis_pointers'] = check_pointers
+        row['second_check']['diagnosis_pointers'] = check_pointers
     return row
 
 
-def fact(code, dotted, state, text=''):
-    """One entry of lane C's diagnosis_reference['cpt_lines']: the code as written, its dotted reading, and the fact its
-    lookup gave (lane R's: its state and sentence)."""
-    return {'code': code, 'dotted': dotted, 'reference': reference(state, text)}
+def fact(code, dotted, state):
+    """One entry of lane C's diagnosis_reference['cpt_lines'] (decisions-4 SHAPES): the code as written, its dotted
+    reading, and the state of the fact its lookup gave (lane R's)."""
+    return {'code': code, 'dotted': dotted, 'state': state}
 
 
 def coded(codes=(), diagnoses=None, *, cpt_lines=None, context=None, citations=None, state=Round.DONE, icd10='on'):
@@ -657,6 +664,85 @@ class RecheckSavepointTests(TestCase):
         with mock.patch.object(customer, '_icd10cm', double), CaptureQueriesContext(connection) as seen:
             customer.recheck_codes(['K63.5'], None, savepoint=True)
         self.assertTrue([q['sql'] for q in seen.captured_queries if 'SAVEPOINT' in q['sql']], 'the export takes one')
+
+
+class LaneCWriterTests(TestCase):
+    """The lead's decisions-4 SHAPES: lane U's readers of lane C's stored shapes - row_pointers, an L row's
+    second_check['diagnosis_pointers'] (the checker's correct_diagnosis_pointers as written), and fact_state, a CPT
+    line's diagnosis_reference['cpt_lines'][line] = {code, dotted, state} - fed lane C's real writer output: round 1 of
+    a GI document coded with ICD-10 on through the shipped job path (studio.jobs: fable.result.combine's rows and the
+    round's diagnosis_reference) with the fake coder answering lane C's own reader and checker (tests.support.rounds),
+    over lane R's lists as the test database holds them (no release installed: every lookup could not tell), never a row
+    written here. Only the page's check on reading is lane U's double of lane R's check_codes. Needs lanes F's, R's and
+    C's heads: until the lead merges them these tests error - never skipped (the lead's merge order brings F, R and C
+    before U)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def code(self, reader, checker):
+        """Round 1 of a new GI document, coded with ICD-10 on through the shipped job path: the round as stored."""
+        ws = f.workspace('GI practice', slug=f.GI)  # a specialty, in lane F's scope: an error here is the merge
+        user = f.member(ws)
+        enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare')
+        revision = f.upload(enc, user)
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+        with override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',)):
+            round_ = jobs.start_round(enc, revision, Round.UPLOAD, user)
+            with mock.patch.object(fable_client, 'coder', return_value=fake):
+                jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual((round_.state, customer.round_icd10_mode(round_)), (Round.DONE, 'on'))
+        return round_
+
+    def test_an_l_lines_second_check_pointers_are_read_where_lane_c_stores_them(self):
+        # lane C's pair: L1 45385 points to D1 and D2, its second check to D1, E1 and D2; L2 45380 points to D2, and its
+        # second check gives no pointers
+        round_ = self.code(r.READER_DX, r.CHECKER_DX)
+        with mock.patch.object(customer, '_icd10cm', lists()):
+            view = customer.coded_round(round_, {}, True)
+        self.assertEqual([(item['line'], item['letter'], item['code']) for item in view.diagnoses],
+                         [('D1', 'A', 'Z12.11'), ('D2', 'B', 'K63.5'), ('E1', 'C', 'K57.30')])
+        first, second = view.codes
+        self.assertEqual(first['diagnoses'], [{'letter': 'A', 'line': 'D1', 'code': 'Z12.11'},
+                                              {'letter': 'B', 'line': 'D2', 'code': 'K63.5'}])
+        self.assertEqual(first['second_check_diagnoses'], [{'letter': 'A', 'line': 'D1', 'code': 'Z12.11'},
+                                                           {'letter': 'C', 'line': 'E1', 'code': 'K57.30'},
+                                                           {'letter': 'B', 'line': 'D2', 'code': 'K63.5'}])
+        self.assertEqual((second['diagnoses'], second['second_check_diagnoses']),
+                         ([{'letter': 'B', 'line': 'D2', 'code': 'K63.5'}], None))
+
+    def test_a_cpt_lines_stored_state_is_read_where_lane_c_stores_it_and_checked_again_on_reading(self):
+        # D-X-74 (b): L2's Z1211 reads as Z12.11; with no release installed its lookup could not tell, so lane C lists
+        # the line with that state, and the page checks it again on reading, in the one statement of the diagnoses
+        reader = f.reader_result([f.code('45385'), f.code('Z1211')], diagnoses=[f.diagnosis('K63.5')])
+        checker = f.checker_result([r.review('L1', '45385'), r.review('L2', 'Z1211')],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+        round_ = self.code(reader, checker)
+        facts = customer.cpt_line_facts(round_)
+        self.assertEqual(sorted(facts), ['L2'], '45385 reads as no ICD-10-CM code')
+        self.assertIn(customer.fact_state(facts['L2']), customer.CPT_RECHECK_STATES, 'the state lane C stored is read')
+        double = lists({code: reference('valid', f'Valid for submission ({code}).') for code in ('K63.5', 'Z1211')})
+        with mock.patch.object(customer, '_icd10cm', double):
+            view = customer.coded_round(round_, {}, True)
+        self.assertEqual(double.check_codes.call_count, 1, 'one statement for the diagnoses and the CPT lines')
+        (codes_checked, service_date), _kwargs = double.check_codes.call_args
+        self.assertEqual((sorted(codes_checked), service_date), (['K63.5', 'Z1211'], date(2026, 10, 5)))
+        self.assertEqual([item['reference'] for item in view.codes],
+                         [None, {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'}])
+        self.assertEqual([item['status'] for item in view.codes], [row['status'] for row in round_.codes],
+                         'its status unchanged (D-F-41)')
 
 
 def release_3_payload():

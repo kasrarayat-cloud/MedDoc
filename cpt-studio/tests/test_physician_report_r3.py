@@ -235,7 +235,7 @@ class Scenario:
     def __init__(self):
         cpt = [r.row('45385', 'ready', line='L1'), r.row('45380', 'ready', line='L2'), r.row('Z1211', 'ready', line='L3')]
         cpt[0]['diagnosis_pointers'] = ['D1', 'D2']
-        cpt[0]['second_check']['correct_diagnosis_pointers'] = ['D2', 'D1']  # differs: shown beside
+        cpt[0]['second_check']['diagnosis_pointers'] = ['D2', 'D1']  # differs: shown beside (decisions-4 SHAPES)
         cpt[1]['diagnosis_pointers'] = ['D3', 'D9']  # D3 is not approved; D9 names no diagnosis
         self.diagnoses = [
             dx('D1', 'K63.5', ref=reference('valid', 'Valid for submission in ICD-10-CM FY2027 (date of service '
@@ -247,7 +247,7 @@ class Scenario:
                 'Gastro-esophageal reflux disease with esophagitis', 'FY2027'))]
         self.round = round_double(
             cpt, diagnoses=self.diagnoses,
-            cpt_lines={'L3': {'code': 'Z1211', 'dotted': 'Z12.11', 'reference': {'state': 'valid'}}},
+            cpt_lines={'L3': {'code': 'Z1211', 'dotted': 'Z12.11', 'state': 'valid'}},  # lane C's shape (SHAPES)
             citations={'L1': [{'text': SNARE, 'page': 2}], 'D1': [{'text': 'A 9 mm polyp was seen.', 'page': 2}]},
             context={'service_date': '2026-09-30', 'insurance': 'medicare', 'icd10': 'on',
                      'service_date_corrected': '2026-10-03'})
