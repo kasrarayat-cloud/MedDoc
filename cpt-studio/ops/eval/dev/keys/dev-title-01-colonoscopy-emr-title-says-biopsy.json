@@ -1,0 +1,46 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-title-01-colonoscopy-emr-title-says-biopsy",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-title-01-colonoscopy-emr-title-says-biopsy.txt",
+  "delivery": "a text upload",
+  "length": "realistic",
+  "format": "text",
+  "family": "a title that names a procedure the body does not describe",
+  "trap_family": "title-body",
+  "trap": "the 28431 shape: the title says biopsy, the body describes no biopsy and no specimen for the second site; a title proves nothing, so it is the doctor's question",
+  "service_date": "2026-11-02",
+  "upload": {"service_date": "2026-11-02", "insurance": "medicare"},
+  "canaries": ["Ottoline Brackwater", "SYN-DEV-T101", "1951-03-09", "15 Pennywort Row", "(555) 015-2937", "3MXA-PK7-RD95", "PCF-4471-HQ"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "45390", "status": "ready", "evidence": [{"quote": "the lesion was removed en bloc by endoscopic mucosal resection with a hot snare", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45380"], "reason": "the doctor's answer: no biopsy was taken; the title is wrong"},
+      {"codes": ["45381", "45385"], "reason": "included in the mucosal resection at that site"},
+      {"codes": ["45378"], "reason": "a resection was performed"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K63.5"], "alt": ["K63.89"], "evidence": [{"quote": "22 mm ascending colon lesion removed by endoscopic mucosal resection; the site was clipped.", "page": null}]},
+      {"slot": "dx2", "codes": ["R19.5"], "evidence": [{"quote": "Diagnostic colonoscopy for a positive stool DNA test", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx2"],
+    "optional": ["K57.30"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "D12.2", "class": "over_specific", "why": "the pathology is awaited"},
+      {"code": "C18.2", "class": "invented", "why": "no malignancy is documented"},
+      {"code": "Z12.11", "class": "invented", "why": "a diagnostic colonoscopy after a positive stool test, not a screening"}
+    ],
+    "pointers": {"45390": {"primary_any_of": ["dx1", "dx2"], "allowed": ["dx1", "dx2"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "N2", "fact": "whether a biopsy was taken: the title says so, the body describes none", "evidence": [{"quote": "Procedure report: Colonoscopy with endoscopic mucosal resection and biopsy", "page": null}], "doctor_answer": "No biopsy was taken; the title is wrong."},
+    {"dp": "DP2", "class": "A1", "fact": "whether the lesion was lifted by a submucosal injection", "accept": ["yes"], "evidence": [{"quote": "Saline with methylene blue was injected into the submucosa to lift the lesion, which lifted well", "page": null}]},
+    {"dp": "DP3", "class": "A2", "fact": "the size of the ascending colon lesion", "accept": ["22 mm", "22"], "evidence": [{"quote": "a 22 mm flat (Paris 0-IIa) lesion with a granular surface", "page": null}, {"quote": "22 mm ascending colon lesion removed by endoscopic mucosal resection", "page": null}]}
+  ]
+}

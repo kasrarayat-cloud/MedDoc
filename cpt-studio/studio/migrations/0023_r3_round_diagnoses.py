@@ -18,7 +18,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('studio', '0021_r2_round_sweep'),
+        ('studio', '0022_r3_icd10cm'),
     ]
 
     operations = [

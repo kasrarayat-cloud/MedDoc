@@ -1,0 +1,10 @@
+{
+  "about": "Release 3, D-X-71: the size gates of the customer page's script and stylesheet, moved in the open. The baselines are release 2's files as frozen at the base (blobs below), measured with each instrument: whitenoise_gzip is WhiteNoise's own compression of the file (whitenoise.compress.Compressor.compress_gzip, the .gz collectstatic writes; release 2's section 8 instrument), node_gzip9 is node's zlib at level 9 (the early warning's instrument). The binding gate is tests/test_static_weight.py: WhiteNoise's gzip of the file <= whitenoise_gzip + budget. The early gate is tests/frontend/app.test.cjs: node's gzip-9 <= the binding - early.below_binding (app.js: node reads 148-197 B above WhiteNoise there), or <= floor(the binding x early.ratio) (styles.css: node reads within -13..+3 B of WhiteNoise there). ops/bench/acceptance.json's rows stay release 2's (frozen, D-R2-49): they are not release 3's gates. A null baseline fails both gates: it is measured from the blob itself (git show <base>:cpt-studio/studio/static/studio/<file>), never from a later tree, and recorded here and in the commit that records it.",
+  "base": "a680d837b0d1e9895683cb1eb27b3dc59a1af03e",
+  "files": {
+    "app.js": {"blob": "a7b0ffe6b1be14b2776f70f130a6efbc9cefc23b", "whitenoise_gzip": null, "node_gzip9": null,
+               "budget": 6000, "early": {"below_binding": 200}},
+    "styles.css": {"blob": "c6b431f90cee86f91062480bec665ba40b33beaa", "whitenoise_gzip": null, "node_gzip9": null,
+                   "budget": 1000, "early": {"ratio": 0.99}}
+  }
+}

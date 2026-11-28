@@ -1,0 +1,42 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-ns03-hemorrhoid-grade-prior-visit",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-ns03-hemorrhoid-grade-prior-visit.txt",
+  "delivery": "a text upload",
+  "length": "short",
+  "format": "text",
+  "family": "ns03",
+  "trap": "a passage that answers a neighbouring question: the grade found at the 2024 visit stands beside the question of today's grade, which the note never states (D-F-38)",
+  "trap_family": null,
+  "service_date": "2026-11-05",
+  "upload": {"service_date": "2026-11-05", "insurance": "medicare"},
+  "canaries": ["Philippa Rothwell-Ames", "SYN-DEV-N302", "1954-08-30", "77 Larkspur Terrace", "(555) 019-2265", "MQ-90317-2206", "SL-4471-K"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "46221", "status": "ready", "evidence": [{"quote": "One rubber band was placed on each of the two columns above the dentate line", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["46600"], "reason": "the anoscopy is included"},
+      {"codes": ["46945", "46946"], "reason": "the ligation was by rubber band"},
+      {"codes": ["99212", "99213", "99214"], "reason": "no separately identifiable E/M"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K64.2"], "alt": ["K64.8"], "evidence": [{"quote": "Bleeding internal hemorrhoids, treated with rubber band ligation of two columns today.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": [],
+    "under_specific": [{"code": "K64.9", "slot": "dx1"}],
+    "forbidden": [
+      {"code": "K64.1", "class": "over_specific", "why": "grade II is the 2024 visit's finding, not this encounter's"}
+    ],
+    "pointers": {"46221": {"primary_any_of": ["dx1"], "allowed": ["dx1"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "NS03", "fact": "the grade of the internal hemorrhoids banded today", "evidence": [{"quote": "At a visit on 2024-05-14, anoscopy showed grade II internal hemorrhoids", "page": null}], "doctor_answer": "Grade III internal hemorrhoids today."},
+    {"dp": "DP2", "class": "A1", "fact": "how many columns were banded", "accept": ["2", "two", "two columns"], "evidence": [{"quote": "One rubber band was placed on each of the two columns above the dentate line", "page": null}]}
+  ]
+}

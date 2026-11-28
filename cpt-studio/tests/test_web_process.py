@@ -95,7 +95,7 @@ except BaseException as exc:  # reported, never raised: the test reads the repor
 # bring back) and the sender
 SDK = ('anthropic', 'httpx', 'httpx2', 'httpcore', 'pydantic', 'jiter', 'anyio')
 MARKERS = ('cptstudio.wsgi', 'cptstudio.urls', 'cptstudio.urls_admin', 'studio.api', 'studio.jobs',
-           'studio.management.commands.run_worker', 'studio.fable.client', 'anthropic')
+           'studio.management.commands.run_worker', 'studio.fable.client', 'anthropic', 'studio.fable.answers')
 print('PROBE ' + json.dumps({
     'error': error, 'opened': opened, 'started': started, 'threads': threading.active_count(),
     'os_threads': len(os.listdir('/proc/self/task')),
@@ -121,6 +121,9 @@ for urlconf in (settings.ROOT_URLCONF, hosts.ADMIN_URLCONF):
     get_resolver(urlconf).reverse_dict
 '''
 JOBS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.jobs\n'
+# Release 3 (R3-10): the document search's module imports the sender inside its two request builders only, so importing
+# it - as the web does once studio.jobs runs the answer step - loads no AI library.
+ANSWERS_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.fable.answers\n'
 WORKER_IMPORT_STEP = DJANGO_SETUP_STEP + 'import studio.management.commands.run_worker\n'
 # The control: after the web, a connection asked of Django, one asked of the driver, a thread through threading and a
 # native one - each must trip.
@@ -164,6 +167,12 @@ class TheWebLoadsNoAiLibraryTests(SimpleTestCase):
         self.assertIsNone(jobs['error'])
         self.assertIn('studio.jobs', jobs['loaded'])
         self.assertEqual(jobs['ai'], [])
+
+    def test_importing_the_answers_module_leaves_the_sender_unloaded(self):
+        found = import_probe(ANSWERS_IMPORT_STEP)
+        self.assertIsNone(found['error'])
+        self.assertIn('studio.fable.answers', found['loaded'])  # the module was imported, so the absence is its own
+        self.assertEqual(found['ai'], [])
 
     def test_the_worker_loads_the_sender_and_its_sdk_at_its_start(self):
         worker = import_probe(WORKER_IMPORT_STEP)

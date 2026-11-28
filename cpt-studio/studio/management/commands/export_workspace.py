@@ -5,9 +5,10 @@ the installer's --phase manage with a committed declaration (A6).
 
 Writes one folder per document - its original, its converted PDF, every stored report, record.json and manifest.json -
 and the practice's manifest in JSON and CSV (documents, codes, decisions with who and when, answers, the audit trail,
-the sha256 of every file) and SHA256SUMS, into a folder that must not exist yet: made 0700, every file 0600, written
-once. One DisposalEvent 'exported' records the documents, the counts and the manifest's sha256. The output is counts and
-digests only, never a title or a file name. An export never stays without its record: one that fails, and one whose
+the sha256 of every file; release 3, R3-17: the diagnoses with their official-list notes and decisions, and the answers
+found in the document with their passages, readings and acts) and SHA256SUMS, into a folder that must not exist yet:
+made 0700, every file 0600, written once. One DisposalEvent 'exported' records the documents, the counts and the
+manifest's sha256. The output is counts and digests only, never a title or a file name. An export never stays without its record: one that fails, and one whose
 DisposalEvent cannot be written, is removed (record_bundle.discard_export) and the command says nothing was kept - or, when
 the folder cannot be removed, that a copy of the practice's data may remain in it.
 
@@ -55,7 +56,7 @@ class Command(BaseCommand):
                 stage=models.DisposalEvent.EXPORTED, scope=models.DisposalEvent.WORKSPACE, workspace_id=workspace.pk,
                 encounter_ids=summary['encounter_ids'],
                 counts={name: summary[name] for name in ('documents', 'destroyed', 'reports', 'decisions', 'answers',
-                                                         'audit_rows')},
+                                                         'audit_rows', 'diagnoses', 'found_answers')},
                 files={'files': summary['files'], 'bytes': summary['bytes']},
                 manifest_digest=summary['manifest_sha256'], reason=reason, run_by=by, authorization_ref=authorization_ref)
         except BaseException as exc:
@@ -71,8 +72,10 @@ class Command(BaseCommand):
             raise
         self.stdout.write(f'Exported practice {workspace.pk}: {summary["documents"]} document(s) '
                           f'({summary["destroyed"]} destroyed earlier, listed only), {summary["reports"]} report(s), '
-                          f'{summary["decisions"]} decision(s), {summary["answers"]} answer(s), {summary["audit_rows"]} '
-                          f'audit row(s); {summary["files"]} file(s), {summary["bytes"]} bytes; manifest sha256 '
+                          f'{summary["decisions"]} decision(s), {summary["answers"]} answer(s), {summary["diagnoses"]} '
+                          f'diagnosis line(s), {summary["found_answers"]} answer(s) found in the document, '
+                          f'{summary["audit_rows"]} audit row(s); {summary["files"]} file(s), {summary["bytes"]} bytes; '
+                          f'manifest sha256 '
                           f'{summary["manifest_sha256"]}. DisposalEvent {event.pk} (exported).')
         self.stdout.write('Deliver it through the termination runbook: encrypted, through a time-limited link, logged; '
                           'destroy this copy once the practice confirms receipt.')

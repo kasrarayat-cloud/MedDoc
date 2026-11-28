@@ -4,7 +4,7 @@
 // Serves studio/templates/studio/*.html rendered as plain HTML (only the template tags those files use are supported;
 // anything else fails loudly), the files in studio/static/studio/ (the PDF library's as its manifest lists them, with
 // exactly the headers the site sends for them, its own policy included), and a
-// mock of the customer JSON API (client contract customer-2026-11-26) backed by the hand-made customer fixtures in
+// mock of the customer JSON API (client contract customer-2026-11-28) backed by the hand-made customer fixtures in
 // tests/fixtures/customer/. Binds 127.0.0.1 on the port given as --port=N, else on the first free port in 9170-9179.
 // A decision names the coding review the page shows and a line of it, as the server takes it ({round, line, code,
 // action, acknowledgement, note}, and for an Undo the decision it undoes: {..., decision}): a round that is not the
@@ -57,6 +57,23 @@
 // never '*') is answered 304 with no body, as studio.api answers the copy a page holds. A converted Word view's 200 and
 // 304 name the stored conversion served at that read (X-CPT-View-Conversion, document.view_conversion's value), as
 // studio.api names it (integrated refutation round 2, I2-1).
+// Release 3 (ruling D-X-72; FEATURES-SPEC R3-11 to R3-16): the answers POST takes, beside answers, found ([{found_answer,
+// use}]: "Use" or "Not right"), changes ([{found_answer, text}]: an earlier found answer changed in his own words), an
+// answer's chosen_from (a passage chosen in a conflict, its text exactly the option's choice) and service_date (the
+// corrected date, where the document offers it), a send with no typed answer included, as studio.api takes them;
+// anything else is refused as the server refuses it (answersAnswer). POST /__preview__/release3 plays every upload from
+// then on, until the next reset, through the answer step: reading, checking, answering (the answers looked for in the
+// document), then a document with a found answer, a conflict offered as two options and a question not found, two
+// diagnoses with their official-list notes and a line's pointers, and the date of service correctable; the send plays a
+// second round whose earlier answers carry what he used, chose or changed. POST /__preview__/automatic begins, on that
+// upload, the automatic round instead (round.automatic, the answers it used, one of them withdrawn by CPT Studio). POST
+// /__preview__/hold makes a "Use" answer 409 with the hold's sentence until the next reset. Every other document, and
+// every upload before /__preview__/release3, plays as release 2's (the walk's and the speed gate's documents unchanged).
+// A decision may name a diagnosis line of the round shown (R3-9), decided as a code line is: its approval carries the
+// session's diagnosis_acknowledgement, a code line's the acknowledgement, never the other (decisionAnswer). Every send a
+// played document accepts plays one more coding review, numbered one higher than the one the page showed, as the send's
+// 201 answer says - and so does the automatic round - so a second send is round 3, never round 2 again (decisions-3,
+// M-Q5).
 
 const http = require('node:http');
 const fs = require('node:fs');
@@ -384,7 +401,7 @@ const uploads = new Map();  // '<session> <client_key>' -> encounter id
 // converted}: an uploaded or retried document, played forward
 const plays = new Map();
 const reports = new Map();
-const flags = { outdated: false, offline: false, unrecorded: false };
+const flags = { outdated: false, offline: false, unrecorded: false, release3: false, hold: false };
 const NOT_RECORDED = 'This could not be recorded, so nothing was shown.';  // studio/read_audit.py's, word for word
 
 function escapeHtml(value) {
@@ -534,6 +551,9 @@ function reconvert(again = true) {
   });
 }
 
+// The number of the coding review a play shows: its round, or the next one once a send or the automatic round began it.
+const shownRound = play => play.round + (play.answered || play.automatic ? 1 : 0);
+
 // An uploaded or retried document, one stage further on each read of it (advance), with its times taken from the upload
 // or the retry.
 function played(id, advance) {
@@ -542,9 +562,13 @@ function played(id, advance) {
   const now = Date.now();
   const { reading, checking, asking, results } = fixtures;
   const stages = play.reconverted ? [[1, reading], [2, checking], [Infinity, play.again ? reconvertedResults(play.reconverted) : play.reconverted]]
-    : play.answered ? [[2, reading], [4, checking], [Infinity, results]] : [[2, reading], [5, checking], [Infinity, asking]];
+    : play.automatic ? [[2, reading], [4, checking], [Infinity, results]]
+      : play.answered ? [[2, reading], [4, checking], [Infinity, results]]
+        : play.release3 ? [[2, reading], [5, checking], [7, answeringStage()], [Infinity, releaseThreeAsking()]]
+          : [[2, reading], [5, checking], [Infinity, asking]];
   const base = clone(stages.find(([limit]) => play.reads <= limit)[1]);
   const done = !base.progress.busy;
+  const next = play.answered || play.automatic;
   return {
     ...base, id, title: play.title, created_at: iso(play.at), updated_at: iso(now), context: play.context,
     document: {
@@ -552,13 +576,142 @@ function played(id, advance) {
       original_url: play.kind === 'paste' ? null : `/api/encounters/${id}/original`, ...playedView(id, play),
     },
     progress: { ...base.progress, started_at: iso(play.started), server_time: iso(now), finished_at: done ? iso(now - 1000) : null },
-    round: { number: play.round + (play.answered ? 1 : 0), trigger: play.answered ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null },
-    answers: play.answers,
+    round: { number: shownRound(play), trigger: next ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null,
+      automatic: Boolean(play.automatic) },
+    answers: play.automatic ? automaticAnswers(play) : play.answers,
+    // release 3: the corrected date once sent; the date correctable while nothing runs
+    ...(play.release3 ? { service_date_corrected: play.corrected || null, can_correct_date: done } : {}),
   };
+}
+
+// --- release 3 (D-X-72): the answer step's documents and the answers POST, as the server serves and takes them -------
+
+const R3_FOUND = 'f9900000-0000-4000-8000-000000000001';
+const R3_CONFLICT = 'f9900000-0000-4000-8000-000000000002';
+const R3_NOT_FOUND = 'f9900000-0000-4000-8000-000000000003';
+const R3_AUTO_USED = 'f9900000-0000-4000-8000-000000000004';
+const R3_AUTO_WITHDRAWN = 'f9900000-0000-4000-8000-000000000005';
+const HOLD = 'Answers found in the document are paused; answer the question yourself.';  // the server's, word for word
+const NOT_SAVED = 'This could not be saved. Check the form and try again.';
+// the passages the release-3 documents quote: the colonoscopy note's own lines (SYNTHETIC_DOCUMENTS), so the page can mark them
+const NOTE_LINES = () => SYNTHETIC_DOCUMENTS['synthetic-colonoscopy-note.txt'].pages[0];
+const choiceOf = quote => (quote.page ? `The document says: «${quote.text}» (page ${quote.page})` : `The document says: «${quote.text}»`);
+
+function diagnosisRow(line, letter, code, title) {
+  return { line, letter, code, title, status: 'ready', status_label: 'Ready for approval', reason: 'The provider states it for this encounter.',
+    second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: NOTE_LINES()[4], page: null }],
+    reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-11-05).', checked_on_read: false },
+    decision: null, allowed_actions: ['approve', 'reject'] };
+}
+
+// The round while the answers are looked for in the document: the codes and the second check are in, nothing shown yet.
+function answeringStage() {
+  fixtures = fixtures || loadFixtures();
+  const doc = clone(fixtures.checking);
+  doc.progress = { ...doc.progress, phase: 'answering' };
+  return doc;
+}
+
+// The asking document of release 3: a found answer, a conflict offered as two options, a question not found; two
+// diagnoses and a line's pointers; the date of service correctable.
+function releaseThreeAsking() {
+  fixtures = fixtures || loadFixtures();
+  const doc = clone(fixtures.asking);
+  const lines = NOTE_LINES();
+  const [first, second] = doc.questions;
+  first.found = { id: R3_FOUND, state: 'found', reading: 'The polyp was removed; the note does not say with what.', quotes: [{ text: lines[4], page: null }], options: [] };
+  const passages = [{ text: lines[6], page: null }, { text: lines[3], page: null }];
+  second.found = { id: R3_CONFLICT, state: 'conflicting', reading: null, quotes: passages, options: passages.map(passage => ({ ...passage, choice: choiceOf(passage) })) };
+  doc.questions.push({ id: 'f3100000-0000-4000-8000-000000000009', text: 'Was the bowel preparation adequate?', codes: [], lines: [],
+    found: { id: R3_NOT_FOUND, state: 'not_found', reading: null, quotes: [], options: [] } });
+  doc.diagnoses = [diagnosisRow('D1', 'A', 'K63.5', 'Polyp of colon'), diagnosisRow('D2', 'B', 'Z12.11', 'Encounter for screening for malignant neoplasm of colon')];
+  doc.codes[0].diagnoses = [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D2', code: 'Z12.11' }];
+  doc.can_correct_date = true;
+  return doc;
+}
+
+// The automatic round's earlier answers: the two it used, used by CPT Studio, the second withdrawn by CPT Studio since.
+function automaticAnswers(play) {
+  const lines = NOTE_LINES();
+  const used = (id, question, line, withdrawn) => ({ question, answer: '', by: 'CPT Studio', at: iso(play.started - 60000), kind: 'found', id,
+    quotes: [{ text: lines[line], page: null }], reading: 'The note states it.', withdrawn, can_change: true });
+  return [...(play.answers || []), used(R3_AUTO_USED, 'How was the 12 mm descending colon polyp removed?', 4, null),
+    used(R3_AUTO_WITHDRAWN, 'Was the upper endoscopy performed?', 6, iso(play.started))];
+}
+
+// POST answers, as studio.api takes it (R3-14): [status, answer]; a send the document accepts is played forward.
+function answersAnswer(doc, body, session) {
+  const typed = Array.isArray(body?.answers) ? body.answers : [];
+  const found = Array.isArray(body?.found) ? body.found : [];
+  const changes = Array.isArray(body?.changes) ? body.changes : [];
+  const date = body?.service_date;
+  if (!typed.length && !found.length && !changes.length && date === undefined) return [400, { error: 'Write an answer to at least one question.', details: {} }];
+  const questions = new Map((doc.questions || []).map(question => [question.id, question]));
+  const offered = new Map((doc.questions || []).filter(question => question.found).map(question => [question.found.id, question]));
+  const earlier = new Map((doc.answers || []).filter(item => item.kind === 'found').map(item => [item.id, item]));
+  const words = value => (typeof value === 'string' ? value.trim() : '');
+  for (const answer of typed) {
+    if (!questions.has(answer?.question_id)) return [409, { error: 'A question is no longer asked. Reload the page.', details: {} }];
+    const value = words(answer.text);
+    if (!value || [...value].length > MAX_ANSWER_CHARS) return [400, { error: 'Each answer needs text, up to 2,000 characters.', details: {} }];
+    const own = answer.chosen_from === undefined ? null : offered.get(answer.chosen_from);
+    if (answer.chosen_from !== undefined && !(own?.found.state === 'conflicting' && own.found.options.some(option => option.choice === value))) {
+      return [400, { error: NOT_SAVED, details: {} }];
+    }
+  }
+  for (const item of found) {
+    // "Use" names a found answer of this round; "Not right" one of this round's, or an earlier one in force
+    const inForce = earlier.has(item?.found_answer) && !earlier.get(item.found_answer).withdrawn;
+    const known = offered.get(item?.found_answer)?.found.state === 'found' || (item?.use === false && inForce);
+    if (typeof item?.use !== 'boolean' || !known) return [409, { error: CHANGED, details: {} }];
+    if (item.use && flags.hold) return [409, { error: HOLD, details: {} }];
+  }
+  for (const item of changes) {
+    if (earlier.get(item?.found_answer)?.can_change !== true) return [409, { error: CHANGED, details: {} }];
+    if (!words(item.text) || [...words(item.text)].length > MAX_ANSWER_CHARS) return [400, { error: 'Each answer needs text, up to 2,000 characters.', details: {} }];
+  }
+  if (date !== undefined && (doc.can_correct_date !== true || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))) return [400, { error: NOT_SAVED, details: {} }];
+  const play = plays.get(doc.id);
+  if (play) {
+    const at = iso(Date.now());
+    const by = session.user.label;
+    const row = (question, answer, extra = {}) => ({ question, answer, by, at, kind: 'practice', id: crypto.randomUUID(), quotes: [], reading: null, withdrawn: null, can_change: false, ...extra });
+    const gone = new Set([...found.filter(item => !item.use).map(item => item.found_answer), ...changes.map(item => item.found_answer)]);
+    // a send of release 2's shape plays as release 2's did (its answers alone); a release-3 send keeps the answers in force
+    const kept = found.length || changes.length || date !== undefined ? (play.answers || []).filter(item => !gone.has(item.id)) : [];
+    play.answers = [...kept,
+      ...typed.map(answer => {
+        const option = answer.chosen_from === undefined ? null : offered.get(answer.chosen_from).found.options.find(item => item.choice === words(answer.text));
+        return row(questions.get(answer.question_id).text, words(answer.text), option ? { kind: 'chosen', quotes: [{ text: option.text, page: option.page ?? null }] } : {});
+      }),
+      ...found.filter(item => item.use).map(item => {
+        const question = offered.get(item.found_answer);
+        return row(question.text, '', { kind: 'found', id: item.found_answer, quotes: question.found.quotes, reading: question.found.reading, can_change: true });
+      }),
+      ...changes.map(item => row(earlier.get(item.found_answer).question, words(item.text)))];
+    if (date !== undefined) play.corrected = { date, by, at };
+    // the round this send starts is one more than the round the page showed, so every later send moves it again
+    play.round = shownRound(play);
+    play.answered = true;
+    play.automatic = false;
+    play.reads = 0;
+    play.started = Date.now() + 1000;
+  }
+  return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false } }];
+}
+
+// POST /__preview__/automatic: the played upload's next coding review is the automatic one (R3-12), numbered one higher
+// than the one it shows, as a send's is; false when no upload was played through the answer step.
+function beginAutomatic(id) {
+  const play = plays.get(id);
+  if (!play?.release3) return false;
+  Object.assign(play, { round: shownRound(play), automatic: true, answered: false, reads: 0, started: Date.now() + 1000 });
+  return true;
 }
 
 // A document by id: a played one (only a read of the document itself moves it on), else a fixture.
 function encounterFor(id, advance = false) {
+  fixtures = fixtures || loadFixtures();
   if (plays.has(id)) return played(id, advance);
   return fixtures.byId.get(id) || null;
 }
@@ -609,7 +762,7 @@ async function handleApi(req, res, url) {
     const shown = documentFor({ document: { name: file, kind: file ? 'upload' : 'paste', media_type: mediaType } });
     uploads.set(`${agent ? 'agent' : 'human'} ${key}`, id);
     startPlay(id, {
-      at: Date.now(), answers: [], round: 1, trigger: 'upload',
+      at: Date.now(), answers: [], round: 1, trigger: 'upload', release3: flags.release3,
       title: file ? file.replace(/\.(pdf|docx|txt)$/i, '') : 'Pasted clinical text', name: file || null, kind: file ? 'upload' : 'paste',
       mediaType, size: documentBytes(shown).bytes.length,
       context: { service_date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null, insurance },
@@ -677,17 +830,20 @@ function latestFinished(doc, round) {
 }
 
 // [status, payload] of POST decisions on `doc`, as the server answers it: 409 CHANGED unless `round` is the number of the
-// document's latest coding review, that review has finished, `line` is one of its lines and `code` is that line's code;
-// then the line's own allowed actions, the exact approval statement, and for an Undo the id of the line's current
-// decision (an Undo naming another one is 409 CHANGED: it would undo a decision the member never saw). Nothing here
-// changes a fixture.
+// document's latest coding review, that review has finished, `line` is one of its lines - a code line, or (release 3,
+// R3-9) a diagnosis line - and `code` is that line's code; then the line's own allowed actions, the exact approval
+// statement of its kind (a diagnosis's diagnosis_acknowledgement, a code's acknowledgement, never the other), and for
+// an Undo the id of the line's current decision (an Undo naming another one is 409 CHANGED: it would undo a decision
+// the member never saw). Nothing here changes a fixture.
 function decisionAnswer(doc, body, session) {
-  const line = latestFinished(doc, body.round) ? (doc.codes || []).find(item => item.line === body.line) : null;
+  const diagnoses = doc.diagnoses || [];
+  const line = latestFinished(doc, body.round) ? [...(doc.codes || []), ...diagnoses].find(item => item.line === body.line) : null;
   if (!line || line.code !== body.code) return [409, { error: CHANGED, details: {} }];
   if (!ACTIONS.has(body.action)) return [400, { error: 'Choose approve, reject or undo.', details: {} }];
   if (!line.allowed_actions.includes(body.action)) return [409, { error: 'This action is not available for this line right now.', details: {} }];
   if (body.action === 'revoke' && (typeof body.decision !== 'string' || body.decision !== line.decision?.id)) return [409, { error: CHANGED, details: {} }];
-  if (body.action === 'approve' && body.acknowledgement !== session.acknowledgement) return [400, { error: 'An approval needs the exact confirmation statement.', details: {} }];
+  const attestation = diagnoses.includes(line) ? session.diagnosis_acknowledgement : session.acknowledgement;
+  if (body.action === 'approve' && body.acknowledgement !== attestation) return [400, { error: 'An approval needs the exact confirmation statement.', details: {} }];
   return [201, { line: line.line, code: line.code, id: crypto.randomUUID(), action: body.action, by: session.user.label, at: iso(Date.now()), note: typeof body.note === 'string' ? body.note : '' }];
 }
 
@@ -721,22 +877,8 @@ function reportFile(id) {
 
 function handleChange(res, doc, action, body, session) {
   if (action === 'answers') {
-    const answers = Array.isArray(body.answers) ? body.answers : [];
-    if (!answers.length) return apiError(res, 400, 'Write an answer to at least one question.');
-    const questions = new Map((doc.questions || []).map(question => [question.id, question]));
-    for (const answer of answers) {
-      if (!questions.has(answer?.question_id)) return apiError(res, 409, 'A question is no longer asked. Reload the page.');
-      const value = typeof answer.text === 'string' ? answer.text.trim() : '';
-      if (!value || [...value].length > MAX_ANSWER_CHARS) return apiError(res, 400, 'Each answer needs text, up to 2,000 characters.');
-    }
-    const play = plays.get(doc.id);
-    if (play) {
-      play.answered = true;
-      play.reads = 0;
-      play.started = Date.now() + 1000;
-      play.answers = answers.map(answer => ({ question: questions.get(answer.question_id).text, answer: answer.text.trim(), by: session.user.label, at: iso(Date.now()) }));
-    }
-    return json(res, 201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null } });
+    const [status, payload] = answersAnswer(doc, body, session);
+    return json(res, status, payload);
   }
   if (action === 'decisions') {
     const [status, payload] = decisionAnswer(doc, body, session);
@@ -772,6 +914,21 @@ async function handle(req, res) {
     flags.outdated = false;
     flags.offline = false;
     flags.unrecorded = false;
+    flags.release3 = false;
+    flags.hold = false;
+    return send(res, 204, '');
+  }
+  // release 3 (D-X-72): uploads played through the answer step; the automatic round on the played upload; the hold
+  if (req.method === 'POST' && url.pathname === '/__preview__/release3') {
+    flags.release3 = true;
+    return send(res, 204, '');
+  }
+  if (req.method === 'POST' && url.pathname === '/__preview__/hold') {
+    flags.hold = true;
+    return send(res, 204, '');
+  }
+  if (req.method === 'POST' && url.pathname === '/__preview__/automatic') {
+    if (!beginAutomatic(fixtures.reading.id)) return send(res, 409, 'Upload a document after POST /__preview__/release3 first.');
     return send(res, 204, '');
   }
   if (req.method === 'POST' && url.pathname === '/__preview__/outdated') {
@@ -856,4 +1013,5 @@ if (require.main === module) {
 }
 
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
-  viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE };
+  viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
+  answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays };

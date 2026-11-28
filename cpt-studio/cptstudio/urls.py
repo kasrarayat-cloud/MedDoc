@@ -41,6 +41,10 @@ urlpatterns = [
     path('ops/encounters/<uuid:encounter_id>/retry', operator.retry),
     path('ops/encounters/<uuid:encounter_id>/content', operator.content_open),  # R1: C2
     path('ops/holds/release', operator.release_holds),
+    # release 3, the kill switch (FEATURES-SPEC R3-13; D-F-36): the answer holds - their GET is the holds page and its
+    # list (a recorded ops.list), their POST sets one - and the release of every standing one
+    path('ops/answers/holds', operator.answer_holds),
+    path('ops/answers/release', operator.release_answers),
     # The console's controls (owner direction 2026-11-22, D395; studio.console), behind the same gate.
     path('ops/people', console.people),
     path('ops/people/add', console.add_person),

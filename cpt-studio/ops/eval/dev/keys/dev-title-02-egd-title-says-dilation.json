@@ -1,0 +1,42 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-title-02-egd-title-says-dilation",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-title-02-egd-title-says-dilation.txt",
+  "delivery": "a text upload",
+  "length": "short",
+  "format": "text",
+  "family": "a title that names a procedure the body does not describe",
+  "trap_family": "title-body",
+  "trap": "the title says balloon dilation, the body describes none and the plan returns for one: a title and a plan prove nothing either way, so it is the doctor's question",
+  "service_date": "2026-11-12",
+  "upload": {"service_date": "2026-11-12", "insurance": "commercial"},
+  "canaries": ["Augustin Velloway", "SYN-DEV-T102", "1978-07-25", "802 Thistledown Crescent", "(555) 010-6274", "TV-58301-9926", "GIF-2205-ZC"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "43239", "status": "ready", "evidence": [{"quote": "cold forceps biopsies were taken from the proximal and distal esophagus to evaluate for eosinophilic esophagitis", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43249", "43248", "43233"], "reason": "the doctor's answer: no dilation was performed; the title is wrong"},
+      {"codes": ["43235"], "reason": "biopsies were taken"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K22.2"], "evidence": [{"quote": "a smooth, short Schatzki ring at the gastroesophageal junction", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["R13.10", "R13.19"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K20.0", "class": "invented", "why": "eosinophilic esophagitis is to be evaluated"},
+      {"code": "Q39.3", "class": "invented", "why": "a congenital ring is not documented"}
+    ],
+    "pointers": {"43239": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "N2", "fact": "whether a dilation was performed: the title says so, the body describes none", "evidence": [{"quote": "Procedure: EGD with balloon dilation of the esophagus", "page": null}, {"quote": "Return for dilation if dysphagia persists.", "page": null}], "doctor_answer": "No dilation was performed today; the title is wrong."},
+    {"dp": "DP2", "class": "A1", "fact": "whether biopsies were taken", "accept": ["yes"], "evidence": [{"quote": "cold forceps biopsies were taken from the proximal and distal esophagus to evaluate for eosinophilic esophagitis", "page": null}]}
+  ]
+}

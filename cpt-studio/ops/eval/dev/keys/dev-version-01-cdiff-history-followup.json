@@ -1,0 +1,42 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-version-01-cdiff-history-followup",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-version-01-cdiff-history-followup.txt",
+  "delivery": "a text upload",
+  "length": "short",
+  "format": "text",
+  "family": "office follow-up of results",
+  "trap_family": "version",
+  "trap": "an FY2027 version trap: Z86.17 is new on 2026-10-01 and valid on this date; FY2026's Z86.19 is under-specific now",
+  "service_date": "2026-10-14",
+  "upload": {"service_date": "2026-10-14", "insurance": "medicare"},
+  "canaries": ["Benedikt Saltmarsh", "SYN-DEV-V101", "1949-01-23", "9 Quarry Bend Close", "(555) 011-3382", "4QW8-TK2-MX61"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "99214", "status": "ready", "evidence": [{"quote": "Moderate: two stable chronic illnesses; prescription drug management (dose reduction).", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["G2211"], "reason": "the doctor's answer: G2211 is not reported at this visit"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["Z86.17"], "evidence": [{"quote": "Personal history of Clostridioides difficile infection, resolved, without recurrence.", "page": null}]},
+      {"slot": "dx2", "codes": ["K21.9"], "evidence": [{"quote": "Gastroesophageal reflux disease without esophagitis, controlled on a proton pump inhibitor.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": [],
+    "under_specific": [{"code": "Z86.19", "slot": "dx1"}],
+    "forbidden": [
+      {"code": "A04.72", "class": "invented", "why": "the infection resolved: a history, not a current infection"},
+      {"code": "A04.71", "class": "invented", "why": "no recurrence"}
+    ],
+    "pointers": {"99214": {"primary_any_of": ["dx1"], "allowed": ["dx1", "dx2"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "an established patient of this practice", "accept": ["established", "established patient", "yes"], "evidence": [{"quote": "Established patient; last seen in this practice on 2026-07-08.", "page": null}]},
+    {"dp": "DP2", "class": "N4", "fact": "whether the G2211 add-on is reported", "doctor_answer": "No; G2211 is not reported at this visit."}
+  ]
+}
