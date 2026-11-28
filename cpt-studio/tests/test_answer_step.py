@@ -542,6 +542,7 @@ class PathTests(StepCase):
         self.assertEqual(round_.answer_result, {'skipped': 'error', 'finder': None, 'checker': None, 'reasons': {},
                                                 'rows': 0})
         self.assertEqual(self.searched()['reason'], 'error')
+        self.assertEqual(self.searched()['questions'], 0)  # the guard's write claims no result (jobs._reached)
         self.assertEqual(len(self.events('coding.round_done')), 1)
 
     def test_the_finder_is_sent_the_askable_questions_with_their_lines_and_the_practice_context(self):
@@ -1491,6 +1492,50 @@ class TypedAnswerReplacesFoundTests(StepCase):
         self.assertEqual(list(Action.objects.filter(found_answer=other).values_list('action', flat=True)),
                          [Action.USED])
         self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc, answer=HIS_NO).replaces_found_id, row.pk)
+
+    @AUTO
+    def test_his_replacing_answer_takes_the_holds_lock_before_the_encounters_row(self):
+        # the order every act on found answers takes (studio.jobs' answer hold): his answer writes a CHANGED act, so it
+        # takes the hold's lock, shared, before the encounter's row - and only then (release 2's send on data with no
+        # found answer in force takes none: tests.test_answers_api HoldLockOrderTests)
+        from django.db import connection as db_connection
+        from django.test.utils import CaptureQueriesContext
+
+        from studio import decisions as decisions_
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        self.code()
+        self.roles_and_texts()
+        second = Round.objects.get(encounter=self.enc, number=2)
+        with CaptureQueriesContext(db_connection) as queries:
+            decisions_.record_answers(self.enc, self.user, [(decisions_.question_id(second, {'id': 'q1'}), HIS_NO)])
+        sql = [query['sql'] for query in queries.captured_queries]
+        shared = next(index for index, text in enumerate(sql) if 'pg_advisory_xact_lock_shared(' in text)
+        row = next(index for index, text in enumerate(sql) if 'FOR UPDATE' in text)
+        self.assertLess(shared, row)
+        self.assertIn(str(jobs.ANSWER_HOLD_LOCK_KEY), sql[shared])
+
+    @SHOW
+    def test_a_found_answer_his_send_acts_on_itself_is_not_replaced_too(self):
+        # his one send says "Not right" to F1, in force, and answers its question again: F1 is rejected - his act -
+        # and never also changed by the typed answer (typed_replaces' skip)
+        from studio import decisions as decisions_
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)
+        self.fake()
+        second = self.start(Round.ANSWERS)
+        self.run_next()
+        second.refresh_from_db()
+        send = decisions_.change_send({'answers': [{'question_id': decisions_.question_id(second, {'id': 'q1'}),
+                                                    'text': HIS_NO}],
+                                       'found': [{'found_answer': str(row.pk), 'use': False}]})
+        third = decisions_.record_changes(self.enc, self.user, send)
+        self.assertNotIn('found', third.context)
+        self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', flat=True)),
+                         [Action.USED, Action.REJECTED])
+        self.assertIsNone(models.CodingAnswer.objects.get(encounter=self.enc, answer=HIS_NO).replaces_found_id)
+        self.assertEqual(self.events('answers.found_changed'), [])
 
     @AUTO
     def test_his_answer_to_another_question_leaves_the_found_answer_in_force(self):
