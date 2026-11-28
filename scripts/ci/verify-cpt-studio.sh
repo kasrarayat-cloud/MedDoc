@@ -100,9 +100,9 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # the viewer's rule to the file the evaluation scorer is held to (FEATURES-SPEC R3-18), and which is named here so it
 # cannot leave the gate by vanishing; 77 with phase M2's seventeen (the release-3 JSON and page, the answer step, the
 # diagnosis approval, the answers file, the change of a found answer, record.json from the bundle, the practice
-# export, I7 and A5, the reports' diagnoses, the scorer's PDF reading), two of which are named here; the browser gate's
-# floor (F14) is at least 105 plus every new walk test: 126 with lane M's twenty-one (one in M1, seventeen and three
-# browser tests in M2).
+# export, I7 and A5, the reports' diagnoses, the scorer's PDF reading), two of which are named here; 78 with the bundle
+# never downloaded on live (decisions-3 M-Q2); the browser gate's floor (F14) is at least 105 plus every new walk test:
+# 127 with lane M's twenty-two (one in M1, seventeen and three browser tests in M2, one after decisions-3).
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -110,7 +110,7 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 77 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 78 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
       || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \

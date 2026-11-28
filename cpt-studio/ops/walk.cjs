@@ -80,6 +80,16 @@
  * joined over line breaks, only the printed quotations of the document set aside; scan_headers); the walk records
  * scan.files as skipped, never as passed, naming the files it saved, or saying none was downloaded.
  *
+ * Release 3 (FEATURES-SPEC R3-15 to R3-18; D-X-72 to D-X-76) reads each document's diagnoses, pointers, found answers,
+ * date of service and answer step, approves and undoes one diagnosis, and reads record.json through the bundle route
+ * (GET /api/encounters/<id>/bundle, a member.bundle_download read) on the paid test instance and the preview only -
+ * never on live, the deployed site through nginx or live's web ports 9150 and 9151, where that step is a skip
+ * (decisions-3 M-Q2; liveSite). The walk tells live by the address it is given: a tunnel that maps another loopback
+ * port to live's is not seen. The export mode (--practice-export, no browser) scans with the customer denylist each
+ * walked document's record.json and documents.csv, codes.csv, decisions.csv and answers.csv; manifest.json and
+ * SHA256SUMS (every file's sha256, by design: release 1, D2) and audit.csv (ids and counts) stay outside I7's scan, as
+ * the lead accepted (decisions-3 M-Q4; EXPORT_SCANNED_TABLES).
+ *
  * Nothing is retried. A failure is recorded and the walk goes on with the next document. A file named STOP in the
  * evidence directory stops the walk before the next upload. Everything is written to EVIDENCE_DIR/evidence.json (schema
  * cpt-studio-walk-evidence@2 - release 1 dropped the operator's credentials and added the operator gate's control and
@@ -204,10 +214,15 @@ const I7_REPORTS = ['export.approved.diagnoses', 'export.draft.diagnoses'];
 const I7_RECORD = ['bundle.', 'scan.bundle'];
 // What of a practice export is scanned with the customer denylist (I7): each document's record.json and the practice's
 // tables of documents, codes, decisions and answers - its wording. Not scanned: manifest.json and SHA256SUMS, which
-// carry every file's sha256 by design (release 1, D2: the practice checks its copy with them), the audit trail (ids
-// and counts, read whole by the lead), and the originals, converted documents and reports (the document is the
-// customer's own; a report's wording is ops/scan_customer.py's).
+// carry every file's sha256 by design (release 1, D2: the practice checks its copy with them), the audit trail
+// (audit.csv: ids and counts, read whole by the lead), and the originals, converted documents and reports (the document
+// is the customer's own; a report's wording is ops/scan_customer.py's). This is I7's scan as the lead accepted it
+// (decisions-3 M-Q4, 2026-11-28).
 const EXPORT_SCANNED_TABLES = ['documents.csv', 'codes.csv', 'decisions.csv', 'answers.csv'];
+// Live's own web ports (ops/eval/export_round.py and judge.py LIVE_WEB_PORTS, the same two): the release's port and its
+// switch-back pair. With the deployed site's hosts they are live, where the walk downloads no bundle (liveSite;
+// decisions-3 M-Q2).
+const LIVE_WEB_PORTS = [9150, 9151];
 
 class UsageError extends Error {}
 
@@ -247,6 +262,21 @@ function safeName(name) {
 
 function isLoopback(host) {
   return host === 'localhost' || host === '[::1]' || host === '::1' || /^127\.\d+\.\d+\.\d+$/.test(host);
+}
+
+// Whether ``base`` is live's (decisions-3 M-Q2: the walk downloads no bundle on live; the test instance and the preview
+// do). Live is the deployed site: reached through nginx - any host off the loopback (https://cpt.quillmd.com), or the
+// loopback at its default port, where the host's nginx listens - or straight at one of live's web ports. Not live: a
+// server reached straight on the loopback at a port of its own - the paid test instance (127.0.0.1:9940-9949,
+// acceptance-r3.json's port_range) and the preview (its test ports). A base URL that cannot be read is taken for live.
+function liveSite(base) {
+  let url;
+  try {
+    url = new URL(base);
+  } catch {
+    return true;
+  }
+  return !isLoopback(url.hostname) || url.port === '' || LIVE_WEB_PORTS.includes(Number(url.port));
 }
 
 // The origin --<name> gives: http(s), no user name or password, and plain http only on the loopback - a password is
@@ -3933,6 +3963,20 @@ async function fetchBundle(page, ctx, enc) {
   return { status: response.status(), headers: response.headers(), bytes: await response.body() };
 }
 
+// Release 3 (I7; D-X-76): record.json through the bundle route on the paid test instance and the preview, never on live
+// (decisions-3 M-Q2: liveSite), where each download would be a member.bundle_download read inside the member's bundle
+// limit. {bundle, checks}: on live no request is made and the step is a skip, never a pass, so I7's record.json part
+// reads "not checked" there.
+async function readBundle(page, ctx, enc) {
+  if (liveSite(ctx.base)) {
+    return { bundle: { live: true, status: null, bytes: 0 },
+      checks: [skip('bundle', `${ctx.base} is live: the walk downloads no bundle there; the test instance and the preview do (decisions-3 M-Q2)`)] };
+  }
+  const made = await fetchBundle(page, ctx, enc);
+  return { bundle: { live: false, status: made.status, bytes: made.bytes ? made.bytes.length : 0 },
+    checks: bundleChecks(made, enc, ctx, ctx.hits.bundle) };
+}
+
 // What of the encounter the page was served record.json's document block does not carry (R3-17: diagnoses with their
 // notes and decisions, each line's pointers, the found answers, the earlier answers' kinds, the corrected date) - the
 // block is the very payload of GET /api/encounters/<id>, so it equals the page's in every one; [] when it does.
@@ -4609,11 +4653,12 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
         // names the file).
       });
     }
-    // Release 3 (I7; D-X-76): record.json through the bundle route, after the decisions, so it holds them.
+    // Release 3 (I7; D-X-76): record.json through the bundle route, after the decisions, so it holds them; never on live
+    // (decisions-3 M-Q2: readBundle).
     await step('bundle', async () => {
-      const made = await fetchBundle(page, ctx, enc);
-      record.bundle = { status: made.status, bytes: made.bytes ? made.bytes.length : 0 };
-      add(...bundleChecks(made, enc, ctx, ctx.hits.bundle));
+      const read = await readBundle(page, ctx, enc);
+      record.bundle = read.bundle;
+      add(...read.checks);
     });
     await step('undo', async () => {
       const decided = approvedRow ? servedRow(enc.codes, approvedRow) : null;
@@ -4672,7 +4717,7 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
   add(...checkScan('scan.json', [...ctx.hits.json, ...ctx.hits.header], 'the customer API bodies and headers'),
     ...checkScan('scan.dom', ctx.hits.dom, 'the page'),
     ...(record.bundle?.status === 200 ? checkScan('scan.bundle', ctx.hits.bundle, 'record.json of the bundle')
-      : [skip('scan.bundle', 'no bundle was read')]),
+      : [skip('scan.bundle', record.bundle?.live ? 'no bundle is read on live (decisions-3 M-Q2)' : 'no bundle was read')]),
     skip('scan.files', record.downloads.length
       ? `the walk does not scan the PDF reports it downloaded (${record.downloads.map(item => item.path || item.suggested || item.kind).join(', ')}); ops/scan_customer.py scans their wording`
       : 'no report was downloaded'));
@@ -4858,6 +4903,8 @@ module.exports = {
   changeRequestProblems, changeRecordProblems, readZip, fetchBundle, recordDocumentProblems, recordRoundProblems,
   bundleChecks, namesCheck, i7Of, a5Of, filesUnder, sumsProblems, exportDocumentProblems, practiceExportChecks, walkI7,
   scanEvidenceI7, runPracticeExport, scorerDocument, writeReading,
+  // decisions-3 M-Q2: no bundle read on live
+  LIVE_WEB_PORTS, liveSite, readBundle,
 };
 
 if (require.main === module) {

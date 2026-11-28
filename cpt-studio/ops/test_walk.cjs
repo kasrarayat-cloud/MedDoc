@@ -2793,6 +2793,48 @@ test('record.json is read from the bundle the server zips (I7; D-X-76): held to 
   }
 });
 
+test('release 3 (decisions-3 M-Q2): the walk downloads no bundle on live - the paid test instance and the preview do', async () => {
+  // live: the deployed site through nginx (a host off the loopback, or the loopback at its default port) or live's web
+  // ports; a base URL that cannot be read is taken for live
+  for (const base of ['https://cpt.quillmd.com', BASE, 'https://cpt.quillmd.com:8443', 'http://127.0.0.1', 'https://localhost',
+    'http://127.0.0.1:9150', 'http://localhost:9151', 'http://[::1]:9150', 'not a url']) {
+    assert.equal(walk.liveSite(base), true, base);
+  }
+  // not live: a server straight on the loopback at a port of its own - the paid test instance (9940-9949), the preview
+  for (const base of ['http://127.0.0.1:9940', 'http://127.0.0.1:9949', 'http://localhost:9170', 'http://[::1]:9750']) {
+    assert.equal(walk.liveSite(base), false, base);
+  }
+  // live's web ports are the evaluation tools' (ops/eval/export_round.py and judge.py): one list, three readers
+  assert.deepEqual(walk.LIVE_WEB_PORTS, [9150, 9151]);
+  const evalSource = name => fs.readFileSync(path.join(__dirname, 'eval', name), 'utf8');
+  assert.match(evalSource('export_round.py'), /^LIVE_WEB_PORTS = frozenset\(\{9150, 9151\}\)$/m);
+  assert.match(evalSource('judge.py'), /^LIVE_WEB_PORTS = \(9150, 9151\)$/m);
+  // the step itself: on live no request is made and it is a skip, never a pass; on the test instance the route is asked
+  const asked = [];
+  const page = { request: { get: async (url, options) => {
+    asked.push([url, options.maxRedirects]);
+    return { status: () => 404, headers: () => ({ 'content-type': 'application/json' }), body: async () => Buffer.alloc(0) };
+  } } };
+  const enc = encounter();
+  const ctxAt = base => ({ base, scan: walk.scanContext({}), hits: { json: [], header: [], dom: [], file: [], bundle: [] } });
+  const live = await walk.readBundle(page, ctxAt('https://cpt.quillmd.com'), enc);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(live.checks.map(item => [item.id, item.status]), [['bundle', 'skip']]);
+  assert.match(live.checks[0].reason, /no bundle .*decisions-3 M-Q2/);
+  assert.deepEqual(live.bundle, { live: true, status: null, bytes: 0 });
+  // what I7 reads of a live walk: record.json not checked, so a live walk never shows I7
+  assert.deepEqual(walk.i7Of({ checks: [...live.checks, { id: 'scan.bundle', status: 'skip', reason: '' }] }).record_json,
+    { ran: false, failed: [] });
+  const instance = await walk.readBundle(page, ctxAt('http://127.0.0.1:9941'), enc);
+  assert.deepEqual(asked, [[`http://127.0.0.1:9941/api/encounters/${WALKED_ID}/bundle`, 0]]);
+  assert.deepEqual(failed(instance.checks), ['bundle.fetched']);
+  assert.deepEqual(instance.bundle, { live: false, status: 404, bytes: 0 });
+  // and the walk's bundle step is that function's, with nothing fetched beside it
+  const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
+  const step = source.slice(source.indexOf("await step('bundle', async () => {"), source.indexOf("await step('undo', async () => {"));
+  assert.ok(step.includes('await readBundle(page, ctx, enc);') && !step.includes('fetchBundle('), step);
+});
+
 // A practice export as studio/record_bundle.export_practice writes one: each document's folder (its original, record.json
 // and manifest.json naming each file's sha256), the practice's tables and manifest, and SHA256SUMS over every file.
 function writeSums(root) {
