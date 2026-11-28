@@ -24,14 +24,16 @@ import re
 import subprocess
 import tempfile
 import unittest
+import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
 if __package__:
-    from . import export_round, judge, key_check, leak_scan, quote_match, report, score
+    from . import answers_file, export_round, judge, key_check, leak_scan, quote_match, report, score
 else:  # pragma: no cover - run as a script from ops/eval/
+    import answers_file  # noqa: E402
     import export_round  # noqa: E402
     import judge  # noqa: E402
     import key_check  # noqa: E402
@@ -1458,7 +1460,87 @@ class ExportRefusalTests(unittest.TestCase):
 
 # --- the wiring --------------------------------------------------------------------------------------------------
 
+class AnswersFileTests(unittest.TestCase):
+    """The walk's answers file (D-X-76; decisions-2 Q9): the key's answers for the questions the reader mapped, by the
+    page's question ids, "Use all found answers", and the key's corrected date of service."""
+
+    @staticmethod
+    def page_id(key):
+        return str(uuid.uuid5(uuid.UUID(ROUND_1), key))  # studio/decisions.py question_id (pinned in WiringTests)
+
+    def test_each_mapped_question_gets_the_key_s_answer_by_the_page_s_id(self):
+        out, summary = answers_file.build(KEY, ADJ, synthetic_export(), ENCOUNTER, 1)
+        self.assertEqual(out['schema'], 'cpt-studio-walk-answers@1')
+        self.assertEqual((out['encounter'], out['round'], out['use_all_found'], out['service_date']), (ENCOUNTER, 1, True, None))
+        # DP2 (N2) its doctor_answer; DP1 and DP3 (A1, stated in the document) their first accepted value
+        self.assertEqual(out['answers'], [
+            {'question_id': self.page_id('q1'), 'text': 'average-risk screening'},
+            {'question_id': self.page_id('q2'), 'text': 'The procedure was on 2026-11-10.'},
+            {'question_id': self.page_id('q3'), 'text': 'tubular adenoma'}])
+        self.assertEqual(summary, {'round': 1, 'answered': 3, 'left': [], 'date_sent': False, 'date_as_entered': False})
+        # the latest round by default: round 2 asked nothing
+        latest, _ = answers_file.build(KEY, ADJ, synthetic_export(), ENCOUNTER)
+        self.assertEqual((latest['round'], latest['answers']), (2, []))
+
+    def test_a_question_no_point_covers_is_left_never_guessed(self):
+        adjudications = copy.deepcopy(ADJ)
+        del adjudications['mapping']['1:q3']
+        out, summary = answers_file.build(KEY, adjudications, synthetic_export(), ENCOUNTER, 1)
+        self.assertEqual([item['question_id'] for item in out['answers']], [self.page_id('q1'), self.page_id('q2')])
+        self.assertEqual(summary['left'], ['q3'])
+        key = copy.deepcopy(KEY)
+        key['decision_points'][1].pop('doctor_answer')  # an N2 point with nothing to say: left for the reader
+        self.assertEqual(answers_file.build(key, ADJ, synthetic_export(), ENCOUNTER, 1)[1]['left'], ['q2'])
+
+    def test_the_key_s_corrected_date_is_sent_unless_it_is_the_date_entered(self):
+        key = copy.deepcopy(KEY)
+        key['decision_points'][1]['doctor_correction'] = {'service_date': '2026-11-10'}
+        out, summary = answers_file.build(key, ADJ, synthetic_export(), ENCOUNTER, 1)
+        self.assertEqual((out['service_date'], summary['date_sent']), ('2026-11-10', True))
+        key['decision_points'][1]['doctor_correction'] = {'service_date': '2026-11-12'}  # the date entered at upload
+        out, summary = answers_file.build(key, ADJ, synthetic_export(), ENCOUNTER, 1)
+        self.assertEqual((out['service_date'], summary['date_as_entered']), (None, True))
+        key['decision_points'][0]['doctor_correction'] = {'service_date': '2026-11-09'}
+        with self.assertRaises(answers_file.AnswersFileError):
+            answers_file.build(key, ADJ, synthetic_export(), ENCOUNTER, 1)
+
+    def test_what_it_will_not_build_from(self):
+        export = synthetic_export()
+        export['encounters'][0]['rounds'][0]['state'] = 'failed'
+        cases = [(dict(KEY, schema='other'), ADJ, synthetic_export(), ENCOUNTER, 1),
+                 (KEY, dict(ADJ, schema='other'), synthetic_export(), ENCOUNTER, 1),
+                 (KEY, ADJ, dict(synthetic_export(), schema='other'), ENCOUNTER, 1),
+                 (KEY, ADJ, synthetic_export(), '00000000-0000-0000-0000-000000000000', 1),
+                 (KEY, ADJ, synthetic_export(), ENCOUNTER, 7),
+                 (KEY, ADJ, export, ENCOUNTER, 1)]
+        for args in cases:
+            with self.assertRaises(answers_file.AnswersFileError):
+                answers_file.build(*args)
+
+    def test_the_command_writes_a_private_file_once_and_says_counts_only(self):
+        with tempfile.TemporaryDirectory(prefix='laneM_answers_') as folder:
+            base = Path(folder)
+            for name, value in (('key.json', KEY), ('adj.json', ADJ), ('export.json', synthetic_export())):
+                (base / name).write_text(json.dumps(value), encoding='utf-8')
+            argv = ['--key', str(base / 'key.json'), '--adjudications', str(base / 'adj.json'), '--export',
+                    str(base / 'export.json'), '--encounter', ENCOUNTER, '--round', '1', '--out', str(base / 'answers.json')]
+            said = io.StringIO()
+            with contextlib.redirect_stderr(said):
+                self.assertEqual(answers_file.main(argv), 0)
+                self.assertEqual(answers_file.main(argv), 2)  # written once: never over an earlier file
+            self.assertEqual((base / 'answers.json').stat().st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads((base / 'answers.json').read_text(encoding='utf-8'))['round'], 1)
+            self.assertIn('3 question(s) answered', said.getvalue())
+            self.assertNotIn('tubular adenoma', said.getvalue())
+
+
 class WiringTests(unittest.TestCase):
+    def test_the_answers_file_names_questions_as_the_page_does(self):
+        # studio/decisions.py question_id: uuid5 of the round's id and the question's own id - answers_file.question_id
+        source = (CPT / 'studio' / 'decisions.py').read_text(encoding='utf-8')
+        self.assertIn("return str(uuid.uuid5(round_.pk, str(question.get('id') if isinstance(question, dict) else '')))", source)
+        self.assertEqual(answers_file.question_id(ROUND_1, 'q2'), str(uuid.uuid5(uuid.UUID(ROUND_1), 'q2')))
+
     def test_ci_runs_this_module_and_requires_it_to_pass(self):
         # decisions item 5, F15: the ops suite reaches ops/eval (this package), and CI names the module
         script = (REPO / 'scripts' / 'ci' / 'verify-cpt-studio.sh').read_text(encoding='utf-8')
