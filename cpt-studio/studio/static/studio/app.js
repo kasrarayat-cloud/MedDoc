@@ -5434,7 +5434,7 @@ if (typeof module === 'object' && module.exports) {
     diagnosesOf, rowsOf, foundOf, optionsOf, foundSources, typesAnswer, foundBlock, passageList, datePanel, automaticBanner,
     diagnosesSection, diagnosisRow, pointersLine, pointerText, changesWaiting, findQuote, pickFound, useAllFound, toggleChange,
     toggleReject, forgetPicks, redrawColumn, sendNote, ANSWERING, DX_TITLE, CANNOT_APPROVE, FOUND_LABEL, READ_AS, NOT_DOCUMENTED,
-    CHOSEN_LABEL, CORRECT_DATE, SEND_CHANGES, CODE_CHARS,
+    CHOSEN_LABEL, CORRECT_DATE, SEND_CHANGES, CODE_CHARS, uiState,
   };
 }
 if (typeof document !== 'undefined') boot();
