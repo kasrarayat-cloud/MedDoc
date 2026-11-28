@@ -1518,9 +1518,10 @@ class PreviewAnswersParityTests(r.CustomerCase, TestCase):
                 status, *error = case['answer']
                 if status == 201:
                     used = case['found_used'] if hasattr(jobs, 'FOUND_KEY') else 0
-                    self.assertEqual((response.status_code, answered['round']['trigger'], answered['round']['automatic'],
-                                      answered['round']['found_used']), (201, 'answers', False, used),
-                                     response.content[:300])
+                    # read so that a refusal where the table says 201 fails here by assertion, never by a KeyError
+                    round_ = answered.get('round') if isinstance(answered.get('round'), dict) else {}
+                    self.assertEqual((response.status_code, round_.get('trigger'), round_.get('automatic'),
+                                      round_.get('found_used')), (201, 'answers', False, used), response.content[:300])
                 elif status == 404:
                     self.assertEqual((response.status_code, answered), (404, {'error': error[0]}))
                 else:
