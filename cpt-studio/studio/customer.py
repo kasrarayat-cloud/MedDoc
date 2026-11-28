@@ -1649,6 +1649,14 @@ def found_quotes(row) -> list:
     return out
 
 
+def is_chosen_passage(quote, answer) -> bool:
+    """Whether the stored answer ``answer`` is the passage ``quote`` chosen in a conflict: its fixed rendering
+    (chosen_text) compared on one line both sides (decisions.chosen_answer) - a chosen answer is stored on one line
+    (lane INT's refutation round 1, records-3), one stored before that as the page sent it. Unambiguous: options that
+    differ only in white space are one option (D-X-66's key folds it). The page, the reports and record.json read it."""
+    return isinstance(answer, str) and decisions.chosen_answer(chosen_text(quote)) == decisions.chosen_answer(answer)
+
+
 def chosen_text(quote) -> str:
     """The fixed rendering of a passage picked in a conflict (R3-14): "The document says: «…» (page N)", without the page
     for a text or pasted document (D-X-66). The page sends it as his answer with chosen_from, verbatim; lane A's answers
@@ -1746,7 +1754,7 @@ def answer_rows_json(rows, found, members, running) -> list:
     for row in rows:
         chosen_from = getattr(row, 'chosen_from_id', None)
         chosen = found.rows.get(chosen_from) if chosen_from is not None else None
-        passage = [quote for quote in found_quotes(chosen) if chosen_text(quote) == row.answer][:1] if chosen else []
+        passage = [quote for quote in found_quotes(chosen) if is_chosen_passage(quote, row.answer)][:1] if chosen else []
         out.append((row.answered_at, 0, str(row.pk), {
             'question': shown(row.question), 'answer': row.answer, 'by': row.answered_by.label(),
             'at': iso(row.answered_at), 'kind': CHOSEN if chosen_from is not None else PRACTICE, 'id': str(row.pk),

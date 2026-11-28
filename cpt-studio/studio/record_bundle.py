@@ -78,8 +78,8 @@ def _answers(round_, found=customer.NO_FOUND) -> list:
     for row in rows:
         chosen_from, replaces = getattr(row, 'chosen_from_id', None), getattr(row, 'replaces_found_id', None)
         chosen = found.rows.get(chosen_from) if chosen_from is not None else None
-        passage = ([quote for quote in customer.found_quotes(chosen) if customer.chosen_text(quote) == row.answer][:1]
-                   if chosen is not None else [])
+        passage = ([quote for quote in customer.found_quotes(chosen)
+                    if customer.is_chosen_passage(quote, row.answer)][:1] if chosen is not None else [])
         out.append({'question': customer.shown(row.question), 'answer': row.answer, 'by': row.answered_by.label(),
                     'at': customer.iso(row.answered_at),
                     'kind': customer.CHOSEN if chosen_from is not None else customer.PRACTICE,

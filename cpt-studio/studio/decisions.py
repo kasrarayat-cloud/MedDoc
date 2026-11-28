@@ -706,6 +706,16 @@ def _icd10_on(workspace) -> bool:
     return icd10 in ICD10_ON
 
 
+def chosen_answer(text: str) -> str:
+    """A passage he chose in a conflict as its CodingAnswer stores it (lane INT's refutation round 1, records-3; the
+    lead's D-X-104): on one line, every run of white space one space (prompts._one_line's rule), so no document text
+    starts a line of release 2's "The practice answered earlier questions" block after a switch-back - release 2 copies
+    a stored answer into its coder's text as it is, and only release 3's context writes it on one line. The page sends
+    the option exactly (_chosen_matches), and the readers that find the chosen passage again compare on one line
+    (studio.customer.is_chosen_passage), a row stored before this as the page sent it too."""
+    return ' '.join(text.split())
+
+
 def _chosen_matches(row, latest, question, text) -> bool:
     """Whether ``text``, an answer to the question the page names ``question`` (question_id), is exactly one of the
     options the found answer ``row`` offers (studio.fable.answers.options; D-F-33, D-X-66), ``row`` being of the latest
@@ -799,7 +809,8 @@ def record_changes(encounter, user, send) -> models.CodingRound:
         if agent_replaces(user, leaving):
             raise Refused(403, PERSON_APPROVES)  # D-X-94: on real documents a person replaces it, before any write
         for question, text, chosen in send.items:
-            Answer.objects.create(encounter=locked, round=latest, question=asked[question]['text'], answer=text,
+            Answer.objects.create(encounter=locked, round=latest, question=asked[question]['text'],
+                                  answer=text if chosen is None else chosen_answer(text),
                                   answered_by=user, chosen_from=found[chosen] if chosen is not None else None,
                                   replaces_found=_replaced_by(replaced, latest, asked[question]))
         _record_replaced(locked, user, leaving)

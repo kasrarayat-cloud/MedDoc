@@ -252,7 +252,7 @@ def _chosen(answer, found) -> dict:
     pages of every passage it was chosen among, who chose it and when."""
     conflict = found.rows.get(getattr(answer, 'chosen_from_id', None))
     passages = customer.found_quotes(conflict) if conflict is not None else []
-    quote = next((item for item in passages if customer.chosen_text(item) == answer.answer), None)
+    quote = next((item for item in passages if customer.is_chosen_passage(item, answer.answer)), None)
     return {'kind': 'chosen', 'question': answer.question, 'answer': answer.answer, 'quote': quote,
             'pages': sorted({item['page'] for item in passages if item['page']}), 'by': answer.answered_by.label(),
             'at': answer.answered_at}
