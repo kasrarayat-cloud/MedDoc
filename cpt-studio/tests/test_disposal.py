@@ -29,6 +29,7 @@ from django.db import OperationalError, connection, transaction
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
+from dictation import models as dm  # Dictation Studio (DS-8): the widened model graph
 from studio import audit, disposal, intake, jobs, maintenance, models, storage
 from studio.fable import document as fable_document
 from studio.management.commands import dispose as dispose_cmd
@@ -324,12 +325,54 @@ class ModelGraphTests(SimpleTestCase):
 
     def test_every_model_with_a_path_to_the_phi_tables_is_destroyed_or_kept_by_name(self):
         listed = {model for model, _ in disposal.DISPOSAL_TABLES} | set(disposal.KEPT_MODELS)
+        listed |= set(disposal.dictation_models_listed())  # Dictation Studio (DS-8): its tables, a disposal list too
         reaching = {model for model in apps.get_models() if self.reaches(model)}
         self.assertTrue(reaching)  # the control: the walk finds the graph
         self.assertEqual(sorted(model.__name__ for model in reaching - listed), [])
         disposed = [model for model, _ in disposal.DISPOSAL_TABLES]
         self.assertEqual(len(disposed), len(set(disposed)))
         self.assertEqual(set(disposed) & set(disposal.KEPT_MODELS), set())  # a table is destroyed or kept, never both
+
+    def test_every_model_with_a_path_to_a_practice_is_destroyed_or_kept_by_name(self):
+        """Dictation Studio (DS-8; SPEC 3.3): an unsigned dictation reaches none of the three tables above, so the rule
+        widens - every model with a path to Workspace is in a disposal list or kept with a reason."""
+        listed = ({model for model, _ in disposal.DISPOSAL_TABLES} | set(disposal.KEPT_MODELS)
+                  | set(disposal.dictation_models_listed()))
+        reaching = {model for model in apps.get_models()
+                    if any(target is models.Workspace for target in self.walk(model))}
+        self.assertIn(dm.Dictation, reaching)  # the control: the walk finds a dictation's path to its practice
+        self.assertEqual(sorted(model._meta.label for model in reaching - listed), [])
+        dictation = disposal.dictation_models_listed()
+        self.assertEqual(len(dictation), len(set(dictation)))
+        self.assertEqual(set(dictation) & set(disposal.KEPT_MODELS), set())  # destroyed or kept, never both
+        self.assertEqual(set(dictation) & {model for model, _ in disposal.DISPOSAL_TABLES}, set())
+        for model in (dm.VendorCopyDeletion, dm.VendorCopyDeletionDone):  # V1-D-22: kept, with the reason
+            self.assertIn(model, disposal.KEPT_MODELS)
+        self.assertEqual({model for model in apps.get_app_config('dictation').get_models()},
+                         set(dictation) | {dm.DictationAccess, dm.VendorCopyDeletion, dm.VendorCopyDeletionDone})
+
+    def walk(self, model):
+        """Every model ``model`` reaches by its foreign keys."""
+        seen, todo = set(), [model]
+        while todo:
+            for target in self.forward(todo.pop()):
+                if target not in seen:
+                    seen.add(target)
+                    todo.append(target)
+        return seen
+
+    def test_every_dictation_path_leads_to_its_dictation_or_practice(self):
+        for model, path in disposal.DICTATION_TABLES:
+            with self.subTest(model=model.__name__):
+                current = model
+                for name in (path.split('__') if path else ()):
+                    current = current._meta.get_field(name).related_model
+                self.assertIs(current, dm.Dictation)
+        for model, path in disposal.DICTATION_PRACTICE_TABLES:
+            current = model
+            for name in path.split('__'):
+                current = current._meta.get_field(name).related_model
+            self.assertIs(current, models.Workspace)
 
     def test_every_path_leads_to_the_encounter(self):
         for model, path in disposal.DISPOSAL_TABLES:

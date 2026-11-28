@@ -81,6 +81,22 @@ class MigrationChainTests(TestCase):
     def test_the_models_and_their_migrations_agree(self):
         call_command('makemigrations', 'dictation', check=True, dry_run=True, verbosity=0)  # a difference exits 1
 
+    def test_a_model_changed_without_its_migration_fails_the_check(self):
+        """DS-3's other half, the negative control of the test above: a field added to a Dictation model with no
+        migration makes makemigrations dictation --check exit 1; the field is taken away again whatever happens."""
+        field = djmodels.CharField(max_length=5, default='', blank=True)
+        field.contribute_to_class(dm.AudioSegment, 'synthetic_unmigrated')
+        try:
+            with self.assertRaises(SystemExit) as stopped:
+                call_command('makemigrations', 'dictation', check=True, dry_run=True, verbosity=0)
+            self.assertEqual(stopped.exception.code, 1)
+        finally:
+            dm.AudioSegment._meta.local_fields.remove(field)
+            dm.AudioSegment._meta._expire_cache()
+            if hasattr(dm.AudioSegment, 'synthetic_unmigrated'):
+                delattr(dm.AudioSegment, 'synthetic_unmigrated')
+        call_command('makemigrations', 'dictation', check=True, dry_run=True, verbosity=0)  # and agree again
+
 
 class ModelShapeTests(TestCase):
     def test_every_planned_model_exists_and_no_other(self):
