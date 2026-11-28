@@ -809,8 +809,9 @@ def _code(job, round_):
     try:
         plan = _answer_plan(job, round_, combined['questions'],
                             list(combined['codes']) + list(found.get('diagnoses') or []))
-    except Exception:  # noqa: BLE001 - logged; the step is skipped, never the round failed for it
-        log.exception('the answer step\'s rules could not be read for round %s; it is not searched', round_.pk)
+    except Exception as exc:  # noqa: BLE001 - logged; the step is skipped, never the round failed for it
+        log.error('the answer step\'s rules could not be read for round %s (%s); it is not searched', round_.pk,
+                  type(exc).__name__)
         plan = None
     if plan is None:
         _update_round(round_, **written, state=Round.DONE, error='', failure_kind='', finished_at=timezone.now())
@@ -832,7 +833,9 @@ def _code(job, round_):
 # an unreadable or malformed reply, an exception - the round is written done with its codes and questions, the reason
 # kept in its answer_result and in its answers.searched audit row. Every send it makes is a send of _send's discipline
 # (the Stop, the holds, the free count audited first, the ceiling, a slot, the run reserved before any network I/O),
-# with _answer_refused for its refusals; a paid answer read is never sent again (D-X-58).
+# with _answer_refused for its refusals; a paid answer read is never sent again (D-X-58). What the step logs of an error
+# is the round's id and the exception's class, never its message or traceback: a database error's message can quote the
+# row it refused, a passage of the document among its values (ids and counts only).
 
 AUTO_ANSWER_SEARCHES = ('show', 'auto')  # AUTO_ANSWER's modes that run the step (rule 1); 'off' runs none
 AUTO_ANSWER_AUTOMATIC = 'auto'  # the mode in which a fully answered round starts the automatic round (policy P1)
@@ -968,17 +971,17 @@ def _answer_step(job, round_, document, coder, plan, round_done) -> dict:
         search.skipped = STEP_STOPPED
     except Requeue:
         search.skipped = BUSY
-    except Exception:  # noqa: BLE001 - logged; the step never fails its round (D-X-60)
-        log.exception('the answer step failed unexpectedly for round %s', round_.pk)
+    except Exception as exc:  # noqa: BLE001 - logged; the step never fails its round (D-X-60)
+        log.error('the answer step failed unexpectedly for round %s (%s)', round_.pk, type(exc).__name__)
         search.skipped = STEP_ERROR
     try:
         return _end_search(job, round_, document, plan, search, round_done)
-    except Exception:  # noqa: BLE001 - logged; the guard below writes the round done with its questions
-        log.exception('the answer step could not record the search of round %s', round_.pk)
+    except Exception as exc:  # noqa: BLE001 - logged; the guard below writes the round done with its questions
+        log.error('the answer step could not record the search of round %s (%s)', round_.pk, type(exc).__name__)
     try:
         return _end_search(job, round_, document, plan, search, round_done, guard=True)
     except Exception as exc:  # noqa: BLE001 - logged; the stale sweep settles the round (D-X-60)
-        log.exception('the answer step could not write round %s done', round_.pk)
+        log.error('the answer step could not write round %s done (%s)', round_.pk, type(exc).__name__)
         raise AnswerStepUnsettled(str(round_.pk)) from exc
 
 
@@ -1092,8 +1095,9 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
             try:
                 with transaction.atomic():  # a savepoint: a failure starts no automatic round and keeps the rows
                     automatic = _queue_automatic_round(job, round_, locked)
-            except Exception:  # noqa: BLE001 - logged; the member's next act starts the next round
-                log.exception('the automatic round after round %s could not be queued; none was', round_.pk)
+            except Exception as exc:  # noqa: BLE001 - logged; the member's next act starts the next round
+                log.error('the automatic round after round %s could not be queued (%s); none was', round_.pk,
+                          type(exc).__name__)
                 automatic = None
     return {'answers': {'questions': asked, 'accepted': accepted, 'rows': len(rows), 'skipped': record['skipped'],
                         'automatic_round': str(automatic.pk) if automatic is not None else None}}
@@ -1197,8 +1201,9 @@ def worker_stopping() -> bool:
         try:
             if should_stop():
                 return True
-        except Exception:  # noqa: BLE001 - logged; a stop signal that cannot answer is read as a stop
-            log.exception('the worker stop signal could not be read; the answer step reads it as a stop')
+        except Exception as exc:  # noqa: BLE001 - logged; a stop signal that cannot answer is read as a stop
+            log.error('the worker stop signal could not be read (%s); the answer step reads it as a stop',
+                      type(exc).__name__)
             return True
     return False
 

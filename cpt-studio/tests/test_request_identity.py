@@ -1461,11 +1461,14 @@ def searched_requests(ws, user, case, *, corrected=False) -> tuple:
     else:
         reader, checker = r.reader_message(RELEASE_1_READER), r.checker_message(RELEASE_1_CHECKER)
     cite = r3_found_cite(case)
-    found = [r.found('q1', answer=R3_FOUND_READINGS[0], value='yes', read='page 1'),
-             r.found('q2', answer=R3_FOUND_READINGS[1], value='yes', read='page 1')]
+    # every value that reaches a request or the next round's context is written here, not left to the shared builders'
+    # defaults (only the replies' prose comes from them, and no request carries it)
+    found = [r.found('q1', 'answered', answer=R3_FOUND_READINGS[0], value='yes', read='page 1'),
+             r.found('q2', 'answered', answer=R3_FOUND_READINGS[1], value='yes', read='page 1')]
+    verdicts = [r.verdict('q1', 'agree', alone=True), r.verdict('q2', 'agree', alone=True)]
     fake = f.FakeCoder(reader=f.succeeded(reader), checker=f.succeeded(checker),
                        answer_finder=f.succeeded(r.finder_message(found, cites={'q1': [cite], 'q2': [cite]})),
-                       answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1'), r.verdict('q2')])))
+                       answer_checker=f.succeeded(r.answer_checker_message(verdicts)))
     with mock.patch.object(fable_client, 'coder', return_value=fake):
         jobs.run_job(jobs.claim_next())
         jobs.run_job(jobs.claim_next())  # the automatic round
