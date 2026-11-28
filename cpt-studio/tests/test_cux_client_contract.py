@@ -77,13 +77,14 @@ VERSION_COPIES = (
 # (studio.client_contract): a report's download and the in-page view of the original (api_view(contract=False)), and the
 # record bundle (studio.bundle_api, release 1's D2). ContractTests proves the server serves each without the header
 # (the view's own 404 for an id that is not there, never the 409), so OneValueTests lets the walk fetch these, and only
-# these, without CLIENT_HEADERS, as the browser does. One walk read does, by design: fetchView, its in-page read of the
-# original's view (/api/encounters/{id}/original?view=1, the view_url the server gives), which documentReading runs in
-# the page with the member's session and which ops/test_walk.cjs holds self-contained, so it never names
-# CLIENT_HEADERS. WALK_READS_WITHOUT_THE_HEADER lists it, and every other request the walk writes with an /api/ path
-# names the build, its bundle request too since lane M's 5c045eb21: OneValueTests holds the walk to both, reading each
-# request it writes with fetch() or XMLHttpRequest in the page, a request context's method or .goto (walk_requests).
-# {id} is the path's id.
+# these, without CLIENT_HEADERS, as the browser does (the page's own download, which the walk's export clicks, is the
+# browser's). One request the walk writes does, by design: fetchView, its in-page read of the original's view
+# (/api/encounters/{id}/original?view=1, the view_url the server gives), which documentReading runs in the page with
+# the member's session and which ops/test_walk.cjs holds self-contained, so it never names CLIENT_HEADERS.
+# WALK_READS_WITHOUT_THE_HEADER lists it, and every other request the walk writes with an /api/ path names the build,
+# its bundle request too since lane M's 5c045eb21: OneValueTests holds the walk to both, reading each request it writes
+# with fetch() or XMLHttpRequest in the page, a request context's method or .goto (walk_requests). {id} is the path's
+# id.
 DOWNLOADS = ('/api/reports/{id}/download', '/api/encounters/{id}/original', '/api/encounters/{id}/bundle')
 # The walk's reads that go without CLIENT_HEADERS to one of DOWNLOADS, each named in DOWNLOADS' paragraph above
 # (lane F's refutation repair round 3: the paragraph had said no call of the walk's went without it, and fetchView
