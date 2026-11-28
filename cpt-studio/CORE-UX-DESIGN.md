@@ -123,8 +123,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
 - Release 3, diagnoses and the date of service (R3-16; D-X-54, the lead's U-Q1): a round's diagnoses are shown by the
   round's own ICD-10 mode, fixed when the round was made, with their pointers on each code line and the official list's
   note; they are decided as codes are, with the diagnosis attestation. Once ICD-10 is turned off for the workspace, a
-  round coded with it on keeps showing them, read-only (no decision buttons), and keeps its corrected date; the setting
-  in force governs the rounds made from then on and the controls. "Correct the date of service" is offered to an owner
+  round coded with it on keeps showing them, with their decision buttons, and keeps its corrected date, so the document
+  can always be finished; the setting in force governs only the rounds made from then on (decisions-3's U-Q1), and with
+  it the date's correction, which goes into the next round. "Correct the date of service" is offered to an owner
   or a reviewer with ICD-10 on while no job runs; the corrected date reads "Date of service corrected by {who} on
   {date}: {corrected} (entered at upload: {typed})."
 - Decisions: Approve opens the review dialog with the attestation; Reject asks for an optional note; Undo revokes. A

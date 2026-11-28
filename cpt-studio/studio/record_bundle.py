@@ -32,9 +32,10 @@ the round, its diagnosis lines' included: one table), its answers found in the d
 its passages and its reading apart, and its acts with who and when -, each answer's kind (the practice's, or a passage
 chosen between passages that say different things, with that passage) and the found answer it was chosen from or
 replaces, whether the round was started by itself (automatic), and the corrected date of service it was coded with.
-Diagnoses are shown by the round's own ICD-10 mode (the lead's U-Q1), so a round coded with ICD-10 off - release 2's,
-or any round outside the features' scope - carries none. The practice export adds diagnoses.csv and found_answers.csv
-(header only when there is none), and its manifest the same rows; release 2's five tables keep their columns.
+Diagnoses are shown, and their allowed actions given, by the round's own ICD-10 mode (the lead's U-Q1, decisions-3),
+so a round coded with ICD-10 off - release 2's, or any round outside the features' scope - carries none. The practice
+export adds diagnoses.csv and found_answers.csv (header only when there is none), and its manifest the same rows;
+release 2's five tables keep their columns.
 """
 from __future__ import annotations
 
@@ -115,15 +116,14 @@ def _decisions(round_) -> list:
     return [{'line': row.line, 'code': row.code, **customer.decision_json(row)} for row in rows]
 
 
-def round_record(round_, can_review: bool, *, live_icd10: bool = False, found=customer.NO_FOUND,
-                 members=frozenset()) -> dict:
-    """One round of record.json (module docstring). ``live_icd10``: ICD-10 on for the workspace now (only a diagnosis's
-    allowed actions read it, as the page's do); ``found`` and ``members``: the encounter's found answers and its
+def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=frozenset()) -> dict:
+    """One round of record.json (module docstring); its diagnoses' allowed actions are the page's - by the round's own
+    ICD-10 mode, for a member who may review (U-Q1). ``found`` and ``members``: the encounter's found answers and its
     workspace's members, read once for every round (record_json)."""
     context = round_.context if isinstance(round_.context, dict) else {}
     current = state.current_decisions(round_) if round_.state == Round.DONE else {}
     # the page's own rows: each code row with its pointers and CPT-line fact, each note computed as the page computes it
-    view = customer.coded_round(round_, current, can_review, live_icd10, savepoint=True)
+    view = customer.coded_round(round_, current, can_review, savepoint=True)
     named = {item['line']: item['code'] for item in view.diagnoses}
     return {'number': round_.number, 'trigger': round_.trigger, 'state': round_.state,
             'created_at': customer.iso(round_.created_at), 'started_at': customer.iso(round_.started_at),
@@ -141,14 +141,12 @@ def record_json(encounter, membership, *, now=None) -> dict:
     """record.json of ``encounter`` for ``membership`` (anything with ``can_review``) - see the module."""
     now = now or timezone.now()
     can_review = bool(membership.can_review)
-    icd10, _auto_answer = customer.member_modes(membership)  # the export's reader holds no workspace: both off
     found = customer.found_records(encounter)
     members = customer.workspace_members(encounter) if found.rows else frozenset()
     rounds = Round.objects.filter(encounter_id=encounter.pk).order_by('number')
     return {'format': FORMAT, 'generated_at': customer.iso(now),
             'document': customer.encounter_json(encounter, membership, now=now),
-            'rounds': [round_record(round_, can_review, live_icd10=icd10 in customer.ICD10_ON, found=found,
-                                    members=members) for round_ in rounds]}
+            'rounds': [round_record(round_, can_review, found=found, members=members) for round_ in rounds]}
 
 
 # --- the files of a document --------------------------------------------------------------------------------------------

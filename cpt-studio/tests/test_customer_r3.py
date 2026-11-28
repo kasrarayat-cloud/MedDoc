@@ -123,56 +123,57 @@ class FeatureGateTests(SimpleTestCase):
             self.assertEqual(customer.feature_modes(object()), ('checker', 'auto'))
         self.assertEqual(customer.ICD10_ON, ('on', 'checker'))
 
-    def test_a_round_coded_with_icd10_off_shows_nothing_of_the_diagnoses_whatever_the_live_setting(self):
-        # U-Q1: the round's own mode decides what is shown; a round coded with ICD-10 off is release 2's, the live
-        # setting turned on since or not, and nothing is checked
+    def test_a_round_coded_with_icd10_off_shows_nothing_of_the_diagnoses(self):
+        # U-Q1: the round's own mode decides what is shown - the page's rows take no live setting at all (the page's
+        # cases with the setting on and off are EncounterTests'); a round coded with ICD-10 off is release 2's, and
+        # nothing is checked
         round_ = coded([cpt('L1', '45385', pointers=['D1'])], [dx('D1', 'K63.5', ref=reference('not_checked'))],
                        cpt_lines={'L1': fact('45385', '453.85', 'not_checked')}, icd10=None)
         double = lists({'K63.5': reference('valid', 'Valid.')})
-        for live in (False, True):
-            with self.subTest(live=live), round_modes(), mock.patch.object(customer, '_icd10cm', double):
-                codes, diagnoses = customer.coded_rows(round_, {}, True, live)
-                self.assertEqual(diagnoses, [])
-                self.assertEqual([(c['diagnoses'], c['second_check_diagnoses'], c['reference']) for c in codes],
-                                 [([], None, None)])
+        with round_modes(), mock.patch.object(customer, '_icd10cm', double):
+            codes, diagnoses = customer.coded_rows(round_, {}, True)
+        self.assertEqual(diagnoses, [])
+        self.assertEqual([(c['diagnoses'], c['second_check_diagnoses'], c['reference']) for c in codes],
+                         [([], None, None)])
         double.check_codes.assert_not_called()
 
-    def test_a_round_coded_with_icd10_on_keeps_its_diagnoses_read_only_once_the_setting_is_off(self):
-        # U-Q1 (D-X-54): shown by the round's own mode, with its pointers, its facts and its decisions; the live setting
-        # off takes the controls away from everyone - approve, reject and undo alike - and nothing else
+    def test_a_round_coded_with_icd10_on_is_shown_and_decided_by_its_own_mode(self):
+        # U-Q1 as decisions-3 revised it (D-X-54): shown by the round's own mode, with its pointers, its facts and its
+        # decisions, and decided by it - a reviewer has the controls, a viewer none, and nothing else differs
         decided = SimpleNamespace(pk=uuid.uuid4(), action='approve', reviewer=SimpleNamespace(label=lambda: 'Reviewer'),
                                   created_at=T0, note='')
         for mode in ('on', 'checker'):
             round_ = coded([cpt('L1', 'Z1211', pointers=['D1', 'D2'])], [dx('D1', 'K63.5'), dx('D2', 'Z12.11')],
                            cpt_lines={'L1': fact('Z1211', 'Z12.11', 'valid')}, icd10=mode)
             with self.subTest(mode=mode), round_modes(), mock.patch.object(customer, '_icd10cm', lists()):
-                codes, off = customer.coded_rows(round_, {'D1': decided}, True, False)
-                _codes, on = customer.coded_rows(round_, {'D1': decided}, True, True)
-                self.assertEqual([item['code'] for item in off], ['K63.5', 'Z12.11'])
-                self.assertEqual([item['allowed_actions'] for item in off], [[], []])
-                self.assertEqual([item['allowed_actions'] for item in on], [['revoke'], ['approve', 'reject']])
-                self.assertEqual(off[0]['decision']['action'], 'approve', 'a decision made stays shown')
+                codes, reviewer = customer.coded_rows(round_, {'D1': decided}, True)
+                _codes, viewer = customer.coded_rows(round_, {'D1': decided}, False)
+                self.assertEqual([item['code'] for item in reviewer], ['K63.5', 'Z12.11'])
+                self.assertEqual([item['allowed_actions'] for item in reviewer], [['revoke'], ['approve', 'reject']])
+                self.assertEqual([item['allowed_actions'] for item in viewer], [[], []])
+                self.assertEqual(viewer[0]['decision']['action'], 'approve', 'a decision made is shown to everyone')
                 self.assertEqual([p['letter'] for p in codes[0]['diagnoses']], ['A', 'B'])
                 self.assertEqual(codes[0]['reference'], {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'})
-                self.assertEqual([{**item, 'allowed_actions': []} for item in on], off, 'only the controls differ')
+                self.assertEqual([{**item, 'allowed_actions': []} for item in reviewer], viewer,
+                                 'only the controls differ')
 
     def test_without_lane_cs_reader_no_round_shows_diagnoses(self):
         round_ = coded([cpt('L1', '45385')], [dx('D1', 'K63.5')])
         with mock.patch.object(jobs, 'round_icd10', None, create=True):
-            self.assertEqual(customer.coded_rows(round_, {}, True, True)[1], [])
+            self.assertEqual(customer.coded_rows(round_, {}, True)[1], [])
         self.assertIsNone(customer.round_icd10_mode(None))
 
     def test_before_a_done_round_the_keys_are_empty(self):
         round_ = coded([cpt('L1', '45385')], [dx('D1', 'K63.5')], state=Round.RUNNING)
         with round_modes():
-            self.assertEqual(customer.coded_rows(round_, {}, True, True), ([], []))
+            self.assertEqual(customer.coded_rows(round_, {}, True), ([], []))
 
 
 class DiagnosisTests(SimpleTestCase):
     def rows(self, round_, current=None, can_review=True, answer=None, raises=None):
         double = lists(answer, raises)
         with round_modes(), mock.patch.object(customer, '_icd10cm', double):
-            codes, diagnoses = customer.coded_rows(round_, current or {}, can_review, True)
+            codes, diagnoses = customer.coded_rows(round_, current or {}, can_review)
         return codes, diagnoses, double.check_codes
 
     def test_letters_label_the_list_in_its_order_and_none_from_the_thirteenth(self):
@@ -244,7 +245,7 @@ class DiagnosisTests(SimpleTestCase):
     def test_without_lane_rs_module_the_stored_states_are_shown(self):
         round_ = coded([], [dx('D1', 'K74.0A', ref=reference('not_installed'))])
         with round_modes(), mock.patch.object(customer, '_icd10cm', None):
-            _codes, diagnoses = customer.coded_rows(round_, {}, True, True)
+            _codes, diagnoses = customer.coded_rows(round_, {}, True)
         self.assertEqual(diagnoses[0]['reference'], {'state': 'not_installed', 'text': customer.NOT_INSTALLED_TEXT,
                                                      'checked_on_read': False})
 
@@ -576,7 +577,8 @@ class EncounterTests(r.CustomerCase, TestCase):
 
     def test_a_round_coded_with_icd10_on_keeps_its_corrected_date_once_the_setting_is_off(self):
         # U-Q1: what the round shown was coded with stays shown - its corrected date with who and when - and the live
-        # setting off takes away only the control (can_correct_date); a round coded with ICD-10 off shows none
+        # setting off takes away only the date's correction (can_correct_date: what a send carries into a new round);
+        # a round coded with ICD-10 off shows none
         enc = self.done()
         models.Encounter.objects.filter(pk=enc.pk).update(
             user_values={**enc.user_values, 'service_date_corrected': '2026-11-03'})
@@ -592,6 +594,31 @@ class EncounterTests(r.CustomerCase, TestCase):
                                                            if key not in ('icd10', 'service_date_corrected')})
         with round_modes(), mock.patch.object(customer, '_features', features('off', 'off')):
             self.assertIsNone(customer.encounter_json(enc, self.membership())['service_date_corrected'])
+
+    def test_a_round_coded_with_icd10_on_keeps_the_controls_to_decide_its_diagnoses_once_the_setting_is_off(self):
+        # U-Q1 as decisions-3 revised it: a round's diagnoses are shown AND decided by the round's own ICD-10 mode, so a
+        # document coded with ICD-10 on can always be finished; the live setting governs only new rounds - the date's
+        # correction follows it, the diagnoses' controls never do. The stored rows come through diagnosis_rows:
+        # CodingRound has no diagnoses column before lane C's merge (U2 repeats this over stored rows).
+        enc = self.done()
+        round_ = Round.objects.filter(encounter=enc).order_by('-number').first()
+        Round.objects.filter(pk=round_.pk).update(context={**round_.context, 'icd10': 'on'})
+        stored = [dx('D1', 'K63.5'), dx('D2', 'Z12.11')]
+        seen = {}
+        for live in ('off', 'on'):
+            with self.subTest(live=live), round_modes(), \
+                    mock.patch.object(customer, '_features', features(live, 'off')), \
+                    mock.patch.object(customer, 'diagnosis_rows', return_value=stored), \
+                    mock.patch.object(customer, '_icd10cm', lists()):
+                seen[live] = customer.encounter_json(enc, self.membership())
+                viewer = customer.encounter_json(enc, self.membership(self.viewer))
+                self.assertEqual([item['line'] for item in seen[live]['diagnoses']], ['D1', 'D2'])
+                self.assertEqual([item['allowed_actions'] for item in seen[live]['diagnoses']],
+                                 [['approve', 'reject']] * 2, 'a reviewer may decide them')
+                self.assertEqual([item['allowed_actions'] for item in viewer['diagnoses']], [[], []])
+        self.assertEqual(seen['off']['diagnoses'], seen['on']['diagnoses'], 'the live setting changes nothing of them')
+        self.assertEqual((seen['off']['can_correct_date'], seen['on']['can_correct_date']), (False, True),
+                         'the date is corrected for a new round, so the live setting governs it')
 
     def test_the_session_carries_the_diagnosis_attestation(self):
         membership = self.membership()

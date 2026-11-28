@@ -212,9 +212,11 @@ Release 3 (R3-15; rulings D-X-64, D-X-66, D-X-74). Every new key is present on e
 where it does not apply: for a round coded with ICD-10 off, with the answer step off, or in a workspace outside the
 features' scope (neurosurgery and orthopedic surgery in release 3), the encounter is release 2's with those keys empty.
 The diagnoses, the code rows' pointers and CPT-line facts, and the corrected date are shown by the latest round's own
-ICD-10 mode, fixed when the round was made (D-X-54; the lead's U-Q1): a round coded with ICD-10 on keeps showing them
-after the setting is turned off, read-only - its diagnoses offer no allowed action and `can_correct_date` is false.
-The setting in force now governs only the controls, and the rounds made from now on.
+ICD-10 mode, fixed when the round was made (D-X-54; the lead's U-Q1 as decisions-3 revised it): a round coded with
+ICD-10 on keeps showing them after the setting is turned off, and its diagnoses keep their allowed actions, so a
+document coded with ICD-10 on can always be finished. The setting in force now governs only the rounds made from now
+on: with it off no new round lists diagnoses, and `can_correct_date` is false (the corrected date goes into the next
+round).
 - `diagnoses` (ICD-10-CM, a done round only): each with its `letter`, the official `title` when the code is in the
   lists, its status, reason, second check, question and quotes as a code row's, its `reference` - the official-list
   note: `text` is the sentence shown, `checked_on_read` true when a stored state (`not_checked`, `not_installed`,

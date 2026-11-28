@@ -978,10 +978,11 @@ def reports_json(encounter, round_, decided=_NOT_READ) -> list:
 # check's and its CPT-line fact null; a question's found answer null (also with the answer step off for the workspace);
 # a practice answer's quotes [] and reading null; the corrected date null. So a workspace outside the scope, or with both
 # flags off, shows neither feature (F1), in one shape the tools read.
-# A round's diagnoses are shown by the round's own ICD-10 mode, never by the live setting (the lead's U-Q1, D-X-54): a
-# round coded with ICD-10 on keeps showing them - with its pointers and CPT-line facts, and the corrected date it was
-# coded with - after the setting is turned off, read-only: the live setting governs new rounds (lane C) and the controls
-# to act (a diagnosis's decisions, the date's correction).
+# A round's diagnoses are shown, and decided, by the round's own ICD-10 mode, never by the live setting (the lead's U-Q1
+# as decisions-3 revised it, D-X-54): a round coded with ICD-10 on keeps showing them - with its pointers and CPT-line
+# facts, and the corrected date it was coded with - after the setting is turned off, and keeps the controls to decide
+# them, so the document can always be finished. The live setting governs only new rounds: whether lane C lists
+# diagnoses in them, and the date's correction, which a send carries into the next round.
 # What other lanes make and this module reads, each in one place below (lane U's phase U1 writes them against the
 # contracts, so a tree without a lane's code serves the empty values; phase U2 wires them to the merged code, laneU
 # NEEDS.md names each assumption):
@@ -1071,8 +1072,8 @@ def diagnosis_acknowledgement(user) -> str:
 def round_icd10_mode(round_) -> Optional[str]:
     """The ICD-10 mode ``round_`` was coded with (D-X-54): lane C's jobs.round_icd10 - 'on' or 'checker', kept in the
     round's context when the round was made; None for a round coded with ICD-10 off, or before release 3 - or None on a
-    tree without lane C's reader. The page, the reports and record.json show a round's diagnoses by this mode, never by
-    the live setting (the lead's U-Q1)."""
+    tree without lane C's reader. The page, the reports and record.json show a round's diagnoses by this mode, and the
+    page offers their decisions by it, never by the live setting (the lead's U-Q1, decisions-3)."""
     reader = getattr(jobs, 'round_icd10', None)
     if round_ is None or not callable(reader):
         return None
@@ -1242,7 +1243,7 @@ def cpt_reference(row, fact, rechecked) -> Optional[dict]:
 
 def diagnosis_json(row, index, decision, can_review: bool, letter, reference, title) -> dict:
     """One diagnosis as the page shows it (R3-15), decided as a code line is (its line names its decision; R3-9).
-    ``can_review``: whether the member may act on it now - a reviewer, with ICD-10 on for the workspace (U-Q1)."""
+    ``can_review``: whether the member may act on it - a reviewer; never the live ICD-10 setting (U-Q1, decisions-3)."""
     status = row.get('status')
     return {'line': row['line'], 'letter': letter, 'code': row['code'], 'title': title,
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
@@ -1259,16 +1260,17 @@ class CodedRound(NamedTuple):
     releases: dict
 
 
-def coded_round(round_, current, can_review: bool, live_icd10: bool, *, savepoint: bool = False) -> CodedRound:
+def coded_round(round_, current, can_review: bool, *, savepoint: bool = False) -> CodedRound:
     """The page's code rows and diagnoses of ``round_`` (R3-15): release 2's code rows (round_rows), each with its
     pointers, the second check's where they differ and its CPT-line fact; and the round's diagnoses, each with its
-    letter, its official-list note and its own decision. Shown by the round's own ICD-10 mode (round_icd10_mode, U-Q1):
-    for a round coded with ICD-10 off, or before a done round, the new keys are empty and the diagnoses []. The live
-    setting (``live_icd10``: ICD-10 on for the workspace now) governs only the controls: with it off, the diagnoses are
-    read-only (no allowed action), whoever reads. Every stored state checked again on reading - the diagnoses' and the
-    CPT lines' facts - is checked in one statement (recheck_codes, in a savepoint of its own with ``savepoint``), and
-    only when there is one. The reports, the bundle and the practice export read the same, so every note is computed as
-    the page computes it (R3-17, D-F-40)."""
+    letter, its official-list note and its own decision. Shown, and decided, by the round's own ICD-10 mode
+    (round_icd10_mode; the lead's U-Q1 as decisions-3 revised it): for a round coded with ICD-10 off, or before a done
+    round, the new keys are empty and the diagnoses []; a round coded with ICD-10 on keeps its diagnoses and the
+    controls to decide them (``can_review``: a reviewer) whatever the setting says now, so a document coded with ICD-10
+    on can always be finished - the live setting governs only the rounds made from now on, and nothing here reads it.
+    Every stored state checked again on reading - the diagnoses' and the CPT lines' facts - is checked in one statement
+    (recheck_codes, in a savepoint of its own with ``savepoint``), and only when there is one. The reports, the bundle
+    and the practice export read the same, so every note is computed as the page computes it (R3-17, D-F-40)."""
     codes = round_rows(round_, current, can_review)
     if round_ is None or round_.state != Round.DONE or round_icd10_mode(round_) is None:
         return CodedRound([{**code, 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
@@ -1289,7 +1291,7 @@ def coded_round(round_, current, can_review: bool, live_icd10: bool, *, savepoin
         out.append({**code, 'diagnoses': mine, 'second_check_diagnoses': second,
                     'reference': cpt_reference(row, facts.get(row['line']), rechecked)})
     index = citation_index(round_)
-    can_decide = bool(can_review and live_icd10)
+    can_decide = bool(can_review)  # the round's own mode shows them, so it decides them too (U-Q1, decisions-3)
     diagnoses, releases = [], {}
     for row in stored:
         note = reference_json(row, rechecked)
@@ -1299,9 +1301,9 @@ def coded_round(round_, current, can_review: bool, live_icd10: bool, *, savepoin
     return CodedRound(out, diagnoses, releases)
 
 
-def coded_rows(round_, current, can_review: bool, live_icd10: bool, *, savepoint: bool = False) -> tuple:
+def coded_rows(round_, current, can_review: bool, *, savepoint: bool = False) -> tuple:
     """(codes, diagnoses) the page shows: coded_round's."""
-    view = coded_round(round_, current, can_review, live_icd10, savepoint=savepoint)
+    view = coded_round(round_, current, can_review, savepoint=savepoint)
     return view.codes, view.diagnoses
 
 
@@ -1609,8 +1611,9 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     answers' Change, the date's correction); the found answers are two statements (none without a round); the
     official-list notes add one statement only when a stored state is checked again (coded_round); the corrected date's
     who and when come from the activity's own rows. The diagnoses, the code rows' pointers and facts, and the corrected
-    date are shown by the latest round's own ICD-10 mode; the live setting governs the controls - a diagnosis's
-    decisions and the date's correction (U-Q1)."""
+    date are shown by the latest round's own ICD-10 mode, and its diagnoses are decided by it too; the live setting
+    governs only the rounds made from now on - the date's correction, which a send carries into the next round (U-Q1,
+    decisions-3)."""
     now = now or timezone.now()
     can_review = bool(membership.can_review)
     round_ = state.latest_round(encounter)
@@ -1622,11 +1625,11 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     # the member's workspace is the encounter's (access.scoped_encounter) and is loaded with its category: no statement;
     # the practice export's reader holds none (member_modes: both off)
     icd10, auto_answer = member_modes(membership)
-    icd10_on = icd10 in ICD10_ON  # the live setting: the controls (U-Q1)
+    icd10_on = icd10 in ICD10_ON  # the live setting: what the next round is coded with - never a coded round's (U-Q1)
     running = jobs.busy(encounter) if round_ is not None or (icd10_on and can_review) else False
     found = found_records(encounter) if round_ is not None else NO_FOUND
     read = activity_read(encounter)
-    codes, diagnoses = coded_rows(round_, current, can_review, icd10_on)
+    codes, diagnoses = coded_rows(round_, current, can_review)
     dates_shown = icd10_on or round_icd10_mode(round_) is not None  # a round coded with ICD-10 on keeps its date
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),

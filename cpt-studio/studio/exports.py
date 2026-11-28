@@ -149,7 +149,7 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
 
     What is shown follows the round's own ICD-10 mode (U-Q1). Ids and counts are never read from an audit row's data:
     the corrected date's who and when are its audit row's actor and time."""
-    view = customer.coded_round(round_, current, False, False, savepoint=True)
+    view = customer.coded_round(round_, current, False, savepoint=True)
     diagnoses = [{**item, 'release': view.releases.get(item['line']), 'decided': current.get(item['line']),
                   'decidable': bool(decisions.decidable_code(item))} for item in view.diagnoses]
     approved = [item['line'] for item in diagnoses if item['decidable'] and item['status'] in decisions.DECIDABLE
