@@ -1771,6 +1771,32 @@ class JudgeTests(unittest.TestCase):
                 change(data)
                 self.assertEqual(problems_of(data), [])
 
+    def test_an_unjudged_upload_is_invalid_by_the_instance_its_report_names(self):
+        # lane M repair round 3 (M-r2-paid-1's residual): what a ledger report's instance block shows (report_problems,
+        # _instance_contradicts) - each value it holds held to the acceptance file's: a site not synthetic-only, another
+        # database, a live port (with no port range committed too), a port outside the range, another revision - and
+        # nothing shown by a block, or a value, it does not hold (a held arm fails closed on those: held_arm_problems)
+        acceptance = final_acceptance()
+
+        def contradicts(**fields):
+            return judge._instance_contradicts(dict(INSTANCE, **fields), acceptance)
+        self.assertFalse(contradicts())
+        for name, fields in (('not synthetic-only', {'synthetic_only': False}),
+                             ('another database', {'db_name': 'cptstudio'}), ('a live port', {'instance_port': 9150}),
+                             ('a port outside the range', {'instance_port': 9001}),
+                             ('another revision', {'release_sha': 'b' * 40})):
+            with self.subTest(contradicts=name):
+                self.assertTrue(contradicts(**fields))
+        for name, fields in (('synthetic_only unset', {'synthetic_only': None}), ('db_name unset', {'db_name': None}),
+                             ('port unset', {'instance_port': None}), ('a port that is no number', {'instance_port': '9150'}),
+                             ('a port that is a boolean', {'instance_port': True}), ('release unset', {'release_sha': None})):
+            with self.subTest(shows_nothing=name):
+                self.assertFalse(contradicts(**fields))
+        self.assertFalse(judge._instance_contradicts(None, acceptance))
+        acceptance['instance'].pop('port_range')  # no range committed: a live port still shows another instance
+        self.assertEqual([judge._instance_contradicts(dict(INSTANCE, instance_port=port), acceptance)
+                          for port in (9150, 9151, 9001, 9941)], [True, True, False, False])
+
     def test_a_checker_arm_is_held_when_its_comparison_is_left_out(self):
         # lane M repair round 3, M-r2-repairs-0's residual (and M-r2-paid-1's (i)): a format document's checker upload
         # no I9 comparison names is held all the same - its latest - so leaving a comparison out of the input never

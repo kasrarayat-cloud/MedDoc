@@ -91,7 +91,8 @@ Command lines:
 JUDGE_INPUT.json (schema cpt-studio-eval-judge-input@1) names the acceptance file and the worktree it is committed in,
 the format pair's documents ({doc_id, score, cost, key_check}) with the walk's evidence and the two I9 comparisons, the
 gate pairs' documents in the committed order (each pair {pair, documents}: a reserve pair is named by its own name,
-with ``replaces``: [names] when it replaced reserve pairs in turn), the attempts (``attempts``: [{pair, doc_id, score,
+with ``replaces``: [names] when it replaced reserve pairs in turn, and after the order with its one document when the
+ceiling stopped it before its second), the attempts (``attempts``: [{pair, doc_id, score,
 cost, key_check}], each an upload INVALID by its key and so run again, named with that upload's own files - an upload
 INVALID by its own cost report, requests or instance needs no naming),
 the ledger (``ledger``: report.py's LEDGER_DIR), the leak scans made after the program (``leak_scans``: leak_scan.py's
