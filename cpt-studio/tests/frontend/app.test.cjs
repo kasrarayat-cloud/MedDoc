@@ -444,7 +444,7 @@ test('every customer fixture matches ops/verification/customer-contract.json exa
   assert.deepEqual(found.sort(), [
     'planted.codes[0].second_check.agrees: not boolean: "yes"',
     'planted.document: keys kind,media_type,name,original_url,preview_type,size,view_conversion,view_media_type,view_url are not converted,kind,media_type,name,original_url,size,view_conversion,view_media_type,view_url',
-    'planted.progress.phase: "finished" is not one of queued, reading, checking, done, failed, stopped, earlier',
+    'planted.progress.phase: "finished" is not one of queued, reading, checking, answering, done, failed, stopped, earlier',
   ]);
 });
 
@@ -9400,11 +9400,14 @@ test('R3: a hold refusing "Use": its sentence stays in the panel across a redraw
 test('R3: a diagnosis is approved with the diagnosis attestation, a code with the code\'s', async () => {
   const doc = r3Doc();
   const session = fixture('session.json');
-  await withPage({ elements: { reviewAckBox: fakeElement({ checked: true }), reviewNote: fakeElement({ value: '' }) } }, async ({ calls, element }) => {
+  await withPage({ elements: { reviewNote: fakeElement({ value: '' }) } }, async ({ calls, element }) => {
     Object.assign(app.state, { doc, session, route: null });
     await app.handleDecision('approve', 'D1', fakeElement());
     assert.equal(element('#reviewAckText').textContent, session.diagnosis_acknowledgement);
     assert.equal(element('#reviewCode').textContent, 'K63.5');
+    // the dialog opens with its statement unconfirmed, as for a code (release 2): he confirms it for each approval
+    assert.equal(element('#reviewAckBox').checked, false);
+    element('#reviewAckBox').checked = true;
     await app.submitReview({ preventDefault() {} });
     const [body] = posted(calls).map(call => call.body);
     assert.deepEqual([body.line, body.code, body.action, body.acknowledgement], ['D1', 'K63.5', 'approve', session.diagnosis_acknowledgement]);
