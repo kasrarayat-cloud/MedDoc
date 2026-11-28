@@ -677,6 +677,21 @@ class NeverResendTests(StepCase):
                 self.assertEqual(round_.state, Round.DONE)
                 self.assertFalse(Found.objects.filter(round=round_).exists())
 
+    def test_a_kept_run_made_for_another_request_is_never_read_nor_sent_again(self):
+        # D-X-58: a succeeded answer run is reused only for the very request this pass builds; one made for another
+        # (here the answer sends' effort changed between the passes) is neither read nor sent again
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        self.start()
+        with self.dies_at('provider.counting', nth=4), self.assertRaises(_Crash):  # the answer checker's count
+            jobs.run_job(jobs.claim_next())
+        fake = f.FakeCoder(answer_checker=checker())
+        with override_settings(ANSWER_EFFORT='max'):
+            round_ = self.resumed(fake)
+        self.assertEqual(fake.roles(), [])
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertFalse(Found.objects.filter(round=round_).exists())
+        self.assertEqual(self.searched()['reason'], jobs.STEP_CHANGED)
+
     def test_abandoned_outcome_and_awaiting_reconcile_read_the_deciding_sends_only(self):
         self.fake(answer_finder=unknown(), answer_checker=checker())
         round_, _ = self.code()
@@ -719,8 +734,9 @@ class AutomaticRoundTests(StepCase):
         row = Found.objects.get(round=first)
         self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', 'actor_id')),
                          [(Action.USED_AUTO, None)])
-        self.assertEqual(automatic.context['found'], [{'found_answer': str(row.pk), 'question': Q1,
-                                                       'reading': row.answer, 'quotes': [{'text': QUOTE, 'page': 1}]}])
+        self.assertEqual(automatic.context.get('found'), [{'found_answer': str(row.pk), 'question': Q1,
+                                                           'reading': row.answer,
+                                                           'quotes': [{'text': QUOTE, 'page': 1}]}])
         auto_job = Job.objects.get(idempotency_key=f'code:{automatic.pk}')
         self.assertEqual((auto_job.state, auto_job.requested_by_id), (Job.QUEUED, self.user.pk))
         queued = [event for event in self.events('coding.round_queued') if event.data.get('automatic')]
