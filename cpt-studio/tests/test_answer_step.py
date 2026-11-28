@@ -853,6 +853,58 @@ class SearchedCountTests(StepCase):
                 self.assertEqual(self.searched()['questions'], 1)
                 self.assertIn(sentence, self.sentences())
 
+    def test_a_question_its_replies_gave_no_outcome_or_no_verdict_is_never_counted(self):
+        # lane A2's repair round 2 (the round-1 check's LOW finding): replies read exactly are judged per question - a
+        # question the finder gave no entry, or two, or a word that is no outcome, and a proposal the answer checker
+        # gave no verdict, or two, or a word that is no verdict, reached no result, so it is not counted
+        # (jobs._reached_row) and no sentence claims one
+        from studio import customer
+
+        def sections(marker, *keys):
+            blocks = []
+            for key in keys:
+                blocks += [f.text_block(f'\n{marker} {key}\n'), f.text_block('I read page 1.', [f.page_cite(QUOTE, 1)])]
+            return blocks + [f.text_block('\nEND\n')]
+        not_documented = r.found('q1', 'not_documented', answer='', value='')
+        for name, checker_, finder_answer, checker_answer, reasons, counted, sentence in (
+                ('no entry', CHECKER, f.succeeded(r.finder_message([], sections=sections('ANSWER', 'q1'))), None,
+                 {'q1': fable_answers.MISSING}, 0, None),
+                ('two entries', CHECKER,
+                 finder(r.found('q1'), not_documented, sections=sections('ANSWER', 'q1')), None,
+                 {'q1': fable_answers.ANSWERED_TWICE}, 0, None),
+                ('no verdict', CHECKER, finder(),
+                 f.succeeded(r.answer_checker_message([], sections=sections('VERIFY', 'q1'))),
+                 {'q1': fable_answers.NO_VERDICT}, 0, None),
+                ('two verdicts', CHECKER, finder(),
+                 checker(r.verdict('q1'), r.verdict('q1', 'disagree', alone=False), sections=sections('VERIFY', 'q1')),
+                 {'q1': fable_answers.VERDICT_TWICE}, 0, None),
+                ('an outcome that is none of the outcomes', CHECKER,
+                 finder(r.found('q1', 'unsure', answer='', value='')), None, {'q1': fable_answers.NOT_ANSWERED}, 0,
+                 None),
+                ('a verdict that is none of the verdicts', CHECKER, finder(), checker(r.verdict('q1', 'probably')),
+                 {'q1': fable_answers.NOT_AGREED}, 0, None),
+                ('one found, one given no entry', CHECKER_Q2,
+                 finder(r.found('q1'), sections=sections('ANSWER', 'q1', 'q2')), checker(),
+                 {'q1': fable_answers.ACCEPTED, 'q2': fable_answers.MISSING}, 1,
+                 'The coding review found answers to 1 of 1 question in the document.'),
+                ('one not documented, one given no entry', CHECKER_Q2,
+                 finder(not_documented, sections=sections('ANSWER', 'q1', 'q2')), None,
+                 {'q1': fable_answers.NOT_ANSWERED, 'q2': fable_answers.MISSING}, 1, customer.SEARCHED_NONE_TEXT)):
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                self.fake(checker_=checker_, answer_finder=finder_answer, answer_checker=checker_answer)
+                round_, job = self.code()
+                self.assertEqual({row.question_key: row.reason for row in Found.objects.filter(round=round_)}, reasons)
+                self.assertEqual((self.searched()['questions'], job.result['answers']['questions']), (counted, counted))
+                said = self.sentences()
+                if sentence is None:
+                    self.assertNotIn(customer.SEARCHED_NONE_TEXT, said)
+                    self.assertFalse([text for text in said if 'found answers to' in text])
+                else:
+                    self.assertIn(sentence, said)
+                    self.assertFalse([text for text in said if 'of 2 questions' in text])
+
 
 # --- the answer hold, read again before the acceptance (R3-13; D-F-36) ------------------------------------------------
 
@@ -1481,6 +1533,17 @@ class ChosenPassageTests(StepCase):
 HIS_NO = 'No. No biopsy was taken from a separate site.'
 
 
+def asking(question, codes, affected):
+    """A round's reader and checker (lane A2's repair round 2): ``codes`` on L1, L2.. in order, the reader asking
+    ``question`` about those in ``affected`` (needs_answer; every other ready), the checker agreeing with each line."""
+    reader = f.reader_result([f.code(code, 'needs_answer', question=question) if code in affected else f.code(code)
+                              for code in codes], questions=[{'question': question, 'affects': list(affected)}])
+    checker_ = f.checker_result([f.review(code, 'agree', line=f'L{number}',
+                                          status='needs_answer' if code in affected else 'ready')
+                                 for number, code in enumerate(codes, start=1)])
+    return reader, checker_
+
+
 class TypedAnswerReplacesFoundTests(StepCase):
     """A round asks again the question of a found answer in force; rule 5 sends it to him, and he types his answer.
     His answer replaces the found answer as his change does - replaces_found and a CHANGED act by him - so the next
@@ -1492,20 +1555,21 @@ class TypedAnswerReplacesFoundTests(StepCase):
         self.run_next()
         return fake.roles(), [request.params['messages'][0]['content'][1]['text'] for _, request in fake.calls]
 
-    def assert_his_answer_alone(self, row, uses, third):
+    def assert_his_answer_alone(self, row, uses, third, question=Q1, replaces=True):
         from studio import customer
         from studio import decisions as decisions_
-        self.assertEqual(third.context['answers'], [{'question': Q1, 'answer': HIS_NO}])
+        self.assertEqual(third.context['answers'], [{'question': question, 'answer': HIS_NO}])
         self.assertNotIn('found', third.context)
         self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', 'actor_id')),
                          [(uses, None if uses == Action.USED_AUTO else self.user.pk), (Action.CHANGED, self.user.pk)])
-        self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc, answer=HIS_NO).replaces_found_id, row.pk)
+        self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc, answer=HIS_NO).replaces_found_id,
+                         row.pk if replaces else None)
         changed = self.events('answers.found_changed')
         self.assertEqual([(event.actor_id, event.data['found_answer']) for event in changed], [(self.user.pk, str(row.pk))])
         roles, texts = self.roles_and_texts()
         self.assertEqual(roles, ['reader', 'checker'])
         for text in texts:
-            self.assertIn(f'Q: {Q1}\nA: {HIS_NO}', text)
+            self.assertIn(f'Q: {question}\nA: {HIS_NO}', text)
             self.assertNotIn(prompts.FOUND_HEADING, text)
             self.assertNotIn(row.answer, text)
         self.assertEqual([item['kind'] for item in customer.answers_json(self.enc)], ['practice'])
@@ -1612,23 +1676,168 @@ class TypedAnswerReplacesFoundTests(StepCase):
         self.assertIsNone(models.CodingAnswer.objects.get(encounter=self.enc, answer=HIS_NO).replaces_found_id)
         self.assertEqual(self.events('answers.found_changed'), [])
 
-    @AUTO
-    def test_his_answer_to_another_question_leaves_the_found_answer_in_force(self):
-        from studio import decisions as decisions_
+    # --- lane A2's repair round 2: the lead's D-X-95 (the practice's words win, fail closed) and D-X-94 (an agent never
+    # replaces a found answer on real documents). Round 1 finds and accepts q1 (Q1, naming L2 45380); the automatic
+    # round 2, its context carrying that found answer, asks one question - asking()'s - and he answers it.
+
+    def round_two(self, codes, affected, text, tweak=None):
+        """A new encounter: round 1 (AUTO) finds and accepts q1, and the automatic round 2 is coded with asking()'s
+        reader and checker; ``tweak(first, second)`` then changes the stored rounds (shapes the product cannot make by
+        itself). (the found answer, round 2 as stored)"""
+        if Job.objects.filter(encounter=self.enc, state=Job.QUEUED).exists():
+            jobs.stop_encounter(self.enc, self.user)  # a round an earlier subtest left queued is never run by this one
+        self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+        self.rev = f.upload(self.enc, self.user)
         self.fake(answer_finder=finder(), answer_checker=checker())
         first, _ = self.code()
         row = Found.objects.get(round=first)
-        asks_q2 = f.reader_result([f.code('45385', 'ready'), f.code('45380', 'needs_answer', question=Q2)],
-                                  questions=[{'question': Q2, 'affects': ['45380']}])
-        self.fake(reader=asks_q2)
-        self.run_next()  # the automatic round 2 asks the cecum question
+        reader, checker_ = asking(text, codes, affected)
+        self.fake(reader=reader, checker_=checker_)
+        self.run_next()
         second = Round.objects.get(encounter=self.enc, number=2)
-        third = decisions_.record_answers(self.enc, self.user, [(decisions_.question_id(second, {'id': 'q1'}), 'Yes.')])
+        self.assertEqual(second.automatic_from_id, first.pk)
+        self.assertEqual(jobs.found_named(second), {str(row.pk)})  # its coder context carried the found answer
+        self.assertEqual([question['text'] for question in second.questions], [text])
+        if tweak is not None:
+            tweak(first, second)
+            second.refresh_from_db()
+        return row, second
+
+    def round_two_answered(self, codes, affected, text, tweak=None, by=None):
+        """round_two, then ``by`` (him by default) answers round 2's q1 with HIS_NO through release 2's send: (the found
+        answer, the round 3 his answer started, queued)."""
+        from studio import decisions as decisions_
+        row, second = self.round_two(codes, affected, text, tweak)
+        third = decisions_.record_answers(self.enc, by or self.user,
+                                          [(decisions_.question_id(second, {'id': 'q1'}), HIS_NO)])
+        return row, third
+
+    def assert_replaced(self, row, third, replaces, by=None):
+        """The found answer left force by his answer: a CHANGED act by him, his answer's replaces_found (``replaces``),
+        answers.found_changed, and round 3's context and coder requests without the found block (round 3 run here)."""
+        by = by or self.user
+        self.assertNotIn('found', third.context)
+        self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', 'actor_id')),
+                         [(Action.USED_AUTO, None), (Action.CHANGED, by.pk)])
+        self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc).replaces_found_id,
+                         row.pk if replaces else None)
+        self.assertEqual([(event.actor_id, event.data['found_answer']) for event in self.events('answers.found_changed')],
+                         [(by.pk, str(row.pk))])
+        roles, texts = self.roles_and_texts()
+        self.assertEqual(roles, ['reader', 'checker'])
+        for text in texts:
+            self.assertIn(f'A: {HIS_NO}', text)
+            self.assertNotIn(prompts.FOUND_HEADING, text)
+
+    def assert_in_force(self, row, third):
+        """The found answer still in force beside his answer (round 3 run here, its requests carrying the block)."""
         self.assertEqual([entry['found_answer'] for entry in third.context['found']], [str(row.pk)])
         self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', flat=True)),
                          [Action.USED_AUTO])
         self.assertIsNone(models.CodingAnswer.objects.get(encounter=self.enc).replaces_found_id)
+        self.assertEqual(self.events('answers.found_changed'), [])
+        roles, texts = self.roles_and_texts()
+        self.assertEqual(roles, ['reader', 'checker'])
+        for text in texts:
+            self.assertIn(prompts.FOUND_HEADING, text)
 
+    @AUTO
+    def test_his_answer_to_a_re_worded_re_ask_replaces_the_found_answer(self):
+        # the round-1 check's probe (D-X-95): the automatic round asks q1 again in other words, about the same line
+        reworded = 'Was tissue sampled from a second location?'
+        row, third = self.round_two_answered(['45385', '45380'], ['45380'], reworded)
+        self.assert_his_answer_alone(row, Action.USED_AUTO, third, question=reworded)
+
+    @AUTO
+    def test_a_later_rounds_question_naming_its_line_or_code_replaces_it_and_one_naming_neither_does_not(self):
+        # D-X-95 (2), alone: round 2's context made without the found block (as release 2's web makes a round after a
+        # switch-back), so (3) cannot apply; its question shares a line or a code with the found answer's question in
+        # round 1 (q1: L2 45380) - or, fail closed, one side names none or its lines or codes cannot be read
+        reworded = 'Was tissue sampled from a second location?'
+
+        def made_without_found(first, second):
+            Round.objects.filter(pk=second.pk).update(
+                context={key: value for key, value in second.context.items() if key != jobs.FOUND_KEY})
+
+        def stored_as(which, **fields):
+            def tweak(first, second):
+                made_without_found(first, second)
+                target = first if which == 'first' else second
+                Round.objects.filter(pk=target.pk).update(
+                    questions=[{**question, **fields} for question in target.questions])
+            return tweak
+        for name, codes, affected, tweak, replaced in (
+                ('its line and its code', ['45385', '45380'], ['45380'], made_without_found, True),
+                ('its line, holding another code', ['45385', '43239'], ['43239'], made_without_found, True),
+                ('its code, on another line', ['45380', '45385'], ['45380'], made_without_found, True),
+                ('neither', ['45385', '45380'], ['45385'], made_without_found, False),
+                ("neither, the found answer's lines unreadable", ['45385', '45380'], ['45385'],
+                 stored_as('first', lines=None), True),
+                ('neither, its own codes unreadable', ['45385', '45380'], ['45385'], stored_as('second', codes=None),
+                 True),
+                ("neither, the found answer's question naming none", ['45385', '45380'], ['45385'],
+                 stored_as('first', lines=[], codes=[]), True)):
+            with self.subTest(names=name):
+                row, third = self.round_two_answered(codes, affected, reworded, tweak)
+                if replaced:
+                    self.assert_replaced(row, third, replaces=True)
+                else:
+                    self.assert_in_force(row, third)
+
+    @AUTO
+    def test_any_question_of_a_round_whose_context_carried_it_replaces_it(self):
+        # D-X-95 (3): the question, in other words, names neither the found answer's line nor its code (Q2 about L1
+        # 45385), and the round's coder context carried the found answer - or, fail closed, its found entries cannot be
+        # read; his answer replaces none by its question, so replaces_found stays empty and the CHANGED act records it
+        def found_as(value):
+            return lambda first, second: Round.objects.filter(pk=second.pk).update(
+                context={**second.context, jobs.FOUND_KEY: value})
+        for name, tweak in (('carried', None),
+                            ('found entries that are not a list', found_as({'found_answer': 'not a list'})),
+                            ('an entry naming no found answer', found_as([{'found_answer': 'not an id'}]))):
+            with self.subTest(context=name):
+                row, third = self.round_two_answered(['45385', '45380'], ['45385'], Q2, tweak)
+                self.assert_replaced(row, third, replaces=False)
+
+    @AUTO
+    def test_on_real_documents_an_agents_answer_that_would_replace_a_found_answer_is_refused_before_any_write(self):
+        # D-X-94: refused 403 PERSON_APPROVES through both sends, before any write - no answer, act or audit row, no
+        # round -; a person's same answer on real documents replaces it; on a synthetic-only site the agent's stands
+        from studio import audit
+        from studio import decisions as decisions_
+        agent = f.member(self.ws)
+        models.User.objects.filter(pk=agent.pk).update(actor_kind=models.User.AGENT, display_name='Synthetic bot')
+        agent.refresh_from_db()
+        with override_settings(SYNTHETIC_ONLY=False):
+            row, second = self.round_two(['45385', '45380'], ['45380'], Q1)
+            qid = decisions_.question_id(second, {'id': 'q1'})
+            sends = (('release 2', lambda: decisions_.record_answers(self.enc, agent, [(qid, HIS_NO)])),
+                     ('release 3', lambda: decisions_.record_changes(self.enc, agent, decisions_.change_send(
+                         {'answers': [{'question_id': qid, 'text': HIS_NO}]}))))
+            writes = []
+            real_answer, real_act, real_audit = models.CodingAnswer.objects.create, Action.objects.create, audit.record
+            with mock.patch.object(models.CodingAnswer.objects, 'create',
+                                   side_effect=lambda **kw: (writes.append('answer'), real_answer(**kw))[1]), \
+                    mock.patch.object(Action.objects, 'create',
+                                      side_effect=lambda **kw: (writes.append('act'), real_act(**kw))[1]), \
+                    mock.patch.object(audit, 'record',
+                                      side_effect=lambda *a, **kw: (writes.append('audit'), real_audit(*a, **kw))[1]):
+                for name, send in sends:
+                    with self.subTest(send=name):
+                        with self.assertRaises(decisions_.Refused) as refused:
+                            send()
+                        self.assertEqual((refused.exception.status, refused.exception.message),
+                                         (403, decisions_.PERSON_APPROVES))
+                        self.assertEqual(writes, [])
+            self.assertFalse(models.CodingAnswer.objects.filter(encounter=self.enc).exists())
+            self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', flat=True)),
+                             [Action.USED_AUTO])
+            self.assertEqual((self.events('answers.recorded'), self.events('answers.found_changed')), ([], []))
+            self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 2)
+            third = decisions_.record_answers(self.enc, self.user, [(qid, HIS_NO)])  # a person is not refused
+            self.assert_replaced(row, third, replaces=True)
+        row, third = self.round_two_answered(['45385', '45380'], ['45380'], Q1, by=agent)  # a synthetic-only site
+        self.assert_replaced(row, third, replaces=True, by=agent)
 
 # --- the stopping flag (D-X-57) ----------------------------------------------------------------------------------------
 
@@ -1680,13 +1889,16 @@ from tests.support import found_answers as fa  # noqa: E402
 
 
 class TypedAnswerRaceTests(fa.FoundAnswersMixin, r.CustomerCase, TransactionTestCase):
-    """His "Use" put the found answer F in force; round 2, coded with F in its context, asks q2. He types his answer to
-    q2 - its round 3 snapshots the found answers in force (jobs.context_snapshot) - while an operator sets a hold
-    withdrawing F. The member's act takes the encounter's row before its snapshot, and the withdrawal takes the rows of
-    the encounters it withdraws from after writing its acts and before it reads the queue (jobs.cancel_withdrawn_rounds),
-    so the two are serialized either way round: an answer in flight commits first, and the withdrawal cancels the round
-    it queued with F; an answer that comes after waits for the withdrawal and its round reads F withdrawn. Each order is
-    forced through the database's own lock waits (pg_blocking_pids), never a sleep inside a transaction."""
+    """His "Use" put the found answer F in force; round 2 asks q2. He types his answer to q2 - its round 3 snapshots the
+    found answers in force (jobs.context_snapshot) - while an operator sets a hold withdrawing F. The member's act takes
+    the encounter's row before its snapshot, and the withdrawal takes the rows of the encounters it withdraws from after
+    writing its acts and before it reads the queue (jobs.cancel_withdrawn_rounds), so the two are serialized either way
+    round: an answer in flight commits first, and the withdrawal cancels the round it queued with F; an answer that
+    comes after waits for the withdrawal and its round reads F withdrawn. Each order is forced through the database's
+    own lock waits (pg_blocking_pids), never a sleep inside a transaction. Lane A2's repair round 2 (D-X-95): round 2 is
+    made without the found block, as release 2's web makes a round after a switch-back - a round whose context carried
+    F would see F replaced by any answer to it -, and q2 names another line and code than F's question in other words,
+    so his answer leaves F in force and round 3 snapshots it."""
 
     def setUp(self):
         super().setUp()
@@ -1694,7 +1906,11 @@ class TypedAnswerRaceTests(fa.FoundAnswersMixin, r.CustomerCase, TransactionTest
         self.enc, self.first, self.row = self.searched()
         fa.act(self.row, Action.USED, actor=self.reviewer)  # his "Use": F in force
         self.second = r.write_round(self.enc, codes=fa.CODES, questions=fa.QUESTIONS, trigger=Round.ANSWERS)
-        self.assertEqual(jobs.found_named(self.second), {str(self.row.pk)})  # round 2 was coded with F
+        Round.objects.filter(pk=self.second.pk).update(
+            context={key: value for key, value in self.second.context.items() if key != jobs.FOUND_KEY})
+        self.second.refresh_from_db()
+        self.assertEqual(jobs.found_named(self.second), set())  # round 2 was made without the found block
+        self.assertEqual(decisions.typed_replaces(self.enc.pk, self.second, [fa.QUESTIONS[1]]), [])  # F stays in force
         self.results, self.pids = {}, {}
 
     def start(self, name, act):

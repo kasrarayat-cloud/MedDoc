@@ -461,7 +461,11 @@ RELEASE_3_BLOBS = {
     # (lane A2, refutation round 1, guess-0 - a change to lane A1's file, for the lead's merge: a typed answer to the
     # question of a found answer in force replaces it, replaces_found and a CHANGED act, typed_replaces; no request of a
     # round with no found answer in force moves; it was f5a4f6b6)
-    'studio/decisions.py': '66a4606078a84840173bdbadef6ebe4c3dafd91a',
+    # (lane A2, repair round 2 - lane A1's file again, for the lead's merge: the lead's D-X-95, a found answer leaves
+    # force too when he answers a later round's question naming its lines or codes, or any question of a round whose
+    # context carried it, fail closed; D-X-94, an agent's such answer refused 403 on real documents; no request of a
+    # round with no found answer in force moves, and no pinned request moves; it was 66a46060)
+    'studio/decisions.py': 'c21795586a2532d3b73bf90f4909da60967828bf',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)

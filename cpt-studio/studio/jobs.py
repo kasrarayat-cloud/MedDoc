@@ -1078,9 +1078,10 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
     accepted); one FoundAnswer row per askable question, accepted or not (studio.fable.answers.found_rows: none when no
     finder reply was read, for an unreadable one and for a malformed reply of either); the round's answer_result
     (studio.fable.answers.result_record); the round done; answers.searched - ids and counts only: the askable questions
-    when the search reached its result for them (_reached; 0 otherwise, so the member's activity never claims a result
-    the search did not reach), the found answers accepted, the rows written, the reason ('' when the search ran to its
-    end) -; coding.round_done as release 2 writes it; and with
+    the search reached its result for (_reached: each whose row reached an outcome and, when proposed, a verdict; 0 for
+    a search that reached none, so the member's activity never claims a result the search did not reach), the found
+    answers accepted, the rows written, the reason ('' when the search ran to its end) -; coding.round_done as release
+    2 writes it; and with
     AUTO_ANSWER=auto, when policy P1 holds (automatic_due), the automatic round (_queue_automatic_round). ``guard``: the
     write after that one failed (D-X-60) - no row, the round done with its questions, the reason STEP_ERROR, no
     automatic round."""
@@ -1106,7 +1107,7 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
         for row in rows:
             models.FoundAnswer.objects.create(round_id=round_.pk, **row)
         accepted = sum(1 for row in rows if row['accepted'] is True)
-        asked = len(plan.questions) if not guard and _reached(search, rows) else 0
+        asked = 0 if guard else _reached(search, rows)
         _update_round(round_, answer_result=record, state=Round.DONE, error='', failure_kind='',
                       finished_at=timezone.now())
         audit.record(encounter.workspace, 'answers.searched', encounter=encounter, round=str(round_.pk),
@@ -1126,21 +1127,39 @@ def _end_search(job, round_, document, plan, search, round_done, *, guard=False)
                         'automatic_round': str(automatic.pk) if automatic is not None else None}}
 
 
-def _reached(search, rows) -> bool:
-    """Whether the search reached its result for the askable questions (lane A2's refutation round 1: compliance-0,
-    guess-4, stop-1) - what answers.searched's questions says, and so what the member's activity says
-    (studio.customer: "found answers to n of m questions", or "looked for the answers in the document and found
-    none"): the finder's reply read exactly (its entries read, nothing malformed); when it proposed an answer, the
-    answer checker's reply read exactly too; the search not ended early; and no proposal held back by an answer hold
-    at the acceptance. Anything less reached no result about the document - a send never made, refused, unanswered,
-    of unknown outcome, cut short, declined, unreadable or malformed, a check never made or never read, a hold - so no
-    sentence may claim one. One rule, read from what the step itself read, never from how far a send got."""
+def _reached(search, rows) -> int:
+    """How many askable questions the search reached its result for (lane A2's refutation round 1: compliance-0,
+    guess-4, stop-1; repair round 2: a reply read exactly is judged per question, never as a whole) - what
+    answers.searched's questions says, and so what the member's activity says (studio.customer: "found answers to n of
+    m questions", or "looked for the answers in the document and found none"). 0 unless the finder's reply was read
+    exactly (its entries read, nothing malformed), when it proposed an answer the answer checker's reply too, the search
+    was not ended early and no proposal was held back by an answer hold at the acceptance - a send never made, refused,
+    unanswered, of unknown outcome, cut short, declined, unreadable or malformed, a check never made or never read, a
+    hold reached no result about the document. Then the rows that reached an outcome and, when put to the answer
+    checker, a verdict (_reached_row); a question the finder gave no outcome, or two, and a proposal the checker gave no
+    verdict, or two, reached none, so no sentence may claim one. One rule, read from what the step itself read, never
+    from how far a send got."""
     finder, checker = search.finder, search.checker
     if search.skipped or finder is None or finder.entries is None or finder.malformed:
-        return False
+        return 0
     if checker is not None and (checker.entries is None or checker.malformed):
+        return 0
+    if any(isinstance(row, dict) and row.get('reason') == fable_answers.HOLD for row in rows):
+        return 0
+    return sum(1 for row in rows if _reached_row(row))
+
+
+def _reached_row(row) -> bool:
+    """Whether a row (studio.fable.answers.found_rows) reached its question's result (lane A2's repair round 2), read from
+    the fields the row stores, never from how many entries there were: its outcome is one of OUTCOMES - a row stores
+    the finder's outcome only from its one entry for the question, and only when it is one of them (so MISSING,
+    ANSWERED_TWICE and a word that is none of them store none) -, and a proposal V0's structure let through to the
+    answer checker (its reason none of STRUCTURAL_REASONS) stores a verdict that is one of VERDICTS - only from the
+    checker's one verdict for it, so NO_VERDICT, VERDICT_TWICE, a check never made or never read and a word that is none
+    of them store none. Fail closed: what stores neither reached nothing."""
+    if not isinstance(row, dict) or row.get('outcome') not in fable_answers.OUTCOMES:
         return False
-    return not any(isinstance(row, dict) and row.get('reason') == fable_answers.HOLD for row in rows)
+    return row.get('reason') in fable_answers.STRUCTURAL_REASONS or row.get('verdict') in fable_answers.VERDICTS
 
 
 def automatic_due(round_, rows) -> bool:
