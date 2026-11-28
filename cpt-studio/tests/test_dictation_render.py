@@ -639,6 +639,21 @@ class RefusalTests(RenderCase):
                 with self.assertRaises(note_document.NotPrintable):
                     note_document.build(composition(sections=sections), sig)
 
+    def test_right_to_left_letters_are_refused_never_printed_in_another_order(self):
+        sig = signature()
+        for text, why in (('The word \u05e9\u05dc\u05d5\u05dd was said.', 'Hebrew'),
+                          ('The word \u0645\u0631\u062d\u0628\u0627 was said.', 'Arabic')):
+            with self.subTest(why):
+                sections = [section('findings', 'Findings', [sentence(text)], shape='numbered')]
+                with self.assertRaises(note_document.NotPrintable):
+                    note_document.build(composition(sections=sections), sig)
+        # the Hebrew letters are drawable by the report fonts: the refusal is the right-to-left rule's own
+        hebrew = 'The word \u05e9\u05dc\u05d5\u05dd was said.'
+        self.assertEqual(note_document.printable_problem(hebrew),
+                         'right-to-left text, which the PDF would show in another order')
+        with self.assertRaises(note_document.NotPrintable):
+            note_document.build(composition(patient='\u05e9\u05dc\u05d5\u05dd Synthetic'), sig)
+
     def test_a_practice_name_that_cannot_print_is_refused(self):
         for name, why in (('   ', 'blank'), ('Practice\u202e', 'U+202E')):
             with self.subTest(why):

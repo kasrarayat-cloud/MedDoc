@@ -37,8 +37,9 @@ underline, no "your wording", no tag (V1-D-2, -3, -8). A printed line is "<label
 Printable (printable_problem, N11's rule as printed): a non-blank string with no white space at its ends, which prints ink,
 equals its canonical text (CRLF, CR, NUL, NFC: studio.fable.document.canonical_text), passes the PDF's own filters
 unchanged (studio.physician_pdf.clean_text and displayable, for each font the PDF draws it in) and holds only characters
-Word's XML allows. Anything else is refused, never altered: a refusal is the doctor's sentence at signing, a silent change
-would be a printed note that is not the signed one.
+Word's XML allows, and no right-to-left letter (RIGHT_TO_LEFT: the PDF has no bidirectional layout). Anything else is
+refused, never altered: a refusal is the doctor's sentence at signing, a silent change would be a printed note that is
+not the signed one.
 
 No database query, no clock, no locale and no process time zone: the same inputs give an equal document in any process.
 """
@@ -69,6 +70,9 @@ PDF_FONTS = (physician_pdf.BODY, physician_pdf.BODY_SEMI)
 SYNTHETIC_LINE = 'Synthetic data - Not for clinical use'
 MARK = 'QuillMD Dictation Studio'
 SEPARATOR = ' \u00b7 '  # the running header's separator, as the house report's header draws it
+# Letters written right to left (Unicode bidirectional classes R and AL: Hebrew, Arabic, ...). ReportLab draws text in
+# its stored order with no bidirectional layout, so a run of them would print in another order than the page shows it.
+RIGHT_TO_LEFT = ('R', 'AL')
 # The note's reference: 'DS-' and five characters of Crockford's base32 from the signature's id (SPEC 3.8, "DS-7Q2K9").
 _REFERENCE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 
@@ -156,6 +160,8 @@ def printable_problem(text) -> str | None:
         return 'a character the report fonts cannot draw'
     if not _xml_allowed(text):
         return "a character Word's XML does not allow"
+    if any(unicodedata.bidirectional(ch) in RIGHT_TO_LEFT for ch in text):
+        return 'right-to-left text, which the PDF would show in another order'
     if physician_pdf.blank(text):
         return 'prints no ink'
     return None

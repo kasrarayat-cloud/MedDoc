@@ -305,6 +305,24 @@ class RollbackTests(HandOffCase):
                             self.hand_off(signature, text)
                 self.assertEqual(self.counts(), before)
 
+    def test_a_caller_that_swallows_the_failure_still_commits_nothing(self):
+        # a sign view that caught the error inside its own block and answered, instead of letting it out
+        before = self.counts()
+        for why, overrides, patcher, caught in (
+                ('a failure inside create_encounter', {},
+                 mock.patch.object(jobs, 'start_round', side_effect=RuntimeError('synthetic failure')), RuntimeError),
+                ('a refusal before it', {'insurance': 'blue-cross'}, mock.patch.object(jobs, 'start_round'),
+                 handoff.HandOffRefused)):
+            with self.subTest(why):
+                with transaction.atomic():
+                    signature, text = self.signed()
+                    try:
+                        with patcher:
+                            self.hand_off(signature, text, **overrides)
+                    except caught:
+                        pass
+                self.assertEqual(self.counts(), before)
+
     def test_a_refusal_after_create_encounter_rolls_the_encounter_back_too(self):
         before = self.counts()
         with mock.patch.object(fable_document, 'prepare',
@@ -400,6 +418,10 @@ class RefusalTests(HandOffCase):
         self.assert_refused('not_the_dictating_doctor',
                             lambda: self.hand_off(signature, text, user=other_user, membership=other_membership))
         self.assert_refused('not_the_practice', lambda: self.hand_off(signature, text, membership=foreign_membership))
+        # the signing doctor's own membership, in another practice
+        own_elsewhere = models.Membership.objects.create(user=self.user, workspace=elsewhere,
+                                                         role=models.Membership.REVIEWER)
+        self.assert_refused('not_the_practice', lambda: self.hand_off(signature, text, membership=own_elsewhere))
         models.Membership.objects.filter(pk=self.membership.pk).update(active=False)
         self.membership.refresh_from_db()
         self.assert_refused('may_not_sign', lambda: self.hand_off(signature, text))

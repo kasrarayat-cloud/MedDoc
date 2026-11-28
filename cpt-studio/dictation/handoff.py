@@ -24,7 +24,9 @@ the same text makes it:
    as the round is made - commit with the signature or not at all. The title is the print title (the coding text's
    first line) and the print zone's date of the signing, "Colonoscopy Report, signed 14 Jan 2027": fixed words and a
    date, no typed field (the lists show the date of service in their own column). A failure inside it - any error -
-   goes on, and the sign view's transaction rolls back the signature, the files' rows and everything else.
+   goes on, and the sign view's transaction rolls back the signature, the files' rows and everything else: every
+   failure inside hand_off first marks that transaction for rollback (transaction.set_rollback), so a caller that
+   catches the error inside its block still commits nothing.
 6. N13: revision 1's pasted text equals the signed text, and the document the coder will read of it
    (studio.fable.document.prepare, the coder's own) has the signed text's sha256. Only then the DictationLink row
    (the dictation, the signature, the revision, the text's sha256) is written, here and nowhere else.
@@ -127,6 +129,16 @@ def hand_off(*, dictation, signature, text, membership, user, service_date, insu
     """The SourceRevision the signed ``text`` became (see the module); HandOffRefused, writing nothing, otherwise."""
     if not transaction.get_connection().in_atomic_block:
         raise HandOffRefused('not_in_transaction')
+    try:
+        return _hand_off(dictation, signature, text, membership, user, service_date, insurance)
+    except BaseException:
+        # any failure dooms the signing transaction, even when a caller catches it inside its block: the signature and
+        # its files never commit without the document they became
+        transaction.set_rollback(True)
+        raise
+
+
+def _hand_off(dictation, signature, text, membership, user, service_date, insurance):
     digest = _signed_text(text, signature)
     _parties(dictation, signature, membership, user)
     service, insured = _service_date(service_date), _insurance(insurance)
