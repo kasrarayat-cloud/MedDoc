@@ -914,7 +914,8 @@ class SectionsFailClosedTests(SimpleTestCase):
         self.assertEqual([(row['line'], row['status']) for row in read['diagnoses']],
                          [('D1', 'ready'), ('D2', 'needs_review'), ('E1', 'needs_review')])
         self.assertFalse(any('studio_reason' in row for row in read['diagnoses']))
-        self.assertEqual([(row['line'], row['status'], row['studio_reason']) for row in unread['diagnoses']],
+        # (read with get: a combine that never adds the reason fails here by assertion, not by a KeyError - round 3)
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in unread['diagnoses']],
                          [(line, 'needs_review', result.SECTIONS_UNREAD) for line in ('D1', 'D2', 'E1')])
         self.assertEqual(result.SECTIONS_UNREAD, "The reply's diagnosis sections could not be read exactly.")
         # nothing else moves: the codes, questions and problems; each line's reason, listed status and second check
