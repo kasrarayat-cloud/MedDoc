@@ -30,11 +30,15 @@ from __future__ import annotations
 
 import re
 import uuid
+from typing import NamedTuple
 
+from django.conf import settings
 from django.db import transaction
+from django.http import Http404
 from django.utils import timezone
 
 from . import audit, jobs, models, state
+from .fable import answers as fable_answers
 from .fable import result as fable_result
 
 Round, Decision, Answer = models.CodingRound, models.CodeDecision, models.CodingAnswer
@@ -277,3 +281,266 @@ def record_answers(encounter, user, items) -> models.CodingRound:
         audit.record(locked.workspace, 'answers.recorded', encounter=locked, actor=user, round=str(round_.pk),
                      number=round_.number, count=len(items))
         return jobs.start_round(locked, round_.revision, Round.ANSWERS, user)
+
+
+# --- release 3: found answers, changes, chosen passages and the corrected date (FEATURES-SPEC R3-14; D-F-31, D-F-33,
+# D-F-35 to D-F-37; rulings D-X-63, D-X-64, D-X-66 and D-X-70) ---------------------------------------------------------------
+# Beside release 2's answers, the answers endpoint takes: found [{found_answer, use}] - a member's "Use" (use true) or
+# "Not right" (use false); changes [{found_answer, text}] - his own answer in place of a found one; an answer's
+# chosen_from - the found answer whose passage he chose in a conflict; and service_date - the date of service, corrected
+# (ICD-10 on only). A send carrying none of them is release 2's and record_answers answers it exactly as release 2 does
+# (release_3_send: the API routes it). Any other is record_changes', which needs no open question (D-X-64): a change, a
+# "Not right" and a corrected date are each allowed alone, whenever no job of the encounter runs.
+#
+# Every found answer named is bound to this encounter (D-X-63): one of another encounter, of this practice or another,
+# and an id that names none, is answered exactly as a document of another practice is (Http404). A found answer is IN
+# FORCE while it is accepted and its latest act is a use (used, used_auto), and WITHDRAWN while its latest act is the
+# operator's withdrawal (studio.operator.withdraw_found_answers).
+#  - use true: an accepted found answer of the latest round, done, that nobody has acted on - never while an answer hold
+#    stands (409 ANSWERS_PAUSED: the hold is read again in this transaction, after the hold's lock; D-F-36);
+#  - use false ("Not right"): such a found answer, or any found answer in force, of any round;
+#  - a change: a found answer in force or withdrawn, of any round - a CodingAnswer on the found answer's own round (its
+#    question as asked, his text, him, replaces_found) and a CHANGED act;
+#  - chosen_from: a found answer of the latest round and of the answer's own question, whose passages are offered as
+#    options (studio.fable.answers.options: a conflict, at least two located passages, every one's fixed rendering
+#    fitting an answer; D-F-33, D-X-66), the answer's text exactly one of them (400 CHOSEN_REFUSED otherwise);
+#  - service_date: with ICD-10 on for the workspace (studio.features.for_workspace; 400 otherwise), stored as
+#    user_values.service_date_corrected beside the date entered at upload, which is never overwritten (D-F-31).
+# Nothing is used for a member by default: a found answer the send does not name is neither used nor rejected (D-F-35).
+# With SYNTHETIC_ONLY off an agent's found and changes are refused, 403 (D-F-37; tested under override_settings, D-X-70).
+# The refusals are decisions.Refused, so their sentences reach the page (D-X-70). Then one new round of the latest
+# round's revision, trigger answers, started by him (jobs.start_round). Audit rows carry ids and counts, never a date or a
+# text: answers.recorded {round, number, count}, answers.found_used and answers.found_rejected {round, number, count},
+# answers.found_changed {found_answer} for each change, encounter.service_date_corrected.
+
+ANSWERS_PAUSED = 'Answers found in the document are paused; answer the question yourself.'  # spec 2.8 (D-F-36)
+FOUND_AGENT_REFUSED = 'On real documents a person approves this.'  # spec 2.8 (D-F-37)
+FOUND_ITEM = 'Each found answer is named by its id, with use true or false.'
+CHANGE_ITEM = 'Each change names the found answer it replaces and gives your answer.'
+FOUND_TWICE = 'Name each found answer once.'
+CHOSEN_REFUSED = 'That passage is not one offered for this question. Reload the page and choose again.'
+DATE_NOT_HERE = 'The date of service cannot be corrected for this practice.'
+ANSWER_ONCE = 'Answer each question once.'  # release 2's sentence (answer_items), for a question used and answered too
+ICD10_ON = ('on', 'checker')  # studio.features.for_workspace's ICD-10 values that turn it on (FEATURES-SPEC R3-1)
+
+
+class AnswerSend(NamedTuple):
+    """A release-3 answers send as change_send validated it: items [(question id, text, chosen_from: a found answer's id
+    or None)], found [(found answer id, use)], changes [(found answer id, text)] - every id in its canonical form - and
+    service_date, the corrected date ('' for none)."""
+    items: list
+    found: list
+    changes: list
+    service_date: str
+
+
+def release_3_send(data) -> bool:
+    """Whether an answers send (the request's JSON object) carries a field of release 3: a service_date (any value but
+    null - an empty one is refused, D-X-64), a found or changes that is not empty, or an answer with a chosen_from.
+    Release 2's sends carry none, and record_answers answers them exactly as release 2 does."""
+    if data.get('service_date') is not None:
+        return True
+    if any(data.get(name) is not None and data.get(name) != [] for name in ('found', 'changes')):
+        return True
+    items = data.get('answers')
+    return isinstance(items, list) and any(
+        isinstance(item, dict) and item.get('chosen_from') is not None for item in items)
+
+
+def _canonical(ident) -> str:
+    """A found answer's id as a send names it, in its canonical form when it is a UUID (so one found answer is never named
+    twice under two spellings); as written otherwise - it then names no found answer, which _found_of answers 404."""
+    try:
+        return str(uuid.UUID(ident))
+    except (TypeError, ValueError, AttributeError):
+        return ident
+
+
+def _named(value, message) -> str:
+    """The found answer an item names: a non-empty string (canonical: _canonical), else Refused 400 ``message``."""
+    if not isinstance(value, str) or not value:
+        raise Refused(400, message)
+    return _canonical(value)
+
+
+def _items_of(value, message) -> list:
+    """A send's found or changes: [] when absent or null, else a list of at most MAX_ANSWERS items; Refused 400
+    otherwise."""
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise Refused(400, message)
+    if len(value) > MAX_ANSWERS:
+        raise Refused(400, f'Send at most {MAX_ANSWERS} answers at once.')
+    return value
+
+
+def change_send(data, service_date='') -> AnswerSend:
+    """A release-3 answers send (release_3_send) validated, or Refused 400: its answers read as release 2 reads them
+    (answer_items) when there are any, each with its chosen_from (a found answer's id) or none; found as [{found_answer,
+    use: true or false}] and changes as [{found_answer, text}] (the text read as an answer's: 1 to 2,000 characters once
+    trimmed); every found answer named once across the three; and at least one thing to record. ``service_date``: the
+    corrected date the API read ('' for none)."""
+    raw = data.get('answers')
+    typed = answer_items(raw) if raw is not None and raw != [] else []
+    items = [(question, text, _named(item['chosen_from'], CHOSEN_REFUSED) if item.get('chosen_from') is not None
+              else None) for (question, text), item in zip(typed, raw)] if typed else []
+    found = []
+    for item in _items_of(data.get('found'), FOUND_ITEM):
+        if not isinstance(item, dict) or type(item.get('use')) is not bool:
+            raise Refused(400, FOUND_ITEM)
+        found.append((_named(item.get('found_answer'), FOUND_ITEM), item['use']))
+    changes = []
+    for item in _items_of(data.get('changes'), CHANGE_ITEM):
+        if not isinstance(item, dict):
+            raise Refused(400, CHANGE_ITEM)
+        ident = _named(item.get('found_answer'), CHANGE_ITEM)
+        text = _text(item.get('text'), 'An answer', limit=10 * Answer.MAX_CHARS).strip()
+        if not text:
+            raise Refused(400, 'An answer cannot be empty. Write it, or leave that question out.')
+        if len(text) > Answer.MAX_CHARS:
+            raise Refused(400, f'An answer can be at most {Answer.MAX_CHARS:,} characters. Shorten it, then send.')
+        changes.append((ident, text))
+    named = [ident for ident, _ in found] + [ident for ident, _ in changes] + [chosen for *_, chosen in items if chosen]
+    if len(set(named)) != len(named):
+        raise Refused(400, FOUND_TWICE)
+    if not (items or found or changes or service_date):
+        raise Refused(400, 'Write an answer to at least one question, then send.')
+    return AnswerSend(items, found, changes, service_date)
+
+
+def _found_of(encounter, idents) -> dict:
+    """{id: FoundAnswer} of the found answers ``idents`` name (canonical ids), each of a round of ``encounter``
+    (D-X-63): any other - another encounter's, of this practice or another, or an id that names none - is the same 404 a
+    document of another practice answers (access.scoped_encounter). One statement."""
+    keys = {}
+    for ident in idents:
+        try:
+            keys[uuid.UUID(ident)] = ident
+        except (TypeError, ValueError, AttributeError):
+            raise Http404() from None
+    if not keys:
+        return {}
+    rows = models.FoundAnswer.objects.filter(pk__in=list(keys), round__encounter_id=encounter.pk)
+    found = {keys[row.pk]: row for row in rows}
+    if len(found) != len(keys):
+        raise Http404()
+    return found
+
+
+def _last_acts(found) -> dict:
+    """{found answer pk: the action of its latest act, or None when nobody has acted on it}. One statement."""
+    acts = {row.pk: None for row in found.values()}
+    if acts:
+        for key, action in (models.FoundAnswerAction.objects.filter(found_answer_id__in=list(acts))
+                            .order_by('found_answer_id', '-pk').distinct('found_answer_id')
+                            .values_list('found_answer_id', 'action')):
+            acts[key] = action
+    return acts
+
+
+def found_in_force(row, last_act) -> bool:
+    """Whether the found answer ``row``, whose latest act's action is ``last_act`` (None: none), is in force: accepted,
+    and its latest act a use (FEATURES-SPEC R3-12: not changed, rejected or withdrawn)."""
+    return bool(row.accepted) and last_act in models.FoundAnswerAction.USES
+
+
+def _icd10_on(workspace) -> bool:
+    """Whether ICD-10 is on for ``workspace``, as studio.features.for_workspace reads it (FEATURES-SPEC R3-1, D-F-55) -
+    never the setting itself. Imported here, on the corrected date's path only."""
+    from . import features
+
+    icd10, _auto_answer = features.for_workspace(workspace)
+    return icd10 in ICD10_ON
+
+
+def _chosen_matches(row, latest, question, text) -> bool:
+    """Whether ``text``, an answer to the question the page names ``question`` (question_id), is exactly one of the
+    options the found answer ``row`` offers (studio.fable.answers.options; D-F-33, D-X-66), ``row`` being of the latest
+    round ``latest`` and of that question."""
+    return (row.round_id == latest.pk and question_id(latest, {'id': row.question_key}) == question
+            and text in fable_answers.options({'outcome': row.outcome, 'quotes': row.quotes}))
+
+
+def record_changes(encounter, user, send) -> models.CodingRound:
+    """Record a release-3 send (change_send; see above) and start the next round, in one transaction. Refused: 404 for a
+    found answer that is not this encounter's; 403 for an agent's found answers or changes on real documents; 400 for a
+    corrected date where ICD-10 is off, a chosen passage that does not match, or a question both used and answered; 409
+    for typed answers to questions no longer asked, a use while an answer hold stands, a use, rejection or change the
+    found answer's acts no longer allow, or (jobs.Refused) a job running."""
+    Action = models.FoundAnswerAction
+    acting = bool(send.found or send.changes)
+    if acting and not settings.SYNTHETIC_ONLY and getattr(user, 'actor_kind', None) == models.User.AGENT:
+        raise Refused(403, FOUND_AGENT_REFUSED)
+    if send.service_date and not _icd10_on(encounter.workspace):
+        raise Refused(400, DATE_NOT_HERE)
+    with transaction.atomic():
+        if acting:
+            jobs.answer_hold_lock()  # shared, before the encounter's row: the order studio.jobs' answer hold gives
+        locked = _locked(encounter)
+        latest = state.latest_round(locked)
+        found = _found_of(locked, [ident for ident, _ in send.found] + [ident for ident, _ in send.changes]
+                          + [chosen for *_, chosen in send.items if chosen])
+        acts = _last_acts(found)
+        asked = {}
+        if send.items:  # typed answers: release 2's checks, in its order (record_answers)
+            if latest is None or latest.state != Round.DONE:
+                raise Refused(409, NO_QUESTIONS)
+            asked = dict(round_questions(latest))
+            if not asked:
+                raise Refused(409, NO_QUESTIONS)
+            if any(question not in asked for question, *_ in send.items):
+                raise Refused(409, STALE_QUESTIONS)
+        if jobs.busy(locked):
+            raise jobs.Refused(jobs.BUSY_MESSAGE)
+        if latest is None:
+            raise Refused(409, ROUND_CHANGED)
+        for question, text, chosen in send.items:
+            if chosen is not None and not _chosen_matches(found[chosen], latest, question, text):
+                raise Refused(400, CHOSEN_REFUSED)
+        if any(use for _, use in send.found) and jobs.answer_hold_stands():
+            raise Refused(409, ANSWERS_PAUSED)
+        for ident, use in send.found:
+            row = found[ident]
+            fresh = (bool(row.accepted) and row.round_id == latest.pk and latest.state == Round.DONE
+                     and acts[row.pk] is None)
+            allowed = fresh if use else (fresh or found_in_force(row, acts[row.pk]))
+            if not allowed:
+                raise Refused(409, ROUND_CHANGED)
+        for ident, _ in send.changes:
+            row = found[ident]
+            if not (found_in_force(row, acts[row.pk]) or acts[row.pk] == Action.WITHDRAWN):
+                raise Refused(409, ROUND_CHANGED)
+        typed_keys = {asked[question].get('id') for question, *_ in send.items}
+        if any(use and found[ident].question_key in typed_keys for ident, use in send.found):
+            raise Refused(400, ANSWER_ONCE)
+        for question, text, chosen in send.items:
+            Answer.objects.create(encounter=locked, round=latest, question=asked[question]['text'], answer=text,
+                                  answered_by=user, chosen_from=found[chosen] if chosen is not None else None)
+        for ident, use in send.found:
+            Action.objects.create(found_answer=found[ident], action=Action.USED if use else Action.REJECTED, actor=user)
+        for ident, text in send.changes:
+            row = found[ident]
+            Answer.objects.create(encounter=locked, round_id=row.round_id, question=row.question, answer=text,
+                                  answered_by=user, replaces_found=row)
+            Action.objects.create(found_answer=row, action=Action.CHANGED, actor=user)
+        if send.service_date:
+            values = dict(locked.user_values) if isinstance(locked.user_values, dict) else {}
+            values['service_date_corrected'] = send.service_date  # beside service_date, never in its place
+            models.Encounter.objects.filter(pk=locked.pk).update(user_values=values)
+        used = sum(1 for _, use in send.found if use)
+        rejected = len(send.found) - used
+        if send.items:
+            audit.record(locked.workspace, 'answers.recorded', encounter=locked, actor=user, round=str(latest.pk),
+                         number=latest.number, count=len(send.items))
+        if used:
+            audit.record(locked.workspace, 'answers.found_used', encounter=locked, actor=user, round=str(latest.pk),
+                         number=latest.number, count=used)
+        if rejected:
+            audit.record(locked.workspace, 'answers.found_rejected', encounter=locked, actor=user,
+                         round=str(latest.pk), number=latest.number, count=rejected)
+        for ident, _ in send.changes:
+            audit.record(locked.workspace, 'answers.found_changed', encounter=locked, actor=user, found_answer=ident)
+        if send.service_date:
+            audit.record(locked.workspace, 'encounter.service_date_corrected', encounter=locked, actor=user)
+        return jobs.start_round(locked, latest.revision, Round.ANSWERS, user)
