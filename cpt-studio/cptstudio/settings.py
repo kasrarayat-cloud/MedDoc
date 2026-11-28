@@ -316,12 +316,16 @@ CODING_READ_TIMEOUT_SECONDS = int(_read_timeout)
 #   spaces; an empty list is refused. The value is a tuple, in the order given.
 # Nothing but studio.features reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES: every reader of a feature asks
 # features.for_workspace for the values in force in a workspace (tests/test_features.py holds this by reading the
-# source). A value outside its set is refused here, at import, so neither the web nor the worker starts with it.
+# source). A value outside its set is refused here, at import, so neither the web nor the worker starts with it; the two
+# switches' sets are named (ICD10_MODES, AUTO_ANSWER_MODES) so that for_workspace refuses, from the same one copy, a
+# value only an override in a test could give.
+ICD10_MODES = frozenset({'off', 'on', 'checker'})
 ICD10 = _env('ICD10', 'off')
-if ICD10 not in {'off', 'on', 'checker'}:
+if ICD10 not in ICD10_MODES:
     raise RuntimeError('CPT_STUDIO_ICD10 must be off, on or checker.')
+AUTO_ANSWER_MODES = frozenset({'off', 'show', 'auto'})
 AUTO_ANSWER = _env('AUTO_ANSWER', 'off')
-if AUTO_ANSWER not in {'off', 'show', 'auto'}:
+if AUTO_ANSWER not in AUTO_ANSWER_MODES:
     raise RuntimeError('CPT_STUDIO_AUTO_ANSWER must be off, show or auto.')
 ANSWER_EFFORT = _env('ANSWER_EFFORT', 'high')
 if ANSWER_EFFORT not in CODING_EFFORTS:

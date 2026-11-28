@@ -24,6 +24,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 
 # The value both features take outside their scope, and the default of both switches (cptstudio/settings.py).
 FEATURE_OFF = 'off'
@@ -41,9 +42,17 @@ def for_workspace(workspace) -> FeaturesInForce:
     """The (icd10, auto_answer) pair in force in ``workspace``: settings.ICD10 and settings.AUTO_ANSWER when its
     category's slug is in settings.FEATURE_SPECIALTIES, 'off' and 'off' otherwise - and for a workspace with no category
     (an unsaved one; a stored workspace always has one). Load the category with the workspace: this reads
-    ``workspace.category``, and a category not loaded costs a statement (the module's docstring)."""
-    if workspace.category_id is None:
+    ``workspace.category``, and a category not loaded costs a statement (the module's docstring).
+
+    ImproperlyConfigured, before anything is read, for what cptstudio/settings.py never gives and only an override in a
+    test could: a switch outside its set (ICD10_MODES, AUTO_ANSWER_MODES), or a scope that is not a tuple of slugs (a
+    string would be searched as text, any part of it matching, rather than as a list of slugs). So what this answers is
+    always one of the documented values."""
+    icd10, auto_answer, scope = settings.ICD10, settings.AUTO_ANSWER, settings.FEATURE_SPECIALTIES
+    if (icd10 not in settings.ICD10_MODES or auto_answer not in settings.AUTO_ANSWER_MODES
+            or not isinstance(scope, tuple) or not all(isinstance(slug, str) for slug in scope)):
+        raise ImproperlyConfigured('settings.ICD10, AUTO_ANSWER and FEATURE_SPECIALTIES must be values '
+                                   'cptstudio/settings.py gives: off/on/checker, off/show/auto, a tuple of slugs.')
+    if workspace.category_id is None or workspace.category.slug not in scope:
         return FeaturesInForce(FEATURE_OFF, FEATURE_OFF)
-    if workspace.category.slug not in settings.FEATURE_SPECIALTIES:
-        return FeaturesInForce(FEATURE_OFF, FEATURE_OFF)
-    return FeaturesInForce(settings.ICD10, settings.AUTO_ANSWER)
+    return FeaturesInForce(icd10, auto_answer)

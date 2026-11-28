@@ -37,6 +37,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -237,6 +238,21 @@ class ForWorkspaceTests(TestCase):
         for other in ('"studio_workspace"', '"studio_encounter"', '"studio_membership"', '"studio_codinground"'):
             self.assertNotIn(other, sql)
 
+    def test_a_value_the_settings_never_give_is_refused_before_anything_is_read(self):
+        # only an override in a test can give these (cptstudio/settings.py refuses each at import): a mistyped switch,
+        # or a scope that is not a tuple of slugs (a string would be searched as text) - refused in the scope and
+        # outside it, so a test never runs on a value production cannot have
+        inside = loaded(self.workspaces['gastroenterology'])
+        outside = loaded(self.workspaces['neurosurgery'])
+        for overrides in ({'ICD10': 'ON'}, {'ICD10': 'yes'}, {'ICD10': ''}, {'AUTO_ANSWER': 'on'},
+                          {'AUTO_ANSWER': 'Show'}, {'FEATURE_SPECIALTIES': 'gastroenterology'},
+                          {'FEATURE_SPECIALTIES': ['gastroenterology']},
+                          {'FEATURE_SPECIALTIES': ('gastroenterology', None)}):
+            with self.subTest(overrides=overrides), override_settings(**overrides):
+                for workspace in (inside, outside):
+                    with self.assertNumQueries(0), self.assertRaises(ImproperlyConfigured):
+                        features.for_workspace(workspace)
+
     @override_settings(ICD10='checker', AUTO_ANSWER='show')
     def test_the_answer_is_the_pair_named_and_in_order(self):
         answer = features.for_workspace(loaded(self.workspaces['gastroenterology']))
@@ -302,6 +318,11 @@ class SettingsTests(SimpleTestCase):
         fresh = fresh_settings()
         self.assertEqual((fresh.ICD10, fresh.AUTO_ANSWER, fresh.ANSWER_EFFORT, fresh.FEATURE_SPECIALTIES),
                          ('off', 'off', 'high', ('gastroenterology',)))
+        # the switches' sets, named once, which settings.py checks against and for_workspace refuses outside of
+        self.assertEqual((fresh.ICD10_MODES, fresh.AUTO_ANSWER_MODES),
+                         ({'off', 'on', 'checker'}, {'off', 'show', 'auto'}))
+        self.assertEqual((settings.ICD10_MODES, settings.AUTO_ANSWER_MODES),
+                         (fresh.ICD10_MODES, fresh.AUTO_ANSWER_MODES))
 
     def test_each_switch_takes_its_own_values_and_refuses_any_other(self):
         for variable, setting, values, refused, message in (
