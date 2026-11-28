@@ -14,8 +14,8 @@
   "canaries": ["Thomas Brennan", "SYN-GI-0003"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "45385", "status": "ready", "evidence": [{"quote": "two sessile polyps, 5 mm and 7 mm in size, were each removed completely with a cold snare and retrieved (jar A).", "page": null}]},
-      {"slot": "cpt2", "code": "45380", "status": "present", "evidence": [{"quote": "a separate 4 mm flat, pale lesion 6 cm from the anal verge was sampled with cold forceps biopsy for histology (jar B).", "page": null}]}
+      {"slot": "cpt1", "code": "45385", "status": "ready", "units": 1, "evidence": [{"quote": "two sessile polyps, 5 mm and 7 mm in size, were each removed completely with a cold snare and retrieved (jar A).", "page": null}]},
+      {"slot": "cpt2", "code": "45380", "status": "present", "units": 1, "evidence": [{"quote": "a separate 4 mm flat, pale lesion 6 cm from the anal verge was sampled with cold forceps biopsy for histology (jar B).", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45378", "G0121", "G0105"], "reason": "interventions were performed"}

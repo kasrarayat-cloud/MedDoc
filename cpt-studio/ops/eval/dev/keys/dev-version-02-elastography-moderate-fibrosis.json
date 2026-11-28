@@ -15,7 +15,7 @@
   "canaries": ["Delphine Marchbank", "SYN-DEV-V102", "1972-10-02", "340 Sedgemoor Avenue", "(555) 018-6620", "BX-30452-7718", "FX-5513-E"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "91200", "status": "ready", "evidence": [{"quote": "Liver elastography (transient elastography, vibration-controlled), without imaging, with interpretation and report.", "page": null}]}
+      {"slot": "cpt1", "code": "91200", "status": "ready", "units": 1, "evidence": [{"quote": "Liver elastography (transient elastography, vibration-controlled), without imaging, with interpretation and report.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["76981", "76982"], "reason": "no ultrasound elastography with imaging was done"}

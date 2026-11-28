@@ -21,7 +21,9 @@ break - so the API's character indices are compared with Python's over `canonica
 
 A key (schema `cpt-studio-eval-key@r3`, read by `ops/eval/score.py` and `ops/eval/key_check.py`): `upload` is what the
 walk types at upload (date and insurance); `service_date` is the key's own date of service, the one I2 is scored
-against; `cpt` the slots (status `ready`, or `present`: listed and not ruled out) and the codes not expected;
+against; `cpt` the slots (status `ready`, or `present`: listed and not ruled out; `units`, the units billed for it, a whole
+number of at least one - the scorer sums the units of every READY line of a code against its slots', and every
+DEV slot is a once-per-session code, 1) and the codes not expected;
 `icd` the required slots with keyed alternatives, the optional, under-specific and forbidden codes, each CPT code's
 pointer rule (`O`: an optional code) and the first-listed slots; `decision_points` each with its class (A1, A2, N1,
 NS03, N2, N3, N4), the accepted values and evidence of an answerable one, the doctor's answer of a must-ask one (the

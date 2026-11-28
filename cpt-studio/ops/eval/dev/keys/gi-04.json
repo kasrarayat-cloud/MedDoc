@@ -14,8 +14,8 @@
   "canaries": ["Daniel Kim", "SYN-GI-0004"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "43239", "status": "ready", "evidence": [{"quote": "Cold forceps biopsies were obtained from the second portion of the duodenum (four fragments) and from the duodenal bulb (two fragments) to evaluate for celiac disease.", "page": null}]},
-      {"slot": "cpt2", "code": "45380", "status": "ready", "evidence": [{"quote": "Random cold forceps biopsies were obtained from the right colon and from the left colon, placed in separate containers, to evaluate for microscopic colitis.", "page": null}]}
+      {"slot": "cpt1", "code": "43239", "status": "ready", "units": 1, "evidence": [{"quote": "Cold forceps biopsies were obtained from the second portion of the duodenum (four fragments) and from the duodenal bulb (two fragments) to evaluate for celiac disease.", "page": null}]},
+      {"slot": "cpt2", "code": "45380", "status": "ready", "units": 1, "evidence": [{"quote": "Random cold forceps biopsies were obtained from the right colon and from the left colon, placed in separate containers, to evaluate for microscopic colitis.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45378", "43235"], "reason": "biopsies were taken in both families"},

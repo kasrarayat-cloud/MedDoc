@@ -14,7 +14,7 @@
   "canaries": ["Arthur Benson", "SYN-GI-0009"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "43242", "status": "ready", "evidence": [{"quote": "EUS-guided fine-needle biopsy of the pancreatic head mass was performed from the duodenal bulb with a 22-gauge fine-needle biopsy needle, using three passes with the fanning technique.", "page": null}]}
+      {"slot": "cpt1", "code": "43242", "status": "ready", "units": 1, "evidence": [{"quote": "EUS-guided fine-needle biopsy of the pancreatic head mass was performed from the duodenal bulb with a 22-gauge fine-needle biopsy needle, using three passes with the fanning technique.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["43238"], "reason": "the examination was not limited to one organ"},
