@@ -308,8 +308,12 @@ def retry(encounter, user) -> models.CodingRound:
 def record_answers(encounter, user, items) -> models.CodingRound:
     """Store ``items`` (answer_items) as answers to the latest round's questions and start the next round (trigger
     answers) with every answer so far in its context, all in one transaction; Refused when the latest round is not done
-    or a question is not one it asked; jobs.Refused while a job of the encounter runs."""
+    or a question is not one it asked; jobs.Refused while a job of the encounter runs. Release 3 (lane A2's refutation
+    round 1, guess-0): an answer to the question of a found answer in force replaces it (typed_replaces)."""
+    replacing = bool(typed_replaces(encounter.pk))  # read before any lock (typed_replaces); none on release 2's data
     with transaction.atomic():
+        if replacing:
+            jobs.answer_hold_lock()  # shared, before the encounter's row: the order every act on found answers takes
         locked = _locked(encounter)
         round_ = state.latest_round(locked)
         if round_ is None or round_.state != Round.DONE:
@@ -321,9 +325,11 @@ def record_answers(encounter, user, items) -> models.CodingRound:
             raise Refused(409, STALE_QUESTIONS)
         if jobs.busy(locked):
             raise jobs.Refused(jobs.BUSY_MESSAGE)
+        replaced = typed_replaces(locked.pk, [asked[question]['text'] for question, _ in items]) if replacing else []
         for question, text in items:
             Answer.objects.create(encounter=locked, round=round_, question=asked[question]['text'], answer=text,
-                                  answered_by=user)
+                                  answered_by=user, replaces_found=_replaced_by(replaced, asked[question]['text']))
+        _record_replaced(locked, user, replaced)
         audit.record(locked.workspace, 'answers.recorded', encounter=locked, actor=user, round=str(round_.pk),
                      number=round_.number, count=len(items))
         return jobs.start_round(locked, round_.revision, Round.ANSWERS, user)
@@ -506,6 +512,44 @@ def found_in_force(row, last_act) -> bool:
     return bool(row.accepted) and last_act in models.FoundAnswerAction.USES
 
 
+def typed_replaces(encounter_id, texts=None, *, skip=()) -> list:
+    """Release 3 (lane A2's refutation round 1, guess-0): the found answers in force on the encounter (found_in_force)
+    whose question - case and white space folded, rule 5's identity (studio.fable.result._folded) - one of ``texts``
+    equals (the questions a send's typed answers answer), but those ``skip`` names (the ids, str, of the found answers
+    the send acts on itself). The practice's own answer governs (FEATURES-SPEC 2.3, 2.4 D4): his typed answer to a
+    question a found answer in force answered - a round asked it again, and rule 5 sent it to him - replaces that found
+    answer as his change does (R3-14: replaces_found and a CHANGED act, _record_replaced), so no later round's context,
+    page or report holds it beside his answer. ``texts`` None: every one in force - the send's read before its locks,
+    which takes the answer hold's lock only when one is (none on release 2's data); anything that puts one in force
+    meanwhile also queues a round, which the send then refuses. Two statements at most; one when the encounter has no
+    accepted found answer."""
+    wanted = None if texts is None else {fable_result._folded(text) for text in texts if isinstance(text, str)}
+    if wanted is not None and not wanted:
+        return []
+    rows = {str(row.pk): row for row in models.FoundAnswer.objects.filter(round__encounter_id=encounter_id,
+                                                                          accepted=True)}
+    acts = _last_acts(rows)
+    return [row for key, row in rows.items() if key not in skip and found_in_force(row, acts[row.pk])
+            and (wanted is None or fable_result._folded(row.question) in wanted)]
+
+
+def _replaced_by(replaced, text):
+    """Of ``replaced`` (typed_replaces), the newest whose question is ``text``'s (folded): the CodingAnswer's
+    replaces_found; None when it replaces none."""
+    key = fable_result._folded(text)
+    rows = [row for row in replaced if fable_result._folded(row.question) == key]
+    return max(rows, key=lambda row: (row.created_at, str(row.pk))) if rows else None
+
+
+def _record_replaced(encounter, user, replaced):
+    """A CHANGED act, by ``user``, on each found answer ``replaced`` holds, and answers.found_changed for each - as
+    his change of it records them."""
+    for row in replaced:
+        models.FoundAnswerAction.objects.create(found_answer=row, action=models.FoundAnswerAction.CHANGED, actor=user)
+        audit.record(encounter.workspace, 'answers.found_changed', encounter=encounter, actor=user,
+                     found_answer=str(row.pk))
+
+
 def _icd10_on(workspace) -> bool:
     """Whether ICD-10 is on for ``workspace``, as studio.features.for_workspace reads it (FEATURES-SPEC R3-1, D-F-55) -
     never the setting itself. Imported here, on the corrected date's path only."""
@@ -539,8 +583,9 @@ def record_changes(encounter, user, send) -> models.CodingRound:
         raise Refused(403, PERSON_APPROVES)
     if send.service_date and not _icd10_on(encounter.workspace):
         raise Refused(409, ROUND_CHANGED)  # the page offered a correction this practice no longer allows (A-Q2)
+    replacing = bool(send.items) and bool(typed_replaces(encounter.pk))  # guess-0: read before any lock
     with transaction.atomic():
-        if acting:
+        if acting or replacing:
             jobs.answer_hold_lock()  # shared, before the encounter's row: the order studio.jobs' answer hold gives
         locked = _locked(encounter)
         latest = state.latest_round(locked)
@@ -596,9 +641,13 @@ def record_changes(encounter, user, send) -> models.CodingRound:
         typed_keys = {asked[question].get('id') for question, *_ in send.items}
         if any(use and found[ident].question_key in typed_keys for ident, use in send.found):
             raise Refused(400, ANSWER_ONCE)
+        replaced = (typed_replaces(locked.pk, [asked[question]['text'] for question, *_ in send.items],
+                                   skip={str(row.pk) for row in found.values()}) if replacing else [])
         for question, text, chosen in send.items:
             Answer.objects.create(encounter=locked, round=latest, question=asked[question]['text'], answer=text,
-                                  answered_by=user, chosen_from=found[chosen] if chosen is not None else None)
+                                  answered_by=user, chosen_from=found[chosen] if chosen is not None else None,
+                                  replaces_found=_replaced_by(replaced, asked[question]['text']))
+        _record_replaced(locked, user, replaced)
         for ident, use in send.found:
             Action.objects.create(found_answer=found[ident], action=Action.USED if use else Action.REJECTED, actor=user)
         for ident, text in send.changes:

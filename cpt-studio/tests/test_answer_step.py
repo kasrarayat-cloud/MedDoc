@@ -1261,6 +1261,114 @@ class ContextTests(StepCase):
                         self.assertIn('More words.', block[place], line)
 
 
+# --- his typed answer governs (lane A2's refutation round 1, guess-0; FEATURES-SPEC 2.3, 2.4 D4, R3-12, R3-14) --------
+
+HIS_NO = 'No. No biopsy was taken from a separate site.'
+
+
+class TypedAnswerReplacesFoundTests(StepCase):
+    """A round asks again the question of a found answer in force; rule 5 sends it to him, and he types his answer.
+    His answer replaces the found answer as his change does - replaces_found and a CHANGED act by him - so the next
+    round's context, its coder's requests and the page hold his answer only. studio.decisions.typed_replaces, through
+    both of its sends: release 2's (record_answers) and release 3's (record_changes)."""
+
+    def roles_and_texts(self):
+        fake = self.fake()
+        self.run_next()
+        return fake.roles(), [request.params['messages'][0]['content'][1]['text'] for _, request in fake.calls]
+
+    def assert_his_answer_alone(self, row, uses, third):
+        from studio import customer
+        from studio import decisions as decisions_
+        self.assertEqual(third.context['answers'], [{'question': Q1, 'answer': HIS_NO}])
+        self.assertNotIn('found', third.context)
+        self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', 'actor_id')),
+                         [(uses, None if uses == Action.USED_AUTO else self.user.pk), (Action.CHANGED, self.user.pk)])
+        self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc, answer=HIS_NO).replaces_found_id, row.pk)
+        changed = self.events('answers.found_changed')
+        self.assertEqual([(event.actor_id, event.data['found_answer']) for event in changed], [(self.user.pk, str(row.pk))])
+        roles, texts = self.roles_and_texts()
+        self.assertEqual(roles, ['reader', 'checker'])
+        for text in texts:
+            self.assertIn(f'Q: {Q1}\nA: {HIS_NO}', text)
+            self.assertNotIn(prompts.FOUND_HEADING, text)
+            self.assertNotIn(row.answer, text)
+        self.assertEqual([item['kind'] for item in customer.answers_json(self.enc)], ['practice'])
+        self.assertFalse(decisions_.typed_replaces(self.enc.pk))
+
+    @AUTO
+    def test_his_answer_to_the_question_the_automatic_round_asked_again_replaces_the_found_answer(self):
+        from studio import decisions as decisions_
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        self.roles_and_texts()  # the automatic round 2: its reader asks q1 again, in the same words
+        second = Round.objects.get(encounter=self.enc, number=2)
+        self.assertEqual([question['text'] for question in second.questions], [Q1])
+        third = decisions_.record_answers(self.enc, self.user, [(decisions_.question_id(second, {'id': 'q1'}), HIS_NO)])
+        self.assert_his_answer_alone(row, Action.USED_AUTO, third)
+
+    @SHOW
+    def test_his_answer_after_his_use_and_a_round_that_asks_again_replaces_the_found_answer(self):
+        from studio import decisions as decisions_
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)  # his "Use"
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        second = self.start(Round.ANSWERS)
+        self.run_next()
+        self.assertEqual(fake.roles(), ['reader', 'checker'])  # rule 5: q1 goes to him
+        second.refresh_from_db()
+        third = decisions_.record_answers(self.enc, self.user, [(decisions_.question_id(second, {'id': 'q1'}), HIS_NO)])
+        self.assert_his_answer_alone(row, Action.USED, third)
+
+    @SHOW
+    def test_release_3s_send_replaces_it_too_and_keeps_the_answer_it_uses(self):
+        # his "Use" of F1 starts round 2, which asks q1 again (not searched) and q2 (searched: F2 found); his one send
+        # uses F2 and answers q1 himself: F1 is replaced, F2 is used, round 3 holds his answer and F2 only
+        from studio import decisions as decisions_
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)
+        self.fake(checker_=CHECKER_Q2, answer_finder=finder(r.found('q2', answer='Yes: the cecum was reached.')),
+                  answer_checker=checker(r.verdict('q2')))
+        second = self.start(Round.ANSWERS)
+        self.run_next()
+        second.refresh_from_db()
+        other = Found.objects.get(round=second)
+        self.assertEqual((other.question_key, other.accepted), ('q2', True))
+        send = decisions_.change_send({'answers': [{'question_id': decisions_.question_id(second, {'id': 'q1'}),
+                                                    'text': HIS_NO}],
+                                       'found': [{'found_answer': str(other.pk), 'use': True}]})
+        third = decisions_.record_changes(self.enc, self.user, send)
+        self.assertEqual(third.context['answers'], [{'question': Q1, 'answer': HIS_NO}])
+        self.assertEqual([entry['found_answer'] for entry in third.context['found']], [str(other.pk)])
+        self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', flat=True)),
+                         [Action.USED, Action.CHANGED])
+        self.assertEqual(list(Action.objects.filter(found_answer=other).values_list('action', flat=True)),
+                         [Action.USED])
+        self.assertEqual(models.CodingAnswer.objects.get(encounter=self.enc, answer=HIS_NO).replaces_found_id, row.pk)
+
+    @AUTO
+    def test_his_answer_to_another_question_leaves_the_found_answer_in_force(self):
+        from studio import decisions as decisions_
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        asks_q2 = f.reader_result([f.code('45385', 'ready'), f.code('45380', 'needs_answer', question=Q2)],
+                                  questions=[{'question': Q2, 'affects': ['45380']}])
+        self.fake(reader=asks_q2)
+        self.run_next()  # the automatic round 2 asks the cecum question
+        second = Round.objects.get(encounter=self.enc, number=2)
+        third = decisions_.record_answers(self.enc, self.user, [(decisions_.question_id(second, {'id': 'q1'}), 'Yes.')])
+        self.assertEqual([entry['found_answer'] for entry in third.context['found']], [str(row.pk)])
+        self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', flat=True)),
+                         [Action.USED_AUTO])
+        self.assertIsNone(models.CodingAnswer.objects.get(encounter=self.enc).replaces_found_id)
+
+
 # --- the stopping flag (D-X-57) ----------------------------------------------------------------------------------------
 
 class StopSignalTests(SimpleTestCase):
