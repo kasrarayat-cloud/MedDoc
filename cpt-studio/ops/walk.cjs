@@ -111,6 +111,9 @@ const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-11-28' };
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } };
 const UI_TIMEOUT_MS = 30000;
 const POLL_MS = 3000;
+// How long viewFor gives a page already on a document to draw the round served before it reloads it (two of the walk's
+// polls: a page that polls on its own draws a new round within one of its own).
+const ROUND_DRAWN_MS = 2 * POLL_MS;
 const MAX_POLL_ERRORS = 3;
 const DEFAULT_DEADLINE_SECONDS = 1800;
 const MIN_DEADLINE_SECONDS = 60;
@@ -3175,15 +3178,34 @@ async function waitForRound(page, ctx, id, record, after = null, options = {}) {
   }
 }
 
-// The encounter view, once it shows the phase and the codes it was served (the page polls on its own).
+// Runs in the page (viewFor): whether it draws what it was served - the progress panel in the phase, the code rows, and,
+// where the round has a number, that round in the heading's meta line ("Coding review N", app.js reviewMeta).
+function pageDrawsRound([phase, count, round]) {
+  const panel = document.querySelector('section.progress-panel');
+  if (!panel || panel.getAttribute('data-phase') !== phase) return false;
+  if (document.querySelectorAll('ol#codesList > li.code-row').length !== count) return false;
+  if (round === null) return true;
+  const named = `Coding review ${round}`;
+  return [...document.querySelectorAll('.review-meta > span')].some(span => {
+    const said = String(span.textContent || '').trim();
+    return said === named || said.startsWith(`${named},`);
+  });
+}
+
+// The encounter view, once it shows the phase, the codes and the round it was served. The page polls on its own while
+// a round runs, but a page whose round is done does not see a round it did not start (an automatic round, D-X-72, or the
+// preview's /__preview__/automatic): its phase and its codes may match while it still draws the earlier round, and that
+// view read as the new round's is stale (test wave 1: B1's dom.answers and dom.banner). So a page already on the
+// document that does not draw the served round within ROUND_DRAWN_MS is reloaded once, then waited for as before.
 async function viewFor(page, ctx, enc) {
   const hash = `#doc/${enc.id}`;
-  if (!page.url().endsWith(hash)) await page.goto(`${ctx.base}/${hash}`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(([phase, count]) => {
-    const panel = document.querySelector('section.progress-panel');
-    return panel && panel.getAttribute('data-phase') === phase
-      && document.querySelectorAll('ol#codesList > li.code-row').length === count;
-  }, [enc.progress?.phase, (enc.codes || []).length], { timeout: 90000 }).catch(() => null);
+  const already = page.url().endsWith(hash);
+  if (!already) await page.goto(`${ctx.base}/${hash}`, { waitUntil: 'domcontentloaded' });
+  const round = Number.isInteger(enc.round?.number) ? enc.round.number : null;
+  const drawn = timeout => page.waitForFunction(pageDrawsRound, [enc.progress?.phase, (enc.codes || []).length, round],
+    { timeout }).then(() => true, () => false);
+  if (already && round !== null && !(await drawn(ROUND_DRAWN_MS))) await page.reload({ waitUntil: 'domcontentloaded' });
+  await drawn(90000);
   return readDom(page, ctx);
 }
 
@@ -4902,8 +4924,8 @@ module.exports = {
   changeRequestProblems, changeRecordProblems, readZip, fetchBundle, recordDocumentProblems, recordRoundProblems,
   bundleChecks, namesCheck, i7Of, a5Of, filesUnder, sumsProblems, exportDocumentProblems, practiceExportChecks, walkI7,
   scanEvidenceI7, runPracticeExport, scorerDocument, writeReading,
-  // test wave 1: the answers-file mode's driver (B2 calls it)
-  verifyDocument,
+  // test wave 1: the answers-file mode's driver (B2 calls it) and the view read as it draws the round served
+  verifyDocument, pageDrawsRound, ROUND_DRAWN_MS,
   // decisions-3 M-Q2: no bundle read on live
   LIVE_WEB_PORTS, liveSite, readBundle,
 };
