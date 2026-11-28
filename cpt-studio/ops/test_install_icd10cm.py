@@ -42,6 +42,8 @@ REPO_ROOT = APP_ROOT.parent
 GUIDE = REPO_ROOT / 'docs' / 'coding-reference-guide.md'
 COMMAND = APP_ROOT / 'studio' / 'management' / 'commands' / 'import_icd10cm.py'
 MIGRATION = APP_ROOT / 'studio' / 'migrations' / '0022_r3_icd10cm.py'
+# the release-3 design session's downloads of the three archives (this host only; elsewhere the check skips)
+DESIGN_DOWNLOADS = Path('/home/claude/cpt-r3-20261126/design/icd-scratch/dl-codes')
 REVISION = 'a' * 40
 OTHER = 'b' * 40
 IMAGE = 'sha256:' + 'c' * 64
@@ -144,11 +146,13 @@ class IcdPinsTests(unittest.TestCase):
             with self.subTest(planted=(version, name)):
                 self.assertEqual(len(guide_mismatches(typo, text)), 1)
 
-    def test_the_pins_equal_the_real_archives_when_a_folder_of_them_is_named(self):
-        folder = os.environ.get('CPT_STUDIO_ICD10CM_ARCHIVES')
-        if not folder:
-            self.skipTest('CPT_STUDIO_ICD10CM_ARCHIVES names no folder of the three real archives; the real-archive '
-                          'check after the hold sets it and reads their sizes and hashes here')
+    def test_the_pins_equal_the_real_archives_when_a_folder_of_them_is_present(self):
+        """LISTS risk 12: a mistyped pin would otherwise fail only on the host, at the install. The folder is
+        CPT_STUDIO_ICD10CM_ARCHIVES, else the release-3 design session's downloads on this host (read only)."""
+        folder = os.environ.get('CPT_STUDIO_ICD10CM_ARCHIVES') or str(DESIGN_DOWNLOADS)
+        if not Path(folder).is_dir():
+            self.skipTest(f'no folder of the three real archives here ({folder}); CPT_STUDIO_ICD10CM_ARCHIVES names '
+                          'one, and the real-archive check reads their sizes and hashes')
         for version, pinned in install.ICD10CM_FILES.items():
             name = unquote(pinned['url'].rsplit('/', 1)[-1])
             found = sorted(Path(folder).glob(name)) + sorted(Path(folder).glob(f'*/{name}'))
