@@ -172,10 +172,11 @@ def walk_code_marks(source):
 def walk_requests(source):
     """Every request ``source`` (ops/walk.cjs) writes: in the page ('page': fetch(), new XMLHttpRequest), through a
     request context ('context': .get, .post, .put, .patch, .delete, .head or .fetch on a receiver ending in `request`,
-    on a context the walk makes with .newContext(), or given more than one argument - a Map's or a Headers' get takes
-    one), and its navigations ('navigation': .goto). Each a dict: 'kind'; 'function', the nearest named function holding
-    it ('' for none); 'line'; 'header', whether its arguments name CLIENT_HEADERS as code, never in a comment or a
-    string; 'path', its first argument's /api/ path, each ${...} read as {id}, without a query ('' for none)."""
+    on a context the walk makes with .newContext(), given more than one argument, or with an /api/ path written in its
+    first, whatever its receiver - a Map's or a Headers' get takes one argument, and no such path), and its navigations
+    ('navigation': .goto). Each a dict: 'kind'; 'function', the nearest named function holding it ('' for none);
+    'line'; 'header', whether its arguments name CLIENT_HEADERS as code, never in a comment or a string; 'path', its
+    first argument's /api/ path, each ${...} read as {id}, without a query ('' for none)."""
     marks = walk_code_marks(source)
     code = ''.join(ch if mark == 'c' or ch == '\n' else ' ' for ch, mark in zip(source, marks))
     text = ''.join(ch if mark != ' ' or ch == '\n' else ' ' for ch, mark in zip(source, marks))
@@ -207,17 +208,17 @@ def walk_requests(source):
             if depth == 0 and code[at] == ',':
                 cuts.append(at)
         arguments = [text[a + 1:b].strip() for a, b in zip(cuts, cuts[1:] + [shut]) if text[a + 1:b].strip()]
+        path = re.search(r'/api/[^`\'"\s?#]*', re.sub(r'\$\{[^}]*\}', '{id}', arguments[0] if arguments else ''))
         if match.group('page'):
             kind = 'page'
         elif match.group('method') == 'goto':
             kind = 'navigation'
         else:
             names = re.findall(r'[A-Za-z_$][\w$]*', match.group('receiver'))
-            if names[-1] != 'request' and names[0] not in contexts and len(arguments) < 2:
-                continue  # a Map's or a Headers' get
+            if names[-1] != 'request' and names[0] not in contexts and len(arguments) < 2 and not path:
+                continue  # a Map's or a Headers' get: one argument, and no /api/ path written in it
             kind = 'context'
         holding = [function for function in functions if function[0] <= match.start() <= function[1]]
-        path = re.search(r'/api/[^`\'"\s?#]*', re.sub(r'\$\{[^}]*\}', '{id}', arguments[0] if arguments else ''))
         requests.append({'kind': kind, 'function': max(holding)[2] if holding else '',
                          'line': source.count('\n', 0, match.start()) + 1,
                          'header': re.search(r'\bCLIENT_HEADERS\b', code[opened:shut]) is not None,
@@ -450,7 +451,9 @@ class OneValueTests(SimpleTestCase):
     def test_the_walk_scan_reads_requests_in_code_never_in_a_comment_or_a_string(self):
         # walk_requests' own control, on a made-up source: a request written in a comment, a string or a regular
         # expression is none, and a header named only there is none; a request inside a template literal's ${...}, and
-        # one whose header is on its next line, are read, each in the function holding it
+        # one whose header is on its next line, are read, each in the function holding it; and a one-argument call
+        # through a context the scan cannot name (an alias) is read when an /api/ path is written in it, while a Map's
+        # one-argument get is none (lane F's refutation repair round 3, its continuation: the alias went unread before)
         source = '\n'.join((
             '#!/usr/bin/env node',
             "const QUOTED = / fetch(x) '/;  // fetch(address) in a comment is no request",
@@ -461,11 +464,14 @@ class OneValueTests(SimpleTestCase):
             "  const text = 'page.request.get(`${ctx.base}/api/session`)';",
             '  await page.request.get(`${ctx.base}/api/encounters/${encodeURIComponent(id)}/bundle`, {',
             '    headers: { ...CLIENT_HEADERS } });',
+            '  const api = page.request, kept = byId.get(`${id}`);',
+            '  await api.get(`${ctx.base}/api/session`);',
             "  return `${await page.request.post(`${ctx.base}/api/encounters?q=1`, { data: 'CLIENT_HEADERS' })}`;",
             '}'))
         self.assertEqual([(call['kind'], call['function'], call['header'], call['path'])
                           for call in walk_requests(source)],
                          [('page', 'inPage', False, ''), ('context', 'direct', True, '/api/encounters/{id}/bundle'),
+                          ('context', 'direct', False, '/api/session'),
                           ('context', 'direct', False, '/api/encounters')])
 
     def test_every_copy_the_release_lists_names_this_build(self):
