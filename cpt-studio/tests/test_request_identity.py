@@ -41,10 +41,14 @@ the requests are unchanged, so this module holds them to release 1's - at the co
    round 2, pins[0] to pins[2]). The SDK's x-stainless-* telemetry is not pinned. Nothing leaves the process: the base
    URL is a closed local port as a second guard, the key is synthetic, and the credentials loader is replaced, so no
    credentials file is read.
-3. The blob gate (specification 2.1). The seven files that are what the coder is asked and how its answer is read and
-   priced keep the git blob ids they had at 9ee0c85be: each file on disk hashed as git hashes a blob (so an edit that
-   was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image has no
-   .git: there the second check says so and is skipped, and the first still runs.
+3. The blob gate (specification 2.1). The files that are what the coder is asked and how its answer is read and priced
+   keep the git blob ids the blob table names (RELEASE_3_BLOBS): each file on disk hashed as git hashes a blob (so an
+   edit that was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image
+   has no .git: there the second check says so and is skipped, and the first still runs. Release 2's table held seven
+   files at the blobs they had at 9ee0c85be. Release 3 renamed it (FEATURES-SPEC 2.1 and R3-1) and, under the owner's
+   decision D430, changes a row, or adds one (studio/fable/answers.py, studio/reference/icd10cm.py), only in the
+   commit that changes that file, with the file's own pins: the table is the list, so no count is written here, and
+   every row release 3 has not changed still names release 2's blob.
 
 A failure here is the alarm working (R2-3's risk: a new SDK version - seen on the wire - or a changed document rebuild
 breaks the equality), never a value to re-pin: what the coder is sent may change only through the coding-path gate
