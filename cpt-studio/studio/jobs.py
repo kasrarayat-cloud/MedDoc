@@ -1415,8 +1415,8 @@ def _diagnosis_fields(round_, first: dict, combined: dict) -> dict:
        'cpt_lines': {each code line, L or M, whose code reads as an ICD-10-CM code and whose fact says it is in an
                      installed release or that its lookup could not tell (DX_CPT_LINE_STATES): {'code' as written,
                      'dotted', 'state'}}}
-    (D-X-74 (b): lane U shows "{code} is ICD-10-CM {dotted}, not a CPT or HCPCS code." beside such a line, its status
-    unchanged). The second lookup: the checker's missed diagnoses and every code line it added whose code reads as one,
+    (D-X-74 (b) as the lead's D-X-101 amends it: lane U shows "{code} also reads as ICD-10-CM {dotted}; if it was
+    meant as a diagnosis, it belongs with the diagnoses." beside such a line, its status unchanged). The second lookup: the checker's missed diagnoses and every code line it added whose code reads as one,
     after the combination (D-X-53)."""
     service_date = _lists_date(round_)
     second = {row['line']: row['code'] for row in combined['diagnoses'] if row.get('listed_by') == 'checker'}

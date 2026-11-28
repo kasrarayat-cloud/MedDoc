@@ -230,7 +230,9 @@ round).
   line, the second check's for an `M` line); `second_check_diagnoses` are the second check's for an `L` line where they
   differ, else null; a pointer that names no diagnosis is `{letter: null, line, code: null}`. Nothing is capped: more
   than 12 diagnoses or 4 pointers are all served. `codes[].reference.text` says that a line's code, read with its dot,
-  is an ICD-10-CM code ("Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code."); its status is unchanged.
+  is an ICD-10-CM code ("Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.":
+  a HCPCS code can have this shape, so it never says the code is not one - the lead's D-X-101); its status is
+  unchanged.
 - `questions[].found`: null when the question was not searched, needs the practice or the doctor, or no proposed answer
   was confirmed; else `found` (an answer found in the document: `quotes` are the document's own words - `page` null for
   a text or pasted document - and `reading` how the coding review read them, never the document's words; nothing is

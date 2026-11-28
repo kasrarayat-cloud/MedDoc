@@ -396,7 +396,7 @@ class ReportContentTests(TestCase):
         self.assertIn('Diagnoses: A K63.5 · B Z12.11', details(report, '45385'))
         self.assertIn('Second check suggests: B Z12.11 · A K63.5', details(report, '45385'))
         self.assertIn('Diagnoses: C K57.30 · D9 names no diagnosis', details(report, '45380'))
-        self.assertIn('Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.', details(report, 'Z1211'))
+        self.assertIn('Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.', details(report, 'Z1211'))
         self.assertIn('2 diagnosis lines have no saved decision: K57.30 (D3), K21.0 (E1).', report.review_items)
         self.assertIn(('Date of service', 'Corrected by Dana Reviewer on 20 Nov 2026, 07:35 UTC: 3 Oct 2026 '
                                           '(entered at upload: 30 Sep 2026)', True), report.scope)

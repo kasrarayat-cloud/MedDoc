@@ -1164,7 +1164,11 @@ ICD10CM_CODE_STATES = ('valid', 'header', 'not_in_release', 'date_unknown')  # t
 NOT_INSTALLED_TEXT = 'The ICD-10-CM code lists are not installed yet; this code was not checked.'
 NOT_CHECKED_TEXT = 'The ICD-10-CM code lists could not be read when this was coded; this code was not checked.'
 CHECKED_ON_OPEN = 'Checked when this page was opened.'
-CPT_LINE_FACT = '{written} is ICD-10-CM {dotted}, not a CPT or HCPCS code.'
+# the lead's D-X-101 (amending D-X-74 (b)): HCPCS Level II codes share the dotless ICD-10-CM shape (a letter and four
+# digits: J1100, C9290, G9612), so no code list can say such a line is not a CPT or HCPCS code (D358) - only that it
+# also reads as one; the page, both PDFs and record.json take these words
+CPT_LINE_FACT = ('{written} also reads as ICD-10-CM {dotted}; if it was meant as a diagnosis, it belongs with the '
+                 'diagnoses.')
 DATE_SHAPE = re.compile(r'\d{4}-\d{2}-\d{2}', re.ASCII)
 # a question's found answer, by the finder's outcome (R3-10): not_in_document and an unconfirmed proposal are none
 FOUND, CONFLICTING, NOT_FOUND = 'found', 'conflicting', 'not_found'

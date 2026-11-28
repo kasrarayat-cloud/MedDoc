@@ -44,6 +44,9 @@ from tests.test_read_audit import member_client
 
 Round = models.CodingRound
 T0 = datetime(2026, 11, 20, 8, 0, tzinfo=dt_timezone.utc)
+# the CPT line fact (D-X-74 (b) as the lead's D-X-101 amends it), written out so a changed constant fails here
+Z1211_FACT = 'Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.'
+K210_FACT = 'K210 also reads as ICD-10-CM K21.0; if it was meant as a diagnosis, it belongs with the diagnoses.'
 
 
 def features(icd10='off', auto_answer='off'):
@@ -172,7 +175,7 @@ class FeatureGateTests(SimpleTestCase):
                 self.assertEqual([item['allowed_actions'] for item in viewer], [[], []])
                 self.assertEqual(viewer[0]['decision']['action'], 'approve', 'a decision made is shown to everyone')
                 self.assertEqual([p['letter'] for p in codes[0]['diagnoses']], ['A', 'B'])
-                self.assertEqual(codes[0]['reference'], {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'})
+                self.assertEqual(codes[0]['reference'], {'text': Z1211_FACT})
                 self.assertEqual([{**item, 'allowed_actions': []} for item in reviewer], viewer,
                                  'only the controls differ')
 
@@ -329,7 +332,7 @@ class DiagnosisTests(SimpleTestCase):
                 self.assertTrue(item['reference']['text'].endswith(' Checked when this page was opened.'))
                 self.assertEqual(item['reference']['state'], 'valid')
         self.assertIs(diagnoses[3]['reference']['checked_on_read'], False)  # D4 was stored valid: as stored
-        self.assertEqual(codes[0]['reference'], {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'})
+        self.assertEqual(codes[0]['reference'], {'text': Z1211_FACT})
         self.assertEqual(stored[0]['reference'], reference('not_installed'), 'the stored row is never rewritten')
 
     def test_a_database_error_on_reading_leaves_each_stored_state_shown(self):
@@ -356,8 +359,8 @@ class DiagnosisTests(SimpleTestCase):
             [cpt('L1', 'Z1211'), cpt('L2', 'K210'), cpt('L3', 'G0105'), cpt('L4', 'K5730'), cpt('L5', '45385')], [],
             cpt_lines=facts), answer={'K5730': reference('not_icd10cm', 'Not a code.')})
         self.assertEqual([c['reference'] for c in codes], [
-            {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'},
-            {'text': 'K210 is ICD-10-CM K21.0, not a CPT or HCPCS code.'}, None, None, None])
+            {'text': Z1211_FACT},
+            {'text': K210_FACT}, None, None, None])
         self.assertEqual([c['status'] for c in codes], ['ready'] * 5, 'its status unchanged (D-F-41)')
 
     def test_the_note_never_changes_a_status_a_code_or_an_action(self):
@@ -1123,9 +1126,117 @@ class LaneCWriterTests(TestCase):
         (codes_checked, service_date), _kwargs = double.check_codes.call_args
         self.assertEqual((sorted(codes_checked), service_date), (['K63.5', 'Z1211'], date(2026, 10, 5)))
         self.assertEqual([item['reference'] for item in view.codes],
-                         [None, {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'}])
+                         [None, {'text': Z1211_FACT}])
         self.assertEqual([item['status'] for item in view.codes], [row['status'] for row in round_.codes],
                          'its status unchanged (D-F-41)')
+
+
+
+# the lead's D-X-101 (lane INT's refutation round 1, coding-0): HCPCS Level II codes have the dotless ICD-10-CM shape,
+# so a CPT line whose code also reads as an installed ICD-10-CM code may be a correct, billable HCPCS line (J1100,
+# dexamethasone 1 mg; C9290, liposomal bupivacaine) - the scope 'all' reaches the orthopedic and neurosurgery documents
+# where they are routine. A synthetic release that holds J11.00 and C92.90 as valid, as the official FY2027 lists do
+# (titles synthetic); J3301 reads as no code of it, the control.
+HCPCS_SHAPED = (('J11.00', True), ('C92.90', True), ('M17.11', True))
+EVERY = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))  # as release 3 installs
+NEVER_SAID = 'not a CPT or HCPCS'
+
+
+def install_hcpcs_shaped_release():
+    release = models.DiagnosisRelease.objects.create(
+        version='FY2027', fiscal_year=2027, effective_start=date(2026, 10, 1), fiscal_year_end=date(2027, 9, 30),
+        archive_url='https://ftp.cdc.gov/pub/synthetic-lane-int.zip', archive_name='synthetic-lane-int.zip',
+        archive_size=1, archive_sha256='0' * 64, codes_member='codes.txt', codes_sha256='1' * 64,
+        order_member='order.txt', order_sha256='2' * 64, valid_count=3, header_count=0,
+        retrieved_at=datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc), source_note='Synthetic, for lane INT tests.')
+    models.DiagnosisCode.objects.bulk_create([
+        models.DiagnosisCode(release=release, code=code, valid=valid, order_number=number,
+                             short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
+        for number, (code, valid) in enumerate(HCPCS_SHAPED, start=1)])
+
+
+def flat(text: str) -> str:
+    return ' '.join(text.split())
+
+
+@EVERY
+class HcpcsShapedLineTests(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def report(self, client, enc, kind, number) -> str:
+        made = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps({'kind': kind, 'fmt': 'pdf',
+                                                                                  'round': number}),
+                           content_type='application/json')
+        self.assertIn(made.status_code, (200, 201), made.content[:300])
+        got = client.get(made.json()['download_url'])
+        self.assertEqual(got.status_code, 200)
+        return flat(' '.join((page.extract_text() or '') for page in PdfReader(io.BytesIO(got.content)).pages))
+
+    def test_a_hcpcs_line_that_also_reads_as_an_icd10cm_code_is_never_said_to_be_no_hcpcs_code(self):
+        import zipfile
+
+        install_hcpcs_shaped_release()
+        ws = f.workspace('Synthetic orthopedic practice', slug=f.ORTHOPEDICS)
+        user = f.member(ws)
+        enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare')
+        revision = f.upload(enc, user)
+        codes = ['27447', 'J1100', 'C9290', 'J3301']
+        reader = f.reader_result([f.pointed(f.code(code), 'D1') for code in codes], questions=[],
+                                 diagnoses=[f.diagnosis('M17.11')])
+        checker = f.checker_result([r.review(f'L{n}', code) for n, code in enumerate(codes, start=1)],
+                                   diagnosis_reviews=[f.dx_review('D1', 'M17.11')])
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(reader)),
+                           checker=f.succeeded(r.dx_checker_message(checker)))
+        round_ = jobs.start_round(enc, revision, Round.UPLOAD, user)
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual((round_.state, round_.context.get('icd10')), (Round.DONE, 'on'))
+        self.assertEqual(round_.diagnosis_reference['cpt_lines'],
+                         {'L2': {'code': 'J1100', 'dotted': 'J11.00', 'state': 'valid'},
+                          'L3': {'code': 'C9290', 'dotted': 'C92.90', 'state': 'valid'}})
+        j1100 = 'J1100 also reads as ICD-10-CM J11.00; if it was meant as a diagnosis, it belongs with the diagnoses.'
+        c9290 = 'C9290 also reads as ICD-10-CM C92.90; if it was meant as a diagnosis, it belongs with the diagnoses.'
+        client = Client()
+        client.force_login(user)
+        page = client.get(f'/api/encounters/{enc.pk}')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual([(row['code'], row['status'], row['reference']) for row in page.json()['codes']],
+                         [('27447', 'ready', None), ('J1100', 'ready', {'text': j1100}),
+                          ('C9290', 'ready', {'text': c9290}), ('J3301', 'ready', None)])  # no status changed
+        self.assertNotIn(NEVER_SAID, page.content.decode())
+        draft = self.report(client, enc, 'draft', round_.number)
+        for row in round_.codes:  # every line approved by a person, then the approved report
+            done = client.post(f'/api/encounters/{enc.pk}/decisions', data=json.dumps(
+                {'round': round_.number, 'line': row['line'], 'code': row['code'], 'action': 'approve',
+                 'acknowledgement': decisions.ACKNOWLEDGEMENTS['human'], 'note': ''}), content_type='application/json')
+            self.assertEqual(done.status_code, 201, done.content[:300])
+        done = client.post(f'/api/encounters/{enc.pk}/decisions', data=json.dumps(
+            {'round': round_.number, 'line': 'D1', 'code': 'M17.11', 'action': 'approve',
+             'acknowledgement': decisions.DIAGNOSIS_ACKNOWLEDGEMENTS['human'], 'note': ''}),
+            content_type='application/json')
+        self.assertEqual(done.status_code, 201, done.content[:300])
+        approved = self.report(client, enc, 'approved', round_.number)
+        bundle = client.get(f'/api/encounters/{enc.pk}/bundle')
+        self.assertEqual(bundle.status_code, 200, bundle.content[:300])
+        with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+            record = archive.read('record.json').decode('utf-8')
+        for name, text in (('the draft', draft), ('the approved report', approved), ('record.json', record)):
+            with self.subTest(name):
+                self.assertIn(j1100, text)
+                self.assertIn(c9290, text)
+                self.assertNotIn(NEVER_SAID, text)
 
 
 GI_ON = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
@@ -1311,7 +1422,7 @@ def release_3_payload():
         'codes': [{'line': 'L1', 'code': '45385', 'quotes': [{'text': 'A cold snare was used.', 'page': 2}],
                    'diagnoses': [{'letter': 'A', 'line': 'D1', 'code': 'K63.5'}],
                    'second_check_diagnoses': [{'letter': 'B', 'line': 'D2', 'code': 'Z12.11'}],
-                   'reference': {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'}}],
+                   'reference': {'text': Z1211_FACT}}],
         'diagnoses': [{'line': 'D1', 'letter': 'A', 'code': 'K63.5', 'title': 'Polyp of colon', 'status': 'ready',
                        'status_label': 'Ready for approval', 'reason': 'Stated in the impression.',
                        'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None,

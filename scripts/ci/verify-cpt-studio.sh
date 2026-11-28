@@ -103,6 +103,9 @@ release3_pins=(
   tests.test_physician_report_r3.ReleaseTwoParityTests.test_the_oracle_is_release_2s_own_files
   tests.test_customer_r3.LaneCWriterTests.test_an_l_lines_second_check_pointers_are_read_where_lane_c_stores_them
   tests.test_customer_r3.LaneCWriterTests.test_a_cpt_lines_stored_state_is_read_where_lane_c_stores_it_and_checked_again_on_reading
+  # the lead's D-X-101 (lane INT's refutation round 1, coding-0): a HCPCS line that also reads as an ICD-10-CM code is
+  # never said to be no HCPCS code - on the page, in both PDFs and in record.json
+  tests.test_customer_r3.HcpcsShapedLineTests.test_a_hcpcs_line_that_also_reads_as_an_icd10cm_code_is_never_said_to_be_no_hcpcs_code
   tests.test_customer_r3.WithdrawnStopTests.test_a_cancelled_round_carrying_a_withdrawn_answer_is_asked_of_lane_as_rule_with_the_ids_read
   tests.test_customer_r3.WithdrawnStopTests.test_no_other_round_is_and_nothing_is_asked_for_it
   tests.test_customer_r3.WithdrawnStopTests.test_it_is_shown_as_a_failed_round_with_its_sentence_and_release_2s_retry_never_resume

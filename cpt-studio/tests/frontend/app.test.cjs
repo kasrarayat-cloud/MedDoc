@@ -9147,7 +9147,7 @@ function r3Doc() {
   doc.diagnoses = [r3Diagnosis('D1', 'A', 'K63.5'), r3Diagnosis('D2', 'B', 'Z12.11')];
   doc.codes[0].diagnoses = [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D2', code: 'Z12.11' }];
   doc.codes[0].second_check_diagnoses = [{ letter: 'B', line: 'D2', code: 'Z12.11' }, { letter: null, line: 'D9', code: null }];
-  doc.codes[1].reference = { text: 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.' };
+  doc.codes[1].reference = { text: 'Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.' };
   doc.answers = [
     { question: 'Was a biopsy taken?', answer: '', by: 'Reviewer', at: '2026-11-20T09:00:00Z', kind: 'found', id: R3_IN_FORCE,
       quotes: [{ text: R3_PASSAGE, page: null }], reading: 'A biopsy was taken.', withdrawn: null, can_change: true },
@@ -9340,7 +9340,7 @@ test('R3: the diagnoses after the codes and never inside their list; each decide
   assert.equal(app.lineOf(doc.diagnoses[0], doc), 'D1');
   const [first, second] = page.all('#codesList > li');
   assert.deepEqual(first.all('.code-pointers').map(line => line.text), ['Diagnoses: A K63.5 · B Z12.11', 'Second check suggests: B Z12.11 · D9 names no diagnosis']);
-  assert.ok(second.all('.code-hint').some(line => line.text === 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'));
+  assert.ok(second.all('.code-hint').some(line => line.text === 'Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.'));
   // more than a claim holds is said, never dropped; a code no decision holds says so
   const many = r3Doc();
   many.diagnoses = Array.from({ length: 13 }, (_, n) => r3Diagnosis(`D${n + 1}`, n < 12 ? 'ABCDEFGHIJKL'[n] : null, `K${String(n).padStart(2, '0')}.9`));
