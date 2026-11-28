@@ -1227,7 +1227,10 @@ ROUTE_WORDS = ('access', 'account', 'activity', 'add', 'answers', 'api', 'bundle
                'encounters', 'enrol', 'everywhere', 'health', 'holds', 'login', 'logout', 'members', 'new', 'ops',
                'options', 'original', 'password', 'people', 'reads', 'reconcile', 'recovery', 'release', 'reports',
                'resume', 'retry', 'role', 'second-factor', 'security', 'session', 'sign-ins', 'spending', 'static',
-               'stop', 'studio', 'unlock', 'workspaces', 'fonts', 'lib', 'search')
+               'stop', 'studio', 'unlock', 'workspaces', 'fonts', 'lib', 'search',
+               # Dictation Studio (DS-14, D-DB-12): every fixed word of dictation/urls.py, which the test reads too
+               'dictation', 'dictations', 'dictation-print-name', 'segments', 'finish', 'audio', 'transcript',
+               'note', 'write-again', 'sign', 'files', 'pdf', 'docx', 'discard')
 _SEGMENT = (r'(?:' + '|'.join(re.escape(word) for word in ROUTE_WORDS) + rf'|{_UUID}'
             r'|[a-z0-9_-]{1,64}\.[0-9a-f]{12}\.(?:css|js|mjs|svg|png|ico|woff2?|ttf|txt|map|json)(?:\.gz|\.br)?)')
 _PATH = rf'/(?:{_SEGMENT}(?:/{_SEGMENT})*/?)?'
@@ -1291,6 +1294,15 @@ KEPT_LOG_FORMATS = {
         r'the worker heartbeat could not be recorded',
         r'a worker thread met an unexpected error',
         r'the stale sweep failed',
+        # Dictation Studio's loop (DS-14; lane W writes exactly these: ops/verification/dictation-contract.json's
+        # kept_log_lines), ids and fixed words only
+        r'CPT Studio dictation loop (?:started|stopped)\.',
+        rf'the dictation loop stopped \({_WORD}\)',
+        rf'dictation job {_UUID}: stage {_WORD} failed',
+        rf'dictation run {_UUID} could not be settled \({_WORD}\)',
+        rf'a dictation tick failed \({_WORD}\)',
+        rf'the dictation sweep failed \({_WORD}\)',
+        rf'the vendor copy drain failed \({_WORD}\)',
     )),
     # the converter's own messages are Lane 5's and not yet listed: every line is counted and dropped (fail closed)
     'converter': (),

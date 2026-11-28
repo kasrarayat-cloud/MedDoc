@@ -109,13 +109,23 @@ class KeptFormatTests(unittest.TestCase):
             self.assertFalse(kept(path), path)
 
     def test_the_route_words_are_every_literal_segment_of_both_urlconfs(self):
-        words = set()
-        for name in ('urls.py', 'urls_admin.py'):
-            text = (APP_ROOT / 'cptstudio' / name).read_text(encoding='utf-8')
-            for route in re.findall(r"path\('([^']*)'", text):
+        # Dictation Studio (D-DB-12): an include() line contributes no literal of its own, so every URLconf the two
+        # include is read as well - dictation/urls.py, whose two file routes are literal for this reason
+        urlconfs = [APP_ROOT / 'cptstudio' / 'urls.py', APP_ROOT / 'cptstudio' / 'urls_admin.py',
+                    APP_ROOT / 'dictation' / 'urls.py']
+        words, included = set(), set()
+        for path in urlconfs:
+            text = path.read_text(encoding='utf-8')
+            included |= set(re.findall(r"include\('([a-z_][a-z0-9_.]*)'\)", text))
+            routes = re.findall(r"path\('([^']*)'", text)
+            self.assertTrue(routes, path)  # a URLconf the pattern cannot read would add no word and pass
+            for route in routes:
                 words |= {segment for segment in route.split('/') if segment and not segment.startswith('<')}
+        self.assertEqual({APP_ROOT.joinpath(*name.split('.')).with_suffix('.py') for name in included},
+                         set(urlconfs) - {APP_ROOT / 'cptstudio' / 'urls.py', APP_ROOT / 'cptstudio' / 'urls_admin.py'})
         self.assertLessEqual(words, set(install.ROUTE_WORDS) | {'ops'})
         self.assertIn('static', install.ROUTE_WORDS)
+        self.assertLessEqual({'dictations', 'segments', 'dictation-print-name', 'pdf', 'docx'}, words)
 
 
 class KeepContainerLogTests(TemporaryDirectoryTest):
