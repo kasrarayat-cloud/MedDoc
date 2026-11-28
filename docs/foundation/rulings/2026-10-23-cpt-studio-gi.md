@@ -6020,3 +6020,160 @@ Governs where it differs from BUILD-PLAN.md or a brief.
    (lane F's value).
 
 (Copied from the specification, the build plan and the lead's decisions named above, by their sha256, on 2026-11-28 by session 799ffbc5, lane F.)
+
+### Session record, 2026-11-28 (799ffbc5) — release 3: D-X-81 (a round's ICD-10-CM lookups stay nested, one entry per lookup) and the lead's answers in decisions-2 to -5, recorded at the integration's re-merge
+
+Recorded by the lead's merge agent on `feat/cpt-r3-integration-20261128`, in one documents-only commit made after the
+re-merge of lanes F, R, C, A, U and M at their test-wave heads (merge commits `ed883e1c2` to `8b63869e6`), as the lead's
+decisions-5 directs: "The rulings record of D-X-81 and decisions-2..5 goes into the integration branch as one docs
+commit by the lead's merge agent (union, 0 lines removed)." Nothing above this entry is changed, and no line is
+removed. The entry above records the lead's acceptance of the build plan; the four files copied below followed it on
+the same day, and each wins where an earlier one differs (decisions-5 over -4, -4 over -3, -3 over -2, and -2 over
+the acceptance, as each file says).
+
+**Sources, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-2.md`
+(`4fefbe2c9f1a31e43da0c5a2745e0558481ddbcc21749f4ee1e28829872093a1`); `R3-LEAD-DECISIONS-3.md`
+(`fad0423ba82301ca3f11a9bda5ad16f0d47d0a895352b43395476f7808cfca33`); `R3-LEAD-DECISIONS-4.md`
+(`90e5e75917f760580bb295f600b26d25b73dcd3cdc346935daf337cad75b186f`); `R3-LEAD-DECISIONS-5.md`
+(`c3cc0c7d1c5a7b26168a374d1cdaa000e396f8687ab9749943e26ac217d4e985`); and the write phase's questions `WRITE-QUESTIONS.txt`
+(`aed77c9c85e50f0ad1f0b04e7d944ba584d41d7be1fde0ef613fc55de8be1bf4`), whose line 43 is lane C's C-Q3. The questions that
+decisions-3 to -5 answer are in the same folder (`WRITE2-RESULT.json`, `WRITE3-RESULT.json`,
+`WRITE4-MERGE-RESULT.json`), cited here, not copied.
+
+**D-X-81 · changes-design · A round's ICD-10-CM lookups stay nested in `CodingRound.diagnosis_reference`, one entry per
+lookup.**
+- *Ruling.* The lead's decisions-2, in its lane C line: "Q3 the nested shape stays (two lookups); recorded as D-X-81."
+  The number is the shared D-X series' next free one after D-X-80 (the entry above, "Numbering"). Owner: lane C,
+  whose code and tests cite it (`studio/jobs.py`, `studio/models.py`, `tests/test_r3_dx_job.py`).
+- *The question*, lane C's C-Q3 (`WRITE-QUESTIONS.txt` line 43), verbatim:
+
+  > C-Q3: diagnosis_reference's shape is {service_date_used, lookups:[{lines, result}], cpt_lines}, with R's summary (releases, codes sha256, state) kept per lookup rather than flattened to the spec's {release(s), codes_sha256, service_date_used, state}, because there are two lookups (D-X-53) and R's keys are not fixed. Keep this, or flatten the first lookup's summary to the top level once R's keys are known?
+
+- *Related.* decisions-4's SHAPES then made lane C's current stored shapes govern for the page and the reports
+  (`second_check['diagnosis_pointers']` and `cpt_lines[line] = {code, dotted, state}`); it is copied below.
+
+**The lead's answers to the write phase (decisions-2), verbatim**: `R3-LEAD-DECISIONS-2.md` lines 3-35, the whole file but its title
+(line 1 is its title, "Release 3: the lead's answers to the write phase's questions (2026-11-28 ~02:45Z)"; line 2 is blank).
+
+Source: WRITE-RESULT.json, WRITE-QUESTIONS.txt (56 questions). Governs with R3-LEAD-DECISIONS.md. "Accepted" = the lane's
+proposal stands as written.
+
+F: Q1 add a read-budget banner at the top of docs/foundation/RULINGS.md (the index is over the 150,000-character read
+limit: grep by number, read by range); a proper split is a separate docs change after release 3 (recorded). Q2, Q3, Q4,
+Q5 (customer-2026-11-28 stays whatever day it lands), Q6 (RELEASE_1_BUILD keeps its name) accepted. Q7 yes: the app
+phase's receipt records the four settings, with a test. Q8 lane F writes 9.9's procedure in ops/INSTALL.md. Q9-Q11 noted.
+R: Q1 the wording (a)-(e) accepted; the owner sees the page at the end. Q2 accepted. Q3 NO host path in a committed test:
+the pins test reads CPT_STUDIO_ICD10CM_ARCHIVES only and skips with its reason when unset; the after-hold run sets it.
+Q4 accepted. Q5 yes, icd10cm gets a row in INSTALL.md's "Phases, in order" table (the lead merges the unions). Q6-Q8
+accepted.
+C: Q1 deviation 1 and Q2 deviation 2 accepted (both fail closed; the refutation will attack them). Q3 the nested shape
+stays (two lookups); recorded as D-X-81. Q4, Q5 (a measurement commit of two runs before the PR), Q7, Q9 accepted. Q6 the
+LEAD re-points every migration dependency in the merge commit that brings the earlier migration. Q8 with ICD10=checker and
+no release installed, C sends NO facts (the request stays release 2's shape); the staleness warning covers that state.
+A: Q1 yes: the kill switch (holds GET as phi_read(OPS_LIST), the two POSTs, the template, route coverage),
+PURPOSE_LABELS with the round card and ops_index.html:17, and the answers endpoint with decisions.py are A1's next step,
+written now. Q2 (marker-like lines end a section, fail closed), Q3, Q4, Q5 accepted. Q6 the lead merges INSTALL.md. Q7
+lane F updates the blob test's docstring with the rename. Q8 recorded: (b) a recursive grep over studio/ opened
+studio/fable/credentials.py (no line printed). EVERY LANE: searches over the tree use git grep with
+':(exclude)cpt-studio/studio/fable/credentials.py' and ':(exclude)cpt-studio/studio/templates/studio/ops_password.html'
+(or grep --exclude for both); never open either file by any route.
+U: Q1 the page shows a round's diagnoses by the ROUND's own ICD-10 mode (D-X-54), read-only when the live setting is off;
+the live setting governs new rounds and the controls to act. Q2, Q3, Q5 (lane M builds the release-3 walk on the
+opt-in switch), Q6 accepted. Q4 a report keeps release 2's FORMAT_VERSION (@3) and bytes when it carries no release-3
+content (flags off, or no diagnoses and no found answers); @4 only when it carries them - flags-off identity holds. Q7-Q9
+noted (U2 next).
+M: Q1 the four trap families accepted. Q2 no extra paid run: if the format pair gives no found answer, A5 is recorded as
+not shown live and the DEV run shows the format. Q3 fail-closed aa_wrong kept (a FAIL is read by the lead before it
+acts). Q4-Q6 accepted. Q7 accepted as is (DB name, port range, READ ONLY session). Q8 owner_told = a JSON list of
+{decision: "Dnnn", at: ISO time, words_sha256} rows read from DECISIONS.md by number. Q9 confirmed (the walk's duty). Q10
+accepted for DEV.
+Hold slips recorded (C-Q10, U-Q8, A-Q8(a)): trivial interpreter starts, no test or Django run; they do not touch B.
+
+**The lead's answers to write phase 2 (decisions-3), verbatim**: `R3-LEAD-DECISIONS-3.md` lines 3-29, the whole file but its title
+(line 1 is its title, "Release 3: the lead's answers to write phase 2's questions (2026-11-28 ~03:50Z)"; line 2 is blank).
+
+Source: WRITE2-RESULT.json. Governs with R3-LEAD-DECISIONS.md and -2.md (this file wins where they differ).
+
+- CONTRACT (U-Q1, blocking): lane R's check_codes contract governs: check_codes(codes, service_date) returns {written code:
+  fact}, no 'codes' key. Lane C adapts jobs._references (and anything else reading it) to that mapping, with a test that
+  feeds R's real return shape (never a hand-made dict with a 'codes' key).
+- U-Q1 revised (U-Q2): a round's diagnosis lines follow the ROUND's own ICD-10 mode for display AND for the controls to
+  decide them, so a document coded with ICD-10 on can always be finished; the live setting governs only new rounds. With
+  the setting off, no new round lists diagnoses.
+- F: Q1 yes, the switch-back receipt records the four values it starts the earlier pair with. Q2 granted: lane F corrects
+  docs/foundation/MASTER.md:124-125 to point at RULINGS.md's read-protocol banner (docs only, one dated line).
+- R: Q1 granted: lane R owns the parser_names line of ops/test_install_r1_repair.py and writes it as a comprehension over
+  install.icd10cm_arguments (no edit next year).
+- C: Q1 C's reading accepted (with ICD10=checker and no release installed: ICD10=on's texts, no facts block; never
+  release 2's checker with a diagnosis reader, D-X-54). Q2 the no_release_for_date limit stays for release 3.
+- A: Q1 granted: one link line to /ops/answers/holds in ops_index.html beside line 17 (lane A). Q2 CHOSEN_REFUSED and
+  DATE_NOT_HERE map to release 2's "This coding review has changed. Reload to see the latest."; FOUND_ITEM, CHANGE_ITEM
+  and FOUND_TWICE (malformed sends) stay, in plain words. Q3 accepted (one path, listed as ops.list; tests hold that its
+  POST records no read). Q4 a withdrawal also cancels every QUEUED automatic round that carries the withdrawn answer; a
+  RUNNING one finishes, its result can never be approved by the agent, and the holds list names it for a person.
+- U: Q3 confirmed: lane U owns the customer-denylist.json changes, and also adds 'cpt-studio-record-bundle@1' and
+  'cpt-studio-practice-export@1' to its allowed list (M-Q3). Q4 accepted (PDF reports keep release 2's bytes with no
+  release-3 content; record.json and the practice export carry the new keys always, labels @1). Q5 yes: the lead adds
+  ReleaseTwoParityTests and every lane's new pin tests to scripts/ci/verify-cpt-studio.sh's must-run list in the
+  integration branch. M-Q5 yes: lane U's preview mock takes diagnosis decisions with their acknowledgement and moves the
+  round number on every send.
+- M: Q1 confirmed: owner_told = {I8: [rows], I9: [rows], A8: [rows]}. Q2 the walk does NOT download bundles on live (the
+  test instance and the preview do). Q4 accepted (manifest.json, SHA256SUMS and audit.csv outside the I7 scan, recorded).
+
+**The lead's answers to write phase 3 (decisions-4), verbatim**: `R3-LEAD-DECISIONS-4.md` lines 3-28, the whole file but its title
+(line 1 is its title, "Release 3: the lead's answers to write phase 3's questions (2026-11-28 ~04:20Z). This file wins where earlier ones differ."; line 2 is blank).
+
+- SHAPES (C/U, blocking): lane C's CURRENT stored shapes govern: second_check['diagnosis_pointers'] (lane M's score.py
+  reads it) and cpt_lines[line] = {code, dotted, state}. Lane U moves customer.row_pointers, customer.fact_state and its
+  tests (test_customer_r3.py, test_physician_report_r3.py) to them; a test feeds lane C's real writer output. Lane C
+  changes nothing.
+- CI must-run: the lead adds CheckCodesContractTests and every lane's pin tests to scripts/ci/verify-cpt-studio.sh in the
+  integration branch.
+- U: Q1 lane U owns ops/test_walk_contract.py's and ops/test_verify_scan_customer.py's payload builders (the release-3
+  keys with empty values). Q2 lane M fixes ops/walk.cjs release3JsonChecks and ops/test_walk.cjs to decisions-3 (a done
+  round's diagnoses offer their actions to a reviewer whatever the live setting). Q3 U-5 and U-6 are NOT in release 3;
+  the walk's activity and preview-bundle checks are recorded as not shown on the preview.
+- A: Q1 yes: a withdrawal also cancels queued rounds a member's own Use started that carry the withdrawn answer, and
+  agents may not approve their lines. Q2 agent approvals made before the withdrawal stand and are LISTED for a person
+  ("A person only"), never revoked automatically. Q3 a withdrawal-cancelled round is shown like a failed round (release
+  2's Retry), with the sentence "Stopped: an answer it used was withdrawn." (lane U's customer.py); no new jobs refusal
+  name. Q4 CHOSEN_ITEM and WITHDRAWN_AGENT_REFUSED accepted, in plain words.
+- F: Q1 yes, the app receipt records 'features' from S1 on, with a test and a proof. Q2 granted: one dated line correcting
+  MASTER.md row 127's "(5 files)".
+- R: Q1 the lead checks Excel's and Spending's installer arguments at their merge into the integration branch.
+- M: L-10 confirmed: the paid program's walk runs against the test instance at http://127.0.0.1:<9940-9949> (with
+  --admin-url); live checks use https://cpt.quillmd.com. L-11 yes: B1 and B2 assert change.new_round once lane U's mock
+  is merged.
+- NEXT: after these small fixes, the lead's merge builds release 3's integration branch feat/cpt-r3-integration-20261128
+  from a680d837b by merging F, R, C, A, U, M in that order (union resolutions; the lead re-points migration dependencies
+  0023 -> 0022, 0024 -> 0023 in the merge commits). After B, every lane first merges the integration head into its own
+  branch, then runs its tests and fixes its own files; the lead re-merges. Excel and Spending join after their own
+  after-B tests pass.
+
+**The lead's answers to write phase 4 and the first merge (decisions-5), verbatim**: `R3-LEAD-DECISIONS-5.md` lines 3-23, the whole file but its title
+(line 1 is its title, "Release 3: the lead's answers after write phase 4 and the first merge (2026-11-28 ~05:20Z). Wins where earlier differ."; line 2 is blank).
+
+- Integration branch: feat/cpt-r3-integration-20261128 at ee1a71df9 (worktree /opt/meddoc-pro/.worktrees/cpt-r3-int-20261128),
+  F R C A U M merged as unions, migration chain 0021 -> 0022 -> ... -> 0028 linear (MERGE-1.md).
+- A-Q3 Retry (U's question): lane A changes decisions.retry_offered and jobs.retry to also take a latest round that is
+  CANCELLED and carries a withdrawn found answer (by jobs.automatic_carries_withdrawn); no new refusal name; lane U
+  unchanged.
+- One rule, one name: jobs.automatic_carries_withdrawn(round_, withdrawn=None) keeps its name and signature for resume,
+  record, retry and the page. A-Q1's wider scope as built (every round whose context carries the withdrawn answer,
+  whoever started it) is ACCEPTED.
+- L-12/A-15: decisions.allowed_actions never offers approve to an agent on a round carrying a withdrawn found answer
+  (the action list and record's 403 agree); lane A, with a test; lane M's walk follows. A-12: one constant for the two
+  same-word refusals, if cheap.
+- F (fresh swap failure receipts): left as is (every failure there stops what it started; nothing serves).
+- TEST WAVE (now): each lane merges the integration head into its own branch, then runs its AFTER-HOLD.md EXCEPT the
+  full suite: every test module it owns or touches, its node tests, its mutation proofs, its measurements (C: the F2
+  request pins from two independent runs, committed; U: the size-gate baselines, committed; R: the real-archive check
+  on a scratch database, never the Django test database; M: the eval self-tests), fixing only its own files. The FULL
+  SUITE runs once on the integration branch after the lead's re-merge (it is what ships), not per lane.
+- The rulings record of D-X-81 and decisions-2..5 goes into the integration branch as one docs commit by the lead's
+  merge agent (union, 0 lines removed). CI must-run additions (CheckCodesContractTests, ReleaseTwoParityTests,
+  LaneCWriterTests, WithdrawnStopTests, StaticWeightGateTests, FeatureGateTests, every lane's pin tests) go into
+  scripts/ci/verify-cpt-studio.sh in the same pass, as a new must-run block.
+
+(Copied from the lead's decisions files and the write phase's questions named above, by their sha256, on 2026-11-28 by
+session 799ffbc5, the lead's merge agent.)
