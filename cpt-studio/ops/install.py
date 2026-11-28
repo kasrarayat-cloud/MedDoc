@@ -238,11 +238,11 @@ CODING_EFFORT = 'high'
 # Release 3's four settings (FEATURES-SPEC R3-1; D430, D-F-8, D-F-21, D-F-55; cptstudio/settings.py says what each value
 # means), which runtime_env gives, as FEATURE_SETTINGS_ENV names them, to every container it gives CODING_EFFORT: the
 # web and the worker, the incoming web and a switch-back's earlier pair (service_args), and every one-shot of the app
-# image (oneshot, migrate_bounded, the dispose step). Release 3 installs both features off - ICD10 and AUTO_ANSWER 'off',
-# so the coder is sent release 2's requests, byte for byte - the answer sends at 'high', and the features scoped to
-# gastroenterology (neurosurgery and orthopedic surgery join after their own pair, D390 (f)). A feature is turned on or
-# off, or a specialty added to the scope, only by a reviewed change of its constant here and an app phase under its own
-# small declaration (FEATURES-SPEC 9.9); ops/test_install_release3.py pins these values, so that change carries its
+# image (oneshot, migrate_bounded, the dispose step). Release 3 installs both features off - ICD10 and AUTO_ANSWER
+# 'off', so the coder is sent release 2's requests, byte for byte - the answer sends at 'high', and the features scoped
+# to gastroenterology (neurosurgery and orthopedic surgery join after their own pair, D390 (f)). A feature is turned on
+# or off, or a specialty added to the scope, only by a reviewed change of its constant here and an app phase under its
+# own small declaration (FEATURES-SPEC 9.9); ops/test_install_release3.py pins these values, so that change carries its
 # test. FEATURE_SPECIALTIES is written comma-separated. Release 2's settings read named keys only, so a switch-back's
 # release-2 pair ignores all four.
 ICD10 = 'off'

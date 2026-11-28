@@ -77,7 +77,8 @@ def loaded(workspace):
 def fresh_settings(**environment):
     """cptstudio/settings.py executed afresh: release 3's four variables cleared, then ``environment`` added to this
     process's (tests.test_r1_foundation.load_settings' way; django.conf.settings itself is untouched)."""
-    spec = importlib.util.spec_from_file_location(f'r3f_settings_{uuid.uuid4().hex}', ROOT / 'cptstudio' / 'settings.py')
+    path = ROOT / 'cptstudio' / 'settings.py'
+    spec = importlib.util.spec_from_file_location(f'r3f_settings_{uuid.uuid4().hex}', path)
     module = importlib.util.module_from_spec(spec)
     with mock.patch.dict(os.environ):
         for name in RELEASE_3_VARIABLES:
@@ -88,8 +89,8 @@ def fresh_settings(**environment):
 
 
 def feature_reads(source: str) -> list:
-    """Every place in ``source`` that reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, as 'line N: what': an attribute of
-    that name on any object (settings.ICD10, an alias's .ICD10), the name or its CPT_STUDIO_ variable as a string
+    """Every place in ``source`` that reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, as 'line N: what': an attribute
+    of that name on any object (settings.ICD10, an alias's .ICD10), the name or its CPT_STUDIO_ variable as a string
     (getattr(settings, 'ICD10'), os.getenv('CPT_STUDIO_ICD10'), vars(settings)['ICD10']), an import of it or of the
     settings module's names (from cptstudio.settings import ICD10, or *), and the bare name (what a star import binds).
     A docstring or comment that names one in prose is not a read; nor is a longer name that starts with one."""
@@ -156,8 +157,8 @@ class ForWorkspaceTests(TestCase):
 
     @override_settings(ICD10='on', AUTO_ANSWER='show')
     def test_with_the_switches_on_a_specialty_outside_the_scope_has_neither(self):
-        # D-F-55: the default scope is gastroenterology alone; neurosurgery and orthopedic surgery are coded and shown as
-        # release 2 codes and shows them, whatever the switches say
+        # D-F-55: the default scope is gastroenterology alone; neurosurgery and orthopedic surgery are coded and shown
+        # as release 2 codes and shows them, whatever the switches say
         self.assertEqual(settings.FEATURE_SPECIALTIES, ('gastroenterology',))
         self.assertEqual(self.in_force(), {'gastroenterology': ('on', 'show'), 'neurosurgery': OFF,
                                            'orthopedic-surgery': OFF})
@@ -305,7 +306,8 @@ class SettingsTests(SimpleTestCase):
     def test_each_switch_takes_its_own_values_and_refuses_any_other(self):
         for variable, setting, values, refused, message in (
                 ('CPT_STUDIO_ICD10', 'ICD10', ('off', 'on', 'checker'),
-                 ('', 'ON', 'Off', 'yes', 'true', '1', 'show', ' on', 'on '), 'CPT_STUDIO_ICD10 must be off, on or checker'),
+                 ('', 'ON', 'Off', 'yes', 'true', '1', 'show', ' on', 'on '),
+                 'CPT_STUDIO_ICD10 must be off, on or checker'),
                 ('CPT_STUDIO_AUTO_ANSWER', 'AUTO_ANSWER', ('off', 'show', 'auto'),
                  ('', 'on', 'SHOW', 'Auto', 'checker', 'automatic', ' auto'),
                  'CPT_STUDIO_AUTO_ANSWER must be off, show or auto')):
@@ -369,7 +371,8 @@ class SpecialtyParityTests(SimpleTestCase):
         self.assertEqual(set(installer['SPECIALTY_NAMES']), settings.SPECIALTY_SLUGS)
         self.assertLessEqual(set(installer['FEATURE_SPECIALTIES']), settings.SPECIALTY_SLUGS)
         # and the names a workspace is provisioned with are provisioning's own (the installer's labels)
-        self.assertEqual(installer['SPECIALTY_NAMES'], {slug: name for slug, (name, _) in provision.SPECIALTIES.items()})
+        self.assertEqual(installer['SPECIALTY_NAMES'],
+                         {slug: name for slug, (name, _) in provision.SPECIALTIES.items()})
 
     def test_the_installers_four_values_are_values_the_settings_accept(self):
         # each container is given the installer's constants (ops/install.py runtime_env, FEATURE_SETTINGS_ENV): a value
