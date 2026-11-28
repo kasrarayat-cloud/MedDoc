@@ -18,10 +18,10 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 from types import SimpleNamespace
 from unittest import mock
 
-from django.db import DatabaseError
+from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase
 
-from studio import customer, decisions, models
+from studio import customer, decisions, jobs, models
 from tests.support import rounds as r
 
 Round = models.CodingRound
@@ -31,6 +31,23 @@ T0 = datetime(2026, 11, 20, 8, 0, tzinfo=dt_timezone.utc)
 def features(icd10='off', auto_answer='off'):
     """A double of lane F's studio.features: (icd10, auto_answer) for any workspace."""
     return SimpleNamespace(for_workspace=lambda workspace: (icd10, auto_answer))
+
+
+def round_icd10_double(round_):
+    """A double of lane C's jobs.round_icd10 (D-X-54), for a tree without it: the round's context 'icd10' when it is
+    'on' or 'checker', None otherwise (a round coded with ICD-10 off keeps release 2's context, with no such key)."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    mode = context.get('icd10')
+    return mode if mode in ('on', 'checker') else None
+
+
+# lane C's own reader once it is merged, so these tests hold the real one; the double before that
+ROUND_ICD10 = getattr(jobs, 'round_icd10', None) or round_icd10_double
+
+
+def round_modes():
+    """The patch that gives customer the round's ICD-10 mode reader (lane C's, or its double)."""
+    return mock.patch.object(jobs, 'round_icd10', ROUND_ICD10, create=True)
 
 
 def lists(answer=None, raises=None):
@@ -55,21 +72,30 @@ def dx(line, code, status='ready', *, ref=None, listed_by='reader', **extra):
 
 
 def cpt(line, code, status='ready', *, pointers=None, check_pointers=None, listed_by='reader'):
-    """One stored code row (tests.support.rounds.row) with lane C's pointers: an L row's diagnosis_pointers (the
-    reader's) and its second check's diagnosis_pointers (the checker's correct_diagnosis_pointers); an M row's own."""
+    """One stored code row (tests.support.rounds.row) with lane C's pointers (fable.result.combine): an L row's
+    diagnosis_pointers (the reader's) and its second check's correct_diagnosis_pointers (the checker's); an M row's own
+    diagnosis_pointers."""
     row = r.row(code, status, line=line, listed_by=listed_by)
     if pointers is not None:
         row['diagnosis_pointers'] = pointers
     if check_pointers is not None and row['second_check'] is not None:
-        row['second_check']['diagnosis_pointers'] = check_pointers
+        row['second_check']['correct_diagnosis_pointers'] = check_pointers
     return row
 
 
-def coded(codes=(), diagnoses=None, *, cpt_lines=None, context=None, citations=None, state=Round.DONE):
-    """A round double with what customer.coded_rows reads."""
+def fact(code, dotted, state, text=''):
+    """One entry of lane C's diagnosis_reference['cpt_lines']: the code as written, its dotted reading, and the fact its
+    lookup gave (lane R's: its state and sentence)."""
+    return {'code': code, 'dotted': dotted, 'reference': reference(state, text)}
+
+
+def coded(codes=(), diagnoses=None, *, cpt_lines=None, context=None, citations=None, state=Round.DONE, icd10='on'):
+    """A round double with what customer.coded_round reads: by default coded with ICD-10 on (its context's 'icd10',
+    lane C's D-X-54 key); ``icd10=None`` for a round coded with it off (release 2's context)."""
+    base = {'service_date': '2026-10-03', **({'icd10': icd10} if icd10 else {})}
     return SimpleNamespace(pk=uuid.uuid4(), state=state, codes=list(codes), diagnoses=diagnoses,
                            diagnosis_reference={'cpt_lines': cpt_lines} if cpt_lines is not None else None,
-                           citations=citations or {}, context=context or {'service_date': '2026-10-03'}, questions=[],
+                           citations=citations or {}, context={**base, **(context or {})}, questions=[],
                            reader_result={}, checker_result={})
 
 
@@ -97,27 +123,56 @@ class FeatureGateTests(SimpleTestCase):
             self.assertEqual(customer.feature_modes(object()), ('checker', 'auto'))
         self.assertEqual(customer.ICD10_ON, ('on', 'checker'))
 
-    def test_with_icd10_off_nothing_of_the_diagnoses_shows_and_nothing_is_checked(self):
+    def test_a_round_coded_with_icd10_off_shows_nothing_of_the_diagnoses_whatever_the_live_setting(self):
+        # U-Q1: the round's own mode decides what is shown; a round coded with ICD-10 off is release 2's, the live
+        # setting turned on since or not, and nothing is checked
         round_ = coded([cpt('L1', '45385', pointers=['D1'])], [dx('D1', 'K63.5', ref=reference('not_checked'))],
-                       cpt_lines={'L1': {'code': '45385', 'dotted': '453.85', 'state': 'not_checked'}})
+                       cpt_lines={'L1': fact('45385', '453.85', 'not_checked')}, icd10=None)
         double = lists({'K63.5': reference('valid', 'Valid.')})
-        with mock.patch.object(customer, '_icd10cm', double):
-            codes, diagnoses = customer.coded_rows(round_, {}, True, icd10_on=False)
-        self.assertEqual(diagnoses, [])
-        self.assertEqual([(c['diagnoses'], c['second_check_diagnoses'], c['reference']) for c in codes],
-                         [([], None, None)])
+        for live in (False, True):
+            with self.subTest(live=live), round_modes(), mock.patch.object(customer, '_icd10cm', double):
+                codes, diagnoses = customer.coded_rows(round_, {}, True, live)
+                self.assertEqual(diagnoses, [])
+                self.assertEqual([(c['diagnoses'], c['second_check_diagnoses'], c['reference']) for c in codes],
+                                 [([], None, None)])
         double.check_codes.assert_not_called()
+
+    def test_a_round_coded_with_icd10_on_keeps_its_diagnoses_read_only_once_the_setting_is_off(self):
+        # U-Q1 (D-X-54): shown by the round's own mode, with its pointers, its facts and its decisions; the live setting
+        # off takes the controls away from everyone - approve, reject and undo alike - and nothing else
+        decided = SimpleNamespace(pk=uuid.uuid4(), action='approve', reviewer=SimpleNamespace(label=lambda: 'Reviewer'),
+                                  created_at=T0, note='')
+        for mode in ('on', 'checker'):
+            round_ = coded([cpt('L1', 'Z1211', pointers=['D1', 'D2'])], [dx('D1', 'K63.5'), dx('D2', 'Z12.11')],
+                           cpt_lines={'L1': fact('Z1211', 'Z12.11', 'valid')}, icd10=mode)
+            with self.subTest(mode=mode), round_modes(), mock.patch.object(customer, '_icd10cm', lists()):
+                codes, off = customer.coded_rows(round_, {'D1': decided}, True, False)
+                _codes, on = customer.coded_rows(round_, {'D1': decided}, True, True)
+                self.assertEqual([item['code'] for item in off], ['K63.5', 'Z12.11'])
+                self.assertEqual([item['allowed_actions'] for item in off], [[], []])
+                self.assertEqual([item['allowed_actions'] for item in on], [['revoke'], ['approve', 'reject']])
+                self.assertEqual(off[0]['decision']['action'], 'approve', 'a decision made stays shown')
+                self.assertEqual([p['letter'] for p in codes[0]['diagnoses']], ['A', 'B'])
+                self.assertEqual(codes[0]['reference'], {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'})
+                self.assertEqual([{**item, 'allowed_actions': []} for item in on], off, 'only the controls differ')
+
+    def test_without_lane_cs_reader_no_round_shows_diagnoses(self):
+        round_ = coded([cpt('L1', '45385')], [dx('D1', 'K63.5')])
+        with mock.patch.object(jobs, 'round_icd10', None, create=True):
+            self.assertEqual(customer.coded_rows(round_, {}, True, True)[1], [])
+        self.assertIsNone(customer.round_icd10_mode(None))
 
     def test_before_a_done_round_the_keys_are_empty(self):
         round_ = coded([cpt('L1', '45385')], [dx('D1', 'K63.5')], state=Round.RUNNING)
-        self.assertEqual(customer.coded_rows(round_, {}, True, icd10_on=True), ([], []))
+        with round_modes():
+            self.assertEqual(customer.coded_rows(round_, {}, True, True), ([], []))
 
 
 class DiagnosisTests(SimpleTestCase):
     def rows(self, round_, current=None, can_review=True, answer=None, raises=None):
         double = lists(answer, raises)
-        with mock.patch.object(customer, '_icd10cm', double):
-            codes, diagnoses = customer.coded_rows(round_, current or {}, can_review, icd10_on=True)
+        with round_modes(), mock.patch.object(customer, '_icd10cm', double):
+            codes, diagnoses = customer.coded_rows(round_, current or {}, can_review, True)
         return codes, diagnoses, double.check_codes
 
     def test_letters_label_the_list_in_its_order_and_none_from_the_thirteenth(self):
@@ -162,7 +217,7 @@ class DiagnosisTests(SimpleTestCase):
                   for code in ('K74.0A', 'Z86.17', 'K63.5', 'Z87.890', 'Z1211')}
         codes, diagnoses, check = self.rows(coded(
             [cpt('L1', 'Z1211')], stored, context={'service_date': '2026-10-01', 'service_date_corrected': '2026-10-03'},
-            cpt_lines={'L1': {'code': 'Z1211', 'dotted': 'Z12.11', 'state': 'not_installed'}}), answer=answer)
+            cpt_lines={'L1': fact('Z1211', 'Z12.11', 'not_installed')}), answer=answer)
         self.assertEqual(check.call_count, 1, 'one statement for every stored state checked again')
         (codes_checked, service_date), _kwargs = check.call_args
         self.assertEqual(sorted(codes_checked), ['K63.5', 'K74.0A', 'Z1211', 'Z86.17', 'Z87.890'])
@@ -179,7 +234,7 @@ class DiagnosisTests(SimpleTestCase):
     def test_a_database_error_on_reading_leaves_each_stored_state_shown(self):
         stored = [dx('D1', 'K74.0A', ref=reference('not_checked'))]
         codes, diagnoses, check = self.rows(coded(
-            [cpt('L1', 'Z1211')], stored, cpt_lines={'L1': {'code': 'Z1211', 'dotted': 'Z12.11', 'state': 'not_checked'}}),
+            [cpt('L1', 'Z1211')], stored, cpt_lines={'L1': fact('Z1211', 'Z12.11', 'not_checked')}),
             raises=DatabaseError('the lists cannot be read'))
         self.assertEqual(check.call_count, 1)
         self.assertEqual(diagnoses[0]['reference'], {'state': 'not_checked', 'text': customer.NOT_CHECKED_TEXT,
@@ -188,16 +243,14 @@ class DiagnosisTests(SimpleTestCase):
 
     def test_without_lane_rs_module_the_stored_states_are_shown(self):
         round_ = coded([], [dx('D1', 'K74.0A', ref=reference('not_installed'))])
-        with mock.patch.object(customer, '_icd10cm', None):
-            _codes, diagnoses = customer.coded_rows(round_, {}, True, icd10_on=True)
+        with round_modes(), mock.patch.object(customer, '_icd10cm', None):
+            _codes, diagnoses = customer.coded_rows(round_, {}, True, True)
         self.assertEqual(diagnoses[0]['reference'], {'state': 'not_installed', 'text': customer.NOT_INSTALLED_TEXT,
                                                      'checked_on_read': False})
 
     def test_the_cpt_line_fact_only_for_a_code_in_an_installed_release(self):
-        facts = {'L1': {'code': 'Z1211', 'dotted': 'Z12.11', 'state': 'valid'},
-                 'L2': {'code': 'K210', 'dotted': 'K21.0', 'state': 'header'},
-                 'L3': {'code': 'G0105', 'dotted': 'G01.05', 'state': 'not_icd10cm'},
-                 'L4': {'code': 'K5730', 'dotted': 'K57.30', 'state': 'not_checked'}}
+        facts = {'L1': fact('Z1211', 'Z12.11', 'valid'), 'L2': fact('K210', 'K21.0', 'header'),
+                 'L3': fact('G0105', 'G01.05', 'not_icd10cm'), 'L4': fact('K5730', 'K57.30', 'not_checked')}
         codes, _diagnoses, _check = self.rows(coded(
             [cpt('L1', 'Z1211'), cpt('L2', 'K210'), cpt('L3', 'G0105'), cpt('L4', 'K5730'), cpt('L5', '45385')], [],
             cpt_lines=facts), answer={'K5730': reference('not_icd10cm', 'Not a code.')})
@@ -244,6 +297,14 @@ class DiagnosisTests(SimpleTestCase):
                           'a corrected date that cannot be read is never replaced by the typed one')
         self.assertIsNone(read({'service_date': '20260930'}))
         self.assertIsNone(read({}))
+        # lane C's reader takes the corrected date as a text or as {'date': ...}; the page and the reports read both
+        self.assertEqual(read({'service_date': '2026-09-30', 'service_date_corrected': {'date': '2026-10-01'}}),
+                         date(2026, 10, 1))
+        self.assertEqual(customer.context_corrected_date({'service_date_corrected': {'date': '2026-10-01'}}),
+                         '2026-10-01')
+        for value in (None, '', '  ', {}, {'date': ''}, 20261001):
+            with self.subTest(value=value):
+                self.assertIsNone(customer.context_corrected_date({'service_date_corrected': value}))
 
 
 def found_row(question_key='q1', outcome='answered', accepted=True, quotes=None, answer='The polyp was removed '
@@ -325,6 +386,37 @@ class FoundAnswerTests(SimpleTestCase):
         self.assertEqual([item['found'] and item['found']['id'] for item in shown], [str(mine.pk), None])
         self.assertEqual([item['found'] for item in customer.page_questions(round_, record, 'off', [])], [None, None])
         self.assertEqual(shown[0]['id'], decisions.question_id(round_, round_.questions[0]))
+
+    def test_one_rule_says_what_the_practice_may_be_shown_whether_or_not_it_was_acted_on(self):
+        # found_shown_state is question_found's rule without the acts, read by the reports and the records (R3-17)
+        cases = {'found': (found_row(), 'found'), 'unconfirmed': (found_row(accepted=False), None),
+                 'conflict': (found_row(outcome='conflicting'), 'conflicting'),
+                 'conflict with no passage': (found_row(outcome='conflicting', quotes=[]), None),
+                 'not documented': (found_row(outcome='not_documented', quotes=[]), 'not_found'),
+                 'not in the document': (found_row(outcome='not_in_document'), None),
+                 'an outcome the finder may not give': (found_row(outcome='maybe'), None)}
+        for name, (row, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(customer.found_shown_state(row), expected)
+                self.assertEqual(customer.found_reading(row) is not None, expected == 'found', 'a reading only when found')
+        self.assertIsNone(customer.found_shown_state(None))
+
+    def test_in_force_is_the_latest_act_a_use_as_of_a_moment(self):
+        row = found_row()
+        member = SimpleNamespace(pk=uuid.uuid4(), label=lambda: 'Reviewer')
+        used = action(row, 'used', T0, member)
+        gone = action(row, 'withdrawn', T0 + timedelta(hours=2))
+        self.assertTrue(customer.found_in_force([used]))
+        self.assertFalse(customer.found_in_force([used, gone]))
+        self.assertTrue(customer.found_in_force([used, gone], until=T0 + timedelta(hours=1)), 'as of before the withdrawal')
+        self.assertFalse(customer.found_in_force([used], until=T0 - timedelta(seconds=1)), 'not yet used then')
+        self.assertTrue(customer.found_in_force([action(row, 'used_auto', T0)]))
+        for name in ('rejected', 'changed'):
+            self.assertFalse(customer.found_in_force([used, action(row, name, T0 + timedelta(minutes=1), member)]))
+        self.assertFalse(customer.found_in_force([]))
+        self.assertEqual(customer.act_by(used, {member.pk}), 'Reviewer')
+        self.assertEqual(customer.act_by(used, set()), 'CPT Studio', 'anyone but a member reads as CPT Studio')
+        self.assertEqual(customer.act_by(action(row, 'used_auto', T0), {member.pk}), 'CPT Studio')
 
 
 class AnswerRowsTests(SimpleTestCase):
@@ -482,6 +574,25 @@ class EncounterTests(r.CustomerCase, TestCase):
                          ([], None, False))
         self.assertEqual(payload['context']['service_date'], enc.user_values['service_date'])
 
+    def test_a_round_coded_with_icd10_on_keeps_its_corrected_date_once_the_setting_is_off(self):
+        # U-Q1: what the round shown was coded with stays shown - its corrected date with who and when - and the live
+        # setting off takes away only the control (can_correct_date); a round coded with ICD-10 off shows none
+        enc = self.done()
+        models.Encounter.objects.filter(pk=enc.pk).update(
+            user_values={**enc.user_values, 'service_date_corrected': '2026-11-03'})
+        round_ = Round.objects.filter(encounter=enc).order_by('-number').first()
+        Round.objects.filter(pk=round_.pk).update(
+            context={**round_.context, 'icd10': 'on', 'service_date_corrected': '2026-11-03'})
+        enc.refresh_from_db()
+        with round_modes(), mock.patch.object(customer, '_features', features('off', 'off')):
+            payload = customer.encounter_json(enc, self.membership())
+        self.assertEqual(payload['service_date_corrected']['date'], '2026-11-03')
+        self.assertIs(payload['can_correct_date'], False)
+        Round.objects.filter(pk=round_.pk).update(context={key: value for key, value in round_.context.items()
+                                                           if key not in ('icd10', 'service_date_corrected')})
+        with round_modes(), mock.patch.object(customer, '_features', features('off', 'off')):
+            self.assertIsNone(customer.encounter_json(enc, self.membership())['service_date_corrected'])
+
     def test_the_session_carries_the_diagnosis_attestation(self):
         membership = self.membership()
         with mock.patch.object(decisions, 'diagnosis_acknowledgement_for', create=True,
@@ -490,3 +601,142 @@ class EncounterTests(r.CustomerCase, TestCase):
                              'attestation of human')
         sc = r.scan_customer()
         self.assertEqual(sc.shape_problems(customer.session_json(self.reviewer, membership), sc.CONTRACT['session']), [])
+
+
+class RecheckSavepointTests(TestCase):
+    """R3-17: an export reads under the document's lock, inside a transaction, so its check on reading runs in a
+    savepoint of its own - a failing statement there is rolled back to it and the export goes on (the stored state is
+    shown); the detail read, in autocommit, takes none (2.2's budget)."""
+
+    def failing_lists(self):
+        def check_codes(codes, service_date):
+            with connection.cursor() as cursor:  # a real failing statement: the transaction is aborted without a savepoint
+                cursor.execute('SELECT * FROM studio_r3laneu_no_such_table')
+        return SimpleNamespace(check_codes=check_codes)
+
+    def test_a_failing_check_inside_a_transaction_leaves_it_usable(self):
+        with mock.patch.object(customer, '_icd10cm', self.failing_lists()):
+            self.assertIsNone(customer.recheck_codes(['K63.5'], date(2026, 10, 3), savepoint=True))
+        self.assertGreaterEqual(models.Workspace.objects.count(), 0)  # the next statement runs: nothing was aborted
+
+    def test_the_page_takes_no_savepoint(self):
+        statements = []
+        double = SimpleNamespace(check_codes=lambda codes, service_date: statements.append(list(codes)) or {})
+        from django.test.utils import CaptureQueriesContext
+        with mock.patch.object(customer, '_icd10cm', double), CaptureQueriesContext(connection) as seen:
+            customer.recheck_codes(['K63.5', 'K63.5', 'Z12.11'], None)
+        self.assertEqual(statements, [['K63.5', 'Z12.11']], 'each code once, in one call')
+        self.assertEqual([q['sql'] for q in seen.captured_queries if 'SAVEPOINT' in q['sql']], [])
+        with mock.patch.object(customer, '_icd10cm', double), CaptureQueriesContext(connection) as seen:
+            customer.recheck_codes(['K63.5'], None, savepoint=True)
+        self.assertTrue([q['sql'] for q in seen.captured_queries if 'SAVEPOINT' in q['sql']], 'the export takes one')
+
+
+def release_3_payload():
+    """A detail payload's release-3 fields, each holding the shape the contract gives it (R3-15), with the document's own
+    words in its passages - what ops/scan_customer.py reads on the deployed site."""
+    passage = {'text': 'The polyp was removed with a cold snare.', 'page': 2}
+    return {
+        'codes': [{'line': 'L1', 'code': '45385', 'quotes': [{'text': 'A cold snare was used.', 'page': 2}],
+                   'diagnoses': [{'letter': 'A', 'line': 'D1', 'code': 'K63.5'}],
+                   'second_check_diagnoses': [{'letter': 'B', 'line': 'D2', 'code': 'Z12.11'}],
+                   'reference': {'text': 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'}}],
+        'diagnoses': [{'line': 'D1', 'letter': 'A', 'code': 'K63.5', 'title': 'Polyp of colon', 'status': 'ready',
+                       'status_label': 'Ready for approval', 'reason': 'Stated in the impression.',
+                       'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None,
+                       'quotes': [{'text': 'A 9 mm polyp was seen in the sigmoid colon.', 'page': 1}],
+                       'reference': {'state': 'valid', 'text': 'Valid for submission in ICD-10-CM FY2027 (date of '
+                                                              'service 2026-10-03).', 'checked_on_read': False},
+                       'decision': None, 'allowed_actions': ['approve', 'reject']}],
+        'questions': [{'id': str(uuid.uuid4()), 'text': 'Was a biopsy taken?', 'codes': [], 'lines': [],
+                       'found': {'id': str(uuid.uuid4()), 'state': 'conflicting', 'reading': None,
+                                 'quotes': [{'text': 'Biopsy taken.', 'page': 1}, {'text': 'No biopsy.', 'page': 2}],
+                                 'options': [{'text': 'Biopsy taken.', 'page': 1,
+                                              'choice': 'The document says: «Biopsy taken.» (page 1)'},
+                                             {'text': 'No biopsy.', 'page': 2,
+                                              'choice': 'The document says: «No biopsy.» (page 2)'}]}}],
+        'answers': [{'question': 'How was the polyp removed?', 'answer': '', 'by': 'Reviewer', 'at': '2026-11-20T08:00:00Z',
+                     'kind': 'found', 'id': str(uuid.uuid4()), 'quotes': [passage],
+                     'reading': 'Removed with a cold snare.', 'withdrawn': None, 'can_change': True}],
+        'service_date_corrected': {'date': '2026-10-03', 'by': 'Owner', 'at': '2026-11-20T08:00:00Z'},
+    }
+
+
+def planted(payload, path, value):
+    """A copy of ``payload`` with ``value`` at ``path`` (keys and list indexes)."""
+    out = json_copy(payload)
+    node = out
+    for step in path[:-1]:
+        node = node[step]
+    node[path[-1]] = value
+    return out
+
+
+def json_copy(value):
+    import json
+    return json.loads(json.dumps(value))
+
+
+def where(path) -> str:
+    return '$' + ''.join(f'[{step}]' if isinstance(step, int) else f'.{step}' for step in path)
+
+
+class DenylistTests(SimpleTestCase):
+    """R3-15, R3-17: the customer scanner over every new field - a forbidden word planted in any of them is found where it
+    was planted, the document's own words in the new passages are set aside as a quotation is, a passage chosen between
+    passages is set aside inside its fixed rendering, and the coding review's reading is never set aside."""
+
+    FIELDS = [('codes', 0, 'diagnoses', 0, 'code'), ('codes', 0, 'second_check_diagnoses', 0, 'line'),
+              ('codes', 0, 'reference', 'text'), ('diagnoses', 0, 'code'), ('diagnoses', 0, 'title'),
+              ('diagnoses', 0, 'status_label'), ('diagnoses', 0, 'reason'), ('diagnoses', 0, 'second_check', 'reason'),
+              ('diagnoses', 0, 'question'), ('diagnoses', 0, 'reference', 'text'), ('questions', 0, 'found', 'reading'),
+              ('questions', 0, 'found', 'options', 1, 'choice'), ('answers', 0, 'reading'), ('answers', 0, 'by'),
+              ('answers', 0, 'question'), ('service_date_corrected', 'by')]
+
+    def test_a_forbidden_word_in_any_new_field_is_found_where_it_was_planted(self):
+        sc = r.scan_customer()
+        base = release_3_payload()
+        ctx = sc.scan_context(sc.quotations(base))
+        self.assertEqual(sc.scan_json(base, ctx), [], 'the payload as served is clean')
+        for path in self.FIELDS:
+            with self.subTest(path=where(path)):
+                hits = sc.scan_json(planted(base, path, 'Read by claude-opus-5 (request id req_0123456789)'), ctx)
+                self.assertIn(where(path), {hit['where'] for hit in hits})
+                self.assertTrue({'model_id', 'request_id', 'vendor_id'} <= {hit['id'] for hit in hits})
+
+    def test_the_new_passages_are_the_documents_words_and_set_aside(self):
+        sc = r.scan_customer()
+        vendor = 'Dr. Claude Example removed the polyp.'
+        for path in (('diagnoses', 0, 'quotes', 0, 'text'), ('questions', 0, 'found', 'quotes', 0, 'text'),
+                     ('questions', 0, 'found', 'options', 0, 'text'), ('answers', 0, 'quotes', 0, 'text')):
+            with self.subTest(path=where(path)):
+                payload = planted(release_3_payload(), path, vendor)
+                self.assertIn(vendor, sc.quotations(payload).split('\n'))
+                self.assertEqual(sc.scan_json(payload, sc.scan_context(sc.quotations(payload))), [])
+                bare = sc.scan_json(payload, sc.scan_context())
+                self.assertEqual({hit['where'] for hit in bare}, {where(path)}, 'the control: found with nothing set aside')
+
+    def test_a_reading_is_scanned_whole_even_when_a_passage_holds_its_words(self):
+        sc = r.scan_customer()
+        vendor = 'Dr. Claude Example removed the polyp.'
+        payload = planted(release_3_payload(), ('answers', 0, 'quotes', 0, 'text'), vendor)
+        payload = planted(payload, ('answers', 0, 'reading'), vendor)
+        hits = sc.scan_json(payload, sc.scan_context(sc.quotations(payload)))
+        self.assertEqual({hit['where'] for hit in hits}, {'$.answers[0].reading'})
+        self.assertTrue(sc.NEVER_QUOTED.search('$.questions[3].found.reading'))
+        self.assertIsNone(sc.NEVER_QUOTED.search('$.questions[3].found.quotes[0].text'))
+
+    def test_a_chosen_passage_is_set_aside_inside_its_rendering_and_nowhere_else(self):
+        sc = r.scan_customer()
+        vendor = 'Dr. Claude Example took no biopsy.'
+        payload = planted(release_3_payload(), ('questions', 0, 'found', 'options', 1, 'text'), vendor)
+        choice = ('questions', 0, 'found', 'options', 1, 'choice')
+        clean = planted(payload, choice, f'The document says: «{vendor}» (page 2)')
+        self.assertEqual(sc.scan_json(clean, sc.scan_context(sc.quotations(clean))), [])
+        answered = planted(clean, ('answers', 0, 'answer'), f'The document says: «{vendor}»')  # a text has no page
+        self.assertEqual(sc.scan_json(answered, sc.scan_context(sc.quotations(answered))), [])
+        foreign = planted(payload, choice, 'The document says: «Claude chose this.» (page 2)')  # not the document's
+        self.assertEqual({hit['where'] for hit in sc.scan_json(foreign, sc.scan_context(sc.quotations(foreign)))},
+                         {where(choice)})
+        around = planted(clean, choice, f'The document says: «{vendor}» (page 2) by claude-opus-5')  # not the rendering
+        self.assertIn(where(choice), {hit['where'] for hit in sc.scan_json(around, sc.scan_context(sc.quotations(around)))})

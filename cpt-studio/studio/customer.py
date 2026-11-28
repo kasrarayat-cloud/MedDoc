@@ -59,7 +59,7 @@ from datetime import date as dt_date, timezone as dt_timezone
 from types import SimpleNamespace
 from typing import NamedTuple, Optional
 
-from django.db import DatabaseError, connection
+from django.db import DatabaseError, connection, transaction
 from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -973,20 +973,26 @@ def reports_json(encounter, round_, decided=_NOT_READ) -> list:
 
 # --- release 3 (R3-15): diagnoses, answers found in the document, the corrected date of service ----------------------------
 # The page's new keys are on every encounter and every row, [] or null where they do not apply (D-X-74 (a)): diagnoses []
-# before a done round, with ICD-10 off for the workspace or outside the features' scope (lane F's features.for_workspace,
-# D-F-55); a code row's pointers [], its second check's and its CPT-line fact null; a question's found answer null (also
-# with the answer step off for the workspace); a practice answer's quotes [] and reading null; the corrected date null.
-# So a workspace outside the scope, or with both flags off, shows neither feature (F1), in one shape the tools read.
+# before a done round, or for a round coded with ICD-10 off - which a round outside the features' scope always is (lane
+# F's features.for_workspace, D-F-55; lane C keeps the round's mode, D-X-54); a code row's pointers [], its second
+# check's and its CPT-line fact null; a question's found answer null (also with the answer step off for the workspace);
+# a practice answer's quotes [] and reading null; the corrected date null. So a workspace outside the scope, or with both
+# flags off, shows neither feature (F1), in one shape the tools read.
+# A round's diagnoses are shown by the round's own ICD-10 mode, never by the live setting (the lead's U-Q1, D-X-54): a
+# round coded with ICD-10 on keeps showing them - with its pointers and CPT-line facts, and the corrected date it was
+# coded with - after the setting is turned off, read-only: the live setting governs new rounds (lane C) and the controls
+# to act (a diagnosis's decisions, the date's correction).
 # What other lanes make and this module reads, each in one place below (lane U's phase U1 writes them against the
 # contracts, so a tree without a lane's code serves the empty values; phase U2 wires them to the merged code, laneU
 # NEEDS.md names each assumption):
 # - lane F: features.for_workspace(workspace) -> (icd10, auto_answer);
-# - lane C: CodingRound.diagnoses (the D and E rows: line, code, status, reason, evidence, question, second_check,
-#   listed_by, and reference - R3-5's state, its sentence and, for a code in the lists, the official title), the
-#   pointers (an L row's diagnosis_pointers, its second_check's diagnosis_pointers - the checker's
-#   correct_diagnosis_pointers - and an M row's diagnosis_pointers), CodingRound.diagnosis_reference['cpt_lines']
-#   ({line: {code, dotted, state}}, D-X-74 (b)), the D and E lines' citations in CodingRound.citations, and
-#   decisions.diagnosis_acknowledgement_for;
+# - lane C: jobs.round_icd10(round_) (the round's own ICD-10 mode, 'on' or 'checker', None for a round coded with it
+#   off), CodingRound.diagnoses (the D and E rows: line, code, status, reason, evidence, question, second_check,
+#   listed_by, and reference - lane R's fact: R3-5's state, its sentence, the release in force and, for a code in the
+#   lists, the official title), the pointers (an L row's diagnosis_pointers, its second_check's
+#   correct_diagnosis_pointers - the checker's - and an M row's diagnosis_pointers),
+#   CodingRound.diagnosis_reference['cpt_lines'] ({line: {code, dotted, reference: lane R's fact}}, D-X-74 (b)), the D
+#   and E lines' citations in CodingRound.citations, and decisions.diagnosis_acknowledgement_for;
 # - lane A: FoundAnswer and FoundAnswerAction (R3-13), CodingAnswer.chosen_from, CodingRound.automatic_from, the
 #   user_values.service_date_corrected its answers endpoint writes (a YYYY-MM-DD text) and the audit rows it writes;
 # - lane R: studio.reference.icd10cm.check_codes(codes, service_date) for the check on reading (D-F-40).
@@ -1022,6 +1028,8 @@ DATE_SHAPE = re.compile(r'\d{4}-\d{2}-\d{2}', re.ASCII)
 FOUND, CONFLICTING, NOT_FOUND = 'found', 'conflicting', 'not_found'
 FOUND_STATES = {'answered': FOUND, 'conflicting': CONFLICTING, 'not_documented': NOT_FOUND}
 USED, USED_AUTO, WITHDRAWN = 'used', 'used_auto', 'withdrawn'  # FoundAnswerAction's actions the page reads
+USES = (USED, USED_AUTO)  # a member's use, the automatic round's
+KEPT_ACTS = (USED, USED_AUTO, WITHDRAWN)  # a found answer whose latest act is one of these is among the earlier answers
 PRACTICE, FOUND_KIND, CHOSEN = 'practice', 'found', 'chosen'  # an earlier answer's kind
 # the fixed rendering of a passage picked in a conflict (R3-14, D-X-66): what the page sends as his answer, with
 # chosen_from; a text or pasted document's passage has no page
@@ -1043,6 +1051,16 @@ def feature_modes(workspace) -> tuple:
     return icd10, auto_answer
 
 
+def member_modes(membership) -> tuple:
+    """(icd10, auto_answer) for ``membership``'s workspace (feature_modes), read from the workspace loaded with it -
+    nothing read at all on a tree without lane F's module - and ('off', 'off') for a reader that holds no workspace: the
+    practice export reads every document as a viewer (record_bundle), which may act on nothing."""
+    if _features is None:
+        return OFF, OFF
+    workspace = getattr(membership, 'workspace', None)
+    return feature_modes(workspace) if workspace is not None else (OFF, OFF)
+
+
 def diagnosis_acknowledgement(user) -> str:
     """The exact attestation a diagnosis's approval by ``user`` carries (lane C's decisions.diagnosis_acknowledgement_for,
     R3-9), or '' on a tree without it."""
@@ -1050,12 +1068,33 @@ def diagnosis_acknowledgement(user) -> str:
     return reader(user) if callable(reader) else ''
 
 
+def round_icd10_mode(round_) -> Optional[str]:
+    """The ICD-10 mode ``round_`` was coded with (D-X-54): lane C's jobs.round_icd10 - 'on' or 'checker', kept in the
+    round's context when the round was made; None for a round coded with ICD-10 off, or before release 3 - or None on a
+    tree without lane C's reader. The page, the reports and record.json show a round's diagnoses by this mode, never by
+    the live setting (the lead's U-Q1)."""
+    reader = getattr(jobs, 'round_icd10', None)
+    if round_ is None or not callable(reader):
+        return None
+    mode = reader(round_)
+    return mode if mode in ICD10_ON else None
+
+
+def context_corrected_date(context) -> Optional[str]:
+    """The corrected date of service a round's context holds (lane A's context_snapshot, only with ICD-10 on, D-X-65):
+    its text, as a date or as {'date': ...} (lane C's reader takes both), or None when it holds none."""
+    value = context.get('service_date_corrected') if isinstance(context, dict) else None
+    if isinstance(value, dict):
+        value = value.get('date')
+    return value if isinstance(value, str) and value.strip() else None
+
+
 def round_service_date(round_) -> Optional[dt_date]:
     """The date of service a round was coded for (R3-5): the date a member corrected, when the round's context holds one
     (ICD-10 on, D-X-65), else the date typed at upload; None for neither, or for a value that is not a calendar date in
     YYYY-MM-DD form (a corrected date that cannot be read is never replaced by the typed one)."""
     context = round_.context if isinstance(round_.context, dict) else {}
-    value = context.get('service_date_corrected') or context.get('service_date')
+    value = context_corrected_date(context) or context.get('service_date')
     if not isinstance(value, str) or not DATE_SHAPE.fullmatch(value):
         return None
     try:
@@ -1064,17 +1103,23 @@ def round_service_date(round_) -> Optional[dt_date]:
         return None
 
 
-def recheck_codes(codes, service_date) -> Optional[dict]:
+def recheck_codes(codes, service_date, *, savepoint=False) -> Optional[dict]:
     """R3-5's check on reading (D-F-40): lane R's check_codes over ``codes`` (each as written, each once) for the round's
-    date of service - one indexed statement whatever their number - as {code: its result, with 'state' and 'text'}; None
+    date of service - one indexed statement whatever their number - as {code: its fact, with 'state' and 'text'}; None
     when it cannot run: nothing to check, a tree without the lists' module, or a database error - each stored state is
     then shown as it was stored, and the read is never refused for it. The detail read runs in autocommit, so a failed
-    statement aborts nothing after it; a caller inside a transaction (an export) gives this a savepoint of its own."""
+    statement aborts nothing after it and needs no savepoint (one would add two statements to 2.2's budget). A caller
+    inside a transaction - an export, which reads under the document's lock - passes ``savepoint``: the statement then
+    runs in a savepoint of its own, so a failure is rolled back to it and the transaction goes on (R3-17)."""
     wanted = list(dict.fromkeys(code for code in codes if isinstance(code, str)))
     if not wanted or _icd10cm is None:
         return None
     try:
-        checked = _icd10cm.check_codes(wanted, service_date)
+        if savepoint:
+            with transaction.atomic():  # a savepoint inside a transaction, a transaction of its own outside one
+                checked = _icd10cm.check_codes(wanted, service_date)
+        else:
+            checked = _icd10cm.check_codes(wanted, service_date)
     except DatabaseError:
         return None
     return checked if isinstance(checked, dict) else None
@@ -1092,9 +1137,9 @@ def diagnosis_rows(round_) -> list:
 
 
 def cpt_line_facts(round_) -> dict:
-    """{line: {code, dotted, state}}: the round's CPT lines whose code read dotted is an ICD-10-CM code, or whose first
-    lookup could not tell (not_checked, not_installed) - lane C's CodingRound.diagnosis_reference['cpt_lines'], never
-    inside codes (D-F-41, D-X-74 (b))."""
+    """{line: {code, dotted, reference}}: the round's CPT lines whose code read dotted is an ICD-10-CM code - lane C's
+    CodingRound.diagnosis_reference['cpt_lines'], never inside codes (D-F-41, D-X-74 (b)) - each with the fact its
+    lookup gave (lane R's: its state, among them not_checked or not_installed when the lookup could not tell)."""
     reference = getattr(round_, 'diagnosis_reference', None)
     lines = reference.get('cpt_lines') if isinstance(reference, dict) else None
     if not isinstance(lines, dict):
@@ -1103,31 +1148,51 @@ def cpt_line_facts(round_) -> dict:
             if isinstance(line, str) and isinstance(item, dict) and isinstance(item.get('dotted'), str)}
 
 
+def fact_state(fact) -> Optional[str]:
+    """The state of a CPT line's stored fact (cpt_line_facts: its reference's), or None when it holds none."""
+    reference = fact.get('reference') if isinstance(fact, dict) else None
+    return reference.get('state') if isinstance(reference, dict) else None
+
+
+def _text_or_none(value) -> Optional[str]:
+    return value if isinstance(value, str) and value.strip() else None
+
+
 def stored_reference(row) -> dict:
-    """A diagnosis row's stored official-list note (R3-5's state, its sentence, the official title), or not_checked when
-    the row carries none that can be read - so it is checked again on reading, never shown as checked."""
+    """A diagnosis row's stored official-list note (R3-5's state, its sentence, the official title and the release in
+    force), or not_checked when the row carries none that can be read - so it is checked again on reading, never shown
+    as checked."""
     reference = row.get('reference') if isinstance(row.get('reference'), dict) else {}
     state_ = reference.get('state')
     if state_ not in REFERENCE_STATES:
-        return {'state': 'not_checked', 'text': NOT_CHECKED_TEXT, 'title': None}
+        return {'state': 'not_checked', 'text': NOT_CHECKED_TEXT, 'title': None, 'release': None}
     words = reference.get('text')
     if not isinstance(words, str) or not words.strip():
         words = {'not_installed': NOT_INSTALLED_TEXT, 'not_checked': NOT_CHECKED_TEXT}.get(state_, '')
-    title = reference.get('title')
-    return {'state': state_, 'text': words, 'title': title if isinstance(title, str) and title.strip() else None}
+    return {'state': state_, 'text': words, 'title': _text_or_none(reference.get('title')),
+            'release': _text_or_none(reference.get('release'))}
 
 
-def reference_json(row, rechecked) -> tuple:
-    """(the note the page shows, the official title) of a diagnosis (R3-15 reference: {state, text, checked_on_read}):
-    the stored state and sentence; or, for a stored state checked again on reading (RECHECK_STATES) when the check ran,
-    the state found now, its sentence followed by CHECKED_ON_OPEN. The stored row is never rewritten."""
+class DiagnosisNote(NamedTuple):
+    """What a diagnosis's official-list note gives (reference_json): the note the page shows (R3-15 reference: {state,
+    text, checked_on_read}), the official title, and the release in force (R3-17's reports print it; the page does not)."""
+    reference: dict
+    title: Optional[str]
+    release: Optional[str]
+
+
+def reference_json(row, rechecked) -> DiagnosisNote:
+    """A diagnosis's note: the stored state and sentence; or, for a stored state checked again on reading
+    (RECHECK_STATES) when the check ran, the state found now, its sentence followed by CHECKED_ON_OPEN. The stored row is
+    never rewritten."""
     stored = stored_reference(row)
     found = rechecked.get(row['code']) if stored['state'] in RECHECK_STATES and isinstance(rechecked, dict) else None
     if isinstance(found, dict) and found.get('state') in REFERENCE_STATES and isinstance(found.get('text'), str):
-        title = found.get('title')
-        return ({'state': found['state'], 'text': f"{found['text']} {CHECKED_ON_OPEN}".strip(), 'checked_on_read': True},
-                title if isinstance(title, str) and title.strip() else None)
-    return {'state': stored['state'], 'text': stored['text'], 'checked_on_read': False}, stored['title']
+        return DiagnosisNote({'state': found['state'], 'text': f"{found['text']} {CHECKED_ON_OPEN}".strip(),
+                              'checked_on_read': True},
+                             _text_or_none(found.get('title')), _text_or_none(found.get('release')))
+    return DiagnosisNote({'state': stored['state'], 'text': stored['text'], 'checked_on_read': False},
+                         stored['title'], stored['release'])
 
 
 def diagnosis_letters(rows) -> dict:
@@ -1152,11 +1217,11 @@ def pointers_json(pointers, letters, codes) -> list:
 
 def row_pointers(row, letters, codes) -> tuple:
     """(diagnoses, second_check_diagnoses) of a code row (R3-15): an L row's are the reader's, with the second check's
-    beside them only where they differ (its review's diagnosis_pointers: the checker's correct_diagnosis_pointers); an M
-    row's are the second check's own, on the line it added. Nothing chooses between them (D-F-32)."""
+    beside them only where they differ (lane C's second_check.correct_diagnosis_pointers: the checker's review of the
+    line); an M row's are the second check's own, on the line it added. Nothing chooses between them (D-F-32)."""
     mine = row.get('diagnosis_pointers')
     check = row.get('second_check') if isinstance(row.get('second_check'), dict) else {}
-    theirs = check.get('diagnosis_pointers') if row.get('listed_by') != 'checker' else None
+    theirs = check.get('correct_diagnosis_pointers') if row.get('listed_by') != 'checker' else None
     second = pointers_json(theirs, letters, codes) if isinstance(theirs, list) and theirs and theirs != mine else None
     return pointers_json(mine, letters, codes), second
 
@@ -1166,7 +1231,7 @@ def cpt_reference(row, fact, rechecked) -> Optional[dict]:
     A fact stored not_checked or not_installed is checked again on reading, in the diagnoses' one statement."""
     if fact is None:
         return None
-    state_ = fact.get('state')
+    state_ = fact_state(fact)
     if state_ in CPT_RECHECK_STATES:
         found = rechecked.get(row['code']) if isinstance(rechecked, dict) else None
         state_ = found.get('state') if isinstance(found, dict) else state_
@@ -1176,7 +1241,8 @@ def cpt_reference(row, fact, rechecked) -> Optional[dict]:
 
 
 def diagnosis_json(row, index, decision, can_review: bool, letter, reference, title) -> dict:
-    """One diagnosis as the page shows it (R3-15), decided as a code line is (its line names its decision; R3-9)."""
+    """One diagnosis as the page shows it (R3-15), decided as a code line is (its line names its decision; R3-9).
+    ``can_review``: whether the member may act on it now - a reviewer, with ICD-10 on for the workspace (U-Q1)."""
     status = row.get('status')
     return {'line': row['line'], 'letter': letter, 'code': row['code'], 'title': title,
             'status': status, 'status_label': CODE_STATUS_LABELS.get(status, 'Not reviewable'),
@@ -1185,21 +1251,34 @@ def diagnosis_json(row, index, decision, can_review: bool, letter, reference, ti
             'decision': decision_json(decision), 'allowed_actions': decisions.allowed_actions(row, decision, can_review)}
 
 
-def coded_rows(round_, current, can_review: bool, icd10_on: bool) -> tuple:
-    """(codes, diagnoses) the page shows (R3-15): release 2's code rows (round_rows), each with its pointers, the second
-    check's where they differ and its CPT-line fact; and the round's diagnoses, each with its letter, its official-list
-    note and its own decision. With ICD-10 off for the workspace, or before a done round, the new keys are empty and the
-    diagnoses []. Every stored state checked again on reading - the diagnoses' and the CPT lines' facts - is checked in
-    one statement (recheck_codes), and only when there is one."""
+class CodedRound(NamedTuple):
+    """A round's code rows and diagnoses as the page shows them (coded_round), and each diagnosis's release in force -
+    {line: version or None} - which the reports print beside its note (R3-17) and the page does not (its contract)."""
+    codes: list
+    diagnoses: list
+    releases: dict
+
+
+def coded_round(round_, current, can_review: bool, live_icd10: bool, *, savepoint: bool = False) -> CodedRound:
+    """The page's code rows and diagnoses of ``round_`` (R3-15): release 2's code rows (round_rows), each with its
+    pointers, the second check's where they differ and its CPT-line fact; and the round's diagnoses, each with its
+    letter, its official-list note and its own decision. Shown by the round's own ICD-10 mode (round_icd10_mode, U-Q1):
+    for a round coded with ICD-10 off, or before a done round, the new keys are empty and the diagnoses []. The live
+    setting (``live_icd10``: ICD-10 on for the workspace now) governs only the controls: with it off, the diagnoses are
+    read-only (no allowed action), whoever reads. Every stored state checked again on reading - the diagnoses' and the
+    CPT lines' facts - is checked in one statement (recheck_codes, in a savepoint of its own with ``savepoint``), and
+    only when there is one. The reports, the bundle and the practice export read the same, so every note is computed as
+    the page computes it (R3-17, D-F-40)."""
     codes = round_rows(round_, current, can_review)
-    if round_ is None or round_.state != Round.DONE or not icd10_on:
-        return [{**code, 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None} for code in codes], []
+    if round_ is None or round_.state != Round.DONE or round_icd10_mode(round_) is None:
+        return CodedRound([{**code, 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
+                           for code in codes], [], {})
     rows = line_rows(round_)  # the rows round_rows read, in its order
     stored = diagnosis_rows(round_)
     facts = cpt_line_facts(round_)
     wanted = [row['code'] for row in stored if stored_reference(row)['state'] in RECHECK_STATES]
-    wanted += [row['code'] for row in rows if (facts.get(row['line']) or {}).get('state') in CPT_RECHECK_STATES]
-    rechecked = recheck_codes(wanted, round_service_date(round_))
+    wanted += [row['code'] for row in rows if fact_state(facts.get(row['line'])) in CPT_RECHECK_STATES]
+    rechecked = recheck_codes(wanted, round_service_date(round_), savepoint=savepoint)
     letters = diagnosis_letters(stored)
     by_line: dict = {}
     for row in stored:
@@ -1210,12 +1289,20 @@ def coded_rows(round_, current, can_review: bool, icd10_on: bool) -> tuple:
         out.append({**code, 'diagnoses': mine, 'second_check_diagnoses': second,
                     'reference': cpt_reference(row, facts.get(row['line']), rechecked)})
     index = citation_index(round_)
-    diagnoses = []
+    can_decide = bool(can_review and live_icd10)
+    diagnoses, releases = [], {}
     for row in stored:
-        note, title = reference_json(row, rechecked)
-        diagnoses.append(diagnosis_json(row, index, current.get(row['line']), can_review, letters.get(row['line']),
-                                        note, title))
-    return out, diagnoses
+        note = reference_json(row, rechecked)
+        diagnoses.append(diagnosis_json(row, index, current.get(row['line']), can_decide, letters.get(row['line']),
+                                        note.reference, note.title))
+        releases.setdefault(row['line'], note.release)
+    return CodedRound(out, diagnoses, releases)
+
+
+def coded_rows(round_, current, can_review: bool, live_icd10: bool, *, savepoint: bool = False) -> tuple:
+    """(codes, diagnoses) the page shows: coded_round's."""
+    view = coded_round(round_, current, can_review, live_icd10, savepoint=savepoint)
+    return view.codes, view.diagnoses
 
 
 class FoundRecord(NamedTuple):
@@ -1288,14 +1375,47 @@ def question_found(row, actions) -> Optional[dict]:
     conflict's sentence is never shown beside the passages it could lead to one (D-F-33)."""
     if row is None or actions.get(row.pk):
         return None
-    state_ = FOUND_STATES.get(row.outcome)
-    if state_ is None or (state_ == FOUND and row.accepted is not True):
+    state_ = found_shown_state(row)
+    if state_ is None:
         return None
     passages = found_quotes(row) if state_ != NOT_FOUND else []
-    if state_ != NOT_FOUND and not passages:
-        return None
-    return {'id': str(row.pk), 'state': state_, 'reading': _shown_or(row.answer) if state_ == FOUND else None,
+    return {'id': str(row.pk), 'state': state_, 'reading': found_reading(row),
             'quotes': passages, 'options': found_options(passages) if state_ == CONFLICTING else []}
+
+
+def found_shown_state(row) -> Optional[str]:
+    """A found answer's state as the practice may ever be shown it - found (an accepted answer), conflicting (with a
+    located passage) or not_found - or None for what is never shown: a question for the practice or the doctor
+    (not_in_document), an outcome the finder may not give, a proposal V0 or the answer checker did not confirm, or a
+    conflict with no located passage. The page (question_found), the reports and the records apply this one rule."""
+    state_ = FOUND_STATES.get(row.outcome) if row is not None else None
+    if state_ is None or (state_ == FOUND and row.accepted is not True):
+        return None
+    if state_ != NOT_FOUND and not found_quotes(row):
+        return None
+    return state_
+
+
+def found_reading(row) -> Optional[str]:
+    """The coding review's reading of a found answer - the finder's sentence, through the display filter - only for an
+    accepted answer, never beside a conflict's passages or a not-found (D-F-33): None otherwise."""
+    if found_shown_state(row) != FOUND:
+        return None
+    return _shown_or(row.answer)
+
+
+def found_in_force(history, until=None) -> bool:
+    """Whether a found answer's acts (oldest first) leave it in force: its latest act a use, by a member or by the
+    automatic round - counting only the acts recorded at or before ``until`` when given (a round's creation: the found
+    answers that round was coded with)."""
+    acts = [act for act in history if until is None or act.created_at <= until]
+    return bool(acts) and acts[-1].action in (USED, USED_AUTO)
+
+
+def act_by(act, members) -> str:
+    """Who an act on a found answer reads as: its member, or CPT Studio for the automatic round's use (no actor,
+    D-F-44), an operator's withdrawal and anyone else's act."""
+    return act.actor.label() if act.actor_id is not None and act.actor_id in members else OPERATOR
 
 
 def page_questions(round_, found, auto_answer, diagnoses) -> list:
@@ -1332,20 +1452,21 @@ def answer_rows_json(rows, found, members, running) -> list:
         use = next((action for action in reversed(history) if action.action in (USED, USED_AUTO)), None)
         if last is None or use is None or last.action not in (USED, USED_AUTO, WITHDRAWN):
             continue  # untouched, rejected or changed (his own answer replaces it): not in force
-        by = use.actor.label() if use.actor_id is not None and use.actor_id in members else OPERATOR
         out.append((use.created_at, 1, str(key), {
-            'question': shown(item.question), 'answer': '', 'by': by, 'at': iso(use.created_at), 'kind': FOUND_KIND,
-            'id': str(key), 'quotes': found_quotes(item), 'reading': _shown_or(item.answer),
+            'question': shown(item.question), 'answer': '', 'by': act_by(use, members), 'at': iso(use.created_at),
+            'kind': FOUND_KIND, 'id': str(key), 'quotes': found_quotes(item), 'reading': _shown_or(item.answer),
             'withdrawn': iso(last.created_at) if last.action == WITHDRAWN else None, 'can_change': not running}))
     return [entry[3] for entry in sorted(out, key=lambda entry: entry[:3])]
 
 
-def service_date_corrected_json(encounter, read, icd10_on: bool) -> Optional[dict]:
-    """The date of service a member corrected (R3-14, D-F-31) - {date, by, at} - or None; with ICD-10 off for the
-    workspace nothing reads it. The date is user_values.service_date_corrected (lane A's answers endpoint writes it; the
-    date entered at upload is never overwritten); who and when are those of its audit row, encounter.service_date_corrected
-    (ids only, never the date), the newest among the activity's rows."""
-    if not icd10_on:
+def service_date_corrected_json(encounter, read, shown_: bool) -> Optional[dict]:
+    """The date of service a member corrected (R3-14, D-F-31) - {date, by, at} - or None; nothing reads it unless
+    ``shown_``: ICD-10 on for the workspace now, or the round the page shows coded with ICD-10 on (encounter_json:
+    a round coded with it on was coded with the corrected date, and keeps showing it, U-Q1). The date is
+    user_values.service_date_corrected (lane A's answers endpoint writes it; the date entered at upload is never
+    overwritten); who and when are those of its audit row, encounter.service_date_corrected (ids only, never the date),
+    the newest among the activity's rows."""
+    if not shown_:
         return None
     value = _values(encounter).get('service_date_corrected')
     if not isinstance(value, str) or not DATE_SHAPE.fullmatch(value):
@@ -1484,9 +1605,12 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     revokes included.
     Release 3 (R3-15): the features in force for the workspace (feature_modes) are read once, from the member's
     workspace - the encounter's, loaded with its category by the API (access.active_membership), so no statement is
-    added, and none at all on a tree without lane F's module; whether a job runs is read once (the progress, the answers' Change, the date's correction); the
-    found answers are two statements (none without a round); the official-list notes add one statement only when a
-    stored state is checked again (coded_rows); the corrected date's who and when come from the activity's own rows."""
+    added, and none at all on a tree without lane F's module; whether a job runs is read once (the progress, the
+    answers' Change, the date's correction); the found answers are two statements (none without a round); the
+    official-list notes add one statement only when a stored state is checked again (coded_round); the corrected date's
+    who and when come from the activity's own rows. The diagnoses, the code rows' pointers and facts, and the corrected
+    date are shown by the latest round's own ICD-10 mode; the live setting governs the controls - a diagnosis's
+    decisions and the date's correction (U-Q1)."""
     now = now or timezone.now()
     can_review = bool(membership.can_review)
     round_ = state.latest_round(encounter)
@@ -1495,13 +1619,15 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
     current = current_now if round_ is not None and round_.state == Round.DONE else {}
     value = state.derive(round_, current_now) if round_ is not None else EARLIER
     decided = max((decision.created_at for decision in decided_rows), default=None)
-    # the member's workspace is the encounter's (access.scoped_encounter) and is loaded with its category: no statement
-    icd10, auto_answer = feature_modes(membership.workspace) if _features is not None else (OFF, OFF)
-    icd10_on = icd10 in ICD10_ON
+    # the member's workspace is the encounter's (access.scoped_encounter) and is loaded with its category: no statement;
+    # the practice export's reader holds none (member_modes: both off)
+    icd10, auto_answer = member_modes(membership)
+    icd10_on = icd10 in ICD10_ON  # the live setting: the controls (U-Q1)
     running = jobs.busy(encounter) if round_ is not None or (icd10_on and can_review) else False
     found = found_records(encounter) if round_ is not None else NO_FOUND
     read = activity_read(encounter)
     codes, diagnoses = coded_rows(round_, current, can_review, icd10_on)
+    dates_shown = icd10_on or round_icd10_mode(round_) is not None  # a round coded with ICD-10 on keeps its date
     return {
         'id': str(encounter.pk), 'title': encounter.title, 'created_at': iso(encounter.created_at),
         'updated_at': iso(encounter.updated_at), 'state': value, 'state_label': STATE_LABELS.get(value, value),
@@ -1518,7 +1644,7 @@ def encounter_json(encounter, membership, *, now=None) -> dict:
         'readiness': readiness(round_, current),
         'reports': reports_json(encounter, round_, decided),
         'activity': activity_json(encounter, read),
-        'service_date_corrected': service_date_corrected_json(encounter, read, icd10_on),
+        'service_date_corrected': service_date_corrected_json(encounter, read, dates_shown),
         'can_correct_date': can_review and icd10_on and not running,
     }
 

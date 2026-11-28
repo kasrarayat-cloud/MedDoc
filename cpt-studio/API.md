@@ -209,8 +209,12 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
 ```
 
 Release 3 (R3-15; rulings D-X-64, D-X-66, D-X-74). Every new key is present on every encounter and row, `[]` or `null`
-where it does not apply: with ICD-10 off for the workspace, the answer step off, or in a workspace outside the
+where it does not apply: for a round coded with ICD-10 off, with the answer step off, or in a workspace outside the
 features' scope (neurosurgery and orthopedic surgery in release 3), the encounter is release 2's with those keys empty.
+The diagnoses, the code rows' pointers and CPT-line facts, and the corrected date are shown by the latest round's own
+ICD-10 mode, fixed when the round was made (D-X-54; the lead's U-Q1): a round coded with ICD-10 on keeps showing them
+after the setting is turned off, read-only - its diagnoses offer no allowed action and `can_correct_date` is false.
+The setting in force now governs only the controls, and the rounds made from now on.
 - `diagnoses` (ICD-10-CM, a done round only): each with its `letter`, the official `title` when the code is in the
   lists, its status, reason, second check, question and quotes as a code row's, its `reference` - the official-list
   note: `text` is the sentence shown, `checked_on_read` true when a stored state (`not_checked`, `not_installed`,
@@ -236,7 +240,8 @@ features' scope (neurosurgery and orthopedic surgery in release 3), the encounte
   `id` is the answer's own (a found answer's id for a found one); `can_change` is true for a found answer, in force or
   withdrawn, while no job of the document runs.
 - `service_date_corrected`: the date of service a member corrected with ICD-10 on (`context.service_date` stays the
-  date entered at upload), who and when; `can_correct_date`: an owner or reviewer, ICD-10 on, no job running.
+  date entered at upload), who and when - shown while ICD-10 is on, or while the round shown was coded with it on;
+  `can_correct_date`: an owner or reviewer, ICD-10 on now, no job running.
 - `round.automatic`: the coding review started by itself because every question of the round before it was answered
   from the document (the automatic mode).
 
@@ -353,7 +358,9 @@ row is written, so the same request can be sent again.
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
-decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`:
+decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`, or `@4` for a
+report that carries release 3's content (below); a report with none of it - no diagnosis and no answer found in the
+document, and so every report with both features off - is release 2's, byte for byte (the lead's U-Q4):
 
 - **PDF** (`application/pdf`; the doctor-facing report, owner directions 2026-11-21): a searchable US Letter document
   with its fonts embedded, whose every page shows its status (DRAFT · REVIEW REQUIRED, or APPROVED CODES), the
@@ -368,6 +375,21 @@ decision, round or state and sends nothing to the coding service. Format `cpt-st
   is printed (the record has none). No vendor or model name, provider, run, usage or log field reaches it: text the
   coding review wrote passes the same filter as the page. Two PDFs of the same saved state read the same but for their
   Prepared line (when, and by whom, each was made) and the PDF's own date.
+- Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
+  order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
+  evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked
+  again as the page does it -, each code line's letters with the second check's where they differ and its CPT-line fact,
+  and "The order of the diagnoses and each line's pointers are the coding review's suggestion. The biller sets the
+  claim's order and pointers." The approved PDF lists the approved diagnoses only, lettered A.. among themselves, and
+  prints "not approved" for a pointer to a diagnosis that is not. The draft lists the answers found in the document as
+  the page shows them - each passage the document's own words, each reading under "The coding review read this as:" -
+  and who used, changed, marked not right or withdrew which; the approved PDF lists the answers this coding review used
+  (found in the document, with the passage's page; typed, with who answered and when; chosen between passages that say
+  different things, with who, when and the passages' pages), the lines a chosen answer affects ("Add the chosen reading
+  to the record."), and "An answer given by the practice outside the document, or a choice between passages that say
+  different things, is not part of the medical record. Where a code depends on one, add it to the record (an
+  addendum)." A corrected date of service is the date printed, with who corrected it and when in the review scope.
+  What is printed follows the round's own ICD-10 mode, never the setting in force now.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
 
