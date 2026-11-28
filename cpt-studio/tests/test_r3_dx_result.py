@@ -127,9 +127,11 @@ class NeverUnreadableTests(SimpleTestCase):
         odd = {'code': 'K63.5', 'status': 'maybe', 'reason': {'why': 'listed'}, 'question': 99,
                'question_ids': 'Q9', 'evidence': 'not a list'}
         reader = f.reader_result([f.code('45385')], diagnoses=[odd])
-        checker = codes_only({'diagnosis_reviews': [{'line': 'D1', 'code': 'K63.5', 'verdict': 'agree',
-                                                     'reason': ['agreed,', 'as listed'], 'question': {'x': 1}}],
-                              'missed_diagnoses': 'K57.30'})
+        # the single value is written into the answer itself: checker_result() makes a list of what it is given, which
+        # turns a text into its letters - the shape under test never reached the reading
+        checker = {**codes_only({'diagnosis_reviews': [{'line': 'D1', 'code': 'K63.5', 'verdict': 'agree',
+                                                        'reason': ['agreed,', 'as listed'], 'question': {'x': 1}}]}),
+                   'missed_diagnoses': 'K57.30'}
         combined = result.combine(result.read_reader(f.reader_message(reader)),
                                   result.read_checker(f.checker_message(checker)), diagnoses=True)
         (row,) = combined['diagnoses']
@@ -137,7 +139,8 @@ class NeverUnreadableTests(SimpleTestCase):
         self.assertEqual(row['reason'], '{"why": "listed"}')
         self.assertEqual(row['evidence'], [])
         self.assertEqual(row['second_check']['reason'], 'agreed, as listed')
-        self.assertIn('"K57.30"', combined['problems'])  # a missed diagnosis that is no object, kept
+        # a missed diagnosis that is no object, kept: a single value read as a list of one (never its letters)
+        self.assertEqual(combined['problems'], ['"K57.30"'])
 
 
 class CombinationTests(SimpleTestCase):
