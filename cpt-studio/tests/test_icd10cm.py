@@ -941,7 +941,10 @@ class ImporterTests(SyntheticReleases, TestCase):
         rows = synthetic_rows(FY26_APR)
         del rows['X99.1']
         rows['X99'] = (True, 'Synthetic title of X99, reworded as it becomes valid')
-        outcome = icd10cm_import.import_release(*self.archive(FY26_APR, rows)[:2], expected_delta=(2, 1, 0))
+        try:
+            outcome = icd10cm_import.import_release(*self.archive(FY26_APR, rows)[:2], expected_delta=(2, 1, 0))
+        except icd10cm_import.IcdImportError as error:
+            self.fail(f'a correct release was refused: {error}')
         self.assertEqual(outcome.delta, {'against': FY26_OCT, 'added': 2, 'removed': 1, 'removed_deleted': 1,
                                          'removed_now_headers': 0, 'headers_now_valid': 1, 'revised': 0})
         self.assertIn('2 added, 1 removed (1 deleted, 0 now headers), 1 headers now valid, 0 titles revised',
