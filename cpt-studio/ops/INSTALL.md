@@ -2272,14 +2272,21 @@ nothing is written for it): a date of service is read against the lists as
 they were until it commits, as for any round coded before an update, and
 against the whole set after - never a partial set - so `ICD10` stays as it is.
 Every stop of the phase from its first copy on says the lists may be partial,
-since the phase does not read what was installed before it ran, and its
-receipt's `details.imported` names the releases it imported before it stopped.
-Rerun it before `ICD10` is turned on: each release imported already is
-verified and nothing is written for it. If `ICD10` is on by then and the
-stopped run started with two or more releases to commit (those of
-`ICD10CM_FILES` the last passing run's receipt does not list), turn it off
-until the rerun's read-back passes, and name in the declaration, by id, every
-round coded with ICD-10 on between the phase's start and that read-back.
+since the phase does not read what was installed before it ran. Its receipt's
+`details.imported` names each release whose import answered as pinned before
+the stop. A release whose import the stop names - its `details.stopped_at`
+reads `import_icd10cm <release>`, or its `details.failed` names the release -
+may be installed too: its one-shot can commit and then time out, exit with an
+error or give an answer the pins refuse, or the phase can be interrupted or
+meet an unexpected error before it has read that answer, so that release's
+outcome is unknown until a rerun. Rerun it before `ICD10` is turned on: each
+release imported already - that one too, if its import committed - is verified
+and nothing is written for it, and a release not installed yet is imported. If
+`ICD10` is on by then and the stopped run started with two or more releases to
+commit (those of `ICD10CM_FILES` the last passing run's receipt does not list),
+turn it off until the rerun's read-back passes, and name in the declaration, by
+id, every round coded with ICD-10 on between the phase's start and that
+read-back.
 
 **The staleness warning.** The daily maintenance writes `icd10cm_releases`,
 `icd10cm_days_left` and `icd10cm_stale` into its `maintenance.daily` record:

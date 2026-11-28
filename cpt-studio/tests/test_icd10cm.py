@@ -14,8 +14,9 @@ read-back) runs on a scratch database and on the test instance, never in the sui
 - The property test: check_codes never changes a code or a status, over every recorded synthetic answer in the tests'
   fixtures and support, and no fact holds a line's key.
 - The importer and its command (R3-3, D-X-48, D-X-49), written new: R3-3's refusals, each leaving nothing written;
-  one transaction under its advisory lock, held from its first read through its last write (ImportLockTests: under
-  real commits, as the command runs).
+  one transaction under its own exclusive advisory lock, held from its first read through its last write, on a first
+  import and on one with its expected delta alike, so a second import of the same release waits for the first's
+  commit and then writes nothing (ImportLockTests: under real commits, as the command runs).
 - The ICD gate (D-X-46), the companion of tests/test_no_rule_engine.py's: no product module holds a table of
   ICD-10-CM codes; and the pinned module reads nothing at import and holds no importer.
 - The staleness warning (R3-4, D-X-50): the daily record counts it from 60 days before the newest release ends with
@@ -32,6 +33,7 @@ import os
 import re
 import tempfile
 import threading
+import time
 import zipfile
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
@@ -227,6 +229,12 @@ class SyntheticReleases:
 
     def install_all(self):
         return [self.install(version) for version in (FY26_OCT, FY26_APR, FY27)]
+
+    def ensure_installed(self, *versions):
+        """Each of ``versions`` installed, in that order: imported here unless installed already."""
+        for version in versions:
+            if not models.DiagnosisRelease.objects.filter(version=version).exists():
+                self.install(version)
 
     def written(self) -> dict:
         """What the import tables and records hold now: releases, code rows, import SecurityEvents, AuditEvents."""
@@ -965,13 +973,33 @@ class ImporterTests(SyntheticReleases, TestCase):
         self.assertEqual(self.written(), before)
 
     def test_one_transaction_under_the_importer_s_own_lock_rows_in_batches(self):
-        path, pins, rows = self.archive(FY26_OCT)
+        """On both of the importer's paths (refutation round 2's check, its second MEDIUM): a first release
+        (no_earlier) and a later one with its expected delta - every import after the first passes one (the command
+        takes --expected-delta or --no-earlier-release; the phase gives FY2026-April and FY2027 theirs, and every annual
+        update its own). Only the first was run, so a lock skipped whenever a delta was expected passed."""
+        for version, before in ((FY26_OCT, ()), (FY26_APR, (FY26_OCT,))):
+            with self.subTest(version=version, path=DELTAS[version]):
+                self.ensure_installed(*before)
+                self.one_transaction_under_the_lock(version)
+        self.assertEqual(icd10cm_import.BATCH, 5000)
+        others = {maintenance.LOCK_KEY, provision.PROVISION_LOCK}
+        self.assertNotIn(icd10cm_import.LOCK_KEY, others)
+        self.assertFalse(jobs.PROVIDER_LOCK_KEY <= icd10cm_import.LOCK_KEY < jobs.PROVIDER_LOCK_KEY + 1024)
+
+    def one_transaction_under_the_lock(self, version):
+        """One import of ``version`` (with DELTAS' arguments) takes the importer's own exclusive transaction lock once,
+        inside its own transaction, before its first read, and keeps it through its last write."""
+        path, pins, rows = self.archive(version)
         with mock.patch.object(icd10cm_import, 'BATCH', 10), CaptureQueriesContext(connection) as queries:
-            icd10cm_import.import_release(path, pins, no_earlier=True)
+            icd10cm_import.import_release(path, pins, **DELTAS[version])
         statements = [query['sql'] for query in queries.captured_queries]
-        locks = [sql for sql in statements if 'pg_advisory_xact_lock' in sql]
-        self.assertEqual(len(locks), 1)
-        self.assertIn(str(icd10cm_import.LOCK_KEY), locks[0])
+        # Refutation round 2's check, its first MEDIUM: one advisory-lock statement in all, and it is the importer's
+        # EXCLUSIVE transaction lock, word for word. The lock was picked by the substring 'pg_advisory_xact_lock', which
+        # 'pg_advisory_xact_lock_shared(' holds too: a shared lock, which a second import of the same release is
+        # granted as well, so it reads the releases before this one commits (ImportLockTests' second importer). A
+        # session lock, a try-lock or another key differs from this statement too.
+        locks = [sql for sql in statements if 'advisory' in sql]
+        self.assertEqual(locks, [f'SELECT pg_advisory_xact_lock({icd10cm_import.LOCK_KEY})'])
         # R-r1-import-1: the lock is taken inside the importer's own transaction (a savepoint here, inside the test's)
         # and before its first read of the releases - never outside the block, where autocommit releases a transaction
         # lock at once, nor after installed() and held_delta() have read (check, then lock).
@@ -1001,10 +1029,6 @@ class ImporterTests(SyntheticReleases, TestCase):
                           if re.match(r'(BEGIN|START|COMMIT|END|ROLLBACK)\b(?! TO SAVEPOINT)', sql)], [])
         inserts = [sql for sql in statements if sql.startswith(f'INSERT INTO "{models.DiagnosisCode._meta.db_table}"')]
         self.assertEqual(len(inserts), math.ceil(len(rows) / 10))
-        self.assertEqual(icd10cm_import.BATCH, 5000)
-        others = {maintenance.LOCK_KEY, provision.PROVISION_LOCK}
-        self.assertNotIn(icd10cm_import.LOCK_KEY, others)
-        self.assertFalse(jobs.PROVIDER_LOCK_KEY <= icd10cm_import.LOCK_KEY < jobs.PROVIDER_LOCK_KEY + 1024)
 
     def test_a_failure_at_the_last_write_leaves_nothing_and_the_rerun_writes_every_row(self):
         """R-r1-import-1: the release, its rows and its SecurityEvent are one unit. A failure at the last write (the
@@ -1023,52 +1047,142 @@ class ImporterTests(SyntheticReleases, TestCase):
 
 
 class ImportLockTests(SyntheticReleases, TransactionTestCase):
-    """Refutation round 2, R-r2-repairs-0, under real commits: manage.py import_icd10cm opens no transaction, so the
-    importer runs in autocommit and its outermost block is a real transaction (R3-3 step 6: one transaction under a
-    PostgreSQL advisory lock). Another connection - a thread's own - asks for the importer's lock while the import
-    reads (installed, held_delta), writes (write_release) and records (the SecurityEvent): it is held at each, so a
-    second import of the same release waits for this one's commit instead of reading the releases before it lands
-    (and then stopping on the unique version with an IntegrityError, no IcdImportError and no answer line). Free
-    before the import and after it, so the probe answers both ways."""
+    """Refutation round 2, R-r2-repairs-0, and its check's two MEDIUMs, under real commits: manage.py import_icd10cm
+    opens no transaction, so the importer runs in autocommit and its outermost block is a real transaction (R3-3 step
+    6: one transaction under a PostgreSQL advisory lock). Each test runs both of the importer's paths (PATHS): a first
+    release (no_earlier), and a later one with its expected delta, as every import after the first runs - the check's
+    second MEDIUM: only the first was run here, so a lock skipped whenever a delta was expected passed.
 
-    def lock_free_elsewhere(self) -> bool:
-        """Whether another connection can take the importer's advisory lock now (given back at once if it can)."""
+    - A second import of the same release, started while the first is held at its last write (the SecurityEvent),
+      waits at the importer's lock until the first commits, then finds the release installed, verifies it and writes
+      nothing (already_loaded) - rather than reading the releases before the first lands and stopping on the unique
+      version with an IntegrityError, no IcdImportError and no answer line. The check's first MEDIUM: this was asked
+      of another connection's EXCLUSIVE try-lock alone, which a SHARED lock refuses too, though a second importer -
+      asking in the same mode as the first - is granted it; so the second importer is run here, as it runs.
+    - Another connection - a thread's own - asks for the lock in SHARED mode while the import reads (installed,
+      held_delta), writes (write_release) and records (the SecurityEvent): refused at each, as only an exclusive holder
+      refuses it, so the lock is held exclusively from the first read through the last write; granted before the import
+      and after it, so the probe answers both ways."""
+
+    PATHS = ((FY26_OCT, ()), (FY26_APR, (FY26_OCT,)))  # (the release imported, the releases installed before it)
+
+    def shared_lock_granted_elsewhere(self) -> bool:
+        """Whether another connection is granted the importer's advisory lock in SHARED mode now (given back at once
+        when it is): it is refused only while somebody holds the lock exclusively."""
         answer = {}
 
         def ask():
             try:
                 with connection.cursor() as cursor:
-                    cursor.execute('SELECT pg_try_advisory_lock(%s)', [icd10cm_import.LOCK_KEY])
-                    answer['free'] = cursor.fetchone()[0]
-                    if answer['free']:
-                        cursor.execute('SELECT pg_advisory_unlock(%s)', [icd10cm_import.LOCK_KEY])
+                    cursor.execute('SELECT pg_try_advisory_lock_shared(%s)', [icd10cm_import.LOCK_KEY])
+                    answer['granted'] = cursor.fetchone()[0]
+                    if answer['granted']:
+                        cursor.execute('SELECT pg_advisory_unlock_shared(%s)', [icd10cm_import.LOCK_KEY])
             finally:
                 connection.close()
         probe = threading.Thread(target=ask)
         probe.start()
         probe.join(timeout=30)
-        self.assertIn('free', answer, 'the other connection answered')
-        return answer['free']
+        self.assertIn('granted', answer, 'the other connection answered')
+        return answer['granted']
 
     def test_the_lock_is_held_from_the_first_read_through_the_last_write_until_the_import_commits(self):
-        path, pins, rows = self.archive(FY26_OCT)
-        seen = []
+        for version, before in self.PATHS:
+            with self.subTest(version=version, path=DELTAS[version]):
+                self.ensure_installed(*before)
+                path, pins, rows = self.archive(version)
+                seen = []
 
-        def watched(name, real):
-            def call(*args, **kwargs):
-                seen.append((name, self.lock_free_elsewhere()))
-                return real(*args, **kwargs)
-            return call
-        self.assertTrue(self.lock_free_elsewhere())  # before the import
-        with mock.patch.multiple(icd10cm_import, installed=watched('installed', icd10cm_import.installed),
-                                 held_delta=watched('held_delta', icd10cm_import.held_delta),
-                                 write_release=watched('write_release', icd10cm_import.write_release)), \
-                mock.patch.object(security_events, 'record', watched('event', security_events.record)):
-            outcome = icd10cm_import.import_release(path, pins, no_earlier=True)
-        self.assertEqual(seen, [('installed', False), ('held_delta', False), ('write_release', False),
-                                ('event', False)])
-        self.assertEqual((outcome.written, self.written()['releases'], self.written()['events']), (len(rows), 1, 1))
-        self.assertTrue(self.lock_free_elsewhere())  # given back at the import's commit
+                def watched(name, real):
+                    def call(*args, **kwargs):
+                        seen.append((name, self.shared_lock_granted_elsewhere()))
+                        return real(*args, **kwargs)
+                    return call
+                self.assertTrue(self.shared_lock_granted_elsewhere())  # before the import
+                with mock.patch.multiple(icd10cm_import, installed=watched('installed', icd10cm_import.installed),
+                                         held_delta=watched('held_delta', icd10cm_import.held_delta),
+                                         write_release=watched('write_release', icd10cm_import.write_release)), \
+                        mock.patch.object(security_events, 'record', watched('event', security_events.record)):
+                    outcome = icd10cm_import.import_release(path, pins, **DELTAS[version])
+                self.assertEqual(seen, [('installed', False), ('held_delta', False), ('write_release', False),
+                                        ('event', False)])
+                self.assertEqual((outcome.written, outcome.already_loaded, self.written()['releases'],
+                                  self.written()['events']), (len(rows), False, len(before) + 1, len(before) + 1))
+                self.assertTrue(self.shared_lock_granted_elsewhere())  # given back at the import's commit
+
+    def test_a_second_import_of_the_same_release_waits_at_the_lock_then_finds_it_installed_and_writes_nothing(self):
+        for version, before in self.PATHS:
+            with self.subTest(version=version, path=DELTAS[version]):
+                self.ensure_installed(*before)
+                path, pins, rows = self.archive(version)
+                first, second, waited = self.two_imports_at_once(path, pins, DELTAS[version])
+                self.assertIsInstance(first, icd10cm_import.Outcome, f'the first import answered: {first!r}')
+                self.assertEqual(waited, 'advisory', "the second import waits at the importer's lock while the "
+                                                     'first holds it')
+                self.assertIsInstance(second, icd10cm_import.Outcome, f'the second import answered: {second!r}')
+                self.assertEqual((first.written, first.already_loaded, second.written, second.already_loaded),
+                                 (len(rows), False, 0, True))
+                self.assertEqual((self.written()['releases'], self.written()['events']),
+                                 (len(before) + 1, len(before) + 1))  # one event for the release: the first import's
+
+    def two_imports_at_once(self, path, pins, kwargs) -> tuple:
+        """(the first import's answer, the second's, the kind of lock the second was seen waiting for) for two imports
+        of one release, each in a thread - and so a connection - of its own. The first runs to its last write (the
+        SecurityEvent) and is held there; the second starts then; once the second waits for a lock (waiting_for), has
+        ended, or 30 s have passed, the first goes on and commits. An answer is the import's Outcome, or what it
+        raised."""
+        held, go, named = threading.Event(), threading.Event(), threading.Event()
+        answers, threads, waited = {}, {}, None
+        real = security_events.record
+
+        def record(*args, **options):  # the first import alone is held at its last write
+            if threading.current_thread() is threads.get('first'):
+                held.set()
+                go.wait(30)
+            return real(*args, **options)
+
+        def run(name):
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT pg_backend_pid()')
+                    answers[f'{name} pid'] = cursor.fetchone()[0]
+                if name == 'second':
+                    named.set()
+                answers[name] = icd10cm_import.import_release(path, pins, **kwargs)
+            except Exception as error:  # noqa: BLE001 - the answer, which the test asserts
+                answers[name] = error
+            finally:
+                connection.close()
+        with mock.patch.object(security_events, 'record', record):
+            try:
+                threads['first'] = threading.Thread(target=run, args=('first',))
+                threads['first'].start()
+                if held.wait(30):
+                    threads['second'] = threading.Thread(target=run, args=('second',))
+                    threads['second'].start()
+                    if named.wait(30):
+                        waited = self.waiting_for(answers['second pid'], threads['second'])
+            finally:
+                go.set()
+                for thread in threads.values():
+                    thread.join(60)
+        self.assertTrue(held.is_set(), 'the first import reached its last write')
+        self.assertFalse([name for name, thread in threads.items() if thread.is_alive()], 'both imports ended')
+        return answers.get('first'), answers.get('second'), waited
+
+    def waiting_for(self, pid, thread):
+        """The kind of lock the backend ``pid`` is seen waiting for - pg_locks' locktype of its ungranted lock:
+        'advisory' for the importer's lock, 'transactionid' for another transaction's row (an insert that the unique
+        version makes wait) - or None when ``thread`` ends first or 30 s pass."""
+        deadline = time.monotonic() + 30
+        while thread.is_alive() and time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT locktype FROM pg_locks WHERE pid = %s AND NOT granted', [pid])
+                found = cursor.fetchone()
+            if found is not None:
+                return found[0]
+            time.sleep(0.005)
+        return None
 
 
 # --- R3-3, R3-4: the command ----------------------------------------------------------------------------------------------

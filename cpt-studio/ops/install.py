@@ -392,9 +392,13 @@ ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
 # ICD-10 on meanwhile keeps the facts they gave (only some stored states are checked again when read). Every stop from
 # the first copy on carries it (round 2, R-r2-repairs-1): the phase's own (Icd10cmStop), a helper's or a one-shot's
 # (a copy that failed or timed out, a one-shot that timed out) and an unexpected error's, each as an InstallError whose
-# details name the releases imported; an interrupt (a SIGTERM, SIGHUP or Ctrl-C) carries it, with them, in its details,
-# which main writes beside it. The phase does not read what was installed before it runs, so a stop that wrote nothing
-# says it too. ops/INSTALL.md's ICD-10-CM section says when the lists can be partial.
+# details name each release whose import answered as pinned before the stop; an interrupt (a SIGTERM, SIGHUP or Ctrl-C)
+# carries it, with them, in its details, which main writes beside it. A release whose import the stop names (its
+# 'stopped_at' or 'failed') may be committed too - its one-shot can commit and then time out, exit with an error or
+# give an answer the pins refuse, or the phase can be interrupted or meet an unexpected error before it has read that
+# answer - so its outcome is unknown until a rerun verifies it, or imports it if its import did not commit (repair
+# round 3). The phase does not read what was installed before it runs, so a stop that wrote nothing says it too.
+# ops/INSTALL.md's ICD-10-CM section says when the lists can be partial.
 ICD10CM_PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on "
                         'meanwhile keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM '
                         'lists).')
@@ -8195,8 +8199,9 @@ def icd10cm_answer_problem(version, answer) -> str:
 class Icd10cmStop(InstallError):
     """A stop phase_icd10cm makes once it has started importing - its own, or a helper's, a one-shot's or an unexpected
     error's that it stops with: ``message`` (what stopped it, and what stays imported), then ICD10CM_PARTIAL_STOP,
-    which is added here alone; its details name the releases imported before it (refutation round 2,
-    R-r2-repairs-1)."""
+    which is added here alone; its details name each release whose import answered as pinned before it (refutation
+    round 2, R-r2-repairs-1), and the release whose import it stops at may be committed as well, its outcome unknown
+    until a rerun verifies it, or imports it if its import did not commit (repair round 3)."""
 
     def __init__(self, message, *, output=b'', details=None):
         super().__init__(f'{message} {ICD10CM_PARTIAL_STOP}', output=output, details=details)
@@ -8218,11 +8223,15 @@ def phase_icd10cm(ctx) -> dict:
     pins is verified row by row and nothing is written, and the receipt says so (written 0).
 
     Every stop from the first copy on says the lists may be partial (ICD10CM_PARTIAL_STOP), names the step it stopped
-    at and, in its details, the releases imported before it: the phase's own stops, a helper's or a one-shot's error
-    (a copy that failed or timed out, a one-shot that timed out) and an unexpected error, each as an Icd10cmStop; an
-    interrupt (a SIGTERM, SIGHUP or Ctrl-C) carries the same in its details, which main writes beside it (refutation
-    round 1, R-r1-phase-0; round 2, R-r2-repairs-1). The phase does not read what was installed before it runs, so a
-    stop that wrote nothing says it too."""
+    at and, in its details ('imported'), each release whose import answered as pinned before it: the phase's own
+    stops, a helper's or a one-shot's error (a copy that failed or timed out, a one-shot that timed out) and an
+    unexpected error, each as an Icd10cmStop; an interrupt (a SIGTERM, SIGHUP or Ctrl-C) carries the same in its
+    details, which main writes beside it (refutation round 1, R-r1-phase-0; round 2, R-r2-repairs-1). A release whose
+    import the stop names ('stopped_at', or 'failed') may be committed although 'imported' does not name it - its
+    one-shot can commit and then time out, exit with an error or give an answer the pins refuse, or the phase can be
+    interrupted or meet an unexpected error before it has read that answer - so its outcome is unknown until a rerun
+    verifies it, or imports it if its import did not commit (repair round 3). The phase does not read what was
+    installed before it runs, so a stop that wrote nothing says it too."""
     image_id = installed_image(ctx)
     require_db()
     given = {}
