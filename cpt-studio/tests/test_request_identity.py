@@ -64,9 +64,13 @@ the defaults, and in every workspace outside FEATURE_SPECIALTIES (D-F-55) - the 
 byte for byte, so this module is the flags-off expectation, beside release 2's clean-Word pin (tests/test_r2_word.py)
 and the instructions fixture (tests/test_question_ids.py): its 22 request and 22 wire values and its two tests stay as
 they are, and no release-3 lane re-pins them. The module grows: the settings test also holds release 3's four
-settings at their defaults; the blob table is release 3's (RELEASE_3_BLOBS), whose rows change on purpose under D430,
-each in the commit that changes its file, with that file's own pins (lanes R, C and A). CI runs this module's five
-tests by id (scripts/ci/verify-cpt-studio.sh), so none of those five is renamed.
+settings at their defaults; two more tests hold the same 22 and 22 values in a practice inside FEATURE_SPECIALTIES
+(gastroenterology, the category live's practices have), with the switches at their defaults - the two tests code in
+f.workspace()'s category, which is outside the scope, where for_workspace answers 'off' and 'off' whatever the
+switches say, so they alone cannot see a flags-off request that changes only in scope (release 3's refutation round
+1, F-r1-flagsoff-0); the blob table is release 3's (RELEASE_3_BLOBS), whose rows change on purpose under D430,
+each in the commit that changes its file, with that file's own pins (lanes R, C and A). CI runs release 2's five
+tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so none of them is renamed.
 """
 from __future__ import annotations
 
@@ -84,7 +88,7 @@ import httpx2
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from studio import jobs, models
+from studio import features, jobs, models
 from studio.fable import client as fable_client
 from tests.support import coding as f
 from tests.support import rounds as r
@@ -575,6 +579,46 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
                         again, status, counted = on_the_wire(request, answer=answer)
                         self.assertEqual((status, counted), expected)
                         self.assertEqual(again, plain[0])
+                self.assertEqual(tuple(sent), RELEASE_1_WIRE[case])
+
+    # Release 3 (R3-1, D-F-55; refutation round 1, F-r1-flagsoff-0): the two tests above code in f.workspace(), whose
+    # category is outside FEATURE_SPECIALTIES - for_workspace answers 'off' and 'off' there whatever the switches say,
+    # so they cannot see a flags-off request that changes only in scope. Live's practices are gastroenterology, inside
+    # it: these two hold the same 11 cases to the same 22 and 22 values there, with the switches at their defaults.
+    def in_scope_practice(self):
+        """A gastroenterology practice: inside the features' scope, so 'off' and 'off' come from the switches."""
+        ws = f.workspace('Requests in the features scope', slug=f.GI)
+        loaded = models.Workspace.objects.select_related('category').get(pk=ws.pk)
+        self.assertIn(loaded.category.slug, settings.FEATURE_SPECIALTIES)  # in scope, or this tests the branch above
+        self.assertEqual(features.for_workspace(loaded), ('off', 'off'))
+        return ws
+
+    def test_each_request_in_the_features_scope_is_release_1_s(self):
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        for case in CASES:
+            with self.subTest(case=case):
+                sent, final = requests_sent(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE)
+                self.assertEqual([role for role, *_ in sent], ['reader', 'checker'])
+                self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+        # release 2's round context: no ICD-10 mode stored (studio.jobs.context_snapshot), as out of scope (F1)
+        self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10').exists())
+
+    def test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s(self):
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        for case in CASES:
+            with self.subTest(case=case):
+                calls, final = coded(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE)
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
                 self.assertEqual(tuple(sent), RELEASE_1_WIRE[case])
 
 
