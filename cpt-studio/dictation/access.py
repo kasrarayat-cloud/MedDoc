@@ -30,8 +30,16 @@ from studio.models import User
 from . import owed
 from .models import DictationAccess
 
-# Set on every view the gate wraps, so a test can find a Dictation route that is not behind it.
+# Set on every view the gate wraps, to the gate's own wrapper, so a test can find a Dictation route that is not behind
+# it: getattr(callback, GATE_MARK) is callback holds only when the gate is the outermost layer (functools.wraps copies
+# the mark onto any decorator put around the gate, but there it names the inner wrapper, not the callback).
 GATE_MARK = 'dictation_gate'
+
+
+def global_on() -> bool:
+    """Whether the global switch (settings.DICTATION, the installer's constant) is on: the one reading of it, for a
+    caller that reports the switch rather than deciding access (manage.py dictation_access)."""
+    return settings.DICTATION == 'on'
 
 
 def may_dictate(membership) -> bool:
@@ -52,7 +60,7 @@ def practice_on(workspace_id) -> bool:
 
 def on_for(membership) -> bool:
     """Whether Dictation is on for ``membership`` (see the module): the five conditions, each read now."""
-    if settings.DICTATION != 'on':
+    if not global_on():
         return False
     if not may_dictate(membership):
         return False
@@ -96,5 +104,5 @@ def dictation_view(view):
         return protected(request, *args, **kwargs)
     wrapper.csrf_exempt = True  # the CSRF check is the doctor's, after the gate (csrf_protect above)
     wrapper.should_append_slash = False  # /dictation answers what /dictationx answers (CommonMiddleware's APPEND_SLASH)
-    setattr(wrapper, GATE_MARK, True)
+    setattr(wrapper, GATE_MARK, wrapper)
     return wrapper
