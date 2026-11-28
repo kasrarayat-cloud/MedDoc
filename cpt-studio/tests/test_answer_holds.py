@@ -319,6 +319,26 @@ class WithdrawnRoundTests(KillSwitchCase):
         self.assertEqual((refused.status_code, refused.json()['error']), (409, jobs.RETRY_NOTHING))
         self.assertIsNotNone(jobs.resume(other, self.reviewer))
 
+    def test_the_page_shows_a_round_the_withdrawal_cancelled_as_failed_with_retry_and_never_resume(self):
+        # the lead's decisions-4 A-Q3 and decisions-5 on the merged tree, over lane A's real withdrawal and rule (lane
+        # U's own tests double the rule): lane U's page shows the cancelled round as failed with its sentence, offers
+        # Retry, which works, and never Resume; the control, a round his Stop cancelled with nothing withdrawn, is
+        # release 2's
+        enc, _round, row = self.searched()
+        self.members_round(enc, row, state_=Round.QUEUED)
+        self.withdraw_today()
+        progress = self.client.get(f'/api/encounters/{enc.pk}').json()['progress']
+        self.assertEqual((progress['phase'], progress['error'], progress['can_resume'], progress['can_retry']),
+                         ('failed', {'text': 'Stopped: an answer it used was withdrawn.'}, False, True))
+        retried = self.client.post(f'/api/encounters/{enc.pk}/retry')
+        self.assertEqual(retried.status_code, 201, retried.content[:300])
+        self.assertEqual(self.client.get(f'/api/encounters/{enc.pk}').json()['round']['number'], 3)
+        other, _other_from, other_row = self.searched(title='Synthetic second note')
+        self.members_round(other, other_row, state_=Round.QUEUED)
+        self.assertEqual(jobs.stop_encounter(other, self.reviewer), 1)
+        control = self.client.get(f'/api/encounters/{other.pk}').json()['progress']
+        self.assertEqual((control['phase'], control['can_resume'], control['can_retry']), ('stopped', True, False))
+
     def test_the_encounters_row_is_locked_before_the_job_which_is_read_again_under_its_lock(self):
         enc, round_, row = self.searched()
         self.automatic(enc, round_, row, state_=Round.QUEUED)
