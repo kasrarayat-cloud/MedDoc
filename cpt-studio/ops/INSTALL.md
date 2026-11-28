@@ -1206,8 +1206,9 @@ the owner's path is a fix forward (a revision with disposal, by its `app`). A
 `switch-back` to a revision that has disposal is not affected.
 
 **Excel files and an earlier pair's own scan** (EXCEL-SPEC 3.7; the Excel lane's
-refutation round 1, rollback-1). Once release 2.1 has stored an approved Excel
-file, a switch-back to release 2 or release 1 serves it as stored - listed,
+refutation round 1, rollback-1). Once release 3, which ships the Excel
+download (owner D455, D456), has stored an approved Excel file, a
+switch-back to release 2 or release 1 serves it as stored - listed,
 downloadable, `application/octet-stream` under its `.xlsx` name - and that
 pair's own `ops/scan_customer.py`, which holds every document to its own
 contract (report formats `txt`, `csv` and `pdf`), fails

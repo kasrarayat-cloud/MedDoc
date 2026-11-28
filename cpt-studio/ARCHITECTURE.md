@@ -387,9 +387,10 @@ paragraphs, and its first heading can end a page apart from its first fact; a co
 line at the top of the next page. A page of this release left open across a switch-back still offers the PDF and shows
 the earlier server's refusal (that server also offers TXT and CSV again); a page of the earlier release left open across
 the install still offers TXT and CSV, and the server refuses them with its sentence until the page is reloaded. The
-Excel download (D437) ships as release 2.1 with a client version of its own (EXCEL-SPEC D-X-20, X-14), so a page that
-offers it, left open across a switch-back to release 2, is asked to reload; until that bump lands, such a page would be
-shown release 2's 400 sentence ("Choose a draft or an approved PDF report."), with nothing made or counted. A stored
+Excel download (D437) ships with release 3's install (owner D455, D456), under release 3's one client version bump
+(X-D4-2; EXCEL-SPEC D-X-20 and X-14 first gave it a version of its own), so a page that offers it, left open
+across a switch-back to release 2, is asked to reload; until that bump lands, such a page would be shown
+release 2's 400 sentence ("Choose a draft or an approved PDF report."), with nothing made or counted. A stored
 Excel file stays listed and downloadable on release 2 and release 1 (served as `application/octet-stream` under its
 `.xlsx` name); their customer scan fails such a document's contract check, whose report formats do not list xlsx -
 by design, and named by document in the switch-back's evidence - while their walk, which reads only its own upload, does
