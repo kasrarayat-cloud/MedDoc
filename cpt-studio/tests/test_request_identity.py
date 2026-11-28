@@ -79,6 +79,8 @@ import logging
 import subprocess
 import tempfile
 import unicodedata
+from datetime import date, datetime
+from datetime import timezone as dt_timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -86,6 +88,7 @@ from unittest import mock
 import anthropic
 import httpx2
 from django.conf import settings
+from django.db import transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from studio import features, jobs, models
@@ -424,7 +427,9 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 RELEASE_3_BLOBS = {
     'studio/fable/prompts.py': '4837f76334cd715ebea28fce2d332318fc065b06',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
-    'studio/fable/result.py': 'd72d014b4eed50702655decb3766caf51abb4f20',
+    # (lane C, refutation round 1, 2026-11-28: the diagnosis end rule's emphasis and dotted-code reading, and the
+    # console's lists with a round's diagnoses - no request's bytes move, the F2 pins unchanged; it was d72d014b4eed5070)
+    'studio/fable/result.py': '6257018c6577cd1283c1749596b0e3a653a0ce02',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
@@ -657,9 +662,12 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
 # (request.sha256, the parameters' sha256, the attempts; and the wire). The reader's request is the same in both modes
 # (READER_SYSTEM_DX and release 2's user text); the checker's carries the reader's diagnoses and pointers, and with
 # 'checker' the official facts lane R's studio/reference/icd10cm.py renders (D-F-42: a change to that rendering is a
-# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over the synthetic
-# release of tests/test_r3_dx_lists.py (its times fixed), so they need lane R's head on the branch (D-F-42: every
-# ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no release installed the
+# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over a synthetic
+# release copied here as literals (R3_SYNTHETIC_RELEASE, install_pinned_release: the one tests/test_r3_dx_lists.py
+# installs, its times fixed - copied, as RELEASE_1_READER is, so an edit to that module's fixture never moves these
+# pins: refutation gates[5], and lane C's refutation round 1, C-r1-falsegreen-4), so they need lane R's head on the
+# branch (D-F-42: every ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no
+# release installed the
 # checker is told no facts at all (decisions-2 C-Q8): each request is then ICD10=on's, byte for byte, on lane R's real
 # module with nothing installed (test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s).
 #
@@ -714,6 +722,36 @@ RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdic
                                                   (('Z12.11', 'ready'), ('K63.5', 'needs_answer'), ('K21.0', 'ready')),
                                                   start=1)],
                         'missed_diagnoses': []}
+# The synthetic ICD-10-CM release the 'checker' pins are measured over, copied as literals from tests/test_r3_dx_lists.py
+# (install_synthetic_release, as it stood when they were measured): its release fields and its codes, (code, valid for
+# submission) - K21.0 a category, the others valid. The checker's facts render from these rows (lane R's icd10cm: a
+# title, the valid codes under a category), so an edit to that module's fixture would otherwise move the pins with no
+# change to what the coder is sent (refutation gates[5]; lane C's refutation round 1, C-r1-falsegreen-4). Synthetic: no
+# archive is read, and the codes are test values, never coding advice.
+R3_SYNTHETIC_RELEASE = {
+    'version': 'FY2027', 'fiscal_year': 2027, 'effective_start': date(2026, 10, 1), 'fiscal_year_end': date(2027, 9, 30),
+    'archive_url': 'https://ftp.cdc.gov/pub/synthetic-lane-c.zip', 'archive_name': 'synthetic-lane-c.zip',
+    'archive_size': 1, 'archive_sha256': '0' * 64, 'codes_member': 'codes.txt', 'codes_sha256': '1' * 64,
+    'order_member': 'order.txt', 'order_sha256': '2' * 64, 'valid_count': 4, 'header_count': 1,
+    'retrieved_at': datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc), 'source_note': 'Synthetic, for lane C tests.'}
+R3_SYNTHETIC_CODES = (('Z12.11', True), ('K63.5', True), ('K21.0', False), ('K21.00', True), ('K57.30', True))
+
+
+class _Undone(Exception):
+    """Raised to undo a savepoint's work on purpose (ImmutableModel rows cannot be deleted)."""
+
+
+def install_pinned_release():
+    """R3_SYNTHETIC_RELEASE and its codes in lane R's tables (R3-2's fields), as the importer would leave them - every
+    field the facts can carry fixed, never now - and nothing read from another test module."""
+    release = models.DiagnosisRelease.objects.create(**R3_SYNTHETIC_RELEASE)
+    models.DiagnosisCode.objects.bulk_create([
+        models.DiagnosisCode(release=release, code=code, valid=valid, order_number=number,
+                             short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
+        for number, (code, valid) in enumerate(R3_SYNTHETIC_CODES, start=1)])
+    return release
+
+
 # label -> each request the coder was sent, as RELEASE_1_REQUESTS (measured after the hold, AFTER-HOLD.md)
 R3_ICD10_ON_REQUESTS = {
     'txt': (
@@ -1076,8 +1114,7 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
         self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
 
     def test_each_request_with_icd10_checker_is_pinned(self):
-        from tests.test_r3_dx_lists import install_synthetic_release
-        install_synthetic_release()
+        install_pinned_release()
         measured = self.dx_requests(R3_CHECKER)
         self.assert_pinned(measured, R3_ICD10_CHECKER_REQUESTS)
         # the reader's request is the same in both modes: the facts reach only the checker (D-F-4)
@@ -1088,9 +1125,24 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                             [calls[1][1].sha256 for calls in on.values()])
 
     def test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned(self):
-        from tests.test_r3_dx_lists import install_synthetic_release
-        install_synthetic_release()
+        install_pinned_release()
         self.assert_wire_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_WIRE)
+
+    def test_the_checker_pins_never_move_with_another_test_module_s_fixture(self):
+        # refutation round 1, C-r1-falsegreen-4: a test-only edit to tests/test_r3_dx_lists.py's synthetic codes - one
+        # more valid code under the K21.0 category, which changes the checker's facts rendered from it ("Valid codes
+        # under it") - moves no pin: these pins install their own copy (R3_SYNTHETIC_RELEASE), and the sibling's own
+        # installer does see the edit (the control), so the edit reached what a shared fixture would have rendered
+        from tests import test_r3_dx_lists
+        edited = test_r3_dx_lists.SYNTHETIC_CODES + (('K21.01', True),)
+        with mock.patch.object(test_r3_dx_lists, 'SYNTHETIC_CODES', edited):
+            with self.assertRaises(_Undone), transaction.atomic():  # the control, in a savepoint undone at once
+                test_r3_dx_lists.install_synthetic_release()
+                self.assertIn('K21.01', models.DiagnosisCode.objects.values_list('code', flat=True))
+                raise _Undone()
+            self.assertFalse(models.DiagnosisRelease.objects.exists())
+            install_pinned_release()
+            self.assert_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_REQUESTS)
 
     def test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s(self):
         # decisions-2 C-Q8: no ICD-10-CM release installed - the checker is told no facts at all, so every request of a

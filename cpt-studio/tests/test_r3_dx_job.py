@@ -398,32 +398,79 @@ class LookupFailureTests(DiagnosisJobCase):
 
 
 class RoundModeTests(DiagnosisJobCase):
-    """C-10: a round is coded by the ICD-10 mode it was made with, never the live setting (D-X-54)."""
+    """C-10: a round is coded by the ICD-10 mode it was made with, never the live setting (D-X-54) - each of its three
+    halves: the checker's system, the reader's system (a reader never sent is sent as first built) and whether the
+    official facts are told (refutation round 1, C-r1-falsegreen-0: C-10r and C-10f in PROOFS.md)."""
 
-    def crash_before_the_checker(self, enc, rev, reader_msg):
-        fake = f.FakeCoder(reader=f.succeeded(reader_msg))
+    def crash_before(self, enc, rev, purpose, reader_msg=None):
+        """Start round 1 of ``enc`` and let its worker die as the send of ``purpose`` begins, after its request was
+        built (the reader answering ``reader_msg`` when it is sent first): (the round, cancelled as a stale worker leaves
+        it; the sha256 of the request built for ``purpose``)."""
+        fake = f.FakeCoder(reader=f.succeeded(reader_msg) if reader_msg else None)
         round_ = jobs.start_round(enc, rev, Round.UPLOAD, self.user)
         job = jobs.claim_next()
         real_send = jobs._send
+        built = {}
 
-        def send(job_, round_arg, purpose, request, coder):
-            if purpose == jobs.CHECKER:
+        def send(job_, round_arg, purpose_, request, coder):
+            if purpose_ == purpose:
+                built['sha256'] = request.sha256
                 raise _Crash()
-            return real_send(job_, round_arg, purpose, request, coder)
+            return real_send(job_, round_arg, purpose_, request, coder)
         with mock.patch.object(fable_client, 'coder', return_value=fake), mock.patch.object(jobs, '_send', side_effect=send):
             with self.assertRaises(_Crash):
                 jobs.run_job(job)
         jobs.mark_stale(startup=True)
         round_.refresh_from_db()
         self.assertEqual(round_.state, Round.CANCELLED)
-        return round_
+        return round_, built['sha256']
 
-    def resume(self, enc, checker_msg):
-        fake = f.FakeCoder(checker=f.succeeded(checker_msg))
+    def crash_before_the_checker(self, enc, rev, reader_msg):
+        return self.crash_before(enc, rev, jobs.CHECKER, reader_msg)[0]
+
+    def resume(self, enc, checker_msg, reader_msg=None):
+        fake = f.FakeCoder(reader=f.succeeded(reader_msg) if reader_msg else None, checker=f.succeeded(checker_msg))
         jobs.resume(enc, self.user)
         with mock.patch.object(fable_client, 'coder', return_value=fake):
             jobs.run_job(jobs.claim_next())
         return fake
+
+    def test_a_reader_never_sent_is_sent_as_first_built_after_the_flag_moves(self):
+        # C-10r: the worker died before the reader was sent, so the Resume sends it - with the round's own system, never
+        # one the live setting picks: no release-2 reader beside the DX checker (D-X-54), nor the DX reader beside
+        # release 2's checker (decisions-3 C-Q1)
+        for made, live, reader_msg, checker_msg, systems in (
+                (ON, OFF, r.dx_reader_message(r.READER_DX), r.dx_checker_message(r.CHECKER_DX),
+                 [('reader', prompts.READER_SYSTEM_DX), ('checker', prompts.CHECKER_SYSTEM_DX)]),
+                (OFF, ON, r.reader_message(r.READER), r.checker_message(r.CHECKER),
+                 [('reader', prompts.READER_SYSTEM), ('checker', prompts.CHECKER_SYSTEM)])):
+            with self.subTest(made=made.options['ICD10'], live=live.options['ICD10']):
+                with made:
+                    enc, rev = self.document()
+                    round_, first_built = self.crash_before(enc, rev, jobs.READER)
+                with live:
+                    fake = self.resume(enc, checker_msg, reader_msg=reader_msg)
+                round_.refresh_from_db()
+                self.assertEqual(round_.state, Round.DONE)
+                self.assertEqual([(role, request.params['system']) for role, request in fake.calls], systems)
+                self.assertEqual(fake.calls[0][1].sha256, first_built)  # the request first built, byte for byte
+
+    def test_the_facts_follow_the_round_s_own_mode_across_a_resume(self):
+        # C-10f: the checker is told the official facts exactly when the ROUND was made with 'checker' (D-F-4), whatever
+        # the setting says when it is resumed - the request first built, byte for byte
+        for made, live, told in ((ON, CHECKER, False), (CHECKER, ON, True)):
+            with self.subTest(made=made.options['ICD10'], live=live.options['ICD10']):
+                with made:
+                    enc, rev = self.document()
+                    round_, first_built = self.crash_before(enc, rev, jobs.CHECKER, r.dx_reader_message(r.READER_DX))
+                with live:
+                    fake = self.resume(enc, r.dx_checker_message(r.CHECKER_DX))
+                round_.refresh_from_db()
+                self.assertEqual(round_.state, Round.DONE)
+                (role, system, text), = self.texts(fake)
+                self.assertEqual((role, system), ('checker', prompts.CHECKER_SYSTEM_DX))
+                self.assertIs(FACTS in text, told)
+                self.assertEqual(fake.calls[0][1].sha256, first_built)
 
     def test_a_round_made_with_icd10_on_resumes_with_the_dx_checker_after_the_flag_goes_off(self):
         with ON:
