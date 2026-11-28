@@ -26,14 +26,18 @@ PDF_BYTES = b'%PDF-1.7\n% synthetic test bytes, never parsed by the coding step\
 NOTE = ('SYNTHETIC PROCEDURE NOTE\nProcedure: colonoscopy to the cecum.\nFindings: one 6 mm polyp in the sigmoid '
         'colon, removed by cold snare.\nPlan: follow up per pathology.')
 # release 3 (D-F-55): the category slug in which the features act by default (settings.FEATURE_SPECIALTIES, lane F),
-# and the two that keep both features off
+# and the two that keep both features off under that default; the scope ('all',), which release 3 installs (D-X-92),
+# holds all three
 GI, NEUROSURGERY, ORTHOPEDICS = 'gastroenterology', 'neurosurgery', 'orthopedic-surgery'
-SYNTHETIC_CATEGORY = 'synthetic-coding'  # no specialty: features.for_workspace answers ('off', 'off') whatever is set
+# no specialty: features.for_workspace answers ('off', 'off') under any scope of slugs, whatever the switches say -
+# inside ('all',) only, as every category is (tests/test_r3_every_category.py)
+SYNTHETIC_CATEGORY = 'synthetic-coding'
 
 
 def workspace(name='Synthetic practice', slug=SYNTHETIC_CATEGORY):
     """A practice of the category ``slug``: SYNTHETIC_CATEGORY, which is no specialty - both release-3 features off
-    there whatever the settings say (lane F's NEEDS 1: a flags-on test needs a specialty) -, or a specialty's slug (GI,
+    there whatever the switches say under a scope of slugs (lane F's NEEDS 1: a flags-on test needs a specialty, or the
+    scope ('all',)) -, or a specialty's slug (GI,
     NEUROSURGERY, ORTHOPEDICS: any key of provision.SPECIALTIES), its category found, or made as provisioning makes it -
     the name and profiles_version provision.SPECIALTIES gives it. Never FEATURE_SPECIALTIES=('synthetic-coding',): a
     scope settings.py refuses, so it would test a state production cannot hold."""

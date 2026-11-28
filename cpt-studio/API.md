@@ -210,7 +210,8 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
 
 Release 3 (R3-15; rulings D-X-64, D-X-66, D-X-74). Every new key is present on every encounter and row, `[]` or `null`
 where it does not apply: for a round coded with ICD-10 off, with the answer step off, or in a workspace outside the
-features' scope (neurosurgery and orthopedic surgery in release 3), the encounter is release 2's with those keys empty.
+features' scope (none at release 3's install, whose scope is every category: `FEATURE_SPECIALTIES=all`, D-X-92; a
+workspace whose category a scope of slugs leaves out), the encounter is release 2's with those keys empty.
 The diagnoses, the code rows' pointers and CPT-line facts, and the corrected date are shown by the latest round's own
 ICD-10 mode, fixed when the round was made (D-X-54; the lead's U-Q1 as decisions-3 revised it): a round coded with
 ICD-10 on keeps showing them after the setting is turned off, and its diagnoses keep their allowed actions, so a

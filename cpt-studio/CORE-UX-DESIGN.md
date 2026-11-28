@@ -30,7 +30,8 @@ Upload or paste a document with its date of service and insurance -> watch the c
 answer its questions (a new round) -> approve or reject each code -> download the draft or the approved report as a PDF
 (the only report; TXT and CSV files made before 2026-11-21 stay listed under Earlier downloads).
 
-Release 3 (FEATURES-SPEC R3-15 to R3-17), in gastroenterology workspaces only: the coding review also lists the
+Release 3 (FEATURES-SPEC R3-15 to R3-17), in every workspace category as release 3 installs it (`all`, D-X-92;
+a narrower scope is a list of specialties): the coding review also lists the
 diagnoses (ICD-10-CM), each decided as a code is, with the official list's note; and it may find the answers to its own
 questions in the document, which the member uses, rejects, changes or chooses between - nothing is used for him by
 default. An owner or a reviewer may correct the date of service. Outside the features' scope, and with both features

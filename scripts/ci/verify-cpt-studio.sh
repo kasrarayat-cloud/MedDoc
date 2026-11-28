@@ -242,6 +242,19 @@ release3_pins=(
   tests.test_answer_step.AutomaticRoundTests.test_the_console_labels_the_automatic_round
   tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued_with_f
   tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_after_the_withdrawal_waits_for_it_and_its_round_reads_f_withdrawn
+  # every category (the owner's D459; the lead's D-X-92): the scope 'all' - what release 3 installs - is every workspace
+  # category, present and future, and nothing else; under it a neurosurgery, an orthopedic-surgery and a later
+  # category's practice are coded with ICD-10 and the answer step and shown both; a scope of gastroenterology alone
+  # still leaves the others release 2's (the gate itself)
+  tests.test_r3_every_category.EveryCategoryTests.test_a_neurosurgery_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both
+  tests.test_r3_every_category.EveryCategoryTests.test_an_orthopedic_surgery_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both
+  tests.test_r3_every_category.EveryCategoryTests.test_a_practice_of_a_category_added_later_gets_both
+  tests.test_r3_every_category.EveryCategoryTests.test_the_control_a_scope_of_gastroenterology_alone_leaves_the_others_release_2s
+  tests.test_features.ForWorkspaceTests.test_the_scope_all_is_every_category_present_and_future
+  tests.test_features.ForWorkspaceTests.test_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member_is_refused
+  tests.test_features.SettingsTests.test_the_scope_takes_all_alone_as_every_category
+  tests.test_features.SettingsTests.test_the_scope_refuses_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member
+  tests.test_features.SpecialtyParityTests.test_all_is_no_specialtys_slug
 )
 require_release3_pins() {  # <log>
   local pinned

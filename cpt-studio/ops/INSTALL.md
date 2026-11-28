@@ -1195,16 +1195,21 @@ the worker starts with one.
 
 | constant | environment | release 3 installs | allowed |
 |---|---|---|---|
-| `ICD10` | `CPT_STUDIO_ICD10` | `off` | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
-| `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
+| `ICD10` | `CPT_STUDIO_ICD10` | `on` | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
+| `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `show` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
-| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `gastroenterology` | one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
+| `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
 
-The two features act only in a workspace whose specialty is in
-`FEATURE_SPECIALTIES` (`studio.features.for_workspace`): in every other
-workspace both are off, whatever `ICD10` and `AUTO_ANSWER` say (D-F-55). With
-both off, and outside the scope, the coder is sent release 2's requests, byte
-for byte, for every document with no found answer in force (F1; pinned by
+Release 3 installs `ICD10` `on` and `AUTO_ANSWER` `show` in every workspace
+category (the lead's D-X-90 and D-X-92, on the owner's D458 and D459: every
+medical category, not gastroenterology alone). With `FEATURE_SPECIALTIES` `all`
+the two features act in every workspace that has a category, whatever its
+slug - one added later too - and no slug is read
+(`studio.features.for_workspace`). With a list of slugs they
+act only in a workspace whose specialty is listed: in every other workspace
+both are off, whatever `ICD10` and `AUTO_ANSWER` say (D-F-55). With both off,
+and outside a scope of slugs, the coder is sent release 2's requests, byte for
+byte, for every document with no found answer in force (F1; pinned by
 `tests/test_request_identity.py`).
 
 **A value changes only with the revision.** It is no argument of `app`, and no
@@ -1217,7 +1222,8 @@ defaults never move with it: they stay `off`, `off`, `high` and
 `gastroenterology`, release 2's behaviour, so the flags-off pins hold on every
 head (D-X-41).
 The `app` receipt records the four as `features`: the environment names and
-the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated,
+the values its pair was started with, `FEATURE_SPECIALTIES` comma-separated
+(`all` as `all`),
 beside `coding` - in the receipt of a success, in that of a blue/green switch
 that fails from S1 on, the step that starts the incoming web, whichever pair
 serves after its undo, and in that of a failure once the new pair runs (a
@@ -1294,16 +1300,19 @@ The `switch-back` receipt records the four it gave the earlier pair as
 that of a failure from B2 on, the step that starts the earlier web (a refusal
 before it started nothing and records none).
 
-**Neurosurgery and orthopedic surgery, later.** Both features stay off in those
-workspaces (D-F-55) until their own pair - one short and one realistic
-document, one pair at a time (D390 (f)) - has run with the owner's go; its cost
-is outside release 3's $20 (class d). Then the specialty joins by the same
-reviewed change - `FEATURE_SPECIALTIES` gains its slug, and `DECLARED` the
-comma-separated value (`gastroenterology,neurosurgery`) - and an `app`, the
-pair's results in its small declaration. Only a slug `cptstudio/settings.py`
-already holds (`SPECIALTY_SLUGS`) can join: a new specialty is first a
-provisioning change and a release of its own (`tests/test_features.py` holds the
-settings' slugs equal to `provision`'s and to the installer's names).
+**Every category, and a narrower scope.** Release 3 installs the scope `all`
+(D-X-92): neurosurgery and orthopedic surgery have both features from the
+install, as gastroenterology does, and so does a category added later, with no
+change of the scope. Accuracy is measured on gastroenterology's documents; the
+other specialties are checked to run, not scored (D-X-92's paid program). To
+narrow the scope, the same reviewed change - `FEATURE_SPECIALTIES` a tuple of
+slugs, and `DECLARED` the comma-separated value
+(`gastroenterology,neurosurgery`) - and an `app`. Only a slug
+`cptstudio/settings.py` already holds (`SPECIALTY_SLUGS`) can be listed: a new
+specialty is first a provisioning change (`tests/test_features.py` holds the
+settings' slugs equal to `provision`'s and to the installer's names, and `all`
+equal to none of them). `cptstudio/settings.py`'s own default stays
+`gastroenterology`, release 2's behaviour (D-X-41).
 
 ## Switching back (post-success rollback without interruption)
 

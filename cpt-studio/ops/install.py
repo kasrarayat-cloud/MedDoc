@@ -243,17 +243,20 @@ CODING_EFFORT = 'high'
 # Release 3's four settings (FEATURES-SPEC R3-1; D430, D-F-8, D-F-21, D-F-55; cptstudio/settings.py says what each value
 # means), which runtime_env gives, as FEATURE_SETTINGS_ENV names them, to every container it gives CODING_EFFORT: the
 # web and the worker, the incoming web and a switch-back's earlier pair (service_args), and every one-shot of the app
-# image (oneshot, migrate_bounded, the dispose step). Release 3 installs both features off - ICD10 and AUTO_ANSWER
-# 'off', so the coder is sent release 2's requests, byte for byte - the answer sends at 'high', and the features scoped
-# to gastroenterology (neurosurgery and orthopedic surgery join after their own pair, D390 (f)). A feature is turned on
-# or off, or a specialty added to the scope, only by a reviewed change of its constant here and an app phase under its
-# own small declaration (FEATURES-SPEC 9.9); ops/test_install_release3.py pins these values, so that change carries its
-# test. FEATURE_SPECIALTIES is written comma-separated. Release 2's settings read named keys only, so a switch-back's
-# release-2 pair ignores all four.
-ICD10 = 'off'
-AUTO_ANSWER = 'off'
+# image (oneshot, migrate_bounded, the dispose step). Release 3 installs ICD10 'on' (diagnoses read, stored and shown;
+# never 'checker' before I9's report, D-F-4) and AUTO_ANSWER 'show' (answers found in the document shown, and used only
+# when a member clicks; 'auto' waits 14 days with no switch-back, D-F-43), the answer sends at 'high', in every
+# workspace category: FEATURE_SPECIALTIES ('all',), the three specialties and any category added later (the lead's
+# D-X-90 and D-X-92, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a list of
+# slugs, only by a reviewed change of its constant here and an app phase under its own small declaration (FEATURES-SPEC
+# 9.9); ops/test_install_release3.py pins these values, so that change carries its test. FEATURE_SPECIALTIES is
+# written comma-separated, so ('all',) is written 'all'; cptstudio/settings.py's defaults stay off, off, high and
+# gastroenterology whatever these say (D-X-41). Release 2's settings read named keys only, so a switch-back's release-2
+# pair ignores all four.
+ICD10 = 'on'
+AUTO_ANSWER = 'show'
 ANSWER_EFFORT = 'high'
-FEATURE_SPECIALTIES = ('gastroenterology',)
+FEATURE_SPECIALTIES = ('all',)
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
@@ -3196,7 +3199,8 @@ def feature_settings_env() -> dict[str, str]:
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
     its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
     (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
-    constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it."""
+    constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it - ('all',) as 'all',
+    never spelled out as today's slugs, so a category added later is inside the scope too (D-X-92)."""
     return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
             FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
             FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
