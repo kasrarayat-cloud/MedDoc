@@ -1,0 +1,36 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Ashfield Endoscopy Center (fictional ambulatory surgery center)
+Colonoscopy procedure report
+
+Patient: Cordelia Vantongeren (fictional)
+Synthetic record: SYN-DEV-D102
+Date of birth: 1962-11-18
+Address: 63 Hollin Gate Road, Draycott Fen, ZZ 00177 (fictional)
+Phone: (555) 017-8841
+Member ID: KR-11874-3365
+Report date: 2026-10-02
+Place of service: Ambulatory surgery center
+Endoscopist: Dr. Matthias Ferreira-Holm, MD, Gastroenterology (fictional)
+
+Procedure
+Surveillance colonoscopy with cold snare polypectomy.
+
+Indication
+Surveillance three years after removal of a 12 mm tubular adenoma; asymptomatic.
+
+Sedation
+Monitored anesthesia care by the anesthesia service (fictional).
+
+Technique and findings
+The colonoscope (serial CF-6620-TL, fictional) was advanced to the cecum, identified by the appendiceal orifice and the ileocecal valve. Boston Bowel Preparation Scale 9. Withdrawal time 11 minutes. One 6 mm sessile polyp in the ascending colon was removed with a cold snare and retrieved. The rest of the colon was normal.
+
+Impression
+One ascending colon polyp removed by cold snare polypectomy; pathology pending.
+
+Plan
+Await pathology; the surveillance interval will be set by the result.
+
+This report was dictated after the procedure performed on 2026-09-29 and transcribed on 2026-10-02.
+
+Electronically signed: Dr. Matthias Ferreira-Holm, MD (fictional), 2026-10-02 08:30

@@ -1,5 +1,33 @@
 # RULINGS INDEX — every war-room decision, one line each
 
+<!-- READ-PROTOCOL: OVERSIZE - this file exceeds the 150,000-character tool read
+     limit. A plain read is TRUNCATED, and what it drops is the END of the file:
+     the newest rows, which are appended after "What is NOT in here". GREP by a
+     ruling's number or a title's words, in BOTH paths, then READ BY LINE RANGE
+     around the hit. Asserted by scripts/check-read-budget.sh; remove this banner
+     in the commit that brings the file back under the limit, never before. -->
+
+> ⚠️ **SUPERSEDED 2026-11-28: THE BLOCK BELOW SAYS "READ IT WHOLE — IT FITS".
+> IT NO LONGER FITS.** This index measured 150,533 characters at CPT Studio
+> release 2's head (`a680d837`), already over the 150,000-character read limit,
+> and release 3's rulings record took it past 153,000, before this notice. A
+> plain read now stops short of the newest rows, and nothing says so. Until the
+> split below:
+>
+> - **grep by number or by title**, in both paths: a ruling's `#N`, or a CPT
+>   Studio decision's `Dnnn`, `D-F-nn` or `D-X-nn`:
+>
+>       grep -n '<what you want>' docs/foundation/RULINGS.md docs/foundation/rulings/*.md
+>
+> - **read by line range**: open the lines around the hit (a read with an
+>   offset and a limit, or `sed -n '<from>,<to>p'`), never the whole file.
+>
+> **A proper split is a separate docs change after CPT Studio release 3**, the
+> release-3 lead's decision of 2026-11-28 (its write phase's answers, F-Q1). That
+> change removes this notice and the comment above in the same commit. The block
+> below is kept exactly as written: in this programme the correction is the
+> point.
+
 
 
 > **THIS FILE IS THE INDEX. READ IT WHOLE — IT FITS.**
@@ -580,3 +608,6 @@ index above, every body in `docs/foundation/rulings/`.
 | 2026-11-27 | CPT Studio: release 2's design decisions D-R2-1 to D-R2-53 recorded | RECORDED | the lead's decisions for release 2 under the standing rules and D422 (scope, lanes, contract, paging, search, the web process, Word refusals, the bench and its frozen A/A, the integrated refutation's end, the install package's rulings), copied verbatim from the specification before the install's declaration cites them | [rulings/2026-10-23-cpt-studio-gi.md](rulings/2026-10-23-cpt-studio-gi.md) (release 2, D-R2-1 to D-R2-53) |
 | 2026-11-27 | CPT Studio: release 2's B measurement - two fixes, and the rows accepted in the open, declared before B is measured again | RECORDED | B on ccb350d0b was INVALID with 9 FAIL rows; long tasks at P1 and the standby's delay are fixed; quote marking, opacity at P1, memory after sign-out, the accepted COUNT's Seq Scan and three gain rows are accepted only within written bounds; every other row stands; the owner is told in one sentence (D-R2-54) | [rulings/2026-10-23-cpt-studio-gi.md](rulings/2026-10-23-cpt-studio-gi.md) (D-R2-54) |
 | 2026-11-27 | CPT Studio: release 2 - the install's 5xx reading as a count, the standby's idle stage as built, and the package review's end | RECORDED | any 5xx outside /health/ in the hour after the switch is stop-and-judge, a count traffic cannot dilute, superseding 9.8's rate (D-R2-55); the standby counts from the drawing frame, at most one idle callback waits and keeps its earlier deadline, every end cancels timer, frame and idle callback, pinned before B (D-R2-56); the package review ends after round 4 (0 high, 2 medium), one check, then the rehearsal; the browser speed gate runs on the release head (D-R2-57) | [rulings/2026-10-23-cpt-studio-gi.md](rulings/2026-10-23-cpt-studio-gi.md) (D-R2-55 to D-R2-57) |
+| 2026-11-27 | CPT Studio: release 3's ICD-10 and the auto-answer agent are high priority, as soon as possible | OWNER-DECISION | "also agent audit and icd-10 is really important for me i wanna have it asap make sure you put this on high proiroty as well": release 3's two features (ICD-10-CM diagnoses, and the auto-answer step that finds answers in the document) move ahead of 2.1 (Excel, D437) and the Spending tab (D431); release 2 continues to its install; release 3 is prepared as text during B and built the moment B ends, from release 2's frozen a680d837b; Excel and Spending ride with release 3's install and never delay it; the paid tests stay within D436's $20, one pair at a time (D455) | [rulings/2026-10-23-cpt-studio-gi.md](rulings/2026-10-23-cpt-studio-gi.md) (D455) |
+| 2026-11-27 | CPT Studio: accelerate; run multiple jobs in parallel for speed | OWNER-DECISION | "accelerate the job if you need to run muktiple jobs and task for speed the run it": release 3's lane code and tests are written while release 2's B runs (D-R2-59, amended) and tested after it; after B, release 3's lanes, release 2's rehearsal and install, Excel and Spending run in parallel, heavy runs paused during the install window; the paid tests stay within D436's $20, one pair at a time (D456) | [rulings/2026-10-23-cpt-studio-gi.md](rulings/2026-10-23-cpt-studio-gi.md) (D456) |
+| 2026-11-28 | CPT Studio: release 3's design decisions D-F-1 to D-F-55 and the build plan's rulings D-X-35 to D-X-80 recorded; D430 supersedes "Return CPT-only results ... do not add an ICD results section" | RECORDED | the specification's decisions (scope; the official lists copied, never QuillMD's engine; the official-list check as the owner's own exception to D358, D435; four settings off at install, the two features scoped to gastroenterology; the answer step, its records and kill switch; migrations 0022-0028; the $20 program) and the build plan's 46 rulings as the lead accepted them on 2026-11-28 (the base a680d837, the merge flow, the flags-off pins, CI's must-run ids, the client version, the installer test's name, the specialty slugs, the coding path's guards, the size gates, the paid program, the install package); the 2026-10-23 brief's lines 177-178 are superseded by D430 (D-F-28), kept as written; recorded by lane F in its first commit (D-X-38 as the lead amended it) | [rulings/2026-10-23-cpt-studio-gi.md](rulings/2026-10-23-cpt-studio-gi.md) (release 3: the supersession, D-F-1 to D-F-55, D-X-35 to D-X-80) |

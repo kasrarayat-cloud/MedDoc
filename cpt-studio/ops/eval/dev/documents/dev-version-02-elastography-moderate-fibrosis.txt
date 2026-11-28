@@ -1,0 +1,39 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Brightwater Liver and Digestive Center (fictional practice)
+Office procedure note - liver elastography
+
+Patient: Delphine Marchbank (fictional)
+Synthetic record: SYN-DEV-V102
+Date of birth: 1972-10-02
+Address: 340 Sedgemoor Avenue, Kettleby, ZZ 00593 (fictional)
+Phone: (555) 018-6620
+Member ID: BX-30452-7718
+Date of service: 2026-09-24
+Place of service: Office
+Clinician: Dr. Fenwick Abara, MD, Hepatology (fictional)
+
+Procedure
+Liver elastography (transient elastography, vibration-controlled), without imaging, with interpretation and report.
+
+Indication
+Metabolic dysfunction-associated steatotic liver disease (MASLD) with type 2 diabetes; fibrosis staging.
+
+Technique
+Fasting for four hours. Ten valid measurements were obtained over the right lobe through an intercostal space with the M probe (device serial FX-5513-E, fictional); interquartile range to median ratio 18%.
+
+Results
+Median liver stiffness 9.1 kPa. Controlled attenuation parameter 312 dB/m.
+
+Interpretation
+Liver stiffness of 9.1 kPa with this probe indicates moderate fibrosis (F2). The controlled attenuation parameter indicates marked steatosis.
+
+Assessment
+1. Moderate hepatic fibrosis (F2) due to metabolic dysfunction-associated steatotic liver disease.
+2. Type 2 diabetes mellitus, managed by the primary care clinician.
+
+Plan
+1. Weight reduction of 7 to 10 percent through diet and exercise; referral to the nutrition program.
+2. Repeat elastography in one year.
+
+Electronically signed: Dr. Fenwick Abara, MD (fictional), 2026-09-24 13:20

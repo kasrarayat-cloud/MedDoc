@@ -1,0 +1,38 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Harrowgate Gastroenterology Group (fictional practice)
+Office follow-up visit - progress note
+
+Patient: Benedikt Saltmarsh (fictional)
+Synthetic record: SYN-DEV-V101
+Date of birth: 1949-01-23
+Address: 9 Quarry Bend Close, Mistleford, ZZ 00758 (fictional)
+Phone: (555) 011-3382
+Member ID: 4QW8-TK2-MX61
+Date of service: 2026-10-14
+Place of service: Office, in-person outpatient visit
+Clinician: Dr. Saoirse Lindgren, MD, Gastroenterology (fictional)
+Patient status: Established patient; last seen in this practice on 2026-07-08.
+
+Reason for visit
+Follow-up after Clostridioides difficile infection.
+
+History of present illness
+77-year-old treated in July 2026 for a first episode of Clostridioides difficile infection with a ten-day course of oral vancomycin; symptoms resolved completely within a week. Since then, one to two formed bowel movements a day, no diarrhea and no abdominal pain. A repeat stool test was not done because the patient has no symptoms. Takes a daily proton pump inhibitor for reflux.
+
+Examination
+Blood pressure 134/80, heart rate 70, weight 68 kg. Abdomen soft, non-tender, normal bowel sounds.
+
+Assessment
+1. Personal history of Clostridioides difficile infection, resolved, without recurrence.
+2. Gastroesophageal reflux disease without esophagitis, controlled on a proton pump inhibitor.
+
+Plan
+1. Lower the risk of recurrence by reducing omeprazole from 40 mg to 20 mg daily, the lowest effective dose.
+2. Return or call promptly for three or more loose stools a day.
+3. Follow up in six months.
+
+Medical decision making
+Moderate: two stable chronic illnesses; prescription drug management (dose reduction).
+
+Electronically signed: Dr. Saoirse Lindgren, MD (fictional), 2026-10-14 14:02

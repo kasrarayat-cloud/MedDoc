@@ -24,6 +24,10 @@ PHI_ROUTES = {
     'studio.operator.encounter_page': read_audit.OPS_DETAIL,
     'studio.operator.content_open': read_audit.OPS_CONTENT_OPEN,
     'studio.operator.original': read_audit.OPS_ORIGINAL,
+    # release 3, the kill switch (R3-13; D-X-69 and the lead's decision 5): its GET, the holds page, lists documents by
+    # id and records ops.list naming them; its POST is an act - it sets a hold and answers a redirect, never the list,
+    # recording no read (tests/test_answers_api.py holds both)
+    'studio.operator.answer_holds': read_audit.OPS_LIST,
     'studio.console.workspace_page': read_audit.OPS_WORKSPACE,
     'studio.console.spending_page': read_audit.OPS_SPENDING,
     'studio.console.activity': read_audit.OPS_ACTIVITY,
@@ -58,6 +62,8 @@ NO_PHI_ROUTES = {
     'studio.operator.reconcile': ACT,
     'studio.operator.retry': ACT,
     'studio.operator.release_holds': ACT,
+    'studio.operator.release_answers': f'{ACT} (every standing answer hold released with a note; release 3, R3-13: ids '
+                                       'and counts only)',
     'studio.console.people': 'the accounts, their roles and access: no document',
     'studio.console.add_person': f'{ACT} (the new person\'s one-time password; a refusal answering a practice\'s page '
                                  'records that read as ops.workspace first)',

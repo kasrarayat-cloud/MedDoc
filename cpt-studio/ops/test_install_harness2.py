@@ -457,6 +457,8 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
         # existing table (the paged lists' two to studio_encounter, a round's runs and the runs in flight to
         # studio_providerrun, the open rounds to studio_codinground), read safe (ops/test_install.py
         # ReleaseTwoMigrationTests also pins the one-table rule)
+        # release 3 (RELEASE-3 R3-2 and section 6; D-X-51 (c)): 0022 creates the two ICD-10-CM tables with their own
+        # constraints and index - CreateModel only, locking no existing table - read safe (its verdict below)
         self.assertEqual(sorted(migrations['after_baseline']), ['0006_services_completeness_second_review',
                                                                 '0007_harness_participants_retrieval', MIGRATION_0008,
                                                                 '0009_cux_review', '0010_cux_operator', '0011_cux_flow',
@@ -466,7 +468,16 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0015_inventory_appraisal', '0016_fable_coding',
                                                                 '0017_r1_security', '0018_r1_availability',
                                                                 '0019_r2_document_lists', '0020_r2_run_lookups',
-                                                                '0021_r2_round_sweep'])
+                                                                '0021_r2_round_sweep', '0022_r3_icd10cm',
+                                                                '0023_r3_round_diagnoses',
+                                                                '0024_r3_round_answers', '0025_r3_found_answer',
+                                                                '0026_r3_found_actions', '0027_r3_answer_replaces',
+                                                                '0028_r3_run_lookups'])
+        # release 3 (R3-8, D-X-51): 0023 adds two nullable JSON columns to studio_codinground - a round's diagnoses and
+        # its lookups of the official lists - read safe (ReleaseThreeDiagnosisMigrationTests below pins its shape)
+        self.assertEqual(migrations['after_baseline']['0023_r3_round_diagnoses'],
+                         {'safe': True, 'why': ['codinground.diagnoses: nullable',
+                                                'codinground.diagnosis_reference: nullable']})
         for name, model, indexes in (('0019_r2_document_lists', 'encounter', 2), ('0020_r2_run_lookups', 'providerrun', 2),
                                      ('0021_r2_round_sweep', 'codinground', 1)):
             self.assertEqual(migrations['after_baseline'][name],
@@ -500,6 +511,33 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                 'CodeDecision: a new table no older revision reads',
                                                 'ExportArtifact: a new table no older revision reads',
                                                 'codinground: a constraint on a table this migration creates']})
+        # release 3, lane R (D-X-51 (c)): 0022's two tables, their constraints and index inside CreateModel's options
+        self.assertEqual(migrations['after_baseline']['0022_r3_icd10cm'],
+                         {'safe': True, 'why': ['DiagnosisRelease: a new table no older revision reads',
+                                                'DiagnosisCode: a new table no older revision reads']})
+        # release 3, lane A (FEATURES-SPEC R3-11 to R3-13 and section 6; D-F-22; ruling D-X-51 (c)): 0024 adds two
+        # nullable columns to studio_codinground - the search's record and the automatic round's origin - read safe
+        self.assertEqual(migrations['after_baseline']['0024_r3_round_answers'],
+                         {'safe': True, 'why': ['codinground.answer_result: nullable',
+                                                'codinground.automatic_from: nullable']})
+        # 0025 creates FoundAnswer, one row per askable question, and its one-row-per-question constraint, read safe
+        self.assertEqual(migrations['after_baseline']['0025_r3_found_answer'],
+                         {'safe': True, 'why': ['FoundAnswer: a new table no older revision reads',
+                                                'foundanswer: a constraint on a table this migration creates']})
+        # 0026 creates the answer hold, its release and the acts on found answers, read safe
+        self.assertEqual(migrations['after_baseline']['0026_r3_found_actions'],
+                         {'safe': True, 'why': ['AnswerHold: a new table no older revision reads',
+                                                'AnswerHoldRelease: a new table no older revision reads',
+                                                'FoundAnswerAction: a new table no older revision reads']})
+        # 0027 adds two nullable keys to FoundAnswer on studio_codinganswer (a member's change, a passage he chose), read
+        # safe
+        self.assertEqual(migrations['after_baseline']['0027_r3_answer_replaces'],
+                         {'safe': True, 'why': ['codinganswer.replaces_found: nullable',
+                                                'codinganswer.chosen_from: nullable']})
+        # 0028 adds Django's own non-unique index of a round's runs of the four coding purposes to studio_providerrun,
+        # read safe
+        self.assertEqual(migrations['after_baseline']['0028_r3_run_lookups'],
+                         {'safe': True, 'why': ['providerrun: an index (writes are not refused)']})
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 
@@ -895,6 +933,48 @@ class SentRunsOnTheDatabaseTests(DatabaseTest):
         self.assertEqual((answer['closed'], answer['runs_unknown']), (0, 0))
         self.assertEqual(models.ProviderRun.objects.get(pk=run.pk).state, 'sending')
         self.assertEqual(models.Job.objects.get(pk=job.pk).state, 'running')
+
+
+# --- release 3, lane C: migration 0023 (R3-8, section 6; D-X-51) ----------------------------------------------------
+
+class ReleaseThreeDiagnosisMigrationTests(unittest.TestCase):
+    """0023 adds two nullable JSON columns to studio_codinground and nothing else: read safe by the installer's own gate,
+    one existing table (release 2's rule, which counts tables an operation names), and it follows the migration before
+    it in the folder - release 2's last now, lane R's 0022 once that is on the branch (the merge re-points it)."""
+    NAME = '0023_r3_round_diagnoses'
+    FOLDER = APP_ROOT / 'studio' / 'migrations'
+
+    def source(self):
+        return (self.FOLDER / f'{self.NAME}.py').read_text(encoding='utf-8')
+
+    def test_two_nullable_columns_on_one_table_read_safe(self):
+        from test_install import r2_migration_operations, r2_one_table_problems
+        self.assertEqual(install.migration_verdict(self.source()),
+                         {'safe': True, 'why': ['codinground.diagnoses: nullable',
+                                                'codinground.diagnosis_reference: nullable']})
+        self.assertEqual(r2_migration_operations(self.source()),
+                         [('AddField', 'codinground', False), ('AddField', 'codinground', False)])
+        self.assertEqual(r2_one_table_problems({self.NAME: self.source()}), {})
+        code = '\n'.join(line for line in self.source().splitlines() if not line.lstrip().startswith('#'))
+        self.assertEqual(code.count('field=models.JSONField(blank=True, null=True)'), 2)
+        for word in ('RunSQL', 'RunPython', 'AddIndex', 'AddConstraint', 'default=', 'db_default', 'unique'):
+            with self.subTest(word=word):
+                self.assertNotIn(word, code)
+
+    def test_it_follows_the_migration_before_it_in_the_folder(self):
+        names = sorted(path.stem for path in self.FOLDER.glob('[0-9][0-9][0-9][0-9]_*.py'))
+        before = [name for name in names if name < self.NAME]
+        # 0021 on this branch; 0022_r3_icd10cm once lane R's migration is merged in, so 0023 never sits beside it as a
+        # second leaf of the graph
+        self.assertEqual(ast.literal_eval(self.dependencies()), [('studio', before[-1])])
+        self.assertIn(before[-1], ('0021_r2_round_sweep', '0022_r3_icd10cm'))
+
+    def dependencies(self):
+        tree = ast.parse(self.source())
+        migration = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Migration')
+        value = next(item.value for item in migration.body
+                     if isinstance(item, ast.Assign) and item.targets[0].id == 'dependencies')
+        return ast.unparse(value)
 
 
 if __name__ == '__main__':

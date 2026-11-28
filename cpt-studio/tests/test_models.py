@@ -259,3 +259,36 @@ class R2RunPlanTests(TestCase):
                 plan = self.plan(sweeps[name][0])
                 self.assertIn(index, plan)
                 self.assertNotIn(f'Seq Scan on {table}', plan)
+
+
+# --- release 3, R3-13: a round's runs of the four coding purposes (migration 0028) -------------------------------------
+
+class R3RunIndexTests(TestCase):
+    """studio_run_round3 (FEATURES-SPEC R3-13; D-F-14): Django's own non-unique index on scope -> 'round', partial over the
+    four coding purposes - the reader's and the checker's first, then the document search's two - declared once in the
+    model and held by the database as declared; release 2's studio_run_round stays over its two (the installer's gate
+    refuses removing an index). The answer step's purposes split (phase A2) re-points these literals at studio.jobs'
+    PURPOSES and DECIDING_PURPOSES, and the plan test at both indexes."""
+    FOUR = ['coding_reader', 'coding_checker', 'answer_finder', 'answer_checker']
+
+    def test_the_index_is_declared_over_the_four_coding_purposes(self):
+        index = r2_23_index(models.ProviderRun, 'studio_run_round3')
+        self.assertIs(type(index), django_models.Index)
+        self.assertEqual([str(expression) for expression in index.expressions], ["F(scope__round)"])
+        self.assertEqual(r2_23_condition(index), {'purpose__in': self.FOUR})
+        self.assertEqual(self.FOUR[:2], [jobs.READER, jobs.CHECKER])  # the coder's own two, READER first
+        self.assertEqual(r2_23_condition(r2_23_index(models.ProviderRun, 'studio_run_round')),
+                         {'purpose__in': self.FOUR[:2]})
+        width = models.ProviderRun._meta.get_field('purpose').max_length
+        self.assertEqual([len(purpose) <= width for purpose in self.FOUR], [True] * 4)  # 13 and 14 of 16
+
+    def test_the_database_holds_it_as_declared(self):
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT tablename, indexdef FROM pg_indexes WHERE indexname = %s', ['studio_run_round3'])
+            [(table, definition)] = cursor.fetchall()
+        self.assertEqual(table, 'studio_providerrun')
+        self.assertTrue(definition.startswith('CREATE INDEX '), definition)  # never UNIQUE
+        self.assertIn("((scope -> 'round'::text))", definition)
+        for purpose in self.FOUR:
+            with self.subTest(purpose=purpose):
+                self.assertIn(f"'{purpose}'", definition)

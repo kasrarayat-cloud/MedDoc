@@ -1,0 +1,409 @@
+"""Release 3 (FEATURES-SPEC R3-1; D-F-8, D-F-55; D-X-45): its four settings, and the scope of its two features.
+
+studio.features.for_workspace: for each of the three specialties with the switches off, on and mixed; the scope's own
+list deciding (any specialty listed, never gastroenterology by name); a workspace with no category; the test package's
+own category, which is outside the scope; the category's slug and nothing else read (the workspace's name, its closed
+and synthetic marks and the category's name change nothing); no statement of its own when the category is loaded with
+the workspace, and the category's row alone when it is not.
+
+The source test: no module of studio/ or cptstudio/ but studio/features.py (and cptstudio/settings.py, which defines
+them) reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, in any form a read takes - an attribute of that name on any
+object, the name or its CPT_STUDIO_ variable as a string (getattr, os.getenv, a subscript), an import of it, a bare
+name. The reader is shown to catch each form, on written examples and on studio/features.py itself, before its answer
+about the tree is believed.
+
+The settings, executed afresh under a given environment (tests.test_r1_foundation.load_settings' way; this process's
+own django.conf.settings is untouched): each refuses at import a value outside its set - for the scope an unknown slug,
+an empty list, a slug named twice and a space among them - and the comma form round-trips. And the parity test:
+settings.SPECIALTY_SLUGS is provision.SPECIALTIES' slugs and the installer's SPECIALTY_NAMES, the installer's
+FEATURE_SPECIALTIES is inside it, and the installer's four values are values the settings accept (ops/install.py read
+as source, never imported; that half is skipped, saying why, where ops/ is not shipped - the image).
+
+A note for the lanes that test a feature turned on (C, A, U): tests.support.coding.workspace() makes the category
+'synthetic-coding', which is no specialty and so outside the scope - for_workspace answers 'off' and 'off' there
+whatever the settings say (ForWorkspaceTests.test_the_test_packages_own_category_is_outside_the_scope). A test of a
+feature turned on uses a workspace of a listed specialty (specialty_workspace here), or it tests release 2's path and
+passes for the wrong reason.
+
+Synthetic data only; nothing is sent.
+"""
+from __future__ import annotations
+
+import ast
+import importlib.util
+import os
+import uuid
+from pathlib import Path
+from unittest import mock
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.db import connection
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+from studio import features, models
+from studio.management.commands import provision
+from tests.support import coding as f
+
+ROOT = Path(__file__).resolve().parents[1]
+# The three settings only studio.features reads, and the variables the installer gives them as (ops/install.py
+# FEATURE_SETTINGS_ENV)
+FEATURE_SETTINGS = ('ICD10', 'AUTO_ANSWER', 'FEATURE_SPECIALTIES')
+FEATURE_VARIABLES = tuple(f'CPT_STUDIO_{name}' for name in FEATURE_SETTINGS)
+# Release 3's four variables, cleared before cptstudio/settings.py is executed afresh, so that its defaults are read
+RELEASE_3_VARIABLES = (*FEATURE_VARIABLES, 'CPT_STUDIO_ANSWER_EFFORT')
+# The files that may read the three: the one that defines them and the one that answers for them
+READERS_ALLOWED = {'cptstudio/settings.py', 'studio/features.py'}
+# Folders under studio/ and cptstudio/ that are not the tree's own source
+NOT_SOURCE = {'__pycache__'}
+SPECIALTIES = ('gastroenterology', 'neurosurgery', 'orthopedic-surgery')
+OFF = ('off', 'off')
+
+
+def specialty_workspace(slug, name=None):
+    """A workspace of the specialty ``slug``, its category made as provisioning makes it (provision.SPECIALTIES)."""
+    label, profiles_version = provision.SPECIALTIES[slug]
+    category, _ = models.Category.objects.get_or_create(
+        slug=slug, defaults={'name': label, 'profiles_version': profiles_version})
+    return models.Workspace.objects.create(name=name or f'Synthetic {label.lower()} practice', category=category)
+
+
+def loaded(workspace):
+    """``workspace`` read again with its category, as a caller of for_workspace loads it."""
+    return models.Workspace.objects.select_related('category').get(pk=workspace.pk)
+
+
+def fresh_settings(**environment):
+    """cptstudio/settings.py executed afresh: release 3's four variables cleared, then ``environment`` added to this
+    process's (tests.test_r1_foundation.load_settings' way; django.conf.settings itself is untouched)."""
+    path = ROOT / 'cptstudio' / 'settings.py'
+    spec = importlib.util.spec_from_file_location(f'r3f_settings_{uuid.uuid4().hex}', path)
+    module = importlib.util.module_from_spec(spec)
+    with mock.patch.dict(os.environ):
+        for name in RELEASE_3_VARIABLES:
+            os.environ.pop(name, None)
+        os.environ.update(environment)
+        spec.loader.exec_module(module)
+    return module
+
+
+def feature_reads(source: str) -> list:
+    """Every place in ``source`` that reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES, as 'line N: what': an attribute
+    of that name on any object (settings.ICD10, an alias's .ICD10), the name or its CPT_STUDIO_ variable as a string
+    (getattr(settings, 'ICD10'), os.getenv('CPT_STUDIO_ICD10'), vars(settings)['ICD10']), an import of it or of the
+    settings module's names (from cptstudio.settings import ICD10, or *), and the bare name (what a star import binds).
+    A docstring or comment that names one in prose is not a read; nor is a longer name that starts with one."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Attribute) and node.attr in FEATURE_SETTINGS:
+            found.append(f'line {node.lineno}: .{node.attr}')
+        elif isinstance(node, ast.Name) and node.id in FEATURE_SETTINGS:
+            found.append(f'line {node.lineno}: {node.id}')
+        elif (isinstance(node, ast.Constant) and isinstance(node.value, str)
+              and node.value in FEATURE_SETTINGS + FEATURE_VARIABLES):
+            found.append(f'line {node.lineno}: {node.value!r}')
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name in FEATURE_SETTINGS or (node.module == 'cptstudio.settings' and alias.name == '*'):
+                    found.append(f'line {node.lineno}: import {alias.name} from {node.module}')
+    return found
+
+
+INSTALLER = ROOT / 'ops' / 'install.py'
+NO_INSTALLER = 'ops/ is not shipped here (the image ships without it, deploy/.dockerignore); a checkout runs this half'
+
+
+def installer_constants(*names) -> dict:
+    """{name: value} of the module-level literals ``names`` of ops/install.py, read as source with ast (never
+    imported, as tests/test_provision.py reads OPERATOR_ACCOUNTS_SPEC); each must be assigned exactly once."""
+    tree = ast.parse(INSTALLER.read_text(encoding='utf-8'))
+    found = {name: [] for name in names}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id in found:
+                    found[target.id].append(ast.literal_eval(node.value))
+    for name, values in found.items():
+        if len(values) != 1:
+            raise AssertionError(f'ops/install.py assigns {name} {len(values)} times, not once')
+    return {name: values[0] for name, values in found.items()}
+
+
+def source_files() -> dict:
+    """{path relative to cpt-studio/: text} of every .py under studio/ and cptstudio/."""
+    files = {}
+    for top in ('studio', 'cptstudio'):
+        for folder, dirs, names in os.walk(ROOT / top):
+            dirs[:] = sorted(name for name in dirs if name not in NOT_SOURCE)
+            for name in names:
+                if name.endswith('.py'):
+                    path = Path(folder) / name
+                    files[path.relative_to(ROOT).as_posix()] = path.read_text(encoding='utf-8')
+    return files
+
+
+class ForWorkspaceTests(TestCase):
+    def setUp(self):
+        self.workspaces = {slug: specialty_workspace(slug) for slug in SPECIALTIES}
+
+    def in_force(self) -> dict:
+        return {slug: tuple(features.for_workspace(loaded(ws))) for slug, ws in self.workspaces.items()}
+
+    def test_with_the_switches_off_no_specialty_has_either_feature(self):
+        # the defaults (cptstudio/settings.py; held by the R2-3 settings test too): off and off everywhere
+        self.assertEqual((settings.ICD10, settings.AUTO_ANSWER), OFF)
+        self.assertEqual(self.in_force(), {slug: OFF for slug in SPECIALTIES})
+
+    @override_settings(ICD10='on', AUTO_ANSWER='show')
+    def test_with_the_switches_on_a_specialty_outside_the_scope_has_neither(self):
+        # D-F-55: the default scope is gastroenterology alone; neurosurgery and orthopedic surgery are coded and shown
+        # as release 2 codes and shows them, whatever the switches say
+        self.assertEqual(settings.FEATURE_SPECIALTIES, ('gastroenterology',))
+        self.assertEqual(self.in_force(), {'gastroenterology': ('on', 'show'), 'neurosurgery': OFF,
+                                           'orthopedic-surgery': OFF})
+
+    def test_each_pair_of_values_is_given_in_the_scope_as_set_and_off_outside_it(self):
+        for icd10 in ('off', 'on', 'checker'):
+            for auto_answer in ('off', 'show', 'auto'):
+                with self.subTest(icd10=icd10, auto_answer=auto_answer), \
+                        override_settings(ICD10=icd10, AUTO_ANSWER=auto_answer):
+                    self.assertEqual(self.in_force(), {'gastroenterology': (icd10, auto_answer), 'neurosurgery': OFF,
+                                                       'orthopedic-surgery': OFF})
+
+    def test_the_scope_is_the_list_and_never_gastroenterology_by_name(self):
+        on = ('checker', 'auto')
+        for listed in (('orthopedic-surgery',), ('neurosurgery',), ('gastroenterology', 'neurosurgery'),
+                       ('neurosurgery', 'orthopedic-surgery'), SPECIALTIES):
+            with self.subTest(listed=listed), \
+                    override_settings(ICD10=on[0], AUTO_ANSWER=on[1], FEATURE_SPECIALTIES=listed):
+                self.assertEqual(self.in_force(), {slug: on if slug in listed else OFF for slug in SPECIALTIES})
+
+    @override_settings(ICD10='on', AUTO_ANSWER='auto')
+    def test_a_workspace_with_no_category_has_neither(self):
+        unsaved = models.Workspace(name='Synthetic practice with no category')
+        self.assertIsNone(unsaved.category_id)
+        with self.assertNumQueries(0):
+            self.assertEqual(features.for_workspace(unsaved), OFF)
+
+    @override_settings(ICD10='on', AUTO_ANSWER='auto')
+    def test_the_test_packages_own_category_is_outside_the_scope(self):
+        # tests.support.coding.workspace() makes the category 'synthetic-coding', no specialty: a test of a feature
+        # turned on that uses it tests release 2's path (the module's note for lanes C, A and U)
+        plain = f.workspace()
+        self.assertEqual(loaded(plain).category.slug, 'synthetic-coding')
+        self.assertEqual(features.for_workspace(loaded(plain)), OFF)
+
+    @override_settings(ICD10='on', AUTO_ANSWER='show')
+    def test_the_scope_reads_the_categorys_slug_and_nothing_else(self):
+        # a workspace named after a listed specialty, in another one, has neither; one named after another specialty,
+        # in a listed one, has both
+        misnamed_out = loaded(specialty_workspace('neurosurgery', name='Gastroenterology'))
+        misnamed_in = loaded(specialty_workspace('gastroenterology', name='Neurosurgery'))
+        self.assertEqual(features.for_workspace(misnamed_out), OFF)
+        self.assertEqual(features.for_workspace(misnamed_in), ('on', 'show'))
+        # a closed practice, a workspace marked other than synthetic, and a category whose name differs from its slug
+        # are answered by the slug alone
+        closed = loaded(self.workspaces['gastroenterology'])
+        closed.closed_at = timezone.now()
+        closed.synthetic_only = False
+        closed.category.name = 'Neurosurgery'
+        self.assertEqual(features.for_workspace(closed), ('on', 'show'))
+        outside = loaded(self.workspaces['orthopedic-surgery'])
+        outside.category.name = 'Gastroenterology'
+        self.assertEqual(features.for_workspace(outside), OFF)
+
+    def test_no_statement_of_its_own_when_the_category_is_loaded_with_the_workspace(self):
+        user = f.member(self.workspaces['gastroenterology'])
+        enc = f.encounter(self.workspaces['gastroenterology'], user)
+        through_encounter = models.Encounter.objects.select_related('workspace__category').get(pk=enc.pk)
+        for switches in ({}, {'ICD10': 'checker', 'AUTO_ANSWER': 'auto'}):
+            with self.subTest(switches=switches), override_settings(**switches):
+                for slug in SPECIALTIES:
+                    workspace = loaded(self.workspaces[slug])
+                    with self.assertNumQueries(0):
+                        features.for_workspace(workspace)
+                with self.assertNumQueries(0):
+                    features.for_workspace(through_encounter.workspace)
+
+    @override_settings(ICD10='on', AUTO_ANSWER='show')
+    def test_a_category_not_loaded_costs_its_own_row_and_nothing_else(self):
+        bare = models.Workspace.objects.get(pk=self.workspaces['gastroenterology'].pk)
+        with CaptureQueriesContext(connection) as ran:
+            self.assertEqual(features.for_workspace(bare), ('on', 'show'))
+        self.assertEqual(len(ran.captured_queries), 1)
+        sql = ran.captured_queries[0]['sql']
+        self.assertIn('"studio_category"', sql)
+        for other in ('"studio_workspace"', '"studio_encounter"', '"studio_membership"', '"studio_codinground"'):
+            self.assertNotIn(other, sql)
+
+    def test_a_value_the_settings_never_give_is_refused_before_anything_is_read(self):
+        # only an override in a test can give these (cptstudio/settings.py refuses each at import): a mistyped switch,
+        # or a scope that is not a tuple of slugs (a string would be searched as text) - refused in the scope and
+        # outside it, so a test never runs on a value production cannot have
+        inside = loaded(self.workspaces['gastroenterology'])
+        outside = loaded(self.workspaces['neurosurgery'])
+        for overrides in ({'ICD10': 'ON'}, {'ICD10': 'yes'}, {'ICD10': ''}, {'AUTO_ANSWER': 'on'},
+                          {'AUTO_ANSWER': 'Show'}, {'FEATURE_SPECIALTIES': 'gastroenterology'},
+                          {'FEATURE_SPECIALTIES': ['gastroenterology']},
+                          {'FEATURE_SPECIALTIES': ('gastroenterology', None)}):
+            with self.subTest(overrides=overrides), override_settings(**overrides):
+                for workspace in (inside, outside):
+                    with self.assertNumQueries(0), self.assertRaises(ImproperlyConfigured):
+                        features.for_workspace(workspace)
+
+    @override_settings(ICD10='checker', AUTO_ANSWER='show')
+    def test_the_answer_is_the_pair_named_and_in_order(self):
+        answer = features.for_workspace(loaded(self.workspaces['gastroenterology']))
+        self.assertEqual(answer, ('checker', 'show'))
+        self.assertEqual((answer.icd10, answer.auto_answer), ('checker', 'show'))
+        icd10, auto_answer = answer
+        self.assertEqual((icd10, auto_answer), ('checker', 'show'))
+
+
+class OnlyFeaturesReadsTheSwitchesTests(SimpleTestCase):
+    """R3-1's source test (risk: a reader of a switch that skips for_workspace turns a feature on outside its scope)."""
+
+    def test_the_reader_finds_every_form_a_read_takes(self):
+        reads = {
+            'from django.conf import settings\nx = settings.ICD10\n': 1,
+            'from django.conf import settings as s\nx = s.AUTO_ANSWER\n': 1,
+            "x = getattr(settings, 'FEATURE_SPECIALTIES')\n": 1,
+            "import os\nx = os.getenv('CPT_STUDIO_ICD10', 'off')\n": 1,
+            "import os\nx = os.environ['CPT_STUDIO_AUTO_ANSWER']\n": 1,
+            "x = vars(settings)['ICD10']\n": 1,
+            'from cptstudio.settings import ICD10\n': 1,
+            'from cptstudio.settings import *\nx = AUTO_ANSWER\n': 2,
+            'def scope(ws, conf):\n    return ws.category.slug in conf.FEATURE_SPECIALTIES\n': 1,
+        }
+        for source, count in reads.items():
+            with self.subTest(source=source):
+                self.assertEqual(len(feature_reads(source)), count, feature_reads(source))
+        not_reads = (
+            "x = context.get('icd10')\n",
+            'x = settings.ICD10_RELEASES\n',
+            'x = settings.CODING_EFFORT\n',
+            "'''Prose naming settings.ICD10 and CPT_STUDIO_AUTO_ANSWER, never reading them.'''\n",
+            '# settings.FEATURE_SPECIALTIES, in a comment\nx = 1\n',
+            "x = 'ICD-10-CM'\n",
+        )
+        for source in not_reads:
+            with self.subTest(source=source):
+                self.assertEqual(feature_reads(source), [])
+
+    def test_the_reader_finds_the_reads_in_studio_features(self):
+        # the positive control on real code: the one module allowed to read them does, and the reader sees it
+        source = (ROOT / 'studio' / 'features.py').read_text(encoding='utf-8')
+        found = ' '.join(feature_reads(source))
+        for name in FEATURE_SETTINGS:
+            with self.subTest(name=name):
+                self.assertIn(f'.{name}', found)
+
+    def test_no_other_module_reads_the_switches_or_their_scope(self):
+        files = source_files()
+        # the walk read the tree: the coder's, the page's and the web's modules among it, so an empty answer is theirs
+        self.assertLessEqual({'studio/jobs.py', 'studio/api.py', 'studio/customer.py', 'studio/fable/prompts.py',
+                              'studio/decisions.py', 'cptstudio/urls.py', *READERS_ALLOWED}, set(files))
+        readers = {path: found for path, text in sorted(files.items())
+                   if path not in READERS_ALLOWED and (found := feature_reads(text))}
+        self.assertEqual(readers, {}, 'read through studio.features.for_workspace instead')
+
+
+class SettingsTests(SimpleTestCase):
+    """Each of the four refuses a value outside its set at import (cptstudio/settings.py), so neither the web nor the
+    worker starts with it."""
+
+    def test_the_defaults_are_both_off_high_and_gastroenterology(self):
+        fresh = fresh_settings()
+        self.assertEqual((fresh.ICD10, fresh.AUTO_ANSWER, fresh.ANSWER_EFFORT, fresh.FEATURE_SPECIALTIES),
+                         ('off', 'off', 'high', ('gastroenterology',)))
+        # the switches' sets, named once, which settings.py checks against and for_workspace refuses outside of
+        self.assertEqual((fresh.ICD10_MODES, fresh.AUTO_ANSWER_MODES),
+                         ({'off', 'on', 'checker'}, {'off', 'show', 'auto'}))
+        self.assertEqual((settings.ICD10_MODES, settings.AUTO_ANSWER_MODES),
+                         (fresh.ICD10_MODES, fresh.AUTO_ANSWER_MODES))
+
+    def test_each_switch_takes_its_own_values_and_refuses_any_other(self):
+        for variable, setting, values, refused, message in (
+                ('CPT_STUDIO_ICD10', 'ICD10', ('off', 'on', 'checker'),
+                 ('', 'ON', 'Off', 'yes', 'true', '1', 'show', ' on', 'on '),
+                 'CPT_STUDIO_ICD10 must be off, on or checker'),
+                ('CPT_STUDIO_AUTO_ANSWER', 'AUTO_ANSWER', ('off', 'show', 'auto'),
+                 ('', 'on', 'SHOW', 'Auto', 'checker', 'automatic', ' auto'),
+                 'CPT_STUDIO_AUTO_ANSWER must be off, show or auto')):
+            for value in values:
+                with self.subTest(variable=variable, value=value):
+                    self.assertEqual(getattr(fresh_settings(**{variable: value}), setting), value)
+            for value in refused:
+                with self.subTest(variable=variable, refused=value):
+                    with self.assertRaisesRegex(RuntimeError, message):
+                        fresh_settings(**{variable: value})
+
+    def test_the_answer_effort_takes_exactly_the_coders_efforts(self):
+        fresh = fresh_settings()
+        self.assertEqual(fresh.CODING_EFFORTS, {'low', 'medium', 'high', 'xhigh', 'max'})
+        for value in sorted(fresh.CODING_EFFORTS):
+            with self.subTest(value=value):
+                self.assertEqual(fresh_settings(CPT_STUDIO_ANSWER_EFFORT=value).ANSWER_EFFORT, value)
+                self.assertEqual(fresh_settings(CPT_STUDIO_CODING_EFFORT=value).CODING_EFFORT, value)
+        for value in ('', 'HIGH', 'ultra', 'off', 'minimal', ' high'):
+            with self.subTest(refused=value):
+                with self.assertRaisesRegex(RuntimeError, 'CPT_STUDIO_ANSWER_EFFORT must be low, medium, high'):
+                    fresh_settings(CPT_STUDIO_ANSWER_EFFORT=value)
+                with self.assertRaisesRegex(RuntimeError, 'CPT_STUDIO_CODING_EFFORT must be low, medium, high'):
+                    fresh_settings(CPT_STUDIO_CODING_EFFORT=value)
+
+    def test_the_scope_takes_known_slugs_comma_separated_and_round_trips(self):
+        for listed in (('gastroenterology',), ('neurosurgery',), ('orthopedic-surgery',),
+                       ('neurosurgery', 'gastroenterology'), ('gastroenterology', 'neurosurgery', 'orthopedic-surgery'),
+                       ('orthopedic-surgery', 'neurosurgery', 'gastroenterology')):
+            with self.subTest(listed=listed):
+                read = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=','.join(listed)).FEATURE_SPECIALTIES
+                self.assertIsInstance(read, tuple)
+                self.assertEqual(read, listed)  # the order given, each once
+                self.assertEqual(','.join(read), ','.join(listed))
+
+    def test_the_scope_refuses_an_unknown_slug_an_empty_list_a_repeat_and_a_space(self):
+        for value in ('', ',', 'cardiology', 'synthetic-coding', 'Gastroenterology', 'GASTROENTEROLOGY',
+                      'gastroenterology,', ',gastroenterology', 'gastroenterology,,neurosurgery',
+                      'gastroenterology,gastroenterology', 'neurosurgery,gastroenterology,neurosurgery',
+                      'gastroenterology, neurosurgery', ' gastroenterology', 'gastroenterology ',
+                      'gastroenterology;neurosurgery', 'gastroenterology neurosurgery', 'orthopedic_surgery',
+                      'gastroenterology,cardiology'):
+            with self.subTest(refused=value):
+                with self.assertRaisesRegex(RuntimeError, 'CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of'):
+                    fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES=value)
+
+
+class SpecialtyParityTests(SimpleTestCase):
+    """D-X-45: the slugs live in three places - settings' literal, provisioning's specialties and the installer's names
+    - and settings cannot import provisioning, so a test holds them equal."""
+
+    def test_the_settings_slugs_are_provisionings_specialties(self):
+        self.assertEqual(settings.SPECIALTY_SLUGS, set(provision.SPECIALTIES))
+        self.assertEqual(fresh_settings().SPECIALTY_SLUGS, set(provision.SPECIALTIES))  # the file's own literal
+        self.assertEqual(set(SPECIALTIES), set(provision.SPECIALTIES))
+
+    def test_the_installers_specialties_are_the_settings_and_its_scope_is_inside_them(self):
+        if not INSTALLER.exists():
+            self.skipTest(NO_INSTALLER)
+        installer = installer_constants('SPECIALTY_NAMES', 'FEATURE_SPECIALTIES')
+        self.assertEqual(set(installer['SPECIALTY_NAMES']), settings.SPECIALTY_SLUGS)
+        self.assertLessEqual(set(installer['FEATURE_SPECIALTIES']), settings.SPECIALTY_SLUGS)
+        # and the names a workspace is provisioned with are provisioning's own (the installer's labels)
+        self.assertEqual(installer['SPECIALTY_NAMES'],
+                         {slug: name for slug, (name, _) in provision.SPECIALTIES.items()})
+
+    def test_the_installers_four_values_are_values_the_settings_accept(self):
+        # each container is given the installer's constants (ops/install.py runtime_env, FEATURE_SETTINGS_ENV): a value
+        # settings.py would refuse stops the container at import, so the two are held together here, before an install
+        if not INSTALLER.exists():
+            self.skipTest(NO_INSTALLER)
+        installer = installer_constants('ICD10', 'AUTO_ANSWER', 'ANSWER_EFFORT', 'FEATURE_SPECIALTIES')
+        given = fresh_settings(CPT_STUDIO_ICD10=installer['ICD10'], CPT_STUDIO_AUTO_ANSWER=installer['AUTO_ANSWER'],
+                               CPT_STUDIO_ANSWER_EFFORT=installer['ANSWER_EFFORT'],
+                               CPT_STUDIO_FEATURE_SPECIALTIES=','.join(installer['FEATURE_SPECIALTIES']))
+        self.assertEqual((given.ICD10, given.AUTO_ANSWER, given.ANSWER_EFFORT, given.FEATURE_SPECIALTIES),
+                         (installer['ICD10'], installer['AUTO_ANSWER'], installer['ANSWER_EFFORT'],
+                          tuple(installer['FEATURE_SPECIALTIES'])))

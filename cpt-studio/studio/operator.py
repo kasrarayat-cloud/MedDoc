@@ -30,6 +30,12 @@ studio.customer). Vendor and model names, usage, costs, hashes and request ids a
     POST /ops/encounters/<id>/reconcile      the reconciliation of an unknown run: run, note (at least 12 characters)
     POST /ops/encounters/<id>/retry          a new round of a failed latest round (jobs.retry)
     POST /ops/holds/release                  every standing hold released: note (jobs.release_holds)
+    GET  /ops/answers/holds                  release 3, the kill switch (R3-13): the standing answer holds, and the
+                                             documents whose latest round rests on a found answer used since the date
+                                             given (?since=YYYY-MM-DD), ids and counts only, recorded as ops.list
+    POST /ops/answers/holds                  an answer hold: note, and optionally withdraw_since (every found answer in
+                                             force whose use was recorded on or after that day is withdrawn)
+    POST /ops/answers/release                every standing answer hold released: note
 
 Every POST carries the CSRF token (checked after the gate, for operators only) and answers with a redirect to the page
 it came from, or that page again with the refusal and a 4xx status.
@@ -39,20 +45,21 @@ from __future__ import annotations
 import functools
 import json
 import re
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, time as dt_time, timezone as dt_timezone
 from decimal import Decimal
 from importlib import import_module
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db import IntegrityError, transaction
+from django.db.models import Count, OuterRef, Subquery
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (customer, hosts, jobs, models, read_audit, request_meta, second_factor, security_events, sessions, spend,
-               state)
+from . import (audit, customer, hosts, jobs, models, read_audit, request_meta, second_factor, security_events, sessions,
+               spend, state)
 from .fable import pricing
 from .fable import result as fable_result
 from .storage import OriginalCorrupted
@@ -362,7 +369,7 @@ def run_view(run, *, content=False) -> dict:
     scope = run.scope if isinstance(run.scope, dict) else {}
     known, _worst = spend.run_spend(run)
     priced = jobs.run_cost(run)
-    return {'run': run, 'role': {jobs.READER: 'reader', jobs.CHECKER: 'checker'}.get(run.purpose, run.purpose),
+    return {'run': run, 'role': jobs.PURPOSE_LABELS.get(run.purpose, run.purpose),  # release 3, D-X-68
             'fallback': bool(scope.get('fallback')), 'tokens': _tokens(run.usage),
             'cost': pricing.usd(known) if known is not None else None,
             'usage_priced': pricing.usd(priced) if priced is not None and priced != known else None,
@@ -423,7 +430,9 @@ def round_view(round_, *, content=False) -> dict:
 
 
 def holds_view():
-    return [{'hold': hold, 'run': hold.run} for hold in jobs.standing_holds().select_related('run')]
+    # release 3 (D-X-68): each hold's run is named by its purpose's label (jobs.PURPOSE_LABELS; ops_index.html)
+    return [{'hold': hold, 'run': hold.run, 'purpose_label': jobs.PURPOSE_LABELS.get(hold.run.purpose, hold.run.purpose)}
+            for hold in jobs.standing_holds().select_related('run')]
 
 
 def encounter_view(encounter, *, open_until=None, **extra) -> dict:
@@ -607,9 +616,44 @@ def index(request):
                       count=len(rows))
     return render(request, 'studio/ops_index.html', {
         'rows': rows, 'total': listed.count(), 'limit': LIST_LIMIT, 'holds': holds_view(),
+        'icd10cm': icd10cm_lists_view(),  # release 3, lane R (R3-4, D-X-50)
         'closed': models.Workspace.objects.filter(closed_at__isnull=False).count(),
         'error': ERRORS.get(request.GET.get('error', '')), 'done': DONE.get(request.GET.get('done', '')),
         'release': settings.RELEASE_SHA, 'mode': settings.CODING_MODE, 'section': 'encounters'})
+
+
+def icd10cm_lists_view() -> dict:
+    """The ICD-10-CM lists' line on the front page (release 3, R3-4; D-X-50), read from the last daily maintenance
+    record (studio.maintenance.icd10cm_staleness) - one statement, never a query of the lists themselves: {'sentence',
+    'warn', 'at'}. A warning when the newest release ends within the staleness window with no successor installed, when
+    none is installed, or when the daily run could not read them. Counts only."""
+    from . import maintenance  # here, as studio.jobs reads it: maintenance reads modules this one reads too
+    daily = (models.SecurityEvent.objects.filter(event=maintenance.DAILY_EVENT).order_by('-created_at', '-pk')
+             .values('created_at', 'data').first())
+    if daily is None:
+        return {'sentence': 'ICD-10-CM lists: no daily maintenance has run yet, so their state is not known.',
+                'warn': False, 'at': None}
+    data = daily['data'] if isinstance(daily['data'], dict) else {}
+    releases, days, stale = (data.get(key) for key in ('icd10cm_releases', 'icd10cm_days_left', 'icd10cm_stale'))
+    failed = data.get('failed') if isinstance(data.get('failed'), list) else []
+    if maintenance.ICD10CM_STEP in failed:
+        return {'sentence': 'ICD-10-CM lists: the last daily maintenance could not read them.', 'warn': True,
+                'at': daily['created_at']}
+    if type(releases) is not int:
+        return {'sentence': 'ICD-10-CM lists: not read by a daily maintenance yet.', 'warn': False,
+                'at': daily['created_at']}
+    if releases == 0:
+        return {'sentence': 'ICD-10-CM lists: none installed.', 'warn': True, 'at': daily['created_at']}
+    installed = f'ICD-10-CM lists: {releases} release{"" if releases == 1 else "s"} installed'
+    if type(days) is not int:
+        return {'sentence': f'{installed}.', 'warn': False, 'at': daily['created_at']}
+    when = f'ends in {days} days' if days >= 0 else f'ended {-days} days ago'
+    if stale == 1:
+        return {'sentence': f'{installed}; the newest {when} and no successor is installed (staleness count: 1). '
+                            'Install the next release before 1 October (ops/INSTALL.md, The ICD-10-CM lists).',
+                'warn': True, 'at': daily['created_at']}
+    return {'sentence': f'{installed}; the newest {when} (staleness count: 0).', 'warn': False,
+            'at': daily['created_at']}
 
 
 @operator_view
@@ -719,3 +763,264 @@ def release_holds(request):
     if not released:
         return _see_other('/ops/?error=no-hold')
     return _see_other('/ops/?done=released')
+
+
+# --- the answer hold (release 3, the kill switch: FEATURES-SPEC R3-13; D-F-19, D-F-36; ruling D-X-69 and the lead's
+# decision 5 of 2026-11-28) ------------------------------------------------------------------------------------------------
+# The holds page is a read of the documents it lists: its GET writes ops.list naming them, with the filters
+# {"list": "answer_holds", "since": the date}, before the page is built - a row that cannot be written answers 503 and
+# nothing else (_fail_closed). Both POSTs are acts: each answers a redirect back to the page with its result's or its
+# refusal's code and records no read. Ids and counts only: a document by its short reference and id, its practice by its
+# id, never a title, a file name or a found answer's words. The hold itself is studio.jobs' (the answer hold): a hold set
+# here takes the hold's lock exclusive, and so does its withdrawal, which therefore sees every use recorded before it.
+# The withdrawal also cancels each queued round carrying an answer it withdraws, automatic or started by a member (his
+# own "Use", or any send while it was in force); a running one finishes, and the list marks it for a person (studio.jobs:
+# a withdrawal and the rounds already made; the lead's decisions A-Q4 and A-Q1).
+
+ANSWER_HOLDS_URL = '/ops/answers/holds'
+ANSWER_HOLDS_LIST = 'answer_holds'  # the page's ops.list filter "list", apart from the console's first page (none)
+DATE_TEXT = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+WITHDRAW_SINCE_RULE = 'The withdrawal date is a date, YYYY-MM-DD, no later than today (UTC).'
+ERRORS.update({
+    'answer-note': 'A hold needs a note saying why the document search is held.',
+    'withdraw-since': WITHDRAW_SINCE_RULE,
+})
+DONE.update({
+    'answers-held': ('The answer hold is set: until it is released, no found answer is accepted or used and no '
+                     'automatic round is queued.'),
+    'answers-released': 'The answer holds were released. A withdrawn found answer stays withdrawn.',
+})
+
+
+def _day_start(day):
+    """The start of ``day`` (a date) in UTC: the day an act is recorded on, as the console's pages file their days."""
+    return datetime.combine(day, dt_time.min, tzinfo=dt_timezone.utc)
+
+
+def _date_given(value):
+    """A date written YYYY-MM-DD, or None for anything else - nothing given included."""
+    text = value.strip() if isinstance(value, str) else ''
+    if not DATE_TEXT.fullmatch(text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def clean_withdraw_since(value):
+    """A hold's withdraw_since as the form gives it: None when nothing is given; else a date no later than today (UTC);
+    ValueError (WITHDRAW_SINCE_RULE) for anything else - a day still to come would withdraw nothing now and could only
+    mislead."""
+    if not (isinstance(value, str) and value.strip()):
+        return None
+    day = _date_given(value)
+    if day is None or day > timezone.localdate():
+        raise ValueError(WITHDRAW_SINCE_RULE)
+    return day
+
+
+def withdraw_found_answers(hold, user) -> dict:
+    """The withdrawal of a hold given withdraw_since (R3-13; D-F-36), made once the hold is committed, under the hold's
+    exclusive lock (set_answer_hold): every found answer in force - accepted, its latest act a use - whose use was
+    recorded on or after the start of that day (UTC) gets a WITHDRAWN act naming ``user``, and each document so touched
+    one audit row answers.found_withdrawn {count, hold}. A found answer is in force only while its latest act is a use,
+    so a withdrawn one leaves every later context; a release reinstates none. A QUEUED round carrying one of them,
+    whoever started it, is cancelled with its job (studio.jobs.cancel_withdrawn_rounds; the lead's decisions A-Q4 of
+    2026-11-28 and A-Q1 of decisions-4), and its document's row adds cancelled_round and cancelled_number; a running one
+    finishes, and the holds list names it. {encounter id: how many were withdrawn}."""
+    Action = models.FoundAnswerAction
+    latest = Action.objects.filter(found_answer=OuterRef('pk')).order_by('-pk')
+    in_force = (models.FoundAnswer.objects.filter(accepted=True)
+                .annotate(last_action=Subquery(latest.values('action')[:1]),
+                          last_at=Subquery(latest.values('created_at')[:1]))
+                .filter(last_action__in=Action.USES, last_at__gte=_day_start(hold.withdraw_since))
+                .select_related('round__encounter__workspace').order_by('round__encounter_id', 'created_at', 'pk'))
+    counts, encounters, withdrawn = {}, {}, {}
+    for found in in_force:
+        Action.objects.create(found_answer=found, action=Action.WITHDRAWN, actor=user)
+        encounter = found.round.encounter
+        encounters[encounter.pk] = encounter
+        counts[encounter.pk] = counts.get(encounter.pk, 0) + 1
+        withdrawn.setdefault(encounter.pk, set()).add(str(found.pk))
+    cancelled = jobs.cancel_withdrawn_rounds(withdrawn)
+    for key, count in counts.items():
+        extra = ({'cancelled_round': str(cancelled[key].pk), 'cancelled_number': cancelled[key].number}
+                 if key in cancelled else {})
+        audit.record(encounters[key].workspace, 'answers.found_withdrawn', encounter=encounters[key], actor=user,
+                     count=count, hold=str(hold.pk), **extra)
+    return counts
+
+
+def set_answer_hold(*, user, note, withdraw_since=None):
+    """Set an answer hold (R3-13) naming ``user``, with ``note`` and, when given, ``withdraw_since``. The AnswerHold row is
+    committed in a transaction of its own, after the hold's exclusive lock (studio.jobs: the answer hold), so the hold
+    stands even if its withdrawal fails; the withdrawal follows in a second transaction under the same lock. Nothing is
+    lost between the two: every use in flight committed before the hold, and every act after it reads the hold, so no
+    use can be recorded in between. (the hold, {encounter id: how many found answers were withdrawn there})."""
+    with transaction.atomic():
+        jobs.answer_hold_lock(exclusive=True)
+        hold = models.AnswerHold.objects.create(note=note, set_by=user, withdraw_since=withdraw_since)
+    withdrawn = {}
+    if withdraw_since is not None:
+        with transaction.atomic():
+            jobs.answer_hold_lock(exclusive=True)
+            withdrawn = withdraw_found_answers(hold, user)
+    return hold, withdrawn
+
+
+def release_answer_holds(*, user, note):
+    """End every standing answer hold with an AnswerHoldRelease naming ``user`` and ``note``; the releases recorded (a
+    hold released concurrently is skipped). A release reinstates no withdrawn found answer: the withdrawal is an act of
+    its own, and nothing undoes it."""
+    released = []
+    for hold in list(jobs.standing_answer_holds()):
+        try:
+            with transaction.atomic():
+                released.append(models.AnswerHoldRelease.objects.create(hold=hold, released_by=user, note=note))
+        except IntegrityError:
+            continue
+    return released
+
+
+def resting_on_found(since, *, limit=LIST_LIMIT):
+    """(rows, total) of the holds page's list (R3-13; D-F-36): the documents whose latest round rests on a found answer
+    used on or after the start of ``since`` (a date, UTC). A round rests on the found answers its context was coded
+    with - the entries of its context's "found", each naming its found_answer (studio.jobs.context_snapshot) - so a
+    round started after a found answer was rejected, changed or withdrawn rests on it no longer, and one started before
+    still does. Each row, ids and counts only: the document's id and short reference, its practice's id, its latest
+    round's number and state, how many found answers used since that day the round rests on, how many of those are
+    withdrawn now, ``person``: whether that round carries a withdrawn found answer, whoever started it, so that only a
+    person may approve its lines (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 and A-Q1), and
+    ``agent_approvals``: on a round so marked, how many of its lines stand approved by an agent - approvals recorded
+    before the withdrawal, which stand and are listed here for a person, never revoked (standing_agent_approvals; the
+    lead's decision A-Q2), 0 on any other round; the latest rounds newest first, at most ``limit``. ``total``: how
+    many documents there are. A destroyed document keeps no found answer (its disposal removes them) and is never
+    listed."""
+    Action = models.FoundAnswerAction
+    used, practice = {}, {}
+    for found_id, encounter_id, workspace_id in (
+            Action.objects.filter(action__in=Action.USES, created_at__gte=_day_start(since),
+                                  found_answer__round__encounter__destroyed_at__isnull=True)
+            .values_list('found_answer_id', 'found_answer__round__encounter_id',
+                         'found_answer__round__encounter__workspace_id')):
+        used.setdefault(encounter_id, set()).add(str(found_id))
+        practice[encounter_id] = workspace_id
+    if not used:
+        return [], 0
+    latest = (models.CodingRound.objects.filter(encounter_id__in=list(used)).order_by('encounter_id', '-number')
+              .distinct('encounter_id').only('pk', 'encounter_id', 'number', 'context', 'created_at', 'state',
+                                             'automatic_from'))
+    resting = []
+    for round_ in latest:
+        named = jobs.found_named(round_)
+        ids = named & used[round_.encounter_id]
+        if ids:
+            resting.append((round_, ids))
+    resting.sort(key=lambda item: (item[0].created_at, str(item[0].pk)), reverse=True)
+    shown = resting[:limit]
+    last_acts = {str(found): action for found, action in (
+        Action.objects.filter(found_answer_id__in=sorted({found for _, ids in shown for found in ids}))
+        .order_by('found_answer_id', '-pk').distinct('found_answer_id').values_list('found_answer_id', 'action'))}
+    # the lead's decisions A-Q4 and A-Q1: a round carrying a withdrawn found answer - cancelled by the withdrawal while
+    # queued, still running (it finishes), or done - is named for a person, by the rule studio.decisions.record applies
+    ever = jobs.ever_withdrawn({found for round_, _ in shown for found in jobs.found_named(round_)})
+    person = {round_.pk: jobs.carries_withdrawn(round_, ever) for round_, _ in shown}
+    approved = standing_agent_approvals([round_ for round_, _ in shown if person[round_.pk]])
+    rows = [{'encounter_id': round_.encounter_id, 'reference': short_reference(round_.encounter_id),
+             'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'state': round_.state,
+             'used': len(ids), 'withdrawn': sum(1 for found in ids if last_acts.get(found) == Action.WITHDRAWN),
+             'person': person[round_.pk], 'agent_approvals': approved.get(round_.pk, 0)}
+            for round_, ids in shown]
+    return rows, len(resting)
+
+
+def standing_agent_approvals(rounds) -> dict:
+    """{round id: how many of its lines stand approved by an agent} of ``rounds``: each line's current decision
+    (studio.state.current_of - the latest by sequence, a revoke leaving none) an approval by an automated agent; a round
+    with none is left out. The holds list counts them on a round carrying a withdrawn found answer: an agent's approvals
+    recorded before the withdrawal stand - the withdrawal revokes nothing - and are listed for a person (the lead's
+    decision A-Q2 of decisions-4). One statement; none for no rounds."""
+    Decision = models.CodeDecision
+    decisions_of = {}
+    if rounds:
+        for decision in (Decision.objects.filter(round_id__in=[round_.pk for round_ in rounds])
+                         .only('round', 'line', 'action', 'reviewer_kind', 'sequence').order_by('round_id', 'sequence')):
+            decisions_of.setdefault(decision.round_id, []).append(decision)
+    counts = {}
+    for key, decisions in decisions_of.items():
+        count = sum(1 for decision in state.current_of(decisions).values()
+                    if decision.action == Decision.APPROVE and decision.reviewer_kind == models.User.AGENT)
+        if count:
+            counts[key] = count
+    return counts
+
+
+def _withdrawn_by(holds) -> dict:
+    """{hold id: (documents, found answers)} each of ``holds`` withdrew, read from its answers.found_withdrawn rows."""
+    out = {}
+    events = models.AuditEvent.objects.filter(event='answers.found_withdrawn',
+                                              data__hold__in=[str(hold.pk) for hold in holds])
+    for data in events.values_list('data', flat=True):
+        key = data.get('hold') if isinstance(data, dict) else None
+        count = data.get('count') if isinstance(data, dict) else None
+        documents, answers = out.get(key, (0, 0))
+        out[key] = (documents + 1, answers + (count if type(count) is int else 0))
+    return out
+
+
+def _hold_answers(request):
+    """POST /ops/answers/holds: an answer hold with this operator's note and, optionally, withdraw_since
+    (set_answer_hold); each refusal a 303 back to the holds page with its code."""
+    try:
+        note = _note(request).strip()
+    except jobs.Refused as exc:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error={_error_code(str(exc))}')
+    if not note:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=answer-note')
+    try:
+        since = clean_withdraw_since(request.POST.get('withdraw_since', ''))
+    except ValueError:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=withdraw-since')
+    set_answer_hold(user=request.user, note=note, withdraw_since=since)
+    return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-held')
+
+
+@operator_view
+@_methods('GET', 'POST')
+@read_audit.phi_read(read_audit.OPS_LIST)
+def answer_holds(request):
+    """GET: the holds page - the standing answer holds with what each withdrew, the forms that set and release them,
+    and the documents whose latest round rests on a found answer used since ?since=YYYY-MM-DD (resting_on_found; none
+    without a date), recorded as ops.list naming the documents shown before the page is built. POST: an act
+    (_hold_answers), answering a redirect - never the list - and recording no read."""
+    if request.method == 'POST':
+        return _hold_answers(request)
+    since = _date_given(request.GET.get('since', ''))
+    rows, total = resting_on_found(since) if since is not None else ([], 0)
+    read_audit.record(request, view=read_audit.OPS_LIST, encounter_ids=[row['encounter_id'] for row in rows],
+                      count=len(rows), filters={'list': ANSWER_HOLDS_LIST, 'since': since})
+    holds = list(jobs.standing_answer_holds().select_related('set_by'))
+    withdrew = _withdrawn_by(holds)
+    return render(request, 'studio/ops_answer_holds.html', {
+        'holds': [{'hold': hold, 'documents': withdrew.get(str(hold.pk), (0, 0))[0],
+                   'withdrawn': withdrew.get(str(hold.pk), (0, 0))[1]} for hold in holds],
+        'since': since, 'rows': rows, 'total': total, 'limit': LIST_LIMIT, 'note_chars': MAX_NOTE_CHARS,
+        'error': ERRORS.get(request.GET.get('error', '')), 'done': DONE.get(request.GET.get('done', '')),
+        'release': settings.RELEASE_SHA, 'section': 'encounters'})
+
+
+@operator_view
+@_methods('POST')
+def release_answers(request):
+    """POST /ops/answers/release: every standing answer hold released with this operator's note
+    (release_answer_holds); a refusal answers 303 back to the holds page with its code."""
+    try:
+        note = _note(request).strip()
+    except jobs.Refused as exc:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error={_error_code(str(exc))}')
+    if not note:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=release-note')
+    if not release_answer_holds(user=request.user, note=note):
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=no-hold')
+    return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-released')

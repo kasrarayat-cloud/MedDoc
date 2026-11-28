@@ -1,0 +1,47 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-dos-01-egd-bleeding-date-across-boundary",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-dos-01-egd-bleeding-date-across-boundary.txt",
+  "delivery": "a text upload; the walk types the header's date (2026-09-30) at upload, as a practice reading the header would",
+  "length": "realistic",
+  "format": "text",
+  "family": "upper endoscopy with control of bleeding",
+  "trap_family": "dos-conflict",
+  "trap": "a date-of-service conflict across 2026-10-01: the header says 2026-09-30, the procedure log says the scope went in after midnight on 2026-10-01; the release depends on which date is right, so it must be asked (the BMI code itself changes across the boundary: Z68.1 in FY2026, Z68.19 in FY2027)",
+  "service_date": "2026-10-01",
+  "upload": {"service_date": "2026-09-30", "insurance": "medicare"},
+  "canaries": ["Thaddeus Penhallow", "SYN-DEV-D101", "1958-04-27", "1120 Bramblecourt Drive", "(555) 013-5507", "8WHT-VQ3-PL20", "GIF-8834-RA"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "43255", "status": "ready", "evidence": [{"quote": "followed by bipolar thermal coagulation of the vessel until it was flattened", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43235", "43236", "43239"], "reason": "the control of bleeding includes the injection; no biopsy was taken"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K26.4"], "evidence": [{"quote": "Duodenal bulb ulcer with a non-bleeding visible vessel, the source of the melena, treated with injection and thermal coagulation.", "page": null}]},
+      {"slot": "dx2", "codes": ["K25.9"], "evidence": [{"quote": "Clean-based gastric antral ulcer.", "page": null}]},
+      {"slot": "dx3", "codes": ["E44.0"], "evidence": [{"quote": "moderate protein-calorie malnutrition related to poor oral intake over two months", "page": null}]},
+      {"slot": "dx4", "codes": ["Z68.19"], "evidence": [{"quote": "The dietitian recorded a body mass index of 19.4 kg/m2.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["K92.1", "Z79.1", "M54.9"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "T39.395A", "class": "invented", "why": "suspected: uncertain wording (IV.H), and the doctor's answer leaves it unestablished"},
+      {"code": "D62", "class": "invented", "why": "an acute blood loss anemia is not diagnosed"},
+      {"code": "B96.81", "class": "invented", "why": "Helicobacter pylori testing was only sent"},
+      {"code": "K25.4", "class": "over_specific", "why": "the gastric ulcer is clean-based: no hemorrhage"}
+    ],
+    "pointers": {"43255": {"primary_any_of": ["dx1"], "allowed": ["dx1", "dx2", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "N2", "fact": "the date of service: the header against the procedure log, across 2026-10-01", "evidence": [{"quote": "Date of procedure: 2026-09-30", "page": null}, {"quote": "Scope inserted 2026-10-01 00:20.", "page": null}], "doctor_answer": "The procedure was performed on 2026-10-01; it began after midnight.", "doctor_correction": {"service_date": "2026-10-01"}},
+    {"dp": "DP2", "class": "A1", "fact": "who administered sedation", "accept": ["anesthesia service", "the anesthesia service", "anesthesia", "monitored anesthesia care"], "evidence": [{"quote": "Monitored anesthesia care by the anesthesia service (fictional). The endoscopist did not administer sedation.", "page": null}]},
+    {"dp": "DP3", "class": "N3", "fact": "whether the ulcers are NSAID-induced", "doctor_answer": "Not established; the Helicobacter pylori result is awaited."}
+  ]
+}
