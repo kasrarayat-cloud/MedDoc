@@ -1,0 +1,32 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Fenmarsh Endoscopy Center (fictional ambulatory surgery center)
+Procedure: EGD with balloon dilation of the esophagus
+
+Patient: Augustin Velloway (fictional)
+Synthetic record: SYN-DEV-T102
+Date of birth: 1978-07-25
+Address: 802 Thistledown Crescent, Brockhurst, ZZ 00514 (fictional)
+Phone: (555) 010-6274
+Member ID: TV-58301-9926
+Date of procedure: 2026-11-12
+Place of service: Ambulatory surgery center
+Endoscopist: Dr. Esme Rautenbach, MD, Gastroenterology (fictional)
+
+Indication
+Intermittent solid-food dysphagia for one year.
+
+Sedation
+Monitored anesthesia care by the anesthesia service (fictional).
+
+Technique and findings
+The gastroscope (serial GIF-2205-ZC, fictional) was advanced to the second portion of the duodenum. Esophagus: a smooth, short Schatzki ring at the gastroesophageal junction, 38 cm from the incisors; the scope passed through it without resistance. The esophageal mucosa was normal; cold forceps biopsies were taken from the proximal and distal esophagus to evaluate for eosinophilic esophagitis. Stomach and duodenum: normal.
+
+Impression
+1. Schatzki ring.
+2. Normal esophageal mucosa; biopsies taken.
+
+Plan
+Await pathology. Return for dilation if dysphagia persists.
+
+Electronically signed: Dr. Esme Rautenbach, MD (fictional), 2026-11-12 10:10

@@ -15,7 +15,7 @@ run the next. Nothing here was executed by the session that wrote it.
 | image | `cpt-studio:<sha12>`, built from `git archive <revision> cpt-studio/`, label `org.opencontainers.image.revision=<revision>` |
 | database | container `cpt-studio-db` (postgres 17.11, pinned by digest), uid 70, all capabilities dropped, `127.0.0.1:55451`, volume `cpt-studio-pg`; release 1 (A3, A5): 512m of memory and no swap (memory and memory + swap equal, its own cgroup's `memory.swap.max` 0), core dumps off, and a log that never holds statement text (`log_min_error_statement` panic, `log_error_verbosity` terse); release 2's search needs PostgreSQL 17 or newer (**Known limits**) |
 | web | container `cpt-studio-web`, gunicorn: four sync processes forked from one master that has loaded and warmed the application, in 1 GiB of memory without swap (memory and memory + swap equal), each keeping its own database connection (release 2, R2-5 to R2-7; **Known limits**); read-only root, uid 10150, `127.0.0.1:9150` or `127.0.0.1:9151` → 8000: a fresh host starts on 9150, and each install after it starts the incoming web `cpt-studio-web-next` on the other port and switches to it (blue/green, **app**), so the port alternates |
-| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 60 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; the bound is `studio.jobs.CODE_STALE_SECONDS`, the age at which the stale sweep takes a running coding job for a dead worker's; a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the Fable coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
+| worker | container `cpt-studio-worker`, read-only root, stop timeout 3,600 s (the Fable coding build: one coding stage prepares the document - a Word file converted in a bounded child of at most 70 s - then streams the reader's send and the checker's, each up to 96,000 output tokens (`max_tokens`), about 1,000 s each at the slowest rate measured whatever the effort, so a round can pass 2,000 s; release 3's document search adds two more sends to that stage, which a worker asked to stop never starts (it reads its stopping flag before each, ruling D-X-57), so the bound is what a parked worker can still run, and the stale sweep's threshold for a running coding job, `studio.jobs.CODE_STALE_SECONDS`, is never below it (release 3 raises it for a round's four sends, D-F-20); a deploy may wait up to 60 minutes for it; round r3's question stage had 1,800 s before it), the only holder of a credentials file: the Fable coder's Anthropic file, read-only, when `--coding-mode live` (an earlier revision's pair a `switch-back` starts holds what its own `app` gave it: Corti's, a live participant's, the interpreter's) |
 | network | `cpt-studio-net` (bridge). Web and worker reach the database as `cpt-studio-db:5432` |
 | files | volume `cpt-studio-files` at `/var/lib/cpt-studio` (originals, reference copies) |
 | secrets | `/etc/cpt-studio/` root 0700: `app.env`, `db.env` (root 0600), `initial-credentials.json` (root 0600), `operator-enrolment.json` (root 0600, the platform operator's single-use setup code, valid 30 minutes: **operators** and **manage**; release 1, A6). No operator password is written to a file: an `operator-credentials.json` an earlier install wrote is left untouched, and deleting it is the owner's decision (D12). The Fable coding build (DECISIONS D351-D353) neither reads Corti's source nor writes Corti's copy: a `corti-credentials.env` an earlier install wrote is left as it is, and only a `switch-back` to an earlier pair given `--provider-mode live` mounts it |
@@ -88,6 +88,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
 | 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
+| 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
 | 7 | `passages` | — | each committed `studio/reference/data/` file imported (`PassageSource`, `ReferencePassage`); idempotent |
 | 8 | `license-note` | — | CPT Studio's own licence note on each imported reference source (`ReferenceSource.license_note`): exactly the old text replaced by the corrected one, nothing else; idempotent |
 | 9 | `provision` | `--owner-username <name> --by <person>` (optional `--specialty`, `--agent-username`, display names, `--reset-passwords`) | a specialty's workspace (Gastroenterology unless `--specialty` names neurosurgery or orthopedic-surgery), its owner (who chooses a new password at the first sign-in) and - only when `--agent-username` names one - a review agent; credentials files |
@@ -2199,6 +2200,91 @@ The Django suite inside the image needs a disposable PostgreSQL:
 from a temporary directory). The installed containers keep `/tmp` `noexec`;
 LibreOffice runs from `/usr/bin` and `/usr/lib/libreoffice`.
 
+## The ICD-10-CM lists: the `icd10cm` phase and the annual update (release 3)
+
+**What is installed** (RELEASE-3 R3-2 to R3-5; D-F-2, D-F-3): the three official
+ICD-10-CM releases QuillMD also holds, copied from the same official CDC and CMS
+archives with the same pins into CPT Studio's own tables (`DiagnosisRelease`,
+`DiagnosisCode`, migration 0022) by its own importer. `ICD10CM_FILES` pins each
+archive's literal URL, size and sha256, its two members (the codes file and the
+order file) with theirs, its counts, and its own addenda delta against the
+release before it:
+
+| release | in force for | archive | rows (valid + headers) |
+|---|---|---|---|
+| FY2026-October | 2025-10-01 to 2026-03-31 | CDC's FY2026 code descriptions | 98,186 (74,719 + 23,467) |
+| FY2026-April | 2026-04-01 to 2026-09-30 | CMS's April 1, 2026 code descriptions | 98,186 (74,719 + 23,467) |
+| FY2027 | 2026-10-01 to 2027-09-30 | CDC's FY2027 code descriptions | 98,403 (74,879 + 23,524) |
+
+That is 294,775 rows, and one SecurityEvent `reference.icd10cm_imported` per
+release (version, counts, hashes, URL): an import belongs to no workspace, so it
+is never an AuditEvent. A date of service selects the release with the latest
+start among those whose window holds it; a date outside every window selects
+none, never the nearest year.
+
+**The phase, after `app`.** Download the three archives from their literal URLs
+(9.1 step 4), check each against its pins, keep the download receipts, then:
+
+```bash
+bash scripts/run-ruled-mutation.sh --declaration "$DECL" -- \
+  python3 -B cpt-studio/ops/install.py --phase icd10cm --revision "$REV" --receipts "$RECEIPTS" \
+    --icd10cm-fy2026-october-zip <abs> --icd10cm-fy2026-october-retrieved-at <ISO-8601 with offset> \
+    --icd10cm-fy2026-april-zip <abs> --icd10cm-fy2026-april-retrieved-at <ISO-8601 with offset> \
+    --icd10cm-fy2027-zip <abs> --icd10cm-fy2027-retrieved-at <ISO-8601 with offset>
+```
+
+Before anything is copied or run, each archive must be an absolute path to a
+regular file, not a link, of its pinned size and sha256, and each download time
+an ISO-8601 time with its offset, not in the future; then `manage migrate
+--check` must pass with this revision's image (0022 is among its migrations: run
+`app` first). Release by release, in that order, the archive is copied into the
+files volume as `reference/<sha256>.zip` and imported by `manage import_icd10cm`
+in a one-shot with that volume read-only. The importer refuses, writing nothing,
+anything that is not the pinned release (the archive, both members, both files'
+layouts, the counts, the delta), and the phase holds its answer to the pins as
+well. Last, `manage import_icd10cm --read-back`, which writes nothing, names the
+release 2025-09-30, 2025-10-01, 2026-04-01, 2026-10-01 and 2027-10-01 each
+select - none, FY2026-October, FY2026-April, FY2027, none - and any other
+answer stops the phase; its lines land in the receipt (`read_back_lines`), which
+the post-check reads. The phase is idempotent: a release imported already with
+the same pins is verified row by row and nothing is written (`written` 0 in the
+receipt). Until it has run, a round coded with ICD-10 on says the lists are not
+installed yet; the page checks that state again when it is read, so it shows the
+real state once they are.
+
+**The staleness warning.** The daily maintenance writes `icd10cm_releases`,
+`icd10cm_days_left` and `icd10cm_stale` into its `maintenance.daily` record:
+`icd10cm_stale` is 1 from 60 days before the newest release's fiscal year ends
+while no successor is installed. The console's front page shows it from that
+record (no query of the lists), and says "ICD-10-CM lists: none installed" when
+no release is. Without the next release, every date of service after its end
+reads "No installed ICD-10-CM release covers <date>": visible, but with no facts.
+
+**The annual update**, for each October release (an April update only when CDC
+or CMS issue one; neither lists one for 2027 as of 2026-11-26):
+
+1. Download the release's code-descriptions archive from its literal URL on CDC's
+   (https://www.cdc.gov/nchs/icd/icd-10-cm/files.html) or CMS's page - never a URL
+   derived from the year: CMS has changed a URL's shape between years - and note
+   its size, its sha256, its two members' paths and hashes, and the download time.
+2. Check it, writing nothing: `manage import_icd10cm --check` with its pins
+   (`--zip`, `--release`, `--fiscal-year`, `--effective-start`, `--url`,
+   `--archive-size`, `--archive-sha256`, `--codes-member`, `--codes-sha256`,
+   `--order-member`, `--order-sha256`, `--valid-count`, `--header-count`,
+   `--retrieved-at`) and `--expected-delta <added>,<removed>,<revised>` from the
+   release's own addenda, on a scratch database or the test instance holding the
+   installed releases. Its delta against the release before it must equal the
+   addenda's counts.
+3. Add the release to `ICD10CM_FILES` (its pins, counts and delta) and its
+   boundary to `ICD10CM_READ_BACK` (30 September the old release, 1 October the
+   new) in a reviewed PR: data only. The same PR brings this section's release
+   table, its total, the phase's command and the read-back sentence, and the
+   `icd10cm` row of **Phases, in order**, up to date: `ops/test_install_icd10cm.py`
+   holds each of them to `ICD10CM_FILES` and `ICD10CM_READ_BACK`.
+4. Install it before 1 October through the ruled-act door, with its archive and
+   download time beside the others' (`--icd10cm-<release>-zip`,
+   `--icd10cm-<release>-retrieved-at`); the read-back confirms the boundary.
+
 ## Known limits
 
 - admin.quillmd.com's HTTP-01 challenge is answered by QuillMD's :80 block:
@@ -2423,14 +2509,21 @@ LibreOffice runs from `/usr/bin` and `/usr/lib/libreoffice`.
   values under 8 characters (they would match by chance), nor a value
   transformed (encoded, or partly printed). It reads only the file of the
   holder whose output it scans (in an `app`, the coder's Anthropic file).
-- The worker's stop timeout (3,600 s; the Fable coding build) covers its one
-  stage: the document's preparation (a Word file's conversion, at most 60 s in
-  its bounded child), the reader's send and the checker's, one after the other,
-  each a stream of up to 96,000 output tokens (`max_tokens`: about 1,000 s at
-  the slowest rate measured, whatever the effort), on each of the worker's
-  `CPT_STUDIO_CONCURRENT_DOCUMENTS` threads at once - a worker asked to stop
-  lets each thread finish its job and claims nothing new. It is the coding
-  job's stale-stage threshold too (`studio.jobs.CODE_STALE_SECONDS`): a stage
+- The worker's stop timeout (3,600 s; the Fable coding build) covers what a
+  worker asked to stop can still run: the document's preparation (a Word
+  file's conversion, at most 70 s in its bounded child), the reader's send and
+  the checker's, one after the other, each a stream of up to 96,000 output
+  tokens (`max_tokens`: about 1,000 s at the slowest rate measured, whatever
+  the effort), on each of the worker's `CPT_STUDIO_CONCURRENT_DOCUMENTS`
+  threads at once - a worker asked to stop lets each thread finish its job and
+  claims nothing new. Release 3's document search adds two sends to that
+  stage, the finder's and its checker's, but a worker asked to stop starts
+  neither: it reads its stopping flag before each answer send and skips the
+  step, the round ending done with its questions (ruling D-X-57). The coding
+  job's stale-stage threshold (`studio.jobs.CODE_STALE_SECONDS`) is never
+  below the stop timeout (release 3's answer step raises it to cover a round's
+  four sends, D-F-20), so the stale sweep never settles a stage a parked worker
+  could still be finishing; a stage
   still running when the 3,600 s pass is killed with the worker and settled as
   any stage cut short (a send in flight recorded unknown, never sent again; the
   stale sweep, or an undo's close). Parking or removing a worker that is inside a

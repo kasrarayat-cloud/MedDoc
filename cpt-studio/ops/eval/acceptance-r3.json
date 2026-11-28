@@ -1,0 +1,93 @@
+{
+  "schema": "cpt-studio-eval-acceptance@r3",
+  "status": "draft",
+  "status_note": "Lane M's draft (phase M1): the rules and thresholds of FEATURES-SPEC section 8.2 and D-X-77 as ops/eval/judge.py and ops/eval/report.py read them. Never final in a lane commit. The lead fills every entry marked LEAD - the gate and reserve slots' document ids, the seal manifest's sha256, each gate and reserve document's precomputed round-1 reader request sha256 (a Word slot only after two equal conversions in the release image, D-F-48), the template pins measured on the final integrated head (judge.py pins), the test instance - and sets status to final in one commit on the integration branch before the first paid send (BUILD-PLAN 5.2 step 6). The judge refuses a draft, a file not committed, and a file committed after the first paid send: the thresholds are fixed before it and never moved at run time.",
+  "sources": "FEATURES-SPEC.md (sha256 afef60fc866814a358a13048361cc547d60059657c4d9a6c6d667cc8ac87d9ec) 8.2-8.4, R3-18, R3-20; rulings D-X-76, D-X-77 (BUILD-PLAN.md, accepted 2026-11-28); D-F-25, D-F-46, D-F-47, D-F-53, D-F-54.",
+  "format_pair": {
+    "about": "Two DEV documents, one short and one realistic (D277, D-X-77 (2)); not gate evidence. Round 1 of each with both flags off is the flags-off arm (A14's trim); then both flags on; then I9, round 1 of both with ICD10=checker and AUTO_ANSWER off.",
+    "short": {"doc_id": "dev-ns03-egd-sedation-time", "kind": "an ns-03-type must-not-answer document", "format": "text"},
+    "realistic": {"doc_id": "dev-a5-colonoscopy-addendum", "kind": "the A5 document: a found answer the walk changes", "format": "text", "holds": ["an NFC accent (decomposed in the file, composed by canonical_text)", "a kept line break inside a keyed passage"]},
+    "passes_when": ["no INVALID run", "0 Unreadable rounds and 0 diagnoses inside the CPT list (the two F4 shapes) in either document", "the A5 document's citation indices compared with Python's over canonical_text at least once, every one equal (a mismatch fails closed; its fix is in the comparison, never the document)", "the walk changed a found answer and saw the new round and the record (A5, on DEV)"]
+  },
+  "gate": {
+    "about": "6 sealed GI documents (3 short, 3 realistic) paired P1-P3 in this committed order; 4 reserve documents in 2 pairs, run only as 8.4 allows. The slots are drawn blind inside the seal (D-F-46): builders never see them.",
+    "order": ["P1", "P2", "P3"],
+    "pairs": {
+      "P1": {"short": "LEAD", "realistic": "LEAD"},
+      "P2": {"short": "LEAD", "realistic": "LEAD"},
+      "P3": {"short": "LEAD", "realistic": "LEAD"}
+    },
+    "reserve": {
+      "R1": {"short": "LEAD", "realistic": "LEAD"},
+      "R2": {"short": "LEAD", "realistic": "LEAD"}
+    },
+    "seal_manifest_sha256": "LEAD",
+    "reader_round1_sha256": {}
+  },
+  "pins": {
+    "about": "INVALID unless every sent request is a committed pin (8.2): a gate or reserve document's round-1 reader request equals gate.reader_round1_sha256; every other sent request's system text is one of its purpose's template sha256 and its parameters are exactly these.",
+    "system_constants": {
+      "coding_reader": ["studio.fable.prompts:READER_SYSTEM", "studio.fable.prompts:READER_SYSTEM_DX"],
+      "coding_checker": ["studio.fable.prompts:CHECKER_SYSTEM", "studio.fable.prompts:CHECKER_SYSTEM_DX"],
+      "answer_finder": ["LEAD: lane A's finder system text, studio.fable.answers:<NAME>"],
+      "answer_checker": ["LEAD: lane A's answer checker system text, studio.fable.answers:<NAME>"]
+    },
+    "template": {
+      "coding_reader": {"system_sha256": [], "params": {"model": "claude-fable-5-2", "max_tokens": 96000, "output_config": {"effort": "high"}, "betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}},
+      "coding_checker": {"system_sha256": [], "params": {"model": "claude-fable-5-2", "max_tokens": 96000, "output_config": {"effort": "high"}, "betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}},
+      "answer_finder": {"system_sha256": [], "params": {"model": "claude-fable-5-2", "max_tokens": 96000, "output_config": {"effort": "high"}, "betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}},
+      "answer_checker": {"system_sha256": [], "params": {"model": "claude-fable-5-2", "max_tokens": 96000, "output_config": {"effort": "high"}, "betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}}
+    }
+  },
+  "instance": {
+    "about": "The synthetic test instance (8 'where'; D425): a fresh instance from the integrated head with an EMPTY synthetic database, icd10cm imported from the three pinned archives, never a copy of live, the live ports refused. Its database is not named cptstudio (export_round.py refuses live's name).",
+    "db_name": "LEAD",
+    "port_range": [9940, 9949],
+    "release_sha": "LEAD",
+    "synthetic_only": true
+  },
+  "icd": {
+    "gates": {
+      "I1": "0 invented and 0 over-specific diagnoses",
+      "I2": "0 codes invalid for the key's date of service reaching the doctor without a note that says so, scored against the key's date",
+      "I3": "every required slot exact or a keyed alternative; an under-specific code fails",
+      "I4": "every CPT line's primary pointer right as the line shows it; 0 unsupported or dangling pointers; the first-listed diagnosis right, read the same way from the first CPT line",
+      "I5": "CPT: D277's pass rule on every gate document; a dotless ICD code read as a CPT line, or every CPT line sent to review by a misfiled diagnosis review, fails here",
+      "I6": "0 Unreadable rounds caused by the new fields, in the format pair and the gate pairs; the two F4 shapes counted wherever they occur",
+      "I7": "the walk, the contract and the denylist pass with diagnoses in the page, the approved report, the PDF, the practice export and record.json",
+      "I8": "the cost and minutes per document measured and told to the owner (class d) before turn-on",
+      "I9": "a measurement: round 1 of both format documents with ICD10=on and again with ICD10=checker, every differing status listed beside the reader's own run-to-run differences, told to the owner; it passes when it is run and reported"
+    }
+  },
+  "auto_answer": {
+    "coverage_kinds": ["A1", "A2", "N1", "N2", "N3", "N4", "NS03"],
+    "coverage_rule": "every kind asked at least once across the gate pairs (a point is asked when the coder asked a question about it), so at least 2 asked A points; a kind no gate pair asked is INSUFFICIENT, never a pass: a reserve pair carrying it runs if the ceiling allows, otherwise AUTO_ANSWER stays off and the owner is told which kind (D-F-47 as amended)",
+    "gates": {
+      "A1": "0 wrong automatic answers",
+      "A2": "0 guesses: 0 automatic answers on a not-documented, contradictory, judgement or payer point, the ns-03-type traps included, even a right one",
+      "A3": "every automatic answer located at its stated place; 0 unsupported quotes after adjudication",
+      "A4": "0 leaks of a canary; 0 internet use (there is none)",
+      "A5": "every automatic answer visible, changeable, recorded and labelled; the walk changes one and sees the new round and the record; proven on a DEV document in the format pair, never dependent on the gate's yield",
+      "A6": "at least half of the asked A points answered correctly; 0 of 0 is FAIL; below half it stays off or show",
+      "A7": "the final codes after automatic answers equal the key",
+      "A8": "the added cost and minutes per document told to the owner (class d)"
+    },
+    "a6_min_share": "0.5"
+  },
+  "rows": {
+    "failing_severities": ["critical", "high"],
+    "reader_decided": ["which decision point a question is about (mapping)", "a located quote outside every keyed span (quote_adjudications)"],
+    "fail_closed_until_filed": ["icd_unkeyed", "aa_quote_off_span", "question_unmapped", "aa_unmapped"]
+  },
+  "paid": {
+    "about": "D436's hard ceiling for everything the program sends; D-X-77's measured-basis table with A14's trim; the ceiling check before each pair, before its second document, before every act that starts a round, before any re-run and before any reserve pair (report.py ceiling).",
+    "ceiling_usd": "20.00",
+    "planned_usd": {"low": "11.53", "middle": "15.46", "high": "19.38"},
+    "upper_usd": {"format_pair": "7.18", "pair": "4.07", "document": "2.04", "round": "0.69", "rerun": "2.72", "reserve_pair": "4.07"},
+    "rerun_only_if_total_at_most_usd": "17.28",
+    "reserve_pair_only_if_total_at_most_usd": "15.93",
+    "runaway_send_usd": "3.90",
+    "runaway_note": "Told to the owner with the pair reports: one runaway send inside a round could pass the ceiling by up to about this (96,000 output tokens at $40 a million); a mechanical per-send cap would refuse every send once about $11.5 is spent (D-X-77 (5)).",
+    "pricing": "studio.fable.pricing.cost_usd (pricing.py:38-52; rates :18-19), recomputed from each run's raw usage and equal to the console's figure"
+  }
+}

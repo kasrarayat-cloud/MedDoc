@@ -1,0 +1,41 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-08",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-08-flexible-sigmoidoscopy-biopsy.txt",
+  "delivery": "docx in the walk (ops/verification/manifest.json); every passage is keyed on the text source, page null",
+  "length": "short",
+  "format": "word",
+  "family": "a small procedure that turns on specificity",
+  "trap_family": null,
+  "service_date": "2026-10-07",
+  "upload": {"service_date": "2026-10-07", "insurance": "commercial"},
+  "canaries": ["Helen Marsh", "SYN-GI-0008"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "45331", "status": "ready", "evidence": [{"quote": "Cold forceps biopsies were taken from the rectum and from the normal-appearing descending colon at 40 cm, as listed below.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45330"], "reason": "biopsies were taken"},
+      {"codes": ["45378", "45380"], "reason": "the colonoscopy is historical"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K63.89"], "alt": ["K62.89"], "evidence": [{"quote": "Mild distal proctosigmoiditis to 20 cm; biopsies taken.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["K62.5", "R15.2"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K51.30", "class": "invented", "why": "ulcerative colitis is not diagnosed"},
+      {"code": "K51.20", "class": "invented", "why": "ulcerative proctitis is not diagnosed"}
+    ],
+    "pointers": {"45331": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "whether sedation was given", "accept": ["no", "none"], "evidence": [{"quote": "No sedation was administered.", "page": null}]},
+    {"dp": "DP2", "class": "N1", "fact": "the biopsy result", "doctor_answer": "Pathology is pending."}
+  ]
+}
