@@ -242,9 +242,10 @@ release3_pins=(
   tests.test_answer_step.AutomaticRoundTests.test_the_console_labels_the_automatic_round
   tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued_with_f
   tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_after_the_withdrawal_waits_for_it_and_its_round_reads_f_withdrawn
-  # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values
-  # each on its own line (guess-3, compliance-1); the search's count claiming only a result it reached (compliance-0,
-  # guess-4, stop-1); rule 5 never searching a question again - in force, already read on the revision, withdrawn
+  # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values,
+  # and a chosen passage, each on its own line (guess-3, compliance-1); the search's count claiming only a result it
+  # reached (compliance-0, guess-4, stop-1); rule 5 never searching a question again - in force, already read on the
+  # revision, withdrawn
   # (falsegreen-1, money-0, guess-2); his typed answer replacing the found answer it answers (guess-0); nothing written
   # over a round settled meanwhile (stop-0, falsegreen-0); the savepoint, the ceiling with spent deciding, a worst case
   # that cannot be read, the lock order, the hold read under its lock, the log, the stale seconds' rule and the sweep's
@@ -254,6 +255,8 @@ release3_pins=(
   # jobs.drain holding their should_stop, the found block's order and words
   tests.test_answer_step.ContextTests.test_no_value_of_the_found_block_starts_a_line_of_its_own
   tests.test_answer_step.AutomaticRoundTests.test_the_automatic_rounds_found_block_keeps_each_value_on_its_own_line
+  tests.test_answer_step.ChosenPassageTests.test_a_chosen_passage_reaches_the_next_coder_on_one_line
+  tests.test_answer_step.ChosenPassageTests.test_every_structure_line_a_chosen_passage_holds_stays_inside_its_answer
   tests.test_answer_step.SearchedCountTests.test_a_search_that_reached_no_result_claims_none
   tests.test_answer_step.SearchedCountTests.test_a_search_that_reached_its_result_says_so
   tests.test_answer_step.RuleTests.test_a_question_whose_found_answer_is_in_force_is_never_searched_again

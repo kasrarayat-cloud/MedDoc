@@ -237,14 +237,19 @@ def context_snapshot(encounter) -> dict:
     'quotes': [{'text', 'page'}] - the API's located passages} - only when at least one is in force: its coder is shown
     the passages apart from the coding review's readings (prompts.practice_context), and a withdrawal, the holds list,
     Resume and the agent refusal read the ids (found_named). A round with none of the three keys stores release 2's
-    context exactly."""
+    context exactly. Release 3 (lane A2's refutation round 1, the class of guess-3 and compliance-1): an answer that is a
+    passage he chose in a conflict (chosen_from: its text the passage's fixed rendering, document text) is stored on
+    one line (prompts._one_line), as the found block writes its values, so no document text starts a line of release
+    2's answers block; every other answer - release 2's, his own words - exactly as typed."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
     answers = models.CodingAnswer.objects.filter(encounter_id=encounter.pk).order_by('answered_at', 'pk')
     context = {'service_date': service_date if isinstance(service_date, str) and service_date.strip() else None,
                'insurance': insurance if insurance in INSURANCE else 'unknown',
-               'answers': [{'question': answer.question, 'answer': answer.answer} for answer in answers]}
+               'answers': [{'question': answer.question,
+                            'answer': answer.answer if answer.chosen_from_id is None else prompts._one_line(answer.answer)}
+                           for answer in answers]}
     icd10 = icd10_mode_for(encounter)
     if icd10 in ICD10_MODES:
         context[ICD10_KEY] = icd10
