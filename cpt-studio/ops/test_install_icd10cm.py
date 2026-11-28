@@ -43,6 +43,7 @@ REPO_ROOT = APP_ROOT.parent
 GUIDE = REPO_ROOT / 'docs' / 'coding-reference-guide.md'
 COMMAND = APP_ROOT / 'studio' / 'management' / 'commands' / 'import_icd10cm.py'
 FACTS = APP_ROOT / 'studio' / 'reference' / 'icd10cm.py'
+CUSTOMER = APP_ROOT / 'studio' / 'customer.py'  # coded_round: what a round's page, reports and exports check again
 MIGRATION = APP_ROOT / 'studio' / 'migrations' / '0022_r3_icd10cm.py'
 REVISION = 'a' * 40
 OTHER = 'b' * 40
@@ -51,7 +52,9 @@ RETRIEVED = '2026-11-26T03:48:00+00:00'
 VERSIONS = ('FY2026-October', 'FY2026-April', 'FY2027')
 READ_BACK_LINES = ['2025-09-30 none', '2025-10-01 FY2026-October', '2026-04-01 FY2026-April', '2026-10-01 FY2027',
                    '2027-10-01 none']
-# what each stop of the phase after it starts importing says, word for word (refutation round 1, R-r1-phase-0)
+# what each stop of the phase after it starts importing says, word for word (refutation round 1, R-r1-phase-0): every
+# stop from the first copy on - the phase's own, a helper's or a one-shot's, an unexpected error's - and, in its
+# details, an interrupt (round 2, R-r2-repairs-1)
 PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on meanwhile "
                 'keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM lists).')
 # the guide's statement each release's codes member is held to (D-F-30): its own year's. A release with no row here has
@@ -72,6 +75,12 @@ def literal_constants(path, names) -> dict:
     return {name: found[name] for name in names}
 
 
+def spoken(states) -> str:
+    """The states as INSTALL.md names them: "`a`", "`a` and `b`", "`a`, `b` and `c`"."""
+    named = [f'`{state}`' for state in states]
+    return ' and '.join(filter(None, [', '.join(named[:-1]), named[-1]]))
+
+
 def declared_options(path) -> set:
     """Every option string a command module declares with add_argument (its first positional argument)."""
     options = set()
@@ -82,21 +91,39 @@ def declared_options(path) -> set:
     return options
 
 
+def stated_once(pairs) -> dict:
+    """{key: value} of (key, value) statements, keeping a key only where every statement of it gives the same value: a
+    key stated with two values is stated by neither, so a conflict in the guide is a mismatch, never the first or the
+    last statement's word."""
+    values = {}
+    for key, value in pairs:
+        values.setdefault(key, set()).add(value)
+    return {key: next(iter(found)) for key, found in values.items() if len(found) == 1}
+
+
 def guide_mismatches(table, text) -> list:
     """What of ``table`` (ICD10CM_FILES) disagrees with QuillMD's guide ``text`` (whitespace collapsed), where the guide
-    states a value (D-F-30, D-X-47): each archive's sha256 beside its URL, and the codes members' hashes - FY2027's
-    complete codes text, and the one hash both FY2026 releases' codes files share. A release the guide does not record
-    (its URL unnamed, its year with no statement: GUIDE_CODES_YEARS) is a mismatch, as D-F-3's parity asks."""
-    pairs = dict(re.findall(r'\]\((https://[^)\s]+)\),\s*SHA-256\s*`([0-9a-f]{64})`', text))
+    states a value (D-F-30, D-X-47): each archive's sha256 beside its URL, and each release's codes member's hash in
+    the guide's sentence for its own year (GUIDE_CODES_YEARS) - "The extracted FY<year> Index XML is ..., Tabular XML
+    is ..., and complete codes text is ...", wherever that year's block stands - and the one hash both FY2026
+    releases' codes files share ("Both historical complete code files have SHA-256 ..."). A release the guide does not
+    record (its URL unnamed, its year with no statement) is a mismatch, as D-F-3's parity asks; so is a value the
+    guide states twice, differently. A release the guide words otherwise needs this function re-derived from the guide
+    as it then reads (ops/INSTALL.md, the annual update's step 3; refutation round 2, R-r2-repairs-2: each codes hash
+    was the guide's FIRST "complete codes text", so recording FY2028 above FY2027 turned FY2027 red and no FY2028 could
+    ever be green)."""
+    pairs = stated_once(re.findall(r'\]\((https://[^)\s]+)\),\s*SHA-256\s*`([0-9a-f]{64})`', text))
     found = []
     for version, pinned in table.items():
         if pairs.get(pinned['url']) != pinned['sha256']:
             found.append(f'{version} archive')
-    stated = {'FY2027': re.search(r'complete codes text is\s*`([0-9a-f]{64})`', text),
-              'FY2026': re.search(r'Both historical complete code files have SHA-256\s*`([0-9a-f]{64})`', text)}
+    statements = re.findall(r'The extracted (FY[0-9]{4}) Index XML is\s*`[0-9a-f]{64}`,\s*Tabular XML is\s*'
+                            r'`[0-9a-f]{64}`,\s*and complete codes text is\s*`([0-9a-f]{64})`', text)
+    statements += [('FY2026', codes) for codes in
+                   re.findall(r'Both historical complete code files have SHA-256\s*`([0-9a-f]{64})`', text)]
+    stated = stated_once(statements)
     for version, pinned in table.items():
-        match = stated.get(GUIDE_CODES_YEARS.get(version))
-        if match is None or match.group(1) != pinned['codes_sha256']:
+        if stated.get(GUIDE_CODES_YEARS.get(version)) != pinned['codes_sha256']:
             found.append(f'{version} codes member')
     return found
 
@@ -160,6 +187,30 @@ class IcdPinsTests(unittest.TestCase):
                                   'icd10cm-code-descriptions-2028.zip',
                            'codes_sha256': later['FY2026-October']['codes_sha256']}
         self.assertEqual(guide_mismatches(later, text), ['FY2028 archive', 'FY2028 codes member'])
+        # refutation round 2, R-r2-repairs-2: and a release the guide DOES record is green, its codes pin held to its
+        # own year's sentence wherever the block stands - after FY2027's, or first, as the guide lists its current
+        # release - so QuillMD recording FY2028 never turns this red on a correct CPT Studio tree, before or after the
+        # pins PR (FY2028 pinned, with its GUIDE_CODES_YEARS row)
+        recorded = {key: dict(value) for key, value in install.ICD10CM_FILES.items()}
+        recorded['FY2028'] = {**later['FY2028'], 'sha256': '1' * 64, 'codes_sha256': '2' * 64}
+        block = (f"FY2028 authoritative downloads: - [NCHS codes archive]({recorded['FY2028']['url']}), SHA-256 "
+                 f"`{'1' * 64}`. The extracted FY2028 Index XML is `{'3' * 64}`, Tabular XML is `{'4' * 64}`, and "
+                 f"complete codes text is `{'2' * 64}`.")
+        current, historical = 'FY2027 authoritative downloads:', 'Historical official archives:'
+        guides = {'first': text.replace(current, f'{block} {current}'),
+                  'after FY2027': text.replace(historical, f'{block} {historical}')}
+        with mock.patch.dict(GUIDE_CODES_YEARS, {'FY2028': 'FY2028'}):
+            for placed, guide in guides.items():
+                with self.subTest(placed=placed):
+                    self.assertEqual(guide.count(block), 1)
+                    self.assertEqual(guide_mismatches(recorded, guide), [])
+                    self.assertEqual(guide_mismatches(install.ICD10CM_FILES, guide), [])
+        # a year stated twice, differently, is stated by neither: the conflict is a mismatch, whichever comes first
+        conflicting = (f"The extracted FY2027 Index XML is `{'3' * 64}`, Tabular XML is `{'4' * 64}`, and complete "
+                       f"codes text is `{'5' * 64}`.")
+        for placed, guide in (('before', f'{conflicting} {text}'), ('after', f'{text} {conflicting}')):
+            with self.subTest(conflict=placed):
+                self.assertEqual(guide_mismatches(install.ICD10CM_FILES, guide), ['FY2027 codes member'])
 
     def test_the_pins_equal_the_real_archives_when_a_folder_of_them_is_named(self):
         """LISTS risk 12: a mistyped pin would otherwise fail only on the host, at the install. The folder is the one
@@ -324,11 +375,14 @@ class SyntheticArchives:
 
 class PhaseWorld:
     """The phase's surroundings, recorded: the one-shots it runs - migrate --check, each import, the read-back, each
-    answered as the importer answers (or as a test sets) - and the copies into the files volume."""
+    answered as the importer answers (or as a test sets) - and the copies into the files volume. ``raises`` makes an
+    act raise instead of answering, as the real helper and one-shot code do (run_helper's own InstallError for a copy
+    that failed or timed out, run's for a one-shot that timed out) or as an interrupt does: keyed ('copy', release),
+    ('import', release) or ('read-back',)."""
 
     def __init__(self, table):
         self.table, self.calls, self.loaded = table, [], set()
-        self.migrate_code, self.fail, self.answers = 0, {}, {}
+        self.migrate_code, self.fail, self.answers, self.raises = 0, {}, {}, {}
         self.read_back, self.read_back_code = dict(install.ICD10CM_READ_BACK), 0
 
     def oneshot(self, image_id, command, env_bytes, **kwargs):
@@ -337,10 +391,14 @@ class PhaseWorld:
         if command[:3] == ['manage', 'migrate', '--check']:
             return SimpleNamespace(returncode=self.migrate_code, stdout=b'', stderr=b'')
         if '--read-back' in command:
+            if ('read-back',) in self.raises:
+                raise self.raises[('read-back',)]
             body = ''.join(f'{day} {release or "none"}\n' for day, release in self.read_back.items())
             body += install.ICD10CM_READ_BACK_ANSWER + json.dumps(self.read_back) + '\n'
             return SimpleNamespace(returncode=self.read_back_code, stdout=body.encode(), stderr=b'')
         version = command[command.index('--release') + 1]
+        if ('import', version) in self.raises:
+            raise self.raises[('import', version)]
         if version in self.fail:
             return SimpleNamespace(returncode=self.fail[version], stdout=b'', stderr=b'CommandError: synthetic\n')
         pinned, again = self.table[version], version in self.loaded
@@ -358,6 +416,9 @@ class PhaseWorld:
 
     def copy(self, params, extra_mounts=()):
         self.calls.append(('copy', dict(params), list(extra_mounts)))
+        version = next(version for version, pinned in self.table.items() if pinned['sha256'] == params['sha256'])
+        if ('copy', version) in self.raises:
+            raise self.raises[('copy', version)]
         return {'copied': True}
 
     def acts(self) -> list:
@@ -545,6 +606,127 @@ class IcdPhaseTests(TemporaryDirectoryTest):
         with self.assertRaisesRegex(install.InstallError, r'read-back \(exit 1\)'):
             self.phase()
 
+    def stopped(self) -> install.InstallError:
+        """The InstallError the phase stops with."""
+        with self.assertRaises(install.InstallError) as caught:
+            self.phase()
+        return caught.exception
+
+    def test_a_helper_s_or_a_one_shot_s_own_error_says_the_lists_may_be_partial_and_names_what_was_imported(self):
+        """Refutation round 2, R-r2-repairs-1: the stops round 1 named and did not cover - a copy that fails or times
+        out, an import's or the read-back's one-shot that times out - come from run_helper's and run's own
+        InstallError, which said nothing of the partial lists, and their receipts named nothing imported. Each now
+        names the step, keeps the error's words and output, says the lists may be partial, and its details name the
+        releases imported before it."""
+        cases = (
+            (('copy', 'FY2026-April'), 'A root helper failed with exit 1.', b'helper stderr',
+             "FY2026-April's copy into the files volume", ['FY2026-October']),
+            (('copy', 'FY2027'), 'A root helper did not finish within 60 s; its container was removed.', b'',
+             "FY2027's copy into the files volume", ['FY2026-October', 'FY2026-April']),
+            (('import', 'FY2026-April'), 'docker run cpt-studio-oneshot-0123456789abcdef did not finish within 600 s.',
+             b'', 'import_icd10cm FY2026-April', ['FY2026-October']),
+            (('read-back',), 'docker run cpt-studio-oneshot-fedcba9876543210 did not finish within 120 s.', b'',
+             'The read-back', list(VERSIONS)),
+        )
+        for at, said, output, step, imported in cases:
+            self.world = PhaseWorld(self.archives.table)
+            self.world.raises[at] = install.InstallError(said, output=output)
+            with self.subTest(at=at):
+                error = self.stopped()
+                self.assertEqual(str(error), f'{step} stopped the phase: {said} The releases imported before it stay '
+                                             f'imported (a rerun verifies them and writes nothing). {PARTIAL_STOP}')
+                self.assertEqual((list(error.details['imported']), error.details['stopped_at'], error.output),
+                                 (imported, step, output))
+                for version in imported:  # what each committed, as the importer answered it
+                    pinned = self.archives.table[version]
+                    self.assertEqual(error.details['imported'][version]['written'], pinned['valid'] + pinned['headers'])
+                if at != ('read-back',):  # nothing ran after the stop
+                    self.assertEqual([call for call in self.world.calls if '--read-back' in call[1]], [])
+
+    def test_an_unexpected_error_after_the_first_copy_says_it_too_and_keeps_its_traceback(self):
+        self.world.raises[('import', 'FY2027')] = RuntimeError('synthetic: a fault in the phase')
+        error = self.stopped()
+        self.assertEqual(str(error), 'import_icd10cm FY2027 stopped the phase: unexpected RuntimeError; see the '
+                                     'failure log. The releases imported before it stay imported (a rerun verifies '
+                                     f'them and writes nothing). {PARTIAL_STOP}')
+        self.assertEqual(list(error.details['imported']), ['FY2026-October', 'FY2026-April'])
+        self.assertIn(b'RuntimeError: synthetic: a fault in the phase', error.output)  # main logs it as the failure
+
+    def test_an_interrupt_after_the_first_copy_carries_the_warning_and_what_was_imported_in_its_details(self):
+        """A SIGTERM or SIGHUP (Interrupted) and a Ctrl-C (KeyboardInterrupt) are raised on, so every cleanup runs and
+        main says what stopped the phase; main writes their details beside the interrupt in the receipt."""
+        for raised in (install.Interrupted('SIGTERM'), install.Interrupted('SIGHUP'), KeyboardInterrupt()):
+            self.world = PhaseWorld(self.archives.table)
+            self.world.raises[('import', 'FY2026-April')] = raised
+            with self.subTest(raised=repr(raised)), self.assertRaises(type(raised)) as caught:
+                self.phase()
+            self.assertIs(caught.exception, raised)
+            self.assertEqual({key: (list(value) if key == 'imported' else value)
+                              for key, value in caught.exception.details.items()},
+                             {'imported': ['FY2026-October'], 'stopped_at': 'import_icd10cm FY2026-April',
+                              'partial': PARTIAL_STOP})
+
+    def test_a_stop_that_wrote_nothing_still_says_the_lists_may_be_partial(self):
+        """The phase does not read what was installed before it runs: a rerun after a stop that left FY2026-October
+        alone writes nothing when FY2026-April's copy fails again, and the lists are still partial - so the warning
+        is not decided by what this run wrote (R-r2-repairs-1's verification, case S8)."""
+        self.world.raises[('copy', 'FY2026-April')] = install.InstallError('A root helper failed with exit 1.')
+        first = self.stopped()
+        again = self.stopped()
+        october = again.details['imported']['FY2026-October']
+        self.assertEqual((first.details['imported']['FY2026-October']['written'] > 0, october['written'],
+                          october['already_loaded']), (True, 0, True))
+        self.assertTrue(str(again).endswith(PARTIAL_STOP))
+
+    def main_receipt(self, *, raises=None):
+        """main's exit code and the receipt it wrote for a run of the phase (``raises``: what main raises instead of
+        returning a code - a Ctrl-C, which it records and then raises on). Each run has a receipts folder of its own:
+        main keeps its receipts lock until the process ends."""
+        receipts = self.tmp / f'receipts-{len(list(self.tmp.glob("receipts-*")))}'
+        argv = ['--phase', 'icd10cm', '--revision', REVISION, '--receipts', str(receipts)]
+        for version in VERSIONS:
+            argv += [f'--icd10cm-{version.lower()}-zip', str(self.archives.paths[version]),
+                     f'--icd10cm-{version.lower()}-retrieved-at', RETRIEVED]
+        stdout = io.StringIO()
+        umask = os.umask(0o077)
+        os.umask(umask)
+        try:
+            with self.world.patches(), mock.patch('sys.stdout', stdout), \
+                    mock.patch.multiple(install, check_door=mock.Mock(return_value={'declaration_commit': OTHER}),
+                                        check_tree=mock.Mock(return_value={'mode': 'exact'})):
+                if raises is None:
+                    code = install.main(argv)
+                else:
+                    with self.assertRaises(raises):
+                        install.main(argv)
+                    code = None
+        finally:
+            os.umask(umask)
+        return code, json.loads(Path(json.loads(stdout.getvalue())['receipt']).read_text())
+
+    def test_the_receipt_of_a_stop_or_an_interrupt_after_the_first_copy_says_so_and_names_what_was_imported(self):
+        """Through main, as the act runs it: the receipt of a failed copy, and of a SIGTERM or a Ctrl-C during an
+        import, says the lists may be partial and names FY2026-October, which this run committed (its receipts said
+        neither)."""
+        rows = self.archives.table['FY2026-October']['valid'] + self.archives.table['FY2026-October']['headers']
+        self.world.raises[('copy', 'FY2026-April')] = install.InstallError('A root helper failed with exit 1.')
+        code, record = self.main_receipt()
+        self.assertEqual((code, record['ok']), (1, False))
+        self.assertTrue(record['error'].startswith("FY2026-April's copy into the files volume stopped the phase: A "
+                                                   'root helper failed with exit 1.'), record['error'])
+        self.assertTrue(record['error'].endswith(PARTIAL_STOP), record['error'])
+        self.assertEqual(list(record['details']['imported']), ['FY2026-October'])
+        self.assertEqual(record['details']['imported']['FY2026-October']['written'], rows)
+        for raised, code_wanted in ((install.Interrupted('SIGTERM'), 128 + 15), (KeyboardInterrupt(), None)):
+            self.world = PhaseWorld(self.archives.table)
+            self.world.raises[('import', 'FY2026-April')] = raised
+            with self.subTest(raised=repr(raised)):
+                code, record = self.main_receipt(raises=None if code_wanted else KeyboardInterrupt)
+                self.assertEqual((code, record['ok']), (code_wanted, False))
+                self.assertEqual(record['details']['partial'], PARTIAL_STOP)
+                self.assertEqual(record['details']['stopped_at'], 'import_icd10cm FY2026-April')
+                self.assertEqual(list(record['details']['imported']), ['FY2026-October'])
+
 
 # --- the runbook: ops/INSTALL.md ---------------------------------------------------------------------------------------
 
@@ -605,21 +787,37 @@ class IcdRunbookTests(unittest.TestCase):
     def test_the_release_3_section_says_the_lists_may_be_partial_until_the_read_back_passes(self):
         """Refutation round 1, R-r1-phase-0: each release is committed by its own one-shot, so a round coded with ICD-10
         on between the phase's first import and its read-back keeps what the partial lists said. The section names the
-        states reading checks again - studio/reference/icd10cm.py's RECHECKED, exactly - and keeps coding with ICD-10
-        off until the read-back passes. It said a round coded before the phase shows the real state once the lists are
-        installed, which holds only while no release at all is installed."""
+        states reading checks again, exactly as the readers check them - studio/customer.py's RECHECK_STATES for a
+        diagnosis and CPT_RECHECK_STATES for a CPT line, which coded_round reads (refutation round 2, R-r2-repairs-4:
+        it was held to studio/reference/icd10cm.py's RECHECKED, which no reader uses, so either reader's states could
+        change with this test green, and a CPT line was said to re-check no_release_for_date; RECHECKED is held equal
+        to RECHECK_STATES). It keeps coding with ICD-10 off while the lists can be partial - from the start of a run
+        with two or more releases to commit until a read-back passes -, says an annual update's run, one release,
+        opens no such window, and that every stop from the first copy on says the lists may be partial and names what
+        it imported (R-r2-repairs-1: it kept ICD-10 off from every run's start, an annual update's too). It said a
+        round coded before the phase shows the real state once the lists are installed, which holds only while no
+        release at all is installed."""
         said = ' '.join(install_section('The ICD-10-CM lists').split())
-        rechecked = literal_constants(FACTS, ('RECHECKED',))['RECHECKED']
-        named = ', '.join(f'`{state}`' for state in rechecked[:-1]) + f' and `{rechecked[-1]}`'
+        readers = literal_constants(CUSTOMER, ('RECHECK_STATES', 'CPT_RECHECK_STATES'))
+        self.assertEqual(literal_constants(FACTS, ('RECHECKED',))['RECHECKED'], readers['RECHECK_STATES'])
         self.assertIn('**Until the read-back passes, the lists may be partial.** Each release is committed by its own '
                       'one-shot', said)
-        self.assertIn(f'A round coded while the lists are partial keeps what they said: only {named} are checked again',
+        self.assertIn("A round coded while the lists are partial keeps what they said: only a diagnosis's "
+                      f"{spoken(readers['RECHECK_STATES'])} and a CPT line's {spoken(readers['CPT_RECHECK_STATES'])} "
+                      'are checked again when its page, a report or an export is read.', said)
+        self.assertIn("The lists can be partial only when a run starts with two or more of `ICD10CM_FILES`' releases "
+                      'not installed', said)
+        self.assertIn('So no round is coded with ICD-10 on from the start of such a run until a read-back passes.',
                       said)
-        self.assertIn("So no round is coded with ICD-10 on from the phase's start until its read-back passes.", said)
         self.assertIn("`ICD10` is turned on only once this phase's read-back has passed.", said)
+        self.assertIn('An annual update adds one release, so its run commits that one alone', said)
+        self.assertIn("Every stop of the phase from its first copy on says the lists may be partial, since the phase "
+                      "does not read what was installed before it ran, and its receipt's `details.imported` names the "
+                      'releases it imported before it stopped.', said)
         self.assertIn('name in the declaration, by id, every round coded with ICD-10 on', said)
         self.assertNotIn('Until it has run, a round coded with ICD-10 on says the lists are not installed yet; the page',
                          said)
+        self.assertNotIn("from the phase's start until its read-back passes", said)  # round 1's window, for every run
 
     def test_the_annual_update_s_pins_pr_names_what_it_moves_beyond_the_data(self):
         """Refutation round 1, R-r1-phase-3: step 3's PR is not data only. It also moves the release-3 values the tests
@@ -633,6 +831,10 @@ class IcdRunbookTests(unittest.TestCase):
                      '`GUIDE_CODES_YEARS`', '`docs/coding-reference-guide.md`', '(D-F-3)'):
             with self.subTest(name=name):
                 self.assertIn(name, step)
+        # refutation round 2, R-r2-repairs-2: how guide_mismatches reads the guide, and when it must be re-derived
+        self.assertIn("It adds the release's `GUIDE_CODES_YEARS` row: `guide_mismatches` reads each release's codes "
+                      "hash from the guide's sentence for its year", step)
+        self.assertIn('needs `guide_mismatches` re-derived from the guide as it then reads.', step)
         self.assertEqual(set(GUIDE_CODES_YEARS), set(install.ICD10CM_FILES))  # a row for every pinned release, no other
         self.assertEqual(VERSIONS, tuple(install.ICD10CM_FILES))
         self.assertEqual(list(literal_constants(COMMAND, ('READ_BACK_DATES',))['READ_BACK_DATES']),

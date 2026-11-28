@@ -389,8 +389,12 @@ ICD10CM_ANSWER = 'icd10cm-answer '
 ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
 # What every stop of the icd10cm phase after it starts importing adds (refutation round 1, R-r1-phase-0): each release
 # is committed by its own one-shot, so until a rerun's read-back passes the lists may be partial, and a round coded with
-# ICD-10 on meanwhile keeps the facts they gave (only not_checked, not_installed and no_release_for_date are checked
-# again when read). ops/INSTALL.md's ICD-10-CM section says the same.
+# ICD-10 on meanwhile keeps the facts they gave (only some stored states are checked again when read). Every stop from
+# the first copy on carries it (round 2, R-r2-repairs-1): the phase's own (Icd10cmStop), a helper's or a one-shot's
+# (a copy that failed or timed out, a one-shot that timed out) and an unexpected error's, each as an InstallError whose
+# details name the releases imported; an interrupt (a SIGTERM, SIGHUP or Ctrl-C) carries it, with them, in its details,
+# which main writes beside it. The phase does not read what was installed before it runs, so a stop that wrote nothing
+# says it too. ops/INSTALL.md's ICD-10-CM section says when the lists can be partial.
 ICD10CM_PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on "
                         'meanwhile keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM '
                         'lists).')
@@ -8154,6 +8158,16 @@ def icd10cm_answer_problem(version, answer) -> str:
     return ''
 
 
+class Icd10cmStop(InstallError):
+    """A stop phase_icd10cm makes once it has started importing - its own, or a helper's, a one-shot's or an unexpected
+    error's that it stops with: ``message`` (what stopped it, and what stays imported), then ICD10CM_PARTIAL_STOP,
+    which is added here alone; its details name the releases imported before it (refutation round 2,
+    R-r2-repairs-1)."""
+
+    def __init__(self, message, *, output=b'', details=None):
+        super().__init__(f'{message} {ICD10CM_PARTIAL_STOP}', output=output, details=details)
+
+
 def phase_icd10cm(ctx) -> dict:
     """After app (RELEASE-3 R3-4; D-X-49; 9.4 row 6): the three pinned ICD-10-CM releases (ICD10CM_FILES) imported by
     the application's own importer, then read back.
@@ -8167,7 +8181,14 @@ def phase_icd10cm(ctx) -> dict:
     to the pins (icd10cm_answer_problem). Last, a one-shot reads back the release each date of ICD10CM_READ_BACK
     selects (manage import_icd10cm --read-back, writing nothing): its lines land in this receipt for the post-check (9.4
     row 8), and a date that selects another release stops the phase. Idempotent: a release installed already with these
-    pins is verified row by row and nothing is written, and the receipt says so (written 0)."""
+    pins is verified row by row and nothing is written, and the receipt says so (written 0).
+
+    Every stop from the first copy on says the lists may be partial (ICD10CM_PARTIAL_STOP), names the step it stopped
+    at and, in its details, the releases imported before it: the phase's own stops, a helper's or a one-shot's error
+    (a copy that failed or timed out, a one-shot that timed out) and an unexpected error, each as an Icd10cmStop; an
+    interrupt (a SIGTERM, SIGHUP or Ctrl-C) carries the same in its details, which main writes beside it (refutation
+    round 1, R-r1-phase-0; round 2, R-r2-repairs-1). The phase does not read what was installed before it runs, so a
+    stop that wrote nothing says it too."""
     image_id = installed_image(ctx)
     require_db()
     given = {}
@@ -8191,40 +8212,58 @@ def phase_icd10cm(ctx) -> dict:
     if pending.returncode:
         raise InstallError(f'This revision\'s migrations are not all applied (manage migrate --check exited '
                            f'{pending.returncode}): run --phase app first. Nothing was copied or imported.')
-    releases = {}
-    for version, (path, retrieved_at) in given.items():
-        pinned = ICD10CM_FILES[version]
-        copy = files_volume_helper({'sha256': pinned['sha256']}, [f'type=bind,src={path},dst=/in/source.zip,readonly'])
-        in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
-        imported = oneshot(image_id, icd10cm_command(version, in_volume, retrieved_at), env,
-                           mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
-        log = ctx.log(f'icd10cm-{version.lower()}', imported.stdout + imported.stderr)
-        if imported.returncode:
-            raise InstallError(f'import_icd10cm {version} failed (exit {imported.returncode}); see {log}. The releases '
-                               'imported before it stay imported (a rerun verifies them and writes nothing). '
-                               f'{ICD10CM_PARTIAL_STOP}', details={'imported': releases, 'failed': version})
-        answer = icd10cm_answer(imported.stdout, ICD10CM_ANSWER)
-        problem = icd10cm_answer_problem(version, answer)
-        if problem:
-            raise InstallError(f'import_icd10cm {version} answered, but {problem}; see {log}. {ICD10CM_PARTIAL_STOP}',
-                               details={'imported': releases, 'failed': version, 'answer': answer})
-        releases[version] = {'url': pinned['url'], 'size': pinned['size'], 'sha256': pinned['sha256'],
-                             'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy.get('copied'),
-                             'rows': answer['rows'], 'valid': answer['valid'], 'headers': answer['headers'],
-                             'written': answer['written'], 'already_loaded': answer['already_loaded'],
-                             'delta': answer['delta'], 'log': log}
-    command = ['manage', 'import_icd10cm', '--read-back',
-               *(part for day in ICD10CM_READ_BACK for part in ('--date', day))]
-    read = oneshot(image_id, command, env, timeout=120)
-    log = ctx.log('icd10cm-read-back', read.stdout + read.stderr)
-    found = icd10cm_answer(read.stdout, ICD10CM_READ_BACK_ANSWER)
-    lines = [line for line in read.stdout.decode('utf-8', 'replace').splitlines()
-             if line and not line.startswith(ICD10CM_READ_BACK_ANSWER)]
-    if read.returncode or found != ICD10CM_READ_BACK:
-        raise InstallError(f'The read-back (exit {read.returncode}) does not select the pinned release for every date '
-                           f'of ICD10CM_READ_BACK; see {log}. The releases imported stay imported. '
-                           f'{ICD10CM_PARTIAL_STOP}',
-                           details={'imported': releases, 'read_back': found, 'read_back_lines': lines})
+    releases, step = {}, None
+    try:
+        for version, (path, retrieved_at) in given.items():
+            pinned = ICD10CM_FILES[version]
+            step = f"{version}'s copy into the files volume"
+            copy = files_volume_helper({'sha256': pinned['sha256']},
+                                       [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+            in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
+            step = f'import_icd10cm {version}'
+            imported = oneshot(image_id, icd10cm_command(version, in_volume, retrieved_at), env,
+                               mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
+            log = ctx.log(f'icd10cm-{version.lower()}', imported.stdout + imported.stderr)
+            if imported.returncode:
+                raise Icd10cmStop(f'import_icd10cm {version} failed (exit {imported.returncode}); see {log}. The '
+                                  'releases imported before it stay imported (a rerun verifies them and writes '
+                                  'nothing).', details={'imported': releases, 'failed': version})
+            answer = icd10cm_answer(imported.stdout, ICD10CM_ANSWER)
+            problem = icd10cm_answer_problem(version, answer)
+            if problem:
+                raise Icd10cmStop(f'import_icd10cm {version} answered, but {problem}; see {log}.',
+                                  details={'imported': releases, 'failed': version, 'answer': answer})
+            releases[version] = {'url': pinned['url'], 'size': pinned['size'], 'sha256': pinned['sha256'],
+                                 'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy.get('copied'),
+                                 'rows': answer['rows'], 'valid': answer['valid'], 'headers': answer['headers'],
+                                 'written': answer['written'], 'already_loaded': answer['already_loaded'],
+                                 'delta': answer['delta'], 'log': log}
+        step = 'The read-back'
+        command = ['manage', 'import_icd10cm', '--read-back',
+                   *(part for day in ICD10CM_READ_BACK for part in ('--date', day))]
+        read = oneshot(image_id, command, env, timeout=120)
+        log = ctx.log('icd10cm-read-back', read.stdout + read.stderr)
+        found = icd10cm_answer(read.stdout, ICD10CM_READ_BACK_ANSWER)
+        lines = [line for line in read.stdout.decode('utf-8', 'replace').splitlines()
+                 if line and not line.startswith(ICD10CM_READ_BACK_ANSWER)]
+        if read.returncode or found != ICD10CM_READ_BACK:
+            raise Icd10cmStop(f'The read-back (exit {read.returncode}) does not select the pinned release for every '
+                              f'date of ICD10CM_READ_BACK; see {log}. The releases imported stay imported.',
+                              details={'imported': releases, 'read_back': found, 'read_back_lines': lines})
+    except Icd10cmStop:
+        raise
+    except InstallError as error:  # a helper's or a one-shot's own: a copy that failed or timed out, a one-shot timeout
+        raise Icd10cmStop(f'{step} stopped the phase: {error} The releases imported before it stay imported (a rerun '
+                          'verifies them and writes nothing).', output=error.output,
+                          details={'imported': releases, 'stopped_at': step, 'stopped_by': error.details}) from error
+    except Exception as error:  # noqa: BLE001 - recorded with the warning, its traceback in the failure log
+        raise Icd10cmStop(f'{step} stopped the phase: unexpected {type(error).__name__}; see the failure log. The '
+                          'releases imported before it stay imported (a rerun verifies them and writes nothing).',
+                          output=traceback.format_exc().encode(),
+                          details={'imported': releases, 'stopped_at': step}) from error
+    except (Interrupted, KeyboardInterrupt) as error:  # main writes these details beside the interrupt
+        error.details = {'imported': releases, 'stopped_at': step, 'partial': ICD10CM_PARTIAL_STOP}
+        raise
     written = sum(release['written'] for release in releases.values())
     return {'releases': releases, 'read_back': found, 'read_back_lines': lines, 'read_back_log': log,
             'summary': f'icd10cm: {len(releases)} releases imported ({written} rows written now); the read-back '
