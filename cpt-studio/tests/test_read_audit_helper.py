@@ -209,6 +209,8 @@ class MarkTests(TestCase):
         self.assertEqual(set(read_audit.VIEW_KINDS), {
             'member.list', 'member.detail', 'member.inline', 'member.download', 'member.report_download',
             'member.bundle_download', 'ops.list', 'ops.workspace', 'ops.spending', 'ops.activity', 'ops.detail',
-            'ops.content_open', 'ops.original', 'ops.reads'})
+            'ops.content_open', 'ops.original', 'ops.reads',
+            # Dictation Studio (DS-13, SPEC 3.10): a doctor's own dictations
+            'dictation.list', 'dictation.detail', 'dictation.audio', 'dictation.file'})
         self.assertTrue(all(len(kind) <= models.AccessRecord._meta.get_field('view').max_length
                             for kind in read_audit.VIEW_KINDS))

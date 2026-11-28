@@ -163,6 +163,24 @@ EVENT_LABELS = {
     'report.generated': 'Report made (earlier version)',
     'revision.addendum': 'Addendum added (earlier version)',
     'revision.extracted': 'Document text read (earlier version)',
+    # Dictation Studio (DS-14, SPEC 3.10): every dictation audit event, ids and counts only
+    'dictation.started': 'Dictation started',
+    'dictation.finished': 'Dictation finished recording',
+    'dictation.speech_sending': 'Dictation sent for transcription',
+    'dictation.speech_finished': 'Dictation transcription ended',
+    'dictation.transcript_confirmed': 'Dictation words confirmed',
+    'dictation.note_counting': 'Dictated note: token count requested',
+    'dictation.note_sending': 'Dictated note: request sent',
+    'dictation.note_finished': 'Dictated note: request ended',
+    'dictation.note_edited': 'Dictated note edited',
+    'dictation.write_again': 'Dictated note written again',
+    'dictation.signed': 'Dictated note signed',
+    'dictation.handed_off': 'Dictated note sent for coding',
+    'dictation.discarded': 'Dictation discarded',
+    'dictation.expired': 'Unsigned dictation deleted after its window',
+    'dictation.audio_deleted': 'Dictation recording deleted after its window',
+    'dictation.vendor_copy_deleted': "Transcription service's copy deleted",
+    'dictation.print_name_set': 'Name to print set (Dictation Studio)',
 }
 DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected',
                    models.CodeDecision.REVOKE: 'Decision undone'}
@@ -947,6 +965,9 @@ READ_KINDS = {
     read_audit.OPS_SPENDING: 'Console: spending', read_audit.OPS_ACTIVITY: 'Console: activity',
     read_audit.OPS_DETAIL: "Console: a document's page", read_audit.OPS_CONTENT_OPEN: "Console: a document's content opened",
     read_audit.OPS_ORIGINAL: 'Console: an original downloaded', read_audit.OPS_READS: 'Console: these reads',
+    # Dictation Studio (DS-13): a row names its dictation in its filters, which a database query reads (DS-35)
+    read_audit.DICTATION_LIST: 'Dictation list', read_audit.DICTATION_DETAIL: 'Dictation',
+    read_audit.DICTATION_AUDIO: 'Dictation recording played', read_audit.DICTATION_FILE: 'Dictated note downloaded',
 }
 DATE_RE = re.compile(r'\d{4}-\d{2}-\d{2}')
 DOCUMENTS_SHOWN = 8  # a row names at most this many documents by reference, and counts the rest

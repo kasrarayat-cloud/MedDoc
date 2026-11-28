@@ -16,7 +16,8 @@
     "rate_limited": {"status": 429, "keys": {"error": {"enum": ["rate_limited"]}, "retry_after": "integer"}, "header": "Retry-After"},
     "not_recorded": {"status": 503, "answer": {"error": "This could not be recorded, so nothing was shown.", "details": {}}},
     "zone_unavailable": {"status": 503, "answer": {"error": "Times cannot be shown in the practice's time zone right now, so nothing was changed. Try again later.", "details": {}}, "note": "V1-D-3: a start, the list and the detail refuse with this sentence and carry no time while the print zone's data cannot be loaded (dictation.printzone.ZoneUnavailable); nothing is written and no read row is written, since nothing is shown"},
-    "method_not_allowed": {"status": 405, "note": "Django's own empty answer, inside the gate"}
+    "method_not_allowed": {"status": 405, "note": "Django's own empty answer, inside the gate"},
+    "not_json": {"status": 400, "answers": ["Send the request as JSON.", "The request body is not valid JSON.", "The request body must be a JSON object."], "note": "the house's own sentences (studio.api._payload) for a JSON route's body that is not a JSON object"}
   },
   "types": {
     "state": {"enum": ["recording", "transcribing", "transcribed", "writing", "review", "signed", "failed"]},
@@ -120,14 +121,14 @@
       "refusals": [
         [400, "segment_raw_only"], [400, "segment_index_required"], [400, "segment_key_required"], [400, "segment_empty"],
         [400, "segment_not_whole"], [413, "segment_too_large"], [400, "segment_timing_unreadable"], [409, "dictation_finished"],
-        [409, "recording_full"], [409, "segment_conflict"], [429, "rate_limited"]
+        [409, "recording_full"], [409, "segment_conflict"], [503, "segment_not_stored"], [429, "rate_limited"]
       ],
       "writes": "the bytes through dictation.audio_store.store_segment, then an AudioSegment row (index, key, size, sha256, request id, stored name, presses, prerolls, releases); Dictation.last_change_at; no audit row per segment (DS-D-48); a refusal stores nothing"
     },
     {
       "name": "finish", "method": "POST", "path": "/api/dictations/<id>/finish", "view": "dictation.views.finish", "owner": "A", "contract": true,
       "request": {"content_type": "application/json", "keys": {"segment_count": "integer: the segments the page sent", "byte_total": "integer: their bytes"}, "headers": ["X-Dictation-Capture"]},
-      "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "segment_count": "integer", "byte_total": "integer", "segments_sha256": "string", "job": "integer"}},
+      "answer": {"status": [200], "keys": {"id": "string", "state": {"ref": "state"}, "segment_count": "integer", "byte_total": "integer", "segments_sha256": "string", "job": "integer?"}},
       "segments_sha256": "sha256 of the stored segments' sha256 values (lowercase hex) in index order, joined by one line feed, as ASCII",
       "repeat": "a Finish of a finished dictation with the same count, total and capture counts answers the stored values (200); other values are refused (409)",
       "refusals": [[400, "finish_counts_required"], [400, "capture_unreadable"], [409, "nothing_recorded"], [409, "recording_incomplete"], [409, "already_finished"]],
@@ -203,7 +204,8 @@
     "segment_too_large": "A piece of the recording can be at most 480,000 bytes.",
     "segment_timing_unreadable": "The recording's timing could not be read. Reload the page.",
     "dictation_finished": "This dictation is finished. Nothing more can be added to it.",
-    "recording_full": "The recording has reached its 15 minutes. Finish this dictation and start a new one for the rest.",
+    "recording_full": "The recording has reached its length limit. Finish this dictation and start a new one for the rest.",
+    "segment_not_stored": "This piece of the recording could not be stored. Try again.",
     "segment_conflict": "Another piece of the recording was already stored under this number or key. Reload the page.",
     "finish_counts_required": "Send the number of pieces and the bytes recorded.",
     "capture_unreadable": "The recording's capture counts could not be read. Reload the page.",

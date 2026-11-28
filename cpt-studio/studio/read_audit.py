@@ -50,8 +50,13 @@ MEMBER_LIST, MEMBER_DETAIL, MEMBER_INLINE, MEMBER_DOWNLOAD = 'member.list', 'mem
 MEMBER_REPORT_DOWNLOAD, MEMBER_BUNDLE_DOWNLOAD = 'member.report_download', 'member.bundle_download'
 OPS_LIST, OPS_WORKSPACE, OPS_SPENDING, OPS_ACTIVITY = 'ops.list', 'ops.workspace', 'ops.spending', 'ops.activity'
 OPS_DETAIL, OPS_CONTENT_OPEN, OPS_ORIGINAL, OPS_READS = 'ops.detail', 'ops.content_open', 'ops.original', 'ops.reads'
+# Dictation Studio (DS-13, SPEC 3.10): a doctor's own dictations - the list, one dictation, a part of its recording, a
+# signed note's file. The dictation's id is in the row's filters (dictation.reads), so no studio table changes.
+DICTATION_LIST, DICTATION_DETAIL = 'dictation.list', 'dictation.detail'
+DICTATION_AUDIO, DICTATION_FILE = 'dictation.audio', 'dictation.file'
 VIEW_KINDS = (MEMBER_LIST, MEMBER_DETAIL, MEMBER_INLINE, MEMBER_DOWNLOAD, MEMBER_REPORT_DOWNLOAD, MEMBER_BUNDLE_DOWNLOAD,
-              OPS_LIST, OPS_WORKSPACE, OPS_SPENDING, OPS_ACTIVITY, OPS_DETAIL, OPS_CONTENT_OPEN, OPS_ORIGINAL, OPS_READS)
+              OPS_LIST, OPS_WORKSPACE, OPS_SPENDING, OPS_ACTIVITY, OPS_DETAIL, OPS_CONTENT_OPEN, OPS_ORIGINAL, OPS_READS,
+              DICTATION_LIST, DICTATION_DETAIL, DICTATION_AUDIO, DICTATION_FILE)
 SERVED, REFUSED = AccessRecord.SERVED, AccessRecord.REFUSED
 OPERATOR_ROLE = 'operator'  # the actor_role of every ops.* read: the console is an operator's alone
 NOT_RECORDED = 'This could not be recorded, so nothing was shown.'  # the 503's sentence

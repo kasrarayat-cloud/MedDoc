@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from studio import api, bundle_api, console, operator, second_factor_views, views
 
@@ -32,6 +32,9 @@ urlpatterns = [
     path('api/encounters/<uuid:encounter_id>/bundle', bundle_api.encounter_bundle),  # R1: D2
     path('api/members', api.members),  # R1: C4
     path('api/members/<uuid:user_id>/access', api.member_access),  # R1: C4
+    # Dictation Studio (D446, D447; DS-10): its page and its API, every route behind dictation.access's gate, which
+    # answers an unknown URL's 404 to anyone it does not admit (dictation/urls.py; lane A)
+    path('', include('dictation.urls')),
     # The platform-operator console (BUILD-SPEC 9; studio.operator): every URL answers Django's 404 to anyone without an
     # operator grant.
     path('ops/', operator.index),

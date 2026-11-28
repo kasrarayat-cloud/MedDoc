@@ -1,0 +1,646 @@
+"""Dictation Studio's API (lane A; DS-10, DS-D-36, DS-D-41; revision 5's V1-D-15, V1-D-22): the contract file holds every
+route, answer and sentence; a dictation answers only the doctor who started it (another practice's and another doctor's
+are the missing dictation's 404, with a refused row; a viewer, an automated agent and a closed practice meet the gate's
+unknown URL); an old build gets 409; a planted string sent through every act (a typed identity field, a transcript fix, a
+typed name) is found in no act's answer and in no record, and reaches the page only through the recorded reads; a
+Discard is refused while a transcription run is reserved or sending, writing nothing. Synthetic data only.
+
+This module also holds the helpers lane A's other test modules import (doctor_client, FakeStore, DictationCase and the
+fixtures): helpers and a mixin only, so no test runs twice.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import struct
+import uuid
+from pathlib import Path
+from unittest import mock
+
+from django.test import Client, TestCase, override_settings
+from django.urls import URLPattern
+
+from dictation import access, audio_store, library, sweeps
+from dictation import models as dm
+from dictation import views
+from dictation.note import compose
+from studio import client_contract, models, read_audit, request_meta
+from tests import dictation_support as ds
+from tests.support import operator as ops
+from tests.support import rounds as r
+
+ROOT = Path(__file__).resolve().parent.parent
+CONTRACT = json.loads((ROOT / 'ops' / 'verification' / 'dictation-contract.json').read_text(encoding='utf-8'))
+CPT_HOST = 'cpt.quillmd.com'
+REQUEST_ID = '0123456789abcdef0123456789abcdef'
+CANARY = 'ZZCANARYZZ'
+COLONOSCOPY = {'id': 'gi.colonoscopy', 'version': 1, 'sha256': '1' * 64, 'title': 'Colonoscopy'}
+EGD = {'id': 'gi.egd', 'version': 1, 'sha256': '2' * 64, 'title': 'Upper endoscopy'}
+REVIEW_MARK = 'synthetic review payload'
+NOT_FOUND = {'error': 'Not found.'}
+
+
+def sha(data) -> str:
+    return hashlib.sha256(data.encode('utf-8') if isinstance(data, str) else data).hexdigest()
+
+
+def doctor_client(user, **extra):
+    """A client signed in as ``user`` at the cpt door, with the session keys the door writes (a sign-in reference), as
+    the house's own read tests make one (tests/test_read_audit.py member_client)."""
+    client = Client(HTTP_HOST=CPT_HOST, HTTP_X_REQUEST_ID=REQUEST_ID, **extra)
+    client.force_login(user)
+    return ops.mark_signed_in(client, door=request_meta.CPT)
+
+
+def typed(**changes) -> dict:
+    """The six typed fields as the page sends them (V1-D-3), synthetic."""
+    return {**ds.TYPED, **changes}
+
+
+def start_body(**changes) -> dict:
+    body = {'client_key': str(uuid.uuid4()), 'template_id': COLONOSCOPY['id'], 'template_version': 1,
+            'typed': typed(), 'synthetic_attestation': True}
+    body.update(changes)
+    return body
+
+
+def pcm(samples: int, seed: int = 1) -> bytes:
+    """``samples`` of synthetic 16-bit PCM (a sawtooth: no voice)."""
+    return b''.join(struct.pack('<h', ((i * 37 + seed * 101) % 2000) - 1000) for i in range(samples))
+
+
+def wav_bytes(samples: int, seed: int = 3) -> bytes:
+    """A 16 kHz mono 16-bit WAV of ``samples`` samples, written as the standard library's wave module writes one."""
+    import io
+    import wave
+    out = io.BytesIO()
+    with wave.open(out, 'wb') as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(16000)
+        handle.writeframes(pcm(samples, seed))
+    return out.getvalue()
+
+
+class FakeStore:
+    """dictation.audio_store's contract kept in memory, for the routes' own logic (lane F's store is the contract stub
+    until F1's head is merged; tests/test_dictation_reads.py runs the real store, sealed and plain, for the recording and
+    both files): store_* keep the bytes under a fresh 48-hex name and answer StoredFile(name, sha256, size); read_*
+    answer them, refusing a name it never stored or a sha256 that does not match. Every write is listed, so a refusal can
+    be shown to store nothing."""
+
+    NAMES = ('store_segment', 'read_segment', 'store_wav', 'read_wav', 'store_note_file', 'read_note_file')
+
+    def __init__(self):
+        self.files, self.writes = {}, []
+
+    def _store(self, dictation, data, suffix):
+        name = secrets.token_hex(24) + suffix
+        self.files[(str(dictation.pk), name)] = bytes(data)
+        self.writes.append(name)
+        return audio_store.StoredFile(name=name, sha256=sha(bytes(data)), size=len(data))
+
+    def store_segment(self, dictation, data):
+        return self._store(dictation, data, audio_store.SEGMENT)
+
+    def store_wav(self, dictation, data):
+        return self._store(dictation, data, audio_store.WAV)
+
+    def store_note_file(self, dictation, fmt, data):
+        return self._store(dictation, data, f'.{fmt}')
+
+    def _read(self, dictation, name, sha256):
+        data = self.files.get((str(dictation.pk), name))
+        if data is None or sha(data) != sha256:
+            raise audio_store.StoreRefused('The stored file could not be read.')
+        return data
+
+    read_segment = read_wav = read_note_file = _read
+
+    def install(self, case):
+        for name in self.NAMES:
+            patcher = mock.patch.object(audio_store, name, getattr(self, name))
+            patcher.start()
+            case.addCleanup(patcher.stop)
+        return self
+
+
+def review_payload(dictation):
+    """A stand-in for lane N's review_payload (its keys are N's): a fixed mark and the dictation's id."""
+    return {'mark': REVIEW_MARK, 'dictation': str(dictation.pk)}
+
+
+def machine_transcript(dictation, text, *, start_ms=0, state=dm.Dictation.TRANSCRIBED):
+    """A machine transcript as lane W stores one (its words with whole-millisecond times, a spacing between them), and
+    the dictation moved to ``state``."""
+    run = ds.speech_run(dictation)
+    words, at = [], start_ms
+    for index, token in enumerate(text.split()):
+        if index:
+            words.append({'text': ' ', 'start_ms': at, 'end_ms': at, 'type': 'spacing'})
+        words.append({'text': token, 'start_ms': at, 'end_ms': at + 300, 'type': 'word'})
+        at += 400
+    version = dm.TranscriptVersion.objects.create(dictation=dictation, kind=dm.TranscriptVersion.MACHINE, run=run,
+                                                  text=text, words=words, segments=[], sha256=sha(text + 'machine'))
+    dm.Dictation.objects.filter(pk=dictation.pk).update(state=state)
+    dictation.refresh_from_db()
+    return version
+
+
+def with_wav(store, dictation, samples=16000):
+    """The dictation's one WAV, stored through ``store`` (FakeStore or the real audio_store) and named on its row."""
+    data = wav_bytes(samples)
+    saved = store.store_wav(dictation, data)
+    dm.Dictation.objects.filter(pk=dictation.pk).update(wav_name=saved.name, wav_sha256=saved.sha256,
+                                                      wav_size=saved.size, audio_ms=samples // 16)
+    dictation.refresh_from_db()
+    return data
+
+
+def with_files(store, dictation):
+    """A signed dictation's two files, stored through ``store`` with their NoteFile rows: {fmt: the bytes}."""
+    signature = dictation.signature
+    made = {}
+    for fmt, data in ((dm.NoteFile.PDF, b'%PDF-1.4 synthetic signed note ' + uuid.uuid4().bytes),
+                      (dm.NoteFile.DOCX, b'PK\x03\x04 synthetic signed note ' + uuid.uuid4().bytes)):
+        saved = store.store_note_file(dictation, fmt, data)
+        dm.NoteFile.objects.create(signature=signature, fmt=fmt, stored_name=saved.name,
+                                   download_name=f'QuillMD-note-DS-SYNTH-v1.{fmt}', sha256=saved.sha256,
+                                   size=saved.size, renderer_version='synthetic@1')
+        made[fmt] = data
+    return made
+
+
+def contract_route(name) -> dict:
+    return next(route for route in CONTRACT['routes'] if route['name'] == name)
+
+
+def shape_problems(answer, node) -> list:
+    """The differences between ``answer`` and a contract node, read with ops/scan_customer.py's own reader."""
+    return r.scan_customer().shape_problems(answer, node, types=CONTRACT['types'])
+
+
+def answer_problems(answer, route_name) -> list:
+    return shape_problems(answer, {'keys': contract_route(route_name)['answer']['keys']})
+
+
+@override_settings(DICTATION='on', FILES_ENCRYPTION='off', FILES_KEK_FILE='')
+class DictationCase(TestCase):
+    """A switched-on synthetic practice, its dictating reviewer (with a name to print) signed in, lane T's two templates
+    (stand-ins), lane N's review payload (a stand-in), lane F2's Discard (a recorder) and the in-memory store."""
+
+    def setUp(self):
+        super().setUp()
+        self.ws = ds.practice('Synthetic Endoscopy Partners')
+        self.user, self.membership = ds.reviewer(self.ws)
+        self.client = doctor_client(self.user)
+        self.store = FakeStore().install(self)
+        for target, name, value in ((library, 'enabled_templates', lambda: [COLONOSCOPY, EGD]),
+                                    (compose, 'review_payload', review_payload)):
+            patcher = mock.patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.discarded = []
+        patcher = mock.patch.object(sweeps, 'discard', side_effect=self._discard)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _discard(self, dictation, by):
+        self.discarded.append((dictation.pk, by.pk))
+
+    def post_json(self, path, body, client=None, **extra):
+        return (client or self.client).post(path, json.dumps(body), content_type='application/json', **extra)
+
+    def segment(self, dictation, index, data, *, key=None, client=None, **headers):
+        # the content type is named on an empty body too, as a browser names it (Django's test client drops it there)
+        meta = {'HTTP_X_DICTATION_SEGMENT': str(index), 'HTTP_X_DICTATION_KEY': str(uuid.uuid4()) if key is None else key,
+                'CONTENT_TYPE': 'application/octet-stream'}
+        meta.update({f'HTTP_{name.upper().replace("-", "_")}': value for name, value in headers.items()})
+        return (client or self.client).post(f'/api/dictations/{dictation.pk}/segments', data,
+                                            content_type='application/octet-stream', **meta)
+
+    def finish(self, dictation, count, total, capture='0,0', client=None):
+        return self.post_json(f'/api/dictations/{dictation.pk}/finish', {'segment_count': count, 'byte_total': total},
+                              client=client, HTTP_X_DICTATION_CAPTURE=capture)
+
+    def records(self, **filters):
+        return list(models.AccessRecord.objects.filter(**filters).order_by('created_at', 'pk'))
+
+    def assertRefusedWith(self, response, status, sentence_name):
+        self.assertEqual(response.status_code, status, response.content[:300])
+        self.assertEqual(response.json(), {'error': views.SENTENCES[sentence_name], 'details': {}})
+
+
+class ContractTests(DictationCase):
+    """ops/verification/dictation-contract.json is what the server does: its routes are dictation/urls.py's, its
+    sentences views.SENTENCES, every route of the URLconf is behind the gate, and each route allows exactly the methods
+    the contract names."""
+
+    def test_the_contract_lists_exactly_the_urlconfs_routes_and_views(self):
+        from dictation import urls
+        routed = set()
+        for pattern in urls.urlpatterns:
+            self.assertIsInstance(pattern, URLPattern)
+            view = pattern.callback
+            while hasattr(view, '__wrapped__'):
+                view = view.__wrapped__
+            routed.add((str(pattern.pattern), f'{view.__module__}.{view.__qualname__}'))
+            self.assertTrue(getattr(pattern.callback, access.GATE_MARK, False), str(pattern.pattern))  # the gate, outermost
+        listed = {(route['path'].split('?')[0].lstrip('/').replace('<id>', '<uuid:dictation_id>'), route['view'])
+                  for route in CONTRACT['routes']}
+        listed.add((CONTRACT['page']['path'].lstrip('/'), CONTRACT['page']['view']))
+        self.assertEqual(routed, listed)
+
+    def test_every_sentence_is_the_one_the_server_answers(self):
+        self.assertEqual(CONTRACT['sentences'], views.SENTENCES)
+        self.assertEqual(CONTRACT['errors']['zone_unavailable']['answer']['error'], views.SENTENCES['zone_unavailable'])
+        self.assertEqual(CONTRACT['errors']['not_recorded']['answer']['error'], read_audit.NOT_RECORDED)
+        for route in CONTRACT['routes']:
+            for status, name in route.get('refusals', []):
+                with self.subTest(route=route['name'], refusal=name):
+                    self.assertIn(name, views.SENTENCES)
+                    self.assertIn(status, (400, 403, 409, 413, 429, 503))
+
+    def test_the_capture_headers_patterns_are_the_servers(self):
+        headers = CONTRACT['capture_headers']
+        self.assertEqual(headers['X-Dictation-Segment']['pattern'], f'^{views._SEGMENT_INDEX.pattern}$')
+        self.assertEqual(headers['X-Dictation-Capture']['pattern'], f'^{views._CAPTURE.pattern}$')
+        for name in views.OFFSET_HEADERS:
+            self.assertEqual(headers[name]['pattern'], f'^{views._OFFSETS.pattern}$', name)
+        self.assertEqual(CONTRACT['limits']['segment_bytes'], views.SEGMENT_MAX_BYTES)
+        self.assertEqual(CONTRACT['limits']['audio_part_bytes'], views.AUDIO_PART_BYTES)
+        self.assertEqual(CONTRACT['limits']['list_rows'], views.LIST_ROWS)
+        self.assertEqual(CONTRACT['limits']['transcript_chars'], views.TRANSCRIPT_CHARS)
+        self.assertEqual(CONTRACT['limits']['print_name_chars'], views.PRINT_NAME_CHARS)
+        self.assertEqual(CONTRACT['limits']['typed_field_chars'], views.TYPED_TEXT_CHARS)
+        self.assertEqual(set(CONTRACT['types']['typed']['keys']), set(views.TYPED_FIELDS))
+        self.assertEqual(set(CONTRACT['read_kinds']), {read_audit.DICTATION_LIST, read_audit.DICTATION_DETAIL,
+                                                       read_audit.DICTATION_AUDIO, read_audit.DICTATION_FILE})
+
+    def test_each_route_allows_only_the_contracts_methods(self):
+        dictation = ds.dictation(self.membership)
+        by_path = {}
+        for route in CONTRACT['routes']:
+            path = route['path'].split('?')[0].replace('<id>', str(dictation.pk))
+            by_path.setdefault(path, set()).add(route['method'])
+        for path, allowed in by_path.items():
+            for method in ('GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD'):
+                if method in allowed:
+                    continue
+                with self.subTest(path=path, method=method):
+                    response = getattr(self.client, method.lower())(path)
+                    self.assertEqual(response.status_code, 405)
+
+    def test_the_audit_events_lane_a_writes_are_the_contracts(self):
+        source = (ROOT / 'dictation' / 'views.py').read_text(encoding='utf-8')
+        import re
+        written = set(re.findall(r"audit\.record\([^,]+, '(dictation\.[a-z_]+)'", source))
+        listed = {name for name, entry in CONTRACT['audit_events'].items() if entry['writer'] == 'A'}
+        self.assertEqual(written, listed)
+        from studio import console
+        for name in CONTRACT['audit_events']:
+            self.assertIn(name, console.EVENT_LABELS, name)
+
+
+class ScopeTests(DictationCase):
+    """DS-D-36: every route that names a dictation answers only the doctor who started it."""
+
+    def setUp(self):
+        super().setUp()
+        self.unsigned = ds.dictation(self.membership, state=dm.Dictation.REVIEW)
+        with_wav(self.store, self.unsigned)
+        self.signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
+        with_wav(self.store, self.signed)
+        with_files(self.store, self.signed)
+        self.other_ws = ds.practice('Synthetic Other Practice')
+        self.other_user, self.other_membership = ds.reviewer(self.other_ws)
+        self.foreign = ds.dictation(self.other_membership, state=dm.Dictation.REVIEW)
+        self.colleague, _ = ds.reviewer(self.ws, name_to_print='Dr Colleague Synthetic')
+
+    def reads(self, dictation):
+        return ((f'/api/dictations/{dictation.pk}', read_audit.DICTATION_DETAIL),
+                (f'/api/dictations/{dictation.pk}/audio?part=0', read_audit.DICTATION_AUDIO),
+                (f'/api/dictations/{dictation.pk}/files/pdf', read_audit.DICTATION_FILE),
+                (f'/api/dictations/{dictation.pk}/files/docx', read_audit.DICTATION_FILE))
+
+    def acts(self, dictation):
+        return (('segments', lambda client: self.segment(dictation, 1, pcm(100), client=client)),
+                ('finish', lambda client: self.finish(dictation, 1, 200, client=client)),
+                ('transcript', lambda client: self.post_json(f'/api/dictations/{dictation.pk}/transcript',
+                                                             {'text': 'words', 'machine_sha256': '0' * 64},
+                                                             client=client)),
+                ('discard', lambda client: client.post(f'/api/dictations/{dictation.pk}/discard')))
+
+    def test_another_practices_dictation_is_the_missing_ones_404_with_a_refused_row_on_every_route(self):
+        missing = uuid.uuid4()
+        writes_before, events_before = len(self.store.writes), models.AuditEvent.objects.count()
+        for path, kind in self.reads(self.foreign):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual((response.status_code, response.json()), (404, NOT_FOUND))
+                absent = self.client.get(path.replace(str(self.foreign.pk), str(missing)))
+                self.assertEqual((absent.status_code, absent.json()), (404, NOT_FOUND))
+        for route, act in self.acts(self.foreign):
+            with self.subTest(route=route):
+                response = act(self.client)
+                self.assertEqual((response.status_code, response.json()), (404, NOT_FOUND))
+        refused = self.records(outcome=read_audit.REFUSED, filters__dictation=str(self.foreign.pk))
+        self.assertEqual(sorted(row.view for row in refused),
+                         sorted([read_audit.DICTATION_DETAIL, read_audit.DICTATION_AUDIO, read_audit.DICTATION_FILE,
+                                 read_audit.DICTATION_FILE] + [read_audit.DICTATION_DETAIL] * 4))
+        self.assertEqual({row.workspace_id for row in refused}, {self.other_ws.pk})
+        self.assertEqual(sorted(row.filters.get('route', '') for row in refused if row.filters.get('route')),
+                         ['discard', 'finish', 'segments', 'transcript'])
+        self.assertEqual(self.records(outcome=read_audit.SERVED), [])
+        self.assertEqual(self.records(filters__dictation=str(missing)), [])  # a missing id has nothing to name
+        # nothing of the other practice's dictation changed, and nothing was stored or discarded
+        self.foreign.refresh_from_db()
+        self.assertEqual((self.foreign.state, self.foreign.finished_at is not None), (dm.Dictation.REVIEW, True))
+        self.assertEqual((len(self.store.writes), self.discarded), (writes_before, []))
+        self.assertEqual(models.AuditEvent.objects.count(), events_before)
+        self.assertFalse(dm.AudioSegment.objects.filter(dictation=self.foreign).exists())
+
+    def test_another_doctor_of_the_practice_gets_the_404_with_a_refused_row_on_each_read_signed_or_not(self):
+        colleague = doctor_client(self.colleague)
+        for dictation in (self.unsigned, self.signed):
+            for path, kind in self.reads(dictation):
+                with self.subTest(dictation=dictation.state, path=path):
+                    response = colleague.get(path)
+                    self.assertEqual((response.status_code, response.json()), (404, NOT_FOUND))
+            for route, act in self.acts(dictation):
+                with self.subTest(dictation=dictation.state, route=route):
+                    self.assertEqual(act(colleague).status_code, 404)
+        refused = self.records(outcome=read_audit.REFUSED)
+        self.assertEqual(len(refused), 2 * (4 + 4))
+        self.assertEqual({row.actor_id for row in refused}, {self.colleague.pk})
+        self.assertEqual({row.workspace_id for row in refused}, {self.ws.pk})
+        self.assertEqual(self.records(outcome=read_audit.SERVED), [])
+        self.assertEqual(self.discarded, [])
+        # the doctor himself is served each of them
+        for dictation in (self.unsigned, self.signed):
+            self.assertEqual(self.client.get(f'/api/dictations/{dictation.pk}').status_code, 200)
+            self.assertEqual(self.client.get(f'/api/dictations/{dictation.pk}/audio?part=0').status_code, 200)
+        for fmt in ('pdf', 'docx'):
+            self.assertEqual(self.client.get(f'/api/dictations/{self.signed.pk}/files/{fmt}').status_code, 200)
+
+    def test_a_viewer_an_agent_and_a_closed_practice_meet_the_unknown_url_and_write_nothing(self):
+        _, viewer_membership = ds.viewer(self.ws)
+        agent_user, _ = ds.agent(self.ws)
+        closed = ds.practice('Synthetic Closed Practice')
+        closed_user, closed_membership = ds.reviewer(closed)
+        closed_dictation = ds.dictation(closed_membership)
+        closed.closed_at = closed_dictation.created_at
+        closed.save(update_fields=['closed_at'])
+        unknown = doctor_client(self.user).get('/dictationx/')
+        for who, client, dictation in (('viewer', doctor_client(viewer_membership.user), self.unsigned),
+                                       ('agent', doctor_client(agent_user), self.signed),
+                                       ('closed', doctor_client(closed_user), closed_dictation)):
+            paths = [path for path, _ in self.reads(dictation)] + ['/api/dictations', '/dictation/']
+            for path in paths:
+                with self.subTest(who=who, path=path):
+                    response = client.get(path)
+                    self.assertEqual((response.status_code, response.content), (404, unknown.content))
+                    self.assertNotIn('application/json', response.get('Content-Type', ''))
+            for route, act in self.acts(dictation):
+                with self.subTest(who=who, route=route):
+                    response = act(client)
+                    self.assertEqual((response.status_code, response.content), (404, unknown.content))
+            response = self.post_json('/api/dictation-print-name', {'name': 'Dr Someone Synthetic'}, client=client)
+            self.assertEqual((response.status_code, response.content), (404, unknown.content))
+        self.assertEqual(self.records(), [])
+        self.assertFalse(dm.PrintName.objects.filter(membership=viewer_membership).exists())
+
+    def test_an_old_build_gets_409_on_every_route_but_the_two_downloads(self):
+        outdated = doctor_client(self.user)
+        outdated.defaults[client_contract.WSGI_KEY] = 'customer-2000-01-01'
+        for path, _ in self.reads(self.signed):
+            with self.subTest(path=path):
+                response = outdated.get(path)
+                if '/files/' in path:
+                    self.assertEqual(response.status_code, 200)  # a download is outside the contract
+                else:
+                    self.assertEqual((response.status_code, response.json()['error_code']), (409, 'client_outdated'))
+        for route, act in self.acts(self.unsigned):
+            with self.subTest(route=route):
+                self.assertEqual(act(outdated).status_code, 409)
+        self.assertEqual(self.post_json('/api/dictations', start_body(), client=outdated).status_code, 409)
+        self.assertEqual(outdated.get('/api/dictations').status_code, 409)
+        self.assertEqual(self.post_json('/api/dictation-print-name', {'name': 'Dr Anyone'}, client=outdated).status_code,
+                         409)
+        self.assertEqual(dm.Dictation.objects.filter(author=self.user).count(), 2)
+
+
+
+class CanaryTests(DictationCase):
+    """DS-D-41: a planted string through every act - a typed identity field at start, a transcript fix, a typed name to
+    print - is found in no act's answer and in no record, and reaches the page only through the recorded reads."""
+
+    def test_the_planted_string_reaches_only_the_recorded_reads(self):
+        answers = []
+
+        def act(response, status):
+            self.assertEqual(response.status_code, status, response.content[:300])
+            answers.append(response.content.decode('utf-8'))
+            return response.json()
+
+        act(self.post_json('/api/dictation-print-name', {'name': f'Dr {CANARY} Synthetic'}), 200)
+        started = act(self.post_json('/api/dictations', start_body(typed=typed(patient=f'{CANARY} Patient',
+                                                                               referring_clinician=f'Dr {CANARY}'))), 201)
+        dictation = dm.Dictation.objects.get(pk=started['id'])
+        first, second = pcm(800), pcm(600, seed=2)
+        act(self.segment(dictation, 1, first, x_dictation_presses='0', x_dictation_prerolls='400'), 201)
+        act(self.segment(dictation, 2, second, x_dictation_releases='500'), 201)
+        act(self.finish(dictation, 2, len(first) + len(second), capture='1,0'), 200)
+        machine = machine_transcript(dictation, 'The scope was advanced to the cecum.')
+        act(self.post_json(f'/api/dictations/{dictation.pk}/transcript',
+                           {'text': f'The scope was advanced {CANARY} to the cecum.', 'machine_sha256': machine.sha256,
+                            'plays': 2}), 201)
+        other = ds.dictation(self.membership)
+        act(self.client.post(f'/api/dictations/{other.pk}/discard'), 200)
+        for text in answers:
+            self.assertNotIn(CANARY, text)
+            self.assertNotIn('ZZPATIENTZZ', text)
+        # the records hold none of it either: audit rows, security events, read rows
+        for model, field in ((models.AuditEvent, 'data'), (models.SecurityEvent, 'data'),
+                             (models.AccessRecord, 'filters')):
+            for row in model.objects.all():
+                self.assertNotIn(CANARY, json.dumps(getattr(row, field)), (model.__name__, row.pk))
+        self.assertEqual(models.AccessRecord.objects.count(), 0)  # no act wrote a read row
+        # the recorded reads show it: the detail the typed fields and the confirmed words, the list the name to print
+        detail = self.client.get(f'/api/dictations/{dictation.pk}')
+        self.assertEqual(detail.status_code, 200)
+        body = detail.json()
+        self.assertEqual(body['typed_as_started']['patient'], f'{CANARY} Patient')
+        self.assertIn(CANARY, body['transcript']['doctor']['text'])
+        self.assertEqual(body['print_name']['name'], f'Dr {CANARY} Synthetic')
+        listing = self.client.get('/api/dictations')
+        self.assertEqual(listing.json()['print_name'], {'set': True, 'name': f'Dr {CANARY} Synthetic',
+                                                       'printable': True})
+        self.assertNotIn(f'{CANARY} Patient', listing.content.decode())  # the list holds no typed field
+        views_seen = sorted(row.view for row in models.AccessRecord.objects.all())
+        self.assertEqual(views_seen, [read_audit.DICTATION_DETAIL, read_audit.DICTATION_LIST])
+        for row in models.AccessRecord.objects.all():
+            self.assertNotIn(CANARY, json.dumps(row.filters))
+
+
+class DiscardTests(DictationCase):
+    """V1-D-22: no deletion meets a send in flight."""
+
+    def test_a_discard_is_refused_while_a_transcription_run_is_reserved_or_sending_and_writes_nothing(self):
+        for state in (dm.DictationRun.RESERVED, dm.DictationRun.SENDING):
+            with self.subTest(state=state):
+                dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+                ds.speech_run(dictation, state=state)
+                events = models.AuditEvent.objects.count()
+                response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
+                self.assertRefusedWith(response, 409, 'discard_while_sending')
+                self.assertEqual(views.SENTENCES['discard_while_sending'],
+                                 'Transcribing. You can discard it when this ends.')
+                self.assertEqual(self.discarded, [])
+                self.assertEqual(models.AuditEvent.objects.count(), events)
+                self.assertTrue(dm.Dictation.objects.filter(pk=dictation.pk).exists())
+
+    def test_a_settled_run_or_a_queued_job_does_not_stop_a_discard(self):
+        for state in (dm.DictationRun.SUCCEEDED, dm.DictationRun.FAILED, dm.DictationRun.UNKNOWN,
+                      dm.DictationRun.NOT_SENT):
+            with self.subTest(state=state):
+                dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+                ds.speech_run(dictation, state=state)
+                dm.DictationJob.objects.create(dictation=dictation, kind=dm.DictationJob.TRANSCRIBE)
+                response = self.client.post(f'/api/dictations/{dictation.pk}/discard')
+                self.assertEqual((response.status_code, response.json()), (200, {'id': str(dictation.pk),
+                                                                                 'discarded': True}))
+                self.assertEqual(self.discarded[-1], (dictation.pk, self.user.pk))
+                event = models.AuditEvent.objects.filter(event='dictation.discarded').latest('created_at')
+                self.assertEqual(event.data, {'dictation': str(dictation.pk)})
+
+    def test_lane_f2s_own_refusal_is_answered_the_same_and_a_signed_note_is_never_discarded(self):
+        dictation = ds.dictation(self.membership)
+        with mock.patch.object(sweeps, 'discard', side_effect=sweeps.DiscardRefused()):
+            self.assertRefusedWith(self.client.post(f'/api/dictations/{dictation.pk}/discard'), 409,
+                                   'discard_while_sending')
+        signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
+        self.assertRefusedWith(self.client.post(f'/api/dictations/{signed.pk}/discard'), 409, 'signed_not_discarded')
+        self.assertEqual(self.discarded, [])
+        self.assertFalse(models.AuditEvent.objects.filter(event='dictation.discarded').exists())
+
+
+class TranscriptTests(DictationCase):
+    """SPEC 3.5: the confirmed words, stored canonical against the machine transcript the page showed, the note queued."""
+
+    def setUp(self):
+        super().setUp()
+        self.dictation = ds.dictation(self.membership, state=dm.Dictation.TRANSCRIBING)
+        self.machine = machine_transcript(self.dictation, 'The cecum was reached. A fifteen millimeter polyp was seen.')
+
+    def confirm(self, text, **changes):
+        return self.post_json(f'/api/dictations/{self.dictation.pk}/transcript',
+                              {'text': text, 'machine_sha256': self.machine.sha256, **changes})
+
+    def test_the_confirmed_words_are_stored_canonical_segmented_aligned_and_the_note_is_queued(self):
+        text = 'The cecum was reached.\r\nA fifty millimeter polyp was seen. Café added.'
+        response = self.confirm(text, plays=3)
+        self.assertEqual(response.status_code, 201, response.content)
+        body = response.json()
+        self.assertEqual(answer_problems(body, 'transcript'), [])
+        version = dm.TranscriptVersion.objects.get(pk=body['transcript'])
+        self.assertEqual(version.kind, dm.TranscriptVersion.DOCTOR)
+        self.assertEqual(version.text, 'The cecum was reached.\nA fifty millimeter polyp was seen. Café added.')
+        self.assertEqual([(s['label'], s['text']) for s in version.segments],
+                         [('S1', 'The cecum was reached.'), ('S2', 'A fifty millimeter polyp was seen.'),
+                          ('S3', 'Café added.')])
+        words = version.words
+        self.assertEqual([w['text'] for w in words], version.text.split())
+        # the aligned words keep their machine times; the changed word keeps the time of the word it replaced; an added
+        # word has none
+        self.assertEqual((words[0]['start_ms'], words[0]['end_ms']), (0, 300))
+        self.assertEqual(words[5]['text'], 'fifty')
+        self.assertEqual((words[5]['start_ms'], words[5]['end_ms']), (2000, 2300))
+        self.assertEqual((words[-1]['start_ms'], words[-2]['start_ms']), (None, None))
+        self.assertEqual((version.segments[0]['start_ms'], version.segments[0]['end_ms']), (0, 1500))
+        self.assertEqual(version.segments[2]['start_ms'], None)
+        self.assertEqual(version.counts, {'words': 12, 'words_changed': 3, 'plays': 3, 'segments': 3})
+        self.assertEqual(body['sha256'], version.sha256)
+        self.assertEqual(version.sha256, views.doctor_transcript(version.text, self.machine)['sha256'])
+        job = dm.DictationJob.objects.get(pk=body['job'])
+        self.assertEqual((job.kind, job.state, job.params), (dm.DictationJob.WRITE_NOTE, dm.DictationJob.QUEUED,
+                                                             {'template_id': 'gi.colonoscopy', 'template_version': 1}))
+        self.dictation.refresh_from_db()
+        self.assertEqual(self.dictation.state, dm.Dictation.WRITING)
+        event = models.AuditEvent.objects.get(event='dictation.transcript_confirmed')
+        self.assertEqual(event.data, {'dictation': str(self.dictation.pk), 'transcript': version.pk, 'words': 12,
+                                      'words_changed': 3, 'plays': 3, 'segments': 3})
+        # the same words again answer the stored version; other words are refused
+        again = self.confirm(text)
+        self.assertEqual((again.status_code, again.json()['transcript'], again.json()['job']), (200, version.pk, None))
+        self.assertRefusedWith(self.confirm('Other words entirely.'), 409, 'words_already_confirmed')
+        self.assertEqual(dm.TranscriptVersion.objects.filter(kind=dm.TranscriptVersion.DOCTOR).count(), 1)
+        self.assertEqual(dm.DictationJob.objects.filter(kind=dm.DictationJob.WRITE_NOTE).count(), 1)
+
+    def test_each_refusal_writes_nothing(self):
+        cases = (
+            (self.confirm('Word\x00word'), 400, 'words_unstorable'),
+            (self.confirm('Word \ud800 word'), 400, 'words_unstorable'),
+            (self.confirm('x' * (views.TRANSCRIPT_CHARS + 1)), 400, 'words_too_long'),
+            (self.confirm(' \n\t '), 400, 'words_required'),
+            (self.confirm('Words.', plays=-1), 400, 'plays_unreadable'),
+            (self.confirm('Words.', plays=True), 400, 'plays_unreadable'),
+            (self.confirm('Words.', machine_sha256='nope'), 400, 'transcript_unreadable'),
+            (self.post_json(f'/api/dictations/{self.dictation.pk}/transcript', {'text': ['list']}), 400,
+             'transcript_unreadable'),
+            (self.confirm('Words.', machine_sha256='f' * 64), 409, 'words_changed'),
+        )
+        for response, status, name in cases:
+            with self.subTest(refusal=name):
+                self.assertRefusedWith(response, status, name)
+        recording = ds.dictation(self.membership)
+        self.assertRefusedWith(self.post_json(f'/api/dictations/{recording.pk}/transcript',
+                                              {'text': 'Words.', 'machine_sha256': '0' * 64}), 409, 'words_not_ready')
+        self.assertFalse(dm.TranscriptVersion.objects.filter(kind=dm.TranscriptVersion.DOCTOR).exists())
+        self.assertFalse(dm.DictationJob.objects.exists())
+        self.assertFalse(models.AuditEvent.objects.filter(event='dictation.transcript_confirmed').exists())
+        self.dictation.refresh_from_db()
+        self.assertEqual(self.dictation.state, dm.Dictation.TRANSCRIBED)
+
+    def test_a_machine_transcript_with_no_readable_times_gives_none_never_a_guess(self):
+        unreadable = dm.TranscriptVersion.objects.create(
+            dictation=self.dictation, kind=dm.TranscriptVersion.MACHINE, text='The cecum was reached.',
+            words=[{'text': 'The', 'start': 1.5, 'end': 2.0}, 'x', None, {'text': 'cecum', 'start_ms': True,
+                                                                           'end_ms': 9}], sha256=sha('unreadable'))
+        built = views.doctor_transcript('The cecum was reached.', unreadable)
+        self.assertEqual({(w['start_ms'], w['end_ms']) for w in built['words']}, {(None, None)})
+        self.assertEqual([s['start_ms'] for s in built['segments']], [None])
+
+
+class AnswerShapeTests(DictationCase):
+    """Every answer the contract lists carries exactly its keys (ops/scan_customer.py's reader)."""
+
+    def test_every_answer_has_the_contracts_keys_and_nothing_else(self):
+        named = self.post_json('/api/dictation-print-name', {'name': 'Dr Shape Synthetic'})
+        self.assertEqual(answer_problems(named.json(), 'print_name'), [])
+        started = self.post_json('/api/dictations', start_body())
+        self.assertEqual(answer_problems(started.json(), 'start'), [])
+        dictation = dm.Dictation.objects.get(pk=started.json()['id'])
+        piece = pcm(1000)
+        uploaded = self.segment(dictation, 1, piece, x_dictation_presses='10', x_dictation_prerolls='6400')
+        self.assertEqual(answer_problems(uploaded.json(), 'segments'), [])
+        finished = self.finish(dictation, 1, len(piece))
+        self.assertEqual(answer_problems(finished.json(), 'finish'), [])
+        machine = machine_transcript(dictation, 'Words were said.')
+        confirmed = self.post_json(f'/api/dictations/{dictation.pk}/transcript',
+                                   {'text': 'Words were said.', 'machine_sha256': machine.sha256})
+        self.assertEqual(answer_problems(confirmed.json(), 'transcript'), [])
+        with_wav(self.store, dictation)
+        detail = self.client.get(f'/api/dictations/{dictation.pk}')
+        self.assertEqual(answer_problems(detail.json(), 'detail'), [])
+        signed = ds.dictation(self.membership, state=dm.Dictation.SIGNED)
+        with_files(self.store, signed)
+        signed_detail = self.client.get(f'/api/dictations/{signed.pk}').json()
+        self.assertEqual(answer_problems(signed_detail, 'detail'), [])
+        self.assertEqual(signed_detail['files'], {'pdf': True, 'docx': True})
+        self.assertEqual(signed_detail['review'], {'mark': REVIEW_MARK, 'dictation': str(signed.pk)})
+        listing = self.client.get('/api/dictations')
+        self.assertEqual(answer_problems(listing.json(), 'list'), [])
+        discarded = self.client.post(f'/api/dictations/{ds.dictation(self.membership).pk}/discard')
+        self.assertEqual(answer_problems(discarded.json(), 'discard'), [])
