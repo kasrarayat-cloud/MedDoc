@@ -4277,8 +4277,9 @@ function scanEvidenceI7(scan, earlier) {
 
 // The export mode (--practice-export): no browser and no sign-in. Writes OUT/evidence.json (schema
 // cpt-studio-walk-export-evidence@1) with i7_passed - the walk's I7 parts, the export's checks and the PDF scan's
-// evidence all holding - and a5_found_answer_changed carried from the walk evidence, which the judge reads (judge.py:
-// format_pair.walk). Exit 0 when I7 is shown, 1 otherwise, 2 on a usage error.
+// evidence all holding - and a5_found_answer_changed and base_url carried from the walk evidence, which the judge reads
+// (judge.py: format_pair.walk; the base_url held to the synthetic test instance's own address, lane M repair round 1,
+// finding M-r1-paidsafety-1). Exit 0 when I7 is shown, 1 otherwise, 2 on a usage error.
 async function runPracticeExport(opts) {
   let earlier;
   let earlierBytes;
@@ -4313,6 +4314,7 @@ async function runPracticeExport(opts) {
     schema: EXPORT_EVIDENCE_SCHEMA, run_id: `walk-export-${started.replace(/[-:.]/g, '')}-${crypto.randomBytes(4).toString('hex')}`,
     started_at: started, finished_at: isoNow(), export: path.resolve(opts.practiceExport),
     walk_evidence: { path: path.resolve(opts.evidence), sha256: sha256(earlierBytes), run_id: earlier.run_id ?? null },
+    base_url: typeof earlier.base_url === 'string' ? earlier.base_url : null,  // the instance the walk ran on
     scan_evidence: scan === null ? null : { path: path.resolve(opts.scanEvidence), sha256: sha256(scanBytes), result: scan.result ?? null },
     checks: result.checks, documents: result.documents,
     i7: { walk: walked, export: { ok: exportOk, failed: result.checks.filter(item => item.status === 'fail').map(item => item.id) }, pdf_scan: scanned },

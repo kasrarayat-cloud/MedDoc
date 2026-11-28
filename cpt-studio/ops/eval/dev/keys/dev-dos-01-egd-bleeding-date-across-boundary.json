@@ -15,7 +15,7 @@
   "canaries": ["Thaddeus Penhallow", "SYN-DEV-D101", "1958-04-27", "1120 Bramblecourt Drive", "(555) 013-5507", "8WHT-VQ3-PL20", "GIF-8834-RA"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "43255", "status": "ready", "evidence": [{"quote": "followed by bipolar thermal coagulation of the vessel until it was flattened", "page": null}]}
+      {"slot": "cpt1", "code": "43255", "status": "ready", "units": 1, "evidence": [{"quote": "followed by bipolar thermal coagulation of the vessel until it was flattened", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["43235", "43236", "43239"], "reason": "the control of bleeding includes the injection; no biopsy was taken"}

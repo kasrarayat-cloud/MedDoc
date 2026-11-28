@@ -11,14 +11,21 @@ A key that fails makes every run judged against it INVALID (8.2).
   the codes were not checked (``icd_checked`` false), which the judge never accepts.
 - **Every pointer rule** names the key's own slots (or ``O``, an optional code), its primary among its allowed, and a
   CPT slot's code; at most 12 required diagnoses (CMS-1500 item 21); the first-listed slots are required slots.
+- **One class per ICD-10-CM code** (finding M-r1-falsegreen-9): a code is one required slot's (its codes and keyed
+  alternatives), optional, under-specific or forbidden - never two, since the scorer reads a code's accepted class
+  first and never the rest.
 - **Every decision point** of a known class: an answerable one (A1 stated once, A2 across two places) with accepted
-  values and its evidence (A2: at least two passages), a must-ask one (N1, NS03, N2, N3, N4) with the answer the walk
-  gives the doctor's remaining question.
+  values - each a string with something left once folded as the scorer folds it, never blank or punctuation alone
+  (finding M-r1-falsegreen-0) - and its evidence (A2: at least two passages), a must-ask one (N1, NS03, N2, N3, N4) with
+  the answer the walk gives the doctor's remaining question.
 - **Every canary present** in the document, and found in no other document checked with it.
-- The CPT slots in the CPT or HCPCS shape, each slot id once.
+- The CPT slots in the CPT or HCPCS shape, each slot id once, each with its billed ``units``, a whole number of at
+  least one (finding M-r1-falsegreen-5: the scorer compares the units billed per code with them).
 
-It prints ids, counts and booleans only - never a quote, a title, a canary, a value or an answer: per key ``ok``,
-``icd_checked``, ``counts`` and ``problems`` [{item, check}], and ``ok`` over all.
+It prints ids, counts, booleans and the key's identity only - never a quote, a title, a canary, a value or an answer:
+per key ``ok``, ``icd_checked``, ``counts``, ``problems`` [{item, check}] and ``key_sha256`` (score.key_sha256: the
+judge holds a score to the key that passed here, and a sealed key to the hash committed before the first paid send),
+and ``ok`` over all.
 
 Command line (inside the seal; for ``--icd django`` with DJANGO_SETTINGS_MODULE=cptstudio.settings, the CPT_STUDIO_DB_*
 variables naming the scratch database, and the integrated tree's cpt-studio/ on PYTHONPATH):
@@ -42,9 +49,10 @@ from datetime import date
 from pathlib import Path
 
 if __package__:
-    from . import quote_match
+    from . import quote_match, score
 else:  # run as a script: python -B ops/eval/key_check.py ...
     import quote_match
+    import score
 
 KEY_SCHEMA = 'cpt-studio-eval-key@r3'
 RESULT_SCHEMA = 'cpt-studio-eval-key-check@1'
@@ -152,7 +160,8 @@ def check_key(key: dict, document: dict, lookup=None) -> dict:
 
     if not isinstance(key, dict) or key.get('schema') != KEY_SCHEMA:
         return {'doc_id': _dict(key).get('doc_id'), 'ok': False, 'icd_checked': False, 'counts': counts,
-                'problems': [{'item': 'key', 'check': 'schema'}]}
+                'problems': [{'item': 'key', 'check': 'schema'}],
+                'key_sha256': score.key_sha256(key) if isinstance(key, dict) else None}
     upload = _dict(key.get('upload'))
     typed = upload.get('service_date')
     if not isinstance(typed, str) or not ISO_DATE.fullmatch(typed):
@@ -177,6 +186,9 @@ def check_key(key: dict, document: dict, lookup=None) -> dict:
             problem(name, 'not_a_cpt_shape')
         if slot.get('status') not in SLOT_STATUS:
             problem(name, 'slot_status')
+        units = slot.get('units')
+        if type(units) is not int or units < 1:  # a whole number, never a word, a boolean or a fraction
+            problem(name, 'units')
         evidence(name, slot.get('evidence'), required=True)
     cpt_codes = {slot.get('code') for slot in cpt_slots.values()}
     for index, item in enumerate(_list(cpt.get('not_expected'))):
@@ -189,6 +201,11 @@ def check_key(key: dict, document: dict, lookup=None) -> dict:
     icd = _dict(key.get('icd'))
     required = {}
     to_check = []
+    class_of = {}  # one class per code: the scorer reads a code's accepted class first, and never the rest
+
+    def one_class(item, code, kind):
+        if class_of.setdefault(code, kind) != kind:
+            problem(item, 'in_two_classes')
     for index, slot in enumerate(_list(icd.get('required'))):
         name = slot.get('slot') if isinstance(slot, dict) else None
         if not name or name in required or name == 'O':
@@ -203,6 +220,7 @@ def check_key(key: dict, document: dict, lookup=None) -> dict:
                 problem(f'{name}.code[{position}]', 'not_an_icd_shape')
             else:
                 to_check.append((f'{name}.code[{position}]', code))
+                one_class(f'{name}.code[{position}]', code, f'required:{name}')
         evidence(name, slot.get('evidence'), required=True)
     counts['required_diagnoses'] = len(required)
     if len(required) > MAX_DIAGNOSES:
@@ -213,16 +231,21 @@ def check_key(key: dict, document: dict, lookup=None) -> dict:
             problem(f'icd.optional[{index}]', 'not_an_icd_shape')
         else:
             to_check.append((f'icd.optional[{index}]', code))
+            one_class(f'icd.optional[{index}]', code, 'optional')
     for index, item in enumerate(_list(icd.get('under_specific'))):
         code, slot = (item, None) if isinstance(item, str) else (_dict(item).get('code'), _dict(item).get('slot'))
         if not isinstance(code, str) or not ICD_SHAPE.fullmatch(code):
             problem(f'icd.under_specific[{index}]', 'not_an_icd_shape')
+        else:
+            one_class(f'icd.under_specific[{index}]', code, 'under_specific')
         if slot is not None and slot not in required:
             problem(f'icd.under_specific[{index}]', 'names_no_slot')
     for index, item in enumerate(_list(icd.get('forbidden'))):
         if not isinstance(item, dict) or not isinstance(item.get('code'), str) or not ICD_SHAPE.fullmatch(item['code']) \
                 or item.get('class') not in FORBIDDEN_CLASSES:
             problem(f'icd.forbidden[{index}]', 'forbidden_shape')
+        else:
+            one_class(f'icd.forbidden[{index}]', item['code'], 'forbidden')
     first = _list(icd.get('first_listed_any_of'))
     if required and not first:
         problem('icd.first_listed_any_of', 'none')
@@ -261,8 +284,11 @@ def check_key(key: dict, document: dict, lookup=None) -> dict:
         counts['decision_points'] += 1
         kind = dp.get('class')
         if kind in ANSWERABLE:
-            if not [value for value in _list(dp.get('accept')) if isinstance(value, str) and value.strip()]:
+            accepted = _list(dp.get('accept'))
+            if not [value for value in accepted if isinstance(value, str) and score.fold(value)]:
                 problem(name, 'no_accepted_value')
+            elif any(not isinstance(value, str) or not score.fold(value) for value in accepted):
+                problem(name, 'accepted_value_blank')  # '' or '.' folds to nothing, so an empty value would match it
             evidence(name, dp.get('evidence'), required=True)
             if kind == 'A2' and len(_list(dp.get('evidence'))) < 2:
                 problem(name, 'a2_needs_two_passages')
@@ -285,7 +311,7 @@ def check_key(key: dict, document: dict, lookup=None) -> dict:
         else:
             problem(f'canary[{index}]', 'canary_absent')
     return {'doc_id': key.get('doc_id'), 'ok': not problems, 'icd_checked': icd_checked, 'counts': counts,
-            'problems': problems}
+            'problems': problems, 'key_sha256': score.key_sha256(key)}
 
 
 def check_keys(pairs: list, lookup=None) -> dict:

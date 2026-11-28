@@ -2965,7 +2965,7 @@ test('the export mode writes its evidence for the judge - i7_passed and a5_found
   const dir = scratch();
   const root = writeExport(path.join(dir, 'export'), enc);
   const evidenceFile = path.join(dir, 'walk-evidence.json');
-  fs.writeFileSync(evidenceFile, JSON.stringify(earlierOf(enc)));
+  fs.writeFileSync(evidenceFile, JSON.stringify({ ...earlierOf(enc), base_url: 'http://127.0.0.1:9941' }));
   const scanFile = path.join(dir, 'scan-evidence.json');
   fs.writeFileSync(scanFile, JSON.stringify({ schema: walk.SCAN_EVIDENCE_SCHEMA, result: 'pass', encounters: [{ id: enc.id, status: 200, reports: 2 }] }));
   const quiet = async argv => {
@@ -2988,6 +2988,8 @@ test('the export mode writes its evidence for the judge - i7_passed and a5_found
   assert.equal(evidence.i7_passed, RELEASE3, JSON.stringify(evidence.i7));
   assert.equal(code, RELEASE3 ? 0 : 1);
   assert.equal(evidence.walk_evidence.sha256, sha(fs.readFileSync(evidenceFile)));
+  // the instance the walk ran on, carried for the judge, which holds it to the test instance's (lane M repair round 1)
+  assert.equal(evidence.base_url, 'http://127.0.0.1:9941');
   assert.equal(fs.statSync(path.join(out, 'evidence.json')).mode & 0o777, 0o600);
   assert.equal(await quiet(argv(out)), 2);  // never over an earlier evidence
   const unscanned = path.join(dir, 'unscanned');

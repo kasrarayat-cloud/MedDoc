@@ -31,14 +31,20 @@ The sections (D-X-59). The message's text blocks are joined in order and read li
 exactly `ANSWER q<n>` (the finder's) or `VERIFY q<n>` (the checker's): case-sensitive, n a whole number without a
 leading zero, nothing before it and only white space after it. A section starts at a marker and ends at the next marker
 of its kind, at a line holding END (white space aside), at a fence, at a marker-like line, or at the start of the final
-answer, after which nothing starts a section. A marker-like line is one that begins - after white space, list or quote
-marks, a number, or a heading's or emphasis's marks - with "answer" or "verify" in any letter case and a q-numbered id
-("ANSWER Q1", "answer q1", "## ANSWER q1", "1. VERIFY q2", "**ANSWER q3** (the biopsy)"), the other kind's marker
-included: it starts no section and ends the one it is in, so a citation after a malformed marker never falls to the
-question before it. A heading, and prose that names a line or a code ("line L1 (45380)"), end nothing: the coder's
-line-label rule (result._MARKER_LIKE) is not applied. A citation counts for the section its text block lies in; every
-citation of a block that itself holds a section change counts for none, because the code cannot tell which part of the
-block each one belongs to (as result.citations). A question whose marker opens more than one section is not used.
+answer, after which nothing starts a section. A marker-like line is one that begins - after anything that is not a
+letter: white space, list, quote, table, heading or emphasis marks, a number - with "answer" or "verify" in any letter
+case, then anything that is neither a letter nor a digit (none, white space, a colon, brackets, a dash, emphasis), and a
+q-numbered id, white space allowed after its q ("ANSWER Q1", "answer q1", "## ANSWER q1", "1. VERIFY q2", "**ANSWER q3**
+(the biopsy)", "ANSWER: q2", "**ANSWER:** q2", "• ANSWER q2", "| ANSWER q2 |", "ANSWER (q2)", "ANSWER - q2", "ANSWERq2",
+"ANSWER q 2"), the other kind's marker included: it starts no section and ends the one it is in, so a citation after a
+malformed marker never falls to the question before it (refutation round 1, A-r1-support-0). A line that puts a word
+before "answer" or between it and the id ("Next, ANSWER q2", "Answer to q2") is prose and ends nothing - so a
+restatement inside a section ("Answer to q1: yes") never ends it -, a recorded limit. A heading, and prose that names a
+line or a code ("line L1 (45380)"), end nothing: the coder's line-label rule (result._MARKER_LIKE) is not applied. A
+citation counts for the section its text block lies in; every citation of a block that itself holds a section change
+counts for none, because the code cannot tell which part of the block each one belongs to (as result.citations). A
+question whose marker opens more than one section is not used, and none of its citations counts: no passage is kept for
+it, so a conflict of it offers no option (refutation round 1, A-r1-support-1).
 
 V0 and the agree rule (R3-10 item 3; structural only). A found answer is used only when every one of these holds, read in
 this order (the first that fails is its row's reason):
@@ -58,7 +64,8 @@ this order (the first that fails is its row's reason):
    "alone" is exactly true (NOT_ALONE): the checker's own judgement, given with the whole document in view; code reads
    the field and cannot verify it (D-F-38).
 Only the questions that pass the structural part - every rule before the hold - are put to the answer checker.
-Anything else is not used: the question stays the doctor's, its located passages kept as help.
+Anything else is not used: the question stays the doctor's, its located passages kept as help (none for a question whose
+marker opens more than one section).
 
 The rows (R3-13, D-F-18). found_rows gives one row per askable question - FoundAnswer's fields - accepted or not: the
 question as asked, the finder's outcome (when it is one of OUTCOMES), answer and value, its located passages ({text,
@@ -71,7 +78,10 @@ document's citation carries character indices): "The document says: «…» (pag
 conflict (studio.models.CodingAnswer.chosen_from), and 'Passage (page N), the document\'s own words: "…"' in the next
 round's block (R3-12). A conflict is offered as options only when the finder's outcome is "conflicting", at least two
 distinct passages are located, and every one's chosen rendering fits a member's answer (2,000 characters); otherwise none
-is an option and all are help (D-F-33: no option selectively included or omitted).
+is an option and all are help (D-F-33: no option selectively included or omitted). Two passages are distinct when their
+words differ once white space is folded, or their pages differ - the key the page shows passages by
+(studio.customer.found_quotes), so the answers endpoint accepts exactly the options the page offers: one sentence cited
+at two places of a pasted text is one passage, never two options (refutation round 1, A-r1-support-2).
 """
 from __future__ import annotations
 
@@ -244,8 +254,10 @@ class Reply(NamedTuple):
     repeated: frozenset
 
 
-# a line that would be a marker but for its letter case or the marks around it (module docstring: the sections)
-_MARK_LIKE = re.compile(r'[\s#*_>~`+\-.()\[\]0-9]*(?i:answer|verify)\s+(?i:q)[0-9]+\b')
+# a line that would be a marker but for its letter case or the marks around it (module docstring: the sections): after
+# anything that is not a letter, "answer" or "verify" in any case, then anything that is neither a letter nor a digit,
+# and a q-numbered id (white space allowed after its q)
+_MARK_LIKE = re.compile(r'[\W\d_]*(?i:answer|verify)[\W_]*(?i:q)\s*[0-9]+\b')
 _FENCE = re.compile(r'[ \t]*(?:`{3,}|~{3,})')  # a line opening or closing a fenced block
 
 
@@ -395,7 +407,9 @@ def structural(questions, finder: Reply, document) -> list[dict]:
     rows = []
     for question in questions:
         key = question['id']
-        cited = finder.cited.get(key, [])
+        # a question whose marker opens two sections keeps none of their citations: the code cannot tell which section
+        # was meant for it, so no passage of either is its (help or a conflict's option)
+        cited = [] if key in finder.repeated else finder.cited.get(key, [])
         quotes = [quote for quote in (located(citation, document) for citation in cited) if quote is not None]
         row = {'question_key': key, 'question': question['text'], 'outcome': '', 'answer': '', 'value': '',
                'quotes': quotes, 'checker_citations': [], 'verdict': '', 'alone': None, 'accepted': False,
@@ -514,13 +528,18 @@ def passage_rendering(quote: dict) -> str:
 def options(row: dict) -> list[str]:
     """The options a found answer offers (D-F-33, D-X-66): each distinct located passage's chosen rendering, in order,
     when the finder's outcome is "conflicting", at least two distinct passages are located and every rendering fits a
-    member's answer; otherwise none, and every passage is help."""
+    member's answer; otherwise none, and every passage is help. Distinct: other words once white space is folded, or
+    another page - the page's own key (studio.customer.found_quotes), the first passage of each kept."""
     if row.get('outcome') != CONFLICTING:
         return []
-    distinct = []
+    distinct, seen = [], set()
     for quote in row.get('quotes') or ():
-        if isinstance(quote, dict) and isinstance(quote.get('text'), str) and quote not in distinct:
-            distinct.append(quote)
+        if isinstance(quote, dict) and isinstance(quote.get('text'), str) and quote['text'].strip():
+            page = quote.get('page')
+            key = (' '.join(quote['text'].split()), page if type(page) is int and page > 0 else None)
+            if key not in seen:
+                seen.add(key)
+                distinct.append(quote)
     rendered = [chosen_rendering(quote) for quote in distinct]
     if len(rendered) < 2 or any(len(text) > CODING_ANSWER_CHARS for text in rendered):
         return []

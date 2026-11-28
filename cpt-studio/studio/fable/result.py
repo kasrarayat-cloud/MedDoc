@@ -126,7 +126,7 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
 - the reader's diagnoses are the lines D1..Dn and the checker's missed ones E1..Ek, by their place in their lists, each
   {line, code, listed_status, reason, question, evidence, status, listed_by, second_check}; a status the instructions do
   not allow is kept as written (listed_status) and the line is needs_review; a reason or a question in another shape is
-  kept (as its JSON text; a question for the console's dangling references);
+  kept (a reason as its JSON text; a question for the console's dangling references, given ``diagnoses``);
 - the combination on D lines, the same glue rule: a D line keeps the reader's status only when the diagnosis reviews
   that belong to it (naming its line and its code, read dotted, case and white space aside) all say exactly agree (at
   least one) and no diagnosis review is unplaced; otherwise needs_review, both reasons kept. A diagnosis review that
@@ -137,13 +137,19 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   correct_diagnosis_pointers (D-F-32). A pointer names the D or E line whose label it is (resolve_pointers); one naming
   none is kept and listed for the console (dangling_pointers). Nothing chooses between or replaces pointers;
 - questions: "affects" and question ids may name D and E lines, an affected dotless diagnosis code read dotted too; a
-  needs_answer diagnosis that no question names gets CPT Studio's own question, as a code line does;
+  needs_answer diagnosis that no question names gets CPT Studio's own question, as a code line does; the operator
+  console's lists (dangling_references, shared_ids) read the D and E lines and the diagnosis reviews as the combination
+  reads them, given ``diagnoses`` - the round's own mode, so a round coded with ICD-10 off keeps release 2's lists;
 - citations: DX D<n>, DXREVIEW D<n> and DXMISSED E<k> markers start and end sections as the code markers do, for the
   answer that writes them, a quote filed under a D or E line only when its marker's code (read dotted) is that line's
   code; a line that is no marker of the answer's own ends a section too when it is led by DXREVIEW or DXMISSED as an
   upper-case word, by DX, DXREVIEW or DXMISSED in any case and a line label, or by LINE, REVIEW, MISSED or "diagnosis"
-  in any case and a D or E label - so a diagnosis quote never falls to the code line before it, while a line naming no
-  label ("Diagnosis: polyp", "DX: polyp") ends nothing and an answer with no diagnosis section reads as in release 2.
+  in any case and a D or E label (white space and emphasis marks around at most one ':', '#', '.' or '-' between the
+  word and the label, whose number never goes on as a dotted code) - so a diagnosis quote after such a line never
+  falls to the code line before it, while a line naming no label ("Diagnosis: polyp", "DX: polyp", "DX: D12.5, the
+  adenoma") ends nothing and an answer with no diagnosis section reads as in release 2. A line naming a diagnosis
+  without a label, or with other words ("DX K63.5", "Missed diagnosis E1 (K21.00)"), ends nothing either: R3-7's rule
+  is a label after those words, and a quote after such a line stays in the section it is in.
 """
 from __future__ import annotations
 
@@ -200,15 +206,22 @@ _DX_MARKER = re.compile(rf'(?:#+ )?({DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK})
 # a line that is no marker of the answer's own but reads like a diagnosis one - led (after any list or emphasis marks)
 # by DXREVIEW or DXMISSED as an upper-case word; by DX, DXREVIEW or DXMISSED in any case and then a line label (D, E, L
 # or M: "dx d1 k63.5", "DX L1 K63.5"); or by LINE, REVIEW, MISSED or "diagnosis" in any case and then a D or E label
-# ("REVIEW D1", "Diagnosis D2:"): it ends the current section, so a citation after it never falls to the line before
-# it, a code line's above all. A line naming no label ends nothing - "Diagnosis: polyp", "DX: polyp" - so an answer
-# with no diagnosis section reads as release 2 reads it (replay parity, F3)
+# ("REVIEW D1", "Diagnosis D2:") - the word and the label apart by white space and emphasis marks around at most one
+# ':', '#', '.' or '-' (_DX_GAP: "**DX** D2", "`DX` D2", "*Dx*: D2"; refutation round 1, C-r1-dataloss-0): it ends the
+# current section, so a citation after it never falls to the line before it, a code line's above all. A label is its
+# letter and a number that does not go on as a dotted code (_DX_NUMBER: "DX: D12.5, benign neoplasm" and "Diagnosis:
+# E11.9" name a code, not a label; C-r1-falsegreen-1). A line naming no label ends nothing - "Diagnosis: polyp", "DX:
+# polyp", "DX: K63.5, the polyp", "DX: D12.5, the adenoma" - so an answer with no diagnosis section reads as release 2
+# reads it (replay parity, F3). A known limit: a dotless code that is a label's letter and digits only ("DX: D125")
+# reads as the label it also is and ends the section - its quote goes to the document (fail closed), never to a line
+_DX_GAP = r'[ \t*_`~]*[:#.-]?[ \t*_`~]*'
+_DX_NUMBER = r'[0-9]+(?![0-9]|\.[A-Za-z0-9])'
 _DX_MARKER_LIKE = re.compile(
     rf'[\s#*>_`~+.()\-0-9]*(?:(?:{DX_REVIEW_MARK}|{DX_MISSED_MARK})(?![A-Za-z0-9])'
-    rf'|(?i:{DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK})[ \t]*[:#.-]?[ \t]*'
-    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}{READER_LINE}{MISSED_LINE}])[0-9]'
-    rf'|(?i:diagnosis|{READER_MARK}|{CHECKER_MARK}|{MISSED_MARK})[ \t]*[:#.-]?[ \t]*'
-    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}])[0-9])')
+    rf'|(?i:{DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK}){_DX_GAP}'
+    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}{READER_LINE}{MISSED_LINE}]){_DX_NUMBER}'
+    rf'|(?i:diagnosis|{READER_MARK}|{CHECKER_MARK}|{MISSED_MARK}){_DX_GAP}'
+    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}]){_DX_NUMBER})')
 _DX_ROLE_MARKS = {'reader': {DX_MARK: DX_LINE}, 'checker': {DX_REVIEW_MARK: DX_LINE, DX_MISSED_MARK: DX_MISSED_LINE}}
 
 
@@ -524,7 +537,7 @@ def unmatched_reviews(codes: object, checker: object) -> list[dict]:
     return out
 
 
-def dangling_references(reader: object, checker: object) -> list[dict]:
+def dangling_references(reader: object, checker: object, *, diagnoses: bool = False) -> list[dict]:
     """The references of a round's two answers (each as stored) that name no question - an id naming no question its
     author was shown, or an item of question_ids in a shape that names no question (module docstring) - for the
     operator console: each {'item' (the line: "L2", "M1"; or "review 3", its place in the checker's reviews), 'code'
@@ -532,13 +545,23 @@ def dangling_references(reader: object, checker: object) -> list[dict]:
     integer)}, the reader's lines first, then
     the checker's reviews, then its missed codes. A question defined only on a line or a review (a question object
     with an id) is a question its author was shown. A part that cannot be read (an answer stored before this reading
-    of the shape) is left out: it named nothing and defines nothing."""
+    of the shape) is left out: it named nothing and defines nothing.
+
+    With ``diagnoses`` - a round coded with ICD-10 on (release 3, R3-7; the round's own mode, D-X-54, as the console's
+    round card reads it) - the answers are read as combine reads them with diagnoses: the reader's diagnosis lines
+    ("D1"..) after its code lines, and the checker's diagnosis reviews ("diagnosis review 2": its place in its list) and
+    missed diagnoses ("E1"..) after its missed codes, each with its code as read (a dotless diagnosis code dotted), name
+    and define ids as code lines and reviews do; a diagnosis's or a diagnosis review's "question" in a shape no line's
+    question has is listed with what else names no question (refutation round 1, C-r1-dataloss-2 and C-r1-routing-4).
+    Without it, release 2's reading: the combination of a round coded with ICD-10 off never read those parts, so an id
+    defined only there named no question for it."""
     reader = reader if isinstance(reader, dict) else {}
     checker = checker if isinstance(checker, dict) else {}
-    known = {'reader': set(_definitions(reader, 'reader')), 'checker': set(_definitions(checker, 'checker'))}
+    known = {'reader': set(_definitions(reader, 'reader', diagnoses)),
+             'checker': set(_definitions(checker, 'checker', diagnoses))}
     both = known['reader'] | known['checker']
     out = []
-    for where, item, author in _items(reader, checker):
+    for where, item, author in _items(reader, checker, diagnoses):
         names = known['reader'] if author == 'reader' else both
         refs = item['refs']
         out += [{'item': where, 'code': item['code'], 'reference': written}
@@ -547,29 +570,36 @@ def dangling_references(reader: object, checker: object) -> list[dict]:
     return out
 
 
-def shared_ids(reader: object, checker: object) -> list:
+def shared_ids(reader: object, checker: object, *, diagnoses: bool = False) -> list:
     """The question ids both answers of a round (each as stored) define, compared case-insensitively, for the operator
     console (F3 of the D370 round 2): each as the reader first wrote it (an integer stays an integer), in the reader's
     order. A reference of the checker's to such an id reaches every question that carries it in either answer, which
     is one question where their texts are the same (today's merge: a checker restating the reader's question, its id
     and all, adds no question); a reader line's reference reaches the reader's only (module docstring: Questions). An
     id is listed even when its two definitions merged into one question (G1 of round 3): another question carrying it
-    in either answer can still give a reference more than one. A part that cannot be read defines nothing."""
+    in either answer can still give a reference more than one. A part that cannot be read defines nothing. With
+    ``diagnoses`` (a round coded with ICD-10 on: dangling_references), the ids its diagnosis lines and diagnosis reviews
+    define count too."""
     reader = reader if isinstance(reader, dict) else {}
     checker = checker if isinstance(checker, dict) else {}
-    theirs = _definitions(checker, 'checker')
-    return [written for key, written in _definitions(reader, 'reader').items() if key in theirs]
+    theirs = _definitions(checker, 'checker', diagnoses)
+    return [written for key, written in _definitions(reader, 'reader', diagnoses).items() if key in theirs]
 
 
-def _items(reader: dict, checker: dict) -> list[tuple[str, dict, str]]:
+def _items(reader: dict, checker: dict, diagnoses: bool = False) -> list[tuple[str, dict, str]]:
     """[(where, the item as read, its author)] of the lines, reviews and missed codes of two stored answers that can
     be read, for the operator console: the reader's lines ("L1"..), then the checker's reviews ("review 1"..: its place
-    in its list), then its missed codes ("M1"..). A part that cannot be read is left out."""
+    in its list), then its missed codes ("M1"..). With ``diagnoses`` (release 3: dangling_references), also the
+    reader's diagnosis lines ("D1"..) after its code lines, and the checker's diagnosis reviews ("diagnosis review 1"..:
+    its place in its list) and missed diagnoses ("E1"..) after its missed codes, each as combine reads it with
+    diagnoses. A part that cannot be read is left out."""
     out = []
     try:
         out += [(line['line'], line, 'reader') for line in _reader_lines(reader)]
     except Unreadable:
         pass
+    if diagnoses:  # release 3 (R3-7): the reader's diagnosis lines, as combine reads them
+        out += [(line['line'], line, 'reader') for line in _dx_lines(reader, 'diagnoses', DX_LINE)[0]]
     reviews = checker.get('reviews')
     for number, item in enumerate(reviews if isinstance(reviews, list) else (), start=1):
         try:
@@ -580,13 +610,19 @@ def _items(reader: dict, checker: dict) -> list[tuple[str, dict, str]]:
         out += [(line['line'], line, 'checker') for line in _missed_lines(checker)]
     except Unreadable:
         pass
+    if diagnoses:  # and the checker's diagnosis reviews (one that cannot be read names nothing), then its missed ones
+        for number, item in enumerate(_dx_items(checker.get('diagnosis_reviews')), start=1):
+            review = _dx_review(item)
+            if review is not None:
+                out.append((f'diagnosis review {number}', review, 'checker'))
+        out += [(line['line'], line, 'checker') for line in _dx_lines(checker, 'missed_diagnoses', DX_MISSED_LINE)[0]]
     return out
 
 
-def _definitions(parsed: dict, author: str) -> dict[str, object]:
+def _definitions(parsed: dict, author: str, diagnoses: bool = False) -> dict[str, object]:
     """{id (as compared) -> the id as first written} of the ids an answer (as stored) defines: its top-level questions',
-    then those of the question objects its lines, reviews and missed codes write on themselves. A part that cannot be
-    read defines none."""
+    then those of the question objects its lines, reviews and missed codes - with ``diagnoses``, its diagnosis lines and
+    diagnosis reviews too (_items) - write on themselves. A part that cannot be read defines none."""
     found: dict[str, object] = {}
     try:
         for asked in _asked(parsed, author):
@@ -594,7 +630,7 @@ def _definitions(parsed: dict, author: str) -> dict[str, object]:
                 found.setdefault(_key(asked.id), asked.written)
     except Unreadable:
         pass
-    for _where, item, _author in _items(parsed, {}) if author == 'reader' else _items({}, parsed):
+    for _where, item, _author in _items(parsed, {}, diagnoses) if author == 'reader' else _items({}, parsed, diagnoses):
         for own in item['asked']:
             if own.id is not None:
                 found.setdefault(_key(own.id), own.written)

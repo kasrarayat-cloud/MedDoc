@@ -14,7 +14,7 @@
   "canaries": ["Elena Vasquez", "SYN-GI-0002"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "43239", "status": "ready", "evidence": [{"quote": "Two cold forceps biopsies were taken from the gastric antrum for histology and Helicobacter pylori assessment.", "page": null}]}
+      {"slot": "cpt1", "code": "43239", "status": "ready", "units": 1, "evidence": [{"quote": "Two cold forceps biopsies were taken from the gastric antrum for histology and Helicobacter pylori assessment.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["43235"], "reason": "a diagnostic EGD is included in the biopsy code"},

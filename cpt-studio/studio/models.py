@@ -1309,7 +1309,9 @@ class AnswerHold(ImmutableModel):
     document search, set on the admin host. While one stands - no AnswerHoldRelease names it - no answer step starts, no
     found answer is accepted, no automatic round is queued and a member's "Use" is refused. A hold given
     ``withdraw_since`` (a date) gives every found answer in force whose use was recorded on or after it a WITHDRAWN act
-    when it is set; a release never reinstates one. Installation-wide, so it names no workspace and has no path to an
+    when it is set - in a transaction of its own after the hold's: if that fails, the hold stands, the holds page names
+    the found answers still in force and runs the withdrawal again under the same hold (studio.operator.run_withdrawal)
+    -; a release never reinstates one. Installation-wide, so it names no workspace and has no path to an
     encounter (no disposal reaches it). Shaped like InterpreterHold: append-only, standing until its release."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     note = models.TextField()
