@@ -6177,3 +6177,133 @@ Source: WRITE2-RESULT.json. Governs with R3-LEAD-DECISIONS.md and -2.md (this fi
 
 (Copied from the lead's decisions files and the write phase's questions named above, by their sha256, on 2026-11-28 by
 session 799ffbc5, the lead's merge agent.)
+
+### Session record, 2026-11-28 (799ffbc5) — release 3: D-X-82 to D-X-89 and the lead's decisions-6 to -8, recorded at the integration
+
+Recorded by the lead on `feat/cpt-r3-integration-20261128`, in one documents-only commit on top of `614ff9736` (repair
+round 2's integration head, whose full suite passed), before lane A's phase-A2 merge. Decisions-6 and -7 were made at
+~06:45Z and ~12:00Z and acted on by the lanes the same day; their record is late, which is the gap the package review
+found (round 1, PKG-TRUTH). Nothing above this entry is changed and no line is removed. Each file wins where an earlier
+one differs (decisions-8 over -7, -7 over -6, -6 over -5), as each file says; D-X-89 refines decisions-7's "write only"
+for release 2's install window.
+
+**Sources, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-6.md` (`a67c1394ec4466a809344561c36fa8092c354107c113146343c8c543f63ef838`); `R3-LEAD-DECISIONS-7.md` (`cba55c503b7c896fa8819b41efcab9bc98ef26409575078fea5a96f2c6dbb99c`); `R3-LEAD-DECISIONS-8.md` (`8d7f3c054aa360011bd643bda66e03bf03c1b25dcda9869346c90d97ffe6b978`).
+The results they answer are in the same folder (`TEST1-RESULT.json`, `REPAIR-R1-RESULT.json`, `REPAIR-R2-RESULT.json`)
+and in `/home/claude/cpt-r3-20261126/release/R3-PKG-R1-RESULT.json`, cited here, not copied.
+
+#### `R3-LEAD-DECISIONS-6.md`, copied verbatim
+
+# Release 3: the lead's decisions after test wave 1 (2026-11-28 ~06:45Z). Wins where earlier differ.
+
+Test wave 1 (TEST1-RESULT.json): every lane's proofs pass (F 22/22, R 17, C 43/43, A 93/93, U 45/45, M 94). Integration
+head 39a91d6d5: full suite run 1 FAILED on ONE error (lane U's tests/test_customer_r3.py:728, a mock's call signature after
+lane A's one-name rule); everything else passed (Django 2017, ops 1206, verification 40, walk 128/128, app 238/238); browser
+gates 128/128 and 18/18; CI must-run block 25 OK; request identity 11 OK (C's F2 pins filled).
+
+- U-FIX: lane U fixes tests/test_customer_r3.py:728 and finishes L-12/A-15 in its file: customer.py's two calls
+  (around :859 and :1261) pass user, round_ and withdrawn to decisions.allowed_actions, so the page never offers an agent
+  the Approve that record refuses; a test where an agent opens such a round.
+- D-X-82 (F12, decided BEFORE the official free-table run): "ICD lookup at or under 1 ms" becomes: each check_codes lookup
+  at or under 5 ms round trip and 3 ms server planning plus execution, measured on the integration under a quiet slot.
+  Reason: a round makes two lookups beside AI sends that take seconds, so 10 ms is invisible to a doctor; lane R measured
+  2.8-3.3 ms round trip (1.7-1.9 ms server) at load ~8. Recorded in the rulings with the rest.
+- Host rule corrections: never put node or Chromium under ulimit -v (Chromium SIGTRAP, node WebAssembly out of memory);
+  every lane sets CPT_STUDIO_GUNICORN_PORTS to its own range (test_web_process defaults to 9400-9449, lane R's range).
+- REFUTATION now, per lane, with the release-3 workflow (/home/claude/cpt-r3-20261126/lead/cpt-r3-lane-refute.js): each lens
+  attacks the lane's OWN commits (git log --first-parent --no-merges a680d837b..<head>; the merged integration head is
+  context, not subject). C and A are the clinical generation path (mandatory). Findings are verified independently;
+  the lead triages; repairs follow in rounds.
+
+#### `R3-LEAD-DECISIONS-7.md`, copied verbatim
+
+# Release 3: the lead's decisions after repair round 1 and refutation round 2 (2026-11-28 ~12:00Z). Wins where earlier differ.
+
+Round 2 (REPAIR-R1-RESULT.json): every round-1 finding answered; round 2 found 6 HIGH, 20 MEDIUM, 18 LOW (round 1: 18, 32,
+14). The integration suite at 2dc1ee439 failed on six walk tests (lane M's ops/test_walk.cjs against lane U's contract:
+$.round.found_used and the export contract) and on the 18,000 timing test.
+
+- D-X-83 (STRUCTURAL, ends the marker treadmill; memory: word-list repairs do not converge, rule by principle). The
+  auto-answer step's reply reader (lane A) and the diagnosis section reader (lane C) FAIL CLOSED: a line is
+  marker-like when, after removing markdown emphasis (* and _), bullets, list numbering or lettering, surrounding
+  punctuation and case, it begins with a marker word (ANSWER, VERIFY, END, DX, DXREVIEW, DXMISSED, or the reader's other
+  section words). Any marker-like line that is not EXACTLY the canonical form, and any repeated or out-of-order marker,
+  makes the WHOLE reply unusable for the step: lane A records answers.searched as 'malformed' and writes no found-answer
+  row (the doctor's question stays open, as with no reply); lane C sends every diagnosis line of that round to
+  needs_review with the reason 'the reply's diagnosis sections could not be read exactly'. No partial filing ever. Each
+  lane's tests plant one case per normalization (emphasis, bullet, number, letter, case, missing q, repeated, out of
+  order) and a mutant that restores partial filing.
+- D-X-84 (lane U, structural): every stored report carries the state it was made from (the round's id, the newest
+  found-answer act, the installed ICD-10-CM release set); serving checks that state against the current one and makes the
+  report again when any differs - a withdrawal or an install in flight can never leave a stale report current.
+- Repair round 2: every HIGH and MEDIUM in lane*/REFUTE-R2-FINDINGS.json, LOWs where cheap; lane M also makes the six
+  walk tests pass against lane U's contract (or files the contract difference for U), with lane U's help through NEEDS.
+- Then: a CHECK of every fixed finding (one checker per lane), and ONE focused clinical lens each on lanes A and C over
+  D-X-83's new readers (a HIGH remained on the clinical path). No further fresh rounds (D451, D457).
+- Host: the release 2 install window 15:00-18:00Z: both hold flags are set from 14:40Z; agents write only then.
+
+#### `R3-LEAD-DECISIONS-8.md`, copied verbatim
+
+# Release 3: the lead's decisions, 8 (2026-11-28 ~14:25Z)
+
+After the install package's derivation and review round 1 (wf_8f8e8e04-b4d; `release/R3-PKG-R1-RESULT.json`: 0 HIGH,
+6 MEDIUM, 3 LOW verified real). These decisions govern the package's repair round 1. Earlier decisions stand.
+
+**D-X-85 · R3-N5 confirmed: the web's connections gate keeps a 900 s margin over CONN_MAX_AGE (3,600 s).**
+The package's reasoning holds: CONN_MAX_AGE renews a connection only at its worker's next request, and in a quiet window
+the web's only steady traffic is the 30 s health check spread over four workers, so a gate at exactly 3,600 s would stop
+about one reading in eight with nothing wrong. A connection the web does not own is caught by the container-age bound
+(older than the web container, +5 s), not by the age bound. The read-script mutants that pin the count, the age and the
+margin stay as they are.
+
+**D-X-86 · Who decides what in release 3's declaration: D422 is quoted with its scope; money is D436's.**
+- D422 is quoted with its recorded scope (release 1's install) and its limit, as release 2's declaration does: not
+  permission to delete data, to spend or agree anything, or to make or hand out a key. Applying "no further yes is
+  asked" to release 3's class-b items is the session's reading (D427, D428, D-F-29, BUILD-PLAN section 7), said as such.
+- Class b cites the recorded standard D428 (C10), as release 2 did.
+- Class d (money): the paid program spends only inside the owner's own ceiling, D436's $20, checked before every act
+  (D-X-77 (4)), one pair at a time, its total measured and stated (a placeholder filled from the judge's within-ceiling
+  value). Nothing past $20 is spent without his yes. The runaway residual of one send (up to about $3.9, D-X-77 (5)) is
+  told to him with the first pair's report, as D-X-77 (5) already says. The declaration cites D436 for the spend, never
+  D422. No key is made or handed out and no data is deleted by release 3's install.
+
+**D-X-87 · The features' values at the install follow the owner's answer; the package carries both routes.**
+The lead asked the owner on 2026-11-28 (after the package review) whether release 3 installs with ICD-10 `on` and the
+auto-answer agent `show` for GI. The design installs both `off` (FEATURES-SPEC 9.9), and D-F-45 keeps the agent off on
+the live site until the Anthropic BAA or the owner's confirmation.
+- **If he says yes**: a reviewed change of `ops/install.py`'s constants (ICD10 `on`, AUTO_ANSWER `show`,
+  FEATURE_SPECIALTIES unchanged `('gastroenterology',)`, ANSWER_EFFORT unchanged `high`) with `ops/test_install_r3.py` /
+  the release-3 installer tests and the "installs both features off" comments, landed BEFORE the revision that the paid
+  stands and the final suite are taken on. ICD10 is `on`, never `checker`, unless I9's report is in before that revision
+  (D-F-4). The declaration quotes his words with their transcript time as D-F-45's confirmation. `auto` waits 14 days
+  after the install with no switch-back (D-F-43), unchanged.
+- **If he has not answered when the declaration is committed**: both `off`, said plainly in the told paragraph and the
+  runbook; turning either on later is FEATURES-SPEC 9.9's reviewed constant change and an `app` phase.
+- The package carries both routes: a conditional placeholder for the told text (FEATURES_NOTICE) and for the
+  "Feature settings at install:" line, filled from the decision; BUILD-PLAN:46's "turns on at the install" and every
+  sentence that assumes either route are rewritten to name the placeholder.
+
+**D-X-88 · Two guards the package adds.**
+1. Lane A's phase A2 (R3-11's step in the code job, the purposes split, the automatic round, CODE_STALE_SECONDS 5,400)
+   is being built now (wf_9f690e43-d37, branch `feat/cpt-r3-auto-answer-a2-20261128`); it was not in 0cbc6dd2b,
+   2dc1ee439 or 614ff9736. The package records it as gap R3-G7, stops calling any A2 sentence "read in the code", and adds
+   a read at REVISION_40 (git show of `studio/jobs.py`: `PURPOSES` holds the answer purposes, `DECIDING_PURPOSES` exists,
+   `CODE_STALE_SECONDS = 5400`) to R3-N21's list, RUNBOOK item 7 and PLACEHOLDERS, stopping on a mismatch.
+2. `act_r3.sh`'s app phase refuses (exit 9, door never called) when the revision's AUTO_ANSWER is anything but `off` and
+   the declaration carries no line naming the owner's confirmation or the BAA's signing with its time; a matching stop
+   condition in the declaration, a simulator case, and a bound in `post_check_r3.sh`.
+
+**Recording.** Decisions-6 (D-X-82, U-FIX), -7 (D-X-83, D-X-84) and this file (D-X-85 to D-X-88) are recorded in
+`docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` with `RULINGS.md` rows, in a docs-only commit on the integration
+branch once its current workflow (wmvjfi7gt) has ended, before the declaration's commit. The package's closed set of
+rulings becomes D-X-35 to D-X-88 and decisions-2 to -8, through a placeholder for the last number so a later decision
+does not need a package edit.
+
+**D-X-89 · The host during release 2's install window (15:00-18:00Z), refining decisions-7's "write only".**
+While the two QUIET-HOLD flags stand, an agent may run single Django test modules or single Python unittest modules,
+one process at a time, under `nice -n 10` and `ulimit -v 6291456`, against the test PostgreSQL (127.0.0.1:55461, never
+the live `cpt-studio-db`); no full suite, no node or browser test, no docker, no server on 9150 or 9151. Reason: the
+install's host-sensitive gates are the preflight's load (1-min load under 10) and its disk, which single niced modules
+do not threaten; "write only" would idle release 3's critical path (the A2 refutation and the repairs) for three hours.
+The flags' own text states the rule, and the lead lifts them once the install's post-check (window step g) has passed.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-28 by session 799ffbc5, the lead.)
