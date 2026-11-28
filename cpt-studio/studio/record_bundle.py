@@ -116,14 +116,17 @@ def _decisions(round_) -> list:
     return [{'line': row.line, 'code': row.code, **customer.decision_json(row)} for row in rows]
 
 
-def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=frozenset()) -> dict:
+def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=frozenset(), user=None,
+                 withdrawn=None) -> dict:
     """One round of record.json (module docstring); its diagnoses' allowed actions are the page's - by the round's own
     ICD-10 mode, for a member who may review (U-Q1). ``found`` and ``members``: the encounter's found answers and its
-    workspace's members, read once for every round (record_json)."""
+    workspace's members, read once for every round (record_json). ``user`` and ``withdrawn``: the page's
+    (customer.acting), so no line or diagnosis offers an agent an approval on a round carrying a found answer CPT Studio
+    withdrew, as on the page (the lead's decisions-5 L-12, decisions-6 U-FIX)."""
     context = round_.context if isinstance(round_.context, dict) else {}
     current = state.current_decisions(round_) if round_.state == Round.DONE else {}
     # the page's own rows: each code row with its pointers and CPT-line fact, each note computed as the page computes it
-    view = customer.coded_round(round_, current, can_review, savepoint=True)
+    view = customer.coded_round(round_, current, can_review, savepoint=True, user=user, withdrawn=withdrawn)
     named = {item['line']: item['code'] for item in view.diagnoses}
     return {'number': round_.number, 'trigger': round_.trigger, 'state': round_.state,
             'created_at': customer.iso(round_.created_at), 'started_at': customer.iso(round_.started_at),
@@ -143,10 +146,12 @@ def record_json(encounter, membership, *, now=None) -> dict:
     can_review = bool(membership.can_review)
     found = customer.found_records(encounter)
     members = customer.workspace_members(encounter) if found.rows else frozenset()
+    user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
     rounds = Round.objects.filter(encounter_id=encounter.pk).order_by('number')
     return {'format': FORMAT, 'generated_at': customer.iso(now),
-            'document': customer.encounter_json(encounter, membership, now=now),
-            'rounds': [round_record(round_, can_review, found=found, members=members) for round_ in rounds]}
+            'document': customer.encounter_json(encounter, membership, now=now, user=user),
+            'rounds': [round_record(round_, can_review, found=found, members=members, user=user, withdrawn=withdrawn)
+                       for round_ in rounds]}
 
 
 # --- the files of a document --------------------------------------------------------------------------------------------

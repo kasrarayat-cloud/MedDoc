@@ -247,6 +247,13 @@ class ChosenPassageTests(AnswersCase):
                     self.accepted(enc, body)
                 else:
                     self.refused(enc, body, 409, decisions.ROUND_CHANGED)
+        # all or none: two passages that fit are no options beside a third that cannot fit, so neither is chosen
+        enc, round_, conflict = self.conflict([quote(BIOPSY, 1), quote(CECUM, 3), quote('x' * (edge + 1), 2)])
+        for text in (BIOPSY, CECUM):
+            with self.subTest(chosen=text):
+                page = 1 if text == BIOPSY else 3
+                body = self.chosen(round_, answers.chosen_rendering(quote(text, page)), ident=str(conflict.pk))
+                self.refused(enc, body, 409, decisions.ROUND_CHANGED)
 
 
 class CorrectedDateTests(AnswersCase):
@@ -305,8 +312,12 @@ class AgentTests(AnswersCase):
                      {'found': [{'found_answer': str(first.pk), 'use': False}]},
                      {'changes': [{'found_answer': str(second.pk), 'text': 'No.'}]}):
             with self.subTest(body=body):
-                self.refused(enc, body, 403, decisions.FOUND_AGENT_REFUSED, client=agent)
-        self.assertEqual(decisions.FOUND_AGENT_REFUSED, 'On real documents a person approves this.')
+                self.refused(enc, body, 403, decisions.PERSON_APPROVES, client=agent)
+        self.assertEqual(decisions.PERSON_APPROVES, 'On real documents a person approves this.')
+        # one constant for the two same-word refusals - this one and record's of a diagnosis (A-12 of the lead's
+        # decisions-5): no second name in decisions holds the sentence
+        self.assertEqual([name for name, value in vars(decisions).items() if value == decisions.PERSON_APPROVES],
+                         ['PERSON_APPROVES'])
         self.accepted(enc, {'found': [{'found_answer': str(first.pk), 'use': True}]})  # a person is not refused
         self.assertEqual(acts(first), [(Action.USED, self.reviewer.pk)])
 
