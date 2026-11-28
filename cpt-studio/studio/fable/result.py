@@ -142,14 +142,23 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   reads them, given ``diagnoses`` - the round's own mode, so a round coded with ICD-10 off keeps release 2's lists;
 - citations: DX D<n>, DXREVIEW D<n> and DXMISSED E<k> markers start and end sections as the code markers do, for the
   answer that writes them, a quote filed under a D or E line only when its marker's code (read dotted) is that line's
-  code; a line that is no marker of the answer's own ends a section too when it is led by DXREVIEW or DXMISSED as an
-  upper-case word, by DX, DXREVIEW or DXMISSED in any case and a line label, or by LINE, REVIEW, MISSED or "diagnosis"
-  in any case and a D or E label (white space and emphasis marks around at most one ':', '#', '.' or '-' between the
-  word and the label, whose number never goes on as a dotted code) - so a diagnosis quote after such a line never
-  falls to the code line before it, while a line naming no label ("Diagnosis: polyp", "DX: polyp", "DX: D12.5, the
-  adenoma") ends nothing and an answer with no diagnosis section reads as in release 2. A line naming a diagnosis
-  without a label, or with other words ("DX K63.5", "Missed diagnosis E1 (K21.00)"), ends nothing either: R3-7's rule
-  is a label after those words, and a quote after such a line stays in the section it is in.
+  code - and only when the round's diagnosis sections can be read exactly. The diagnosis section reader fails closed
+  (D-X-83, the lead's decisions-7; refutation round 2). A line is marker-like when - after anything that is not a
+  letter (white space, emphasis, bullets, dashes, quote, table and heading marks, brackets, list numbers) and at most
+  one list letter with its mark ("a)", "(b)", "iv.") - it begins with a section's word in any letter case: LINE,
+  REVIEW, MISSED, DX, DXREVIEW, DXMISSED or END, as a word of its own (a hyphen joins words: "End-stage" is prose) or
+  jammed to a label or a number ("DXD1", "DX1"); or with "diagnosis" and a D or E label whose number does not go on as
+  a code ("Diagnosis D2:", R3-7's own end rule; "Diagnosis: D3A.026" names a code). An answer's sections are read
+  exactly when every marker-like line before its final answer is one of its own markers, exactly as above and naming a
+  listed line with that line's code (as the instructions write each marker), or END, in the instructions' order - the
+  reader's code sections, then its diagnosis sections; the checker's reviews, missed codes, diagnosis reviews, then
+  missed diagnoses - each kind's labels rising, none repeated, END once and last (diagnosis_sections_read). When
+  either answer's are not, the WHOLE round is unusable for its diagnoses: no citation of it is filed under a D or E
+  line, and combine (given sections_read=False) sends every D and E line to needs_review with SECTIONS_UNREAD - no
+  partial filing, ever. A marker-like line that is not a marker ends the section it is in, as END does, so the quote
+  after it goes to the document and never to the line before it, a code line's above all; a line led by no such word
+  ("Diagnosis: polyp", "The diagnosis is K63.5.") ends nothing, and an answer whose only marker-like lines are its own
+  exact markers reads as release 2 reads it.
 """
 from __future__ import annotations
 
@@ -203,26 +212,34 @@ _DX_CODE = re.compile(_DX_SHAPE)
 # diagnosis shape, optionally after a run of '#' and one space (trailing spaces aside), case-sensitive
 _DX_MARKER = re.compile(rf'(?:#+ )?({DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK}) '
                         rf'([{DX_LINE}{DX_MISSED_LINE}][1-9][0-9]*) ({_DX_SHAPE})[ \t\r]*')
-# a line that is no marker of the answer's own but reads like a diagnosis one - led (after any list or emphasis marks)
-# by DXREVIEW or DXMISSED as an upper-case word; by DX, DXREVIEW or DXMISSED in any case and then a line label (D, E, L
-# or M: "dx d1 k63.5", "DX L1 K63.5"); or by LINE, REVIEW, MISSED or "diagnosis" in any case and then a D or E label
-# ("REVIEW D1", "Diagnosis D2:") - the word and the label apart by white space and emphasis marks around at most one
-# ':', '#', '.' or '-' (_DX_GAP: "**DX** D2", "`DX` D2", "*Dx*: D2"; refutation round 1, C-r1-dataloss-0): it ends the
-# current section, so a citation after it never falls to the line before it, a code line's above all. A label is its
-# letter and a number that does not go on as a dotted code (_DX_NUMBER: "DX: D12.5, benign neoplasm" and "Diagnosis:
-# E11.9" name a code, not a label; C-r1-falsegreen-1). A line naming no label ends nothing - "Diagnosis: polyp", "DX:
-# polyp", "DX: K63.5, the polyp", "DX: D12.5, the adenoma" - so an answer with no diagnosis section reads as release 2
-# reads it (replay parity, F3). A known limit: a dotless code that is a label's letter and digits only ("DX: D125")
-# reads as the label it also is and ends the section - its quote goes to the document (fail closed), never to a line
-_DX_GAP = r'[ \t*_`~]*[:#.-]?[ \t*_`~]*'
-_DX_NUMBER = r'[0-9]+(?![0-9]|\.[A-Za-z0-9])'
-_DX_MARKER_LIKE = re.compile(
-    rf'[\s#*>_`~+.()\-0-9]*(?:(?:{DX_REVIEW_MARK}|{DX_MISSED_MARK})(?![A-Za-z0-9])'
-    rf'|(?i:{DX_REVIEW_MARK}|{DX_MISSED_MARK}|{DX_MARK}){_DX_GAP}'
-    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}{READER_LINE}{MISSED_LINE}]){_DX_NUMBER}'
-    rf'|(?i:diagnosis|{READER_MARK}|{CHECKER_MARK}|{MISSED_MARK}){_DX_GAP}'
-    rf'(?i:[{DX_LINE}{DX_MISSED_LINE}]){_DX_NUMBER})')
 _DX_ROLE_MARKS = {'reader': {DX_MARK: DX_LINE}, 'checker': {DX_REVIEW_MARK: DX_LINE, DX_MISSED_MARK: DX_MISSED_LINE}}
+# Release 3 (D-X-83, the lead's decisions-7: the diagnosis section reader fails closed, ending a word-by-word end rule
+# that refutation round 2 found both too narrow - a bullet, a letter or a dash before "DX D1" ended nothing,
+# C-r2-clinical-0 - and too wide - "DX: D3A.026" read as the label D3, C-r2-repairs-0). A marker-like line: after
+# anything that is not a letter (_SECTION_LEAD: white space, emphasis, bullets, dashes, arrows, quote, table and heading
+# marks, brackets, list numbers) and at most one list letter with its mark ("a)", "(b)", "iv.", "A."), a section's word
+# (_SECTION_WORDS) in any letter case, as a word of its own - followed by nothing, by neither a letter, a digit nor a
+# hyphen, or by a hyphen and no letter ("End-stage" and "Line-by-line" are prose) - or jammed to a label or a number
+# ("DXD1", "LINE-L2", "DX1"); or "diagnosis" and then a D or E label whose number does not go on as a code (R3-7's own
+# end rule: "Diagnosis D2:", "*Diagnosis:* D10"; "Diagnosis: D3A.026", "Diagnosis: D12.5" and "Diagnosis E11.9" name a
+# code). A known limit, failing closed: a dotless code that is a label's letter and digits only ("Diagnosis: D125")
+# reads as the label it also is. A word before the section's word ("Next, DX D1", "Step 2: DX D1") makes the line
+# prose, as lane A's reader reads its own markers.
+_SECTION_WORDS = (DX_REVIEW_MARK, DX_MISSED_MARK, CHECKER_MARK, MISSED_MARK, READER_MARK, DX_MARK, END_MARK)
+_SECTION_LEAD = r'[\W\d_]*(?:[A-Za-z]{1,4}[.)\]][\W\d_]*)?'
+_SECTION_WORD = '|'.join(_SECTION_WORDS)
+_SECTION_LIKE = re.compile(
+    rf'{_SECTION_LEAD}(?:(?i:{_SECTION_WORD})(?:-?(?i:[{DX_LINE}{DX_MISSED_LINE}{READER_LINE}{MISSED_LINE}])?[0-9]'
+    r'|(?![A-Za-z0-9-])|-(?![A-Za-z]))'
+    rf'|(?i:diagnosis)[\W_]*(?i:[{DX_LINE}{DX_MISSED_LINE}])[0-9]+(?![A-Za-z0-9]|\.[A-Za-z0-9]))')
+# the order the instructions give each answer's sections (prompts: the reader's code sections, then its diagnosis
+# sections; the checker's reviews, its missed codes, its diagnosis reviews, then its missed diagnoses), END last: a
+# marker's place is its kind's place here and its label's number (END's is 0), and an answer's places must rise
+_SECTION_ORDER = {'reader': (READER_MARK, DX_MARK, END_MARK),
+                  'checker': (CHECKER_MARK, MISSED_MARK, DX_REVIEW_MARK, DX_MISSED_MARK, END_MARK)}
+# CPT Studio's own reason, under 'studio_reason' on each D and E line of a round whose diagnosis sections could not be
+# read exactly (D-X-83: the decision's words, as a sentence)
+SECTIONS_UNREAD = "The reply's diagnosis sections could not be read exactly."
 
 
 # The CPT book's marks before a code: "+" an add-on, "#" a resequenced code, at most one of each, in either order.
@@ -441,12 +458,17 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
 
 # --- the combination --------------------------------------------------------------------------------------------------
 
-def combine(reader: dict, checker: dict, *, diagnoses: bool = False) -> dict[str, list]:
+def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_read: bool = True) -> dict[str, list]:
     """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
     (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
     cannot be read after the documentation problems. The code lines' combination is release 2's either way: a diagnosis
-    review never reaches a code line, nor a code review a diagnosis line (D-X-52)."""
+    review never reaches a code line, nor a code review a diagnosis line (D-X-52).
+
+    ``sections_read`` (D-X-83): whether the round's diagnosis sections could be read exactly - studio.jobs passes
+    diagnosis_sections_read of the round's two messages. When they could not, every D and E row is needs_review, with
+    CPT Studio's reason under 'studio_reason' (SECTIONS_UNREAD) beside the reader's reason and the second check, which
+    are kept as read; codes, questions and problems are those the round reads either way."""
     lines, missed = _reader_lines(reader), _missed_lines(checker)
     by_label = {line['line']: line for line in lines}
     every = lines + missed
@@ -498,6 +520,9 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False) -> dict[str
             row['second_check']['question'] = _question_text(questions.texts(review['asked'], review['named']))
     out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
     if diagnoses:
+        if not sections_read:  # D-X-83: no partial filing - every diagnosis line of the round goes to a person
+            for row in found_dx.rows:
+                row.update(status=NEEDS_REVIEW, studio_reason=SECTIONS_UNREAD)
         out['diagnoses'] = found_dx.rows
     return out
 
@@ -874,10 +899,13 @@ def unplaced_diagnosis_reviews(diagnoses: object, checker: object) -> list[dict]
 def citations(reader_message: object, checker_message: object, *, diagnoses: bool = False) -> dict[str, list[dict]]:
     """{line: [{'text', 'page', 'source'}]} from both messages' citations (module docstring); ``_document`` for a
     citation no line's section holds. With ``diagnoses`` (release 3), the diagnosis sections file their citations under
-    the D and E lines too (module docstring: Diagnoses)."""
+    the D and E lines too - only when the round's diagnosis sections can be read exactly (diagnosis_sections_read,
+    D-X-83: else no citation is filed under a D or E line) - and a marker-like line ends the section it is in (module
+    docstring: Diagnoses)."""
     found: dict[str, list[dict]] = {}
     reader_codes = _line_codes(reader_message, 'reader', diagnoses)
     every_code = {**reader_codes, **_line_codes(checker_message, 'checker', diagnoses)}
+    read = diagnoses and _round_read(reader_message, checker_message, reader_codes, every_code)
     for message, role, codes in ((reader_message, 'reader', reader_codes), (checker_message, 'checker', every_code)):
         source = role
         blocks, offset = [], 0
@@ -887,7 +915,7 @@ def citations(reader_message: object, checker_message: object, *, diagnoses: boo
             blocks.append((offset, offset + len(block['text']), block))
             offset += len(block['text'])
         text = ''.join(block['text'] for _, _, block in blocks)
-        events = _section_events(text, role, codes, diagnoses)
+        events = _section_events(text, role, codes, diagnoses, read)
         offsets = [offset for offset, _ in events]
         for start, end, block in blocks:
             key = _section_of(events, offsets, start, end)
@@ -1286,12 +1314,74 @@ def _problems(value: object) -> list[str]:
 
 # --- citations: the sections of an answer --------------------------------------------------------------------------
 
-def _section_events(text: str, role: str, codes: dict[str, str], diagnoses: bool = False) -> list[tuple[int, str]]:
+def diagnosis_sections_read(reader_message: object, checker_message: object) -> bool:
+    """Whether a round's diagnosis sections can be read exactly (D-X-83; module docstring: Diagnoses): the reader's
+    answer and the checker's each read exactly (_sections_read). When either does not, the whole round is unusable for
+    its diagnoses - citations files nothing under a D or E line, and combine, given ``sections_read=False``, sends every
+    D and E line to needs_review with SECTIONS_UNREAD: no partial filing, ever. Read only for a round coded with
+    ICD-10 on (studio.jobs: the round's own mode); release 2's reading never asks it."""
+    reader_codes = _line_codes(reader_message, 'reader', True)
+    return _round_read(reader_message, checker_message, reader_codes,
+                       {**reader_codes, **_line_codes(checker_message, 'checker', True)})
+
+
+def _round_read(reader_message: object, checker_message: object, reader_codes: dict[str, str],
+                every_code: dict[str, str]) -> bool:
+    """diagnosis_sections_read, given each answer's line codes as citations reads them (_line_codes with diagnoses):
+    the one reading both diagnosis_sections_read and citations take."""
+    return (_sections_read(message_text(reader_message), 'reader', reader_codes)
+            and _sections_read(message_text(checker_message), 'checker', every_code))
+
+
+def _sections_read(text: str, role: str, codes: dict[str, str]) -> bool:
+    """Whether one answer's sections read exactly (D-X-83): every marker-like line (_SECTION_LIKE) before its final
+    answer is one of the answer's own markers for a line it may name, with that line's code, or END, exactly
+    (_place), and their places rise (_SECTION_ORDER: the instructions' order of kinds, each kind's labels rising - so
+    none is repeated -, END once and last). ``codes``: {line: code} of the lines its markers may name (citations')."""
+    final = final_answer(text)
+    limit = final[1] if final is not None else len(text)
+    last, offset = (-1, 0), 0
+    for line in text.split('\n'):
+        if offset >= limit:  # the final answer: nothing at or after its start is a section
+            break
+        offset += len(line) + 1
+        place = _place(line, role, codes)
+        if place is None:
+            if _SECTION_LIKE.match(line):
+                return False  # a marker-like line that is no marker: the sections cannot be read exactly
+        elif place <= last:
+            return False  # a marker repeated, or out of the instructions' order
+        else:
+            last = place
+    return True
+
+
+def _place(line: str, role: str, codes: dict[str, str]) -> Optional[tuple[int, int]]:
+    """(its kind's place in _SECTION_ORDER[role], its label's number; 0 for END) when ``line`` is exactly one of the
+    answer's own markers naming a line of ``codes`` with that line's code - the marker _section_events files a quote
+    under - or END (as it ends a section); else None: a marker of another form, another answer's, or naming another
+    line or code is no exact marker (D-X-83: the instructions give each marker the line and its code as listed)."""
+    order = _SECTION_ORDER[role]
+    if line.strip() == END_MARK:
+        return order.index(END_MARK), 0
+    for pattern, marks, read in ((_MARKER, _ROLE_MARKS[role], str), (_DX_MARKER, _DX_ROLE_MARKS[role], _dotted)):
+        found = pattern.fullmatch(line)
+        if found and marks.get(found.group(1)) == found.group(2)[0]:
+            label = found.group(2)
+            if label in codes and _key(codes[label]) == read(found.group(3)):
+                return order.index(found.group(1)), int(label[1:])
+            return None
+    return None
+
+
+def _section_events(text: str, role: str, codes: dict[str, str], diagnoses: bool = False,
+                    read: bool = False) -> list[tuple[int, str]]:
     """[(offset, key)] where a section starts (a marker: its line's key, or ``_document`` when its line or code is
     not that line's) or ends (an END line, a marker-like line, a heading, a thematic break, a code fence, the final
     answer: ``_document``), in order; nothing after the start of the final answer starts a section. With ``diagnoses``
     (release 3), the answer's own diagnosis markers start sections too - a quote filed under a D or E line only when
-    the marker's code, read dotted, is that line's - and a line reading like a diagnosis marker ends one."""
+    ``read`` (the round's diagnosis sections read exactly, D-X-83) and the marker's code, read dotted, is that line's -
+    and a marker-like line (_SECTION_LIKE) that is no marker of the answer's own ends one, as END does."""
     marks = _ROLE_MARKS[role]
     dx_marks = _DX_ROLE_MARKS[role] if diagnoses else {}
     events, offset = [], 0
@@ -1303,11 +1393,11 @@ def _section_events(text: str, role: str, codes: dict[str, str], diagnoses: bool
             events.append((offset, label if label in codes and _key(codes[label]) == code else DOCUMENT_KEY))
         elif dx_marker and dx_marks.get(dx_marker.group(1)) == dx_marker.group(2)[0]:
             label, code = dx_marker.group(2), _dotted(dx_marker.group(3))
-            events.append((offset, label if label in codes and _key(codes[label]) == code else DOCUMENT_KEY))
-        else:  # a section ends where what ends it starts on its line
-            ends = [match.start() for match in (_MARKER_LIKE.search(line), _HEADING.match(line),
-                                                 _DX_MARKER_LIKE.match(line) if diagnoses else None) if match]
-            if line.strip() == END_MARK or _RULE.fullmatch(line) or _FENCE.fullmatch(line):
+            events.append((offset, label if read and label in codes and _key(codes[label]) == code else DOCUMENT_KEY))
+        else:  # a section ends where what ends it starts on its line (a marker-like line, D-X-83: where END would)
+            ends = [match.start() for match in (_MARKER_LIKE.search(line), _HEADING.match(line)) if match]
+            if (line.strip() == END_MARK or _RULE.fullmatch(line) or _FENCE.fullmatch(line)
+                    or (diagnoses and _SECTION_LIKE.match(line))):
                 ends.append(len(line) - len(line.lstrip()))
             if ends:
                 events.append((offset + min(ends), DOCUMENT_KEY))

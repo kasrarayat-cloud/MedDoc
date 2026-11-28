@@ -5,8 +5,10 @@ ready code line, a D-labelled review in "reviews" is unplaced and sends every co
 longer lands on a code line. Then every rule of R3-7: the diagnosis shape and the dotless reading wherever a diagnosis
 code is named; a diagnosis never makes an answer Unreadable; the D and E rows; the agree rule; an unplaced diagnosis
 review reaching every D and E line and never a code line, a code review never a D or E line (D-X-52); pointers kept
-exactly as written (D-F-32); questions naming D and E lines; the diagnosis sections' citations. Each class names the
-mutant it exists to catch (PROOFS.md). Synthetic answers only; the codes are test values, never coding advice."""
+exactly as written (D-F-32); questions naming D and E lines; the diagnosis sections' citations - and D-X-83, the
+reader failing closed: one planted case per normalization, each leaving the round's diagnosis sections unread
+(SectionsFailClosedTests). Each class names the mutant it exists to catch (PROOFS.md). Synthetic answers only; the
+codes are test values, never coding advice."""
 import json
 
 from django.test import SimpleTestCase
@@ -385,8 +387,10 @@ class QuestionTests(SimpleTestCase):
 
 
 class DiagnosisCitationTests(SimpleTestCase):
-    """C-2 and C-3: the DX markers start and end sections; prose naming no label ends nothing; a quote is filed under a
-    D or E line only when its marker's code is that line's."""
+    """C-2 and C-3: the DX markers start and end sections; a quote is filed under a D or E line only when its marker's
+    code is that line's; prose led by no section's word ends nothing. D-X-83 (refutation round 2): a marker-like line
+    that is no marker ends its section, and the round's diagnosis sections are then unread - nothing of the round is
+    filed under a D or E line, the quotes of its exact diagnosis sections included (no partial filing)."""
 
     def filed(self, sections, diagnoses=(f.diagnosis('K63.5'), f.diagnosis('Z12.11'))):
         reader = f.reader_result([f.code('45385')], diagnoses=list(diagnoses))
@@ -398,29 +402,39 @@ class DiagnosisCitationTests(SimpleTestCase):
         return f.text_block('A sentence.', [f.page_cite(quote, 1)])
 
     def test_diagnosis_prose_ends_nothing_and_a_label_line_ends_the_section(self):
+        # prose led by no section's word ends nothing, and the round's sections read exactly
         self.assertEqual(self.filed([f.text_block('\nDX D1 K63.5\n'), self.cited('first'),
                                      f.text_block('\nDiagnosis: polyp\n'), self.cited('second'),
-                                     f.text_block('\nDX: polyp, see the impression\n'), self.cited('third'),
+                                     f.text_block('\nThe diagnosis is a sigmoid polyp.\n'), self.cited('third'),
                                      f.text_block('\nEND\n')]),
                          {'D1': ['first', 'second', 'third']})
+        # a line led by a section's word that is no marker ends the section - and leaves the round's diagnosis
+        # sections unread (D-X-83): D1's own quote goes to the document with the one after it, never partly filed
         for line in ('dx d2 z12.11', 'DX D2 Z12.11 (screening)', 'Diagnosis D2: Z12.11', '**DX D2 Z12.11**',
                      '1. DX D2 Z12.11', 'REVIEW D2 Z12.11', 'DXREVIEW', 'dx l1 45385', 'LINE E1',
+                     'DX: polyp, see the impression',
                      # refutation round 1, C-r1-dataloss-0: emphasis on the marker word alone, around its mark
                      '**DX** D2 Z12.11', '*DX* D2 Z12.11', '`DX` D2 Z12.11', '__DX__ D2 Z12.11', '**Dx**: D2 Z12.11',
-                     '*dxmissed* E1 K57.30', '**Diagnosis** D2: Z12.11'):
+                     '*dxmissed* E1 K57.30', '**Diagnosis** D2: Z12.11',
+                     # refutation round 2, C-r2-repairs-3 and C-r2-clinical-2: emphasis after the mark, and labels of
+                     # two digits ("diagnosis" and a label is R3-7's own end rule, kept: its gap and its number)
+                     'DX: **D2** Z12.11', '**DX** D10 Z12.11', '**DX:** D2 Z12.11', '*Diagnosis:* D2: Z12.11',
+                     '**Dx -** D2 Z12.11', '__DX:__ D2 Z12.11', '`DX:` D2 Z12.11', '~~DX:~~ D2 Z12.11',
+                     '**Diagnosis** D10: Z12.11', 'Diagnosis D10: Z12.11', '__Diagnosis:__ D2 Z12.11',
+                     '`Diagnosis:` D2 Z12.11', '~~Diagnosis~~ D2 Z12.11'):
             with self.subTest(line=line):
                 self.assertEqual(self.filed([f.text_block('\nDX D1 K63.5\n'), self.cited('first'),
                                              f.text_block(f'\n{line}\n'), self.cited('after')]),
-                                 {'D1': ['first'], '_document': ['after']})
+                                 {'_document': ['first', 'after']})
 
-    def test_a_line_naming_a_code_and_no_label_ends_nothing(self):
-        # refutation round 1, C-r1-falsegreen-1: a label's number never goes on as a dotted code, so a line naming a
-        # diagnosis code after a marker word ends no section - whatever the code's letter, in a code section or a
-        # diagnosis one: the quote after it stays where release 2 files it (R3-7 ends a section at a label only)
-        for line in ('DX: D12.5, benign neoplasm of the sigmoid colon', 'Diagnosis: D12.5 (tubular adenoma)',
-                     'Dx - E11.9 type 2 diabetes', 'DX: M17.11, osteoarthritis of the knee', 'dx l40.0 psoriasis',
-                     'Review: D12.5 supports medical necessity', 'DX: K63.5, the sigmoid polyp',
-                     '**DX**: polyp of the sigmoid'):
+    def test_a_line_naming_a_code_ends_its_section_exactly_when_a_section_s_word_leads_it(self):
+        # refutation round 1, C-r1-falsegreen-1, and round 2, C-r2-repairs-0, read by D-X-83. A line led by
+        # "diagnosis" naming a code - a letter whose digits go on as a code: dotted, a carcinoid's D3A, a gout's M1A -
+        # names no label: it ends nothing, the quote after it stays where release 2 files it, the sections read
+        for line in ('Diagnosis: D12.5 (tubular adenoma)', 'Diagnosis - D3A.020 benign carcinoid of the appendix',
+                     'Diagnosis: D3A.026 confirmed on pathology', '**Diagnosis:** D3A.026 benign carcinoid tumor',
+                     'Diagnosis E11.9 type 2 diabetes', 'Diagnosis: M1A.0710, chronic gout of the right ankle',
+                     'Diagnosis: E1A.1 is not a code', 'The diagnosis is K63.5.'):
             with self.subTest(line=line):
                 self.assertEqual(self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('code quote'),
                                              f.text_block(f'\n{line}\n'), self.cited('after')]),
@@ -428,26 +442,71 @@ class DiagnosisCitationTests(SimpleTestCase):
                 self.assertEqual(self.filed([f.text_block('\nDX D1 K63.5\n'), self.cited('first'),
                                              f.text_block(f'\n{line}\n'), self.cited('after')]),
                                  {'D1': ['first', 'after']})
+        # one led by a section's word is marker-like whatever follows the word - a label, a code of any letter, or
+        # none: it ends its section (the quote after it is never the code line's) and the round's diagnosis sections
+        # are unread (D-X-83; the claim that such a line "ends nothing" is withdrawn)
+        for line in ('DX: D12.5, benign neoplasm of the sigmoid colon', 'Dx - E11.9 type 2 diabetes',
+                     'DX: M17.11, osteoarthritis of the knee', 'dx l40.0 psoriasis',
+                     'Review: D12.5 supports medical necessity', 'DX: K63.5, the sigmoid polyp',
+                     '**DX**: polyp of the sigmoid', 'DX: D3A.026, benign carcinoid tumor of the rectum, per pathology',
+                     'Dx - D3A.025 carcinoid of the sigmoid colon', 'Review: D3A.026 supports the excision',
+                     'dx: d3a.026 carcinoid', 'DX: M1A.0710, chronic gout of the right ankle',
+                     'DX: M8008XA, osteoporosis with a current fracture', 'DX: D3A026, carcinoid', 'DX K63.5',
+                     'Missed diagnosis E1 (K21.00)'):
+            with self.subTest(line=line):
+                self.assertEqual(self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('code quote'),
+                                             f.text_block(f'\n{line}\n'), self.cited('after')]),
+                                 {'L1': ['code quote'], '_document': ['after']})
+                self.assertEqual(self.filed([f.text_block('\nDX D1 K63.5\n'), self.cited('first'),
+                                             f.text_block(f'\n{line}\n'), self.cited('after')]),
+                                 {'_document': ['first', 'after']})
 
     def test_a_dx_quote_after_a_code_section_never_falls_to_the_code_line(self):
         for line in ('dx d1 k63.5', 'DX D1 K63.5', 'Dx D1 K63.5',
                      # refutation round 1, C-r1-dataloss-0: the polyp quote stayed on L1, the CPT line 45385
-                     '**DX** D1 K63.5', '`DX` D1 K63.5', '__Dx__: D1 K63.5'):
+                     '**DX** D1 K63.5', '`DX` D1 K63.5', '__Dx__: D1 K63.5',
+                     # refutation round 2, C-r2-clinical-0: a bullet, a dash, an arrow, a letter, a number, a bracket or
+                     # a table mark before the marker word, and the separators after it
+                     '• DX D1 K63.5', '– DX D1 K63.5', '— DX D1 K63.5', '▪ DX D1 K63.5', '● DX D1 K63.5',
+                     '‣ DX D1 K63.5', '◦ DX D1 K63.5', '→ DX D1 K63.5', '· DX D1 K63.5', 'a) DX D1 K63.5',
+                     '(a) DX D1 K63.5', 'i. DX D1 K63.5', 'A. DX D1 K63.5', '[1] DX D1 K63.5', '| DX D1 | K63.5 |',
+                     '• **DX D1 K63.5**', '• Diagnosis D1: K63.5', '• REVIEW D1 K63.5', 'DX (D1) K63.5',
+                     'DX – D1 K63.5', 'DX [D1] K63.5', 'DX, D1 K63.5', 'DX = D1 K63.5', 'Diagnosis (D1): K63.5',
+                     'DX: D1 K63.5'):
             with self.subTest(line=line):
                 found = self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('code quote'),
                                     f.text_block(f'\n{line}\n'), self.cited('diagnosis quote')])
                 self.assertEqual(found['L1'], ['code quote'])
                 self.assertNotIn('diagnosis quote', found['L1'])
+                # the exact marker files its quote under D1; any other form files nothing under a D line (D-X-83)
+                self.assertEqual(found.get('D1'), ['diagnosis quote'] if line == 'DX D1 K63.5' else None)
 
     def test_a_diagnosis_quote_never_falls_to_the_diagnosis_section_before_it(self):
         # refutation round 1, C-r1-dataloss-0, end to end on the reading: the diverticula quote after "**DX** D2 K57.30"
-        # was filed under D1 (K63.5); it now goes to the document, never to another line
-        found = self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('removed by cold snare'),
-                            f.text_block('\nDX D1 K63.5\n'), self.cited('6 mm sessile polyp'),
-                            f.text_block('\n**DX** D2 K57.30\n'), self.cited('scattered sigmoid diverticula'),
-                            f.text_block('\nEND\n')], diagnoses=(f.diagnosis('K63.5'), f.diagnosis('K57.30')))
-        self.assertEqual(found, {'L1': ['removed by cold snare'], 'D1': ['6 mm sessile polyp'],
-                                 '_document': ['scattered sigmoid diverticula']})
+        # was filed under D1 (K63.5); it goes to the document, never to another line - and so does D1's own quote now,
+        # the round's diagnosis sections being unread (D-X-83); refutation round 2, C-r2-clinical-0: the same lines
+        # with a bullet, a dash or a letter in front
+        for line in ('**DX** D2 K57.30', '• DX D2 K57.30', '– DX D2 K57.30', 'a) DX D2 K57.30'):
+            with self.subTest(line=line):
+                found = self.filed([f.text_block('\nLINE L1 45385\n'), self.cited('removed by cold snare'),
+                                    f.text_block('\nDX D1 K63.5\n'), self.cited('6 mm sessile polyp'),
+                                    f.text_block(f'\n{line}\n'), self.cited('scattered sigmoid diverticula'),
+                                    f.text_block('\nEND\n')], diagnoses=(f.diagnosis('K63.5'), f.diagnosis('K57.30')))
+                self.assertEqual(found, {'L1': ['removed by cold snare'],
+                                         '_document': ['6 mm sessile polyp', 'scattered sigmoid diverticula']})
+        # the checker's variant (C-r2-clinical-0): a bulleted DXREVIEW and DXMISSED never file under the code line, and
+        # leave the whole round unread - the reader's exact D1 section files nothing either
+        reader = f.reader_result([f.code('43239')], diagnoses=[f.diagnosis('K21.9')])
+        checker = f.checker_result([r.review('L1', '43239')], diagnosis_reviews=[f.dx_review('D1', 'K21.9')],
+                                   missed_diagnoses=[f.diagnosis('K29.70')])
+        checker_message = r.dx_checker_message(checker, sections=[
+            f.text_block('\nREVIEW L1 43239\n'), self.cited('biopsies were obtained'),
+            f.text_block('\n• DXREVIEW D1 K21.9\n'), self.cited('long-standing reflux'),
+            f.text_block('\n• DXMISSED E1 K29.70\n'), self.cited('erythematous gastropathy'), f.text_block('\nEND\n')])
+        cited = result.citations(r.dx_reader_message(reader), checker_message, diagnoses=True)
+        filed = {key: [item['text'] for item in value] for key, value in cited.items()}
+        self.assertEqual(filed, {'L1': ['removed by cold snare', 'biopsies were obtained'],
+                                 '_document': [f.DX_QUOTE, 'long-standing reflux', 'erythematous gastropathy']})
 
     def test_a_marker_naming_another_code_or_another_answers_marker_files_nothing_under_a_line(self):
         self.assertEqual(self.filed([f.text_block('\nDX D1 K57.30\n'), self.cited('wrong code')]),
@@ -466,6 +525,183 @@ class DiagnosisCitationTests(SimpleTestCase):
                          [(f.DX_QUOTE, 'reader'), (f.DX_QUOTE, 'checker')])
         self.assertEqual([(item['text'], item['page'], item['source']) for item in filed['E1']],
                          [(f.DX_QUOTE, 2, 'checker')])
+
+
+class SectionsFailClosedTests(SimpleTestCase):
+    """D-X-83 (the lead's decisions-7; refutation round 2): the diagnosis section reader fails closed. One planted case
+    per normalization the rule reads - emphasis, a bullet, a number, a letter, letter case, a missing label letter (lane
+    A's "missing q"), surrounding punctuation, a word jammed to its label, a repeated marker and one out of order -
+    each leaves the round's diagnosis sections unread (diagnosis_sections_read): nothing is filed under a D or E line,
+    its exact sections' quotes included (no partial filing), and combine, told so, sends every D and E line to
+    needs_review with SECTIONS_UNREAD. The mutants that restore partial filing, and one per normalization, are in
+    PROOFS.md (round 2)."""
+
+    READER = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K63.5'), f.diagnosis('Z12.11')])
+    CHECKER = f.checker_result([r.review('L1', '45385')],
+                               diagnosis_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'Z12.11')],
+                               missed_diagnoses=[f.diagnosis('K57.30'), f.diagnosis('K21.9')])
+    EXACT = ('LINE L1 45385', 'DX D1 K63.5', 'DX D2 Z12.11', 'END')
+    EXACT_CHECKER = ('REVIEW L1 45385', 'DXREVIEW D1 K63.5', 'DXREVIEW D2 Z12.11', 'DXMISSED E1 K57.30',
+                     'DXMISSED E2 K21.9', 'END')
+
+    def blocks(self, lines):
+        """Each line, then a quote of its own: 'after <the line>'."""
+        out = []
+        for line in lines:
+            out += [f.text_block(f'\n{line}\n'), f.text_block('A sentence.', [f.page_cite(f'after {line}', 1)])]
+        return out
+
+    def reader_message(self, lines=EXACT):
+        return r.dx_reader_message(self.READER, sections=self.blocks(lines))
+
+    def checker_message(self, lines=EXACT_CHECKER):
+        return r.dx_checker_message(self.CHECKER, sections=self.blocks(lines))
+
+    def filed(self, reader_message, checker_message):
+        return {key: [item['text'] for item in value]
+                for key, value in result.citations(reader_message, checker_message, diagnoses=True).items()}
+
+    def assert_unread(self, reader_message, checker_message):
+        self.assertFalse(result.diagnosis_sections_read(reader_message, checker_message))
+        filed = self.filed(reader_message, checker_message)
+        self.assertEqual([key for key in filed if key[0] in 'DE'], [])  # nothing under a D or E line
+        # the code line keeps its own sections' quotes (twice when its marker is repeated), and no other
+        self.assertEqual(set(filed['L1']), {'after LINE L1 45385', 'after REVIEW L1 45385'})
+        return filed
+
+    def test_the_exact_answers_read_and_file_under_their_lines(self):
+        # the control: both answers exactly in the instructions' form and order
+        self.assertTrue(result.diagnosis_sections_read(self.reader_message(), self.checker_message()))
+        self.assertEqual(self.filed(self.reader_message(), self.checker_message()),
+                         {'L1': ['after LINE L1 45385', 'after REVIEW L1 45385'],
+                          'D1': ['after DX D1 K63.5', 'after DXREVIEW D1 K63.5'],
+                          'D2': ['after DX D2 Z12.11', 'after DXREVIEW D2 Z12.11'],
+                          'E1': ['after DXMISSED E1 K57.30'], 'E2': ['after DXMISSED E2 K21.9'],
+                          '_document': ['after END', 'after END']})
+        # a marker after a run of '#' and one space, trailing spaces, a dotless code, END with white space around it:
+        # the exact forms release 2 and R3-7 read
+        lines = ('## LINE L1 45385', 'DX D1 K635  ', '# DX D2 Z12.11', '  END ')
+        self.assertTrue(result.diagnosis_sections_read(self.reader_message(lines), self.checker_message()))
+
+    def test_one_planted_case_per_normalization_leaves_the_sections_unread(self):
+        cases = {'emphasis': ('**DX D2 Z12.11**', '__DX__ D2 Z12.11', '*Diagnosis* D2: Z12.11'),
+                 'bullet': ('• DX D2 Z12.11', '- DX D2 Z12.11', '– DX D2 Z12.11', '| DX D2 | Z12.11 |'),
+                 'number': ('1. DX D2 Z12.11', '2) DX D2 Z12.11', '[3] DX D2 Z12.11'),
+                 'letter': ('a) DX D2 Z12.11', '(b) DX D2 Z12.11', 'iv. DX D2 Z12.11', 'A. DX D2 Z12.11'),
+                 'case': ('dx d2 z12.11', 'Dx D2 Z12.11', 'DX D2 z12.11', 'Line L1 45385', 'end'),
+                 'missing label letter': ('DX 2 Z12.11', 'DX Z12.11', 'DXREVIEW 1 K63.5'),
+                 'surrounding punctuation': ('DX: D2 Z12.11', 'DX D2 Z12.11.', '(DX D2 Z12.11)', 'END.'),
+                 'jammed': ('DXD2 Z12.11', 'DX-D2 Z12.11', 'DX2 Z12.11', 'LINEL1 45385'),
+                 "another answer's marker": ('DXREVIEW D2 Z12.11', 'DXMISSED E1 K57.30', 'REVIEW L1 45385'),
+                 'a section word and prose': ('Review of systems is negative.', 'End of the analysis.',
+                                              'Missed nothing on the second read.')}
+        for normalization, lines in cases.items():
+            for line in lines:
+                with self.subTest(normalization=normalization, line=line):
+                    filed = self.assert_unread(
+                        self.reader_message(('LINE L1 45385', 'DX D1 K63.5', line, 'DX D2 Z12.11', 'END')),
+                        self.checker_message())
+                    self.assertIn(f'after {line}', filed['_document'])  # the planted line's own quote: the document
+
+    def test_a_repeated_or_out_of_order_marker_leaves_the_sections_unread(self):
+        readers = {'a diagnosis section repeated': ('LINE L1 45385', 'DX D1 K63.5', 'DX D1 K63.5', 'DX D2 Z12.11',
+                                                    'END'),
+                   'diagnosis sections out of order': ('LINE L1 45385', 'DX D2 Z12.11', 'DX D1 K63.5', 'END'),
+                   'a code section after a diagnosis section': ('DX D1 K63.5', 'LINE L1 45385', 'DX D2 Z12.11', 'END'),
+                   'a code section repeated': ('LINE L1 45385', 'LINE L1 45385', 'DX D1 K63.5', 'DX D2 Z12.11', 'END'),
+                   'END twice': ('LINE L1 45385', 'DX D1 K63.5', 'DX D2 Z12.11', 'END', 'END'),
+                   'a section after END': ('LINE L1 45385', 'DX D1 K63.5', 'END', 'DX D2 Z12.11')}
+        for name, lines in readers.items():
+            with self.subTest(reader=name):
+                self.assert_unread(self.reader_message(lines), self.checker_message())
+        checkers = {'a diagnosis review repeated': ('REVIEW L1 45385', 'DXREVIEW D1 K63.5', 'DXREVIEW D1 K63.5',
+                                                    'DXREVIEW D2 Z12.11', 'DXMISSED E1 K57.30', 'END'),
+                    'missed diagnoses out of order': ('REVIEW L1 45385', 'DXREVIEW D1 K63.5', 'DXMISSED E2 K21.9',
+                                                      'DXMISSED E1 K57.30', 'END'),
+                    'a diagnosis review before a code review': ('DXREVIEW D1 K63.5', 'REVIEW L1 45385',
+                                                                'DXREVIEW D2 Z12.11', 'END'),
+                    'a missed code after a diagnosis review': ('REVIEW L1 45385', 'DXREVIEW D1 K63.5',
+                                                               'MISSED M1 45378', 'END'),
+                    'a missed diagnosis before a diagnosis review': ('REVIEW L1 45385', 'DXMISSED E1 K57.30',
+                                                                     'DXREVIEW D1 K63.5', 'END'),
+                    'code reviews out of order': ('REVIEW L2 45380', 'REVIEW L1 45385', 'DXREVIEW D1 K63.5', 'END'),
+                    'a code review repeated': ('REVIEW L1 45385', 'REVIEW L1 45385', 'DXREVIEW D1 K63.5', 'END')}
+        for name, lines in checkers.items():
+            with self.subTest(checker=name):
+                self.assert_unread(self.reader_message(), self.checker_message(lines))
+
+    def test_a_marker_naming_another_line_or_code_leaves_the_sections_unread(self):
+        # the instructions write each marker with its line and that line's code as listed: in the exact form, in
+        # order, but naming another code or no listed line, a marker is no exact marker
+        readers = {'a diagnosis with another code': ('LINE L1 45385', 'DX D1 K63.5', 'DX D2 K57.30', 'END'),
+                   'a diagnosis line not listed': ('LINE L1 45385', 'DX D1 K63.5', 'DX D3 Z12.11', 'END'),
+                   'a code line with another code': ('LINE L1 45380', 'DX D1 K63.5', 'DX D2 Z12.11', 'END'),
+                   'a code line not listed': ('LINE L1 45385', 'LINE L2 45380', 'DX D1 K63.5', 'END')}
+        checkers = {'a diagnosis review naming another code': ('REVIEW L1 45385', 'DXREVIEW D1 Z12.11',
+                                                               'DXREVIEW D2 Z12.11', 'END'),
+                    'a missed diagnosis not listed': ('REVIEW L1 45385', 'DXREVIEW D1 K63.5', 'DXMISSED E3 K57.30',
+                                                      'END'),
+                    'a code review naming another code': ('REVIEW L1 45380', 'DXREVIEW D1 K63.5', 'END')}
+        cases = [(name, self.reader_message(lines), self.checker_message()) for name, lines in readers.items()]
+        cases += [(name, self.reader_message(), self.checker_message(lines)) for name, lines in checkers.items()]
+        for name, reader_message, checker_message in cases:
+            with self.subTest(case=name):
+                self.assertFalse(result.diagnosis_sections_read(reader_message, checker_message))
+                self.assertEqual([key for key in self.filed(reader_message, checker_message) if key[0] in 'DE'], [])
+
+    def test_the_checker_s_unread_sections_leave_the_whole_round_unread(self):
+        # no partial filing across the round: the reader's exact D1 and D2 sections file nothing either
+        filed = self.assert_unread(self.reader_message(), self.checker_message(
+            ('REVIEW L1 45385', '• DXREVIEW D1 K63.5', 'DXREVIEW D2 Z12.11', 'DXMISSED E1 K57.30', 'END')))
+        self.assertIn('after DX D1 K63.5', filed['_document'])
+        self.assertIn('after DX D2 Z12.11', filed['_document'])
+
+    def test_prose_led_by_no_section_s_word_keeps_the_sections_read(self):
+        prose = ('Diagnosis: polyp', 'The diagnosis is K63.5.', 'Diagnosis: D3A.026 confirmed on pathology',
+                 'Diagnosis - D3A.020 benign carcinoid', 'Diagnosis E11.9 type 2 diabetes', 'Diagnosis 2: K57.30',
+                 'Diagnoses: polyp and diverticula', 'End-stage renal disease is not documented.',
+                 'Endoscopy reached the cecum.', 'Reviewed with the attending.', 'Lines of the report are numbered.',
+                 'Line-by-line reading of the note.', 'DXA scan is not part of this visit.', 'Missing pathology.',
+                 'Next, DX D2 Z12.11 is listed.', 'Step 2: the polyp.', 'Ending the analysis here.', 'Endnote.',
+                 'I read the whole note.', 'D1 vitamin is not relevant here.')
+        lines = ('LINE L1 45385', 'DX D1 K63.5', *prose, 'DX D2 Z12.11', 'END')
+        self.assertTrue(result.diagnosis_sections_read(self.reader_message(lines), self.checker_message()))
+        self.assertEqual(self.filed(self.reader_message(lines), self.checker_message())['D1'],
+                         ['after DX D1 K63.5', *[f'after {line}' for line in prose], 'after DXREVIEW D1 K63.5'])
+
+    def test_every_line_before_the_final_answer_is_read_and_none_after_its_start(self):
+        # prose after END is read too - END is no licence: a marker-like line there leaves the sections unread...
+        overview = ('LINE L1 45385', 'DX D1 K63.5', 'DX D2 Z12.11', 'END', 'The note is not signed.')
+        self.assertTrue(result.diagnosis_sections_read(self.reader_message(overview), self.checker_message()))
+        self.assert_unread(self.reader_message(overview + ('Review of the note is complete.',)), self.checker_message())
+        # ... while the final answer's own lines are never read: its JSON writes "line": "L1", "line": "D1" in every
+        # checker answer, each line of it marker-like, and the exact answers read
+        text = result.message_text(self.checker_message())
+        final = text[result.final_answer(text)[1]:].split('\n')
+        written = [line for line in final if line.strip() == '"line": "D1",']
+        self.assertEqual(len(written), 1)
+        self.assertTrue(result._SECTION_LIKE.match(written[0]))
+        self.assertTrue(result.diagnosis_sections_read(self.reader_message(), self.checker_message()))
+
+    def test_combine_sends_every_diagnosis_line_to_review_when_the_sections_are_unread(self):
+        read = result.combine(r.READER_DX, r.CHECKER_DX, diagnoses=True)
+        unread = result.combine(r.READER_DX, r.CHECKER_DX, diagnoses=True, sections_read=False)
+        self.assertEqual([(row['line'], row['status']) for row in read['diagnoses']],
+                         [('D1', 'ready'), ('D2', 'needs_review'), ('E1', 'needs_review')])
+        self.assertFalse(any('studio_reason' in row for row in read['diagnoses']))
+        self.assertEqual([(row['line'], row['status'], row['studio_reason']) for row in unread['diagnoses']],
+                         [(line, 'needs_review', result.SECTIONS_UNREAD) for line in ('D1', 'D2', 'E1')])
+        self.assertEqual(result.SECTIONS_UNREAD, "The reply's diagnosis sections could not be read exactly.")
+        # nothing else moves: the codes, questions and problems; each line's reason, listed status and second check
+        self.assertEqual({key: value for key, value in unread.items() if key != 'diagnoses'},
+                         {key: value for key, value in read.items() if key != 'diagnoses'})
+        self.assertEqual([{key: value for key, value in row.items() if key not in ('status', 'studio_reason')}
+                          for row in unread['diagnoses']],
+                         [{key: value for key, value in row.items() if key != 'status'} for row in read['diagnoses']])
+        self.assertEqual(unread['diagnoses'][0]['reason'], 'The visit is a screening colonoscopy.')
+        # a round coded with ICD-10 off has no diagnosis line to send: release 2's combination either way
+        self.assertEqual(result.combine(r.READER_DX, r.CHECKER_DX, sections_read=False),
+                         result.combine(r.READER_DX, r.CHECKER_DX))
 
 
 class ListingTests(SimpleTestCase):

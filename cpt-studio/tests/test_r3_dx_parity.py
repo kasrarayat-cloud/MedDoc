@@ -2,17 +2,19 @@
 it - codes, questions, problems, citations, the checker's listing and the console's lists - under release 3's
 studio/fable/result.py, both as a round coded with ICD-10 off reads it (``diagnoses`` False: release 2's reading, with
 no exception) and as one coded with ICD-10 on would (``diagnoses`` True: an empty diagnosis list, the empty pointer lists
-of the checker's listing, and one pinned difference - a line naming a D or E label after a marker word, or a line label
-after DX, ends a section, as END does for release 2, so a misfiled diagnosis review's quote ("REVIEW D1 ...", D-F-41's
-shape) goes to the document instead of the code line before it: checked exactly, by giving the oracle the same message
-with such lines written as END). The oracle is release 2's own result.py, pinned by its blob (tests/support/release2.py),
-never skipped.
+of the checker's listing, and one pinned difference - a marker-like line that is none of the answer's own markers ends
+its section, as END does for release 2 (D-X-83: a line led by a section's word, LINE, REVIEW, MISSED, DX, DXREVIEW,
+DXMISSED or END, after any list, emphasis or punctuation marks, or by "diagnosis" and a D or E label), so a misfiled
+diagnosis review's quote ("REVIEW D1 ...", D-F-41's shape) and the quote after a line led by "DX" go to the document
+instead of the code line before them: checked exactly, by giving the oracle the same message with such lines written
+as END). The oracle is release 2's own result.py, pinned by its blob (tests/support/release2.py), never skipped.
 
 The corpus here is every recorded answer of the test support (tests.support.rounds' and tests.test_coding_job's pairs,
 tests.test_request_identity's release-1 pair) crossed with each other and with crafted answers that exercise the reading's
 edges (question ids, inline question objects, unmatched, unplaced and D-labelled reviews, odd units, modifiers and
 reasons), each sent as both test builders write it and inside crafted sections holding the lines release 3's wider end
-rule must leave alone ("Diagnosis: polyp", "DX: polyp", headings, rules, fences, END). The suite-wide corpus - every
+rule must leave alone ("Diagnosis: polyp", "End-stage", headings, rules, fences, END) and the lines it ends ("DX:
+polyp", "Review of systems"). The suite-wide corpus - every
 answer the whole test suite routes through the reader - is harvested once after the hold (lane C's AFTER-HOLD.md) and
 its count of differences recorded; this module is the gate that stays. Synthetic text only."""
 import itertools
@@ -49,26 +51,34 @@ READERS = {'rounds.READER': r.READER, 'coding_job.READER': test_coding_job.READE
            'identity.RELEASE_1_READER': identity.RELEASE_1_READER, 'READER_IDS': READER_IDS}
 CHECKERS = {'rounds.CHECKER': r.CHECKER, 'coding_job.CHECKER': test_coding_job.CHECKER,
             'identity.RELEASE_1_CHECKER': identity.RELEASE_1_CHECKER, 'CHECKER_EDGES': CHECKER_EDGES}
-# lines release 3's end rule must not take for a section's end (each names no D or E label) - among them, after a marker
-# word, a diagnosis code: dotted and dotless with a letter no label has (an end rule widened to any letter takes them),
-# and dotted with a label's letter (a rule that reads a code's start as a label takes them; refutation round 1,
-# C-r1-falsegreen-1)
-LEFT_ALONE = ('Diagnosis: polyp', 'DX: sigmoid polyp, see the impression', 'Dx of a polyp', 'The diagnosis is K63.5.',
-              'ICD-10-CM is not coded in this answer.', 'D1 vitamin is not relevant here.',
-              'DX: K63.5, the sigmoid polyp', 'DX: Z1211, encounter for screening',
-              'DX: D12.5, benign neoplasm of the sigmoid colon', 'Diagnosis: D12.5 (tubular adenoma)',
-              'Dx - E11.9 type 2 diabetes', 'DX: M17.11, osteoarthritis of the knee', '**DX**: polyp of the sigmoid')
+# lines release 3's reading must not take for a section's end: led by no section's word (D-X-83) - among them, after
+# "diagnosis", a diagnosis code: dotted, and with a letter after its digits (a rule that reads a code's start as a label
+# takes them: refutation rounds 1 and 2, C-r1-falsegreen-1, C-r2-repairs-0) - or by a word that only begins like one
+LEFT_ALONE = ('Diagnosis: polyp', 'The diagnosis is K63.5.', 'ICD-10-CM is not coded in this answer.',
+              'D1 vitamin is not relevant here.', 'Diagnosis: D12.5 (tubular adenoma)',
+              'Diagnosis - D3A.020 benign carcinoid of the appendix', 'Diagnosis: E11.9 type 2 diabetes',
+              'End-stage renal disease is not documented.', 'Endoscopy reached the cecum.',
+              'Reviewed with the attending.', 'Line-by-line reading of the note.',
+              'DXA scan is not part of this visit.')
+# lines led by a section's word that are no marker (D-X-83: marker-like): with ICD-10 on each ends its section, as END
+# does, whatever follows the word - a code of any letter, a label, prose; release 2 ends only some of them
+MARKER_LED = ('DX: sigmoid polyp, see the impression', 'Dx of a polyp', 'DX: K63.5, the sigmoid polyp',
+              'DX: Z1211, encounter for screening', 'DX: D12.5, benign neoplasm of the sigmoid colon',
+              'Dx - E11.9 type 2 diabetes', 'DX: M17.11, osteoarthritis of the knee', '**DX**: polyp of the sigmoid',
+              'DX: D3A.026, benign carcinoid tumor of the rectum', 'DX M1A.9XX0 chronic gout',
+              'Review of systems is negative.', 'End of the analysis.', '• DX D1 K63.5')
 # lines release 2 already takes for a section's end, which must end it the same way in both modes
 ENDING = ('# Heading', '**Summary**', '---', 'Line 2 45380', 'END', '```')
 
 
 def crafted_reader_message(reader):
-    """A reader answer whose sections hold every LEFT_ALONE line and, after them, the ENDING lines in turn."""
+    """A reader answer whose sections hold every LEFT_ALONE and MARKER_LED line and, after them, the ENDING lines in
+    turn."""
     blocks = [f.text_block('I read the whole note.\n')]
     for number, item in enumerate(reader.get('codes', []), start=1):
         blocks.append(f.text_block(f"\nLINE L{number} {item['code']}\n"))
         blocks.append(f.text_block('First fact.', [f.page_cite('removed by cold snare', 1)]))
-        for line in LEFT_ALONE:
+        for line in LEFT_ALONE + MARKER_LED:
             blocks.append(f.text_block(f'\n{line}\n'))
             blocks.append(f.text_block('A fact after it.', [f.page_cite(f'after {line[:12]}', 1)]))
         ending = ENDING[(number - 1) % len(ENDING)]
@@ -83,35 +93,49 @@ def crafted_checker_message(checker):
     for item in checker.get('reviews', []):
         line = item.get('line') if isinstance(item.get('line'), str) else 'L0'
         blocks.append(f.text_block(f"\nREVIEW {line} {item['code']}\n"))
-        for prose in LEFT_ALONE:
+        for prose in LEFT_ALONE + MARKER_LED:
             blocks.append(f.text_block(f'\n{prose}\n'))
             blocks.append(f.text_block('Checked.', [f.page_cite(f'review {prose[:10]}', 2)]))
     blocks.append(f.text_block(f.fenced(checker)))
     return f.message(blocks)
 
 
-def ended(message):
-    """(``message`` with each line release 3's diagnosis reading takes for a section's end - result._DX_MARKER_LIKE: a
-    D or E label after a marker word, a line label after DX - written as END, the lines rewritten). Release 2's reading
-    of the rewritten message is what release 3's reading with ICD-10 on must give: the wider end rule is the one
-    difference, and it only ever ends a section (a quote then goes to the document, never to another line). This
-    transform reads the same regex it stands for, so it cannot see a widened rule by itself: the test asserts the lines
-    it rewrites against a fixed set (MAY_END), which sees a widened rule only on the corpus's own lines - LEFT_ALONE is
-    there for that, and holds the code-naming lines a widened rule would take first."""
-    taken, blocks = [], []
+def ended(message, role, codes):
+    """(``message`` with each line release 3's reading with ICD-10 on takes for a section's end written as END - a
+    marker-like line (result._SECTION_LIKE, D-X-83) that is none of the ``role``'s own exact markers for a line of
+    ``codes`` (citations' line codes) nor END (result._place), before the final answer starts -, the lines
+    rewritten). Release 2's reading of the rewritten message is what release 3's reading with ICD-10 on must give: the
+    marker-like rule is the one difference, and it only ever ends a section (a quote then goes to the document, never
+    to another line). This transform reads the same rule it stands for, so it cannot see a widened rule by itself: the
+    test asserts the lines it rewrites against a fixed set (MAY_END), which sees a widened rule only on the corpus's
+    own lines - LEFT_ALONE is there for that, and holds the lines led by no section's word that a widened rule would
+    take first."""
+    text = result.message_text(message)
+    final = result.final_answer(text)
+    limit = final[1] if final is not None else len(text)
+    taken, blocks, offset = [], [], 0
     for block in message['content']:
         if block.get('type') == 'text' and isinstance(block.get('text'), str):
-            lines = block['text'].split('\n')
-            rewritten = ['END' if result._DX_MARKER_LIKE.match(line) else line for line in lines]
+            lines, rewritten, at = block['text'].split('\n'), [], offset
+            for line in lines:
+                take = (at < limit and result._place(line, role, codes) is None
+                        and bool(result._SECTION_LIKE.match(line)))
+                rewritten.append('END' if take else line)
+                at += len(line) + 1
             taken += [old for old, new in zip(lines, rewritten) if old != new]
+            offset += len(block['text'])
             block = {**block, 'text': '\n'.join(rewritten)}
         blocks.append(block)
     return {**message, 'content': blocks}, taken
 
 
-# the only lines of the corpus the wider rule may take for a section's end: CHECKER_EDGES' D-labelled review, filed in
-# "reviews" (its REVIEW marker, as the two builders and the crafted sections write it)
-MAY_END = {'REVIEW D1 K63.5'}
+# the only lines of the corpus the marker-like rule may take for a section's end: CHECKER_EDGES' D-labelled review,
+# filed in "reviews" (its REVIEW marker, as the two builders and the crafted sections write it), the MARKER_LED lines,
+# the ENDING line led by "Line", the REVIEW markers the builders write for a review that names no line ("L0", no line:
+# release 2 ends them too), and a checker's REVIEW marker naming a line the reader it is crossed with lists with another
+# code, or not at all (D-X-83: no exact marker; release 2 files that section under no line either)
+MAY_END = {'REVIEW D1 K63.5', *MARKER_LED, 'Line 2 45380', 'REVIEW L0 43239', 'REVIEW L0 99999', 'REVIEW L3 43239',
+           'REVIEW L4 43251'}
 
 
 def corpus():
@@ -131,7 +155,7 @@ class ReplayParityTests(SimpleTestCase):
 
     def test_every_answer_without_a_diagnosis_section_reads_as_release_2_reads_it(self):
         old = release2.module('result')
-        cases, filed_under_lines, rewritten, untouched, differs = corpus(), 0, 0, 0, 0
+        cases, filed_under_lines, rewritten, untouched, differs, taken = corpus(), 0, 0, 0, 0, set()
         self.assertEqual(len(cases), len(READERS) * len(CHECKERS) * 3)
         for name, reader_message, checker_message in cases:
             with self.subTest(case=name):
@@ -145,10 +169,14 @@ class ReplayParityTests(SimpleTestCase):
                 self.assertEqual(with_dx, expected)
                 cited = old.citations(reader_message, checker_message)
                 self.assertEqual(result.citations(reader_message, checker_message), cited)  # ICD-10 off: release 2's
-                (ended_reader, in_reader), (ended_checker, in_checker) = ended(reader_message), ended(checker_message)
+                reader_codes = result._line_codes(reader_message, 'reader', True)
+                every_code = {**reader_codes, **result._line_codes(checker_message, 'checker', True)}
+                (ended_reader, in_reader) = ended(reader_message, 'reader', reader_codes)
+                (ended_checker, in_checker) = ended(checker_message, 'checker', every_code)
                 cited_dx = result.citations(reader_message, checker_message, diagnoses=True)
                 self.assertEqual(cited_dx, old.citations(ended_reader, ended_checker))  # ICD-10 on: those lines ended
                 self.assertLessEqual(set(in_reader + in_checker), MAY_END)  # never a LEFT_ALONE line, never another
+                taken |= set(in_reader + in_checker)
                 differs += cited_dx != cited
                 if in_reader + in_checker:
                     rewritten += len(in_reader + in_checker)
@@ -182,6 +210,8 @@ class ReplayParityTests(SimpleTestCase):
         self.assertGreater(untouched, 0)
         self.assertGreater(rewritten, 0)
         self.assertGreater(differs, 0)
+        # and every MARKER_LED line was met and taken (D-X-83), so the fixed set holds no line the rule never saw
+        self.assertEqual(taken & set(MARKER_LED), set(MARKER_LED))
 
     def test_the_comparison_sees_a_difference_where_there_is_one(self):
         # control: an answer WITH a diagnosis section reads differently with ICD-10 on - its quote leaves the code line
