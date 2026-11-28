@@ -254,10 +254,13 @@ class WithdrawnAutomaticRoundTests(KillSwitchCase):
         Round.objects.filter(pk=member.pk).update(context={**member.context, 'found': [entry(member_row)]})
         member_job = jobs.enqueue(jobs.CODE, encounter=member_enc, revision=member.revision,
                                   key=f'{jobs.CODE}:{member.pk}', requested_by=self.reviewer)
-        # an automatic round whose found answer was used before the day given carries nothing withdrawn: left queued
+        # an automatic round carrying only a found answer used before the day given: its document's other found answer,
+        # used today, is withdrawn, but the round does not carry it - left queued
         kept_enc, kept_from, kept_row = self.searched(title='Synthetic kept note')
         kept = self.automatic(kept_enc, kept_from, kept_row, state_=Round.QUEUED,
                               at=day_start(timezone.localdate()) - timedelta(days=1))
+        kept_other = found(kept_from, 'q2')
+        act(kept_other, Action.USED, actor=self.reviewer)
         hold = self.withdraw_today()
         job = models.Job.objects.get(encounter=queued_enc)
         self.assertEqual((job.state, job.error), (models.Job.CANCELLED, jobs.WITHDRAWN_JOB_ERROR))
@@ -273,10 +276,11 @@ class WithdrawnAutomaticRoundTests(KillSwitchCase):
                          (models.Job.QUEUED, Round.QUEUED))
         self.assertEqual((models.Job.objects.get(encounter=kept_enc).state, Round.objects.get(pk=kept.pk).state),
                          (models.Job.QUEUED, Round.QUEUED))
-        for enc in (running_enc, member_enc):
+        for enc in (running_enc, member_enc, kept_enc):
             self.assertEqual(models.AuditEvent.objects.get(encounter=enc, event='answers.found_withdrawn').data,
                              {'count': 1, 'hold': str(hold.pk)})
-        self.assertEqual([acts(row)[-1][0] for row in (queued_row, running_row, member_row)], [Action.WITHDRAWN] * 3)
+        self.assertEqual([acts(row)[-1][0] for row in (queued_row, running_row, member_row, kept_other)],
+                         [Action.WITHDRAWN] * 4)
         self.assertEqual(acts(kept_row), [(Action.USED_AUTO, None)])
         # the cancelled round is never resumed; his own answer to the withdrawn question starts the next round
         self.assertIsNone(jobs.resume(queued_enc, self.reviewer))
