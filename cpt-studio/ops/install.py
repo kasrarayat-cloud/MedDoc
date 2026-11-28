@@ -402,9 +402,14 @@ ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
 # answer - so its outcome is unknown until a rerun verifies it, or imports it if its import did not commit (repair
 # round 3). The phase does not read what was installed before it runs, so a stop that wrote nothing says it too.
 # ops/INSTALL.md's ICD-10-CM section says when the lists can be partial.
+# The lead's D-X-93 and D-X-104 (lane INT's refutation round 1, coding-1, records-2, falsegreen-1): true whatever
+# ICD10's value - the stop is answered by its continuation at once, ICD10 is never switched in an incident (that
+# is a reviewed change and an app phase), and the rounds coded with ICD-10 on meanwhile are listed by id; release 3
+# installs ICD10 on, so app's pair codes with it before this phase runs (it said "keep ICD10 off until then").
 ICD10CM_PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on "
-                        'meanwhile keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM '
-                        'lists).')
+                        'meanwhile keeps the facts they gave: rerun the phase at once, ICD10 left as it is (never '
+                        'switched in an incident: that is a reviewed change and an app phase), and list by id every '
+                        'round coded with ICD-10 on until its read-back passes (ops/INSTALL.md, The ICD-10-CM lists).')
 
 
 def icd10cm_arguments(version) -> tuple:

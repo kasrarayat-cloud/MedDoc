@@ -55,8 +55,13 @@ READ_BACK_LINES = ['2025-09-30 none', '2025-10-01 FY2026-October', '2026-04-01 F
 # what each stop of the phase after it starts importing says, word for word (refutation round 1, R-r1-phase-0): every
 # stop from the first copy on - the phase's own, a helper's or a one-shot's, an unexpected error's - and, in its
 # details, an interrupt (round 2, R-r2-repairs-1)
+# (the lead's D-X-93 and D-X-104: the continuation at once, ICD10 never switched in an incident, the rounds coded
+# meanwhile listed by id - true whatever ICD10's value; it said "keep ICD10 off until then", false since release 3
+# installs ICD10 on)
 PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on meanwhile "
-                'keeps the facts they gave: keep ICD10 off until then (ops/INSTALL.md, The ICD-10-CM lists).')
+                'keeps the facts they gave: rerun the phase at once, ICD10 left as it is (never switched in an '
+                'incident: that is a reviewed change and an app phase), and list by id every round coded with '
+                'ICD-10 on until its read-back passes (ops/INSTALL.md, The ICD-10-CM lists).')
 # the guide's statement each release's codes member is held to (D-F-30): its own year's. A release with no row here has
 # no statement, and is a mismatch - never held to another year's hash (refutation round 1, R-r1-phase-3)
 GUIDE_CODES_YEARS = {'FY2026-October': 'FY2026', 'FY2026-April': 'FY2026', 'FY2027': 'FY2027'}
@@ -576,7 +581,8 @@ class IcdPhaseTests(TemporaryDirectoryTest):
                          (['FY2026-October'], 'FY2026-April'))
         self.assertNotIn('--read-back', self.world.calls[-1][1])  # nothing after the failure
         # refutation round 1, R-r1-phase-0: FY2026-October is committed and the others are not, so the stop says the
-        # lists may be partial and a round coded with ICD-10 on keeps their facts - keep ICD10 off until the rerun
+        # lists may be partial and a round coded with ICD-10 on keeps their facts - the rerun at once, ICD10 left as it
+        # is and the rounds coded meanwhile listed by id (the lead's D-X-93 and D-X-104)
         self.assertIn(PARTIAL_STOP, str(caught.exception))
 
     def test_an_answer_that_is_not_the_pinned_release_stops_the_phase(self):
@@ -869,7 +875,12 @@ class IcdRunbookTests(unittest.TestCase):
         update's too), while the release whose import it stopped at may be installed too, its outcome unknown until a
         rerun (refutation round 2's check, its LOW: the section said the receipt names every release imported before
         the stop). It said a round coded before the phase shows the real state once the lists are installed, which
-        holds only while no release at all is installed."""
+        holds only while no release at all is installed. The lead's D-X-93 and D-X-104 (lane INT's refutation round
+        1, coding-1, records-2, falsegreen-1): release 3 installs ICD10 on, so its own first install is such a run -
+        app's pair codes with ICD-10 on before this phase -, the stop is answered by its continuation at once, ICD10
+        is never switched in an incident, and the rounds coded with ICD-10 on meanwhile are listed by id; the
+        section's install value is held to install.ICD10, so it cannot state the opposite of the constant (it said
+        release 3 installs ICD10 off and to turn it off until the rerun)."""
         said = ' '.join(install_section('The ICD-10-CM lists').split())
         readers = literal_constants(CUSTOMER, ('RECHECK_STATES', 'CPT_RECHECK_STATES'))
         self.assertEqual(literal_constants(FACTS, ('RECHECKED',))['RECHECKED'], readers['RECHECK_STATES'])
@@ -880,9 +891,19 @@ class IcdRunbookTests(unittest.TestCase):
                       'are checked again when its page, a report or an export is read.', said)
         self.assertIn("The lists can be partial only when a run starts with two or more of `ICD10CM_FILES`' releases "
                       'not installed', said)
-        self.assertIn('So no round is coded with ICD-10 on from the start of such a run until a read-back passes.',
-                      said)
-        self.assertIn("`ICD10` is turned on only once this phase's read-back has passed.", said)
+        # D-X-93: the section's install value is the constant's, whatever it is, and no other value is said
+        self.assertIn(f'Release 3 installs with `ICD10` `{install.ICD10}`', said)
+        for value in ('off', 'on', 'checker'):
+            if value != install.ICD10:
+                self.assertNotIn(f'Release 3 installs with `ICD10` `{value}`', said)
+        self.assertIn("so release 3's own first install is such a run: a round coded with ICD-10 on between `app`'s "
+                      "S1 and this phase's read-back is read against no list (checked again when it is read) or "
+                      'against a partial set (what it said is kept).', said)
+        self.assertIn("every round coded with ICD-10 on between `app`'s S1 and the end of the read-back is listed by "
+                      'id (none is expected): a listed round is a stop and judge, and it is coded again after the '
+                      'read-back.', said)
+        self.assertNotIn('So no round is coded with ICD-10 on from the start of such a run', said)
+        self.assertNotIn('is turned on only once', said)
         self.assertIn('An annual update adds one release, so its run commits that one alone', said)
         self.assertIn('Every stop of the phase from its first copy on says the lists may be partial, since the phase '
                       'does not read what was installed before it ran.', said)
@@ -899,9 +920,14 @@ class IcdRunbookTests(unittest.TestCase):
                       "release's outcome is unknown until a rerun.", said)
         # and the rerun: that release is verified only if its import committed - else the rerun imports it (the phase
         # test's two stops before any commit); it said "that one included, is verified and nothing is written for it"
-        self.assertIn('Rerun it before `ICD10` is turned on: each release imported already - that one too, if its '
+        self.assertIn('Rerun it at once, as its continuation: each release imported already - that one too, if its '
                       'import committed - is verified and nothing is written for it, and a release not installed yet '
-                      'is imported.', said)
+                      'is imported. `ICD10` is never switched, on or off, in an incident: that would be a new reviewed '
+                      "change and an `app` phase (the lead's D-X-93).", said)
+        self.assertNotIn('turn it off until the rerun', said)
+        self.assertNotIn('before `ICD10` is turned on', said)
+        self.assertNotIn('keep ICD10 off', install.ICD10CM_PARTIAL_STOP)
+        self.assertEqual(install.ICD10CM_PARTIAL_STOP, PARTIAL_STOP)
         self.assertNotIn('that one included', said)
         self.assertNotIn('names the releases it imported before it stopped', said)
         self.assertIn('name in the declaration, by id, every round coded with ICD-10 on', said)

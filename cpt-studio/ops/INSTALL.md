@@ -2272,10 +2272,15 @@ CPT line's `not_checked` and `not_installed` are checked again when its page, a
 report or an export is read. The lists can be partial only when a run starts
 with two or more of `ICD10CM_FILES`' releases not installed - a first install,
 or a PR that adds two releases at once - and they stay so until a read-back
-passes. So no round is coded with ICD-10 on from the start of such a run until
-a read-back passes. Release 3 installs with `ICD10` `off` (**Release 3's
-features**, 9.9), so its own phase meets none, and `ICD10` is turned on only
-once this phase's read-back has passed. An annual update adds one release, so
+passes. Release 3 installs with `ICD10` `on` (**Release 3's features**, 9.9;
+the lead's D-X-90 and D-X-93), and `app` starts its pair before this phase
+(which needs `app`'s migration 0022), so release 3's own first install is such
+a run: a round coded with ICD-10 on between `app`'s S1 and this phase's
+read-back is read against no list (checked again when it is read) or against a
+partial set (what it said is kept). This phase runs at once after `app`, and
+every round coded with ICD-10 on between `app`'s S1 and the end of the
+read-back is listed by id (none is expected): a listed round is a stop and
+judge, and it is coded again after the read-back. An annual update adds one release, so
 its run commits that one alone (each release installed already is verified and
 nothing is written for it): a date of service is read against the lists as
 they were until it commits, as for any round coded before an update, and
@@ -2288,14 +2293,15 @@ reads `import_icd10cm <release>`, or its `details.failed` names the release -
 may be installed too: its one-shot can commit and then time out, exit with an
 error or give an answer the pins refuse, or the phase can be interrupted or
 meet an unexpected error before it has read that answer, so that release's
-outcome is unknown until a rerun. Rerun it before `ICD10` is turned on: each
+outcome is unknown until a rerun. Rerun it at once, as its continuation: each
 release imported already - that one too, if its import committed - is verified
-and nothing is written for it, and a release not installed yet is imported. If
-`ICD10` is on by then and the stopped run started with two or more releases to
-commit (those of `ICD10CM_FILES` the last passing run's receipt does not list),
-turn it off until the rerun's read-back passes, and name in the declaration, by
-id, every round coded with ICD-10 on between the phase's start and that
-read-back.
+and nothing is written for it, and a release not installed yet is imported.
+`ICD10` is never switched, on or off, in an incident: that would be a new
+reviewed change and an `app` phase (the lead's D-X-93). If the stopped run
+started with two or more releases to commit (those of `ICD10CM_FILES` the last
+passing run's receipt does not list), name in the declaration, by id, every
+round coded with ICD-10 on between the phase's start - `app`'s S1, at release
+3's install - and the rerun's read-back, each coded again after it.
 
 **The staleness warning.** The daily maintenance writes `icd10cm_releases`,
 `icd10cm_days_left` and `icd10cm_stale` into its `maintenance.daily` record:
