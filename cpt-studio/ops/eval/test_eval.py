@@ -943,7 +943,9 @@ class CostAndTimeTests(unittest.TestCase):
         # findings M-r1-paidsafety-6, M-r2-paid-3, M-r2-repairs-5: a mistyped path, an unset variable ('' or
         # '$LEDGER_DIR/', which is '/'), a file, a parent or work folder or any folder report.py init did not make never
         # reads as $0 spent, and document never writes a report outside the ledger
-        with tempfile.TemporaryDirectory(prefix='laneM_ledger_') as folder:
+        # run from inside the temporary folder: a relative path ('.') names it, never the tree the suite runs in, so a
+        # guard broken by a mutant writes into the folder this test removes
+        with tempfile.TemporaryDirectory(prefix='laneM_ledger_') as folder, contextlib.chdir(folder):
             base = Path(folder)
             (base / 'a-report.json').write_text('{}', encoding='utf-8')
             (base / 'empty').mkdir()
