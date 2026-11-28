@@ -34,10 +34,25 @@ def lines(document) -> list:
 
 
 def _lines(document) -> list:
-    out = [document.title]
-    out += [line.printed for line in document.header]
+    return _body(document.title, document.header, document.sections) + [document.signature_line]
+
+
+def shown_text(composition) -> str:
+    """The text the review page shows above the signature and N12's sha256 may cover (V1-D-19): the identity lines,
+    then exactly the coding text's lines above its signature line (the title, the header lines, the body), made by the
+    same function render uses, so the two cannot drift. Optional for lane N; it makes no file and prints no time."""
+    title, identity, header, sections = note_document.parts(composition)
+    text = '\n'.join([line.printed for line in identity] + _body(title, header, sections))
+    if canonical_text(text) != text:
+        raise note_document.NotPrintable('the shown text is not canonical')
+    return text
+
+
+def _body(title, header, sections) -> list:
+    out = [title]
+    out += [line.printed for line in header]
     out.append('')
-    for section in document.sections:
+    for section in sections:
         out.append(section.heading)
         for item in section.items:
             for index, paragraph in enumerate(item.paragraphs):
@@ -48,7 +63,6 @@ def _lines(document) -> list:
                 else:
                     out.append(' ' * (len(item.number) + 1) + paragraph.text)
         out.append('')
-    out.append(document.signature_line)
     return out
 
 

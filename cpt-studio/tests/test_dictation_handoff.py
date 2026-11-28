@@ -75,7 +75,8 @@ def composition(name, values=EDITED, *, sections=None):
                                                              'note of this session.'}]}]},
             {'key': 'findings', 'title': 'Findings', 'shape': 'numbered',
              'items': [{'blocks': [{'kind': 'sentence', 'text': 'In the sigmoid colon there was a 6 mm polyp removed '
-                                                                'by cold snare.'}]}]},
+                                                                'by cold snare.'},
+                                   {'kind': 'fixed', 'text': 'Retrieval: not done.'}]}]},
         ],
         'service_date': values['service_date'], 'insurance': values['insurance'],
     }
@@ -156,6 +157,9 @@ class TheCodedDocumentTests(HandOffCase):
         self.assertEqual((revision.number, revision.kind, revision.source_file_id), (1, models.SourceRevision.PASTE,
                                                                                      None))
         self.assertEqual(revision.pasted_text, text)
+        # a numbered item's later line is indented in the coding text, and is handed off as signed
+        self.assertIn('\n1. In the sigmoid colon there was a 6 mm polyp removed by cold snare.\n   Retrieval: not done.\n',
+                      text)
         self.assertEqual(fable_document.prepare(revision).sha256, signature.text_sha256)
         self.assertEqual(signature.text_sha256, sha(text))
         self.assertEqual(fable_document.canonical_text(text), text)

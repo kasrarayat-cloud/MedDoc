@@ -47,6 +47,7 @@ CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN
 FOOTER_RULE_Y = MARGIN + 22
 FRAME_BOTTOM = FOOTER_RULE_Y + 8
 RUNNING_GAP = 12  # between the running header's rule and the body on pages 2 onward
+NUMBER_INDENT = 26  # a numbered item's text, right of its number
 INK = colors.black
 METADATA_TITLE = 'Clinical note'
 
@@ -86,9 +87,10 @@ def _styles() -> dict:
         'line': _style('line', house.BODY, 10, 13.5),
         'heading': _style('heading', house.BODY_SEMI, 10, 13, spaceBefore=11, spaceAfter=2, keepWithNext=1),
         'body': _style('body', house.BODY, 10, 14, spaceAfter=2),
-        'item': _style('item', house.BODY, 10, 14, spaceAfter=2, leftIndent=20, bulletIndent=0,
+        # the hanging indent holds a number up to "999." (21.2 points in the body font) clear of its text
+        'item': _style('item', house.BODY, 10, 14, spaceAfter=2, leftIndent=NUMBER_INDENT, bulletIndent=0,
                        bulletFontName=house.BODY, bulletFontSize=10),
-        'more': _style('more', house.BODY, 10, 14, spaceAfter=2, leftIndent=20),
+        'more': _style('more', house.BODY, 10, 14, spaceAfter=2, leftIndent=NUMBER_INDENT),
         'signature': _style('signature', house.BODY, 10, 14, spaceBefore=16),
         'running': _style('running', house.BODY, 8, 10.5),
     }

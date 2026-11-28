@@ -84,7 +84,7 @@ REFUSED_ITEMS = 596
 # again); a value that moves without one is the alarm.
 GOLDEN = {
     note_document.VERSION: 'aba480e96e3446e9ca05ffb9dab0075710aaa20f52af2322241d7716f45b9a92',
-    note_pdf.VERSION: '9c046dcea463bafe934d206a451a3cc708e5db2ff453e31bb9ad3f8ed8a407da',
+    note_pdf.VERSION: '5eb4eecf9b145ee562b141e0a73ca963a7d6e9d78ccab497245434fc614a049a',
     note_docx.VERSION: '8302277a013edaff792be45f3cbd836589cfd19a785e9059b8ea384333b312b2',
     note_text.VERSION: 'c303d46ebc951ddd81dc2147ffd82de905e7041d0a72af239f19fd5e61458125',
 }
@@ -573,6 +573,14 @@ class WordFileTests(RenderCase):
                 b'?>\n', b'?>\n<!DOCTYPE w:styles [<!ENTITY x "y">]>', 1)}),
             'a part deflated': self.rebuilt(deflate=(document,)),
             'a part added': self.rebuilt(extra=('docProps/core.xml', b'<x/>')),
+            # only the house Word gate sees these two: well formed, this writer's parts, no field
+            'an external relationship (the house gate drops it)': self.rebuilt({
+                'word/_rels/document.xml.rels': lambda raw: raw.replace(b'</Relationships>', (
+                    b'<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+                    b'relationships/hyperlink" Target="http://example.invalid/" TargetMode="External"/>'
+                    b'</Relationships>'), 1)}),
+            'a relationship not in the one form (the house gate refuses it)': self.rebuilt({
+                'word/_rels/document.xml.rels': lambda raw: raw.replace(b'Id="rId1"', b'Id="rId1" Extra="1"', 1)}),
             'a CRC that does not match': self.data.replace(b'NoteBody', b'NoteBodx', 1),
             'truncated': self.data[:-30],
             'not bytes': 'a string',
@@ -580,6 +588,10 @@ class WordFileTests(RenderCase):
         for why, changed in cases.items():
             with self.subTest(why):
                 self.assertNotEqual(note_docx.problems(changed), [])
+        house = {why: note_docx.problems(cases[why]) for why in cases if '(the house gate' in why}
+        self.assertEqual(house, {'an external relationship (the house gate drops it)': ['the house Word gate changes it'],
+                                 'a relationship not in the one form (the house gate refuses it)': [
+                                     'the house Word gate refuses it']})
 
     @override_settings(CONVERTER_SOCKET='', CONVERTER_REQUIRED=False)
     def test_the_house_converter_passes_it_whole_libreoffice_stubbed(self):
@@ -656,6 +668,27 @@ class RefusalTests(RenderCase):
             with self.subTest(why):
                 with self.assertRaises(note_document.NotPrintable):
                     note_document.build({**good, **change} if change is not None else ['not', 'a', 'mapping'], sig)
+
+
+class ShownTextTests(RenderCase):
+    """note_text.shown_text, offered to lane N for N12 and to the page: the identity lines, then exactly the coding
+    text's lines above its signature line."""
+
+    def test_the_shown_text_is_the_identity_lines_and_the_coding_text_above_its_signature_line(self):
+        made = composition()
+        text = note_text.render(note_document.build(made, signature()))
+        shown = note_text.shown_text(made)
+        self.assertEqual(shown, '\n'.join([f'Patient: {PATIENT}', f'Date of birth: {BIRTH}'] + text.split('\n')[:-1]))
+        self.assertIn('\n   Retrieval: not done.\n', shown)
+        for absent in ('Electronically signed', 'PST', 'PDT', 'UTC'):
+            self.assertNotIn(absent, shown)
+
+    def test_the_shown_text_refuses_what_build_refuses(self):
+        for change, why in (({'print_title': 'Colonoscopy\u202e Report'}, 'U+202E in the title'),
+                            ({'identity_lines': composition()['identity_lines'][:1]}, 'one identity line'),
+                            ({'sections': []}, 'no section')):
+            with self.subTest(why), self.assertRaises(note_document.NotPrintable):
+                note_text.shown_text({**composition(), **change})
 
 
 class GoldenTests(RenderCase):

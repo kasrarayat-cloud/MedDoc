@@ -9,8 +9,9 @@ the same text makes it:
 1. It runs inside a transaction (the sign view's), so the encounter commits with the signature or not at all: called
    outside one, it refuses rather than commit an encounter on its own.
 2. The text is the signed text: a non-blank str, canonical (canonical_text(text) == text: CRLF, CR, NUL, NFC), each
-   line printable by N11's rule (note_document.printable_problem; blank lines aside), at most MAX_PASTE_CHARS, and equal
-   to the signature's text with its sha256 (N13 starts here).
+   line printable by N11's rule after its indent (note_document.printable_problem; blank lines aside; a numbered item's
+   later lines are indented by spaces), at most MAX_PASTE_CHARS, and equal to the signature's text with its sha256 (N13
+   starts here).
 3. The parties are the signing ones: the signature is the dictation's; the signer is the dictating doctor (DS-D-21), the
    membership his, active, in the dictation's practice, and one that may dictate (a person, never the review agent:
    dictation.access.may_dictate, D-DB-7).
@@ -69,7 +70,8 @@ def _signed_text(text, signature) -> str:
         raise HandOffRefused('no_text')
     if fable_document.canonical_text(text) != text:
         raise HandOffRefused('not_canonical')
-    if any(line and note_document.printable_problem(line) is not None for line in text.split('\n')):
+    # each line printable as N11 prints it, after the indent note_text gives a numbered item's later lines (spaces)
+    if any(line and note_document.printable_problem(line.lstrip(' ')) is not None for line in text.split('\n')):
         raise HandOffRefused('not_printable')
     if len(text) > settings.MAX_PASTE_CHARS:
         raise HandOffRefused('too_long')

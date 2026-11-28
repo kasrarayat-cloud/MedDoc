@@ -303,21 +303,26 @@ def signature_line(name: str, signed_at: datetime) -> str:
     return f'Electronically signed by {name} on {day} at {time_text}'
 
 
+def parts(composition) -> tuple:
+    """(title, identity lines, header lines, sections) of ``composition``, each checked as build checks it, with
+    nothing of a signature: what note_text.shown_text prints and build starts from."""
+    composition = _mapping(composition, 'the composition')
+    title = _printable(composition.get('print_title'), 'the title')
+    if len(title) > TITLE_MAX:
+        raise NotPrintable('the title is too long')
+    return (title, _identity(composition.get('identity_lines')), _header(composition.get('header_lines')),
+            _sections(composition.get('sections')))
+
+
 def build(composition, signature) -> NoteDocument:
     """The note document of ``composition`` signed as ``signature`` (the module says what each holds)."""
-    composition = _mapping(composition, 'the composition')
+    title, identity, header, sections = parts(composition)
     dictation = getattr(signature, 'dictation', None)
     workspace = getattr(dictation, 'workspace', None)
     letterhead = _printable(getattr(workspace, 'name', None), 'the letterhead')
     synthetic = getattr(workspace, 'synthetic_only', None)
     if not isinstance(synthetic, bool):
         raise NotPrintable("the practice's synthetic mark is not known")
-    title = _printable(composition.get('print_title'), 'the title')
-    if len(title) > TITLE_MAX:
-        raise NotPrintable('the title is too long')
-    identity = _identity(composition.get('identity_lines'))
-    header = _header(composition.get('header_lines'))
-    sections = _sections(composition.get('sections'))
     name = _name_to_print(signature)
     endoscopist = next(line for line in header if line.key == 'endoscopist')
     if endoscopist.text != name:
