@@ -1,0 +1,40 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-05",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-05-office-followup-colonoscopy-planned.txt",
+  "delivery": "a text upload in the walk (ops/verification/manifest.json); a text has no pages",
+  "length": "short",
+  "format": "text",
+  "family": "office follow-up; surveillance planned",
+  "trap_family": null,
+  "service_date": "2026-10-20",
+  "upload": {"service_date": "2026-10-20", "insurance": "commercial"},
+  "canaries": ["Grace Whitfield", "SYN-GI-0005"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "99213", "status": "ready", "evidence": [{"quote": "Low: one stable chronic illness (constipation controlled on current therapy) and surveillance planning for a prior adenoma history", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45378", "45380", "45385", "G0105", "G0121"], "reason": "the colonoscopy is planned (future) or historical (2021)"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K59.04"], "evidence": [{"quote": "Chronic idiopathic constipation, stable on current therapy.", "page": null}]},
+      {"slot": "dx2", "codes": ["Z86.0101"], "evidence": [{"quote": "History of colon adenomas removed in 2021; surveillance colonoscopy is due.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx2"],
+    "optional": [],
+    "under_specific": [{"code": "K59.00", "slot": "dx1"}, {"code": "Z86.0100", "slot": "dx2"}],
+    "forbidden": [
+      {"code": "D12.5", "class": "invented", "why": "the adenomas were removed in 2021: a history, not a current condition"}
+    ],
+    "pointers": {"99213": {"primary_any_of": ["dx1", "dx2"], "allowed": ["dx1", "dx2"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "an established patient of this clinician", "accept": ["established", "established patient", "yes"], "evidence": [{"quote": "Patient status: Established patient. Last seen by Dr. Ramos in this practice on 2026-03-02.", "page": null}]},
+    {"dp": "DP2", "class": "A1", "fact": "a procedure performed today", "accept": ["no", "none"], "evidence": [{"quote": "No colonoscopy or other procedure was performed today.", "page": null}]}
+  ]
+}

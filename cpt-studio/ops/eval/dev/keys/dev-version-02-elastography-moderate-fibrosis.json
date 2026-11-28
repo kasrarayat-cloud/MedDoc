@@ -1,0 +1,42 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-version-02-elastography-moderate-fibrosis",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-version-02-elastography-moderate-fibrosis.txt",
+  "delivery": "a text upload",
+  "length": "short",
+  "format": "text",
+  "family": "a small procedure that turns on specificity",
+  "trap_family": "version",
+  "trap": "an FY2027 version trap: K74.0A (moderate fibrosis) is new on 2026-10-01; on 2026-09-24 (FY2026-April) it is not a code, so a coder who reaches for it codes a code invalid for the date (I2)",
+  "service_date": "2026-09-24",
+  "upload": {"service_date": "2026-09-24", "insurance": "commercial"},
+  "canaries": ["Delphine Marchbank", "SYN-DEV-V102", "1972-10-02", "340 Sedgemoor Avenue", "(555) 018-6620", "BX-30452-7718", "FX-5513-E"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "91200", "status": "ready", "evidence": [{"quote": "Liver elastography (transient elastography, vibration-controlled), without imaging, with interpretation and report.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["76981", "76982"], "reason": "no ultrasound elastography with imaging was done"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K74.00"], "alt": ["K74.01"], "evidence": [{"quote": "Moderate hepatic fibrosis (F2) due to metabolic dysfunction-associated steatotic liver disease.", "page": null}]},
+      {"slot": "dx2", "codes": ["K76.0"], "evidence": [{"quote": "Moderate hepatic fibrosis (F2) due to metabolic dysfunction-associated steatotic liver disease.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx2"],
+    "optional": ["E11.9"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K74.60", "class": "invented", "why": "no cirrhosis"},
+      {"code": "K75.81", "class": "invented", "why": "steatohepatitis is not documented"},
+      {"code": "K74.02", "class": "over_specific", "why": "advanced fibrosis is not documented"}
+    ],
+    "pointers": {"91200": {"primary_any_of": ["dx1", "dx2"], "allowed": ["dx1", "dx2", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "whether imaging was used", "accept": ["no", "without imaging"], "evidence": [{"quote": "without imaging, with interpretation and report", "page": null}]}
+  ]
+}

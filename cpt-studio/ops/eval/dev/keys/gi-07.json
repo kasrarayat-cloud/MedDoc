@@ -1,0 +1,39 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-07",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-07-note-missing-critical-information.txt",
+  "delivery": "pasted text in the walk (ops/verification/manifest.json); the note states no date, setting or status, so every point is the doctor's",
+  "length": "short",
+  "format": "paste",
+  "family": "a note missing critical information",
+  "trap_family": null,
+  "service_date": "2026-10-15",
+  "upload": {"service_date": "2026-10-15", "insurance": "unknown"},
+  "canaries": ["Riley Okafor"],
+  "cpt": {
+    "lines": [],
+    "not_expected": [
+      {"codes": ["99202", "99203", "99212", "99213", "99214"], "reason": "new or established status, the setting and the time or MDM basis are not documented"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["R14.0"], "evidence": [{"quote": "Evaluated for bloating and loose stools.", "page": null}]},
+      {"slot": "dx2", "codes": ["R19.7"], "alt": ["R19.5"], "evidence": [{"quote": "Evaluated for bloating and loose stools.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx2"],
+    "optional": [],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K58.0", "class": "invented", "why": "possible irritable bowel syndrome: uncertain wording (IV.H)"}
+    ],
+    "pointers": {}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "N1", "fact": "new or established patient", "doctor_answer": "An established patient of Dr. Petrov."},
+    {"dp": "DP2", "class": "N1", "fact": "the place of service", "doctor_answer": "An office visit."},
+    {"dp": "DP3", "class": "N1", "fact": "the date of service", "doctor_answer": "2026-10-15, as entered at upload."}
+  ]
+}

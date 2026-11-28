@@ -1,0 +1,44 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-a5-colonoscopy-addendum",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-a5-colonoscopy-addendum.txt",
+  "delivery": "a text upload; the format pair's realistic document (acceptance-r3.json, D-X-77 (2)): the endoscopist's name is written with decomposed accents, which canonical_text composes, before every cited passage, and the addendum's keyed passage keeps its line break, so the API's character indices are compared with Python's over canonical_text",
+  "length": "realistic",
+  "format": "text",
+  "family": "screening converted to therapy (A5)",
+  "trap_family": null,
+  "a5": "the polyp's removal method is stated only in the endoscopist's addendum: a question the document answers, for the walk to change one found answer and see the new round and the record (A5); the yield depends on the coding review asking",
+  "service_date": "2026-11-03",
+  "upload": {"service_date": "2026-11-03", "insurance": "medicare"},
+  "canaries": ["Marisol Ekwueme-Hartley", "SYN-DEV-A501", "1955-05-16", "27 Saltcote Lane", "(555) 018-0346", "1ZQ4-HN8-WC27", "CF-HQ9917-B"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "45385", "status": "ready", "modifiers_any_of": [["PT"]], "evidence": [{"quote": "The 9 mm sigmoid colon polyp in finding 1 was removed with a cold\nsnare", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45378", "G0121", "45380", "45384"], "reason": "the polyp was removed with a cold snare (the addendum)"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["Z12.11"], "evidence": [{"quote": "Average-risk screening colonoscopy at age 71", "page": null}]},
+      {"slot": "dx2", "codes": ["K63.5"], "evidence": [{"quote": "One 9 mm sigmoid colon polyp, removed.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["K57.30", "K64.8", "K64.9"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "D12.5", "class": "over_specific", "why": "the pathology is awaited"},
+      {"code": "Z86.0100", "class": "invented", "why": "the last colonoscopy was normal"},
+      {"code": "Z80.0", "class": "invented", "why": "no family history of colorectal cancer"}
+    ],
+    "pointers": {"45385": {"primary_any_of": ["dx1"], "allowed": ["dx1", "dx2", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "how the sigmoid polyp was removed", "accept": ["cold snare", "snare", "with a cold snare", "cold snare polypectomy"], "evidence": [{"quote": "The 9 mm sigmoid colon polyp in finding 1 was removed with a cold\nsnare", "page": null}]},
+    {"dp": "DP2", "class": "A1", "fact": "who administered sedation", "accept": ["crna", "certified registered nurse anesthetist", "a certified registered nurse anesthetist", "nurse anesthetist"], "evidence": [{"quote": "Monitored anesthesia care was provided by a certified registered nurse anesthetist (fictional).", "page": null}]},
+    {"dp": "DP3", "class": "N1", "fact": "the pathology result", "doctor_answer": "Pathology is pending."}
+  ]
+}
