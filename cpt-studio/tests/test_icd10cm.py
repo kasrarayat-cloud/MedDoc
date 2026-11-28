@@ -380,7 +380,8 @@ class CheckCodesTests(SyntheticReleases, TestCase):
         self.says('K63.5\nD2 Z12.11', '2026-10-03', 'not_a_shape',
                   'Written as K63.5\\nD2 Z12.11: not an ICD-10-CM code shape.')  # an unprintable character escaped
         long = 'X' * 100
-        self.says(long, '2026-10-03', 'not_a_shape', f'Written as {"X" * 60}…: not an ICD-10-CM code shape.')
+        self.says(long, '2026-10-03', 'not_a_shape',
+                  'Written as ' + 'X' * 60 + '\N{HORIZONTAL ELLIPSIS}: not an ICD-10-CM code shape.')
         # B2: a date outside every installed release is said so, never read against the nearest year
         self.says('K63.5', '2027-10-02', 'no_release_for_date', 'No installed ICD-10-CM release covers 2027-10-02.')
         self.says('K63.5', '2025-09-30', 'no_release_for_date', 'No installed ICD-10-CM release covers 2025-09-30.')
@@ -735,7 +736,7 @@ class ImporterTests(SyntheticReleases, TestCase):
 
     def test_a_byte_order_mark_crlf_and_blank_lines_are_read_and_nothing_else_is_skipped(self):
         rows = synthetic_rows(FY26_OCT)
-        codes = '﻿' + codes_file(rows).replace('\r\n', '\r\n\r\n', 3) + '   \r\n'
+        codes = '\N{ZERO WIDTH NO-BREAK SPACE}' + codes_file(rows).replace('\r\n', '\r\n\r\n', 3) + '   \r\n'
         path, pins, _ = self.archive(FY26_OCT, rows, codes=codes, order=order_file(rows) + '\n')
         outcome = icd10cm_import.import_release(path, pins, no_earlier=True)
         self.assertEqual(outcome.rows, len(rows))

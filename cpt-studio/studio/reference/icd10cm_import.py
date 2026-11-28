@@ -174,6 +174,8 @@ def pins_problem(pins) -> str:
         return f'{version!r} is no release name (FY<year>, or FY<year>-<month>).'
     if type(pins.fiscal_year) is not int or int(match.group(1)) != pins.fiscal_year:
         return f'{version} is not a release of fiscal year {pins.fiscal_year!r}.'
+    if not 2000 <= pins.fiscal_year <= 2999:
+        return f'Fiscal year {pins.fiscal_year} is no ICD-10-CM year.'
     start = pins.effective_start
     if not isinstance(start, dt.date) or isinstance(start, dt.datetime):
         return 'The effective start is no date.'
@@ -296,7 +298,7 @@ def _text(raw, member) -> str:
         text = raw.decode('utf-8')
     except UnicodeDecodeError as exc:
         raise IcdImportError(f'{member} is not UTF-8 (its byte {exc.start}).') from None
-    return text.removeprefix('﻿')
+    return text.removeprefix('\N{ZERO WIDTH NO-BREAK SPACE}')
 
 
 def _records(text):

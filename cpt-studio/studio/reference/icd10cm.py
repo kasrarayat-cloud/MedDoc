@@ -197,7 +197,7 @@ def _shown(written) -> str:
     (a line break in a written code must neither break the sentence nor start a line of the checker's facts); at most
     WRITTEN_SHOWN characters. The code itself is never changed."""
     shown = written if written.isprintable() else written.encode('unicode_escape').decode('ascii')
-    return shown if len(shown) <= WRITTEN_SHOWN else shown[:WRITTEN_SHOWN] + '…'
+    return shown if len(shown) <= WRITTEN_SHOWN else shown[:WRITTEN_SHOWN] + '\N{HORIZONTAL ELLIPSIS}'
 
 
 def _fact(**values) -> dict:
@@ -296,7 +296,7 @@ def _under(dotted, rows_of_release):
 
 
 def _under_text(valid, next_level, where='') -> str:
-    """A header's valid codes as its sentence lists them ('Valid codes under it: …', spec 2.8): all of them up to
+    """A header's valid codes as its sentence lists them ('Valid codes under it: ...', spec 2.8): all of them up to
     HEADER_LIST, else their total and the level below."""
     head = f'Valid codes under it{where}:'
     if not valid:
