@@ -35,8 +35,10 @@ SYNTHETIC_CODES = (('Z12.11', True), ('K63.5', True), ('K21.0', False), ('K21.00
 def install_synthetic_release():
     """One synthetic release in lane R's tables (R3-2's fields), as the importer would leave it - no archive read. Every
     field the facts can carry is fixed, never now (loaded_at, which the database sets, is read by nothing the checker
-    is told), so anything rendered from it - the checker's facts, pinned by tests/test_request_identity - is the same
-    on every run."""
+    is told), so anything rendered from it is the same on every run. tests/test_request_identity's ICD10=checker pins
+    were measured over this release and install their own literal copy of it (R3_SYNTHETIC_RELEASE): an edit here
+    moves none of them (refutation round 1, C-r1-falsegreen-4) - to change what they render, change that copy and
+    re-measure them through the coding-path gate."""
     retrieved = datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc)
     release = models.DiagnosisRelease.objects.create(
         version='FY2027', fiscal_year=2027, effective_start=date(2026, 10, 1), fiscal_year_end=date(2027, 9, 30),

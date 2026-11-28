@@ -15,7 +15,7 @@
   "canaries": ["Philippa Rothwell-Ames", "SYN-DEV-N302", "1954-08-30", "77 Larkspur Terrace", "(555) 019-2265", "MQ-90317-2206", "SL-4471-K"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "46221", "status": "ready", "evidence": [{"quote": "One rubber band was placed on each of the two columns above the dentate line", "page": null}]}
+      {"slot": "cpt1", "code": "46221", "status": "ready", "units": 1, "evidence": [{"quote": "One rubber band was placed on each of the two columns above the dentate line", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["46600"], "reason": "the anoscopy is included"},

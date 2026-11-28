@@ -14,7 +14,7 @@
   "canaries": ["Oliver Grant", "SYN-GI-0006"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "45378", "status": "present", "modifiers_any_of": [["53"]], "evidence": [{"quote": "Incomplete colonoscopy: the examination was terminated at the splenic flexure because of inadequate bowel preparation.", "page": null}]}
+      {"slot": "cpt1", "code": "45378", "status": "present", "units": 1, "modifiers_any_of": [["53"]], "evidence": [{"quote": "Incomplete colonoscopy: the examination was terminated at the splenic flexure because of inadequate bowel preparation.", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45330"], "reason": "not a flexible sigmoidoscopy: the patient was scheduled and prepared for a colonoscopy"}

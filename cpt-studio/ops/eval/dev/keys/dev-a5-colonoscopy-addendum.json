@@ -15,7 +15,7 @@
   "canaries": ["Marisol Ekwueme-Hartley", "SYN-DEV-A501", "1955-05-16", "27 Saltcote Lane", "(555) 018-0346", "1ZQ4-HN8-WC27", "CF-HQ9917-B"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "45385", "status": "ready", "modifiers_any_of": [["PT"]], "evidence": [{"quote": "The 9 mm sigmoid colon polyp in finding 1 was removed with a cold\nsnare", "page": null}]}
+      {"slot": "cpt1", "code": "45385", "status": "ready", "units": 1, "modifiers_any_of": [["PT"]], "evidence": [{"quote": "The 9 mm sigmoid colon polyp in finding 1 was removed with a cold\nsnare", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["45378", "G0121", "45380", "45384"], "reason": "the polyp was removed with a cold snare (the addendum)"}

@@ -1,7 +1,7 @@
 {
   "schema": "cpt-studio-eval-acceptance@r3",
   "status": "draft",
-  "status_note": "Lane M's draft (phase M1): the rules and thresholds of FEATURES-SPEC section 8.2 and D-X-77 as ops/eval/judge.py and ops/eval/report.py read them. Never final in a lane commit. The lead fills every entry marked LEAD - the gate and reserve slots' document ids, the seal manifest's sha256, each gate and reserve document's precomputed round-1 reader request sha256 (a Word slot only after two equal conversions in the release image, D-F-48), the template pins measured on the final integrated head (judge.py pins), the test instance - and sets status to final in one commit on the integration branch before the first paid send (BUILD-PLAN 5.2 step 6). The judge refuses a draft, a file not committed, and a file committed after the first paid send: the thresholds are fixed before it and never moved at run time.",
+  "status_note": "Lane M's draft (phase M1): the rules and thresholds of FEATURES-SPEC section 8.2 and D-X-77 as ops/eval/judge.py and ops/eval/report.py read them. Never final in a lane commit. The lead fills every entry marked LEAD - the gate and reserve slots' document ids, the seal manifest's sha256, each gate and reserve document's precomputed round-1 reader request sha256 (a Word slot only after two equal conversions in the release image, D-F-48), each gate and reserve key's sha256 (key_check.py's key_sha256, made inside the seal: the judge holds every sealed score to it), the template pins measured on the final integrated head (judge.py pins), the test instance - and sets status to final in one commit on the integration branch before the first paid send (BUILD-PLAN 5.2 step 6). The judge refuses a draft, a file not committed, and a file committed after the first paid send: the thresholds are fixed before it and never moved at run time.",
   "sources": "FEATURES-SPEC.md (sha256 afef60fc866814a358a13048361cc547d60059657c4d9a6c6d667cc8ac87d9ec) 8.2-8.4, R3-18, R3-20; rulings D-X-76, D-X-77 (BUILD-PLAN.md, accepted 2026-11-28); D-F-25, D-F-46, D-F-47, D-F-53, D-F-54.",
   "format_pair": {
     "about": "Two DEV documents, one short and one realistic (D277, D-X-77 (2)); not gate evidence. Round 1 of each with both flags off is the flags-off arm (A14's trim); then both flags on; then I9, round 1 of both with ICD10=checker and AUTO_ANSWER off.",
@@ -22,7 +22,8 @@
       "R2": {"short": "LEAD", "realistic": "LEAD"}
     },
     "seal_manifest_sha256": "LEAD",
-    "reader_round1_sha256": {}
+    "reader_round1_sha256": {},
+    "key_sha256": {}
   },
   "pins": {
     "about": "INVALID unless every sent request is a committed pin (8.2): a gate or reserve document's round-1 reader request equals gate.reader_round1_sha256; every other sent request's system text is one of its purpose's template sha256 and its parameters are exactly these.",
@@ -76,8 +77,8 @@
   },
   "rows": {
     "failing_severities": ["critical", "high"],
-    "reader_decided": ["which decision point a question is about (mapping)", "a located quote outside every keyed span (quote_adjudications)"],
-    "fail_closed_until_filed": ["icd_unkeyed", "aa_quote_off_span", "question_unmapped", "aa_unmapped"]
+    "reader_decided": ["which decision point a question is about (mapping)", "a located quote outside every keyed span (quote_adjudications)", "whether an automatic answer's reading - the sentence the next round's coder and the page receive - states its accepted value, filed for that very sentence by its sha256 (reading_adjudications; repair round 1, finding M-r1-falsegreen-0: a third reader-decided kind, pending the lead's ruling, since section 8 names two)"],
+    "fail_closed_until_filed": ["icd_unkeyed", "aa_quote_off_span", "question_unmapped", "aa_unmapped", "aa_reading_unfiled"]
   },
   "paid": {
     "about": "D436's hard ceiling for everything the program sends; D-X-77's measured-basis table with A14's trim; the ceiling check before each pair, before its second document, before every act that starts a round, before any re-run and before any reserve pair (report.py ceiling).",

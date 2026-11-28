@@ -64,9 +64,13 @@ the defaults, and in every workspace outside FEATURE_SPECIALTIES (D-F-55) - the 
 byte for byte, so this module is the flags-off expectation, beside release 2's clean-Word pin (tests/test_r2_word.py)
 and the instructions fixture (tests/test_question_ids.py): its 22 request and 22 wire values and its two tests stay as
 they are, and no release-3 lane re-pins them. The module grows: the settings test also holds release 3's four
-settings at their defaults; the blob table is release 3's (RELEASE_3_BLOBS), whose rows change on purpose under D430,
-each in the commit that changes its file, with that file's own pins (lanes R, C and A). CI runs this module's five
-tests by id (scripts/ci/verify-cpt-studio.sh), so none of those five is renamed.
+settings at their defaults; two more tests hold the same 22 and 22 values in a practice inside FEATURE_SPECIALTIES
+(gastroenterology, the category live's practices have), with the switches at their defaults - the two tests code in
+f.workspace()'s category, which is outside the scope, where for_workspace answers 'off' and 'off' whatever the
+switches say, so they alone cannot see a flags-off request that changes only in scope (release 3's refutation round
+1, F-r1-flagsoff-0); the blob table is release 3's (RELEASE_3_BLOBS), whose rows change on purpose under D430,
+each in the commit that changes its file, with that file's own pins (lanes R, C and A). CI runs release 2's five
+tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so none of them is renamed.
 """
 from __future__ import annotations
 
@@ -76,6 +80,8 @@ import logging
 import subprocess
 import tempfile
 import unicodedata
+from datetime import date, datetime
+from datetime import timezone as dt_timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -83,9 +89,10 @@ from unittest import mock
 import anthropic
 import httpx2
 from django.conf import settings
+from django.db import transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from studio import jobs, models
+from studio import features, jobs, models
 from studio.fable import client as fable_client
 from tests.support import coding as f
 from tests.support import rounds as r
@@ -423,7 +430,9 @@ RELEASE_3_BLOBS = {
     # TheCoderIsToldTheCorrectedDateTests; every request of a round with no correction keeps its pin; it was 4837f763)
     'studio/fable/prompts.py': 'f470d99a333dcb1e4bed0bcab4fb90be0bc879a8',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
-    'studio/fable/result.py': 'd72d014b4eed50702655decb3766caf51abb4f20',
+    # (lane C, refutation round 1, 2026-11-28: the diagnosis end rule's emphasis and dotted-code reading, and the
+    # console's lists with a round's diagnoses - no request's bytes move, the F2 pins unchanged; it was d72d014b4eed5070)
+    'studio/fable/result.py': '6257018c6577cd1283c1749596b0e3a653a0ce02',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
@@ -441,7 +450,11 @@ RELEASE_3_BLOBS = {
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
-    'studio/reference/icd10cm.py': '14ad7f49b0e63d9582887752363998d6d17bb738',
+    # (lane R, refutation round 1, 2026-11-28, R-r1-read-4: re-pinned with _label naming a release whose version is its
+    # year's name alone 'FY<year>-<its first month>' where its year's releases read a code apart - never the case over
+    # the three pinned releases, so no fact over them, and no request's bytes, move; it was
+    # 14ad7f49b0e63d9582887752363998d6d17bb738)
+    'studio/reference/icd10cm.py': 'e0bf03023917d36d1caf66e9978aa595ac00a48c',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
@@ -586,6 +599,46 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
                         self.assertEqual(again, plain[0])
                 self.assertEqual(tuple(sent), RELEASE_1_WIRE[case])
 
+    # Release 3 (R3-1, D-F-55; refutation round 1, F-r1-flagsoff-0): the two tests above code in f.workspace(), whose
+    # category is outside FEATURE_SPECIALTIES - for_workspace answers 'off' and 'off' there whatever the switches say,
+    # so they cannot see a flags-off request that changes only in scope. Live's practices are gastroenterology, inside
+    # it: these two hold the same 11 cases to the same 22 and 22 values there, with the switches at their defaults.
+    def in_scope_practice(self):
+        """A gastroenterology practice: inside the features' scope, so 'off' and 'off' come from the switches."""
+        ws = f.workspace('Requests in the features scope', slug=f.GI)
+        loaded = models.Workspace.objects.select_related('category').get(pk=ws.pk)
+        self.assertIn(loaded.category.slug, settings.FEATURE_SPECIALTIES)  # in scope, or this tests the branch above
+        self.assertEqual(features.for_workspace(loaded), ('off', 'off'))
+        return ws
+
+    def test_each_request_in_the_features_scope_is_release_1_s(self):
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        for case in CASES:
+            with self.subTest(case=case):
+                sent, final = requests_sent(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE)
+                self.assertEqual([role for role, *_ in sent], ['reader', 'checker'])
+                self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+        # release 2's round context: no ICD-10 mode stored (studio.jobs.context_snapshot), as out of scope (F1)
+        self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10').exists())
+
+    def test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s(self):
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        for case in CASES:
+            with self.subTest(case=case):
+                calls, final = coded(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE)
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), RELEASE_1_WIRE[case])
+
 
 class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
     def test_each_file_on_disk_is_release_1_s_blob(self):
@@ -618,9 +671,12 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
 # (request.sha256, the parameters' sha256, the attempts; and the wire). The reader's request is the same in both modes
 # (READER_SYSTEM_DX and release 2's user text); the checker's carries the reader's diagnoses and pointers, and with
 # 'checker' the official facts lane R's studio/reference/icd10cm.py renders (D-F-42: a change to that rendering is a
-# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over the synthetic
-# release of tests/test_r3_dx_lists.py (its times fixed), so they need lane R's head on the branch (D-F-42: every
-# ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no release installed the
+# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over a synthetic
+# release copied here as literals (R3_SYNTHETIC_RELEASE, install_pinned_release: the one tests/test_r3_dx_lists.py
+# installs, its times fixed - copied, as RELEASE_1_READER is, so an edit to that module's fixture never moves these
+# pins: refutation gates[5], and lane C's refutation round 1, C-r1-falsegreen-4), so they need lane R's head on the
+# branch (D-F-42: every ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no
+# release installed the
 # checker is told no facts at all (decisions-2 C-Q8): each request is then ICD10=on's, byte for byte, on lane R's real
 # module with nothing installed (test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s).
 #
@@ -675,6 +731,36 @@ RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdic
                                                   (('Z12.11', 'ready'), ('K63.5', 'needs_answer'), ('K21.0', 'ready')),
                                                   start=1)],
                         'missed_diagnoses': []}
+# The synthetic ICD-10-CM release the 'checker' pins are measured over, copied as literals from tests/test_r3_dx_lists.py
+# (install_synthetic_release, as it stood when they were measured): its release fields and its codes, (code, valid for
+# submission) - K21.0 a category, the others valid. The checker's facts render from these rows (lane R's icd10cm: a
+# title, the valid codes under a category), so an edit to that module's fixture would otherwise move the pins with no
+# change to what the coder is sent (refutation gates[5]; lane C's refutation round 1, C-r1-falsegreen-4). Synthetic: no
+# archive is read, and the codes are test values, never coding advice.
+R3_SYNTHETIC_RELEASE = {
+    'version': 'FY2027', 'fiscal_year': 2027, 'effective_start': date(2026, 10, 1), 'fiscal_year_end': date(2027, 9, 30),
+    'archive_url': 'https://ftp.cdc.gov/pub/synthetic-lane-c.zip', 'archive_name': 'synthetic-lane-c.zip',
+    'archive_size': 1, 'archive_sha256': '0' * 64, 'codes_member': 'codes.txt', 'codes_sha256': '1' * 64,
+    'order_member': 'order.txt', 'order_sha256': '2' * 64, 'valid_count': 4, 'header_count': 1,
+    'retrieved_at': datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc), 'source_note': 'Synthetic, for lane C tests.'}
+R3_SYNTHETIC_CODES = (('Z12.11', True), ('K63.5', True), ('K21.0', False), ('K21.00', True), ('K57.30', True))
+
+
+class _Undone(Exception):
+    """Raised to undo a savepoint's work on purpose (ImmutableModel rows cannot be deleted)."""
+
+
+def install_pinned_release():
+    """R3_SYNTHETIC_RELEASE and its codes in lane R's tables (R3-2's fields), as the importer would leave them - every
+    field the facts can carry fixed, never now - and nothing read from another test module."""
+    release = models.DiagnosisRelease.objects.create(**R3_SYNTHETIC_RELEASE)
+    models.DiagnosisCode.objects.bulk_create([
+        models.DiagnosisCode(release=release, code=code, valid=valid, order_number=number,
+                             short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
+        for number, (code, valid) in enumerate(R3_SYNTHETIC_CODES, start=1)])
+    return release
+
+
 # label -> each request the coder was sent, as RELEASE_1_REQUESTS (measured after the hold, AFTER-HOLD.md)
 R3_ICD10_ON_REQUESTS = {
     'txt': (
@@ -1037,8 +1123,7 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
         self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
 
     def test_each_request_with_icd10_checker_is_pinned(self):
-        from tests.test_r3_dx_lists import install_synthetic_release
-        install_synthetic_release()
+        install_pinned_release()
         measured = self.dx_requests(R3_CHECKER)
         self.assert_pinned(measured, R3_ICD10_CHECKER_REQUESTS)
         # the reader's request is the same in both modes: the facts reach only the checker (D-F-4)
@@ -1049,9 +1134,24 @@ class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
                             [calls[1][1].sha256 for calls in on.values()])
 
     def test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned(self):
-        from tests.test_r3_dx_lists import install_synthetic_release
-        install_synthetic_release()
+        install_pinned_release()
         self.assert_wire_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_WIRE)
+
+    def test_the_checker_pins_never_move_with_another_test_module_s_fixture(self):
+        # refutation round 1, C-r1-falsegreen-4: a test-only edit to tests/test_r3_dx_lists.py's synthetic codes - one
+        # more valid code under the K21.0 category, which changes the checker's facts rendered from it ("Valid codes
+        # under it") - moves no pin: these pins install their own copy (R3_SYNTHETIC_RELEASE), and the sibling's own
+        # installer does see the edit (the control), so the edit reached what a shared fixture would have rendered
+        from tests import test_r3_dx_lists
+        edited = test_r3_dx_lists.SYNTHETIC_CODES + (('K21.01', True),)
+        with mock.patch.object(test_r3_dx_lists, 'SYNTHETIC_CODES', edited):
+            with self.assertRaises(_Undone), transaction.atomic():  # the control, in a savepoint undone at once
+                test_r3_dx_lists.install_synthetic_release()
+                self.assertIn('K21.01', models.DiagnosisCode.objects.values_list('code', flat=True))
+                raise _Undone()
+            self.assertFalse(models.DiagnosisRelease.objects.exists())
+            install_pinned_release()
+            self.assert_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_REQUESTS)
 
     def test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s(self):
         # decisions-2 C-Q8: no ICD-10-CM release installed - the checker is told no facts at all, so every request of a

@@ -15,7 +15,7 @@
   "canaries": ["Augustin Velloway", "SYN-DEV-T102", "1978-07-25", "802 Thistledown Crescent", "(555) 010-6274", "TV-58301-9926", "GIF-2205-ZC"],
   "cpt": {
     "lines": [
-      {"slot": "cpt1", "code": "43239", "status": "ready", "evidence": [{"quote": "cold forceps biopsies were taken from the proximal and distal esophagus to evaluate for eosinophilic esophagitis", "page": null}]}
+      {"slot": "cpt1", "code": "43239", "status": "ready", "units": 1, "evidence": [{"quote": "cold forceps biopsies were taken from the proximal and distal esophagus to evaluate for eosinophilic esophagitis", "page": null}]}
     ],
     "not_expected": [
       {"codes": ["43249", "43248", "43233"], "reason": "the doctor's answer: no dilation was performed; the title is wrong"},

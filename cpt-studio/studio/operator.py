@@ -649,10 +649,14 @@ def icd10cm_lists_view() -> dict:
     installed = f'ICD-10-CM lists: {releases} release{"" if releases == 1 else "s"} installed'
     if type(days) is not int:
         return {'sentence': f'{installed}.', 'warn': False, 'at': daily['created_at']}
-    when = f'ends in {days} days' if days >= 0 else f'ended {-days} days ago'
+    when = ('ends today' if days == 0 else f'ends in {days} day{"" if days == 1 else "s"}' if days > 0
+            else f'ended {-days} day{"" if days == -1 else "s"} ago')
     if stale == 1:
+        # every release's fiscal year ends on 30 September (icd10cm_release_fy_end): once the newest has ended, that
+        # 1 October has passed and the next release is due now (refutation round 1, R-r1-read-3)
+        by = 'before 1 October' if days >= 0 else 'now'
         return {'sentence': f'{installed}; the newest {when} and no successor is installed (staleness count: 1). '
-                            'Install the next release before 1 October (ops/INSTALL.md, The ICD-10-CM lists).',
+                            f'Install the next release {by} (ops/INSTALL.md, The ICD-10-CM lists).',
                 'warn': True, 'at': daily['created_at']}
     return {'sentence': f'{installed}; the newest {when} (staleness count: 0).', 'warn': False,
             'at': daily['created_at']}

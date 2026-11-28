@@ -277,7 +277,11 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
     and in that of a failure from B2 on, following the constants when a reviewed change moves one; a refusal before B2
     started nothing and records none. A switch-back gives that pair this installer's constants, so it does not undo a
     settings change (FEATURES-SPEC 9.9): its receipt says which values the earlier image was started with. Each check
-    reads the key with .get, so a receipt without it fails the assertion instead of erroring."""
+    reads the key with .get, so a receipt without it fails the assertion instead of erroring. A failure is driven at
+    each of B2 to B8 (one fault per step, test_install_bluegreen's switch-back faults), and the refusals before B2 are
+    phase_switch_back's (a hazard) and switch_back_services' own two (its baseline read, its session policy read)."""
+    STEPS = ('B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8')
+    DRIFT = ['app.quillmd.com /health/ changed']  # no longer as the preflight baseline recorded (refute-r2 L6-4)
 
     def world(self):
         """This revision serving on 9151 after a successful app that replaced the earlier pair (SwitchBackTests')."""
@@ -314,18 +318,52 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
                 for role in ('web', 'worker'):
                     self.assertEqual(details.get('features'), self.started(world, role))
 
+    @classmethod
+    def fail_at(cls, world, step):
+        """``world``, its switch-back made to fail at ``step`` as test_install_bluegreen's switch-back tests make it:
+        before B5 this revision's pair resumes, from B5 on the earlier web serves (refutation round 1 of release 3,
+        F-r1-installer-0: the claim is 'from B2 on', so each step is driven, as SwitchFailureReceiptTests drives S1 to
+        S5)."""
+        if step == 'B2':
+            world.unhealthy.add(bluegreen.NEXT)  # the earlier web never becomes healthy
+        elif step == 'B3':  # this revision's worker is not parked
+            world.fail[('rename', bluegreen.WORKER, bluegreen.WORKER + '-previous')] = install.InstallError(
+                'synthetic: docker rename failed')
+        elif step == 'B4':
+            world.ingress_answers = [[], list(cls.DRIFT)]  # the check before B2 passes, B4's own read drifts
+        elif step == 'B5':  # the public check after the switch of the upstream
+            world.fail[('https', world.idle)] = install.InstallError('synthetic: /health/ did not serve it')
+        elif step == 'B6':  # this revision's web does not drain
+            world.fail[('drain', world.live)] = install.InstallError('synthetic: the drain did not finish')
+        elif step == 'B7':  # B7's close names a record: the earlier web serves, its worker held (SwitchBackTests')
+            answers = iter([{'closed': 0, 'kinds': [], 'hazards': {}, 'relabel': []},
+                            {'closed': 1, 'kinds': [], 'hazards': {'e1': ['unknown']}, 'relabel': []}])
+            world.close = lambda *args: (world.act('close', args[0], tuple(args[5])), world.closes.append(args),
+                                         world.done(next(answers)))[2]
+        elif step == 'B8':
+            world.unhealthy.add(bluegreen.WORKER)  # the earlier worker never becomes ready
+        else:
+            raise ValueError(step)
+        return world
+
     def test_a_failure_from_b2_on_records_them_too(self):
-        # the earlier web serves and its worker does not become ready (B8): the receipt says what is left, and the
-        # values the serving web was started with
-        world = self.world()
-        world.unhealthy.add(bluegreen.WORKER)
-        details, error = self.switch_back(world)
-        self.assertIsInstance(error, install.InstallError)
-        self.assertIn("the previous revision's worker did not become ready", str(error))
-        details = error.details or {}
-        self.assertEqual(details.get('failed_at'), 'B8')
-        self.assertEqual(details.get('features'), DECLARED)
-        self.assertEqual(details.get('features'), self.started(world, 'web'))
+        # whichever step fails, the receipt says what is left, and the values the earlier web was started with at B2 -
+        # removed again before B5, serving from B5 on - and at B8 its worker's too
+        for step in self.STEPS:
+            for path in [*self.tmp.glob('*.json'), *self.tmp.glob('*.log')]:
+                path.unlink()
+            with self.subTest(failed_at=step):
+                world = self.fail_at(self.world(), step)
+                details, error = self.switch_back(world)
+                self.assertIsNone(details, 'the switch-back passed')
+                self.assertIsInstance(error, install.InstallError)
+                details = error.details or {}
+                self.assertEqual(details.get('failed_at'), step)  # the switch-back's own failure, at that step
+                self.assertEqual(details.get('features'), DECLARED)
+                self.assertEqual(details.get('features'), self.started(world, 'web'))
+                if step == 'B8':
+                    self.assertIn("the previous revision's worker did not become ready", str(error))
+                    self.assertEqual(details.get('features'), self.started(world, 'worker'))
 
     def test_a_refusal_before_b2_started_nothing_and_records_none(self):
         world = self.world()
@@ -335,6 +373,33 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
         self.assertIn('hold records an older revision would act on', str(error))
         self.assertEqual(world.acts('run'), [])  # nothing was started
         self.assertNotIn('features', error.details or {})
+
+    # refutation round 1 of release 3, F-r1-installer-1: the refusal above is phase_switch_back's, made before
+    # switch_back_services is called; these two are switch_back_services' own, before B2, beside the record it keeps
+    def test_its_own_baseline_refusal_before_b2_started_nothing_and_records_none(self):
+        world = self.world()
+        world.ingress_answers = [list(self.DRIFT)]  # its first ingress_checks answer drifts
+        details, error = self.switch_back(world)
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn('nothing was started or stopped', str(error))
+        got = error.details or {}
+        self.assertEqual(got.get('baseline'), self.DRIFT)  # switch_back_services' refusal, not an earlier one
+        self.assertEqual(world.acts('run'), [])  # nothing was started
+        self.assertNotIn('failed_at', got)
+        self.assertNotIn('features', got)
+
+    def test_its_own_session_policy_refusal_before_b2_started_nothing_and_records_none(self):
+        world = self.world()
+        unreadable = install.InstallError('synthetic: this checkout cannot read that revision.')
+        with mock.patch.object(install, 'sessions_end_needed', side_effect=unreadable) as asked:
+            details, error = self.switch_back(world)
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn('cannot read that revision. Nothing was started or stopped.', str(error))
+        asked.assert_called_once_with(bluegreen.REVISION, bluegreen.OLD)  # switch_back_services' own read, before B2
+        got = error.details or {}
+        self.assertEqual(world.acts('run'), [])  # nothing was started
+        self.assertNotIn('failed_at', got)
+        self.assertNotIn('features', got)
 
     def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
         # FEATURES-SPEC 9.9: after a reviewed change, a switch-back starts the earlier image with the new values - it
