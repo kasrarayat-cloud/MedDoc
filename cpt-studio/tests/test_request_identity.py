@@ -429,7 +429,8 @@ RELEASE_3_BLOBS = {
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
     # them again, and the merge pins the merged file's blob (release 1's was adf92a6c91a788abb7b5145fd106bb9edb606c2f)
     # (the integration's merge of lane A, 2026-11-28: lane C's d072c5a7 and lane A's c95cff7d merged into one file)
-    'studio/decisions.py': '0beea09a7befd2f966d8d1b38e2502685a39ba53',
+    # (lane A, the lead's decisions-5 of 2026-11-28: the action list withholds an agent's approval record refuses)
+    'studio/decisions.py': 'd510322bfcf6416e43b8f1881e090e31ac91eaa4',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     'studio/reference/icd10cm.py': '189189774f7fced9292ad2a1e24028f617a78434',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the

@@ -891,7 +891,7 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     still does. Each row, ids and counts only: the document's id and short reference, its practice's id, its latest
     round's number and state, how many found answers used since that day the round rests on, how many of those are
     withdrawn now, ``person``: whether that round carries a withdrawn found answer, whoever started it, so that only a
-    person may approve its lines (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 and A-Q1), and
+    person may approve its lines (studio.jobs.automatic_carries_withdrawn; the lead's decisions A-Q4 and A-Q1), and
     ``agent_approvals``: on a round so marked, how many of its lines stand approved by an agent - approvals recorded
     before the withdrawal, which stand and are listed here for a person, never revoked (standing_agent_approvals; the
     lead's decision A-Q2), 0 on any other round; the latest rounds newest first, at most ``limit``. ``total``: how
@@ -925,7 +925,7 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     # the lead's decisions A-Q4 and A-Q1: a round carrying a withdrawn found answer - cancelled by the withdrawal while
     # queued, still running (it finishes), or done - is named for a person, by the rule studio.decisions.record applies
     ever = jobs.ever_withdrawn({found for round_, _ in shown for found in jobs.found_named(round_)})
-    person = {round_.pk: jobs.carries_withdrawn(round_, ever) for round_, _ in shown}
+    person = {round_.pk: jobs.automatic_carries_withdrawn(round_, ever) for round_, _ in shown}
     approved = standing_agent_approvals([round_ for round_, _ in shown if person[round_.pk]])
     rows = [{'encounter_id': round_.encounter_id, 'reference': short_reference(round_.encounter_id),
              'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'state': round_.state,
