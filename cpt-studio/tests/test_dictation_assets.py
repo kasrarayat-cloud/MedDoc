@@ -32,7 +32,7 @@ SCRIPTS = ('dictation.js', 'dictation-worklet.js')
 NODE_FILE = ROOT / 'tests' / 'frontend' / 'dictation.test.cjs'
 RECORD = ROOT / 'tests' / 'frontend' / 'dictation-weight.json'
 # the node file's declared tests when this gate was set: an emptied or thinned file fails here, whatever node reports
-MIN_DECLARED = 44
+MIN_DECLARED = 45
 NAMED_TESTS = (
     "the page timer speaks the doctors' protocol on its channel",
     'a released button sends no activity ping, and a held one at most one a minute',

@@ -1308,3 +1308,18 @@ test('a worklet that cannot load is said in the page\'s words, and the microphon
   await assert.rejects(recorder.arm(), error => error.message === D.CANNOT_RECORD_TEXT);
   assert.ok(media.tracks.length === 1 && media.tracks[0].readyState === 'ended');
 });
+
+test('a segment the server refuses stops the recording and releases the microphone, saying why', async () => {
+  reset();
+  respond = (url) => (/\/segments$/.test(url) ? { status: 409, body: { error: 'This dictation is being recorded in another tab.' } }
+    : { status: 200, body: {} });
+  const { recorder, node } = await armed();
+  recorder.press();
+  node.feed(tone(48000, 16));
+  await settle(12);
+  assert.equal(uploads().length, 1, 'a refusal is not sent again');
+  assert.equal(recorder.failed.message, 'This dictation is being recorded in another tab.');
+  assert.equal(recorder.stopped, 'refused');
+  assert.ok(media.tracks.every(track => track.readyState === 'ended'), 'the microphone is released');
+  assert.equal(recorder.press(), false, 'nothing more is recorded');
+});

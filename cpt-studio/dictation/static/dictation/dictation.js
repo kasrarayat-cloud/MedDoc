@@ -942,6 +942,9 @@ class Recorder {
         this.collect();
         this.releaseMic();
         if (typeof page.onCap === 'function') page.onCap(this);
+      } else if (this.stopped === 'refused') {
+        // the server refused a segment: nothing more can be sent, so nothing more is recorded and the microphone is off
+        this.releaseMic();
       }
     }
   }
