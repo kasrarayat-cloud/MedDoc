@@ -388,7 +388,9 @@ def run_view(run, *, content=False) -> dict:
 def round_view(round_, *, content=False) -> dict:
     """A round's card: its metadata always - trigger, state, failure kind, times, cost, revision, the converted PDF's
     sha256, the counts of its codes, questions and answers, and each run's card - and, with ``content`` (release 1, C2),
-    what the coding review read and wrote: the practice's values, the answers, the codes, the questions, the reviews,
+    what the coding review read and wrote: the practice's values - the date of service it read, the corrected one when
+    the practice corrected it (jobs.CORRECTED_DATE_KEY, the date the round was coded and its lists read for), beside the
+    one entered at upload (refutation round 2, A-r2-clinical-4) -, the answers, the codes, the questions, the reviews,
     the citations and both final answers."""
     runs = round_runs(round_)
     cost, unpriced = runs_cost(runs)
@@ -401,7 +403,8 @@ def round_view(round_, *, content=False) -> dict:
     if not content:
         return view
     done = round_.state == models.CodingRound.DONE
-    return {**view, 'service_date': context.get('service_date'), 'insurance': context.get('insurance'),
+    return {**view, 'service_date': context.get('service_date'),
+            'service_date_corrected': context.get(jobs.CORRECTED_DATE_KEY), 'insurance': context.get('insurance'),
             'answers': answers,
             # modifiers the coding review did not give stay None (shown "not given", FIX-SPEC 2), never read as none
             'codes': [{**code, 'modifiers': code.get('modifiers') if isinstance(code.get('modifiers'), list) else None}

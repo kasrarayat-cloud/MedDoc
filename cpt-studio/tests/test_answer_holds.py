@@ -25,6 +25,7 @@ from tests.support import rounds as r
 from tests.support.found_answers import (BIOPSY, CODES, READING, Action, FoundAnswersMixin, Round, act, acts,
                                          day_start, found)
 from tests.test_frontend import PLAIN_STATIC
+from tests.test_operator_console import open_content
 
 HOLDS = '/ops/answers/holds'
 RELEASE = '/ops/answers/release'
@@ -986,3 +987,34 @@ class PurposeLabelTests(r.CustomerCase, TestCase):
                                               violations=[], run=reader)
         page = ops.admin_client(r.f.user('platform-operator')).get('/ops/').content.decode()
         self.assertIn(f'{reader.pk}</a> (Coding review)', page)
+
+
+# --- the round card's date of service (refutation round 2, A-r2-clinical-4) -----------------------------------------------
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class RoundCardDateTests(r.CustomerCase, TestCase):
+    """The round card says what the coding review read (release 1, C2): for a round coded with a date of service the
+    practice corrected (R3-5: the round's date of service is its context's service_date_corrected when it has one - its
+    coder was told it and its lists read for it), that date, beside the one entered at upload; a round with no correction
+    keeps release 1's row byte for byte, and the card shows neither date until the content is opened."""
+
+    def test_the_card_names_the_corrected_date_its_round_was_coded_with(self):
+        enc = self.encounter(pdf=False)  # entered at upload: 2026-11-02, medicare
+        first = r.write_round(enc, codes=[r.row('45385', 'ready')])
+        second = r.write_round(enc, codes=[r.row('45385', 'ready')])
+        Round.objects.filter(pk=second.pk).update(
+            context={**second.context, jobs.ICD10_KEY: 'on', jobs.CORRECTED_DATE_KEY: '2026-10-30'})
+        second.refresh_from_db()
+        view = operator.round_view(second, content=True)
+        self.assertEqual((view['service_date'], view['service_date_corrected']), ('2026-11-02', '2026-10-30'))
+        self.assertIsNone(operator.round_view(first, content=True)['service_date_corrected'])
+        closed = operator.round_view(second)
+        self.assertEqual({'service_date', 'service_date_corrected'} & set(closed), set())
+        client = ops.admin_client(r.f.user('platform-operator'))
+        metadata = client.get(f'/ops/encounters/{enc.pk}').content.decode()
+        self.assertNotIn('2026-10-30', metadata)
+        open_content(client, enc)
+        page = client.get(f'/ops/encounters/{enc.pk}').content.decode()
+        self.assertIn('date of service 2026-10-30 (corrected by the practice; entered at upload 2026-11-02) · '
+                      'insurance medicare · 0 answer(s)', page)
+        self.assertIn('<td>date of service 2026-11-02 · insurance medicare · 0 answer(s)</td>', page)  # round 1
