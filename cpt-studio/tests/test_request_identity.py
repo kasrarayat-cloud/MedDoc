@@ -405,10 +405,10 @@ RELEASE_1_BLOBS = {
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
     # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
-    # changes, chosen passages and corrected date, and the agent's refusal on an automatic round carrying a withdrawn
-    # found answer - and are pinned at lane A's commit; lane C's diagnosis decisions move them again, and the merge pins
-    # the merged file's blob (release 1's was adf92a6c91a788abb7b5145fd106bb9edb606c2f)
-    'studio/decisions.py': 'd1d6179a304a21e14b4e3b21bb081319675b4ebf',
+    # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
+    # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
+    # them again, and the merge pins the merged file's blob (release 1's was adf92a6c91a788abb7b5145fd106bb9edb606c2f)
+    'studio/decisions.py': 'c95cff7d660262770fb7ccccfaa9e1726140e974',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',

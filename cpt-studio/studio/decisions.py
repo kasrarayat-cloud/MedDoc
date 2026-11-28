@@ -136,8 +136,8 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
     """Record ``action`` on line ``line`` (holding ``code``) of round ``round_number`` - the round the page showed,
     which must be the encounter's latest and done - by ``user`` (BUILD-SPEC 6; FIX-SPEC 1); an undo names the decision
     it undoes (``decision``: the id the page shows, which must be the line's current decision; FIX-SPEC-2 section 5).
-    Release 3: an agent never approves a line of an automatic round carrying a found answer an operator withdrew (403
-    WITHDRAWN_AGENT_REFUSED; studio.jobs.automatic_carries_withdrawn). Refused otherwise."""
+    Release 3: an agent never approves a line of a round carrying a found answer an operator withdrew, whoever started
+    the round (403 WITHDRAWN_AGENT_REFUSED; studio.jobs.carries_withdrawn). Refused otherwise."""
     if not isinstance(action, str) or action not in ACTIONS:
         raise Refused(400, 'Choose approve, reject or undo.')
     if not isinstance(code, str) or not code:
@@ -168,7 +168,7 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
                 raise Refused(409, DECIDED_ALREADY)
             raise Refused(409, NOT_DECIDABLE.get(row.get('status'), 'This code cannot be decided here.'))
         if (action == APPROVE and getattr(user, 'actor_kind', None) == models.User.AGENT
-                and jobs.automatic_carries_withdrawn(round_)):  # release 3, the lead's decision A-Q4: a person approves
+                and jobs.carries_withdrawn(round_)):  # release 3, the lead's decisions A-Q4 and A-Q1: a person approves
             raise Refused(403, WITHDRAWN_AGENT_REFUSED)
         if action == APPROVE and (not acknowledgement or acknowledgement != acknowledgement_for(user)):
             raise Refused(400, ATTESTATION_REFUSED)
@@ -232,12 +232,13 @@ def _blocking_jobs(encounter) -> bool:
 
 def retry_offered(encounter, round_) -> bool:
     """Whether a member may ask for the document to be coded again now: its latest round failed (not at the spending
-    ceiling, which a new round of the same document would meet again), nothing runs and no send of the round awaits an
-    operator's reconcile (jobs.awaiting_reconcile: jobs.retry refuses it until then, FIX-SPEC 4); or it has no round at
-    all (an earlier review) and a revision to code."""
+    ceiling, which a new round of the same document would meet again) - or, release 3, was cancelled carrying a found
+    answer an operator withdrew, which is retried and never resumed (jobs.retryable; the lead's decision A-Q3) -, nothing
+    runs and no send of the round awaits an operator's reconcile (jobs.awaiting_reconcile: jobs.retry refuses it until
+    then, FIX-SPEC 4); or it has no round at all (an earlier review) and a revision to code."""
     if round_ is None:
         return encounter.current_revision_id is not None and not _blocking_jobs(encounter)
-    return (round_.state == Round.FAILED and round_.failure_kind != jobs.CEILING
+    return (jobs.retryable(round_) and round_.failure_kind != jobs.CEILING
             and not jobs.busy(encounter) and not jobs.awaiting_reconcile(round_))
 
 
@@ -245,9 +246,10 @@ SUPERSEDED_JOB = 'Not run: the document is coded again with the current version 
 
 
 def retry(encounter, user) -> models.CodingRound:
-    """A member's retry (POST retry): a new round of the current revision, trigger retry - for a failed latest round
-    (jobs.retry), or for an encounter with no round, whose queued jobs of the earlier system's kinds are retired first
-    (today's worker never runs them). Refused or jobs.Refused (the member's sentence) otherwise."""
+    """A member's retry (POST retry): a new round of the current revision, trigger retry - for a failed latest round, or
+    (release 3) a cancelled one carrying a withdrawn found answer (jobs.retry, jobs.retryable), or for an encounter with
+    no round, whose queued jobs of the earlier system's kinds are retired first (today's worker never runs them).
+    Refused or jobs.Refused (the member's sentence) otherwise."""
     with transaction.atomic():
         locked = _locked(encounter)
         round_ = state.latest_round(locked)
@@ -320,9 +322,10 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 
 ANSWERS_PAUSED = 'Answers found in the document are paused; answer the question yourself.'  # spec 2.8 (D-F-36)
 FOUND_AGENT_REFUSED = 'On real documents a person approves this.'  # spec 2.8 (D-F-37)
-# record's refusal of an agent's approval of a line of an automatic round carrying a found answer an operator withdrew
-# (studio.jobs.automatic_carries_withdrawn; the lead's decision A-Q4 of 2026-11-28): on synthetic documents too, so not
-# FOUND_AGENT_REFUSED's words, which speak of real documents only
+# record's refusal of an agent's approval of a line of a round carrying a found answer an operator withdrew, whoever
+# started it - automatic, or a member's own "Use" (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 of 2026-11-28
+# and A-Q1 of decisions-4): on synthetic documents too, so not FOUND_AGENT_REFUSED's words, which speak of real documents
+# only
 WITHDRAWN_AGENT_REFUSED = 'A person approves this: it was coded with a found answer CPT Studio withdrew.'
 # A malformed send is refused 400 in plain words. A page that no longer matches what the server holds - a chosen passage
 # that is not one of the latest round's options for that question, or a corrected date where ICD-10 is off - gets

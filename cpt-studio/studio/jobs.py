@@ -230,8 +230,9 @@ def resume(encounter, user):
     job for the same round, which reuses any read the round already has. None when there is nothing to resume - and
     when a send of the round failed though the round was closed as stopped (by an earlier close, say): the round then
     ends failed with that send's kind, and its read is not sent again. Refused while a send of the round awaits an
-    operator's reconcile (awaiting_reconcile). None, too, for an automatic round carrying a found answer an operator
-    withdrew (release 3, automatic_carries_withdrawn): a withdrawal's cancellation is never undone by a Resume."""
+    operator's reconcile (awaiting_reconcile). None, too, for a round carrying a found answer an operator withdrew
+    (release 3, carries_withdrawn): a withdrawal's cancellation is never undone by a Resume; such a round is retried
+    (retryable)."""
     with transaction.atomic():
         locked = _locked(encounter)
         if practice_closed(locked.workspace_id):
@@ -248,7 +249,7 @@ def resume(encounter, user):
             _update_round(round_, **_abandoned_fields(round_, failed))
             state.refresh(locked)
             return None
-        if automatic_carries_withdrawn(round_):  # the lead's decision A-Q4: never coded on with a withdrawn answer
+        if carries_withdrawn(round_):  # the lead's decisions A-Q4 and A-Q1: never coded on with a withdrawn answer
             return None
         clear_stop(locked)
         Round.objects.filter(pk=round_.pk).update(state=Round.QUEUED, error='', failure_kind='', finished_at=None)
@@ -259,15 +260,24 @@ def resume(encounter, user):
     return job
 
 
+def retryable(round_) -> bool:
+    """Whether a human retry may code the latest round ``round_`` again, as a new round: it failed - or (release 3) it
+    was cancelled carrying a found answer an operator withdrew (carries_withdrawn), which no Resume continues: the page
+    shows it as it shows a failed round, with release 2's Retry (the lead's decision A-Q3 of 2026-11-28), and the new
+    round's context leaves the withdrawn answer out. The one rule of retry and of studio.decisions.retry_offered."""
+    return round_.state == Round.FAILED or (round_.state == Round.CANCELLED and carries_withdrawn(round_))
+
+
 def retry(encounter, user):
-    """A human retry of a failed round: a new round of the current revision (trigger retry), read afresh. Refused while
-    a send of the failed round awaits an operator's reconcile (awaiting_reconcile)."""
+    """A human retry of a failed round (retryable: or of a cancelled one carrying a withdrawn found answer): a new round
+    of the current revision (trigger retry), read afresh. Refused while a send of the round awaits an operator's
+    reconcile (awaiting_reconcile)."""
     with transaction.atomic():
         locked = _locked(encounter)
         if busy(locked):
             raise Refused(BUSY_MESSAGE)
         round_ = latest_round(locked)
-        if round_ is None or round_.state != Round.FAILED:
+        if round_ is None or not retryable(round_):
             raise Refused(RETRY_NOTHING)
         if awaiting_reconcile(round_):
             raise Refused(RECONCILE_FIRST)
@@ -363,16 +373,19 @@ def answer_hold_stands() -> bool:
     return standing_answer_holds().exists()
 
 
-# A withdrawal and the rounds already made (the lead's decision A-Q4 of 2026-11-28). A round's context names the found
-# answers it is coded with - its "found" entries (context_snapshot, phase A2) - and nothing changes a round's context,
-# so a round made before a withdrawal still carries the answer withdrawn. For an AUTOMATIC round (automatic_from: no
-# person chose to code it) that is settled here. The withdrawal cancels a QUEUED one with its job
-# (cancel_withdrawn_automatic). A RUNNING one finishes - a stage is never stopped past a send it may have made - and the
-# holds page names it for a person (studio.operator.resting_on_found). And an automatic round carrying a withdrawn answer
-# is never resumed (resume), and no agent ever approves one of its lines (studio.decisions.record), whatever
-# SYNTHETIC_ONLY says. A found answer once withdrawn stays withdrawn: a release reinstates none, and only a member's
-# change can follow it, which ends its latest act's being "withdrawn" - so the rule reads whether a WITHDRAWN act exists,
-# never only the latest act.
+# A withdrawal and the rounds already made (the lead's decisions A-Q4 of 2026-11-28 and, widening it to the rounds a
+# member's own "Use" started, A-Q1 of decisions-4). A round's context names the found answers it is coded with - its
+# "found" entries (context_snapshot, phase A2) - and nothing changes a round's context, so a round made before a
+# withdrawal still carries the answer withdrawn. Every such round is settled here, whoever started it: an automatic one
+# (automatic_from: no person chose to code it), one a member's own "Use" of the answer started, and any other round
+# started while the answer was in force, whose context carries it the same way. The withdrawal cancels a QUEUED one with
+# its job (cancel_withdrawn_rounds). A
+# RUNNING one finishes - a stage is never stopped past a send it may have made - and the holds page names it for a
+# person (studio.operator.resting_on_found). A round carrying a withdrawn answer is never resumed (resume) but may be
+# retried as a new round (retryable; A-Q3), and no agent ever approves one of its lines (studio.decisions.record),
+# whatever SYNTHETIC_ONLY says. A found answer once withdrawn stays withdrawn: a release reinstates none, and only a
+# member's change can follow it, which ends its latest act's being "withdrawn" - so the rule reads whether a WITHDRAWN
+# act exists, never only the latest act.
 
 WITHDRAWN_JOB_ERROR = 'Cancelled: a found answer its round carried was withdrawn.'
 
@@ -407,21 +420,27 @@ def ever_withdrawn(idents) -> set:
             .values_list('found_answer_id', flat=True)}
 
 
-def automatic_carries_withdrawn(round_, withdrawn=None) -> bool:
-    """Whether ``round_`` is an automatic round (automatic_from) whose context carries a found answer an operator has
-    withdrawn (found_named, ever_withdrawn): it is never resumed and never approved by an agent, and the holds page names
-    it (above). ``withdrawn``: the withdrawn ids already read for many rounds at once (the holds page); read here
-    otherwise. Nothing is read for a round that is not automatic - no release-2 round is."""
-    if round_.automatic_from_id is None:
-        return False
+def carries_withdrawn(round_, withdrawn=None) -> bool:
+    """Whether ``round_``'s context carries a found answer an operator has withdrawn (found_named, ever_withdrawn),
+    whoever started the round: it is never resumed, it may be retried, no agent approves its lines, and the holds page
+    names it (above). ``withdrawn``: the withdrawn ids already read for many rounds at once (the holds
+    page); read here otherwise. Nothing is read for a round whose context names no found answer - no release-2 round's
+    does."""
     named = found_named(round_)
+    if not named:
+        return False
     return bool(named & (ever_withdrawn(named) if withdrawn is None else withdrawn))
 
 
-def cancel_withdrawn_automatic(withdrawn) -> dict:
-    """The withdrawal's cancellation (above): each QUEUED code job whose round is an automatic round carrying a found
-    answer withdrawn now is cancelled, its round with it. ``withdrawn``: {encounter id: the ids (str) of its found answers
-    withdrawn now}. Called inside the withdrawal's transaction, under the hold's exclusive lock
+# decisions-3's name for carries_withdrawn, from when the rule covered automatic rounds only; kept so a reader written
+# to it (lane A's NEEDS item 13 named it to lane U's customer.py) reads the widened rule
+automatic_carries_withdrawn = carries_withdrawn
+
+
+def cancel_withdrawn_rounds(withdrawn) -> dict:
+    """The withdrawal's cancellation (above): each QUEUED code job whose round carries a found answer withdrawn now,
+    whoever started the round, is cancelled, its round with it. ``withdrawn``: {encounter id: the ids
+    (str) of its found answers withdrawn now}. Called inside the withdrawal's transaction, under the hold's exclusive lock
     (studio.operator.withdraw_found_answers). The encounter's row is locked before its job's - the order a member's Stop,
     start_round and resume take, so neither waits for the other in a cycle - and the job is read again under its lock: one
     the worker claimed meanwhile is running, and finishes; one a Stop cancelled is left as it is. The job ends cancelled
@@ -434,7 +453,7 @@ def cancel_withdrawn_automatic(withdrawn) -> dict:
               .order_by('encounter_id', 'created_at', 'pk'))
     for job in queued:
         round_ = _job_round(job)
-        if round_ is None or round_.automatic_from_id is None:
+        if round_ is None:
             continue
         if not (found_named(round_) & _found_ids(withdrawn[job.encounter_id])):
             continue

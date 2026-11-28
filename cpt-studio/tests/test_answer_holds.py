@@ -21,7 +21,7 @@ from studio import decisions, jobs, models, operator, read_audit
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.support.found_answers import (BIOPSY, CODES, READING, Action, FoundAnswersMixin, Round, act, acts,
-                                         day_start, entry, found)
+                                         day_start, found)
 from tests.test_frontend import PLAIN_STATIC
 
 HOLDS = '/ops/answers/holds'
@@ -234,26 +234,23 @@ class HoldLockGuardTests(SimpleTestCase):
             jobs.answer_hold_lock()
 
 
-# --- a withdrawal and the rounds already made (studio.jobs; the lead's decision A-Q4 of 2026-11-28) ----------------------
+# --- a withdrawal and the rounds already made (studio.jobs; the lead's decisions A-Q4 of 2026-11-28, A-Q1 and A-Q3 of
+# decisions-4) ---------------------------------------------------------------------------------------------------------
 
-class WithdrawnAutomaticRoundTests(KillSwitchCase):
+class WithdrawnRoundTests(KillSwitchCase):
     def withdraw_today(self):
         self.landed(self.hold(note='Synthetic: the answers used today are wrong.',
                               withdraw_since=timezone.localdate().isoformat()), 'done', 'answers-held')
         return models.AnswerHold.objects.get()
 
-    def test_a_withdrawal_cancels_each_queued_automatic_round_carrying_an_answer_it_withdraws_and_no_other(self):
+    def test_a_withdrawal_cancels_each_queued_round_carrying_an_answer_it_withdraws_and_no_other(self):
         queued_enc, queued_from, queued_row = self.searched(title='Synthetic queued note')
         queued = self.automatic(queued_enc, queued_from, queued_row, state_=Round.QUEUED)
         running_enc, running_from, running_row = self.searched(title='Synthetic running note')
         running = self.automatic(running_enc, running_from, running_row, state_=Round.RUNNING)
-        # a round his own "Use" started carries the answer too, but a person chose to code it: left queued
+        # a round his own "Use" started carries the answer too: cancelled alike (the lead's decision A-Q1 of decisions-4)
         member_enc, _member_from, member_row = self.searched(title='Synthetic member note')
-        act(member_row, Action.USED, actor=self.reviewer)
-        member = r.write_round(member_enc, state_=Round.QUEUED, trigger=Round.ANSWERS)
-        Round.objects.filter(pk=member.pk).update(context={**member.context, 'found': [entry(member_row)]})
-        member_job = jobs.enqueue(jobs.CODE, encounter=member_enc, revision=member.revision,
-                                  key=f'{jobs.CODE}:{member.pk}', requested_by=self.reviewer)
+        member = self.members_round(member_enc, member_row, state_=Round.QUEUED)
         # an automatic round carrying only a found answer used before the day given: its document's other found answer,
         # used today, is withdrawn, but the round does not carry it - left queued
         kept_enc, kept_from, kept_row = self.searched(title='Synthetic kept note')
@@ -262,36 +259,65 @@ class WithdrawnAutomaticRoundTests(KillSwitchCase):
         kept_other = found(kept_from, 'q2')
         act(kept_other, Action.USED, actor=self.reviewer)
         hold = self.withdraw_today()
-        job = models.Job.objects.get(encounter=queued_enc)
-        self.assertEqual((job.state, job.error), (models.Job.CANCELLED, jobs.WITHDRAWN_JOB_ERROR))
-        self.assertIsNotNone(job.finished_at)
-        self.assertEqual(Round.objects.get(pk=queued.pk).state, Round.CANCELLED)
-        self.assertEqual(models.Encounter.objects.get(pk=queued_enc.pk).state, 'stopped')
-        self.assertEqual(models.AuditEvent.objects.get(encounter=queued_enc, event='answers.found_withdrawn').data,
-                         {'count': 1, 'hold': str(hold.pk), 'cancelled_round': str(queued.pk), 'cancelled_number': 2})
-        # a running one finishes; the member's round and the round carrying nothing withdrawn are untouched
+        for label, enc, cancelled in (('automatic', queued_enc, queued), ('his own', member_enc, member)):
+            with self.subTest(round=label):
+                job = models.Job.objects.get(encounter=enc)
+                self.assertEqual((job.state, job.error), (models.Job.CANCELLED, jobs.WITHDRAWN_JOB_ERROR))
+                self.assertIsNotNone(job.finished_at)
+                self.assertEqual(Round.objects.get(pk=cancelled.pk).state, Round.CANCELLED)
+                self.assertEqual(models.Encounter.objects.get(pk=enc.pk).state, 'stopped')
+                self.assertEqual(models.AuditEvent.objects.get(encounter=enc, event='answers.found_withdrawn').data,
+                                 {'count': 1, 'hold': str(hold.pk), 'cancelled_round': str(cancelled.pk),
+                                  'cancelled_number': 2})
+        # a running one finishes; the round carrying nothing withdrawn is untouched
         self.assertEqual((models.Job.objects.get(encounter=running_enc).state, Round.objects.get(pk=running.pk).state),
                          (models.Job.RUNNING, Round.RUNNING))
-        self.assertEqual((models.Job.objects.get(pk=member_job.pk).state, Round.objects.get(pk=member.pk).state),
-                         (models.Job.QUEUED, Round.QUEUED))
         self.assertEqual((models.Job.objects.get(encounter=kept_enc).state, Round.objects.get(pk=kept.pk).state),
                          (models.Job.QUEUED, Round.QUEUED))
-        for enc in (running_enc, member_enc, kept_enc):
+        for enc in (running_enc, kept_enc):
             self.assertEqual(models.AuditEvent.objects.get(encounter=enc, event='answers.found_withdrawn').data,
                              {'count': 1, 'hold': str(hold.pk)})
         self.assertEqual([acts(row)[-1][0] for row in (queued_row, running_row, member_row, kept_other)],
                          [Action.WITHDRAWN] * 4)
         self.assertEqual(acts(kept_row), [(Action.USED_AUTO, None)])
-        # the cancelled round is never resumed; his own answer to the withdrawn question starts the next round
-        self.assertIsNone(jobs.resume(queued_enc, self.reviewer))
-        resumed = self.client.post(f'/api/encounters/{queued_enc.pk}/resume')
-        self.assertEqual((resumed.status_code, resumed.json()['error']),
-                         (409, 'There is no stopped coding review to resume.'))
-        self.assertEqual(models.Job.objects.filter(encounter=queued_enc).count(), 1)
+        # a cancelled round is never resumed; his own answer to the withdrawn question starts the next round
+        for enc in (queued_enc, member_enc):
+            self.assertIsNone(jobs.resume(enc, self.reviewer))
+            resumed = self.client.post(f'/api/encounters/{enc.pk}/resume')
+            self.assertEqual((resumed.status_code, resumed.json()['error']),
+                             (409, 'There is no stopped coding review to resume.'))
+            self.assertEqual(models.Job.objects.filter(encounter=enc).count(), 1)
         self.assertEqual(Round.objects.get(pk=queued.pk).state, Round.CANCELLED)
         started = self.accepted(queued_enc, {'changes': [{'found_answer': str(queued_row.pk),
                                                           'text': 'No biopsy was taken.'}]})
         self.assertEqual((started['number'], started['trigger']), (3, 'answers'))
+
+    def test_a_round_the_withdrawal_cancelled_is_retried_as_a_new_round_never_resumed(self):
+        # the lead's decision A-Q3 of decisions-4: it is shown as a failed round is, with release 2's Retry (lane U's
+        # page reads decisions.retry_offered), and no new refusal is named: Retry is offered and works
+        enc, round_, row = self.searched()
+        mine = self.members_round(enc, row, state_=Round.QUEUED)
+        self.withdraw_today()
+        cancelled = Round.objects.get(pk=mine.pk)
+        self.assertEqual(cancelled.state, Round.CANCELLED)
+        self.assertTrue(decisions.retry_offered(models.Encounter.objects.get(pk=enc.pk), cancelled))
+        self.assertIsNone(jobs.resume(enc, self.reviewer))
+        retried = self.client.post(f'/api/encounters/{enc.pk}/retry')
+        self.assertEqual(retried.status_code, 201, retried.content[:300])
+        self.assertEqual((retried.json()['round']['number'], retried.json()['round']['trigger']), (3, Round.RETRY))
+        third = Round.objects.get(encounter=enc, number=3)
+        self.assertEqual(third.state, Round.QUEUED)
+        self.assertNotIn(str(row.pk), jobs.found_named(third))  # read afresh: a context names found answers in force only
+        self.assertEqual(models.Job.objects.get(idempotency_key=f'{jobs.CODE}:{third.pk}').state, models.Job.QUEUED)
+        # release 2's rule is unchanged for a round a Stop cancelled with nothing withdrawn: resumed, never retried
+        other, _other_from, other_row = self.searched(title='Synthetic second note')
+        stopped = self.members_round(other, other_row, state_=Round.QUEUED)
+        self.assertEqual(jobs.stop_encounter(other, self.reviewer), 1)
+        self.assertFalse(decisions.retry_offered(models.Encounter.objects.get(pk=other.pk),
+                                                 Round.objects.get(pk=stopped.pk)))
+        refused = self.client.post(f'/api/encounters/{other.pk}/retry')
+        self.assertEqual((refused.status_code, refused.json()['error']), (409, jobs.RETRY_NOTHING))
+        self.assertIsNotNone(jobs.resume(other, self.reviewer))
 
     def test_the_encounters_row_is_locked_before_the_job_which_is_read_again_under_its_lock(self):
         enc, round_, row = self.searched()
@@ -327,7 +353,7 @@ class WithdrawnAutomaticRoundTests(KillSwitchCase):
         self.assertEqual(acts(row)[-1][0], Action.WITHDRAWN)
         self.assertNotIn('cancelled_round', models.AuditEvent.objects.get(event='answers.found_withdrawn').data)
 
-    def test_a_stopped_automatic_round_carrying_a_withdrawn_answer_is_never_resumed(self):
+    def test_a_stopped_round_carrying_a_withdrawn_answer_is_never_resumed_but_may_be_retried(self):
         enc, round_, row = self.searched()
         auto = self.automatic(enc, round_, row, state_=Round.QUEUED)
         self.assertEqual(jobs.stop_encounter(enc, self.reviewer), 1)  # his Stop: the round is cancelled, resumable
@@ -335,6 +361,8 @@ class WithdrawnAutomaticRoundTests(KillSwitchCase):
         self.assertIsNone(jobs.resume(enc, self.reviewer))
         self.assertEqual((Round.objects.get(pk=auto.pk).state, models.Job.objects.filter(encounter=enc).count()),
                          (Round.CANCELLED, 1))
+        self.assertTrue(decisions.retry_offered(models.Encounter.objects.get(pk=enc.pk), Round.objects.get(pk=auto.pk)))
+        self.assertEqual(jobs.retry(enc, self.reviewer).number, 3)  # a new round, read afresh (A-Q3 of decisions-4)
         other, other_from, other_row = self.searched(title='Synthetic second note')
         self.automatic(other, other_from, other_row, state_=Round.QUEUED)
         jobs.stop_encounter(other, self.reviewer)
@@ -345,7 +373,7 @@ class WithdrawnRoundApprovalTests(KillSwitchCase):
     def approve(self, enc, user, kind, line='L1', code='45385'):
         return self.decide(enc, line, code, 'approve', user=user, kind=kind)
 
-    def test_no_agent_approves_a_line_of_an_automatic_round_carrying_a_withdrawn_answer(self):
+    def test_no_agent_approves_a_line_of_a_round_carrying_a_withdrawn_answer(self):
         enc, round_, row = self.searched()
         self.automatic(enc, round_, row)  # done: L1 45385 and L2 45380, ready
         act(row, Action.WITHDRAWN, actor=self.operator_user)
@@ -364,18 +392,30 @@ class WithdrawnRoundApprovalTests(KillSwitchCase):
         rejected = self.decide(enc, 'L1', '45385', 'reject', user=self.agent, kind='agent')  # approval only is refused
         self.assertEqual(rejected.status_code, 201, rejected.content[:300])
         self.assertEqual(self.approve(enc, self.reviewer, 'human', line='L2', code='45380').status_code, 201)
-
-    def test_an_agent_approves_as_before_where_no_automatic_round_carries_a_withdrawn_answer(self):
-        enc, round_, row = self.searched()
-        self.automatic(enc, round_, row)  # its found answer stands
-        self.assertEqual(self.approve(enc, self.agent, 'agent').status_code, 201)
-        # the decision covers automatic rounds: a round his own "Use" started is approved as in release 2's synthetic life
+        # a round his own "Use" started, alike (the lead's decision A-Q1 of decisions-4)
         mine_enc, _mine_from, mine_row = self.searched(title='Synthetic member note')
         self.members_round(mine_enc, mine_row)
         act(mine_row, Action.WITHDRAWN, actor=self.operator_user)
+        refused = self.approve(mine_enc, self.agent, 'agent')
+        self.assertEqual((refused.status_code, refused.json()),
+                         (403, {'error': decisions.WITHDRAWN_AGENT_REFUSED, 'details': {}}))
+        self.assertFalse(models.CodeDecision.objects.filter(encounter=mine_enc).exists())
+        self.assertEqual(self.approve(mine_enc, self.reviewer, 'human').status_code, 201)
+
+    def test_an_agent_approves_as_before_where_no_round_carries_a_withdrawn_answer(self):
+        enc, round_, row = self.searched()
+        self.automatic(enc, round_, row)  # its found answer stands
+        self.assertEqual(self.approve(enc, self.agent, 'agent').status_code, 201)
+        # a round his own "Use" started, its found answer standing, is approved as in release 2's synthetic life - even
+        # beside a withdrawn found answer of the same document that the round does not carry
+        mine_enc, mine_from, mine_row = self.searched(title='Synthetic member note')
+        self.members_round(mine_enc, mine_row)
+        elsewhere = found(mine_from, 'q2')
+        act(elsewhere, Action.USED, actor=self.reviewer)
+        act(elsewhere, Action.WITHDRAWN, actor=self.operator_user)
         self.assertEqual(self.approve(mine_enc, self.agent, 'agent').status_code, 201)
 
-    def test_the_holds_list_marks_an_automatic_round_carrying_a_withdrawn_answer_for_a_person(self):
+    def test_the_holds_list_marks_a_round_carrying_a_withdrawn_answer_for_a_person(self):
         since = timezone.localdate()
         running_enc, running_from, running_row = self.searched(title='Synthetic running note')
         self.automatic(running_enc, running_from, running_row, state_=Round.RUNNING)
@@ -390,9 +430,9 @@ class WithdrawnRoundApprovalTests(KillSwitchCase):
         self.assertEqual({row['encounter_id']: (row['round'], row['state'], row['withdrawn'], row['person'])
                           for row in rows},
                          {running_enc.pk: (2, Round.RUNNING, 1, True), standing_enc.pk: (2, Round.DONE, 0, False),
-                          mine_enc.pk: (2, Round.DONE, 1, False)})
+                          mine_enc.pk: (2, Round.DONE, 1, True)})  # his own round alike (A-Q1 of decisions-4)
         page = self.ops.get(f'{HOLDS}?since={since.isoformat()}').content.decode()
-        self.assertEqual(page.count('<span class="flag warn">A person only</span>'), 1)
+        self.assertEqual(page.count('<span class="flag warn">A person only</span>'), 2)
 
 
 # --- the purposes' labels (D-X-68) ----------------------------------------------------------------------------------------

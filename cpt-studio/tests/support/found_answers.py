@@ -112,13 +112,18 @@ class FoundAnswersMixin:
                                                             attempts=1)
         return auto
 
-    def members_round(self, enc, row):
+    def members_round(self, enc, row, state_=Round.DONE):
         """Round N+1 started by a member's "Use" of the found answer ``row`` (R3-14): ``row`` used by the reviewer, then a
-        round of trigger answers with no automatic_from, done with one ready line (L1 45385), its context naming ``row``."""
+        round of trigger answers with no automatic_from, its context naming ``row``. Done with one ready line (L1 45385),
+        unless ``state_`` says otherwise: a queued one has no codes yet and its code job ('code:<round>'), queued."""
         act(row, Action.USED, actor=self.reviewer)
-        mine = r.write_round(enc, codes=[r.row('45385', 'ready')], trigger=Round.ANSWERS)
+        done = state_ == Round.DONE
+        mine = r.write_round(enc, state_=state_, codes=[r.row('45385', 'ready')] if done else (), trigger=Round.ANSWERS)
         Round.objects.filter(pk=mine.pk).update(context={**mine.context, 'found': [entry(row)]})
         mine.refresh_from_db()
+        if state_ == Round.QUEUED:
+            jobs.enqueue(jobs.CODE, encounter=enc, revision=mine.revision, key=f'{jobs.CODE}:{mine.pk}',
+                         requested_by=self.reviewer)
         return mine
 
     def snapshot(self, enc):

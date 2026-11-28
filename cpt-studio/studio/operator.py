@@ -738,8 +738,9 @@ def release_holds(request):
 # refusal's code and records no read. Ids and counts only: a document by its short reference and id, its practice by its
 # id, never a title, a file name or a found answer's words. The hold itself is studio.jobs' (the answer hold): a hold set
 # here takes the hold's lock exclusive, and so does its withdrawal, which therefore sees every use recorded before it.
-# The withdrawal also cancels each queued automatic round carrying an answer it withdraws; a running one finishes, and
-# the list marks it for a person (studio.jobs: a withdrawal and the rounds already made; the lead's decision A-Q4).
+# The withdrawal also cancels each queued round carrying an answer it withdraws, automatic or started by a member (his
+# own "Use", or any send while it was in force); a running one finishes, and the list marks it for a person (studio.jobs:
+# a withdrawal and the rounds already made; the lead's decisions A-Q4 and A-Q1).
 
 ANSWER_HOLDS_URL = '/ops/answers/holds'
 ANSWER_HOLDS_LIST = 'answer_holds'  # the page's ops.list filter "list", apart from the console's first page (none)
@@ -789,10 +790,10 @@ def withdraw_found_answers(hold, user) -> dict:
     exclusive lock (set_answer_hold): every found answer in force - accepted, its latest act a use - whose use was
     recorded on or after the start of that day (UTC) gets a WITHDRAWN act naming ``user``, and each document so touched
     one audit row answers.found_withdrawn {count, hold}. A found answer is in force only while its latest act is a use,
-    so a withdrawn one leaves every later context; a release reinstates none. A QUEUED automatic round carrying one of
-    them is cancelled with its job (studio.jobs.cancel_withdrawn_automatic; the lead's decision A-Q4 of 2026-11-28), and
-    its document's row adds cancelled_round and cancelled_number; a running one finishes, and the holds list names it.
-    {encounter id: how many were withdrawn}."""
+    so a withdrawn one leaves every later context; a release reinstates none. A QUEUED round carrying one of them,
+    whoever started it, is cancelled with its job (studio.jobs.cancel_withdrawn_rounds; the lead's decisions A-Q4 of
+    2026-11-28 and A-Q1 of decisions-4), and its document's row adds cancelled_round and cancelled_number; a running one
+    finishes, and the holds list names it. {encounter id: how many were withdrawn}."""
     Action = models.FoundAnswerAction
     latest = Action.objects.filter(found_answer=OuterRef('pk')).order_by('-pk')
     in_force = (models.FoundAnswer.objects.filter(accepted=True)
@@ -807,7 +808,7 @@ def withdraw_found_answers(hold, user) -> dict:
         encounters[encounter.pk] = encounter
         counts[encounter.pk] = counts.get(encounter.pk, 0) + 1
         withdrawn.setdefault(encounter.pk, set()).add(str(found.pk))
-    cancelled = jobs.cancel_withdrawn_automatic(withdrawn)
+    cancelled = jobs.cancel_withdrawn_rounds(withdrawn)
     for key, count in counts.items():
         extra = ({'cancelled_round': str(cancelled[key].pk), 'cancelled_number': cancelled[key].number}
                  if key in cancelled else {})
@@ -854,8 +855,8 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     round started after a found answer was rejected, changed or withdrawn rests on it no longer, and one started before
     still does. Each row, ids and counts only: the document's id and short reference, its practice's id, its latest
     round's number and state, how many found answers used since that day the round rests on, how many of those are
-    withdrawn now, and ``person``: whether that round is an automatic one carrying a withdrawn found answer, whose lines
-    only a person may approve (studio.jobs.automatic_carries_withdrawn; the lead's decision A-Q4); the latest rounds
+    withdrawn now, and ``person``: whether that round carries a withdrawn found answer, whoever started it, so that only a
+    person may approve its lines (studio.jobs.carries_withdrawn; the lead's decisions A-Q4 and A-Q1); the latest rounds
     newest first, at most ``limit``. ``total``: how many documents there are. A destroyed
     document keeps no found answer (its disposal removes them) and is never listed."""
     Action = models.FoundAnswerAction
@@ -883,13 +884,13 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     last_acts = {str(found): action for found, action in (
         Action.objects.filter(found_answer_id__in=sorted({found for _, ids in shown for found in ids}))
         .order_by('found_answer_id', '-pk').distinct('found_answer_id').values_list('found_answer_id', 'action'))}
-    # the lead's decision A-Q4: an automatic round carrying a withdrawn found answer - cancelled by the withdrawal while
-    # queued, or still running, which finishes - is named for a person, by the rule studio.decisions.record applies
+    # the lead's decisions A-Q4 and A-Q1: a round carrying a withdrawn found answer - cancelled by the withdrawal while
+    # queued, still running (it finishes), or done - is named for a person, by the rule studio.decisions.record applies
     ever = jobs.ever_withdrawn({found for round_, _ in shown for found in jobs.found_named(round_)})
     rows = [{'encounter_id': round_.encounter_id, 'reference': short_reference(round_.encounter_id),
              'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'state': round_.state,
              'used': len(ids), 'withdrawn': sum(1 for found in ids if last_acts.get(found) == Action.WITHDRAWN),
-             'person': jobs.automatic_carries_withdrawn(round_, ever)}
+             'person': jobs.carries_withdrawn(round_, ever)}
             for round_, ids in shown]
     return rows, len(resting)
 
