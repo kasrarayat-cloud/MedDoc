@@ -1,0 +1,50 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Kingsmere Digestive Health (fictional practice) - Endoscopy
+Procedure report: Colonoscopy with endoscopic mucosal resection and biopsy
+
+Patient: Ottoline Brackwater (fictional)
+Synthetic record: SYN-DEV-T101
+Date of birth: 1951-03-09
+Address: 15 Pennywort Row, Larchmere, ZZ 00862 (fictional)
+Phone: (555) 015-2937
+Member ID: 3MXA-PK7-RD95
+Date of procedure: 2026-11-02
+Place of service: Ambulatory surgery center
+Endoscopist: Dr. Caspian Thorne-Mallory, MD, Gastroenterology (fictional)
+
+Indication
+Diagnostic colonoscopy for a positive stool DNA test; no prior colonoscopy; no gastrointestinal symptoms.
+
+Sedation
+Monitored anesthesia care by the anesthesia service (fictional). The endoscopist did not administer sedation.
+
+Bowel preparation
+Split-dose polyethylene glycol; Boston Bowel Preparation Scale 8 (right colon 3, transverse colon 3, left colon 2).
+
+Technique
+After informed consent was obtained, the colonoscope (serial PCF-4471-HQ, fictional) was advanced under direct visualization to the cecum, identified by the appendiceal orifice and the ileocecal valve, with photodocumentation. Withdrawal time was 16 minutes.
+
+Findings
+1. Ascending colon: a 22 mm flat (Paris 0-IIa) lesion with a granular surface. Saline with methylene blue was injected into the submucosa to lift the lesion, which lifted well, and the lesion was removed en bloc by endoscopic mucosal resection with a hot snare. The resection site was closed with three clips. Specimen to jar A.
+2. Sigmoid colon: a 5 mm erythematous, slightly depressed area at 30 cm.
+3. Moderate sigmoid diverticulosis without bleeding.
+4. The remaining colonic mucosa was normal.
+
+Specimens
+Jar A: ascending colon lesion, endoscopic mucosal resection, one piece.
+
+Complications
+None. Estimated blood loss minimal.
+
+Impression
+1. 22 mm ascending colon lesion removed by endoscopic mucosal resection; the site was clipped.
+2. 5 mm erythematous depressed area in the sigmoid colon.
+3. Sigmoid diverticulosis.
+
+Plan
+1. Await pathology.
+2. Surveillance colonoscopy in 6 months to examine the resection site.
+3. High-fiber diet.
+
+Electronically signed: Dr. Caspian Thorne-Mallory, MD (fictional), 2026-11-02 12:05
