@@ -310,7 +310,8 @@ round).
 ### `POST /api/encounters/<id>/answers` (owner or reviewer)
 
 `{"answers": [{"question_id": "...", "text": "..."}]}` - ids from the latest done round's `questions`, each answer 1 to
-2,000 characters, at most 50 at once. Answers `201 {"round": {number, trigger: "answers", finished_at}}`: the answers
+2,000 characters, at most 50 at once. Answers `201 {"round": {number, trigger: "answers", finished_at, automatic}}`
+(release 3: the encounter's `round` block; `automatic` is false for a round a member's send started): the answers
 are stored and a new round is queued with every answer so far in its context. A question id of an earlier round is
 refused (reload).
 
