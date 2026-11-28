@@ -9,6 +9,12 @@ release 2's own result.py, tests/support/release2.py). Such a round - stopped by
 itself - is failed instead, so release 2 offers Retry, a fresh round in its own shape; the close counts it
 ('icd10_failed'). A close told the next pair reads a round's ICD-10 mode (a pair of this design) keeps it resumable.
 
+The lead's D-X-103 (refutation round 1, records-1): on release 2's web after a switch-back, a typed answer is a bare
+CodingAnswer - no act on a found answer - so a found answer it contradicts stayed in force after the switch forward,
+beside his answer, in the next coder request and on the page. Before a round's context is snapshotted on release 3
+again (jobs.start_round and the automatic round), studio.decisions.replace_unjudged records the CHANGED acts D-X-95
+would have recorded, so every reader of "in force" agrees.
+
 Release 2's code is not run here: what it reads of these rows is cited (a680d837b studio/jobs.py:221-236, its resume:
 only a round CANCELLED or QUEUED is resumed; studio/decisions.py:225-233, its retry_offered: a FAILED round not at the
 ceiling, nothing running, no send awaiting a reconcile). Synthetic data only; nothing is sent.
@@ -21,14 +27,17 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+import ast
+
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from studio import jobs, models
+from studio import audit, customer, decisions, jobs, models, state
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result as fable_result
 from tests.support import coding as f
+from tests.support import found_answers as fa
 from tests.support import release2
 from tests.support import rounds as r
 
@@ -239,3 +248,172 @@ class TheNextPairsReadingTests(TestCase):
                                side_effect=lambda image_id, env, body, params, **kw: sent.append(params) or {}):
             INSTALL.close_undone_stages(image, b'', timezone.now(), 'a' * 40, 'a synthetic undo', ['code'])
         self.assertIs(sent[0].get('icd10_rounds_read'), False)  # a plain list: never read as a pair of this design
+
+
+# --- the switch forward: what release 2's web recorded is judged before release 3 codes again (D-X-103) ---------------
+
+Answer, Action = models.CodingAnswer, models.FoundAnswerAction
+R2_INSURANCE = ('medicare', 'medicaid', 'commercial', 'unknown')  # release 2's jobs.INSURANCE
+NO_BIOPSY = 'No biopsies were taken.'
+CECUM_YES = 'Yes, it was reached.'
+Q1_AGAIN = {'id': 'q1', 'text': fa.Q1, 'lines': ['L2'], 'codes': ['45380'], 'source': 'reader'}
+Q2_ONLY = {'id': 'q1', 'text': fa.Q2, 'lines': ['L1'], 'codes': ['45385'], 'source': 'checker'}
+Q_ANESTHESIA = {'id': 'q1', 'text': 'Was anesthesia given by a separate anesthesia provider?', 'lines': ['L3'],
+                'codes': ['00811'], 'source': 'reader'}
+
+
+def release2_context(enc) -> dict:
+    """Release 2's jobs.context_snapshot (a680d837b, studio/jobs.py:156-165), as release 2's start_round stores it: no
+    'found', no 'icd10'."""
+    enc = models.Encounter.objects.get(pk=enc.pk)
+    values = enc.user_values if isinstance(enc.user_values, dict) else {}
+    service_date, insurance = values.get('service_date'), values.get('insurance')
+    answers = Answer.objects.filter(encounter_id=enc.pk).order_by('answered_at', 'pk')
+    return {'service_date': service_date if isinstance(service_date, str) and service_date.strip() else None,
+            'insurance': insurance if insurance in R2_INSURANCE else 'unknown',
+            'answers': [{'question': answer.question, 'answer': answer.answer} for answer in answers]}
+
+
+def release2_answer(enc, user, round_, key, text):
+    """Release 2's record_answers' writes for one answer (a680d837b, studio/decisions.py:274-278): a bare CodingAnswer
+    and its audit row - release 2 knows no found answer, so it writes no act."""
+    question = next(item for item in round_.questions if item['id'] == key)
+    Answer.objects.create(encounter=enc, round=round_, question=question['text'], answer=text, answered_by=user)
+    audit.record(enc.workspace, 'answers.recorded', encounter=enc, actor=user, round=str(round_.pk),
+                 number=round_.number, count=1)
+
+
+def release2_round(enc, *, questions=(), codes=()):
+    """The next round release 2's start_round makes (trigger answers, release 2's context), coded by its worker: done,
+    asking ``questions``."""
+    round_ = r.write_round(enc, codes=codes, questions=questions, trigger=Round.ANSWERS)
+    Round.objects.filter(pk=round_.pk).update(context=release2_context(enc))
+    round_.refresh_from_db()
+    return round_
+
+
+def finish(enc, round_, *, questions=(), codes=()):
+    """The worker coded ``round_``: done, asking ``questions``; its code job succeeded."""
+    now = timezone.now()
+    Round.objects.filter(pk=round_.pk).update(state=Round.DONE, finished_at=now, questions=list(questions),
+                                              codes=list(codes))
+    Job.objects.filter(encounter=enc, state__in=[Job.QUEUED, Job.RUNNING]).update(state=Job.SUCCEEDED, finished_at=now)
+    state.refresh(models.Encounter.objects.get(pk=enc.pk))
+    round_.refresh_from_db()
+    return round_
+
+
+@INSTALLED
+class SwitchForwardJudgesReleaseTwosAnswersTests(fa.FoundAnswersMixin, r.CustomerCase, TestCase):
+    def use_f(self):
+        """Release 3: round 1 asks q1, its found answer F is accepted, and he clicks Use: round 2 carries F."""
+        enc, first, row = self.searched()
+        self.accepted(enc, {'found': [{'found_answer': str(row.pk), 'use': True}]})
+        second = state.latest_round(models.Encounter.objects.get(pk=enc.pk))
+        self.assertEqual(jobs.found_named(second), {str(row.pk)})
+        return enc, second, row
+
+    def assert_judged(self, enc, row, latest):
+        """F out of force for every reader: the round release 3 made has no found block, its coder text none, nothing
+        lists F in force, the page shows no found answer in force, and F's acts are his use and the change his
+        release-2 answer made."""
+        self.assertNotIn(jobs.FOUND_KEY, latest.context)
+        self.assertNotIn(prompts.FOUND_HEADING, prompts.reader_instruction(latest.context))
+        self.assertEqual(jobs.found_answers_in_force(enc.pk), [])
+        self.assertNotIn(jobs.FOUND_KEY, jobs.context_snapshot(models.Encounter.objects.get(pk=enc.pk)))
+        page = self.client.get(f'/api/encounters/{enc.pk}').json()
+        self.assertEqual([entry for entry in page['answers'] if entry['kind'] == customer.FOUND_KIND], [])
+        self.assertEqual(fa.acts(row), [(Action.USED, self.reviewer.pk), (Action.CHANGED, self.reviewer.pk)])
+
+    def test_a_his_answer_on_release_2_to_the_same_question_takes_the_found_answer_out_of_force(self):
+        enc, second, row = self.use_f()
+        finish(enc, second, questions=[Q2_ONLY], codes=fa.CODES)
+        # the switch-back: release 2's web answers round 2's question, codes round 3 (q1 asked again), he answers it
+        release2_answer(enc, self.reviewer, second, 'q1', CECUM_YES)
+        third = release2_round(enc, questions=[Q1_AGAIN], codes=fa.CODES)
+        release2_answer(enc, self.reviewer, third, 'q1', NO_BIOPSY)
+        fourth = release2_round(enc, questions=[Q_ANESTHESIA], codes=fa.CODES)
+        # the switch forward: before release 3 codes again F reads in force, as release 2's rows leave it ...
+        self.assertEqual([item.pk for item in jobs.found_answers_in_force(enc.pk)], [row.pk])
+        # ... and his next act on release 3 (an answer to round 4's question: other words, other lines) starts round 5
+        self.accepted(enc, {'answers': [{'question_id': fa.qid(fourth, 'q1'), 'text': 'No, the endoscopist.'}]})
+        fifth = state.latest_round(models.Encounter.objects.get(pk=enc.pk))
+        self.assertEqual(fifth.number, 5)
+        self.assert_judged(enc, row, fifth)
+
+    def test_b_the_x4_resume_then_any_round_release_3_starts(self):
+        # 9.7/X4's path with ICD-10 off (D-X-102 fails a round coded with it instead): the close cancels round 2,
+        # queued carrying F; release 2 resumes that same round, which asks q1 again; he answers it on release 2's
+        # web and the next round asks nothing; on release 3 the next round started, whatever starts it, is judged
+        with override_settings(ICD10='off'):
+            enc, second, row = self.use_f()
+            now = timezone.now()
+            Round.objects.filter(pk=second.pk).update(state=Round.CANCELLED, finished_at=now)  # the close
+            Job.objects.filter(encounter=enc, state=Job.QUEUED).update(state=Job.FAILED, finished_at=now)
+            Round.objects.filter(pk=second.pk).update(state=Round.QUEUED, finished_at=None)  # release 2's Resume
+            jobs.enqueue(jobs.CODE, encounter=enc, revision=second.revision, key=f'{jobs.CODE}:{second.pk}:resume',
+                         requested_by=self.reviewer)
+            second = finish(enc, second, questions=[Q1_AGAIN], codes=fa.CODES)
+            release2_answer(enc, self.reviewer, second, 'q1', NO_BIOPSY)
+            third = finish(enc, release2_round(enc), codes=[r.row('45385', 'ready')])
+            self.assertEqual([item.pk for item in jobs.found_answers_in_force(enc.pk)], [row.pk])
+            fourth = jobs.start_round(enc, third.revision, Round.UPLOAD, self.reviewer)  # e.g. a document uploaded again
+            self.assert_judged(enc, row, fourth)
+
+    def test_release_3s_own_answers_are_judged_once_and_never_again(self):
+        # the controls: his release-3 answer to another question of a round made without the found block (A2 repair
+        # round 2's recorded residual: other words, other lines) leaves F in force, now as before; one that replaced F
+        # when sent is not recorded twice; and the judge is idempotent
+        enc, second, row = self.use_f()
+        Round.objects.filter(pk=second.pk).update(context={key: value for key, value in second.context.items()
+                                                           if key != jobs.FOUND_KEY})
+        finish(enc, second, questions=[Q2_ONLY], codes=fa.CODES)
+        self.accepted(enc, {'answers': [{'question_id': fa.qid(second, 'q1'), 'text': CECUM_YES}]})
+        third = state.latest_round(models.Encounter.objects.get(pk=enc.pk))
+        self.assertEqual(jobs.found_named(third), {str(row.pk)})  # F stays in force
+        self.assertEqual(decisions.replace_unjudged(models.Encounter.objects.get(pk=enc.pk)), ([], []))
+        third = finish(enc, third, questions=[Q1_AGAIN], codes=fa.CODES)
+        self.accepted(enc, {'answers': [{'question_id': fa.qid(third, 'q1'), 'text': NO_BIOPSY}]})  # replaces F
+        self.assertEqual(fa.acts(row), [(Action.USED, self.reviewer.pk), (Action.CHANGED, self.reviewer.pk)])
+        self.assertEqual(decisions.replace_unjudged(models.Encounter.objects.get(pk=enc.pk)), ([], []))
+        self.assertEqual(len(fa.acts(row)), 2)
+
+    def test_on_real_documents_an_agents_answer_on_release_2_replaces_nothing_and_is_listed(self):
+        # D-X-94: on real documents a person replaces a found answer; an agent's release-2 answer is listed instead
+        enc, second, row = self.use_f()
+        finish(enc, second, questions=[Q1_AGAIN], codes=fa.CODES)
+        release2_answer(enc, self.agent, second, 'q1', NO_BIOPSY)
+        release2_round(enc, questions=[], codes=fa.CODES)
+        with override_settings(SYNTHETIC_ONLY=False):
+            replaced, listed = decisions.replace_unjudged(models.Encounter.objects.get(pk=enc.pk))
+        self.assertEqual((replaced, [item.pk for item in listed]), ([], [row.pk]))
+        self.assertEqual(fa.acts(row), [(Action.USED, self.reviewer.pk)])
+        replaced, listed = decisions.replace_unjudged(models.Encounter.objects.get(pk=enc.pk))  # synthetic-only
+        self.assertEqual(([item.pk for item in replaced], listed), ([row.pk], []))
+
+
+class EveryNewRoundIsJudgedFirstTests(TestCase):
+    def test_every_round_made_with_a_new_context_judges_release_2s_answers_before_its_snapshot(self):
+        # the class, not the example: each place studio makes a coding round with a context snapshotted now
+        # (Round.objects.create(..., context=context_snapshot(x))) calls jobs._judge_unjudged(x) before it, in the
+        # same function - jobs.start_round and the automatic round today, any later one too
+        made = []
+        for path in sorted((Path(__file__).resolve().parents[1] / 'studio').rglob('*.py')):
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            for function in ast.walk(tree):
+                if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                judged = {(node.lineno, ast.unparse(node.args[0])) for node in ast.walk(function)
+                          if isinstance(node, ast.Call) and ast.unparse(node.func) == '_judge_unjudged' and node.args}
+                for node in ast.walk(function):
+                    if not (isinstance(node, ast.Call) and ast.unparse(node.func).endswith('objects.create')):
+                        continue
+                    for keyword in node.keywords:
+                        value = keyword.value
+                        if (keyword.arg == 'context' and isinstance(value, ast.Call)
+                                and ast.unparse(value.func).endswith('context_snapshot') and value.args):
+                            subject = ast.unparse(value.args[0])
+                            made.append((path.name, function.name, subject,
+                                         any(line < node.lineno and arg == subject for line, arg in judged)))
+        self.assertEqual(sorted(made), [('jobs.py', '_queue_automatic_round', 'locked', True),
+                                        ('jobs.py', 'start_round', 'locked', True)])

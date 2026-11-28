@@ -653,6 +653,50 @@ def _record_replaced(encounter, user, replaced):
                      found_answer=str(row.pk))
 
 
+def replace_unjudged(encounter) -> tuple:
+    """The lead's D-X-103 (lane INT's refutation round 1, records-1): D-X-95 for the answers no release-3 send judged.
+    Release 2's web, after a switch-back, records a typed answer as a bare CodingAnswer - no replaces_found, no
+    chosen_from, no act - so a found answer it answers stayed in force by its acts, which every reader of "in force"
+    reads (found_in_force: the context's found block, the page, the holds, the reports). Each bare answer recorded after
+    the latest act of a found answer in force takes out of force the found answers it answers by typed_replaces' three
+    conditions - read on its own round, its question as that round stored it with that exact text, or, fail closed, its
+    text alone, naming no line or code, when the round holds no one such question - whose latest act precedes it,
+    recorded as his typed answer records them (_record_replaced: a CHANGED act by the answer's member and
+    answers.found_changed). Release 3's own answers were judged when sent, so for them it finds nothing (a found answer
+    one replaced is out of force; one it did not answer it does not answer now). An agent's answer on real documents
+    replaces none (D-X-94: a person replaces a found answer there): it is listed instead. Called inside jobs.start_round
+    and the automatic round's transaction, ``encounter``'s row locked, before the round's context is snapshotted - so
+    no coder request on release 3 after a switch forward carries a found answer the practice answered on release 2's
+    web. It reads "in force" with the one rule's reader (jobs.found_answers_in_force: one statement when the encounter
+    has no accepted found answer, as every encounter release 2 coded alone), and typed_replaces only for a bare answer
+    recorded after a found answer in force was last acted on. (replaced, listed)."""
+    in_force = jobs.found_answers_in_force(encounter.pk)
+    if not in_force:
+        return [], []
+    latest = dict(models.FoundAnswerAction.objects.filter(found_answer_id__in=[row.pk for row in in_force])
+                  .order_by('found_answer_id', '-pk').distinct('found_answer_id')
+                  .values_list('found_answer_id', 'created_at'))
+    if not latest:
+        return [], []
+    bare = (Answer.objects.filter(encounter_id=encounter.pk, replaces_found__isnull=True, chosen_from__isnull=True,
+                                  answered_at__gt=min(latest.values()))
+            .select_related('round', 'answered_by').order_by('answered_at', 'pk'))
+    replaced, listed = [], []
+    for answer in bare:
+        asked = [item for _, item in round_questions(answer.round) if item.get('text') == answer.question]
+        question = asked[0] if len(asked) == 1 else {'text': answer.question}  # fail closed: it names no line or code
+        named = [row for row in typed_replaces(encounter.pk, answer.round, [question])
+                 if latest.get(row.pk) is not None and latest[row.pk] < answer.answered_at]
+        if not named:
+            continue
+        if agent_replaces(answer.answered_by, named):
+            listed += [row for row in named if row not in listed]
+            continue
+        _record_replaced(encounter, answer.answered_by, named)
+        replaced += named
+    return replaced, listed
+
+
 def _icd10_on(workspace) -> bool:
     """Whether ICD-10 is on for ``workspace``, as studio.features.for_workspace reads it (FEATURES-SPEC R3-1, D-F-55) -
     never the setting itself. Imported here, on the corrected date's path only."""

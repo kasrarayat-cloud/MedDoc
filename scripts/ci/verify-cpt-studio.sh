@@ -268,6 +268,13 @@ release3_pins=(
   tests.test_r3_switch_back.ReleaseTwoReadsNoDxSectionTests.test_release_2s_reader_files_a_stored_dx_answers_diagnosis_passages_under_the_last_cpt_line
   tests.test_r3_switch_back.TheNextPairsReadingTests.test_this_designs_image_says_it_reads_a_rounds_icd10_mode
   tests.test_r3_switch_back.TheNextPairsReadingTests.test_stage_kinds_of_hands_the_close_the_flag_and_fails_closed
+  # the switch forward (the lead's D-X-103; records-1): a typed answer release 2's web recorded takes the found
+  # answers it answers out of force before release 3 snapshots a round's context again, at every place one is made
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_a_his_answer_on_release_2_to_the_same_question_takes_the_found_answer_out_of_force
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_b_the_x4_resume_then_any_round_release_3_starts
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_release_3s_own_answers_are_judged_once_and_never_again
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_on_real_documents_an_agents_answer_on_release_2_replaces_nothing_and_is_listed
+  tests.test_r3_switch_back.EveryNewRoundIsJudgedFirstTests.test_every_round_made_with_a_new_context_judges_release_2s_answers_before_its_snapshot
   # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values,
   # and a chosen passage, each on its own line (guess-3, compliance-1); the search's count claiming only a result it
   # reached (compliance-0, guess-4, stop-1); rule 5 never searching a question again - in force, already read on the

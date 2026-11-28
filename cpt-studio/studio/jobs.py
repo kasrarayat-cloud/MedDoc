@@ -311,6 +311,15 @@ def round_icd10(round_) -> Optional[str]:
     return icd10 if isinstance(icd10, str) and icd10 in ICD10_MODES else None
 
 
+def _judge_unjudged(locked):
+    """The lead's D-X-103: the typed answers release 2's web recorded after a switch-back take the found answers they
+    answer out of force (studio.decisions.replace_unjudged) before a round's context is snapshotted, so its coder
+    request never carries one beside the practice's contrary answer. ``locked``: the encounter, its row locked."""
+    from . import decisions  # here: studio.decisions imports this module
+
+    decisions.replace_unjudged(locked)
+
+
 def start_round(encounter, revision, trigger, by):
     """A new coding round of ``revision`` (number = last + 1, queued, with the context as it is now) and its job
     ('code:<round>'). Upload, answers and retry call it; refused while a job of the encounter is queued or running.
@@ -328,6 +337,7 @@ def start_round(encounter, revision, trigger, by):
         if busy(locked):
             raise Refused(BUSY_MESSAGE)
         last = latest_round(locked)
+        _judge_unjudged(locked)  # D-X-103: before the context is snapshotted
         round_ = Round.objects.create(encounter=locked, revision=revision, number=last.number + 1 if last else 1,
                                       trigger=trigger, context=context_snapshot(locked))
         clear_stop(locked)
@@ -1201,6 +1211,7 @@ def _queue_automatic_round(job, round_, locked):
     Action = models.FoundAnswerAction
     accepted = sorted(models.FoundAnswer.objects.filter(round_id=round_.pk, accepted=True),
                       key=lambda row: (_question_place(row.question_key), row.created_at))
+    _judge_unjudged(locked)  # D-X-103: before its acts and its context
     for row in accepted:
         Action.objects.create(found_answer=row, action=Action.USED_AUTO, actor=None)
     automatic = Round.objects.create(encounter=locked, revision_id=round_.revision_id, number=round_.number + 1,
