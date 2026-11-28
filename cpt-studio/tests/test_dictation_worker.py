@@ -433,6 +433,23 @@ class NoIdRowTests(WorkerCase):
                 self.assertEqual(dictation.failure_kind, jobs.UNKNOWN_KIND)
                 self.assert_one_no_id(dictation, run)  # whatever it answered, a copy no row can name may exist
 
+    def test_both_writes_failing_leave_the_run_sending_and_the_doctor_told_unknown(self):
+        """The outcome's write and its fallback both fail: the run stays sending for the stale sweep (site 4 then writes
+        its no_id row), and the stage ends unknown - the send may have reached the vendor - never "did not finish"."""
+        dictation, _ = self.recorded()
+        with mock.patch.object(jobs, '_record_hold', side_effect=DatabaseError('synthetic: the write failed')), \
+                mock.patch.object(jobs, 'write_no_id', side_effect=DatabaseError('synthetic: the fallback failed')), \
+                self.assertLogs('dictation.jobs', 'ERROR') as logs:
+            self.tick(fake.FakeTransport('server_500'))
+        self.assertTrue(any('could not be settled after its outcome failed to record' in line for line in logs.output))
+        run = self.runs(dictation)[0]
+        dictation.refresh_from_db()
+        self.assertEqual(run.state, Run.SENDING)
+        self.assertEqual((dictation.state, dictation.failure_kind), (dm.Dictation.FAILED, jobs.UNKNOWN_KIND))
+        Run.objects.filter(pk=run.pk).update(created_at=self.now - timedelta(hours=1))
+        self.assertEqual(worker.mark_stale(now=self.now)['orphans'], 1)
+        self.assert_one_no_id(dictation, Run.objects.get(pk=run.pk))
+
     def test_site_2_a_write_that_fails_for_nothing_sent_writes_none(self):
         dictation, _ = self.recorded()
         with mock.patch.object(jobs, '_record_hold', side_effect=DatabaseError('synthetic: the write failed')), \

@@ -492,8 +492,11 @@ def _transcribed(dictation, run, recording, *, reused):
     """The stage's end from its settled run: a failure kind, or the machine transcript stored and the dictation
     transcribed."""
     if run.state != Run.SUCCEEDED:
+        # a run still sending (its outcome and the fallback both failed to record; the stale sweep settles it later)
+        # may have reached the vendor: to the doctor it is unknown, never "did not finish"
         kind = run.outcome if run.outcome in jobs.FAILURE_KINDS else {
-            Run.UNKNOWN: jobs.UNKNOWN_KIND, Run.NOT_SENT: jobs.UNAVAILABLE}.get(run.state, jobs.FAILED_KIND)
+            Run.UNKNOWN: jobs.UNKNOWN_KIND, Run.SENDING: jobs.UNKNOWN_KIND, Run.RESERVED: jobs.UNKNOWN_KIND,
+            Run.NOT_SENT: jobs.UNAVAILABLE}.get(run.state, jobs.FAILED_KIND)
         _fail(dictation, kind)
     try:
         parsed = elevenlabs.transcript(bytes(run.response_bytes or b''), duration_ms=recording.duration_ms,
