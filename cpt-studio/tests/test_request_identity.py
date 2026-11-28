@@ -465,7 +465,11 @@ RELEASE_3_BLOBS = {
     # force too when he answers a later round's question naming its lines or codes, or any question of a round whose
     # context carried it, fail closed; D-X-94, an agent's such answer refused 403 on real documents; no request of a
     # round with no found answer in force moves, and no pinned request moves; it was 66a46060)
-    'studio/decisions.py': 'c21795586a2532d3b73bf90f4909da60967828bf',
+    # (lane A2, repair round 3 - lane A1's file again, for the lead's merge: the lead's D-X-99, his change of a found
+    # answer takes out of force every other found answer in force that its answer answers by D-X-95's three conditions,
+    # in the changed one's own round (changes_replace), fail closed, before any write; no request of a round with no
+    # found answer in force moves, and no pinned request moves; it was c2179558)
+    'studio/decisions.py': 'dbee523bb3bc09446b418224085698a09205ddb9',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
