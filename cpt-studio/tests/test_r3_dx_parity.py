@@ -34,10 +34,14 @@ READER_IDS = f.reader_result(
     questions=[{'id': 'Q1', 'question': 'Was the polyp removed whole?', 'affects': ['L1', '45380']},
                {'question': 'An unnumbered question?', 'affects': 45385}, 'A plain-text question'],
     problems=['Unsigned.', {'problem': 'no date'}, 3])
+# the D-labelled review filed in "reviews" (D-F-41's shape) comes straight after the review of L1, so its REVIEW D1 line
+# follows a section release 2 leaves open: the pinned difference shows in this corpus (refutation round 1,
+# C-r1-falsegreen-1 - after REVIEW L0 99999, a section release 2 already ends, it never could)
 CHECKER_EDGES = f.checker_result(
-    [r.review('L1', '45385', 'agree'), r.review('L2', '45380', 'disagree', status='needs_answer'),
+    [r.review('L1', '45385', 'agree'), {**f.review('K63.5', 'agree'), 'line': 'D1'},
+     r.review('L2', '45380', 'disagree', status='needs_answer'),
      f.review('43239', 'agree'), f.review('99999', 'disagree', reason='Placed nowhere.'),
-     {**f.review('K63.5', 'agree'), 'line': 'D1'}, {**r.review('L3', '43239', 'Agree'), 'question_ids': ['Q1', 'C1']}],
+     {**r.review('L3', '43239', 'Agree'), 'question_ids': ['Q1', 'C1']}],
     missed=[r.missed('45378', question={'id': 'C2', 'question': 'Was the cecum reached?'})],
     questions=[{'id': 'C1', 'question': 'Was the polyp removed whole?', 'affects': ['L1']},
                {'id': 'q1', 'question': 'A checker question sharing an id', 'affects': ['M1']}])
@@ -45,9 +49,15 @@ READERS = {'rounds.READER': r.READER, 'coding_job.READER': test_coding_job.READE
            'identity.RELEASE_1_READER': identity.RELEASE_1_READER, 'READER_IDS': READER_IDS}
 CHECKERS = {'rounds.CHECKER': r.CHECKER, 'coding_job.CHECKER': test_coding_job.CHECKER,
             'identity.RELEASE_1_CHECKER': identity.RELEASE_1_CHECKER, 'CHECKER_EDGES': CHECKER_EDGES}
-# lines release 3's end rule must not take for a section's end (each names no D or E label)
+# lines release 3's end rule must not take for a section's end (each names no D or E label) - among them, after a marker
+# word, a diagnosis code: dotted and dotless with a letter no label has (an end rule widened to any letter takes them),
+# and dotted with a label's letter (a rule that reads a code's start as a label takes them; refutation round 1,
+# C-r1-falsegreen-1)
 LEFT_ALONE = ('Diagnosis: polyp', 'DX: sigmoid polyp, see the impression', 'Dx of a polyp', 'The diagnosis is K63.5.',
-              'ICD-10-CM is not coded in this answer.', 'D1 vitamin is not relevant here.')
+              'ICD-10-CM is not coded in this answer.', 'D1 vitamin is not relevant here.',
+              'DX: K63.5, the sigmoid polyp', 'DX: Z1211, encounter for screening',
+              'DX: D12.5, benign neoplasm of the sigmoid colon', 'Diagnosis: D12.5 (tubular adenoma)',
+              'Dx - E11.9 type 2 diabetes', 'DX: M17.11, osteoarthritis of the knee', '**DX**: polyp of the sigmoid')
 # lines release 2 already takes for a section's end, which must end it the same way in both modes
 ENDING = ('# Heading', '**Summary**', '---', 'Line 2 45380', 'END', '```')
 
@@ -84,9 +94,10 @@ def ended(message):
     """(``message`` with each line release 3's diagnosis reading takes for a section's end - result._DX_MARKER_LIKE: a
     D or E label after a marker word, a line label after DX - written as END, the lines rewritten). Release 2's reading
     of the rewritten message is what release 3's reading with ICD-10 on must give: the wider end rule is the one
-    difference, and it only ever ends a section (a quote then goes to the document, never to another line). Which
-    lines it rewrites is asserted by the test against a fixed set, so a rule widened in result.py cannot pass by also
-    widening this transform."""
+    difference, and it only ever ends a section (a quote then goes to the document, never to another line). This
+    transform reads the same regex it stands for, so it cannot see a widened rule by itself: the test asserts the lines
+    it rewrites against a fixed set (MAY_END), which sees a widened rule only on the corpus's own lines - LEFT_ALONE is
+    there for that, and holds the code-naming lines a widened rule would take first."""
     taken, blocks = [], []
     for block in message['content']:
         if block.get('type') == 'text' and isinstance(block.get('text'), str):
@@ -120,7 +131,7 @@ class ReplayParityTests(SimpleTestCase):
 
     def test_every_answer_without_a_diagnosis_section_reads_as_release_2_reads_it(self):
         old = release2.module('result')
-        cases, filed_under_lines, rewritten, untouched = corpus(), 0, 0, 0
+        cases, filed_under_lines, rewritten, untouched, differs = corpus(), 0, 0, 0, 0
         self.assertEqual(len(cases), len(READERS) * len(CHECKERS) * 3)
         for name, reader_message, checker_message in cases:
             with self.subTest(case=name):
@@ -135,9 +146,10 @@ class ReplayParityTests(SimpleTestCase):
                 cited = old.citations(reader_message, checker_message)
                 self.assertEqual(result.citations(reader_message, checker_message), cited)  # ICD-10 off: release 2's
                 (ended_reader, in_reader), (ended_checker, in_checker) = ended(reader_message), ended(checker_message)
-                self.assertEqual(result.citations(reader_message, checker_message, diagnoses=True),
-                                 old.citations(ended_reader, ended_checker))  # ICD-10 on: release 2's, those lines ended
+                cited_dx = result.citations(reader_message, checker_message, diagnoses=True)
+                self.assertEqual(cited_dx, old.citations(ended_reader, ended_checker))  # ICD-10 on: those lines ended
                 self.assertLessEqual(set(in_reader + in_checker), MAY_END)  # never a LEFT_ALONE line, never another
+                differs += cited_dx != cited
                 if in_reader + in_checker:
                     rewritten += len(in_reader + in_checker)
                 else:
@@ -156,11 +168,20 @@ class ReplayParityTests(SimpleTestCase):
                                  old.unmatched_reviews(expected['codes'], old_checker))
                 self.assertEqual(result.dangling_references(reader, checker), old.dangling_references(reader, checker))
                 self.assertEqual(result.shared_ids(reader, checker), old.shared_ids(reader, checker))
+                # the console's lists read with a round's diagnoses (refutation round 1, C-r1-dataloss-2): an answer
+                # with no diagnosis part reads as release 2 reads it there too
+                self.assertEqual(result.dangling_references(reader, checker, diagnoses=True),
+                                 old.dangling_references(reader, checker))
+                self.assertEqual(result.shared_ids(reader, checker, diagnoses=True), old.shared_ids(reader, checker))
         self.assertGreater(filed_under_lines, 100)  # the citations compared are filed under lines, not all _document
         # both arms ran: answers the wider rule leaves exactly as release 2 reads them, and answers holding a line it
-        # ends (the D-labelled review filed in "reviews", D-F-41's shape, whose REVIEW D1 section release 2 leaves open)
+        # ends (the D-labelled review filed in "reviews", D-F-41's shape) - counted as lines rewritten; and the pinned
+        # difference shows: in some answers ICD-10 on files a quote where release 2 does not, because the REVIEW D1
+        # line follows a section release 2 leaves open (refutation round 1, C-r1-falsegreen-1: lines rewritten alone
+        # could not fail for that, when every taken line sat in a section release 2 had already ended)
         self.assertGreater(untouched, 0)
         self.assertGreater(rewritten, 0)
+        self.assertGreater(differs, 0)
 
     def test_the_comparison_sees_a_difference_where_there_is_one(self):
         # control: an answer WITH a diagnosis section reads differently with ICD-10 on - its quote leaves the code line
