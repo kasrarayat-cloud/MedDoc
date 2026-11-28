@@ -3979,8 +3979,10 @@ function readZip(buffer) {
 // GET /api/encounters/<id>/bundle with the member's session (a browser download, outside the client contract). The read
 // is recorded by the server as member.bundle_download.
 async function fetchBundle(page, ctx, enc) {
-  const response = await page.request.get(`${ctx.base}/api/encounters/${encodeURIComponent(enc.id)}/bundle`,
-    { timeout: 120000, maxRedirects: 0 });
+  // a download (studio/bundle_api.py is no api_view, so the server does not hold it to the client contract), named with
+  // the build all the same, as every direct /api/ call of the walk is (tests/test_cux_client_contract.py)
+  const response = await page.request.get(`${ctx.base}/api/encounters/${encodeURIComponent(enc.id)}/bundle`, { headers: { ...CLIENT_HEADERS },
+    timeout: 120000, maxRedirects: 0 });
   return { status: response.status(), headers: response.headers(), bytes: await response.body() };
 }
 

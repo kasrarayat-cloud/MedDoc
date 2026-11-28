@@ -2823,7 +2823,7 @@ test('release 3 (decisions-3 M-Q2): the walk downloads no bundle on live - the p
   // the step itself: on live no request is made and it is a skip, never a pass; on the test instance the route is asked
   const asked = [];
   const page = { request: { get: async (url, options) => {
-    asked.push([url, options.maxRedirects]);
+    asked.push([url, options.maxRedirects, options.headers]);
     return { status: () => 404, headers: () => ({ 'content-type': 'application/json' }), body: async () => Buffer.alloc(0) };
   } } };
   const enc = encounter();
@@ -2837,7 +2837,8 @@ test('release 3 (decisions-3 M-Q2): the walk downloads no bundle on live - the p
   assert.deepEqual(walk.i7Of({ checks: [...live.checks, { id: 'scan.bundle', status: 'skip', reason: '' }] }).record_json,
     { ran: false, failed: [] });
   const instance = await walk.readBundle(page, ctxAt('http://127.0.0.1:9941'), enc);
-  assert.deepEqual(asked, [[`http://127.0.0.1:9941/api/encounters/${WALKED_ID}/bundle`, 0]]);
+  // named with the client build, as every direct /api/ call of the walk is (tests/test_cux_client_contract.py)
+  assert.deepEqual(asked, [[`http://127.0.0.1:9941/api/encounters/${WALKED_ID}/bundle`, 0, walk.CLIENT_HEADERS]]);
   assert.deepEqual(failed(instance.checks), ['bundle.fetched']);
   assert.deepEqual(instance.bundle, { live: false, status: 404, bytes: 0 });
   // and the walk's bundle step is that function's, with nothing fetched beside it
