@@ -28,43 +28,70 @@ and an unreadable finder writes no row. A string that is not one of the instruct
 acceptance below, with its own reason, so each rule has its own test.
 
 The sections (D-X-59), read exactly or not at all (the lead's D-X-83). The message's text blocks are joined in order and
-read line by line up to the start of the final answer; nothing at or after it is read as a section. A marker is a line
-holding exactly `ANSWER q<n>` (the finder's) or `VERIFY q<n>` (the checker's): case-sensitive, n a whole number without
-a leading zero, nothing before it and only white space after it; END is a line holding END, white space aside. A section
-starts at a marker and ends at the next marker, at END, at a fence or at the start of the final answer. A line is
-marker-like when its first word is one of the step's section words - ANSWER, VERIFY or END, in any letter case - once
-its letters' compatibility forms are folded (a full-width letter is its letter), its emphasis read past (an asterisk is
-removed wherever it stands; an underscore, markdown's other emphasis mark, is read as a mark or a separator, never as a
-letter: "__ANSWER q2__", "END_OF_SECTIONS"), and whatever stands before that word set aside: white space, bullets, list
-numbering or lettering ("1.", "2.1", "a)", "(iv)"), quote, table and heading marks and any other punctuation. A word is
-a run of letters - "Answers", "Ending" and "Endoscopy" are other words, but a hyphen is punctuation, so
-"END-OF-SECTIONS" begins with END, and so does "End-stage" (a false refusal) - and a section word joined to a question
-id or a label ("ANSWERq2", "DXD1") is one. The section words are this step's own (ANSWER, VERIFY, END) and, because
-D-X-83 names them for both readers, the diagnosis readers' DX, DXREVIEW and DXMISSED: these open no section of the
-finder's or the checker's reply, so a line they lead ("DX D1 ...", "Dx: tubular adenoma", "DXMISSED") is never exact here
-and refuses the reply (repair round 3: lane A had read them as prose, which accepted a reply the ruling refuses - a DX
-line in the biopsy question's section gave it the next passage as an option). A reply is MALFORMED - wholly unusable for the step - when any marker-like line is not exactly a marker of its own
-kind or END ("ANSWER Q2", "**ANSWER q2**", "__ANSWER q2__", "- ANSWER q2", "1. ANSWER q2", "a. ANSWER q2", "ANSWER 2",
-"ANSWER: q2", "Answer to q2:", "END.", "**END**", the other kind's marker), when its last section runs into the final
+read line by line - a line ends at every line boundary str.splitlines reads (a line feed, a carriage return, a line
+tabulation or a form feed, the file, group and record separators, a next-line character, a line or paragraph
+separator), so a marker written after any of them is a line of its own - up to the start of the final answer; nothing at or after it is read as a section. A marker is a line holding exactly
+`ANSWER q<n>` (the finder's) or `VERIFY q<n>` (the checker's): case-sensitive, n a whole number without a leading zero,
+nothing before it and only white space after it; END is a line holding END, white space aside. A section starts at a
+marker and ends at the next marker, at END, at a fence or at the start of the final answer.
+
+A line is marker-like when, read as D-X-83 reads a line, its first word is a section word in any letter case. The
+section words are this step's own (ANSWER, VERIFY, END) and, because D-X-83 names them for both readers, the diagnosis
+readers' DX, DXREVIEW and DXMISSED: these open no section of the finder's or the checker's reply, so a line they lead
+("DX D1 ...", "Dx: tubular adenoma", "DXMISSED") is never exact here (repair round 3: lane A had read them as prose, and
+a DX line in the biopsy question's section gave it the next passage as an option). D-X-83's reading is derived from its
+normalizations - emphasis, bullets, list numbering or lettering, surrounding punctuation, case - rather than from a
+list of shapes. The line's letters as written: compatibility forms folded and each letter set apart from its marks (a
+full-width or circled letter is its letter, "Á" is "A"), and every character that carries no letter of its own removed
+(a combining mark, a modifier letter such as "ʻ", a format character such as a soft hyphen or a zero-width space). Read
+with its markup kept and removed ("<strong>END</strong>"), with markdown's emphasis (* and _) removed and read as a
+separator ("**A**NSWER q2", "END_OF_SECTIONS"), and with letters written apart read as the word they spell ("E N D",
+"A N S W E R q2"): the line is marker-like when any of these readings is. In each, whatever stands before the first
+word is set aside: anything that is not a letter (white space, bullets, numbers, quote, table and heading marks,
+punctuation) and list lettering or a label - a single letter ("o", "a -", "(b)", "<b>"), a word joined to a digit ("1a",
+"A1.", "Q2.", "2nd", "q2") and list lettering closed by . ) ] : or - (a letter repeated, "aa.", or a roman numeral,
+"iv)", "xl.", "II-A."). A word is a run of letters - "Answers", "Ending" and "Endoscopy" are other words, but a hyphen
+is punctuation, so "END-OF-SECTIONS" begins with END, and so does "End-stage" (a false refusal) -; a section word
+joined to an id or a label ("ANSWERq2", "DXD1") is one, and so is a line whose letters spell nothing but a section word
+("E-N-D").
+
+A reply is MALFORMED - wholly unusable for the step - when (1) any marker-like line is not exactly a marker of its own
+kind or END ("ANSWER Q2", "**ANSWER q2**", "o ANSWER q2", "1a ANSWER q2", "<b>ANSWER q2</b>", "ANSWER 2", "Answer to
+q2:", "q2 ANSWER", "END.", "**END**", "E N D", a DX line, the other kind's marker); (2) a line inside a section that is
+no marker, END or fence names, by its id, another question the reply was given - q<n> however the line writes it, in
+any of its readings ("Q2:", "### q2", "(q2)", "q-2", "ANSWERS q2", "Next, ANSWER q2", "АNSWER q2" with a look-alike
+letter), never a code ("Q43.1", "Q5103", "q4h") -: the shape of a label for another question written beside that
+question's exact marker, whose passage would otherwise be filed in the section the label stands in (the check of round
+2: A-r2-clinical-2's labels, and every shape no reading of a line folds); (3) its last section runs into the final
 answer - no END line and no fence closes it before the final answer starts, so the final answer would close it and a
-closing summary's citations would join the last question (refutation round 2's check: NEEDS 25(a)'s harm with END left
-out, not written loosely); read when the reply has a final answer, since one with none is Unreadable and files nothing -,
-when a marker repeats, or when its markers are not exactly the questions it was given (the finder's: the askable questions; the checker's: the proposals), each
-once, in the order given - a marker out of that order, one naming an id it was not given, and a question given that
-opens no section each make it so; the last is what refuses a label no line rule can see ("### q2", "Q2:", "ANSWERS q2",
-"Next, ANSWER q2"), because the question it was meant for then opens no section. A malformed reply files nothing: no
+closing summary's citations would join the last question (the check of round 2: NEEDS 25(a)'s harm with END left out);
+read when the reply has a final answer, since one with none is Unreadable and files nothing -; (4) a marker repeats; or
+(5) its markers are not exactly the questions it was given (the finder's: the askable questions; the checker's: the
+proposals), each once, in the order given - a marker out of that order, one naming an id it was not given, and a
+question given that opens no section each make it so, which refuses a label written for its question alone, in any
+shape ("Question 2:", "Biopsies:"), because that question then opens no section. A malformed reply files nothing: no
 section of it counts for any question - no partial filing, ever -, the step writes no found-answer row for it, and
 answer_result and answers.searched record MALFORMED, so the doctor's questions stay open, as with no reply (D-X-83,
 which ends refutation rounds 1 and 2's marker-by-marker repairs: A-r1-support-0 and -1, A-r2-repairs-0 and -1,
-A-r2-clinical-0 and -2). Its cost is a false refusal, never a false acceptance: a line that begins "Answer:" or "End of"
-anywhere before the final answer, a last section left without its END, or a question left without its section, refuses
-the whole reply. END may close every
-section; it opens none. In a usable reply a heading, and prose that names a line or a code ("line L1 (45380)"), end
-nothing: the coder's line-label rule (result._MARKER_LIKE) is not applied. A citation counts for the section its text
-block lies in; every citation of a block that itself holds a section change counts for none, because the code cannot
-tell which part of the block each one belongs to (as result.citations). What no structural rule can see stays V0's
-recorded limit (the LIMIT pins): a passage the model writes in another question's exact section - a marker set one
-passage too late, or two labels swapped - is that section's, and only the checker can refuse it.
+A-r2-clinical-0 and -2). The cost is a false refusal: a line that begins "Answer:", "End of" or "Dx:" anywhere before
+the final answer, a line inside a section that names another question ("As in q2, the report says so."), a last section
+left without its END, or a question left without its section, refuses the whole reply. END may close every section; it
+opens none. In a usable reply a heading, prose that names a line or a code ("line L1 (45380)"), and prose that names
+its own section's question ("q1 is about the biopsies.") or a question the reply was not given end nothing: the coder's
+line-label rule (result._MARKER_LIKE) is not applied. A citation counts for the section its text block lies in; every
+citation of a block that itself holds a section change counts for none, because the code cannot tell which part of the
+block each one belongs to (as result.citations).
+
+What none of these rules can see stays V0's recorded limit (the LIMIT pins): a passage the model writes in another
+question's exact section with nothing the rules read - a marker set one passage too late, two labels swapped, a label
+beside the next question's exact marker that is not marker-like and names that question without its id ("Question 2:",
+"2)", "Biopsies:", "Next, ANSWER 2"), prose that turns to another question - and END written in a shape no reading
+folds (an inflection, "ENDS" or "Ending"; a look-alike letter of another script, "ЕND") between two sections, whose next
+passage is then the open section's. Such a passage is that section's: for an answered question only the checker can
+refuse it, and a conflict is never put to the checker, so for a conflict only the member can - he sees each passage as
+an option, the passage's own words (the check of round 2: A-r2-clinical-2; it is no false acceptance by the code, which
+accepts nothing for a conflict, but a false option). END that closes the last section must be exact, so a loose END
+there refuses the reply (rule 3).
 
 V0 and the agree rule (R3-10 item 3; structural only). A found answer is used only when every one of these holds, read in
 this order (the first that fails is its row's reason):
@@ -153,6 +180,7 @@ MALFORMED_LINE = 'a line that reads as a marker is not exactly one'
 MALFORMED_REPEATED = 'a marker opens more than one section'
 MALFORMED_ORDER = 'its markers are not the questions it was given, each once, in the order given'
 MALFORMED_OPEN = 'no END line or fence closes its last section'
+MALFORMED_NAMES = 'a line inside a section names another question'
 
 # Uncertain wording, named by the ICD-10-CM Official Guidelines' own words (section IV.H) as a class (ruling D-X-56)
 _HEDGES = ('Uncertain or qualified wording (probable, suspected, questionable, rule out, compatible with, consistent '
@@ -277,8 +305,8 @@ class Reply(NamedTuple):
     """One reply as read: ``entries`` - its JSON entries (None when it is Unreadable); ``problem`` - why it is
     Unreadable ('' when it is not); ``cited`` - the citations, as written, of each section, by the id its marker names
     (None: outside every section), and none at all for a malformed reply; ``malformed`` - why its sections could not be
-    read exactly (MALFORMED_LINE, MALFORMED_OPEN, MALFORMED_REPEATED or MALFORMED_ORDER), '' when they were (module
-    docstring: the sections; D-X-83)."""
+    read exactly (MALFORMED_LINE, MALFORMED_NAMES, MALFORMED_OPEN, MALFORMED_REPEATED or MALFORMED_ORDER), '' when
+    they were (module docstring: the sections; D-X-83)."""
     entries: Optional[list]
     problem: str
     cited: dict
@@ -290,20 +318,35 @@ class Reply(NamedTuple):
 # C's DX, DXREVIEW and DXMISSED, prompts.DX_MARK...), which D-X-83 names for both readers and which open no section here
 _SECTION_WORDS = frozenset(word.casefold() for word in (ANSWER_MARK, VERIFY_MARK, END_MARK, prompts.DX_MARK,
                                                          prompts.DX_REVIEW_MARK, prompts.DX_MISSED_MARK))
-# an asterisk, markdown's emphasis even inside a word, is removed wherever it stands; an underscore is no letter, so
-# it is read as the mark or the separator it is ("__ANSWER q2__", "END_OF_SECTIONS")
-_EMPHASIS = str.maketrans('', '', '*')
-_NOT_A_LETTER = re.compile(r'[\W\d_]+')  # white space, bullets, numbering, quote, table and heading marks, punctuation
-# list lettering before the first word: one letter, or a roman numeral up to 39, closed by . ) ] or : with no letter
-# after it
-_LIST_LETTER = re.compile(r'(?:[^\W\d_]|(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3}))[.)\]:](?![^\W\d_])', re.IGNORECASE)
+# D-X-83's reading of a line (module docstring: the sections), derived from its normalizations - emphasis, bullets,
+# list numbering or lettering, surrounding punctuation and case - rather than from a list of shapes:
+# the characters that carry no letter of their own, removed once compatibility forms are folded and each letter is set
+# apart from its marks (NFKD: a full-width or circled letter is its letter, "Á" is "A" and a mark): combining and
+# enclosing marks, modifier letters ("ʻ", "ˈ") and format characters (a soft hyphen, a zero-width space, joiner or word
+# joiner, a byte-order mark)
+_NO_LETTER_OF_ITS_OWN = frozenset(('Mn', 'Mc', 'Me', 'Lm', 'Cf'))
+_TAG = re.compile(r'</?[^\W\d_][^<>]*>')  # markup, read as emphasis is: "<b>", "</strong>", "<em class=x>"
+# markdown's emphasis marks (* and _), read both ways: removed ("**A**NSWER q2") and as separators ("END_OF_SECTIONS")
+_EMPHASIS_READINGS = (str.maketrans('', '', '*_'), str.maketrans('*_', '  '))
+# letters written apart - single letters, each after one space or dot ("E N D", "E.N.D.", "A N S W E R q2", "D X D1")
+# - read, too, as the word they spell
+_SPACED = re.compile(r'(?<![^\W\d_])[^\W\d_](?![^\W\d_])(?:[ .][^\W\d_](?![^\W\d_]))+')
 # a word: a run of letters; a hyphen is punctuation, so "END-OF-SECTIONS" and "End-stage" both begin with END
 _WORD = re.compile(r'[^\W\d_]+')
+# list lettering closed by a list mark: a letter repeated ("aa.", "bb)") or a roman numeral ("iv.", "(xl)", "II-A.")
+_LETTERING = re.compile(r'([^\W\d_])\1+|(?=[ivxlcdm])m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})',
+                        re.IGNORECASE)
+_LIST_MARKS = frozenset('.)]:-')
 # a section word joined to an id or a label and its number ("ANSWERq2", "DXD1", "DXMISSEDE1"): the word, at most one
 # letter, then a digit
 _JOINED_ID = re.compile('(?:' + '|'.join(sorted(_SECTION_WORDS, key=len, reverse=True)) + r')[^\W\d_]?[0-9]',
                         re.IGNORECASE)
 _FENCE = re.compile(r'[ \t]*(?:`{3,}|~{3,})')  # a line opening or closing a fenced block
+# a question's id as a line may name it: q, at most one character that is no letter or digit, its number, and after it
+# neither a letter, a digit, nor a point or comma and a digit ("q2", "Q2:", "(q2)", "q-2", "q 2", "ANSWERSq2"; never a
+# code: "Q43.1", "Q5103", "q4h")
+_NAMED_ID = re.compile(r'q[\W_]?([1-9][0-9]*)(?![^\W_]|[.,][0-9])', re.IGNORECASE)
+_LINE_ENDS = '\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029'  # the line boundaries str.splitlines reads
 
 
 def read_finder(message, questions) -> Reply:
@@ -373,21 +416,53 @@ def _marker(line: str, mark: str) -> Optional[str]:
     return found.group(1) if found else None
 
 
+def _readings(line: str) -> list[str]:
+    """``line`` as D-X-83 reads a line (module docstring: the sections): its letters as written - compatibility forms
+    folded, each letter apart from its marks, every character with no letter of its own removed -, with its markup kept
+    and removed, and in each its emphasis marks removed and read as separators; then each of those four with letters
+    written apart read as the word they spell: eight readings, the line marker-like (or naming an id) when any is."""
+    letters = ''.join(char for char in unicodedata.normalize('NFKD', line)
+                      if unicodedata.category(char) not in _NO_LETTER_OF_ITS_OWN)
+    readings = [text.translate(table) for text in (letters, _TAG.sub('', letters)) for table in _EMPHASIS_READINGS]
+    return readings + [_SPACED.sub(_spelled, reading) for reading in readings]
+
+
+def _spelled(apart) -> str:
+    """The word letters written apart spell (_SPACED): "E N D" is "END"."""
+    return re.sub(r'[ .]', '', apart.group())
+
+
+def _set_aside(reading: str, word) -> bool:
+    """Whether ``word`` (a _WORD match in ``reading``), standing before the line's first other word, is a bullet, list
+    numbering or lettering, or a label (module docstring: the sections): a single letter ("o", "a -", "(b)"), a word
+    joined to a digit ("1a", "A1.", "Q2.", "2nd", "q2"), or list lettering closed by a list mark ("aa.", "iv)",
+    "II-A.")."""
+    before, after = reading[word.start() - 1:word.start()], reading[word.end():word.end() + 1]
+    return (len(word.group()) == 1 or before.isdigit() or after.isdigit()
+            or (after in _LIST_MARKS and _LETTERING.fullmatch(word.group()) is not None))
+
+
 def _marker_like(line: str) -> bool:
-    """Whether ``line``'s first word is one of the step's section words (module docstring: the sections; D-X-83): its
-    letters' compatibility forms folded and its asterisks removed, then, again and again, whatever is not a letter and
-    any list lettering before that word set aside."""
-    text = unicodedata.normalize('NFKC', line).translate(_EMPHASIS)
-    while True:
-        before = _NOT_A_LETTER.match(text)
-        if before is not None:
-            text = text[before.end():]
-        lettered = _LIST_LETTER.match(text)
-        if lettered is None:
-            break
-        text = text[lettered.end():]
-    word = _WORD.match(text)
-    return word is not None and (word.group().casefold() in _SECTION_WORDS or _JOINED_ID.match(text) is not None)
+    """Whether ``line`` reads as a marker (module docstring: the sections; D-X-83): in any of its readings (_readings),
+    its first word - whatever is not a letter, and any bullet, list numbering or lettering or label (_set_aside),
+    set aside before it - is a section word, or a section word joined to an id or a label (_JOINED_ID); or its letters
+    spell nothing but a section word ("E N D")."""
+    for reading in _readings(line):
+        if ''.join(_WORD.findall(reading)).casefold() in _SECTION_WORDS:
+            return True
+        for word in _WORD.finditer(reading):
+            if word.group().casefold() in _SECTION_WORDS or _JOINED_ID.match(reading, word.start()) is not None:
+                return True
+            if not _set_aside(reading, word):
+                break
+    return False
+
+
+def _names_another(line: str, own: str, ids) -> bool:
+    """Whether ``line`` - in any of its readings - names by its id a question of ``ids`` (the questions the reply was
+    given) other than ``own``, the question of the section it stands in (module docstring: the sections)."""
+    return any(f'q{named.group(1)}' in ids and f'q{named.group(1)}' != own
+               for reading in _readings(line) for named in _NAMED_ID.finditer(reading))
 
 
 def _sections(blocks: list[dict], text: str, mark: str, final, ids: list) -> tuple[dict, str]:
@@ -396,19 +471,24 @@ def _sections(blocks: list[dict], text: str, mark: str, final, ids: list) -> tup
     was given, in their order (module docstring: the sections). A malformed reply files nothing: {} (D-X-83)."""
     stop = final[1] if final is not None else len(text)  # nothing at or after the final answer's start is read
     events, order, malformed, offset = [], [], '', 0  # events: (where a section starts or ends, its id; None: an end)
-    for line in text.split('\n'):
+    inside = None  # the id of the section the line stands in, None outside every section
+    for line in text.splitlines(keepends=True):  # a line ends at every line boundary
         if offset >= stop:
             break
-        read = line[:stop - offset]  # the line, up to the final answer when it starts inside it
+        read = line.rstrip(_LINE_ENDS)[:stop - offset]  # the line, up to the final answer when it starts inside it
         ident = _marker(read, mark)
         if ident is not None:
             events.append((offset, ident))
             order.append(ident)
+            inside = ident
         elif read.strip() == END_MARK or _FENCE.match(read):
             events.append((offset + len(read) - len(read.lstrip()), None))
+            inside = None
         elif not malformed and _marker_like(read):
             malformed = MALFORMED_LINE
-        offset += len(line) + 1
+        elif not malformed and inside is not None and _names_another(read, inside, ids):
+            malformed = MALFORMED_NAMES  # a label for another question, whatever its shape: never filed in this one
+        offset += len(line)
     if not malformed and final is not None and order and events[-1][1] is not None:
         malformed = MALFORMED_OPEN  # the final answer would close the last section: its closing summary would join it
     if not malformed and len(set(order)) != len(order):

@@ -473,7 +473,10 @@ RELEASE_3_BLOBS = {
     # (lane A, repair round 3, 2026-11-28: D-X-83's diagnosis words DX, DXREVIEW and DXMISSED are section words of
     # both replies' reading too - the replies are read, never sent, so nothing either request carries moves; it was
     # 9a5e11f9)
-    'studio/fable/answers.py': 'a8805d050a9a50116bb2219c304e88af9bedd741',
+    # (lane A, repair round 3, 2026-11-28: D-X-83's reading of a line derived from its normalizations, every line
+    # boundary a line's end, and a line inside a section naming another question by its id refusing the reply - the
+    # replies are read, never sent, so nothing either request carries moves; it was a8805d05)
+    'studio/fable/answers.py': '0a4bf65db637f5daace98e24098f892feaf69cc7',
 }
 
 
