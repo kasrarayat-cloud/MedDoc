@@ -359,11 +359,9 @@ fi
   force-push over a protected branch. That has happened once already.
 
   If this is genuinely a BLANK form or a test fixture (a .docx, a .pdf or
-  another office document), read it - its content, not its name - and add a
-  row for it to the allowlist in scripts/hooks/pre-commit, or put it under one
-  of the allowlist's folders:
-      apps/transcribe-md/tests/e2e/fixtures/
-      apps/transcribe-md/src/<folder>/__fixtures__/
+  another office document), read it - its content, not its name - and add an
+  exact row for it to the allowlist in scripts/hooks/pre-commit, with the date
+  and what you read.
 
   If you are certain and this is a one-off, declare why in words - 12 or
   more characters once trimmed, never a bare value such as 1:

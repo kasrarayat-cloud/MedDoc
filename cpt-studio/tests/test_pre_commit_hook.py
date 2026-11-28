@@ -19,7 +19,8 @@ refusal's words are ever run.
 Round 3: both doors take a declared reason by the one rule in scripts/lib/inflight.sh, which the hook sources - 12 or more
 characters once trimmed, a letter among them, never a bare token - and a hook that cannot read it opens no door (X3-1). An
 OLE2 file whose directory names a Workbook or Book stream, or an EncryptedPackage, is a spreadsheet (X3-2). The allowlist
-is read as a closed world: a line of it that is not blank, a comment or one arm fails the test (X3-4).
+is read as a closed world: a line of it that is not blank, a comment or one arm fails the test (X3-4). The document
+refusal names no folder, only an exact row with the date and what was read (X3-7).
 
 Each case is a fresh copy of one repository holding the hook, the ruling check it calls, the shared library it sources
 and an empty ledger, with no global or system git configuration read and no ALLOW_* variable set. Every staged file is a
@@ -702,6 +703,26 @@ class PreCommitHookTests(SimpleTestCase):
                 self.assertNotIn(b'spreadsheet is staged', refused.stderr)
         self.assertEqual(self.verdicts([('WM IOV Template.docx', word), ('apps/transcribe-md/tests/e2e/fixtures/sample-form.docx', word)]),
                          {'WM IOV Template.docx': 0, 'apps/transcribe-md/tests/e2e/fixtures/sample-form.docx': 0})
+
+    def test_the_document_refusal_names_no_folder_only_an_exact_row(self):
+        """Round 3, hook-8 (X3-7): the document refusal told a member to put a fixture under
+        apps/transcribe-md/tests/e2e/fixtures/ or apps/transcribe-md/src/<folder>/__fixtures__/ - folders of an app
+        retired on 2026-09-17 whose rows admit any document there with no door, so following the advice admitted
+        apps/transcribe-md/tests/e2e/fixtures/deep/er/visit-123.pdf. The refusal now names no folder of the allowlist:
+        the way in is an exact row, with the date and what was read, or a declared reason."""
+        repo = self.repository()
+        self.stage(repo, 'visit-123.pdf')
+        refused = self.hook(repo)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn(b'BLOCKED: a clinical document is being added', refused.stderr)
+        words = refused.stderr.replace(b'\n  ', b' ')
+        self.assertIn(b'add an exact row for it to the allowlist in scripts/hooks/pre-commit, with the date and what you read.', words)
+        self.assertIn(b"ALLOW_CLINICAL_DOC='", refused.stderr)
+        globs = [pattern for pattern, exact in allowlist_rows(HOOK_FILE.read_text(encoding='utf-8')) if not exact]
+        self.assertGreaterEqual(len(globs), 3)
+        for pattern in globs:
+            self.assertNotIn(pattern.split('*')[0].encode(), refused.stderr, pattern)
+        self.assertNotIn(b'__fixtures__', refused.stderr)
 
     def test_no_refusal_s_words_are_ever_run(self):
         """Round 2, hook-4: the conflict refusal's here-document was unquoted, so the backticks around '| tail' ran as a

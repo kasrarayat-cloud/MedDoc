@@ -1215,8 +1215,8 @@ disagree, the hook is right and this table is stale.
 #### READ IT, THEN ADJUDICATE, THEN WRITE THE DECISION DOWN
 
 **The standing pattern for any future stray.** The May audit PDF sat tracked and
-unlisted for eleven weeks — not blocked (the hook only sees ADDED files, and it
-predates the hook), not sanctioned either. Every sweep that met it re-derived the
+unlisted for eleven weeks — not blocked (the hook then read only ADDED files, and
+the PDF predates the hook), not sanctioned either. Every sweep that met it re-derived the
 same question and moved on, and an unanswered question decays: "unknown" becomes
 "probably fine" through nothing but repetition.
 
