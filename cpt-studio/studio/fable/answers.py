@@ -42,8 +42,11 @@ a run of letters - "Answers", "Ending" and "Endoscopy" are other words, but a hy
 id ("ANSWERq2") is one. Lane C's section words (DX, DXREVIEW, DXMISSED) name no section of these replies and are prose
 here. A reply is MALFORMED - wholly unusable for the step - when any marker-like line is not exactly a marker of its own
 kind or END ("ANSWER Q2", "**ANSWER q2**", "__ANSWER q2__", "- ANSWER q2", "1. ANSWER q2", "a. ANSWER q2", "ANSWER 2",
-"ANSWER: q2", "Answer to q2:", "END.", "**END**", the other kind's marker), when a marker repeats, or when its markers
-are not exactly the questions it was given (the finder's: the askable questions; the checker's: the proposals), each
+"ANSWER: q2", "Answer to q2:", "END.", "**END**", the other kind's marker), when its last section runs into the final
+answer - no END line and no fence closes it before the final answer starts, so the final answer would close it and a
+closing summary's citations would join the last question (refutation round 2's check: NEEDS 25(a)'s harm with END left
+out, not written loosely); read when the reply has a final answer, since one with none is Unreadable and files nothing -,
+when a marker repeats, or when its markers are not exactly the questions it was given (the finder's: the askable questions; the checker's: the proposals), each
 once, in the order given - a marker out of that order, one naming an id it was not given, and a question given that
 opens no section each make it so; the last is what refuses a label no line rule can see ("### q2", "Q2:", "ANSWERS q2",
 "Next, ANSWER q2"), because the question it was meant for then opens no section. A malformed reply files nothing: no
@@ -51,7 +54,8 @@ section of it counts for any question - no partial filing, ever -, the step writ
 answer_result and answers.searched record MALFORMED, so the doctor's questions stay open, as with no reply (D-X-83,
 which ends refutation rounds 1 and 2's marker-by-marker repairs: A-r1-support-0 and -1, A-r2-repairs-0 and -1,
 A-r2-clinical-0 and -2). Its cost is a false refusal, never a false acceptance: a line that begins "Answer:" or "End of"
-anywhere before the final answer, or a question left without its section, refuses the whole reply. END may close every
+anywhere before the final answer, a last section left without its END, or a question left without its section, refuses
+the whole reply. END may close every
 section; it opens none. In a usable reply a heading, and prose that names a line or a code ("line L1 (45380)"), end
 nothing: the coder's line-label rule (result._MARKER_LIKE) is not applied. A citation counts for the section its text
 block lies in; every citation of a block that itself holds a section change counts for none, because the code cannot
@@ -145,6 +149,7 @@ MALFORMED = 'malformed'
 MALFORMED_LINE = 'a line that reads as a marker is not exactly one'
 MALFORMED_REPEATED = 'a marker opens more than one section'
 MALFORMED_ORDER = 'its markers are not the questions it was given, each once, in the order given'
+MALFORMED_OPEN = 'no END line or fence closes its last section'
 
 # Uncertain wording, named by the ICD-10-CM Official Guidelines' own words (section IV.H) as a class (ruling D-X-56)
 _HEDGES = ('Uncertain or qualified wording (probable, suspected, questionable, rule out, compatible with, consistent '
@@ -269,8 +274,8 @@ class Reply(NamedTuple):
     """One reply as read: ``entries`` - its JSON entries (None when it is Unreadable); ``problem`` - why it is
     Unreadable ('' when it is not); ``cited`` - the citations, as written, of each section, by the id its marker names
     (None: outside every section), and none at all for a malformed reply; ``malformed`` - why its sections could not be
-    read exactly (MALFORMED_LINE, MALFORMED_REPEATED or MALFORMED_ORDER), '' when they were (module docstring: the
-    sections; D-X-83)."""
+    read exactly (MALFORMED_LINE, MALFORMED_OPEN, MALFORMED_REPEATED or MALFORMED_ORDER), '' when they were (module
+    docstring: the sections; D-X-83)."""
     entries: Optional[list]
     problem: str
     cited: dict
@@ -396,6 +401,8 @@ def _sections(blocks: list[dict], text: str, mark: str, final, ids: list) -> tup
         elif not malformed and _marker_like(read):
             malformed = MALFORMED_LINE
         offset += len(line) + 1
+    if not malformed and final is not None and order and events[-1][1] is not None:
+        malformed = MALFORMED_OPEN  # the final answer would close the last section: its closing summary would join it
     if not malformed and len(set(order)) != len(order):
         malformed = MALFORMED_REPEATED
     if not malformed and order != list(ids):

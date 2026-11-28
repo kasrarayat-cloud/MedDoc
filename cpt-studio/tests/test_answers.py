@@ -420,6 +420,53 @@ END_FORMS = ('END.', '**END**', '## END', 'End', '`END`', 'END:', '-- END --', '
 # order rule refuses the reply (A-r2-clinical-2: they gave the question before them the next question's passage)
 LABELS = ('### q2', 'Q2:', '**q2.**', 'Question q2', 'ANSWERS q2', 'q2 ANSWER', 'Next, ANSWER q2', 'Polyp (q2):')
 
+# Repair round 3 (the check of round 2, lane A's MEDIUM): a reply whose last section no END line and no fence closes let
+# the final answer close it, so a closing summary's citation joined the last question - a conflict offered it as an
+# option, the endpoint stored it as the biopsy answer, and an answered question was accepted with it among its passages.
+# The check's own note and questions (synthetic).
+CLOSING_NOTE = ('SYNTHETIC COLONOSCOPY REPORT\n'
+                'A 9 mm pedunculated polyp in the descending colon was resected en bloc with a hot snare.\n'
+                'A second 4 mm polyp in the rectum was removed with cold forceps.\n'
+                'Cold forceps biopsies were obtained from the cecum.\n'
+                'Impression: no biopsies were obtained.\n'
+                'Plan: repeat colonoscopy in 3 years.')
+HOT_SNARE = 'A 9 mm pedunculated polyp in the descending colon was resected en bloc with a hot snare.'
+FORCEPS = 'A second 4 mm polyp in the rectum was removed with cold forceps.'
+BIOPSIES_YES = 'Cold forceps biopsies were obtained from the cecum.'
+BIOPSIES_NO = 'Impression: no biopsies were obtained.'
+REPEAT_PLAN = 'Plan: repeat colonoscopy in 3 years.'
+CLOSING_QUESTIONS = [{'id': 'q1', 'text': 'How were the polyps removed?', 'lines': ['L1'], 'codes': ['45385'],
+                      'source': 'reader'},
+                     {'id': 'q2', 'text': 'Were any biopsies obtained during this colonoscopy?', 'lines': ['L2'],
+                      'codes': ['45380'], 'source': 'reader'}]
+
+
+def closing_cited(quote):
+    return cited(quote, at(quote, CLOSING_NOTE))
+
+
+def closing_entries(q2='conflicting'):
+    answered = q2 == answers.ANSWERED
+    return [entry(answer='By hot snare.', value='snare'),
+            entry('q2', outcome=q2, answer='Biopsies were obtained.' if answered else '', value='yes' if answered else '')]
+
+
+def closing_blocks(q2='conflicting'):
+    """q1's exact section citing the hot snare, then q2's citing its own biopsy passages - both of them for a conflict,
+    the first alone for an answer -, with nothing closing q2's section."""
+    own = [closing_cited(BIOPSIES_YES)] + ([] if q2 == answers.ANSWERED else [plain('\n'), closing_cited(BIOPSIES_NO)])
+    return [plain('I read every page of the document.\n'), plain('\nANSWER q1\n'), closing_cited(HOT_SNARE),
+            plain('\nANSWER q2\n'), *own]
+
+
+def closing_reply(*after, q2='conflicting'):
+    """closing_blocks, then ``after`` (blocks: what follows the last section), then the final JSON in its fence."""
+    return reply(*closing_blocks(q2), *after, result={'answers': closing_entries(q2)})
+
+
+def closing_summary(quote=FORCEPS, words='In summary, the polyps were removed: '):
+    return (plain(f'\n\n{words}'), closing_cited(quote))
+
 
 class SectionGrammarTests(SimpleTestCase):
     def assert_files_nothing(self, finder, why, questions=TWO):
@@ -532,6 +579,91 @@ class SectionGrammarTests(SimpleTestCase):
         first, second = answers.structural(TWO, answers.read_finder(finder, TWO), text_document())
         self.assertEqual((first['reason'], second['reason'], second['quotes']),
                          (answers.PROPOSED, answers.NO_CITATION, []))
+
+    def test_a_last_section_no_end_line_closes_files_nothing(self):
+        # the check of round 2 (lane A's MEDIUM), its own input: no END line before the closing summary, q2 conflicting -
+        # the head offered the rectal polyp's removal as a third option of the biopsy question; now nothing is filed
+        document = text_document(CLOSING_NOTE)
+        finder = closing_reply(*closing_summary())
+        read = answers.read_finder(finder, CLOSING_QUESTIONS)
+        self.assertEqual((read.malformed, read.cited), (answers.MALFORMED_OPEN, {}))
+        self.assertEqual(read.entries, closing_entries())  # its JSON is read and recorded, nothing of it filed
+        self.assertEqual(answers.structural(CLOSING_QUESTIONS, read, document), [])
+        self.assertEqual(judge(finder, questions=CLOSING_QUESTIONS, document=document), [])  # the checker agrees with q1
+        record = answers.result_record(finder=read, rows=[])
+        self.assertEqual((record['skipped'], record['rows'], record['finder']['malformed']),
+                         (answers.MALFORMED, 0, answers.MALFORMED_OPEN))
+        cases = {
+            # the answered variant: q2 was accepted with the plan sentence among its passages (the checker agreeing with
+            # both proposals)
+            'q2 answered, the summary cites the plan': (closing_reply(
+                *closing_summary(REPEAT_PLAN, 'Overall, the plan reads: '), q2=answers.ANSWERED), two_checker()),
+            # a final answer with no fence (the widest span reaching it) closed the section just the same
+            'no fence around the final answer': (f.message([*closing_blocks(), *closing_summary(),
+                                                            plain('\n' + json.dumps({'answers': closing_entries()}))]),
+                                                 good_checker()),
+            # no summary at all: the final answer itself still closed the open section
+            'no summary': (closing_reply(), good_checker()),
+        }
+        for name, (finder, checker) in cases.items():
+            with self.subTest(case=name):
+                read = answers.read_finder(finder, CLOSING_QUESTIONS)
+                self.assertEqual((read.malformed, read.cited), (answers.MALFORMED_OPEN, {}))
+                self.assertIsNotNone(read.entries)
+                self.assertEqual(judge(finder, checker, questions=CLOSING_QUESTIONS, document=document), [])
+        # the control: the exact END before the summary closes q2's section, so the summary's passage counts for no one
+        # and the biopsy question offers its own two passages only
+        read = answers.read_finder(closing_reply(plain('\nEND\n'), *closing_summary()), CLOSING_QUESTIONS)
+        self.assertEqual((read.malformed, read.cited[None]), ('', [at(FORCEPS, CLOSING_NOTE)]))
+        rows = answers.structural(CLOSING_QUESTIONS, read, document)
+        self.assertEqual(answers.options(rows[1]), [answers.chosen_rendering(passage(BIOPSIES_YES, CLOSING_NOTE)),
+                                                    answers.chosen_rendering(passage(BIOPSIES_NO, CLOSING_NOTE))])
+
+    def test_the_checkers_last_section_must_be_closed_too(self):
+        proposals = proposed_by(two_finder(), questions=TWO)
+        unclosed = f.message([plain('I read each passage alone, then the whole document.\n\nVERIFY q1\n'),
+                              cited('The cecal biopsies are stated.', at(BIOPSY)), plain('\nVERIFY q2\n'),
+                              cited('The snare removal is stated.', at(SNARE)), plain('\n\nIn short: '),
+                              cited(TITLE, at(TITLE)), plain(f.fenced({'verdicts': [verdict(), verdict('q2')]}))])
+        read = answers.read_checker(unclosed, proposals)
+        self.assertEqual((read.malformed, read.cited, read.entries is not None), (answers.MALFORMED_OPEN, {}, True))
+        self.assertEqual(judge(two_finder(), unclosed, questions=TWO), [])
+
+    def test_a_fence_closes_the_last_section_as_end_does(self):
+        # D-X-59's fence ends a section: what follows the fence counts for no one, and the reply is usable
+        document = text_document(CLOSING_NOTE)
+        for fence in ('```', '~~~', '```text'):
+            with self.subTest(fence=fence):
+                finder = closing_reply(plain(f'\n{fence}\n| finding | page |\n{fence[:3]}\n'), *closing_summary())
+                read = answers.read_finder(finder, CLOSING_QUESTIONS)
+                self.assertEqual((read.malformed, read.cited[None]), ('', [at(FORCEPS, CLOSING_NOTE)]))
+                rows = answers.structural(CLOSING_QUESTIONS, read, document)
+                self.assertEqual([quote['text'] for quote in rows[1]['quotes']], [BIOPSIES_YES, BIOPSIES_NO])
+
+    def test_end_written_in_any_shape_never_closes_the_last_section(self):
+        # NEEDS 25(a)'s harm in every shape END can take: a marker-like one refuses the reply by the line rule, and one
+        # the line rule does not read (an inflection, a look-alike letter) leaves the last section open - refused too
+        document = text_document(CLOSING_NOTE)
+        for line in (*END_FORMS, 'ENDS', 'Ending', 'ЕND'):
+            with self.subTest(line=line):
+                finder = closing_reply(plain(f'\n{line}\n'), *closing_summary())
+                read = answers.read_finder(finder, CLOSING_QUESTIONS)
+                why = answers.MALFORMED_LINE if answers._marker_like(line) else answers.MALFORMED_OPEN
+                self.assertEqual((read.malformed, read.cited), (why, {}))
+                self.assertEqual(judge(finder, questions=CLOSING_QUESTIONS, document=document), [])
+
+    def test_a_reply_with_no_final_answer_is_unreadable_whatever_its_last_section(self):
+        # read only when a final answer starts: a reply with none is Unreadable (D-X-61) - its sections file nothing -
+        # and an unreadable checker still leaves the finder's rows, none accepted, with its own reason
+        finder = f.message([*closing_blocks(), *closing_summary()])
+        read = answers.read_finder(finder, CLOSING_QUESTIONS)
+        self.assertEqual((read.entries, read.malformed), (None, ''))
+        self.assertEqual(answers.structural(CLOSING_QUESTIONS, read, text_document(CLOSING_NOTE)), [])
+        checker = f.message([plain('I read each passage alone.\n\nVERIFY q1\n'), cited('Stated.', at(BIOPSY))])
+        read = answers.read_checker(checker, proposed_by())
+        self.assertEqual((read.entries, read.malformed), (None, ''))
+        [row] = judge(good_finder(), checker)
+        self.assertEqual((row['accepted'], row['reason']), (False, answers.CHECKER_UNREADABLE))
 
     def test_a_label_no_line_rule_sees_leaves_its_question_no_section_and_the_reply_files_nothing(self):
         # refutation round 2 (A-r2-clinical-2): a label with no section word is prose, so its passage would fall to the

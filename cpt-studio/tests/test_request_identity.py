@@ -467,7 +467,10 @@ RELEASE_3_BLOBS = {
     # replies are read, never sent, so nothing either request carries moves; it was 631d97f8)
     # (lane A, repair round 2, 2026-11-28: a hyphen read as punctuation in D-X-83's first word, so "END-OF-SECTIONS"
     # is marker-like - nothing either request carries moves; it was 3a5d69bb)
-    'studio/fable/answers.py': '3223226f2b445e407af52463961003a8323cab9d',
+    # (lane A, repair round 3, 2026-11-28: a reply whose last section no END line or fence closes before its final
+    # answer is malformed (MALFORMED_OPEN) - the replies are read, never sent, so nothing either request carries moves;
+    # it was 3223226f)
+    'studio/fable/answers.py': '9a5e11f977ce7749ac7eccfcc3035826302db5c1',
 }
 
 
