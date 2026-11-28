@@ -277,6 +277,110 @@ class RuleTests(StepCase):
         self.assertEqual(list(Found.objects.filter(round=second).values_list('question_key', 'accepted')),
                          [('q2', True)])
 
+    def test_a_question_whose_found_answer_is_in_force_is_never_searched_again(self):
+        # rule 5 (lane A2's refutation round 1, falsegreen-1): F, in force by his "Use", keeps its question - asked
+        # again, case and spaces changed - from a second search, on its own revision and on the next (rule 4 holds on
+        # both; on the next, nothing but F's being in force takes it); the doctor is asked
+        again = 'WAS A BIOPSY taken from a  separate site?'
+        reader = f.reader_result([f.code('45385', 'ready'), f.code('45380', 'needs_answer', question=again)],
+                                 questions=[{'question': again, 'affects': ['45380']}])
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        Action.objects.create(found_answer=Found.objects.get(round=first), action=Action.USED, actor=self.user)
+        for label in ('same revision', 'next revision'):
+            with self.subTest(label):
+                if label == 'next revision':
+                    self.rev = f.upload(self.enc, self.user)
+                fake = self.fake(reader=reader, answer_finder=finder(), answer_checker=checker())
+                round_ = self.start(Round.ANSWERS if label == 'same revision' else Round.UPLOAD)
+                self.run_next()
+                round_.refresh_from_db()
+                self.assertEqual(round_.revision_id, self.rev.pk)
+                self.assertEqual([question['id'] for question in round_.questions], ['q1'])
+                self.assertEqual(fake.roles(), ['reader', 'checker'])
+                self.assertIsNone(round_.answer_result)
+        self.assertEqual(Found.objects.filter(round__encounter=self.enc).count(), 1)
+
+    def test_a_question_this_revisions_search_already_read_is_never_searched_again(self):
+        # rule 5 (lane A2's refutation round 1, money-0): a question this revision was already searched for - not
+        # documented, or found and accepted but never used (mode show uses nothing by default) - asked again in a
+        # round no answer of his started (a "Use" of another answer, a corrected date) goes to the doctor; a new
+        # revision is searched again for it (the exclusion is the revision's: D4's addendum)
+        for name, first_finder in (('not documented', finder(r.found('q1', 'not_documented', answer='', value=''))),
+                                   ('accepted, never used', finder())):
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                self.fake(answer_finder=first_finder, answer_checker=checker())
+                first, _ = self.code()
+                self.assertEqual(Found.objects.filter(round=first).count(), 1)
+                self.assertFalse(Action.objects.filter(found_answer__round=first).exists())  # nothing in force
+                fake = self.fake(answer_finder=finder(), answer_checker=checker())
+                second = self.start(Round.ANSWERS)
+                self.run_next()
+                second.refresh_from_db()
+                self.assertEqual([question['text'] for question in second.questions], [Q1])
+                self.assertEqual(fake.roles(), ['reader', 'checker'])
+                self.assertIsNone(second.answer_result)
+                self.rev = f.upload(self.enc, self.user)  # revision 2: searched again for q1
+                fake = self.fake(answer_finder=finder(), answer_checker=checker())
+                self.start()
+                self.run_next()
+                self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+
+    def test_in_mode_auto_no_automatic_round_comes_of_a_second_search(self):
+        # money-0's auto case: round 1 found q1 and read q2 as not documented, so no automatic round (P1); his "Use"
+        # of q1 starts round 2, whose only question is the cecum one again: it goes to him, never to a second search
+        # that could read it otherwise and have it used for him by an automatic round
+        with AUTO:
+            self.fake(checker_=CHECKER_Q2, answer_finder=finder(r.found('q1'),
+                                                                r.found('q2', 'not_documented', answer='', value='')),
+                      answer_checker=checker(r.verdict('q1')))
+            first, _ = self.code()
+            self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+            Action.objects.create(found_answer=Found.objects.get(round=first, question_key='q1'), action=Action.USED,
+                                  actor=self.user)
+            only_q2 = f.checker_result([f.review('45385', 'agree', line='L1')],
+                                       questions=[{'id': 'C1', 'question': Q2, 'affects': ['L1']}])
+            fake = self.fake(reader=f.reader_result([f.code('45385', 'ready')]), checker_=only_q2,
+                             answer_finder=finder(r.found('q1', answer='Yes: the cecum was reached.')),
+                             answer_checker=checker(r.verdict('q1')))
+            second = self.start(Round.ANSWERS)
+            self.run_next()
+            second.refresh_from_db()
+            self.assertEqual([question['text'] for question in second.questions], [Q2])
+            self.assertEqual(fake.roles(), ['reader', 'checker'])
+            self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 2)  # no automatic round 3
+
+    def test_a_question_whose_found_answer_was_withdrawn_is_never_searched_again(self):
+        # rule 5 (lane A2's refutation round 1, guess-2): an operator withdrew F, his "Use" of q1's answer; a later
+        # round asking q1 again - Retry's on the revision, or a new revision's - never searches it (a search would
+        # find F again under another id and use it, while his page says "Answer this question yourself"); q2, never
+        # found, is searched on the new revision, where nothing but the withdrawal takes q1
+        operator_user = f.user('platform-operator')
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)
+        Action.objects.create(found_answer=row, action=Action.WITHDRAWN, actor=operator_user)
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        retried = self.start(Round.RETRY)
+        self.run_next()
+        retried.refresh_from_db()
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assertIsNone(retried.answer_result)
+        self.rev = f.upload(self.enc, self.user)  # revision 2
+        fake = self.fake(checker_=CHECKER_Q2, answer_finder=finder(r.found('q2', answer='Yes: the cecum was reached.')),
+                         answer_checker=checker(r.verdict('q2')))
+        third = self.start()
+        self.run_next()
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        text = fake.calls[2][1].params['messages'][0]['content'][1]['text']
+        self.assertIn(Q2, text)
+        self.assertNotIn(f'"question": "{Q1}"', text)  # q1: withdrawn on this encounter, not asked
+        self.assertEqual(list(Found.objects.filter(round=third).values_list('question_key', 'accepted')),
+                         [('q2', True)])
+
     def test_no_askable_question_skips_the_step(self):
         for reader, checker_ in ((NO_QUESTION, NO_QUESTION_CHECKER),
                                  (f.reader_result([f.code('45385', 'ready'), f.code('43239', 'needs_answer')]),

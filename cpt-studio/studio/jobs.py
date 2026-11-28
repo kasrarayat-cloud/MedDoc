@@ -891,7 +891,9 @@ def _answer_plan(job, round_, questions, rows) -> Optional[AnswerPlan]:
       4. no member has spoken on the round's revision (_practice_spoke): once the practice has, its later questions go
          to the doctor, and a question worded again after his answer is never answered against it (D-F-34);
       5. askable questions exist (studio.fable.answers.askable: not CPT Studio's own, and none whose text equals a
-         question the practice answered on this encounter, or one with a found answer in force there);
+         question the practice answered on this encounter, one with a found answer in force there, one this
+         revision's search already read, or one whose found answer an operator withdrew there - _searched_again:
+         a question asked again goes to the doctor, never to a second search);
       6. no answer run of the round exists that did not succeed - a Resume never sends one again (D-X-58) - and a
          succeeded one is reused, per purpose;
       7. the worker is not stopping (worker_stopping; read again before each answer send, D-X-57)."""
@@ -908,7 +910,7 @@ def _answer_plan(job, round_, questions, rows) -> Optional[AnswerPlan]:
     answered = list(models.CodingAnswer.objects.filter(encounter_id=round_.encounter_id)
                     .values_list('question', flat=True))
     in_force = [row.question for row in found_answers_in_force(round_.encounter_id)]
-    askable = fable_answers.askable(questions, answered=answered, in_force=in_force)
+    askable = fable_answers.askable(questions, answered=answered, in_force=[*in_force, *_searched_again(round_)])
     if not askable:
         return None
     runs = answer_runs(round_)
@@ -918,6 +920,21 @@ def _answer_plan(job, round_, questions, rows) -> Optional[AnswerPlan]:
         return None
     kept = {purpose: next((run for run in runs if run.purpose == purpose), None) for purpose in ANSWER_PURPOSES}
     return AnswerPlan(mode, askable, list(rows), kept[ANSWER_FINDER], kept[ANSWER_CHECKER])
+
+
+def _searched_again(round_) -> list:
+    """Rule 5's other questions taken (lane A2's refutation round 1: money-0, guess-2): the question of every found
+    answer of another round of ``round_``'s revision - its search already read this document for it, accepted or not
+    (FoundAnswer rows exist only for a finder reply read exactly) - and of every found answer of the encounter an
+    operator withdrew, whatever came after (R3-13: a withdrawn answer leaves every later context and a release never
+    reinstates it; a search would only find it again under another id). Asked again, each goes to the doctor, never to
+    a second search. A new revision is searched again for a question none of these takes (D4's addendum). One
+    statement."""
+    Action = models.FoundAnswerAction
+    return list(models.FoundAnswer.objects.filter(
+        (Q(round__revision_id=round_.revision_id) & ~Q(round_id=round_.pk))
+        | Q(round__encounter_id=round_.encounter_id, actions__action=Action.WITHDRAWN))
+        .order_by().values_list('question', flat=True))
 
 
 def answer_runs(round_) -> list:
