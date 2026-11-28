@@ -97,6 +97,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 
 from studio import features, jobs, models
 from studio.fable import client as fable_client
+from studio.fable import prompts
 from tests.support import coding as f
 from tests.support import rounds as r
 
@@ -431,7 +432,9 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 RELEASE_3_BLOBS = {
     # (lane A, refutation round 1, A-r1-idempotent-1: practice_context's corrected-date sentence, D-X-65 - pinned with
     # TheCoderIsToldTheCorrectedDateTests; every request of a round with no correction keeps its pin; it was 4837f763)
-    'studio/fable/prompts.py': 'f470d99a333dcb1e4bed0bcab4fb90be0bc879a8',
+    # (lane A, phase A2: practice_context's found block, R3-12 and D-X-66 - pinned with TheDocumentSearchIsPinnedTests;
+    # every request of a round with no found answer in force keeps its pin; it was f470d99a)
+    'studio/fable/prompts.py': '7727f5550e476425c24ce906c9230fb4371cdf8a',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     # (lane C, refutation round 2, 2026-11-28: D-X-83 - the diagnosis section reader fails closed, combine's
     # sections_read - no request's bytes move, the F2 pins unchanged; it was 6257018c6577cd12, and d72d014b4eed5070
@@ -1317,3 +1320,259 @@ class TheCoderIsToldTheCorrectedDateTests(TestCase):
                                      [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
                     sent.append((role, wire[0][1], wire[1][1]))
                 self.assertEqual(tuple(sent), R3_CORRECTED_DATE_WIRE.get(case))
+
+
+# --- release 3, lane A, phase A2: the document search's two requests, and the coder's requests carrying a found block
+# (FEATURES-SPEC R3-10, R3-12, F2; D-X-41, D-X-42, D-X-65, D-X-66, D-X-67) ------------------------------------------------
+# With AUTO_ANSWER on in a practice inside FEATURE_SPECIALTIES, round 1 of a document is read by the reader and the
+# checker - sent release 2's requests (ICD-10 off) or F2's (ICD-10 on), byte for byte, since no found answer is in force
+# yet - and then searched: the finder is sent the askable questions with their lines and the practice context, and
+# the answer checker the proposals with their passages (studio.fable.answers). Every question found and accepted, the
+# automatic round 2 (AUTO_ANSWER=auto) is coded with the found block in its context: its reader's and checker's
+# requests carry it after the practice's answers (prompts.practice_context: each passage as the document's own words,
+# apart from the coding review's reading). Pinned three ways and on the wire, as F2 is, over a pasted text (a passage
+# with no page, D-X-66) and a PDF, with ICD-10 off and - with a corrected date of service, which every one of these
+# requests then carries in D-X-65's sentence - with ICD-10 on. Measured twice, in two fresh processes on two test
+# databases (lane A phase A2, r3a2 and r3a2b), equal value for value. A failure here is the alarm working: these move
+# only through the coding-path gate.
+R3_SEARCH = {'ICD10': 'off', 'AUTO_ANSWER': 'auto', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+R3_SEARCH_CORRECTED = {'ICD10': 'on', 'AUTO_ANSWER': 'auto', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+R3_SEARCH_CASES = ('paste', 'pdf')
+R3_SEARCH_ROLES = ['reader', 'checker', 'answer_finder', 'answer_checker', 'reader', 'checker']
+R3_FOUND_PASSAGE = 'removed by cold snare'  # in PASTED, and cited on page 1 of the PDF
+R3_FOUND_READINGS = ('Yes: a biopsy was taken from a separate site.', 'Yes: the document answers it.')
+# case -> the four requests the search adds: round 1's finder and answer checker, round 2's reader and checker - each
+# (role, request.sha256, sha256 of the exact parameters, attempts); and their wire: (role, the count's body sha256, the
+# send's body sha256)
+R3_SEARCH_REQUESTS = {
+    'paste': (
+        ('answer_finder', '8f7e7175b93dbcc011404453b0d664ba907d33edd63d267463e025d29a91a2b3',
+         '8f7e7175b93dbcc011404453b0d664ba907d33edd63d267463e025d29a91a2b3', 2),
+        ('answer_checker', '84ac9c9df39dcf9949f5cb07b61afeaaa46d8ac2460f0477e7ae1890be6eefa1',
+         '84ac9c9df39dcf9949f5cb07b61afeaaa46d8ac2460f0477e7ae1890be6eefa1', 2),
+        ('reader', '7360eec2bc7765a7df4793d59fae9726710e2bfdeb2f0857afb4e94a74690d7b',
+         '7360eec2bc7765a7df4793d59fae9726710e2bfdeb2f0857afb4e94a74690d7b', 2),
+        ('checker', 'f333c87107dd3509839dda4e0b336e8783eb1523c9a9a4712453e1c1fe1c9807',
+         'f333c87107dd3509839dda4e0b336e8783eb1523c9a9a4712453e1c1fe1c9807', 2),
+    ),
+    'pdf': (
+        ('answer_finder', 'd45a01d7c893d357c39f9fdf2d736603dccc6f19ca1fe50297ae87de238cea28',
+         '41c78844cbf296d208b5f76e54523c97507380f77de69274683d9358978ea730', 2),
+        ('answer_checker', '75ffb04f71f1f50ee8749c5dbb1b72799b78db566e72d5dc5240d479a4c76723',
+         '02c671da5f876d49c8cd8af23fc6c85174b0e4808abd6df3f07b349d173f4ff9', 2),
+        ('reader', '4521ee9ea32d3b6862242aab0dc74cf07fbef77d28755b2c208b30a0a7632f3e',
+         '698e07a39467597d46c19ae7356d18ccf894095a9f3bec03ba5fb0e039659707', 2),
+        ('checker', '94624725549ec206a5fd1f665287109f487766f735ab1ea3e2225ae059d67616',
+         'f51265736fde1328602ad2a650da1b171b2c801ace0e28b4ce6b41d072ba8d19', 2),
+    ),
+}
+R3_SEARCH_WIRE = {
+    'paste': (
+        ('answer_finder', '661e1af42615c9745b1f2bac75ccd740ac274d4f5dcd05e4756e5fdb45d04074',
+         '01fd0cfd44a4d11c4fedf66b433b25357df002951cf10837d12260530ca8e127'),
+        ('answer_checker', '1b99d282a27592b42422c5ea2f0788928ca892ebc86fabe23d13461b4d779745',
+         'ad0b320f88a036140176203dc1523dc86aa0ad28fed416c1904c7ac3d1cc0620'),
+        ('reader', '5c5093bd7dc31bd1c4173fe3ef0b0096e19f376dc345502d7232de4952d7e14e',
+         'e51127a47224776a500de2c0e97da5363f24751893ee16cd0de1f67bb5d3c3de'),
+        ('checker', '972a164354bb8a85e1353038ee40afc1510b9feb17c092770bef06224f6fd258',
+         '7fcf3eaa3170df51df535fbdbd016905e0472564e607829e4f3eda2e2f287f6c'),
+    ),
+    'pdf': (
+        ('answer_finder', '6362da983a245975a6e489c2cde15c9a3e3c8dede47e728fbb65bebe85d5e7e3',
+         '35d5fa70ea905bde6d4849b95b7d6a4b420ea31ac34870cf0bfad1e8c57bc594'),
+        ('answer_checker', '723a687b741d42c7ea4a99a9d5f165a6300ff82420358b65f96a23e262c12485',
+         '6211a109905d3df73218b49e8ce8352d5b37866cda9f794bb93da3178d228022'),
+        ('reader', 'dd68eff781af8f79f5039dc01ca536ae94723d985b4c28683601a15b73ea6ca9',
+         'b956d2ca1e3002e0c10996f2e77fd9b49b90a80bed9692e116dfdf8882bd82e9'),
+        ('checker', '7001b10b8664e3b78e6d34e100f0e1c6b762a3b214e822031f555000ae15ff68',
+         '5ed6b4232108e1dd32dd8415518d888d50fef9f3bbcaf689514e21a672fe0a8a'),
+    ),
+}
+R3_SEARCH_CORRECTED_REQUESTS = {
+    'paste': (
+        ('answer_finder', 'c781446298a84f392e24cba8114c480c0f33a74eeba788fb54e54628f32678ae',
+         'c781446298a84f392e24cba8114c480c0f33a74eeba788fb54e54628f32678ae', 2),
+        ('answer_checker', 'bfb3c6dc2dfc730c447df63ea72c262a05c1513b7efa59c461735d440fb92e75',
+         'bfb3c6dc2dfc730c447df63ea72c262a05c1513b7efa59c461735d440fb92e75', 2),
+        ('reader', 'c6d8227c2697c64da2e037befeb60e87c8ff07c18365825ed3754de1d346b3cd',
+         'c6d8227c2697c64da2e037befeb60e87c8ff07c18365825ed3754de1d346b3cd', 2),
+        ('checker', 'b8b336ef7243a17ba8a5ee150b99fad14d0b4302359f19d8834a5e69f2066c4b',
+         'b8b336ef7243a17ba8a5ee150b99fad14d0b4302359f19d8834a5e69f2066c4b', 2),
+    ),
+    'pdf': (
+        ('answer_finder', 'ca2b8119ebf64622c7df22e5371b4817dce61deb083ec99b31195a803ffe6da7',
+         'b831a370981aa475485f081191f4c5914d54ec299bb3492c11c24492b47ba651', 2),
+        ('answer_checker', 'd7f3fa265345cb10315df712788928f2980d120a824462a3df64b94c40d85de8',
+         '6bec81a4c3f680c02e0e0f8686d77ab389af9917ad15425dd649ef6281a47ffd', 2),
+        ('reader', '7f44a05d44756c5531d7bc81505e4c178d70c21e57ac2178fa8bbb56c0a8b5a5',
+         '13f0ef803c0c292862e19a0e789d739d79aad1ef7f8bba1d4bb4fbc8572c2b9e', 2),
+        ('checker', 'c65ced27d3d3c227d87adcd563016524d45fa156072ff1ca3966adf6a9631861',
+         '3a289ab47f270848460c26ebf04bc8955afa0e0b332188600cdc4b6204cee726', 2),
+    ),
+}
+R3_SEARCH_CORRECTED_WIRE = {
+    'paste': (
+        ('answer_finder', 'e736fba76343e985c44dc0212df6e7edab44b8a16a60538ee818890360836e42',
+         '905c15ebd5d75ca10f66d7fc847d75a1850043127327cc96879e2c8b03313f75'),
+        ('answer_checker', '872aac8920a862e6dd2986748bd30dde56ef600a541e77b895794934c7fcb8db',
+         'd223b00a558d9317bf7a1845416ee1c7d598a33c57ad254a7df67691b5232bbc'),
+        ('reader', '0f73d99bbdf6e0b41ea1a4a22d0b7dfc1179a8e1b18e17102e522f5487c7c7fd',
+         '9e6e38ad0c2d9c48443c8fe4731b1cccca04ff989a1b44f1ddf4c4a6030ab221'),
+        ('checker', '923d67c224cd39064027366b45e65bc33baa3495e628091baaa07b7b187807ba',
+         'a8c03cafb155606a91a49b817eafd7a5c41c2644e3001169eaa5be6ec96a2c95'),
+    ),
+    'pdf': (
+        ('answer_finder', 'a85e9531e154e6195a0a176ef2723e98b2b6ab0e81038e6d74393692745eddf1',
+         '813132f3d36c19775348050e5c48dd22ff9024e1c55face253fe1450a1693d04'),
+        ('answer_checker', 'de7480a43b13e5bd0acc7f70e206744d6f506e6e24fdd9e600b678ed4d004271',
+         '65432d6243c1f5895c7af529e9deaa0c5db8a8e96d525b563830f6faefd88157'),
+        ('reader', '73f71330f38271f3756c897ac785e2c6f6c137282ac1e21a05b6fa89e56bb32d',
+         'ba8005a0a33dfe8df70eb87b154a9d380e8bb625263ef3d5e985b8be3b9b8ecb'),
+        ('checker', 'f6a5157218ae17aadaf720a0eb3602a1c04bc7f9dc61e165810660c2f724d009',
+         '30b3d280732dff4664a3a662c3601d244289a9f94018cd269097d1152e016d8c'),
+    ),
+}
+
+
+def r3_found_cite(case) -> dict:
+    """The API's citation of R3_FOUND_PASSAGE in ``case``'s document: character indices into the pasted text, or page 1
+    of the PDF, titled as the document block is."""
+    if case == 'paste':
+        return f.char_cite(R3_FOUND_PASSAGE, PASTED.index(R3_FOUND_PASSAGE))
+    return {**f.page_cite(R3_FOUND_PASSAGE, 1), 'document_title': CASES[case]['filename']}
+
+
+def searched_requests(ws, user, case, *, corrected=False) -> tuple:
+    """The shipped job path with the document search on, in practice ``ws``: round 1 of ``case``'s document (the reader,
+    the checker, then the finder - every askable question answered and cited - and the answer checker, agreeing), then
+    the automatic round 2 it starts (the reader and the checker). With ``corrected``, the encounter's date of service
+    corrected to R3_CORRECTED_DATE beforehand, and the reader and checker answers ICD-10's. (the (role, Request) pairs
+    of both rounds, in order; the rounds' states; round 2's context)."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    if corrected:
+        models.Encounter.objects.filter(pk=enc.pk).update(user_values={
+            'service_date': '2026-11-02', 'insurance': 'medicare', 'service_date_corrected': R3_CORRECTED_DATE})
+        enc.refresh_from_db()
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    if corrected:
+        reader, checker = r.dx_reader_message(RELEASE_3_DX_READER), r.dx_checker_message(RELEASE_3_DX_CHECKER)
+    else:
+        reader, checker = r.reader_message(RELEASE_1_READER), r.checker_message(RELEASE_1_CHECKER)
+    cite = r3_found_cite(case)
+    found = [r.found('q1', answer=R3_FOUND_READINGS[0], value='yes', read='page 1'),
+             r.found('q2', answer=R3_FOUND_READINGS[1], value='yes', read='page 1')]
+    fake = f.FakeCoder(reader=f.succeeded(reader), checker=f.succeeded(checker),
+                       answer_finder=f.succeeded(r.finder_message(found, cites={'q1': [cite], 'q2': [cite]})),
+                       answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1'), r.verdict('q2')])))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+        jobs.run_job(jobs.claim_next())  # the automatic round
+    rounds = list(models.CodingRound.objects.filter(encounter=enc).order_by('number'))
+    return list(fake.calls), [round_.state for round_ in rounds], rounds[-1].context
+
+
+def r3_identities(calls) -> tuple:
+    return tuple((role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                  request.attempts) for role, request in calls)
+
+
+class TheDocumentSearchIsPinnedTests(TestCase):
+    """Release 3, lane A, phase A2 (F2): the finder's and the answer checker's requests, and the automatic round's coder
+    requests carrying the found block, pinned - with ICD-10 off, and with ICD-10 on after a corrected date - and F1: a
+    practice outside FEATURE_SPECIALTIES is never searched, whatever AUTO_ANSWER says. Round 1's coder requests are the
+    ones pinned above (release 2's; F2's with the correction), byte for byte: the search changes nothing they carry."""
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def measured(self, settings_, *, corrected):
+        ws = f.workspace('Requests with the document search', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**settings_):
+            for case in R3_SEARCH_CASES:
+                calls, states, context = searched_requests(ws, user, case, corrected=corrected)
+                self.assertEqual(states, [models.CodingRound.DONE, models.CodingRound.DONE], case)
+                self.assertEqual([role for role, _ in calls], R3_SEARCH_ROLES, case)
+                self.assertEqual([entry['reading'] for entry in context['found']], list(R3_FOUND_READINGS), case)
+                out[case] = calls
+        return out
+
+    def assert_carried(self, calls, *, corrected):
+        """Each request the search adds carries what it must: the finder and the answer checker the practice context
+        (and the correction), round 2's coder requests the found block, each passage as the document's own words."""
+        for role, request in calls[2:]:
+            text = request.params['messages'][0]['content'][1]['text']
+            self.assertIn('Information from the practice, entered at upload (not part of the document)', text, role)
+            self.assertEqual(R3_CORRECTED_DATE_SENTENCE in text, corrected, role)
+        for role, request in calls[4:]:
+            text = request.params['messages'][0]['content'][1]['text']
+            self.assertIn(prompts.FOUND_HEADING, text, role)
+            self.assertIn(f"the document's own words: \"{R3_FOUND_PASSAGE}\"", text, role)
+            self.assertIn(f'{prompts.FOUND_READING}{R3_FOUND_READINGS[0]}', text, role)
+
+    def test_the_document_searchs_requests_are_pinned(self):
+        for case, calls in self.measured(R3_SEARCH, corrected=False).items():
+            with self.subTest(case=case):
+                sent = r3_identities(calls)
+                self.assertEqual(sent[:2], RELEASE_1_REQUESTS[case])  # no found answer in force: release 2's
+                self.assertEqual(sent[2:], R3_SEARCH_REQUESTS.get(case))  # an empty table shows the value here
+                self.assert_carried(calls, corrected=False)
+
+    def test_the_document_searchs_requests_go_on_the_wire_as_pinned(self):
+        for case, calls in self.measured(R3_SEARCH, corrected=False).items():
+            with self.subTest(case=case):
+                self.assertEqual(self.wire(calls[2:]), R3_SEARCH_WIRE.get(case))
+
+    def test_with_a_corrected_date_each_request_is_pinned(self):
+        for case, calls in self.measured(R3_SEARCH_CORRECTED, corrected=True).items():
+            with self.subTest(case=case):
+                sent = r3_identities(calls)
+                self.assertEqual(sent[:2], R3_CORRECTED_DATE_REQUESTS[case])  # F2's with the correction, byte for byte
+                self.assertEqual(sent[2:], R3_SEARCH_CORRECTED_REQUESTS.get(case))
+                self.assert_carried(calls, corrected=True)
+
+    def test_with_a_corrected_date_each_request_goes_on_the_wire_as_pinned(self):
+        for case, calls in self.measured(R3_SEARCH_CORRECTED, corrected=True).items():
+            with self.subTest(case=case):
+                self.assertEqual(self.wire(calls[2:]), R3_SEARCH_CORRECTED_WIRE.get(case))
+
+    def wire(self, calls) -> tuple:
+        sent = []
+        for role, request in calls:
+            wire, status, counted = on_the_wire(request)
+            self.assertEqual((status, counted), (400, None))
+            self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                             [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+            sent.append((role, wire[0][1], wire[1][1]))
+        return tuple(sent)
+
+    def test_a_practice_outside_the_features_scope_is_never_searched(self):
+        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery and an orthopedic practice - release 1's requests, no search
+        with override_settings(ICD10='off', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS):
+                ws = f.workspace(f'Out of scope: {slug}', slug=slug)
+                user = f.member(ws)
+                for case in CASES:
+                    with self.subTest(slug=slug, case=case):
+                        sent, final = requests_sent(ws, user, case)
+                        self.assertEqual(final, models.CodingRound.DONE)
+                        self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+                self.assertFalse(models.FoundAnswer.objects.filter(round__encounter__workspace=ws).exists())
+                self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws,
+                                                                   answer_result__isnull=False).exists())
+                self.assertFalse(models.AuditEvent.objects.filter(workspace=ws, event='answers.searched').exists())
+                self.assertEqual(models.CodingRound.objects.filter(encounter__workspace=ws).count(), len(CASES))

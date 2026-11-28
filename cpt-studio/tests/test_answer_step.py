@@ -1,0 +1,950 @@
+"""Release 3, lane A, phase A2 (FEATURES-SPEC R3-11 and R3-12; D-F-9 to D-F-22, D-F-34, D-F-36, D-F-44, D-F-49; rulings
+D-X-57, D-X-58, D-X-60 to D-X-62, D-X-65): the answer step inside the code job, through the shipped job path -
+jobs.start_round, then jobs.run_job of the claimed job - with lane C's fake coder (tests.support.coding.FakeCoder,
+D-X-55), which routes the finder's and the answer checker's system texts to their own roles and records every call,
+so a test expecting "no found answer" proves the finder was asked, or was not.
+
+Covered here: the rules read before any write (a round that skips the step is written once, done, as release 2 writes
+it); all found, some, none; every way the step ends early - a hold, the ceiling, a failed count, no free slot, an
+unrecorded, unknown or failed answer, an unreadable or malformed reply, a Stop before each send and during one, the
+worker asked to stop during the finder's send, an exception - each leaving the round done, never failed or cancelled;
+an answer hold set between the checker's reply and the acceptance; never a paid answer read sent twice (a Resume after
+the worker died at each point); abandoned_outcome and awaiting_reconcile read the deciding sends only; spend, the sweep
+and the console count the answer runs; policy P1's automatic round (exactly one when every question of every source is
+accepted, none otherwise; its acts and audit row with no actor; it never searches and carries the found block); the
+context's found key only when one is in force, and the found block's words. Synthetic documents only; nothing reaches
+the network."""
+import json
+import tempfile
+import threading
+import uuid
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import anthropic
+from django.db import DatabaseError
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from studio import jobs, models, operator
+from studio.fable import answers as fable_answers
+from studio.fable import client as fable_client
+from studio.fable import pricing, prompts
+from tests.support import coding as f
+from tests.support import rounds as r
+
+Round, Run, Job = models.CodingRound, models.ProviderRun, models.Job
+Found, Action = models.FoundAnswer, models.FoundAnswerAction
+SHOW = override_settings(ICD10='off', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology',))
+AUTO = override_settings(ICD10='off', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',))
+OFF = override_settings(ICD10='off', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
+Q1 = 'Was a biopsy taken from a separate site?'
+Q2 = 'Was the cecum reached?'
+QUOTE = 'removed by cold snare'  # the passage tests.support.rounds' finder sections cite, page 1
+READER = f.reader_result([f.code('45385', 'ready'), f.code('45380', 'needs_answer', question=Q1)],
+                         questions=[{'question': Q1, 'affects': ['45380']}])
+CHECKER = f.checker_result([f.review('45385', 'agree', line='L1'),
+                            f.review('45380', 'agree', line='L2', status='needs_answer')])
+# a second question, the checker's own (source checker): q2
+CHECKER_Q2 = f.checker_result([f.review('45385', 'agree', line='L1'),
+                               f.review('45380', 'agree', line='L2', status='needs_answer')],
+                              questions=[{'id': 'C1', 'question': Q2, 'affects': ['L1']}])
+# a needs_answer line no question names: CPT Studio's own question (source studio), never searched
+READER_STUDIO = f.reader_result([f.code('45385', 'ready'), f.code('45380', 'needs_answer', question=Q1),
+                                 f.code('43239', 'needs_answer')],
+                                questions=[{'question': Q1, 'affects': ['45380']}])
+CHECKER_STUDIO = f.checker_result([f.review('45385', 'agree', line='L1'),
+                                   f.review('45380', 'agree', line='L2', status='needs_answer'),
+                                   f.review('43239', 'agree', line='L3', status='needs_answer')])
+NO_QUESTION = f.reader_result([f.code('45385', 'ready')])
+NO_QUESTION_CHECKER = f.checker_result([f.review('45385', 'agree', line='L1')])
+
+
+class _Crash(BaseException):
+    """A worker that dies: nothing catches it."""
+
+
+def finder(*answers, **kwargs):
+    return f.succeeded(r.finder_message(list(answers) or [r.found('q1')], **kwargs))
+
+
+def checker(*verdicts, **kwargs):
+    return f.succeeded(r.answer_checker_message(list(verdicts) or [r.verdict('q1')], **kwargs))
+
+
+def unknown():
+    return fable_client.unknown_outcome(anthropic.APITimeoutError(request=object()), latency_ms=900_000.0)
+
+
+class StepCase(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def setUp(self):
+        self.ws = f.workspace('GI practice', slug=f.GI)
+        self.user = f.member(self.ws)
+        self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+        self.rev = f.upload(self.enc, self.user)
+        self.current_fake = None
+
+    def use(self, fake):
+        patcher = mock.patch.object(fable_client, 'coder', return_value=fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.current_fake = fake
+        return fake
+
+    def fake(self, reader=READER, checker_=CHECKER, **answers):
+        return self.use(f.FakeCoder(reader=f.succeeded(f.reader_message(reader)),
+                                    checker=f.succeeded(f.checker_message(checker_)), **answers))
+
+    def run_next(self):
+        job = jobs.claim_next()
+        self.assertIsNotNone(job)
+        jobs.run_job(job)
+        job.refresh_from_db()
+        return job
+
+    def start(self, trigger=Round.UPLOAD):
+        return jobs.start_round(self.enc, self.rev, trigger, self.user)
+
+    def code(self, fake=None, **answers):
+        """Round N of the encounter, started and run with ``fake`` (or one answering READER, CHECKER and ``answers``):
+        (the round, read again, the job). With neither, the fake in use (self.fake's last)."""
+        if fake is None and (answers or self.current_fake is None):
+            self.fake(**answers)
+        round_ = self.start()
+        job = self.run_next()
+        round_.refresh_from_db()
+        return round_, job
+
+    def events(self, name):
+        return list(models.AuditEvent.objects.filter(encounter=self.enc, event=name).order_by('created_at', 'pk'))
+
+    def searched(self):
+        rows = self.events('answers.searched')
+        self.assertEqual(len(rows), 1, [row.data for row in rows])
+        return rows[0].data
+
+    def answer_runs(self, round_=None):
+        runs = Run.objects.filter(encounter=self.enc, purpose__in=jobs.ANSWER_PURPOSES).order_by('created_at', 'pk')
+        return list(runs.filter(scope__round=str(round_.pk)) if round_ is not None else runs)
+
+    def assert_done_unsearched(self, round_, fake):
+        """``round_`` was written as release 2 writes it: done, no answer send, no answer_result, no found answer, no
+        answers.searched row."""
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assertIsNone(round_.answer_result)
+        self.assertFalse(Found.objects.filter(round=round_).exists())
+        self.assertEqual(self.events('answers.searched'), [])
+
+    def dies_at(self, event, nth=1):
+        """The worker dies at the ``nth`` audit event named ``event`` (nothing catches it); everything committed before
+        it stays, as when the process is killed there."""
+        real, seen = jobs.audit.record, []
+
+        def record(workspace, name, **data):
+            if name == event:
+                seen.append(name)
+                if len(seen) == nth:
+                    raise _Crash()
+            return real(workspace, name, **data)
+        return mock.patch.object(jobs.audit, 'record', side_effect=record)
+
+    def resumed(self, fake):
+        """The worker's startup sweep after it died, then a member's Resume of the round, run with ``fake``: the
+        resumed round."""
+        jobs.mark_stale(startup=True)
+        round_ = jobs.latest_round(self.enc)
+        self.assertEqual(round_.state, Round.CANCELLED)
+        self.use(fake)
+        self.assertIsNotNone(jobs.resume(self.enc, self.user))
+        self.run_next()
+        round_.refresh_from_db()
+        return round_
+
+
+# --- the rules, read before any write (R3-11 rules 1-7; D-X-60) ----------------------------------------------------------
+
+@SHOW
+class RuleTests(StepCase):
+    def test_with_auto_answer_off_the_round_is_written_once_as_release_2_writes_it(self):
+        writes = []
+        real = jobs._update_round
+
+        def spy(round_, **fields):
+            writes.append(dict(fields))
+            return real(round_, **fields)
+        for settings_ in (OFF, override_settings(ICD10='off', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('neurosurgery',))):
+            with self.subTest(settings=settings_.options), settings_, mock.patch.object(jobs, '_update_round', spy):
+                writes.clear()
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                fake = self.fake()
+                round_, job = self.code(fake)
+                self.assert_done_unsearched(round_, fake)
+                coded = [fields for fields in writes if 'codes' in fields]
+                self.assertEqual(len(coded), 1)  # the codes are written once, with DONE, as release 2 writes them
+                self.assertEqual(coded[0]['state'], Round.DONE)
+                self.assertEqual(job.result, {'round': str(round_.pk), 'reader_run': str(round_.reader_run_id),
+                                              'checker_run': str(round_.checker_run_id), 'codes': 2})
+
+    def test_a_standing_answer_hold_skips_the_step(self):
+        operator_user = f.user()
+        models.AnswerHold.objects.create(note='Synthetic hold for the test.', set_by=operator_user)
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assert_done_unsearched(round_, fake)
+
+    def test_a_typed_answer_on_the_revision_skips_the_step(self):
+        # rule 4 (D-F-34): once the practice has spoken on a revision - a typed answer, his own words "not documented"
+        # included - a question worded again is never answered against it; the doctor is asked
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code(fake)
+        self.assertEqual(Found.objects.filter(round=first).count(), 1)
+        models.CodingAnswer.objects.create(encounter=self.enc, round=first, question=Q1, answer='Not documented.',
+                                           answered_by=self.user)
+        reworded = f.reader_result([f.code('45385', 'ready'),
+                                    f.code('45380', 'needs_answer', question='Is a separate biopsy site documented?')],
+                                   questions=[{'question': 'Is a separate biopsy site documented?',
+                                               'affects': ['45380']}])
+        second_fake = self.fake(reader=reworded, answer_finder=finder(), answer_checker=checker())
+        second = self.start(Round.ANSWERS)
+        self.run_next()
+        second.refresh_from_db()
+        self.assertEqual(second_fake.roles(), ['reader', 'checker'])
+        self.assertIsNone(second.answer_result)
+        self.assertFalse(Found.objects.filter(round=second).exists())
+
+    def test_a_rejection_or_a_change_on_the_revision_skips_the_step(self):
+        for action in (Action.REJECTED, Action.CHANGED):
+            with self.subTest(action=action):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                self.fake(answer_finder=finder(), answer_checker=checker())
+                first, _ = self.code()
+                Action.objects.create(found_answer=Found.objects.get(round=first), action=action, actor=self.user)
+                fake = self.fake(answer_finder=finder(), answer_checker=checker())
+                second = self.start(Round.ANSWERS)
+                self.run_next()
+                second.refresh_from_db()
+                self.assertEqual(fake.roles(), ['reader', 'checker'])
+                self.assertIsNone(second.answer_result)
+
+    def test_an_act_on_an_earlier_revisions_found_answer_made_since_this_revision_skips_the_step(self):
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)
+        self.rev = f.upload(self.enc, self.user)  # revision 2, made after his use
+        Action.objects.create(found_answer=row, action=Action.REJECTED, actor=self.user)  # "Not right", on revision 2
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        second = self.start(Round.ANSWERS)
+        self.run_next()
+        second.refresh_from_db()
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assertIsNone(second.answer_result)
+
+    def test_a_new_revision_is_searched_again_and_an_answered_question_is_never_searched_again(self):
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        models.CodingAnswer.objects.create(encounter=self.enc, round=first, question='  WAS A BIOPSY taken from a '
+                                           'separate   site?', answer='Yes.', answered_by=self.user)
+        self.rev = f.upload(self.enc, self.user)  # revision 2: nobody has spoken on it
+        fake = self.fake(reader=READER, checker_=CHECKER_Q2,
+                         answer_finder=finder(r.found('q2', answer='Yes: the cecum was reached.')),
+                         answer_checker=checker(r.verdict('q2')))
+        second = self.start()
+        self.run_next()
+        second.refresh_from_db()
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        text = fake.calls[2][1].params['messages'][0]['content'][1]['text']
+        self.assertIn(Q2, text)
+        self.assertNotIn(f'"question": "{Q1}"', text)  # q1, answered on this encounter (case and spaces folded): not asked
+        self.assertEqual(list(Found.objects.filter(round=second).values_list('question_key', 'accepted')),
+                         [('q2', True)])
+
+    def test_no_askable_question_skips_the_step(self):
+        for reader, checker_ in ((NO_QUESTION, NO_QUESTION_CHECKER),
+                                 (f.reader_result([f.code('45385', 'ready'), f.code('43239', 'needs_answer')]),
+                                  f.checker_result([f.review('45385', 'agree', line='L1'),
+                                                    f.review('43239', 'agree', line='L2', status='needs_answer')]))):
+            with self.subTest(questions=reader['questions']):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                fake = self.fake(reader=reader, checker_=checker_, answer_finder=finder(), answer_checker=checker())
+                round_, _ = self.code(fake)
+                self.assert_done_unsearched(round_, fake)
+
+    def test_a_worker_asked_to_stop_skips_the_step(self):
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with jobs.worker_stop_signal(lambda: True):
+            round_, _ = self.code(fake)
+        self.assert_done_unsearched(round_, fake)
+
+    def test_an_automatic_round_never_searches(self):
+        # rule 3: a round with automatic_from is never searched (no chain), whatever it asks
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code(fake)
+        automatic = jobs.start_round(self.enc, self.rev, Round.ANSWERS, self.user)
+        Round.objects.filter(pk=automatic.pk).update(automatic_from=first)
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        self.run_next()
+        automatic.refresh_from_db()
+        self.assertEqual(automatic.state, Round.DONE)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assertIsNone(automatic.answer_result)
+
+
+# --- the paths: all found, some, none, and the replies read strictly (R3-10, R3-11; D-X-61, D-X-83) -----------------
+
+@SHOW
+class PathTests(StepCase):
+    def test_a_found_answer_is_accepted_recorded_and_the_round_written_running_then_done(self):
+        states = []
+        real = jobs._update_round
+
+        def spy(round_, **fields):
+            if 'codes' in fields:
+                states.append(fields.get('state', 'running'))
+            return real(round_, **fields)
+        with mock.patch.object(jobs, '_update_round', spy):
+            fake = self.fake(answer_finder=finder(), answer_checker=checker())
+            round_, job = self.code(fake)
+        self.assertEqual(states, ['running'])  # the codes written while running; done with the found answers
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        row = Found.objects.get(round=round_)
+        self.assertEqual((row.question_key, row.question, row.outcome, row.verdict, row.alone, row.accepted, row.reason),
+                         ('q1', Q1, 'answered', 'agree', True, True, 'accepted'))
+        self.assertEqual(row.quotes, [{'text': QUOTE, 'page': 1, 'start': None, 'end': None}])
+        self.assertEqual(self.searched(), {'round': str(round_.pk), 'number': 1, 'questions': 1, 'accepted': 1,
+                                           'rows': 1, 'reason': ''})
+        self.assertEqual((round_.answer_result['skipped'], round_.answer_result['rows'],
+                          round_.answer_result['reasons']), ('', 1, {'q1': 'accepted'}))
+        self.assertEqual(job.result['answers'], {'questions': 1, 'accepted': 1, 'rows': 1, 'skipped': '',
+                                                 'automatic_round': None})
+        finder_run, checker_run = self.answer_runs(round_)
+        self.assertEqual((finder_run.purpose, checker_run.purpose), (jobs.ANSWER_FINDER, jobs.ANSWER_CHECKER))
+        self.assertEqual([run.scope['round'] for run in (finder_run, checker_run)], [str(round_.pk)] * 2)
+        self.assertEqual(finder_run.scope['effort'], 'high')  # settings.ANSWER_EFFORT
+        events = [row.event for row in models.AuditEvent.objects.filter(encounter=self.enc).order_by('created_at', 'pk')]
+        self.assertEqual(events.count('provider.counting'), 4)  # every send counted, and audited first
+        self.assertEqual(events.count('coding.round_done'), 1)
+        self.assertLess(events.index('answers.searched'), events.index('coding.round_done'))
+        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)  # show: no automatic round
+
+    def test_some_found_and_none_found(self):
+        cases = {'some': ([r.verdict('q1'), r.verdict('q2', 'disagree', alone=False)], [('q1', True), ('q2', False)]),
+                 'none': ([r.verdict('q1', 'disagree', alone=False), r.verdict('q2', 'disagree', alone=False)],
+                          [('q1', False), ('q2', False)])}
+        for name, (verdicts, expected) in cases.items():
+            with self.subTest(case=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                fake = self.fake(checker_=CHECKER_Q2,
+                                 answer_finder=finder(r.found('q1'), r.found('q2', answer='Yes: reached.')),
+                                 answer_checker=checker(*verdicts))
+                round_, _ = self.code(fake)
+                self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+                self.assertEqual(list(Found.objects.filter(round=round_).order_by('question_key')
+                                      .values_list('question_key', 'accepted')), expected)
+                accepted = sum(1 for _, ok in expected if ok)
+                self.assertEqual(self.searched(), {'round': str(round_.pk), 'number': 1, 'questions': 2,
+                                                   'accepted': accepted, 'rows': 2, 'reason': ''})
+
+    def test_nothing_proposed_writes_the_rows_and_sends_no_checker(self):
+        fake = self.fake(answer_finder=finder(r.found('q1', 'not_documented', answer='', value='')),
+                         answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])  # the finder was asked
+        self.assertEqual(list(Found.objects.filter(round=round_).values_list('outcome', 'accepted', 'reason')),
+                         [('not_documented', False, 'not_answered')])
+        self.assertEqual(self.searched()['rows'], 1)
+
+    def test_an_unreadable_finder_reply_writes_no_row_and_says_so(self):
+        # D-X-61: the finder was asked (the fake's log), its reply holds no final JSON: 0 rows, rows: 0
+        no_fence = f.succeeded(f.message([f.text_block('I read the document.\nANSWER q1\n'),
+                                          f.text_block('It says so.', [f.page_cite(QUOTE, 1)])]))
+        fake = self.fake(answer_finder=no_fence, answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
+        self.assertFalse(Found.objects.filter(round=round_).exists())
+        self.assertEqual(self.searched(), {'round': str(round_.pk), 'number': 1, 'questions': 1, 'accepted': 0,
+                                           'rows': 0, 'reason': 'unreadable'})
+        self.assertEqual((round_.answer_result['skipped'], round_.answer_result['rows']), ('unreadable', 0))
+
+    def test_a_malformed_finder_reply_writes_no_row_and_sends_no_checker(self):
+        # D-X-83: a marker-like line that is not exactly a marker makes the whole reply unusable
+        sections = [f.text_block('\n**ANSWER q1**\n'), f.text_block('It says so.', [f.page_cite(QUOTE, 1)]),
+                    f.text_block('\nEND\n')]
+        fake = self.fake(answer_finder=f.succeeded(r.finder_message([r.found('q1')], sections=sections)),
+                         answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
+        self.assertFalse(Found.objects.filter(round=round_).exists())
+        self.assertEqual(self.searched()['reason'], fable_answers.MALFORMED)
+        self.assertEqual(self.searched()['rows'], 0)
+
+    def test_an_over_long_proposal_is_stored_not_accepted_never_truncated(self):
+        # D-X-61: a field longer than its column is stored empty, its row not accepted (too_long); nothing raises
+        long = 'Yes. ' + 'x' * 2100
+        fake = self.fake(answer_finder=finder(r.found('q1', answer=long)), answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assertEqual(round_.state, Round.DONE)
+        row = Found.objects.get(round=round_)
+        self.assertEqual((row.answer, row.accepted, row.reason), ('', False, fable_answers.TOO_LONG))
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
+
+    def test_a_malformed_checker_reply_writes_no_row(self):
+        sections = [f.text_block('\nVERIFY Q1\n'), f.text_block('It holds.', [f.page_cite(QUOTE, 1)]),
+                    f.text_block('\nEND\n')]
+        fake = self.fake(answer_finder=finder(),
+                         answer_checker=f.succeeded(r.answer_checker_message([r.verdict('q1')], sections=sections)))
+        round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        self.assertFalse(Found.objects.filter(round=round_).exists())
+        self.assertEqual((self.searched()['reason'], self.searched()['rows']), (fable_answers.MALFORMED, 0))
+
+    def test_a_nul_in_a_reply_never_fails_the_round(self):
+        # a passage the database cannot store (a NUL in the API's cited text) fails the step's write; the guard writes
+        # the round done with its questions
+        fake = self.fake(answer_finder=finder(r.found('q1', 'not_documented', answer='', value=''),
+                                              cites={'q1': [f.page_cite('removed\u0000 by snare', 1)]}),
+                         answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(round_.answer_result, {'skipped': 'error', 'finder': None, 'checker': None, 'reasons': {},
+                                                'rows': 0})
+        self.assertEqual(self.searched()['reason'], 'error')
+        self.assertEqual(len(self.events('coding.round_done')), 1)
+
+    def test_the_finder_is_sent_the_askable_questions_with_their_lines_and_the_practice_context(self):
+        fake = self.fake(reader=READER_STUDIO, checker_=CHECKER_STUDIO, answer_finder=finder(),
+                         answer_checker=checker())
+        round_, _ = self.code(fake)
+        request = fake.calls[2][1]
+        self.assertEqual(request.params['system'], fable_answers.FINDER_SYSTEM)
+        text = request.params['messages'][0]['content'][1]['text']
+        listed = json.loads(text.split('(JSON):\n', 1)[1].split('\n\nInformation from the practice', 1)[0])
+        self.assertEqual([item['id'] for item in listed], ['q1'])  # CPT Studio's own question is never searched
+        self.assertEqual(listed[0]['lines'][0]['line'], 'L2')
+        self.assertIn('date of service: 2026-10-05; insurance: Medicare.', text)
+        self.assertEqual(request.params['messages'][0]['content'][0], fake.calls[0][1].params['messages'][0]['content'][0])
+
+
+# --- every way the step ends early: the round is done, never failed, cancelled or queued (R3-11; D-F-49, D-X-60) ------
+
+@SHOW
+class EndsEarlyTests(StepCase):
+    def assert_done_with_its_questions(self, round_, reason, *, questions=0):
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual((round_.failure_kind, round_.error), ('', ''))
+        self.assertEqual([item['text'] for item in round_.questions], [Q1])
+        self.assertEqual(self.searched()['reason'], reason)
+        self.assertEqual(self.searched()['questions'], questions)
+        self.assertEqual(round_.answer_result['skipped'], reason)
+        self.assertFalse(Round.objects.filter(encounter=self.enc, state__in=(Round.FAILED, Round.CANCELLED)).exists())
+
+    def test_a_hold_set_before_an_answer_send_ends_the_step(self):
+        def checker_then_hold(request):
+            models.InterpreterHold.objects.create(reason='quota', http_status=429, vendor_status='synthetic',
+                                                  violations=[], run=Run.objects.filter(encounter=self.enc).first())
+            return f.succeeded(f.checker_message(CHECKER))
+        fake = self.use(f.FakeCoder(reader=f.succeeded(f.reader_message(READER)), checker=checker_then_hold,
+                                    answer_finder=finder(), answer_checker=checker()))
+        round_, job = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assert_done_with_its_questions(round_, 'hold')
+        self.assertEqual(job.state, Job.SUCCEEDED)
+
+    def test_the_ceiling_ends_the_step(self):
+        worst = pricing.worst_case_usd(f.COUNTED, fable_client.MAX_TOKENS, attempts=2)
+        cost = pricing.cost_usd(f.usage())
+        with override_settings(DOCUMENT_CEILING_USD=str(worst + cost + cost / 2)):
+            fake = self.fake(answer_finder=finder(), answer_checker=checker())
+            round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assert_done_with_its_questions(round_, 'ceiling')
+
+    def test_a_failed_count_never_fails_the_round(self):
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        real = fake.count_input_tokens
+        fake.count_input_tokens = lambda request: (
+            None if request.stored['system'] == fable_answers.FINDER_SYSTEM else real(request))
+        round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assert_done_with_its_questions(round_, 'busy')
+        self.assertEqual(len(self.events('provider.count_failed')), 1)
+
+    def test_no_free_slot_ends_the_step_and_never_queues_the_round_again(self):
+        real, taken = jobs._take_slot, []
+
+        def take():
+            taken.append(1)
+            if len(taken) == 3:  # the finder's send
+                raise jobs.Requeue('every provider slot is in use')
+            return real()
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, '_take_slot', side_effect=take):
+            round_, job = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assert_done_with_its_questions(round_, 'busy')
+        self.assertEqual(job.state, Job.SUCCEEDED)
+
+    def test_an_outcome_that_cannot_be_recorded_ends_the_step(self):
+        real = jobs._finish_run
+
+        def finish(run, outcome, **kwargs):
+            if run.purpose == jobs.ANSWER_FINDER:
+                raise DatabaseError('synthetic: the outcome could not be written')
+            return real(run, outcome, **kwargs)
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, '_finish_run', side_effect=finish):
+            round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
+        self.assert_done_with_its_questions(round_, 'unknown')
+        self.assertEqual(self.answer_runs(round_)[0].state, Run.UNKNOWN)
+
+    def test_a_finder_run_that_did_not_succeed_is_read_without_settled(self):
+        for name, outcome, reason in (('unknown', unknown(), 'unknown'),
+                                      ('too long', f.succeeded(f.message([f.text_block('cut')], stop='max_tokens')),
+                                       'too_long')):
+            with self.subTest(outcome=name):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                fake = self.fake(answer_finder=outcome, answer_checker=checker())
+                round_, _ = self.code(fake)
+                self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
+                self.assert_done_with_its_questions(round_, reason, questions=1)
+
+    def test_a_stop_before_the_finders_send_ends_the_step_and_the_round_is_done(self):
+        def checker_then_stop(request):
+            jobs.stop_encounter(self.enc, self.user)
+            return f.succeeded(f.checker_message(CHECKER))
+        fake = self.use(f.FakeCoder(reader=f.succeeded(f.reader_message(READER)), checker=checker_then_stop,
+                                    answer_finder=finder(), answer_checker=checker()))
+        round_, job = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assert_done_with_its_questions(round_, 'stopped')
+        self.assertEqual(job.state, Job.SUCCEEDED)
+        self.assertTrue(jobs.is_stopped(self.enc.pk))  # the Stop stays until his next act
+
+    def test_a_stop_during_the_finders_send_sends_no_checker(self):
+        def finder_then_stop(request):
+            jobs.stop_encounter(self.enc, self.user)
+            return finder()
+        fake = self.fake(answer_finder=finder_then_stop, answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
+        self.assert_done_with_its_questions(round_, 'stopped', questions=1)
+        row = Found.objects.get(round=round_)  # the finder's read is kept, its proposal not used without the checker
+        self.assertEqual((row.accepted, row.reason), (False, fable_answers.NOT_CHECKED))
+
+    def test_a_sigterm_during_the_finders_send_sends_no_answer_checker(self):
+        # D-X-57: the stopping flag is read before EACH answer send, not only at the step's start
+        stop = threading.Event()
+
+        def finder_then_sigterm(request):
+            stop.set()  # run_worker's SIGTERM handler sets its event, which jobs.work holds as its stop signal
+            return finder()
+        fake = self.fake(answer_finder=finder_then_sigterm, answer_checker=checker())
+        with jobs.worker_stop_signal(stop.is_set):
+            round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder'])
+        self.assert_done_with_its_questions(round_, 'stopping', questions=1)
+
+    def test_an_exception_inside_the_step_never_fails_the_round(self):
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs.fable_answers, 'structural', side_effect=RuntimeError('synthetic defect')):
+            round_, job = self.code(fake)
+        self.assertEqual(job.state, Job.SUCCEEDED)
+        self.assert_done_with_its_questions(round_, 'error', questions=1)
+
+    def test_a_write_the_guard_cannot_make_either_is_left_to_the_sweep_never_failed(self):
+        # D-X-60: an exception after the combination is written never makes the round FAILED - not even when the
+        # guard's own write fails: the round stays running, the stale sweep cancels it, and a Resume finishes it
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, '_end_search', side_effect=DatabaseError('synthetic: the connection was lost')):
+            round_, job = self.code(fake)
+        self.assertEqual(round_.state, Round.RUNNING)
+        self.assertEqual(job.state, Job.FAILED)
+        self.assertEqual((round_.failure_kind, round_.error), ('', ''))
+        jobs.mark_stale()  # its job ended: the open round's sweep settles it as its stage would have
+        Round.objects.filter(pk=round_.pk).update(created_at=timezone.now() - jobs.timedelta(days=1))
+        jobs.mark_stale()
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, Round.CANCELLED)  # by the deciding sends only: resumable at no cost
+        resumed = self.fake(answer_finder=finder(), answer_checker=checker())
+        self.assertIsNotNone(jobs.resume(self.enc, self.user))
+        self.run_next()
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(resumed.roles(), [])  # every paid read reused: nothing sent again
+        self.assertEqual(Found.objects.filter(round=round_).count(), 1)
+
+
+# --- the answer hold, read again before the acceptance (R3-13; D-F-36) ------------------------------------------------
+
+@SHOW
+class HoldBetweenTests(StepCase):
+    def test_a_hold_set_between_the_checkers_reply_and_the_acceptance_leaves_nothing_accepted(self):
+        def checker_then_hold(request):
+            models.AnswerHold.objects.create(note='Synthetic hold while the checker sent.', set_by=self.user)
+            return checker()
+        fake = self.fake(answer_finder=finder(), answer_checker=checker_then_hold)
+        round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker', 'answer_finder', 'answer_checker'])
+        row = Found.objects.get(round=round_)
+        self.assertEqual((row.accepted, row.reason, row.verdict, row.alone), (False, fable_answers.HOLD, 'agree', True))
+        self.assertEqual(self.searched()['accepted'], 0)
+
+    def test_the_hold_lock_is_taken_before_the_rows_are_written(self):
+        order = []
+        real_lock, real_create = jobs.answer_hold_lock, Found.objects.create
+
+        def lock(**kwargs):
+            order.append('lock')
+            return real_lock(**kwargs)
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        with mock.patch.object(jobs, 'answer_hold_lock', side_effect=lock), \
+                mock.patch.object(Found.objects, 'create', side_effect=lambda **kw: (order.append('row'),
+                                                                                     real_create(**kw))[1]):
+            self.code(fake)
+        self.assertEqual(order, ['lock', 'row'])
+
+
+# --- never a paid answer read sent twice (D-X-58), and the deciding sends (R3-11) -----------------------------------------
+
+@SHOW
+class NeverResendTests(StepCase):
+    def test_the_finder_succeeded_then_the_worker_died_resume_never_sends_it_again(self):
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        self.start()
+        with self.dies_at('provider.counting', nth=4), self.assertRaises(_Crash):  # the answer checker's count
+            jobs.run_job(jobs.claim_next())
+        self.assertEqual([run.state for run in self.answer_runs()], [Run.SUCCEEDED])
+        fake = f.FakeCoder(answer_checker=checker())
+        round_ = self.resumed(fake)
+        self.assertEqual(fake.roles(), ['answer_checker'])  # the reader's, checker's and finder's reads reused
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(Found.objects.filter(round=round_, accepted=True).count(), 1)
+        self.assertEqual(len(self.answer_runs(round_)), 2)
+
+    def test_both_succeeded_then_it_died_before_done_resume_sends_nothing_and_writes_one_row_per_question(self):
+        self.fake(checker_=CHECKER_Q2, answer_finder=finder(r.found('q1'), r.found('q2', answer='Yes: reached.')),
+                  answer_checker=checker(r.verdict('q1'), r.verdict('q2')))
+        self.start()
+        with self.dies_at('answers.searched'), self.assertRaises(_Crash):  # inside the transaction that writes done
+            jobs.run_job(jobs.claim_next())
+        self.assertFalse(Found.objects.filter(round__encounter=self.enc).exists())  # rolled back with it
+        fake = f.FakeCoder()
+        round_ = self.resumed(fake)
+        self.assertEqual(fake.roles(), [])
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual(sorted(Found.objects.filter(round=round_).values_list('question_key', flat=True)),
+                         ['q1', 'q2'])
+        self.assertEqual(self.searched()['rows'], 2)
+
+    def test_an_answer_run_that_did_not_succeed_skips_the_step_on_resume(self):
+        for event, nth, purposes in (('provider.sending', 3, [Run.UNKNOWN]),
+                                     ('provider.sending', 4, [Run.SUCCEEDED, Run.UNKNOWN])):
+            with self.subTest(dies_at=(event, nth)):
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+                self.fake(answer_finder=finder(), answer_checker=checker())
+                self.start()
+                with self.dies_at(event, nth=nth), self.assertRaises(_Crash):  # a send left sending
+                    jobs.run_job(jobs.claim_next())
+                fake = f.FakeCoder()
+                round_ = self.resumed(fake)
+                self.assertEqual([run.state for run in self.answer_runs()], purposes)
+                self.assertEqual(fake.roles(), [])  # nothing sent again
+                self.assertEqual(round_.state, Round.DONE)
+                self.assertFalse(Found.objects.filter(round=round_).exists())
+
+    def test_abandoned_outcome_and_awaiting_reconcile_read_the_deciding_sends_only(self):
+        self.fake(answer_finder=unknown(), answer_checker=checker())
+        round_, _ = self.code()
+        finder_run, = self.answer_runs(round_)
+        self.assertEqual(finder_run.state, Run.UNKNOWN)
+        self.assertEqual(jobs.abandoned_outcome(round_), '')
+        self.assertFalse(jobs.awaiting_reconcile(round_))
+        Run.objects.filter(pk=finder_run.pk).update(state=Run.SENDING)
+        self.assertEqual(jobs.abandoned_outcome(round_), '')
+        self.assertFalse(jobs.awaiting_reconcile(round_))
+
+    def test_spend_the_sweep_and_the_console_count_the_answer_runs(self):
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        round_, _ = self.code()
+        runs = list(Run.objects.filter(encounter=self.enc))
+        self.assertEqual(sorted(run.purpose for run in runs), sorted(jobs.PURPOSES))
+        self.assertEqual(jobs.spent_usd(self.rev), sum((jobs._held_cost(run) for run in runs), Decimal(0)))
+        self.assertEqual(jobs.spent_usd(self.rev), 4 * pricing.cost_usd(f.usage()))
+        self.assertEqual(sorted(run.purpose for run in operator.round_runs(round_)), sorted(jobs.PURPOSES))
+        finder_run = self.answer_runs(round_)[0]
+        Run.objects.filter(pk=finder_run.pk).update(state=Run.SENDING)
+        Round.objects.filter(pk=round_.pk).update(state=Round.RUNNING, created_at=timezone.now() - jobs.timedelta(days=1))
+        jobs.mark_stale()
+        finder_run.refresh_from_db()
+        self.assertEqual(finder_run.state, Run.UNKNOWN)  # settled by the sweep, never left sending
+
+
+# --- the automatic round (R3-12; D-F-34, D-F-44, D-X-62) ----------------------------------------------------------------
+
+@AUTO
+class AutomaticRoundTests(StepCase):
+    def test_every_question_found_starts_exactly_one_automatic_round(self):
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())
+        first, job = self.code(fake)
+        rounds = list(Round.objects.filter(encounter=self.enc).order_by('number'))
+        self.assertEqual(len(rounds), 2)
+        automatic = rounds[1]
+        self.assertEqual((automatic.number, automatic.trigger, automatic.state, automatic.automatic_from_id),
+                         (2, Round.ANSWERS, Round.QUEUED, first.pk))
+        row = Found.objects.get(round=first)
+        self.assertEqual(list(Action.objects.filter(found_answer=row).values_list('action', 'actor_id')),
+                         [(Action.USED_AUTO, None)])
+        self.assertEqual(automatic.context['found'], [{'found_answer': str(row.pk), 'question': Q1,
+                                                       'reading': row.answer, 'quotes': [{'text': QUOTE, 'page': 1}]}])
+        auto_job = Job.objects.get(idempotency_key=f'code:{automatic.pk}')
+        self.assertEqual((auto_job.state, auto_job.requested_by_id), (Job.QUEUED, self.user.pk))
+        queued = [event for event in self.events('coding.round_queued') if event.data.get('automatic')]
+        self.assertEqual(len(queued), 1)
+        self.assertEqual((queued[0].actor_id, queued[0].actor_kind), (None, 'system'))
+        self.assertEqual(queued[0].data, {'round': str(automatic.pk), 'number': 2, 'trigger': 'answers',
+                                          'automatic': True, 'automatic_from': str(first.pk)})
+        self.assertEqual(job.result['answers']['automatic_round'], str(automatic.pk))
+
+    def test_the_automatic_round_searches_nothing_and_carries_the_found_block(self):
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        fake = self.fake(answer_finder=finder(), answer_checker=checker())  # its reader still asks q1
+        self.run_next()
+        automatic = Round.objects.get(encounter=self.enc, number=2)
+        self.assertEqual(automatic.state, Round.DONE)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])  # rule 3: no chain
+        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 2)
+        text = fake.calls[0][1].params['messages'][0]['content'][1]['text']
+        reading = Found.objects.get(round=first).answer
+        self.assertIn(f'{prompts.FOUND_HEADING}\nQ: {Q1}\n'
+                      f'Passage (page 1), the document\'s own words: "{QUOTE}"\n'
+                      f'The coding review read this as: {reading}', text)
+        self.assertNotIn('The practice answered earlier questions', text)  # a found answer is not the practice's
+
+    def test_some_found_or_mode_show_starts_none(self):
+        self.fake(checker_=CHECKER_Q2, answer_finder=finder(r.found('q1'), r.found('q2', answer='Yes: reached.')),
+                  answer_checker=checker(r.verdict('q1'), r.verdict('q2', 'disagree', alone=False)))
+        self.code()
+        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+        self.assertFalse(Action.objects.exists())
+        self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+        self.rev = f.upload(self.enc, self.user)
+        with SHOW:
+            self.fake(answer_finder=finder(), answer_checker=checker())
+            round_, _ = self.code()
+        self.assertTrue(Found.objects.get(round=round_).accepted)
+        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+        self.assertFalse(Action.objects.exists())  # nothing is used for him by default
+
+    def test_a_cpt_studio_question_open_and_every_askable_question_found_starts_none(self):
+        self.fake(reader=READER_STUDIO, checker_=CHECKER_STUDIO, answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        self.assertEqual([item['source'] for item in first.questions], ['reader', 'studio'])
+        self.assertTrue(Found.objects.get(round=first).accepted)  # the one askable question, found
+        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+        self.assertFalse(Action.objects.exists())
+
+    def test_a_member_started_round_with_no_question_starts_none(self):
+        fake = self.fake(reader=NO_QUESTION, checker_=NO_QUESTION_CHECKER, answer_finder=finder(),
+                         answer_checker=checker())
+        round_, _ = self.code(fake)
+        self.assertEqual(fake.roles(), ['reader', 'checker'])
+        self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+
+    def test_stopped_closed_destroyed_held_or_at_the_ceiling_starts_none(self):
+        def stop():
+            jobs.stop_encounter(self.enc, self.user)
+
+        def close():
+            models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+
+        def destroy():
+            models.Encounter.objects.filter(pk=self.enc.pk).update(destroyed_at=timezone.now())
+
+        def hold():
+            models.AnswerHold.objects.create(note='Synthetic hold after the acceptance.', set_by=self.user)
+
+        worst = pricing.worst_case_usd(f.COUNTED, fable_client.MAX_TOKENS, attempts=2)
+        cost = pricing.cost_usd(f.usage())
+        for name, act in (('stopped', stop), ('closed', close), ('destroyed', destroy), ('held', None),
+                          ('ceiling', None)):
+            with self.subTest(case=name):
+                self.ws = f.workspace(f'GI practice ({name})', slug=f.GI)  # its own practice: one case closes one
+                self.user = f.member(self.ws)
+                self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+                self.rev = f.upload(self.enc, self.user)
+
+                def answer_checker(request, act=act):
+                    if act is not None:
+                        act()
+                    return checker()
+                ceiling = str(4 * cost + worst + worst / 2) if name == 'ceiling' else None
+                settings_ = override_settings(DOCUMENT_CEILING_USD=ceiling) if ceiling else override_settings()
+                real_stands = jobs.answer_hold_stands
+                calls = []
+
+                def stands():
+                    calls.append(1)
+                    return real_stands() if name != 'held' or len(calls) < 3 else True
+                with settings_, mock.patch.object(jobs, 'answer_hold_stands', side_effect=stands):
+                    self.fake(answer_finder=finder(), answer_checker=answer_checker)
+                    first, _ = self.code()
+                self.assertEqual(Round.objects.filter(encounter=self.enc).count(), 1)
+                self.assertFalse(Action.objects.filter(found_answer__round__encounter=self.enc).exists())
+                if name in ('held', 'ceiling'):
+                    self.assertTrue(Found.objects.get(round=first).accepted)  # accepted, and still no automatic round
+
+    def test_the_rule_is_never_vacuous(self):
+        # D-X-62: all([]) is True - a round with no question, or a search with no accepted row, starts nothing
+        empty = SimpleNamespace(pk=uuid.uuid4(), questions=[])
+        asked = SimpleNamespace(pk=uuid.uuid4(), questions=[{'id': 'q1', 'text': Q1, 'source': 'reader'}])
+        accepted = {'question_key': 'q1', 'accepted': True}
+        self.assertFalse(jobs.automatic_due(empty, []))
+        self.assertFalse(jobs.automatic_due(empty, [accepted]))
+        self.assertFalse(jobs.automatic_due(asked, []))
+        self.assertFalse(jobs.automatic_due(asked, [{**accepted, 'accepted': False}]))
+        self.assertTrue(jobs.automatic_due(asked, [accepted]))
+        blank = SimpleNamespace(pk=uuid.uuid4(), questions=[{'id': 'q1', 'text': Q1, 'source': 'reader'},
+                                                            {'id': 'q2', 'text': ' ﻿ ', 'source': 'checker'}])
+        self.assertTrue(jobs.automatic_due(blank, [accepted]))  # a blank question is no question (round_questions)
+
+    def test_the_automatic_rounds_acts_are_written_before_it_is_made(self):
+        order = []
+        real_create, real_round = Action.objects.create, Round.objects.create
+
+        def act(**kwargs):
+            order.append('act')
+            return real_create(**kwargs)
+
+        def made(**kwargs):
+            order.append('round')
+            return real_round(**kwargs)
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        round_ = self.start()
+        with mock.patch.object(Action.objects, 'create', side_effect=act), \
+                mock.patch.object(Round.objects, 'create', side_effect=made):
+            self.run_next()
+        self.assertEqual(order, ['act', 'round'])
+
+
+# --- the context and the found block (R3-12; D-X-65, D-X-66) -------------------------------------------------------------
+
+@SHOW
+class ContextTests(StepCase):
+    def test_found_is_in_the_context_only_while_a_found_answer_is_in_force(self):
+        self.fake(answer_finder=finder(), answer_checker=checker())
+        first, _ = self.code()
+        row = Found.objects.get(round=first)
+        self.assertNotIn('found', jobs.context_snapshot(self.enc))  # accepted, nobody has acted on it: not in force
+        Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)
+        self.assertEqual(jobs.context_snapshot(self.enc)['found'],
+                         [{'found_answer': str(row.pk), 'question': Q1, 'reading': row.answer,
+                           'quotes': [{'text': QUOTE, 'page': 1}]}])
+        for action in (Action.REJECTED, Action.WITHDRAWN, Action.CHANGED):
+            with self.subTest(action=action):
+                Action.objects.create(found_answer=row, action=action, actor=self.user)
+                self.assertNotIn('found', jobs.context_snapshot(self.enc))
+                Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)
+        self.assertEqual(set(jobs.context_snapshot(self.enc)), {'service_date', 'insurance', 'answers', 'found'})
+
+    def test_found_answers_are_listed_oldest_first_by_round_then_question(self):
+        rounds = []
+        for number in (1, 2):
+            rounds.append(Round.objects.create(encounter=self.enc, revision=self.rev, number=number,
+                                               trigger=Round.UPLOAD, context={}, state=Round.DONE))
+        made = []
+        for round_, key in ((rounds[1], 'q10'), (rounds[0], 'q2'), (rounds[1], 'q9'), (rounds[0], 'q1')):
+            row = Found.objects.create(round=round_, question_key=key, question=f'Question {key}', outcome='answered',
+                                       answer=f'Reading {key}', quotes=[], verdict='agree', alone=True,
+                                       accepted=True, reason='accepted')
+            Action.objects.create(found_answer=row, action=Action.USED, actor=self.user)
+            made.append(row)
+        self.assertEqual([entry['question'] for entry in jobs.context_snapshot(self.enc)['found']],
+                         ['Question q1', 'Question q2', 'Question q9', 'Question q10'])
+
+    def test_a_context_with_no_found_answer_renders_release_2s_text(self):
+        context = {'service_date': '2026-10-05', 'insurance': 'medicare',
+                   'answers': [{'question': Q1, 'answer': 'Yes.'}]}
+        self.assertEqual(prompts.practice_context(context),
+                         'Information from the practice, entered at upload (not part of the document): date of '
+                         'service: 2026-10-05; insurance: Medicare.\n\nThe practice answered earlier questions:\nQ: '
+                         f'{Q1}\nA: Yes.')
+        self.assertEqual(prompts.practice_context({**context, 'found': []}), prompts.practice_context(context))
+
+    def test_the_found_block_puts_the_passages_apart_from_the_readings(self):
+        context = {'service_date': '2026-10-05', 'insurance': 'medicare', 'answers': [],
+                   'found': [{'found_answer': str(uuid.uuid4()), 'question': Q1, 'reading': 'Two biopsies were taken.',
+                              'quotes': [{'text': 'Biopsies x2 from the cecum.', 'page': 2},
+                                         {'text': 'Cold forceps used.', 'page': None}]},
+                             {'found_answer': str(uuid.uuid4()), 'question': Q2, 'reading': 'The cecum was reached.',
+                              'quotes': [{'text': 'Cecum reached.', 'page': 1}]}]}
+        self.assertEqual(prompts.practice_context(context), (
+            'Information from the practice, entered at upload (not part of the document): date of service: '
+            '2026-10-05; insurance: Medicare.\n\n'
+            "Passages found in the document for earlier questions, and how the coding review read them (not the "
+            "practice's answers; read each passage in the document):\n"
+            f'Q: {Q1}\n'
+            'Passage (page 2), the document\'s own words: "Biopsies x2 from the cecum."\n'
+            'Passage, the document\'s own words: "Cold forceps used."\n'
+            'The coding review read this as: Two biopsies were taken.\n'
+            f'Q: {Q2}\n'
+            'Passage (page 1), the document\'s own words: "Cecum reached."\n'
+            'The coding review read this as: The cecum was reached.'))
+        self.assertNotIn(context['found'][0]['found_answer'], prompts.practice_context(context))
+
+
+# --- the stopping flag (D-X-57) ----------------------------------------------------------------------------------------
+
+class StopSignalTests(SimpleTestCase):
+    def test_work_and_drain_hold_their_should_stop_as_the_stop_signal(self):
+        for name in ('work', 'drain'):
+            with self.subTest(entry=name):
+                stop = threading.Event()
+                seen = []
+
+                def threads(*args, **kwargs):
+                    seen.append(jobs.worker_stopping())
+                    stop.set()
+                    seen.append(jobs.worker_stopping())
+                with mock.patch.object(jobs, '_run_threads', side_effect=threads), \
+                        mock.patch.object(jobs, 'remove_stale_work_dirs'), mock.patch.object(jobs, 'mark_stale'), \
+                        mock.patch.object(jobs.connection, 'close'):
+                    getattr(jobs, name)(stop.is_set, threads=1)
+                self.assertEqual(seen, [False, True])
+                self.assertFalse(jobs.worker_stopping())  # released when it returns
+
+    def test_a_stop_signal_that_cannot_answer_is_read_as_a_stop(self):
+        def broken():
+            raise RuntimeError('synthetic')
+        with jobs.worker_stop_signal(broken):
+            self.assertTrue(jobs.worker_stopping())
+        self.assertFalse(jobs.worker_stopping())
+
+    def test_the_stale_seconds_cover_a_rounds_four_sends(self):
+        self.assertEqual(jobs.CODE_STALE_SECONDS, 5400)  # D-F-20; ops/test_install_coding.py holds the rule
+        self.assertEqual(jobs.stale_threshold(jobs.CODE), 5400)

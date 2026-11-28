@@ -28,6 +28,14 @@ C-Q1). The round stores its diagnoses beside its codes, never inside them (Codin
 entry each, as they were made (CodingRound.diagnosis_reference: D-X-81's nested shape, _diagnosis_fields). Nothing here
 holds, drops or changes a code or a status: the lists' facts are shown and, with 'checker', given to the checker (D358;
 the owner's D435).
+
+The answer step (release 3, R3-11 and R3-12; lane A). With AUTO_ANSWER on, after the combination the round is written
+running with its codes and questions, the finder and the answer checker read its own document for the answers to its
+own questions (studio.fable.answers), and the round is written done with one found-answer row per askable question -
+each send under the same discipline, a paid answer read never sent again, and nothing that ends the step early ever
+failing, cancelling or queuing the round again. In mode auto, a round whose every question was found starts the
+automatic round, which never searches. PURPOSES counts the four coding sends; DECIDING_PURPOSES the two that decide
+how a round ends. The next round's context names the found answers in force (context_snapshot's found).
 """
 from __future__ import annotations
 
@@ -43,11 +51,11 @@ import uuid
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from types import SimpleNamespace
-from typing import Optional
+from typing import NamedTuple, Optional
 
 from django.conf import settings
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from . import audit, features, models, state
@@ -57,6 +65,7 @@ from .fable import (BUSY, CEILING, CONVERT, DECLINED, DOCUMENT, FAILED, HOLD, ST
 # The sender (studio.fable.client, and the Anthropic SDK it loads) is imported where a worker's send needs it - in
 # _live_gate, _code and _send - never here: the web imports this module and never sends (release 2, R2-4); the worker
 # loads it at its start (studio/management/commands/run_worker.py). tests/test_web_process.py holds both.
+from .fable import answers as fable_answers
 from .fable import document as fable_document
 from .fable import pricing, prompts
 from .fable import result as fable_result
@@ -69,7 +78,16 @@ READER, CHECKER = 'coding_reader', 'coding_checker'  # ProviderRun.purpose of it
 # Release 3 (FEATURES-SPEC R3-11; D-F-14): ProviderRun.purpose of the document search's two sends, the finder's and the
 # answer checker's (13 and 14 of the column's 16 characters; studio_run_round3 names both, migration 0028)
 ANSWER_FINDER, ANSWER_CHECKER = 'answer_finder', 'answer_checker'
-PURPOSES = (READER, CHECKER)
+ANSWER_PURPOSES = (ANSWER_FINDER, ANSWER_CHECKER)
+# Release 3, the purposes split (R3-11): PURPOSES is every coding send of a round - the reader's first (ops/bench reads
+# PURPOSES[0] as the reader's), the checker's, then the document search's two - so spend (spent_usd), the stale sweep
+# (mark_stale), the operator's round card, the console and the installer's close and undo hazards count and settle the
+# answer runs with no change to their code. DECIDING_PURPOSES are the two sends that decide how a round ends: an answer
+# run never decides it (abandoned_outcome) and never holds back a Resume, a Retry or a member's act on the answers
+# endpoint (awaiting_reconcile). studio_run_round serves lookups of the deciding two, studio_run_round3 of all four
+# (migration 0028; tests/test_models.py pins both conditions to these two names).
+PURPOSES = (READER, CHECKER, ANSWER_FINDER, ANSWER_CHECKER)
+DECIDING_PURPOSES = (READER, CHECKER)
 # Release 3 (ruling D-X-68): what the console calls each coding send - the round card's runs (studio.operator.run_view)
 # and the standing holds' runs (templates/studio/ops_index.html) - and D431's tab once it merges
 PURPOSE_LABELS = {READER: 'Coding review', CHECKER: 'Second check', ANSWER_FINDER: 'Document search',
@@ -104,10 +122,14 @@ INSURANCE = ('medicare', 'medicaid', 'commercial', 'unknown')
 QUEUE_DEADLINE = timedelta(minutes=120)
 REQUEUE_SECONDS = 2  # a job queued again (no free slot) waits this long in its thread
 STALE_SWEEP_SECONDS = 60  # how often the running worker settles stages a dead thread or process left 'running'
-# A running code job no thread of this process runs is taken for dead after this long: two sends of up to 96,000
-# output tokens (about 1,000 s each at the slowest rate measured, 100 tokens a second, whatever the effort: the bound is
-# max_tokens at that rate) and the document's preparation, with margin. The worker's own threads are never swept (_live).
-CODE_STALE_SECONDS = 3600
+# A running code job no thread of this process runs is taken for dead after this long: a round's four sends of up to
+# 96,000 output tokens each - the reader's, the checker's and, from release 3, the document search's two (R3-11) -
+# at about 1,000 s each at the slowest rate measured (100 tokens a second, whatever the effort: the bound is max_tokens
+# at that rate), and the document's preparation (D-F-20: 3,600 s before release 3, which covered the coder's two sends).
+# Never below the worker's stop timeout (ops/install.py STOP_SECONDS; ops/test_install_coding.py StopBoundTests holds
+# the rule): a worker asked to stop sends no answer send (worker_stopping), so a parked worker can still finish only
+# the coder's two. The worker's own threads are never swept (_live).
+CODE_STALE_SECONDS = 5400
 RECONCILE_NOTE_CHARS = 12
 STOPPED_MESSAGE = 'Stopped by a workspace member; nothing more was sent.'
 BUSY_MESSAGE = 'Wait for processing to finish (or stop it) first.'
@@ -209,7 +231,13 @@ def context_snapshot(encounter) -> dict:
     the answers endpoint's: studio.decisions.record_changes), the correction under CORRECTED_DATE_KEY (D-X-65, R3-14,
     D-F-31; refutation round 1, A-r1-idempotent-1): the round's coder is told it (prompts.practice_context) and the
     official lists are read for it (_lists_date), as its page reads it (studio.customer.round_service_date); the date
-    entered at upload stays under service_date. A round with neither key stores release 2's context exactly."""
+    entered at upload stays under service_date. Release 3 (R3-12; D-X-65, D-F-33): under FOUND_KEY, every found
+    answer in force on the encounter (found_answers_in_force: accepted, its latest act a use - not changed, rejected or
+    withdrawn), oldest first, each {'found_answer': its id, 'question': as asked, 'reading': the finder's sentence,
+    'quotes': [{'text', 'page'}] - the API's located passages} - only when at least one is in force: its coder is shown
+    the passages apart from the coding review's readings (prompts.practice_context), and a withdrawal, the holds list,
+    Resume and the agent refusal read the ids (found_named). A round with none of the three keys stores release 2's
+    context exactly."""
     values = encounter.user_values if isinstance(encounter.user_values, dict) else {}
     service_date = values.get('service_date')
     insurance = values.get('insurance')
@@ -223,7 +251,42 @@ def context_snapshot(encounter) -> dict:
         corrected = values.get(CORRECTED_DATE_KEY)
         if isinstance(corrected, str) and corrected.strip():
             context[CORRECTED_DATE_KEY] = corrected
+    found = found_answers_in_force(encounter.pk)
+    if found:  # D-X-65: the key only when one is in force, so a round with none keeps release 2's context
+        context[FOUND_KEY] = [{'found_answer': str(row.pk), 'question': row.question, 'reading': row.answer,
+                               'quotes': [{'text': quote['text'], 'page': quote.get('page')} for quote in row.quotes
+                                          if isinstance(quote, dict) and isinstance(quote.get('text'), str)]}
+                              for row in found]
     return context
+
+
+# Release 3 (R3-12): the key of a round's context naming the found answers in force when it was made (context_snapshot)
+FOUND_KEY = 'found'
+
+
+def found_answers_in_force(encounter_id) -> list:
+    """Every found answer in force on the encounter (studio.decisions.found_in_force, the one rule: accepted, and its
+    latest act a use - used or used_auto), oldest first: its round's number, then its question's place in the round
+    (q1, q2, ..., read as numbers), never a random id's order. Two statements, the second only when the encounter has an
+    accepted found answer; none when it has none (every release-2 encounter)."""
+    from . import decisions  # here: studio.decisions imports this module
+
+    Found, Action = models.FoundAnswer, models.FoundAnswerAction
+    rows = list(Found.objects.filter(round__encounter_id=encounter_id, accepted=True)
+                .annotate(round_number=F('round__number')))
+    if not rows:
+        return []
+    last = {key: action for key, action in (
+        Action.objects.filter(found_answer_id__in=[row.pk for row in rows]).order_by('found_answer_id', '-pk')
+        .distinct('found_answer_id').values_list('found_answer_id', 'action'))}
+    kept = [row for row in rows if decisions.found_in_force(row, last.get(row.pk))]
+    return sorted(kept, key=lambda row: (row.round_number, _question_place(row.question_key), row.created_at))
+
+
+def _question_place(key) -> int:
+    """A round's question id ('q12') as its place among the round's questions (12); one that is no such id last."""
+    text = key[1:] if isinstance(key, str) and key[:1] == 'q' else ''
+    return int(text) if text.isascii() and text.isdigit() else 10 ** 18
 
 
 def icd10_mode_for(encounter) -> str:
@@ -291,8 +354,10 @@ def stop_encounter(encounter, user):
 def awaiting_reconcile(round_) -> bool:
     """Whether a send of ``round_`` may have reached the vendor with no outcome known and no operator's reconcile yet: an
     UNKNOWN run not reconciled, or a run still marked sending whose stage no longer records it. Resume and Retry of the
-    round wait for the reconcile (FIX-SPEC 4), so that read is not sent again, by anyone, before someone has looked."""
-    return Run.objects.filter(purpose__in=PURPOSES, scope__round=str(round_.pk)).filter(
+    round wait for the reconcile (FIX-SPEC 4), so that read is not sent again, by anyone, before someone has looked.
+    Release 3 (R3-11): the deciding sends only (DECIDING_PURPOSES) - an answer send of the round is never sent again
+    either way (the answer step's rule 6), so its unknown outcome holds nothing back."""
+    return Run.objects.filter(purpose__in=DECIDING_PURPOSES, scope__round=str(round_.pk)).filter(
         Q(state=Run.SENDING) | Q(state=Run.UNKNOWN, reconciled_at__isnull=True)).exists()
 
 
@@ -642,7 +707,9 @@ def stage_code(job):
     """Code one round (BUILD-SPEC 3): (1) refuse when stopped; the round runs. (2) Prepare the document. (3) Before each
     send, the spend check and a provider slot. (4) The READER, unless this round already has a succeeded reader run.
     (5) Parse; an unreadable answer fails the round. (6) The CHECKER, by the same rules. (7) Combine and write the
-    round. (8) run_job refreshes the encounter state."""
+    round - release 3: done, or, when the answer step runs, running and then done with its found answers
+    (_answer_step), which never fails the round (AnswerStepUnsettled leaves it to the stale sweep). (8) run_job
+    refreshes the encounter state."""
     round_ = _job_round(job)
     if round_ is None:
         raise StageFailure('This job names no coding round.')
@@ -657,6 +724,10 @@ def stage_code(job):
         _update_round(round_, state=Round.CANCELLED, finished_at=timezone.now())
         raise
     except StageFailure:
+        raise
+    except AnswerStepUnsettled:
+        # release 3 (D-X-60): the round's coding is finished and written, and even the answer step's guard could not
+        # write it done (a lost connection): the stale sweep settles it - cancelled, resumable at no cost - never this
         raise
     except Exception:
         log.exception('the coding stage failed unexpectedly for round %s', round_.pk)
@@ -725,16 +796,401 @@ def _code(job, round_):
     sections_read = fable_result.diagnosis_sections_read(reader_message, checker_message) if icd10 else True
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read)
     found = _diagnosis_fields(round_, first, combined) if icd10 else {}  # release 3 (R3-8): the second lookup
-    _update_round(round_, checker_result=checker, codes=combined['codes'], questions=combined['questions'],
-                  problems=combined['problems'],
-                  citations=fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10)),
-                  **found, state=Round.DONE, error='', failure_kind='', finished_at=timezone.now())
-    audit.record(encounter.workspace, 'coding.round_done', encounter=encounter, round=str(round_.pk),
-                 codes=len(combined['codes']), questions=len(combined['questions']),
-                 **({'diagnoses': len(found['diagnoses'])} if icd10 else {}))
+    written = dict(checker_result=checker, codes=combined['codes'], questions=combined['questions'],
+                   problems=combined['problems'],
+                   citations=fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10)), **found)
+    round_done = {'codes': len(combined['codes']), 'questions': len(combined['questions']),
+                  **({'diagnoses': len(found['diagnoses'])} if icd10 else {})}  # coding.round_done's counts
     done = {'round': str(round_.pk), 'reader_run': str(reader_run.pk), 'checker_run': str(checker_run.pk),
             'codes': len(combined['codes'])}
-    return {**done, 'diagnoses': len(found['diagnoses'])} if icd10 else done
+    done = {**done, 'diagnoses': len(found['diagnoses'])} if icd10 else done
+    # release 3 (R3-11; D-X-60): the answer step's rules, read before any write - a round that skips the step is
+    # written once, done, exactly as release 2 writes it
+    plan = _answer_plan(job, round_, combined['questions'], list(combined['codes']) + list(found.get('diagnoses') or []))
+    if plan is None:
+        _update_round(round_, **written, state=Round.DONE, error='', failure_kind='', finished_at=timezone.now())
+        audit.record(encounter.workspace, 'coding.round_done', encounter=encounter, round=str(round_.pk), **round_done)
+        return done
+    # a round that runs it is written running with its codes, questions and diagnoses ("Looking for answers in the
+    # document"), then done in one transaction with its found answers (_answer_step)
+    _update_round(round_, **written)
+    return {**done, **_answer_step(job, round_, document, coder, plan, round_done)}
+
+
+# --- release 3: the answer step, the document search inside the code job (FEATURES-SPEC R3-11 and R3-12; D-F-9 to ----
+# D-F-22, D-F-34, D-F-36, D-F-44, D-F-49; rulings D-X-57, D-X-58, D-X-60, D-X-61, D-X-62) ---------------------------------
+# After the combination and before the doctor is asked, the finder reads the round's own document for the answers to
+# the round's own questions, and the answer checker reads each proposal against it (studio.fable.answers: the requests,
+# the strict reading of both replies, V0 and the agree rule, the rows). The step lives inside the code job (D-F-9),
+# never as a job of its own, and it never fails, cancels or queues its round again: whatever ends it - a hold, the
+# ceiling, a failed count, no free provider slot, a Stop, the worker stopping, an unknown, failed or too-long answer,
+# an unreadable or malformed reply, an exception - the round is written done with its codes and questions, the reason
+# kept in its answer_result and in its answers.searched audit row. Every send it makes is a send of _send's discipline
+# (the Stop, the holds, the free count audited first, the ceiling, a slot, the run reserved before any network I/O),
+# with _answer_refused for its refusals; a paid answer read is never sent again (D-X-58).
+
+AUTO_ANSWER_SEARCHES = ('show', 'auto')  # AUTO_ANSWER's modes that run the step (rule 1); 'off' runs none
+AUTO_ANSWER_AUTOMATIC = 'auto'  # the mode in which a fully answered round starts the automatic round (policy P1)
+# Why the step ended early - answer_result's 'skipped' and answers.searched's 'reason' - when it is none of the kinds a
+# refusal or a run gives (studio.fable's hold, ceiling, busy, unknown, failed, too_long, declined, unavailable,
+# unreadable) nor studio.fable.answers.MALFORMED: fixed words, never text of the document or of a reply
+STEP_STOPPED = 'stopped'  # a member's Stop, seen before an answer send
+STEP_STOPPING = 'stopping'  # the worker was asked to stop (D-X-57)
+STEP_CHANGED = 'changed'  # a succeeded answer run kept from an earlier pass was made for another request than this one
+STEP_ERROR = 'error'  # an exception inside the step (logged)
+
+
+class AnswerSkipped(Exception):
+    """The document search ends early for ``kind`` (a fixed word): a refusal inside an answer send (_send's and
+    _worst_case's ``refused``: a hold, the ceiling, a failed count, an outcome that could not be recorded), the worker
+    stopping, or a kept run made for another request. The round is written done with its questions, never failed."""
+
+    def __init__(self, kind: str):
+        super().__init__(kind)
+        self.kind = kind
+
+
+class AnswerStepUnsettled(Exception):
+    """Even the answer step's guard could not write its round done (a lost connection, say): the round is left running
+    for the stale sweep - cancelled, and resumable at no cost, its paid reads reused - and stage_code never fails it
+    (D-X-60)."""
+
+
+def _answer_refused(round_, kind, **_unused):
+    """The answer step's ``refused`` (R3-11; D-F-49, D-X-60): in place of _fail - never around it - a refusal inside an
+    answer send ends the step, never the round."""
+    raise AnswerSkipped(kind)
+
+
+class AnswerPlan(NamedTuple):
+    """A round that runs the step (_answer_plan): ``mode`` AUTO_ANSWER in force ('show' or 'auto'); ``questions`` the
+    askable questions (studio.fable.answers.askable), in order; ``rows`` the round's lines the questions may name (its
+    codes, and its diagnoses with ICD-10 on); ``finder_run`` and ``checker_run`` a succeeded run of each answer purpose
+    an earlier pass of the round made, reused (D-X-58), None for one never made."""
+    mode: str
+    questions: list
+    rows: list
+    finder_run: Optional[object]
+    checker_run: Optional[object]
+
+
+def _answer_plan(job, round_, questions, rows) -> Optional[AnswerPlan]:
+    """R3-11's rules, read in their order before anything of the step is written (D-X-60); None as soon as one fails -
+    the step is skipped, and the round is written once, done, exactly as release 2 writes it:
+      1. AUTO_ANSWER is 'show' or 'auto' in the encounter's workspace (studio.features.for_workspace, read live: D-X-54);
+      2. no answer hold stands (read again before the acceptance and before an automatic round, D-F-36);
+      3. a member started the round (automatic_from is null): an automatic round never searches - no chain;
+      4. no member has spoken on the round's revision (_practice_spoke): once the practice has, its later questions go
+         to the doctor, and a question worded again after his answer is never answered against it (D-F-34);
+      5. askable questions exist (studio.fable.answers.askable: not CPT Studio's own, and none whose text equals a
+         question the practice answered on this encounter, or one with a found answer in force there);
+      6. no answer run of the round exists that did not succeed - a Resume never sends one again (D-X-58) - and a
+         succeeded one is reused, per purpose;
+      7. the worker is not stopping (worker_stopping; read again before each answer send, D-X-57)."""
+    workspace = models.Workspace.objects.select_related('category').get(pk=job.encounter.workspace_id)
+    _icd10, mode = features.for_workspace(workspace)
+    if mode not in AUTO_ANSWER_SEARCHES:
+        return None
+    if answer_hold_stands():
+        return None
+    if round_.automatic_from_id is not None:
+        return None
+    if _practice_spoke(round_):
+        return None
+    answered = list(models.CodingAnswer.objects.filter(encounter_id=round_.encounter_id)
+                    .values_list('question', flat=True))
+    in_force = [row.question for row in found_answers_in_force(round_.encounter_id)]
+    askable = fable_answers.askable(questions, answered=answered, in_force=in_force)
+    if not askable:
+        return None
+    runs = answer_runs(round_)
+    if any(run.state != Run.SUCCEEDED for run in runs):
+        return None
+    if worker_stopping():
+        return None
+    kept = {purpose: next((run for run in runs if run.purpose == purpose), None) for purpose in ANSWER_PURPOSES}
+    return AnswerPlan(mode, askable, list(rows), kept[ANSWER_FINDER], kept[ANSWER_CHECKER])
+
+
+def answer_runs(round_) -> list:
+    """Every answer run of ``round_`` (the finder's and the answer checker's: ANSWER_PURPOSES), oldest first - one
+    statement, on studio_run_round3 (tests/test_models.py reads its plan)."""
+    return list(Run.objects.filter(purpose__in=ANSWER_PURPOSES, scope__round=str(round_.pk)).order_by('created_at', 'pk'))
+
+
+def _practice_spoke(round_) -> bool:
+    """Rule 4 (R3-11; D-F-34; AHIMA 2026 IX, XI.II): whether a member has spoken on ``round_``'s revision - typed an
+    answer (a CodingAnswer: his chosen passage and his change of a found answer are typed answers too), or rejected or
+    changed a found answer - on a round of that revision, or at any time since that revision was made. The second clause
+    fails closed: an act on an earlier revision's found answer made while this revision is the document's (a "Not
+    right" on an answer still in force) is spoken on this revision too, so a question just refused is never searched
+    again in the same document. Two statements at most."""
+    since = models.SourceRevision.objects.filter(pk=round_.revision_id).values_list('created_at', flat=True).first()
+    here = Q(round__revision_id=round_.revision_id) | Q(answered_at__gte=since)
+    if models.CodingAnswer.objects.filter(encounter_id=round_.encounter_id).filter(here).exists():
+        return True
+    Action = models.FoundAnswerAction
+    return Action.objects.filter(found_answer__round__encounter_id=round_.encounter_id,
+                                 action__in=(Action.REJECTED, Action.CHANGED)).filter(
+        Q(found_answer__round__revision_id=round_.revision_id) | Q(created_at__gte=since)).exists()
+
+
+class _Search:
+    """What the step's sends gave (_search), for the write that ends the step (_end_search)."""
+    __slots__ = ('finder', 'checker', 'skipped', 'looked')
+
+    def __init__(self):
+        self.finder = None  # the finder's reply as read (studio.fable.answers.Reply), None when none was read
+        self.checker = None  # the answer checker's, likewise
+        self.skipped = ''  # why the step ended early; '' when it ran to the end
+        self.looked = False  # whether the askable questions reached the finder: its run answered, or was reused
+
+
+def _answer_step(job, round_, document, coder, plan, round_done) -> dict:
+    """The document search of ``round_``, written running with its codes, questions and diagnoses (R3-11): the sends
+    (_search), then the write that ends the step (_end_search). Whatever ends the sends - a refusal (AnswerSkipped), a
+    Stop (StageCancelled, which would otherwise cancel the round), no free slot (Requeue, which would otherwise queue a
+    round whose coding is finished until its deadline cancels it: D-F-49), an exception - only ends the search; the
+    round is written done. If that write fails, the guard writes the round done with its questions and no row; if the
+    guard's write fails too, AnswerStepUnsettled leaves the round to the stale sweep (D-X-60). The job's result for the
+    step: {'answers': {...}}."""
+    search = _Search()
+    try:
+        _search(job, round_, document, coder, plan, search)
+    except AnswerSkipped as exc:
+        search.skipped = exc.kind
+    except StageCancelled:
+        search.skipped = STEP_STOPPED
+    except Requeue:
+        search.skipped = BUSY
+    except Exception:  # noqa: BLE001 - logged; the step never fails its round (D-X-60)
+        log.exception('the answer step failed unexpectedly for round %s', round_.pk)
+        search.skipped = STEP_ERROR
+    try:
+        return _end_search(job, round_, document, plan, search, round_done)
+    except Exception:  # noqa: BLE001 - logged; the guard below writes the round done with its questions
+        log.exception('the answer step could not record the search of round %s', round_.pk)
+    try:
+        return _end_search(job, round_, document, plan, search, round_done, guard=True)
+    except Exception as exc:  # noqa: BLE001 - logged; the stale sweep settles the round (D-X-60)
+        log.exception('the answer step could not write round %s done', round_.pk)
+        raise AnswerStepUnsettled(str(round_.pk)) from exc
+
+
+def _search(job, round_, document, coder, plan, search):
+    """The step's sends (R3-10, R3-11): the finder, then - only when a proposal passed V0's structural part - the
+    answer checker. Each is a succeeded run of the round kept from an earlier pass when there is one (D-X-58: reused
+    only for the very request this pass builds, its sha256 equal - else nothing is read from it and nothing is sent,
+    STEP_CHANGED), else sent through _send with _answer_refused, the worker's stopping flag read again just before it
+    (D-X-57). Each run's outcome is read here, never through _settled, which would fail the round: a run that did not
+    succeed, or whose stored answer cannot be read, ends the search with its kind; so do an unreadable and a malformed
+    finder reply, which give no row (D-X-61, D-X-83), and no checker is sent for them."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    effort = settings.ANSWER_EFFORT
+    request = fable_answers.finder_request(document=document, questions=plan.questions, rows=plan.rows,
+                                           context=context, effort=effort)
+    run = _answer_run(job, round_, ANSWER_FINDER, request, coder, plan.finder_run)
+    search.looked = True
+    message = _answer_message(run, search)
+    if message is None:
+        return
+    search.finder = fable_answers.read_finder(message, plan.questions)
+    if search.finder.entries is None:
+        search.skipped = UNREADABLE
+        return
+    if search.finder.malformed:
+        search.skipped = fable_answers.MALFORMED
+        return
+    proposed = fable_answers.proposals(fable_answers.structural(plan.questions, search.finder, document))
+    if not proposed:
+        return
+    request = fable_answers.checker_request(document=document, proposed=proposed, questions=plan.questions,
+                                            rows=plan.rows, context=context, effort=effort)
+    run = _answer_run(job, round_, ANSWER_CHECKER, request, coder, plan.checker_run)
+    message = _answer_message(run, search)
+    if message is None:
+        return
+    search.checker = fable_answers.read_checker(message, proposed)
+
+
+def _answer_run(job, round_, purpose, request, coder, kept):
+    """The run of one answer send: ``kept`` - a succeeded run of the purpose an earlier pass made - when it was made for
+    this very request (AnswerSkipped STEP_CHANGED otherwise: a paid read is never sent again, and never read against
+    another request), else a new send, unless the worker was asked to stop (AnswerSkipped STEP_STOPPING; D-X-57)."""
+    if kept is not None:
+        if kept.request_sha256 != request.sha256:
+            raise AnswerSkipped(STEP_CHANGED)
+        return kept
+    if worker_stopping():
+        raise AnswerSkipped(STEP_STOPPING)
+    return _send(job, round_, purpose, request, coder, refused=_answer_refused)
+
+
+def _answer_message(run, search) -> Optional[dict]:
+    """The final message of a succeeded answer run, read here - never through _settled (R3-11) -; None, with the
+    search's reason set to the run's own kind, for any other outcome or a stored answer that cannot be read."""
+    if run.state != Run.SUCCEEDED:
+        search.skipped = (run.scope or {}).get('failure_kind') or {
+            Run.UNKNOWN: UNKNOWN, Run.NOT_SENT: UNAVAILABLE, Run.CANCELLED: STEP_STOPPED}.get(run.state, FAILED)
+        return None
+    try:
+        return stored_message(run)
+    except ValueError:
+        search.skipped = UNREADABLE
+        return None
+
+
+def _end_search(job, round_, document, plan, search, round_done, *, guard=False) -> dict:
+    """The write that ends the step (R3-11, R3-13; D-X-58, D-X-61), in one transaction: the answer hold's lock (shared)
+    and then the encounter's row - the order studio.jobs' answer hold gives every act on found answers -, the round's
+    row, and nothing at all when the round is no longer running (it was settled meanwhile: no write over another's);
+    the hold read again right before the acceptance (D-F-36: a hold set while the checker was sending leaves nothing
+    accepted); one FoundAnswer row per askable question, accepted or not (studio.fable.answers.found_rows: none when no
+    finder reply was read, for an unreadable one and for a malformed reply of either); the round's answer_result
+    (studio.fable.answers.result_record); the round done; answers.searched - ids and counts only: the askable questions
+    sent to the finder (0 when none reached it, so no sentence claims a search), the found answers accepted, the rows
+    written, the reason ('' when the search ran to its end) -; coding.round_done as release 2 writes it; and with
+    AUTO_ANSWER=auto, when policy P1 holds (automatic_due), the automatic round (_queue_automatic_round). ``guard``: the
+    write after that one failed (D-X-60) - no row, the round done with its questions, the reason STEP_ERROR, no
+    automatic round."""
+    _fresh_connection()
+    encounter = job.encounter
+    with transaction.atomic():
+        answer_hold_lock()
+        locked = _locked(encounter)
+        current = Round.objects.select_for_update().filter(pk=round_.pk).values_list('state', flat=True).first()
+        if current != Round.RUNNING:
+            log.warning('round %s was settled (%s) while its answer step ran; nothing of the step is written',
+                        round_.pk, current)
+            return {'answers': {'skipped': 'settled', 'rows': 0}}
+        if guard:
+            rows, record = [], fable_answers.result_record(skipped=STEP_ERROR)
+        else:
+            held = answer_hold_stands()
+            rows = [] if search.finder is None else fable_answers.found_rows(
+                plan.questions, search.finder, search.checker, document=document, held=held)
+            record = fable_answers.result_record(finder=search.finder, checker=search.checker, rows=rows,
+                                                 skipped=search.skipped)
+            rows = rows if record['rows'] else []
+        for row in rows:
+            models.FoundAnswer.objects.create(round_id=round_.pk, **row)
+        accepted = sum(1 for row in rows if row['accepted'] is True)
+        asked = len(plan.questions) if search.looked else 0
+        _update_round(round_, answer_result=record, state=Round.DONE, error='', failure_kind='',
+                      finished_at=timezone.now())
+        audit.record(encounter.workspace, 'answers.searched', encounter=encounter, round=str(round_.pk),
+                     number=round_.number, questions=asked, accepted=accepted, rows=len(rows),
+                     reason=record['skipped'])
+        audit.record(encounter.workspace, 'coding.round_done', encounter=encounter, round=str(round_.pk), **round_done)
+        automatic = None
+        if not guard and plan.mode == AUTO_ANSWER_AUTOMATIC and automatic_due(round_, rows):
+            automatic = _queue_automatic_round(job, round_, locked)
+    return {'answers': {'questions': asked, 'accepted': accepted, 'rows': len(rows), 'skipped': record['skipped'],
+                        'automatic_round': str(automatic.pk) if automatic is not None else None}}
+
+
+def automatic_due(round_, rows) -> bool:
+    """Policy P1's condition (R3-12; D-F-34, D-X-62): at least one found answer accepted, and every question of the round
+    - of every source, CPT Studio's own included (studio.decisions.round_questions: each whose text is not blank) - has
+    an accepted one among ``rows`` (the search's rows). Never vacuous: a round with no question, or a search that wrote
+    no accepted row (an unreadable or malformed reply, a hold), starts nothing; and one question that was not searched
+    (CPT Studio's own, or one already answered) goes to the doctor beside the found answers."""
+    from . import decisions  # here: studio.decisions imports this module
+
+    accepted = {row['question_key'] for row in rows if isinstance(row, dict) and row.get('accepted') is True}
+    asked = [question.get('id') for _, question in decisions.round_questions(round_)]
+    return bool(accepted) and bool(asked) and all(ident in accepted for ident in asked)
+
+
+def _queue_automatic_round(job, round_, locked):
+    """Policy P1 (R3-12; D-F-34, D-F-44, D-X-62): round N+1 of ``round_``'s revision - trigger answers, automatic_from
+    round N - and its code job, made inside the transaction that writes round N done, after the answer hold's shared
+    lock and the encounter's row (``locked``). It makes start_round's checks but "busy" (its own job is the one running)
+    and never lifts a Stop: it starts nothing when the encounter is stopped (its Stop, or this job's), the practice
+    closed, the document destroyed, another round made meanwhile, an answer hold standing (read again, D-F-36), or when
+    what the revision has spent plus twice one send's worst case - the reader's, from its counted input - passes the
+    ceiling (_automatic_over_ceiling). Then, in this order (D-X-62): one used_auto act per accepted found answer of
+    round N, with no actor, so the new round's context - snapshotted as it is made - names them in force; round N+1;
+    its job, requested by the member whose job codes round N (kept only for the live gate's owner-or-reviewer rule,
+    _live_gate); coding.round_queued {round, number, trigger, automatic: true, automatic_from}, written with no actor
+    (actor_kind system, D-F-44). The new round, or None."""
+    if locked.destroyed_at is not None or practice_closed(locked.workspace_id):
+        return None
+    if locked.stopped_at is not None or _stop_requested(job, locked):
+        return None
+    last = latest_round(locked)
+    if last is None or last.pk != round_.pk:
+        return None
+    if answer_hold_stands():
+        return None
+    if _automatic_over_ceiling(round_):
+        return None
+    Action = models.FoundAnswerAction
+    accepted = sorted(models.FoundAnswer.objects.filter(round_id=round_.pk, accepted=True),
+                      key=lambda row: (_question_place(row.question_key), row.created_at))
+    for row in accepted:
+        Action.objects.create(found_answer=row, action=Action.USED_AUTO, actor=None)
+    automatic = Round.objects.create(encounter=locked, revision_id=round_.revision_id, number=round_.number + 1,
+                                     trigger=Round.ANSWERS, context=context_snapshot(locked), automatic_from=round_)
+    enqueue(CODE, encounter=locked, revision=round_.revision, key=f'{CODE}:{automatic.pk}', requested_by=job.requested_by)
+    audit.record(locked.workspace, 'coding.round_queued', encounter=locked, round=str(automatic.pk),
+                 number=automatic.number, trigger=Round.ANSWERS, automatic=True, automatic_from=str(round_.pk))
+    state.refresh(locked)
+    return automatic
+
+
+def _automatic_over_ceiling(round_) -> bool:
+    """Whether the automatic round would pass the document's ceiling (R3-12): what the revision has spent (spent_usd: the
+    answer runs included) plus twice the worst case of one send - the reader's, as its run was reserved from its counted
+    input (scope worst_usd) - over ceiling_usd. A worst case that cannot be read counts as over (fail closed)."""
+    run = Run.objects.filter(pk=round_.reader_run_id).only('scope').first() if round_.reader_run_id else None
+    try:
+        worst = Decimal(str((run.scope or {})['worst_usd']))
+    except (AttributeError, KeyError, TypeError, InvalidOperation):
+        return True
+    if not worst.is_finite() or worst < 0:
+        return True
+    return spent_usd(round_.revision) + 2 * worst > ceiling_usd()
+
+
+# Release 3 (ruling D-X-57; R3-11): the worker's own "asked to stop" - the should_stop of each jobs.work and jobs.drain
+# running in this process (studio/management/commands/run_worker.py's, untouched: its SIGTERM handler sets it) - held
+# here while it runs, so the answer step reads it before EACH answer send, not only at its start: a worker asked to
+# stop starts neither the finder's send nor its checker's, and a parked worker can still run only the coder's stage
+# (ops/install.py STOP_SECONDS; ops/test_install_coding.py StopBoundTests).
+_WORKER_STOP_SIGNALS: list = []
+_WORKER_STOP_SIGNALS_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def worker_stop_signal(should_stop):
+    """While the block runs, ``should_stop`` is one of this process's stop signals (worker_stopping): jobs.work and
+    jobs.drain hold theirs for as long as they run."""
+    with _WORKER_STOP_SIGNALS_LOCK:
+        _WORKER_STOP_SIGNALS.append(should_stop)
+    try:
+        yield
+    finally:
+        with _WORKER_STOP_SIGNALS_LOCK:
+            for index, held in enumerate(_WORKER_STOP_SIGNALS):
+                if held is should_stop:
+                    del _WORKER_STOP_SIGNALS[index]
+                    break
+
+
+def worker_stopping() -> bool:
+    """Whether this process's worker was asked to stop: a held stop signal answers true - or raises, which is read as a
+    stop (fail closed: the step skipped, never a send made). False when none is held."""
+    with _WORKER_STOP_SIGNALS_LOCK:
+        held = list(_WORKER_STOP_SIGNALS)
+    for should_stop in held:
+        try:
+            if should_stop():
+                return True
+        except Exception:  # noqa: BLE001 - logged; a stop signal that cannot answer is read as a stop
+            log.exception('the worker stop signal could not be read; the answer step reads it as a stop')
+            return True
+    return False
 
 
 # --- release 3: the official lists' lookups of a round coded with ICD-10 on (R3-5, R3-8; D-X-53, D-X-74 (b)) ---------
@@ -1038,11 +1494,17 @@ def _service_date(round_):
         return None
 
 
-def _send(job, round_, purpose, request, coder):
+def _send(job, round_, purpose, request, coder, *, refused=None):
     """One send under the discipline: the Stop, a standing hold and the spend ceiling checked - the send's worst case,
     every attempt it may make, from the API's count of the request (_worst_case) -, a provider slot taken without
     waiting, the run reserved before any network I/O, then sent once and its outcome recorded - an unknown one included
-    - with any hold it sets, and the slot's lock if the send outlived the database session that held it."""
+    - with any hold it sets, and the slot's lock if the send outlived the database session that held it.
+
+    ``refused`` (release 3, R3-11; D-F-49, D-X-60): what a refusal inside the send calls - a hold, the ceiling, a failed
+    count (through _worst_case) or an outcome that could not be recorded - in place of _fail, the coder's default, which
+    ends the round failed. The answer step passes _answer_refused, which ends the step and never the round: it replaces
+    _fail, never wraps it. One discipline for every send, never a copy."""
+    refused = refused or _fail
     from .fable import client as fable_client  # here, not at the top: the web never loads the SDK (R2-4)
 
     encounter = job.encounter
@@ -1052,12 +1514,12 @@ def _send(job, round_, purpose, request, coder):
     held = False
     try:
         if standing_holds().exists():
-            _fail(round_, HOLD)
-        counted, worst = _worst_case(round_, purpose, request, coder)
+            refused(round_, HOLD)
+        counted, worst = _worst_case(round_, purpose, request, coder, refused=refused)
         spent = spent_usd(round_.revision)
         if spent + worst > ceiling_usd():
             log.info('round %s: %s refused at the ceiling (spent %s, worst case %s)', round_.pk, purpose, spent, worst)
-            _fail(round_, CEILING)
+            refused(round_, CEILING)
         run = Run.objects.create(
             encounter=encounter, revision=round_.revision, provider=PROVIDER, adapter_version=ADAPTER_VERSION,
             request_sha256=request.sha256, request_body=request.stored, contexts=[], state=Run.RESERVED,
@@ -1097,14 +1559,14 @@ def _send(job, round_, purpose, request, coder):
     except Exception:
         log.exception('the outcome of coding run %s could not be recorded', run.pk)
         _settle_unrecorded(run, outcome)
-        _fail(round_, UNKNOWN)
+        refused(round_, UNKNOWN)
     audit.record(encounter.workspace, 'provider.finished', encounter=encounter, run=str(run.pk), state=run.state,
                  http_status=run.http_status, usage=run.usage, latency_ms=run.latency_ms, purpose=purpose,
                  fallback=outcome.fallback)
     return run
 
 
-def _worst_case(round_, purpose, request, coder):
+def _worst_case(round_, purpose, request, coder, *, refused=None):
     """The spend check's figures for one send (BUILD-SPEC 3.2, FIX-SPEC 4): (the request's input tokens as the coder's
     free token count counted them, the send's worst case - every attempt the request may make, its server-side
     fallback's included). A coder that calls the API must count the request: when the count cannot be had, nothing is
@@ -1115,7 +1577,9 @@ def _worst_case(round_, purpose, request, coder):
     endpoint (release 1, D4; ORG-9 (6), ORG-13 (7)). So the AuditEvent provider.counting - the document, the round, the
     purpose and the request's sha256, never its content - is written BEFORE the count is asked for, for every coder that
     has an endpoint; a record that cannot be written raises, and nothing is counted or sent. Nothing about the request
-    changes: the count is handed the same object as before."""
+    changes: the count is handed the same object as before. ``refused``: _send's (release 3, R3-11): what a failed count
+    calls in place of _fail - the answer step's ends the step, never the round."""
+    refused = refused or _fail
     if not coder.endpoint:
         return None, Decimal(0)
     audit.record(round_.encounter.workspace, 'provider.counting', encounter=round_.encounter, round=str(round_.pk),
@@ -1125,7 +1589,7 @@ def _worst_case(round_, purpose, request, coder):
         log.warning('round %s: the %s request could not be counted; nothing was sent', round_.pk, purpose)
         audit.record(round_.encounter.workspace, 'provider.count_failed', encounter=round_.encounter,
                      round=str(round_.pk), purpose=purpose)
-        _fail(round_, BUSY)
+        refused(round_, BUSY)
     return counted, pricing.worst_case_usd(counted, request.params['max_tokens'], attempts=request.attempts)
 
 
@@ -1396,9 +1860,13 @@ def abandoned_outcome(round_) -> str:
     newest run decides: still sending, or unknown with no operator's reconcile, is UNKNOWN (it may have reached the
     vendor and is never sent again by itself); failed - answered and billed, or refused - is that run's own kind;
     not sent, cancelled, or an unknown an operator reconciled leaves nothing unsettled. Settle the sends in flight first
-    (_settle_in_flight)."""
-    runs = list(Run.objects.filter(purpose__in=PURPOSES, scope__round=str(round_.pk)).order_by('created_at', 'pk'))
-    for purpose in PURPOSES:
+    (_settle_in_flight). Release 3 (R3-11): the deciding sends only (DECIDING_PURPOSES) - the round's codes and questions
+    are the reader's and the checker's, so an answer run never decides how the round ends: a round whose two coder
+    reads succeeded is cancelled for a Resume that reuses them, whatever its answer runs' outcomes (rule 6 then skips the
+    search, and the Resume sends nothing again)."""
+    runs = list(Run.objects.filter(purpose__in=DECIDING_PURPOSES, scope__round=str(round_.pk))
+                .order_by('created_at', 'pk'))
+    for purpose in DECIDING_PURPOSES:
         sent = [run for run in runs if run.purpose == purpose]
         if any(run.state == Run.SUCCEEDED for run in sent):
             continue
@@ -1632,28 +2100,32 @@ def _maintain(state, clock):
 def work(should_stop, *, poll_seconds=1.0, threads=None, clock=time.monotonic):
     """The worker: the startup sweep, then CPT_STUDIO_CONCURRENT_DOCUMENTS threads claiming and running jobs until
     ``should_stop()`` (each finishes its current job first); the main thread sweeps every STALE_SWEEP_SECONDS, and then
-    runs the maintenance that is due (_maintain)."""
-    remove_stale_work_dirs()
-    mark_stale(startup=True)
-    swept = {'at': clock()}
-    maintained = {}
+    runs the maintenance that is due (_maintain). Release 3 (D-X-57): ``should_stop`` is held as this process's stop
+    signal while it runs (worker_stop_signal), so a job running when the worker is asked to stop sends no answer send."""
+    with worker_stop_signal(should_stop):
+        remove_stale_work_dirs()
+        mark_stale(startup=True)
+        swept = {'at': clock()}
+        maintained = {}
 
-    def sweep():
-        if clock() - swept['at'] >= STALE_SWEEP_SECONDS:
-            try:
-                mark_stale()
-            except Exception:  # noqa: BLE001 - logged; the next sweep tries again
-                log.exception('the stale sweep failed')
-                connection.close()
-            _maintain(maintained, clock)
-            swept['at'] = clock()
-    try:
-        _run_threads(lambda: _worker_thread(should_stop, poll_seconds), _thread_count(threads), while_waiting=sweep,
-                     should_stop=should_stop)
-    finally:
-        connection.close()
+        def sweep():
+            if clock() - swept['at'] >= STALE_SWEEP_SECONDS:
+                try:
+                    mark_stale()
+                except Exception:  # noqa: BLE001 - logged; the next sweep tries again
+                    log.exception('the stale sweep failed')
+                    connection.close()
+                _maintain(maintained, clock)
+                swept['at'] = clock()
+        try:
+            _run_threads(lambda: _worker_thread(should_stop, poll_seconds), _thread_count(threads),
+                         while_waiting=sweep, should_stop=should_stop)
+        finally:
+            connection.close()
 
 
 def drain(should_stop, *, threads=None, poll_seconds=1.0):
-    """Process queued jobs with the worker's threads until none is left (``run_worker --once``)."""
-    _run_threads(lambda: _worker_thread(should_stop, poll_seconds, drain=True), _thread_count(threads))
+    """Process queued jobs with the worker's threads until none is left (``run_worker --once``); ``should_stop`` is held
+    as this process's stop signal meanwhile (release 3, D-X-57: worker_stop_signal)."""
+    with worker_stop_signal(should_stop):
+        _run_threads(lambda: _worker_thread(should_stop, poll_seconds, drain=True), _thread_count(threads))

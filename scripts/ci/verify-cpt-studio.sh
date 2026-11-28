@@ -49,7 +49,9 @@ require_ran "$log" 'CPT Studio Django tests'
 # the id's line (refutation round 1, gates[4]).
 # Release 3 (the lead's decisions-4 and -5, every lane's pin tests): beside release 2's five, lane C's diagnosis
 # request pins and their guard, lane F's flags-off pins held in a practice inside the features' scope (lane F
-# NEEDS 20) and lane A's corrected-date pins (lane A NEEDS 26).
+# NEEDS 20), lane A's corrected-date pins (lane A NEEDS 26) and lane A's phase A2 pins (D-X-42: the finder's and the
+# answer checker's requests, the coder's carrying a found block, with and without a corrected date, and F1's
+# practices outside the features' scope never searched).
 require_request_identity() {  # <log>
   local pinned
   for pinned in TheCoderIsSentWhatRelease1SentTests.test_the_settings_are_those_the_pins_were_measured_at \
@@ -68,7 +70,12 @@ require_request_identity() {  # <log>
       TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_clean_word_file_in_the_features_scope_is_sent_as_release_1_sent_it \
       TheCoderIsToldTheCorrectedDateTests.test_each_request_tells_the_coder_the_corrected_date_and_is_pinned \
-      TheCoderIsToldTheCorrectedDateTests.test_each_request_goes_on_the_wire_as_pinned; do
+      TheCoderIsToldTheCorrectedDateTests.test_each_request_goes_on_the_wire_as_pinned \
+      TheDocumentSearchIsPinnedTests.test_the_document_searchs_requests_are_pinned \
+      TheDocumentSearchIsPinnedTests.test_the_document_searchs_requests_go_on_the_wire_as_pinned \
+      TheDocumentSearchIsPinnedTests.test_with_a_corrected_date_each_request_is_pinned \
+      TheDocumentSearchIsPinnedTests.test_with_a_corrected_date_each_request_goes_on_the_wire_as_pinned \
+      TheDocumentSearchIsPinnedTests.test_a_practice_outside_the_features_scope_is_never_searched; do
     if ! grep -qF "(tests.test_request_identity.$pinned)" "$1" || ! grep -qx 'OK' "$1"; then
       echo "The request identity pin (R2-3): $pinned did not run and pass, or a test of it failed or was skipped." >&2
       exit 1
@@ -205,6 +212,31 @@ release3_pins=(
   tests.test_physician_report_r3.InFlightWithdrawalTests.test_e_shape_an_act_inserted_before_another_and_committed_after_it
   tests.test_physician_report_r3.InFlightInstallTests.test_a_shape_a_draft_made_inside_an_open_install
   tests.test_physician_report_r3.InFlightInstallTests.test_d_shape_an_install_committed_while_the_draft_draws
+  # lane A, phase A2 (R3-11, R3-12; D-X-57, D-X-58, D-X-60, D-X-62): the answer step's guards its mutation proofs read -
+  # a skipped round written as release 2 writes it, rule 4, every early end leaving the round done, the hold read
+  # again before the acceptance, never a paid answer read sent twice, policy P1 never vacuous and its order, the
+  # context's found key, and the purposes split's indexes and plans
+  tests.test_answer_step.RuleTests.test_with_auto_answer_off_the_round_is_written_once_as_release_2_writes_it
+  tests.test_answer_step.RuleTests.test_a_typed_answer_on_the_revision_skips_the_step
+  tests.test_answer_step.RuleTests.test_a_rejection_or_a_change_on_the_revision_skips_the_step
+  tests.test_answer_step.EndsEarlyTests.test_a_failed_count_never_fails_the_round
+  tests.test_answer_step.EndsEarlyTests.test_no_free_slot_ends_the_step_and_never_queues_the_round_again
+  tests.test_answer_step.EndsEarlyTests.test_a_stop_during_the_finders_send_sends_no_checker
+  tests.test_answer_step.EndsEarlyTests.test_a_sigterm_during_the_finders_send_sends_no_answer_checker
+  tests.test_answer_step.EndsEarlyTests.test_a_write_the_guard_cannot_make_either_is_left_to_the_sweep_never_failed
+  tests.test_answer_step.HoldBetweenTests.test_a_hold_set_between_the_checkers_reply_and_the_acceptance_leaves_nothing_accepted
+  tests.test_answer_step.NeverResendTests.test_the_finder_succeeded_then_the_worker_died_resume_never_sends_it_again
+  tests.test_answer_step.NeverResendTests.test_both_succeeded_then_it_died_before_done_resume_sends_nothing_and_writes_one_row_per_question
+  tests.test_answer_step.NeverResendTests.test_an_answer_run_that_did_not_succeed_skips_the_step_on_resume
+  tests.test_answer_step.NeverResendTests.test_abandoned_outcome_and_awaiting_reconcile_read_the_deciding_sends_only
+  tests.test_answer_step.NeverResendTests.test_spend_the_sweep_and_the_console_count_the_answer_runs
+  tests.test_answer_step.AutomaticRoundTests.test_every_question_found_starts_exactly_one_automatic_round
+  tests.test_answer_step.AutomaticRoundTests.test_a_cpt_studio_question_open_and_every_askable_question_found_starts_none
+  tests.test_answer_step.AutomaticRoundTests.test_the_rule_is_never_vacuous
+  tests.test_answer_step.AutomaticRoundTests.test_the_automatic_rounds_acts_are_written_before_it_is_made
+  tests.test_answer_step.ContextTests.test_found_is_in_the_context_only_while_a_found_answer_is_in_force
+  tests.test_models.R3RunIndexTests.test_the_index_is_declared_over_the_four_coding_purposes
+  tests.test_models.R3RunPlanTests.test_every_lookup_of_a_rounds_runs_reads_a_round_index
 )
 require_release3_pins() {  # <log>
   local pinned
