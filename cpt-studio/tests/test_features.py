@@ -350,7 +350,10 @@ class ForWorkspaceTests(TestCase):
                     self.assertEqual(answered,
                                      {slug: ('checker', 'auto') if slug in listed else OFF for slug in SPECIALTIES})
         # and 'all', which settings.py reads as ('all',): every specialty answered with the switches as set
-        given = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES='all').FEATURE_SPECIALTIES
+        try:
+            given = fresh_settings(CPT_STUDIO_FEATURE_SPECIALTIES='all').FEATURE_SPECIALTIES
+        except RuntimeError as refused:
+            self.fail(f'cptstudio/settings.py refused the scope all: {refused}')
         self.assertEqual(given, ('all',))
         with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=given):
             try:
