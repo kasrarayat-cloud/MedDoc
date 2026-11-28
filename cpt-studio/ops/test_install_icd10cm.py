@@ -580,6 +580,10 @@ class IcdRunbookTests(unittest.TestCase):
         # of ICD10CM_FILES is named, and no other
         self.assertEqual(set(re.findall(r'`(fy[0-9]{4}(?:-[a-z]+)?)`', row)),
                          {version.lower() for version in install.ICD10CM_FILES})
+        # and the rows a first run writes are the pins' total (refutation round 1, R-r1-phase-3's aside: step 3 says
+        # these tests hold this row, and its total was the one thing in it they did not)
+        total = sum(pinned['valid'] + pinned['headers'] for pinned in install.ICD10CM_FILES.values())
+        self.assertIn(f'; {total:,} rows on a first run, none on a rerun)', row)
 
     def test_the_release_3_section_states_the_pins_the_command_and_the_read_back(self):
         section = install_section('The ICD-10-CM lists')
