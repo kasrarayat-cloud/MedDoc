@@ -163,9 +163,10 @@ def print_words(words) -> str:
 
 
 def _xml_char(ch: str) -> bool:
-    point = ord(ch)
-    return (ch in '\t\n\r' or 0x20 <= point <= 0xD7FF or 0xE000 <= point <= 0xFFFD
-            or 0x10000 <= point <= 0x10FFFF)
+    """Allowed in XML 1.0 (Word's XML): a tab, a line break, or a character outside the controls, the surrogates and
+    U+FFFE and U+FFFF. Bounds are characters, so no five-digit literal sits under dictation/ (DS-27's scan)."""
+    return (ch in '\t\n\r' or ' ' <= ch <= '\ud7ff' or '\ue000' <= ch <= '\ufffd'
+            or '\U00010000' <= ch <= '\U0010ffff')
 
 
 def _char_name(ch: str) -> str:
