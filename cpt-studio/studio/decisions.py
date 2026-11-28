@@ -136,7 +136,8 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
     """Record ``action`` on line ``line`` (holding ``code``) of round ``round_number`` - the round the page showed,
     which must be the encounter's latest and done - by ``user`` (BUILD-SPEC 6; FIX-SPEC 1); an undo names the decision
     it undoes (``decision``: the id the page shows, which must be the line's current decision; FIX-SPEC-2 section 5).
-    Refused otherwise."""
+    Release 3: an agent never approves a line of an automatic round carrying a found answer an operator withdrew (403
+    WITHDRAWN_AGENT_REFUSED; studio.jobs.automatic_carries_withdrawn). Refused otherwise."""
     if not isinstance(action, str) or action not in ACTIONS:
         raise Refused(400, 'Choose approve, reject or undo.')
     if not isinstance(code, str) or not code:
@@ -166,6 +167,9 @@ def record(encounter, user, membership, *, round_number, line, code, action, ack
             if current is not None:
                 raise Refused(409, DECIDED_ALREADY)
             raise Refused(409, NOT_DECIDABLE.get(row.get('status'), 'This code cannot be decided here.'))
+        if (action == APPROVE and getattr(user, 'actor_kind', None) == models.User.AGENT
+                and jobs.automatic_carries_withdrawn(round_)):  # release 3, the lead's decision A-Q4: a person approves
+            raise Refused(403, WITHDRAWN_AGENT_REFUSED)
         if action == APPROVE and (not acknowledgement or acknowledgement != acknowledgement_for(user)):
             raise Refused(400, ATTESTATION_REFUSED)
         decision = Decision.objects.create(
@@ -316,6 +320,10 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 
 ANSWERS_PAUSED = 'Answers found in the document are paused; answer the question yourself.'  # spec 2.8 (D-F-36)
 FOUND_AGENT_REFUSED = 'On real documents a person approves this.'  # spec 2.8 (D-F-37)
+# record's refusal of an agent's approval of a line of an automatic round carrying a found answer an operator withdrew
+# (studio.jobs.automatic_carries_withdrawn; the lead's decision A-Q4 of 2026-11-28): on synthetic documents too, so not
+# FOUND_AGENT_REFUSED's words, which speak of real documents only
+WITHDRAWN_AGENT_REFUSED = 'A person approves this: it was coded with a found answer CPT Studio withdrew.'
 # A malformed send is refused 400 in plain words. A page that no longer matches what the server holds - a chosen passage
 # that is not one of the latest round's options for that question, or a corrected date where ICD-10 is off - gets
 # release 2's own refusal of a stale page, 409 ROUND_CHANGED, so the page reloads (the lead's decision A-Q2 of 2026-11-28).

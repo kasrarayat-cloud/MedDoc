@@ -9,7 +9,7 @@ import json
 from datetime import datetime, time, timezone as dt_timezone
 from unittest import mock
 
-from studio import decisions, models
+from studio import decisions, jobs, models
 from studio.fable import answers
 from tests.support import rounds as r
 
@@ -91,18 +91,35 @@ class FoundAnswersMixin:
         round_ = r.write_round(enc, codes=CODES, questions=questions)
         return enc, round_, found(round_)
 
-    def automatic(self, enc, round_, *rows, questions=(), at=None):
+    def automatic(self, enc, round_, *rows, questions=(), at=None, state_=Round.DONE):
         """The automatic round of mode auto (R3-12): ``rows`` used with no actor (at ``at``), then round N+1 - trigger
-        answers, automatic_from round N - done, asking ``questions``, its context naming the found answers it was coded
-        with."""
+        answers, automatic_from round N - its context naming the found answers it was coded with. Done, with two ready
+        lines (L1 45385, L2 45380) and asking ``questions``, unless ``state_`` says otherwise: a queued or running one has
+        no codes yet and its code job ('code:<round>'), queued, or running as the worker's claim leaves it."""
         for row in rows:
             act(row, Action.USED_AUTO, at=at)
-        auto = r.write_round(enc, codes=[r.row('45385', 'ready'), r.row('45380', 'ready')], questions=questions,
-                             trigger=Round.ANSWERS)
+        done = state_ == Round.DONE
+        auto = r.write_round(enc, state_=state_, codes=[r.row('45385', 'ready'), r.row('45380', 'ready')] if done else (),
+                             questions=questions, trigger=Round.ANSWERS)
         Round.objects.filter(pk=auto.pk).update(context={**auto.context, 'found': [entry(row) for row in rows]},
                                                 automatic_from=round_)
         auto.refresh_from_db()
+        if state_ in (Round.QUEUED, Round.RUNNING):
+            job = jobs.enqueue(jobs.CODE, encounter=enc, revision=auto.revision, key=f'{jobs.CODE}:{auto.pk}',
+                               requested_by=self.reviewer)
+            if state_ == Round.RUNNING:
+                models.Job.objects.filter(pk=job.pk).update(state=models.Job.RUNNING, started_at=auto.started_at,
+                                                            attempts=1)
         return auto
+
+    def members_round(self, enc, row):
+        """Round N+1 started by a member's "Use" of the found answer ``row`` (R3-14): ``row`` used by the reviewer, then a
+        round of trigger answers with no automatic_from, done with one ready line (L1 45385), its context naming ``row``."""
+        act(row, Action.USED, actor=self.reviewer)
+        mine = r.write_round(enc, codes=[r.row('45385', 'ready')], trigger=Round.ANSWERS)
+        Round.objects.filter(pk=mine.pk).update(context={**mine.context, 'found': [entry(row)]})
+        mine.refresh_from_db()
+        return mine
 
     def snapshot(self, enc):
         """What an act on ``enc`` could record: its acts, answers, rounds, audit rows and values."""

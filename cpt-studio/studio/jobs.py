@@ -230,7 +230,8 @@ def resume(encounter, user):
     job for the same round, which reuses any read the round already has. None when there is nothing to resume - and
     when a send of the round failed though the round was closed as stopped (by an earlier close, say): the round then
     ends failed with that send's kind, and its read is not sent again. Refused while a send of the round awaits an
-    operator's reconcile (awaiting_reconcile)."""
+    operator's reconcile (awaiting_reconcile). None, too, for an automatic round carrying a found answer an operator
+    withdrew (release 3, automatic_carries_withdrawn): a withdrawal's cancellation is never undone by a Resume."""
     with transaction.atomic():
         locked = _locked(encounter)
         if practice_closed(locked.workspace_id):
@@ -246,6 +247,8 @@ def resume(encounter, user):
         if failed:
             _update_round(round_, **_abandoned_fields(round_, failed))
             state.refresh(locked)
+            return None
+        if automatic_carries_withdrawn(round_):  # the lead's decision A-Q4: never coded on with a withdrawn answer
             return None
         clear_stop(locked)
         Round.objects.filter(pk=round_.pk).update(state=Round.QUEUED, error='', failure_kind='', finished_at=None)
@@ -358,6 +361,93 @@ def standing_answer_holds():
 def answer_hold_stands() -> bool:
     """Whether an answer hold stands now: one statement, read again at every moment that needs it (above)."""
     return standing_answer_holds().exists()
+
+
+# A withdrawal and the rounds already made (the lead's decision A-Q4 of 2026-11-28). A round's context names the found
+# answers it is coded with - its "found" entries (context_snapshot, phase A2) - and nothing changes a round's context,
+# so a round made before a withdrawal still carries the answer withdrawn. For an AUTOMATIC round (automatic_from: no
+# person chose to code it) that is settled here. The withdrawal cancels a QUEUED one with its job
+# (cancel_withdrawn_automatic). A RUNNING one finishes - a stage is never stopped past a send it may have made - and the
+# holds page names it for a person (studio.operator.resting_on_found). And an automatic round carrying a withdrawn answer
+# is never resumed (resume), and no agent ever approves one of its lines (studio.decisions.record), whatever
+# SYNTHETIC_ONLY says. A found answer once withdrawn stays withdrawn: a release reinstates none, and only a member's
+# change can follow it, which ends its latest act's being "withdrawn" - so the rule reads whether a WITHDRAWN act exists,
+# never only the latest act.
+
+WITHDRAWN_JOB_ERROR = 'Cancelled: a found answer its round carried was withdrawn.'
+
+
+def _found_ids(idents) -> set:
+    """The canonical ids (str) of the UUIDs in ``idents``; anything else names no found answer."""
+    out = set()
+    for ident in idents:
+        try:
+            out.add(str(uuid.UUID(ident)))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    return out
+
+
+def found_named(round_) -> set:
+    """The found answers ``round_``'s context was made with: the found_answer ids of its context's "found" entries, in
+    canonical form; none for a round made without one, as every release-2 round was."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    entries = context.get('found') if isinstance(context.get('found'), list) else []
+    return _found_ids(entry.get('found_answer') for entry in entries if isinstance(entry, dict))
+
+
+def ever_withdrawn(idents) -> set:
+    """Of the found answers ``idents`` names, those an operator has withdrawn: a WITHDRAWN act exists (canonical ids).
+    One statement; none when nothing is named."""
+    keys = _found_ids(idents)
+    if not keys:
+        return set()
+    Action = models.FoundAnswerAction
+    return {str(key) for key in Action.objects.filter(found_answer_id__in=sorted(keys), action=Action.WITHDRAWN)
+            .values_list('found_answer_id', flat=True)}
+
+
+def automatic_carries_withdrawn(round_, withdrawn=None) -> bool:
+    """Whether ``round_`` is an automatic round (automatic_from) whose context carries a found answer an operator has
+    withdrawn (found_named, ever_withdrawn): it is never resumed and never approved by an agent, and the holds page names
+    it (above). ``withdrawn``: the withdrawn ids already read for many rounds at once (the holds page); read here
+    otherwise. Nothing is read for a round that is not automatic - no release-2 round is."""
+    if round_.automatic_from_id is None:
+        return False
+    named = found_named(round_)
+    return bool(named & (ever_withdrawn(named) if withdrawn is None else withdrawn))
+
+
+def cancel_withdrawn_automatic(withdrawn) -> dict:
+    """The withdrawal's cancellation (above): each QUEUED code job whose round is an automatic round carrying a found
+    answer withdrawn now is cancelled, its round with it. ``withdrawn``: {encounter id: the ids (str) of its found answers
+    withdrawn now}. Called inside the withdrawal's transaction, under the hold's exclusive lock
+    (studio.operator.withdraw_found_answers). The encounter's row is locked before its job's - the order a member's Stop,
+    start_round and resume take, so neither waits for the other in a cycle - and the job is read again under its lock: one
+    the worker claimed meanwhile is running, and finishes; one a Stop cancelled is left as it is. The job ends cancelled
+    with WITHDRAWN_JOB_ERROR, its round cancelled (_cancel_queued_round), the encounter's state refreshed.
+    {encounter id: the round cancelled}."""
+    cancelled = {}
+    if not withdrawn:
+        return cancelled
+    queued = (Job.objects.filter(encounter_id__in=list(withdrawn), kind=CODE, state=Job.QUEUED)
+              .order_by('encounter_id', 'created_at', 'pk'))
+    for job in queued:
+        round_ = _job_round(job)
+        if round_ is None or round_.automatic_from_id is None:
+            continue
+        if not (found_named(round_) & _found_ids(withdrawn[job.encounter_id])):
+            continue
+        encounter = models.Encounter.objects.select_for_update().get(pk=job.encounter_id)
+        job = Job.objects.select_for_update().get(pk=job.pk)
+        if job.state != Job.QUEUED:
+            continue
+        job.state, job.error, job.finished_at = Job.CANCELLED, WITHDRAWN_JOB_ERROR, timezone.now()
+        job.save(update_fields=['state', 'error', 'finished_at'])
+        _cancel_queued_round(job)
+        state.refresh(encounter)
+        cancelled[job.encounter_id] = round_
+    return cancelled
 
 
 # --- spend (BUILD-SPEC 3.2) ----------------------------------------------------------------------------------------------

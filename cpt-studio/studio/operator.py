@@ -738,6 +738,8 @@ def release_holds(request):
 # refusal's code and records no read. Ids and counts only: a document by its short reference and id, its practice by its
 # id, never a title, a file name or a found answer's words. The hold itself is studio.jobs' (the answer hold): a hold set
 # here takes the hold's lock exclusive, and so does its withdrawal, which therefore sees every use recorded before it.
+# The withdrawal also cancels each queued automatic round carrying an answer it withdraws; a running one finishes, and
+# the list marks it for a person (studio.jobs: a withdrawal and the rounds already made; the lead's decision A-Q4).
 
 ANSWER_HOLDS_URL = '/ops/answers/holds'
 ANSWER_HOLDS_LIST = 'answer_holds'  # the page's ops.list filter "list", apart from the console's first page (none)
@@ -787,7 +789,10 @@ def withdraw_found_answers(hold, user) -> dict:
     exclusive lock (set_answer_hold): every found answer in force - accepted, its latest act a use - whose use was
     recorded on or after the start of that day (UTC) gets a WITHDRAWN act naming ``user``, and each document so touched
     one audit row answers.found_withdrawn {count, hold}. A found answer is in force only while its latest act is a use,
-    so a withdrawn one leaves every later context; a release reinstates none. {encounter id: how many were withdrawn}."""
+    so a withdrawn one leaves every later context; a release reinstates none. A QUEUED automatic round carrying one of
+    them is cancelled with its job (studio.jobs.cancel_withdrawn_automatic; the lead's decision A-Q4 of 2026-11-28), and
+    its document's row adds cancelled_round and cancelled_number; a running one finishes, and the holds list names it.
+    {encounter id: how many were withdrawn}."""
     Action = models.FoundAnswerAction
     latest = Action.objects.filter(found_answer=OuterRef('pk')).order_by('-pk')
     in_force = (models.FoundAnswer.objects.filter(accepted=True)
@@ -795,15 +800,19 @@ def withdraw_found_answers(hold, user) -> dict:
                           last_at=Subquery(latest.values('created_at')[:1]))
                 .filter(last_action__in=Action.USES, last_at__gte=_day_start(hold.withdraw_since))
                 .select_related('round__encounter__workspace').order_by('round__encounter_id', 'created_at', 'pk'))
-    counts, encounters = {}, {}
+    counts, encounters, withdrawn = {}, {}, {}
     for found in in_force:
         Action.objects.create(found_answer=found, action=Action.WITHDRAWN, actor=user)
         encounter = found.round.encounter
         encounters[encounter.pk] = encounter
         counts[encounter.pk] = counts.get(encounter.pk, 0) + 1
+        withdrawn.setdefault(encounter.pk, set()).add(str(found.pk))
+    cancelled = jobs.cancel_withdrawn_automatic(withdrawn)
     for key, count in counts.items():
+        extra = ({'cancelled_round': str(cancelled[key].pk), 'cancelled_number': cancelled[key].number}
+                 if key in cancelled else {})
         audit.record(encounters[key].workspace, 'answers.found_withdrawn', encounter=encounters[key], actor=user,
-                     count=count, hold=str(hold.pk))
+                     count=count, hold=str(hold.pk), **extra)
     return counts
 
 
@@ -844,8 +853,10 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     with - the entries of its context's "found", each naming its found_answer (studio.jobs.context_snapshot) - so a
     round started after a found answer was rejected, changed or withdrawn rests on it no longer, and one started before
     still does. Each row, ids and counts only: the document's id and short reference, its practice's id, its latest
-    round's number, how many found answers used since that day the round rests on, and how many of those are withdrawn
-    now; the latest rounds newest first, at most ``limit``. ``total``: how many documents there are. A destroyed
+    round's number and state, how many found answers used since that day the round rests on, how many of those are
+    withdrawn now, and ``person``: whether that round is an automatic one carrying a withdrawn found answer, whose lines
+    only a person may approve (studio.jobs.automatic_carries_withdrawn; the lead's decision A-Q4); the latest rounds
+    newest first, at most ``limit``. ``total``: how many documents there are. A destroyed
     document keeps no found answer (its disposal removes them) and is never listed."""
     Action = models.FoundAnswerAction
     used, practice = {}, {}
@@ -859,13 +870,11 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     if not used:
         return [], 0
     latest = (models.CodingRound.objects.filter(encounter_id__in=list(used)).order_by('encounter_id', '-number')
-              .distinct('encounter_id').only('pk', 'encounter_id', 'number', 'context', 'created_at'))
+              .distinct('encounter_id').only('pk', 'encounter_id', 'number', 'context', 'created_at', 'state',
+                                             'automatic_from'))
     resting = []
     for round_ in latest:
-        context = round_.context if isinstance(round_.context, dict) else {}
-        entries = context.get('found') if isinstance(context.get('found'), list) else []
-        named = {entry['found_answer'] for entry in entries
-                 if isinstance(entry, dict) and isinstance(entry.get('found_answer'), str)}
+        named = jobs.found_named(round_)
         ids = named & used[round_.encounter_id]
         if ids:
             resting.append((round_, ids))
@@ -874,9 +883,13 @@ def resting_on_found(since, *, limit=LIST_LIMIT):
     last_acts = {str(found): action for found, action in (
         Action.objects.filter(found_answer_id__in=sorted({found for _, ids in shown for found in ids}))
         .order_by('found_answer_id', '-pk').distinct('found_answer_id').values_list('found_answer_id', 'action'))}
+    # the lead's decision A-Q4: an automatic round carrying a withdrawn found answer - cancelled by the withdrawal while
+    # queued, or still running, which finishes - is named for a person, by the rule studio.decisions.record applies
+    ever = jobs.ever_withdrawn({found for round_, _ in shown for found in jobs.found_named(round_)})
     rows = [{'encounter_id': round_.encounter_id, 'reference': short_reference(round_.encounter_id),
-             'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'used': len(ids),
-             'withdrawn': sum(1 for found in ids if last_acts.get(found) == Action.WITHDRAWN)}
+             'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'state': round_.state,
+             'used': len(ids), 'withdrawn': sum(1 for found in ids if last_acts.get(found) == Action.WITHDRAWN),
+             'person': jobs.automatic_carries_withdrawn(round_, ever)}
             for round_, ids in shown]
     return rows, len(resting)
 

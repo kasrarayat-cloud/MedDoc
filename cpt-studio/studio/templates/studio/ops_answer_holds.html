@@ -40,7 +40,7 @@
 <form method="post" action="/ops/answers/holds">{% csrf_token %}
   <div class="fields">
     <label>Note <textarea name="note" required maxlength="{{ note_chars }}" placeholder="Why the document search is held."></textarea></label>
-    <label>Withdraw the found answers used on or after (UTC) <span class="hint">Optional. Every found answer still in force whose use was recorded on or after this day is withdrawn: it leaves every later round, and the doctor is asked to answer that question.</span>
+    <label>Withdraw the found answers used on or after (UTC) <span class="hint">Optional. Every found answer still in force whose use was recorded on or after this day is withdrawn: it leaves every later round, and the doctor is asked to answer that question. An automatic round still queued with one is cancelled; one already running finishes, and only a person may approve its codes.</span>
       <input type="date" name="withdraw_since"></label>
   </div>
   <button type="submit">Set the hold</button>
@@ -48,7 +48,7 @@
 </section>
 
 <h2>Documents resting on found answers</h2>
-<p class="muted">The documents whose latest round was coded with a found answer used on or after the day given, each by its short reference: ids and counts only. Showing the list records which documents it showed.</p>
+<p class="muted">The documents whose latest round was coded with a found answer used on or after the day given, each by its short reference: ids and counts only. Showing the list records which documents it showed. "A person only" marks an automatic round carrying a withdrawn found answer: no agent may approve its codes, and it is never resumed.</p>
 <form class="inline" method="get" action="/ops/answers/holds">
   <label>Used on or after (UTC) <input type="date" name="since" value="{{ since|date:'Y-m-d' }}"></label>
   <button type="submit" class="secondary">Show</button>
@@ -56,14 +56,15 @@
 {% if since %}
 <div class="table-card scroll">
 <table>
-  <thead><tr><th>Reference</th><th>Workspace</th><th class="num">Latest round</th><th class="num">Found answers used since {{ since|date:"Y-m-d" }}</th><th class="num">Of them withdrawn</th></tr></thead>
+  <thead><tr><th>Reference</th><th>Workspace</th><th class="num">Latest round</th><th class="num">Found answers used since {{ since|date:"Y-m-d" }}</th><th class="num">Of them withdrawn</th><th>Approval</th></tr></thead>
   <tbody>
   {% for row in rows %}
     <tr><td class="mono"><a href="/ops/encounters/{{ row.encounter_id }}">{{ row.reference }}</a></td>
-        <td class="mono muted">{{ row.workspace_id }}</td><td class="num">#{{ row.round }}</td>
-        <td class="num">{{ row.used }}</td><td class="num">{{ row.withdrawn }}</td></tr>
+        <td class="mono muted">{{ row.workspace_id }}</td><td class="num">#{{ row.round }} <span class="muted mono">{{ row.state }}</span></td>
+        <td class="num">{{ row.used }}</td><td class="num">{{ row.withdrawn }}</td>
+        <td>{% if row.person %}<span class="flag warn">A person only</span>{% endif %}</td></tr>
   {% empty %}
-    <tr><td colspan="5" class="muted">No document's latest round rests on a found answer used since {{ since|date:"Y-m-d" }}.</td></tr>
+    <tr><td colspan="6" class="muted">No document's latest round rests on a found answer used since {{ since|date:"Y-m-d" }}.</td></tr>
   {% endfor %}
   </tbody>
 </table>
