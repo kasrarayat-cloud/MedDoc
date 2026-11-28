@@ -247,6 +247,13 @@ class ChosenPassageTests(AnswersCase):
                     self.accepted(enc, body)
                 else:
                     self.refused(enc, body, 409, decisions.ROUND_CHANGED)
+        # all or none: two passages that fit are no options beside a third that cannot fit, so neither is chosen
+        enc, round_, conflict = self.conflict([quote(BIOPSY, 1), quote(CECUM, 3), quote('x' * (edge + 1), 2)])
+        for text in (BIOPSY, CECUM):
+            with self.subTest(chosen=text):
+                page = 1 if text == BIOPSY else 3
+                body = self.chosen(round_, answers.chosen_rendering(quote(text, page)), ident=str(conflict.pk))
+                self.refused(enc, body, 409, decisions.ROUND_CHANGED)
 
 
 class CorrectedDateTests(AnswersCase):

@@ -613,6 +613,9 @@ class RenderingTests(SimpleTestCase):
         self.assertEqual(answers.options(both), [answers.chosen_rendering(quote(10)),
                                                  answers.chosen_rendering(quote(edge))])
         for name, row in (('one passage cannot be chosen', {**both, 'quotes': [quote(10), quote(edge + 1)]}),
+                          # all or none (D-X-66): two that fit are not offered beside a third that cannot be chosen
+                          ('one of three cannot be chosen',
+                           {**both, 'quotes': [quote(10), quote(20), quote(edge + 1)]}),
                           ('one passage', {**both, 'quotes': [quote(10)]}),
                           ('the same passage twice', {**both, 'quotes': [quote(10), quote(10)]}),
                           ('no conflict', {**both, 'outcome': answers.ANSWERED}),
