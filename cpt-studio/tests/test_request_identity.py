@@ -476,7 +476,18 @@ RELEASE_3_BLOBS = {
     # replies are read, never sent, so nothing either request carries moves; it was 631d97f8)
     # (lane A, repair round 2, 2026-11-28: a hyphen read as punctuation in D-X-83's first word, so "END-OF-SECTIONS"
     # is marker-like - nothing either request carries moves; it was 3a5d69bb)
-    'studio/fable/answers.py': '3223226f2b445e407af52463961003a8323cab9d',
+    # (lane A, repair round 3, 2026-11-28: a reply whose last section no END line or fence closes before its final
+    # answer is malformed (MALFORMED_OPEN) - the replies are read, never sent, so nothing either request carries moves;
+    # it was 3223226f)
+    # (lane A, repair round 3, 2026-11-28: D-X-83's diagnosis words DX, DXREVIEW and DXMISSED are section words of
+    # both replies' reading too - the replies are read, never sent, so nothing either request carries moves; it was
+    # 9a5e11f9)
+    # (lane A, repair round 3, 2026-11-28: D-X-83's reading of a line derived from its normalizations, every line
+    # boundary a line's end, and a line inside a section naming another question by its id refusing the reply - the
+    # replies are read, never sent, so nothing either request carries moves; it was a8805d05)
+    # (lane A, repair round 3, 2026-11-28: the docstring's and a comment's lines wrapped - no code moves; it was
+    # 0a4bf65d)
+    'studio/fable/answers.py': '9ee65ce64fa2c1dac9a0b8828d72078b082531f6',
 }
 
 
