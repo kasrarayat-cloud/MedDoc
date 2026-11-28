@@ -1068,6 +1068,73 @@ class CostAndTimeTests(unittest.TestCase):
             report.ceiling_check(ledger + [doc('R2', 'p2r')], partial, 'pair')
         self.assertIn("committed under P2, not R2", str(raised.exception))
 
+    def test_the_structural_pair_is_booked_under_s1_and_counts_toward_the_twenty(self):
+        # lane INT's refutation round 1, money-0 (the lead's D-X-92 and D-X-104): the non-GI structural pair is sent
+        # inside D436's $20, so its uploads are booked - under S1, one arm, on - and every check after them counts them:
+        # the ceiling before its second document, the summary's running total; the GI figures leave them out
+        with tempfile.TemporaryDirectory(prefix='laneINT_ledger_') as folder:
+            base = Path(folder)
+            ledger = report.init_ledger(base / 'ledger')
+            export = self.upload(base, ENCOUNTER, '2026-12-01T10:00:00+00:00')
+            try:  # argparse refuses a pair that is not one of its choices (SystemExit 2)
+                code, printed, _ = self.command(['document', '--export', str(export), '--encounter', ENCOUNTER,
+                                                 '--doc-id', 'neuro-structural-1', '--length', 'realistic', '--pair',
+                                                 'S1', '--arm', 'on', '--ledger', str(ledger)])
+            except SystemExit as exc:
+                code = exc.code
+            self.assertEqual(code, 0)
+            self.assertEqual([item['pair'] for item in report.read_ledger(ledger)], ['S1'])
+            code, printed, said = self.command(['document', '--export', str(export), '--encounter', ENCOUNTER,
+                                                '--doc-id', 'neuro-structural-1', '--length', 'realistic', '--pair', 'S1',
+                                                '--arm', 'off', '--ledger', str(ledger)])
+            self.assertEqual((code, printed), (2, ''))
+            self.assertIn('has one arm, on', said)
+        self.assertIn('S1', report.PAIRS)
+        self.assertNotIn('S1', report.SEALED_PAIRS)
+        acceptance = final_acceptance()
+        acceptance.setdefault('structural', {}).setdefault('pairs', {})['S1'] = {
+            'neurosurgery': 'neuro-structural-1', 'orthopedic-surgery': 'ortho-structural-1'}
+
+        def doc(pair, doc_id, held):
+            return {'schema': report.DOCUMENT_SCHEMA, 'pair': pair, 'doc_id': doc_id, 'encounter': f'e-{doc_id}',
+                    'arm': 'on', 'length': 'realistic', 'held_usd': held, 'rounds': [{'held_usd': '0.50'}]}
+        gi = [doc('FORMAT', FORMAT_DOCS[0], '3.00'), doc('FORMAT', FORMAT_DOCS[1], '3.00'), doc('P1', 'p1s', '2.00'),
+              doc('P1', 'p1r', '2.00'), doc('P2', 'p2s', '2.70'), doc('P2', 'p2r', '2.70')]
+        structural = doc('S1', 'neuro-structural-1', '2.50')
+        alone = report.ceiling_check(gi, acceptance, 'document')
+        self.assertEqual((Decimal(alone['after_usd']), alone['verdict']), (Decimal('18.40'), 'GO'))
+        booked = report.ceiling_check(gi + [structural], acceptance, 'document')  # before the pair's second document
+        self.assertEqual((Decimal(booked['running_total_usd']), Decimal(booked['after_usd']), booked['verdict']),
+                         (Decimal('17.90'), Decimal('20.90'), 'STOP'))
+        out = report.summary(gi + [structural])
+        self.assertEqual(Decimal(out['running_total_usd']), Decimal('17.90'))  # every upload: the PAID_TOTAL
+        self.assertEqual(out['gate_documents'], 4)  # the GI gate documents alone
+        self.assertNotIn('neuro-structural-1', out['by_length']['realistic']['documents'])
+
+    def test_a_structural_document_is_held_to_its_committed_slots(self):
+        acceptance = final_acceptance()
+        acceptance.setdefault('structural', {}).setdefault('pairs', {})['S1'] = {
+            'neurosurgery': 'neuro-structural-1', 'orthopedic-surgery': 'ortho-structural-1'}
+
+        def doc(pair, doc_id):
+            return {'schema': report.DOCUMENT_SCHEMA, 'pair': pair, 'doc_id': doc_id, 'encounter': f'e-{doc_id}',
+                    'arm': 'on', 'held_usd': '2.00', 'rounds': [{'held_usd': '0.50'}]}
+        ledger = [doc('FORMAT', FORMAT_DOCS[0]), doc('FORMAT', FORMAT_DOCS[1]), doc('S1', 'neuro-structural-1'),
+                  doc('S1', 'ortho-structural-1')]
+        self.assertEqual(report.label_problems(ledger, acceptance), [])
+        for name, wrong in (('a document no slot names, under S1', doc('S1', 'neuro-structural-2')),
+                            ('a GI document under S1', doc('S1', 'p2r')),
+                            ('a structural document under R1', doc('R1', 'neuro-structural-1')),
+                            ('a structural document under FORMAT', doc('FORMAT', 'ortho-structural-1'))):
+            with self.subTest(name):
+                with self.assertRaises(report.ReportInputError) as raised:
+                    report.ceiling_check(ledger + [wrong], acceptance, 'pair')
+                self.assertIn('does not name its committed slot', str(raised.exception))
+        # the draft's slots are LEAD: never filled, so nothing is held to them yet
+        draft = json.loads((EVAL / 'acceptance-r3.json').read_text(encoding='utf-8'))
+        self.assertEqual(draft.get('structural', {}).get('pairs'),
+                         {'S1': {'neurosurgery': 'LEAD', 'orthopedic-surgery': 'LEAD'}})
+
     def test_the_time_and_throughput_report(self):
         export = synthetic_export()
         on = report.document_report(export, ENCOUNTER, doc_id='g1', length='short', pair='P1', arm='on')
@@ -2365,6 +2432,26 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(judge.throughput_problems(data, data['ledger']),
                          ['the throughput report is not report.py summary over this ledger (measured_documents differ): '
                           'run summary again after the last upload'])
+
+    def test_the_structural_pairs_uploads_are_judged_nowhere_and_counted_in_the_money(self):
+        # money-0: a ledger holding D-X-92's structural pair is judged - its uploads are neither sealed nor format
+        # documents, so nothing holds them to a score - and the stop rule's money counts them
+        acceptance = final_acceptance()
+        acceptance.setdefault('structural', {}).setdefault('pairs', {})['S1'] = {
+            'neurosurgery': 'neuro-structural-1', 'orthopedic-surgery': 'ortho-structural-1'}
+        data = bundle()
+        for doc_id, held in (('neuro-structural-1', '2.50'), ('ortho-structural-1', '3.00')):
+            data['ledger'].append({'schema': report.DOCUMENT_SCHEMA, 'doc_id': doc_id, 'encounter': f'enc-{doc_id}',
+                                   'pair': 'S1', 'arm': 'on', 'invalid': [], 'uploaded_at': '2026-12-01T12:00:00+00:00',
+                                   'held_usd': held, 'minutes_to_final': 2.0,
+                                   'rounds': [{'number': 1, 'held_usd': held, 'automatic': False, 'icd10': 'on'}],
+                                   'instance': dict(INSTANCE), 'runs': ledger_runs(doc_id, '2026-12-01T12:00:00+00:00',
+                                                                                   sealed=False)})
+        data['throughput'] = report.summary(data['ledger'])
+        self.assertEqual(judge.input_problems(data, acceptance), [])
+        out = judge.judge(data, acceptance, self.ok)
+        self.assertEqual(out['stop_rule_inputs']['running_total_usd'], '20.50')
+        self.assertIs(out['stop_rule_inputs']['within_ceiling'], False)  # past the $20: the money the pair spent counts
 
     def test_the_first_send_is_read_from_the_whole_ledger(self):
         # findings M-r1-falsegreen-2, M-r1-paidsafety-4: every pair, arm and attempt, never only the documents named

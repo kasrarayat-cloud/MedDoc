@@ -23,7 +23,7 @@ mode; never content):
 
     python -B ops/eval/report.py init --ledger LEDGER_DIR
     python -B ops/eval/report.py document --export EXPORT.json --encounter UUID --doc-id ID \
-        --length short|realistic --pair FORMAT|P1|P2|P3|R1|R2 --arm off|on|checker --ledger LEDGER_DIR
+        --length short|realistic --pair FORMAT|P1|P2|P3|R1|R2|S1 --arm off|on|checker --ledger LEDGER_DIR
     python -B ops/eval/report.py ceiling --ledger LEDGER_DIR --acceptance ops/eval/acceptance-r3.json --step STEP
     python -B ops/eval/report.py summary --ledger LEDGER_DIR --acceptance ops/eval/acceptance-r3.json \
         [--volume DOCUMENTS_A_MONTH] [--out THROUGHPUT.json]
@@ -35,8 +35,8 @@ variable ('' is the current folder, '$LEDGER_DIR/' is '/'), a file, a parent or 
 folder never reads as a ledger holding $0, and ``document`` never writes a report outside the ledger (findings
 M-r1-paidsafety-6, M-r2-paid-3, M-r2-repairs-5). Every ceiling check after format_pair follows a paid send, so it also
 refuses a ledger holding no report: report every sent upload - an in-flight one too, its unfinished runs held at their
-reservation - before the next check. ``--pair`` is one of FORMAT, P1, P2, P3, R1, R2 (a gate or reserve document has one
-arm, on), and ``ceiling`` refuses a ledger whose reports do not each name a committed slot under its own pair, so a
+reservation - before the next check. ``--pair`` is one of FORMAT, P1, P2, P3, R1, R2, S1 (a gate, reserve or structural
+document has one arm, on; S1 is D-X-92's structural pair, its slots structural.pairs'), and ``ceiling`` refuses a ledger whose reports do not each name a committed slot under its own pair, so a
 mislabelled document never splits a pair's measured cost (finding M-r2-paid-4). ``document`` writes the document's
 report into the ledger - one report per upload (pair, document, arm and encounter), so an INVALID run's re-run on a
 fresh upload never writes over the attempt it replaces, and both count toward the $20 (8.2; findings
@@ -65,7 +65,10 @@ LEDGER_MARKER = 'LEDGER.json'  # written by init alone: a folder without it is n
 STEPS = ('format_pair', 'pair', 'document', 'round', 'rerun', 'reserve_pair')
 LENGTHS = ('short', 'realistic')
 ARMS = ('off', 'on', 'checker')
-PAIRS = ('FORMAT', 'P1', 'P2', 'P3', 'R1', 'R2')  # the format pair, the gate pairs and the reserve pairs (8.4)
+# the format pair, the gate pairs and the reserve pairs (8.4), and the lead's D-X-92 structural pair on non-GI documents
+# (one neurosurgery, one orthopedic-surgery; lane INT's refutation round 1, money-0): every upload the program sends is
+# booked under one of them, so the $20's checks and the judge count S1's spend; S1 is no sealed GI pair
+PAIRS = ('FORMAT', 'P1', 'P2', 'P3', 'R1', 'R2', 'S1')
 SEALED_PAIRS = ('P1', 'P2', 'P3', 'R1', 'R2')
 # what a report keeps of its export's instance block, the fields the judge holds an upload to (8.2: an instance that is
 # not the synthetic test instance; lane M repair round 3, finding M-r2-paid-1's residual): content-free settings
@@ -347,9 +350,12 @@ def _filled(value) -> bool:
 
 def committed_slots(acceptance: dict) -> tuple:
     """(pairs of each committed document, documents of each pair whose slots are all filled): the format pair's two
-    documents (FORMAT), gate.pairs' and gate.reserve's - read from the acceptance file, a 'LEAD' slot never filled."""
+    documents (FORMAT), gate.pairs' and gate.reserve's, and structural.pairs' (D-X-92's S1: its slots named by
+    specialty) - read from the acceptance file, a 'LEAD' slot never filled."""
     acceptance = _dict(acceptance)
     groups = {'FORMAT': [_dict(_dict(acceptance.get('format_pair')).get(name)).get('doc_id') for name in LENGTHS]}
+    for pair, slot in _dict(_dict(acceptance.get('structural')).get('pairs')).items():
+        groups[pair] = list(_dict(slot).values())
     gate = _dict(acceptance.get('gate'))
     for group in ('pairs', 'reserve'):
         for pair, slot in _dict(gate.get(group)).items():
@@ -431,7 +437,9 @@ def summary(reports: list, *, volume: int | None = None) -> dict:
     INVALID documents read every upload, an INVALID attempt included."""
     every = reports
     reports = latest_uploads(every)
-    gate = [report for report in reports if report.get('arm') == 'on' and report.get('pair') != 'FORMAT']
+    # the GI gate and reserve documents alone (the sealed pairs): D-X-92's structural pair is checked to run, never
+    # scored, so its cost counts in the running total (every upload) and not in the GI figures
+    gate = [report for report in reports if report.get('arm') == 'on' and report.get('pair') in SEALED_PAIRS]
     by_length = {}
     for length in LENGTHS:
         mine = [report for report in gate if report.get('length') == length]
