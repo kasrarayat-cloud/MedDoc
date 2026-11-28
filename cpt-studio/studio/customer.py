@@ -1081,7 +1081,11 @@ def last_decision_at(round_id):
 def report_json(export, latest_round_id, last_decision_at=None, step=None) -> dict:
     """One export as the page lists it; ``current`` while it was made from the latest round, no decision on that round
     was recorded after it and nothing it prints changed since (export_current, with ``step``; an earlier one is still
-    listed and served as stored, marked earlier)."""
+    listed and served as stored, marked earlier). ``step`` not given: the step a stored copy was judged current with
+    when studio.exports.current_export answered it (``step_now``), so a request answered with that copy says current as
+    the page lists it - judged without the step, a draft whose state carries one read as switched (refutation round 3)."""
+    if step is None:
+        step = getattr(export, 'step_now', None)
     current = export_current(export, latest_round_id, last_decision_at, step)
     return {'id': str(export.pk), 'kind': export.kind, 'fmt': export.fmt, 'filename': export.filename,
             'generated_at': iso(export.created_at), 'download_url': f'/api/reports/{export.pk}/download',

@@ -788,6 +788,107 @@ class DraftAnswerStepTests(r.CustomerCase, TestCase):
         self.assertIsNone(recorded_state(made)['offers'])
 
 
+class ReusedDraftCopyTests(r.CustomerCase, TestCase):
+    """Refutation round 3 (the check of round 2's repairs: two LOWs in D-X-84's answer step). A request for a report the
+    page lists as current answers that stored copy (release 1, C5), and says current as the page lists it:
+    - the 200's current: a draft whose round offers an answer found records in its state which way it listed it, and
+      the request's answer judged that state without the answer step - so every such 200 said current: false while the
+      page listed the same copy current (exports.current_export now hands the copy the step it was judged with);
+    - the step is the one part of a draft's state that switches back: after 'show', 'off' and 'show' again the page
+      lists the first draft current again, and a request stored a third copy - two current drafts of one round - because
+      only the newest copy was judged (exports.current_export now judges every copy, newest first).
+    Real rows through the API: a GI practice, ICD-10 off, round 1 offering q1's accepted found answer nobody acted on."""
+
+    searched_in = DraftFoundAnswersTests.searched_in
+    features = staticmethod(DraftAnswerStepTests.features)
+
+    @staticmethod
+    def request(client, enc, kind='draft'):
+        """(status, the whole answer) of a request for the ``kind`` report of the round the page shows."""
+        response = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+            {'kind': kind, 'fmt': 'pdf', 'round': state.latest_round(enc).number}), content_type='application/json')
+        return response.status_code, response.json()
+
+    @staticmethod
+    def listed(client, enc) -> list:
+        """The document's reports as its page lists them, newest first, each whole."""
+        return client.get(f'/api/encounters/{enc.pk}').json()['reports']
+
+    def test_a_stored_copy_answered_again_says_current_as_the_page_lists_it(self):
+        for step in ('show', 'off', 'auto'):
+            with self.subTest(step=step), self.features(step):
+                enc, user = self.searched_in(f.GI)
+                client = self.client_for(user)
+                status, made = self.request(client, enc)
+                self.assertEqual((status, made['current']), (201, True))
+                self.assertEqual(recorded_state(made['id'])['offers'], step != 'off', 'its state carries the step')
+                self.assertEqual(self.listed(client, enc), [made])
+                status, again = self.request(client, enc)
+                self.assertEqual((status, again['id']), (200, made['id']))
+                self.assertIs(again['current'], True, 'the page lists this very copy as current')
+                self.assertEqual(again, made, 'the 200 answers the stored copy in the shape the page lists it')
+                self.assertEqual(self.listed(client, enc), [again])
+        # the control: an approved report's state carries no step, and its 200 said current before
+        with self.features('show'):
+            enc, user = self.searched_in(f.GI)
+            client = self.client_for(user)
+            self.assertEqual(self.decide(enc, 'L1', '45385', 'approve', user=user).status_code, 201)
+            status, made = self.request(client, enc, 'approved')
+            self.assertEqual(status, 201)
+            self.assertIsNone(recorded_state(made['id'])['offers'])
+            self.assertEqual(self.request(client, enc, 'approved'), (200, made))
+
+    def test_after_the_step_is_switched_back_a_request_answers_the_copy_the_page_lists_current(self):
+        with self.features('show'):
+            enc, user = self.searched_in(f.GI)
+            client = self.client_for(user)
+            status, first = self.request(client, enc)
+            self.assertEqual(status, 201)
+        with self.features('off'):
+            status, second = self.request(client, enc)
+            self.assertEqual(status, 201)
+            self.assertEqual([(item['id'], item['current']) for item in self.listed(client, enc)],
+                             [(second['id'], True), (first['id'], False)])
+        with self.features('show'):  # back on: the page lists the first draft current again
+            self.assertEqual([(item['id'], item['current']) for item in self.listed(client, enc)],
+                             [(second['id'], False), (first['id'], True)])
+            self.assertEqual(self.request(client, enc), (200, first), 'the copy the page lists current, answered again')
+            self.assertEqual([(item['id'], item['current']) for item in self.listed(client, enc)],
+                             [(second['id'], False), (first['id'], True)], 'no third copy, one current draft')
+        with self.features('off'):  # and off again: the second
+            self.assertEqual(self.request(client, enc), (200, second))
+            self.assertEqual([(item['id'], item['current']) for item in self.listed(client, enc)],
+                             [(second['id'], True), (first['id'], False)])
+        self.assertEqual(models.ExportArtifact.objects.filter(encounter=enc).count(), 2)
+        self.assertEqual(models.AuditEvent.objects.filter(encounter=enc, event='export.reused').count(), 2)
+
+    def test_an_older_copy_is_answered_only_while_nothing_else_it_prints_changed(self):
+        # whatever the step, a copy older than a decision or an act on the document's found answers is never answered
+        for later in ('a decision', 'an act'):
+            with self.subTest(later=later):
+                with self.features('show'):
+                    enc, user = self.searched_in(f.GI)
+                    client = self.client_for(user)
+                    status, first = self.request(client, enc)
+                    self.assertEqual(status, 201)
+                with self.features('off'):
+                    status, second = self.request(client, enc)
+                    self.assertEqual(status, 201)
+                if later == 'a decision':
+                    self.assertEqual(self.decide(enc, 'L1', '45385', 'approve', user=user).status_code, 201)
+                else:  # CPT Studio's withdrawal: an act that starts no round and records no decision (R3-13)
+                    found_act(models.FoundAnswer.objects.get(round__encounter=enc), Action.WITHDRAWN,
+                              actor=f.user('platform-operator'))
+                with self.features('show'):
+                    self.assertEqual([(item['id'], item['current']) for item in self.listed(client, enc)],
+                                     [(second['id'], False), (first['id'], False)])
+                    status, third = self.request(client, enc)
+                    self.assertEqual(status, 201)
+                    self.assertNotIn(third['id'], (first['id'], second['id']))
+                    self.assertEqual([(item['id'], item['current']) for item in self.listed(client, enc)],
+                                     [(third['id'], True), (second['id'], False), (first['id'], False)])
+
+
 class InFlightWithdrawalTests(FoundAnswersMixin, r.CustomerCase, TransactionTestCase):
     """Refutation round 2, repairs-0 (HIGH), and D-X-84: a report made while CPT Studio's withdrawal is in flight - its act
     inserted before the report, committed after it - is never left current, on two real connections and the real
