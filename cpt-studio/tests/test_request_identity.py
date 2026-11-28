@@ -438,7 +438,10 @@ RELEASE_3_BLOBS = {
     'studio/reference/icd10cm.py': '14ad7f49b0e63d9582887752363998d6d17bb738',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
-    'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
+    # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
+    # A-r1-support-1; options told apart by the page's key, A-r1-support-2 - nothing either request carries moves; it
+    # was 43af6ef4)
+    'studio/fable/answers.py': '631d97f886755165b48ed8eaf227f7fd7c7cf579',
 }
 
 

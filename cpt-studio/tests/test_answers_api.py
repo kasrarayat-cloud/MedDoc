@@ -236,6 +236,17 @@ class ChosenPassageTests(AnswersCase):
         self.refused(enc, self.chosen(round_, f'The document says: «{BIOPSY}» (page 1)', ident=str(conflict.pk)), 409,
                      decisions.ROUND_CHANGED)
 
+    def test_one_sentence_a_pasted_text_says_twice_is_one_passage_and_no_option(self):
+        # refutation round 1 (A-r1-support-2): its two places render alike (no page, D-X-66), so it is one passage - help,
+        # never chosen "between passages that say different things" - as the page shows it (customer.found_quotes)
+        said = 'No polyps were seen.'
+        enc, round_, conflict = self.conflict([{'text': said, 'page': None, 'start': 62, 'end': 82},
+                                               {'text': said, 'page': None, 'start': 120, 'end': 140}])
+        self.assertEqual(answers.options({'outcome': conflict.outcome, 'quotes': conflict.quotes}), [])
+        self.refused(enc, self.chosen(round_, f'The document says: «{said}»', ident=str(conflict.pk)), 409,
+                     decisions.ROUND_CHANGED)
+        self.assertFalse(models.CodingAnswer.objects.filter(encounter=enc).exists())
+
     def test_no_passage_is_an_option_when_one_cannot_fit_an_answer(self):
         # D-X-66: offering some passages and not others would be selective, so one that cannot fit withholds them all
         edge = answers.CODING_ANSWER_CHARS - len(answers.chosen_rendering(quote('', 2)))
