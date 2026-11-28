@@ -2057,7 +2057,10 @@ class JudgeTests(unittest.TestCase):
         }
         for name, (options, said) in broken.items():
             with self.subTest(name):
-                problems, out = chain(**options)
+                try:
+                    problems, out = chain(**options)
+                except Exception as exc:  # noqa: BLE001 - a malformed replaces is a FAIL with its reason, never a crash
+                    self.fail(f'the judge raised {type(exc).__name__} on a malformed replaces: {exc}')
                 self.assertEqual((out['icd']['verdict'], out['auto_answer']['verdict']), ('FAIL', 'FAIL'))
                 self.assertTrue(any(item.startswith(said) for item in out['slots']['problems']), out['slots'])
         data = bundle()  # only a reserve pair replaces a reserve pair
