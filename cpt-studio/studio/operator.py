@@ -30,6 +30,12 @@ studio.customer). Vendor and model names, usage, costs, hashes and request ids a
     POST /ops/encounters/<id>/reconcile      the reconciliation of an unknown run: run, note (at least 12 characters)
     POST /ops/encounters/<id>/retry          a new round of a failed latest round (jobs.retry)
     POST /ops/holds/release                  every standing hold released: note (jobs.release_holds)
+    GET  /ops/answers/holds                  release 3, the kill switch (R3-13): the standing answer holds, and the
+                                             documents whose latest round rests on a found answer used since the date
+                                             given (?since=YYYY-MM-DD), ids and counts only, recorded as ops.list
+    POST /ops/answers/holds                  an answer hold: note, and optionally withdraw_since (every found answer in
+                                             force whose use was recorded on or after that day is withdrawn)
+    POST /ops/answers/release                every standing answer hold released: note
 
 Every POST carries the CSRF token (checked after the gate, for operators only) and answers with a redirect to the page
 it came from, or that page again with the refusal and a 4xx status.
@@ -39,20 +45,21 @@ from __future__ import annotations
 import functools
 import json
 import re
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, time as dt_time, timezone as dt_timezone
 from decimal import Decimal
 from importlib import import_module
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.db import IntegrityError, transaction
+from django.db.models import Count, OuterRef, Subquery
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (customer, hosts, jobs, models, read_audit, request_meta, second_factor, security_events, sessions, spend,
-               state)
+from . import (audit, customer, hosts, jobs, models, read_audit, request_meta, second_factor, security_events, sessions,
+               spend, state)
 from .fable import pricing
 from .fable import result as fable_result
 from .storage import OriginalCorrupted
@@ -721,3 +728,218 @@ def release_holds(request):
     if not released:
         return _see_other('/ops/?error=no-hold')
     return _see_other('/ops/?done=released')
+
+
+# --- the answer hold (release 3, the kill switch: FEATURES-SPEC R3-13; D-F-19, D-F-36; ruling D-X-69 and the lead's
+# decision 5 of 2026-11-28) ------------------------------------------------------------------------------------------------
+# The holds page is a read of the documents it lists: its GET writes ops.list naming them, with the filters
+# {"list": "answer_holds", "since": the date}, before the page is built - a row that cannot be written answers 503 and
+# nothing else (_fail_closed). Both POSTs are acts: each answers a redirect back to the page with its result's or its
+# refusal's code and records no read. Ids and counts only: a document by its short reference and id, its practice by its
+# id, never a title, a file name or a found answer's words. The hold itself is studio.jobs' (the answer hold): a hold set
+# here takes the hold's lock exclusive, so a withdrawal made with it sees every use recorded before it.
+
+ANSWER_HOLDS_URL = '/ops/answers/holds'
+ANSWER_HOLDS_LIST = 'answer_holds'  # the page's ops.list filter "list", apart from the console's first page (none)
+DATE_TEXT = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+WITHDRAW_SINCE_RULE = 'The withdrawal date is a date, YYYY-MM-DD, no later than today (UTC).'
+ERRORS.update({
+    'answer-note': 'A hold needs a note saying why the document search is held.',
+    'withdraw-since': WITHDRAW_SINCE_RULE,
+})
+DONE.update({
+    'answers-held': ('The answer hold is set: until it is released, no found answer is accepted or used and no '
+                     'automatic round is queued.'),
+    'answers-released': 'The answer holds were released. A withdrawn found answer stays withdrawn.',
+})
+
+
+def _day_start(day):
+    """The start of ``day`` (a date) in UTC: the day an act is recorded on, as the console's pages file their days."""
+    return datetime.combine(day, dt_time.min, tzinfo=dt_timezone.utc)
+
+
+def _date_given(value):
+    """A date written YYYY-MM-DD, or None for anything else - nothing given included."""
+    text = value.strip() if isinstance(value, str) else ''
+    if not DATE_TEXT.fullmatch(text):
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def clean_withdraw_since(value):
+    """A hold's withdraw_since as the form gives it: None when nothing is given; else a date no later than today (UTC);
+    ValueError (WITHDRAW_SINCE_RULE) for anything else - a day still to come would withdraw nothing now and could only
+    mislead."""
+    if not (isinstance(value, str) and value.strip()):
+        return None
+    day = _date_given(value)
+    if day is None or day > timezone.localdate():
+        raise ValueError(WITHDRAW_SINCE_RULE)
+    return day
+
+
+def withdraw_found_answers(hold, user) -> dict:
+    """The withdrawal of a hold given withdraw_since (R3-13; D-F-36), made in the hold's own transaction after its
+    exclusive lock (set_answer_hold): every found answer in force - accepted, its latest act a use - whose use was
+    recorded on or after the start of that day (UTC) gets a WITHDRAWN act naming ``user``, and each document so touched
+    one audit row answers.found_withdrawn {count, hold}. A found answer is in force only while its latest act is a use,
+    so a withdrawn one leaves every later context; a release reinstates none. {encounter id: how many were withdrawn}."""
+    Action = models.FoundAnswerAction
+    latest = Action.objects.filter(found_answer=OuterRef('pk')).order_by('-pk')
+    in_force = (models.FoundAnswer.objects.filter(accepted=True)
+                .annotate(last_action=Subquery(latest.values('action')[:1]),
+                          last_at=Subquery(latest.values('created_at')[:1]))
+                .filter(last_action__in=Action.USES, last_at__gte=_day_start(hold.withdraw_since))
+                .select_related('round__encounter__workspace').order_by('round__encounter_id', 'created_at', 'pk'))
+    counts, encounters = {}, {}
+    for found in in_force:
+        Action.objects.create(found_answer=found, action=Action.WITHDRAWN, actor=user)
+        encounter = found.round.encounter
+        encounters[encounter.pk] = encounter
+        counts[encounter.pk] = counts.get(encounter.pk, 0) + 1
+    for key, count in counts.items():
+        audit.record(encounters[key].workspace, 'answers.found_withdrawn', encounter=encounters[key], actor=user,
+                     count=count, hold=str(hold.pk))
+    return counts
+
+
+def set_answer_hold(*, user, note, withdraw_since=None):
+    """Set an answer hold (R3-13) naming ``user``, with ``note`` and, when given, ``withdraw_since``: the AnswerHold row
+    and its withdrawal in one transaction, after the hold's exclusive lock (studio.jobs: the answer hold).
+    (the hold, {encounter id: how many found answers were withdrawn there})."""
+    with transaction.atomic():
+        jobs.answer_hold_lock(exclusive=True)
+        hold = models.AnswerHold.objects.create(note=note, set_by=user, withdraw_since=withdraw_since)
+        withdrawn = withdraw_found_answers(hold, user) if withdraw_since is not None else {}
+    return hold, withdrawn
+
+
+def release_answer_holds(*, user, note):
+    """End every standing answer hold with an AnswerHoldRelease naming ``user`` and ``note``; the releases recorded (a
+    hold released concurrently is skipped). A release reinstates no withdrawn found answer: the withdrawal is an act of
+    its own, and nothing undoes it."""
+    released = []
+    for hold in list(jobs.standing_answer_holds()):
+        try:
+            with transaction.atomic():
+                released.append(models.AnswerHoldRelease.objects.create(hold=hold, released_by=user, note=note))
+        except IntegrityError:
+            continue
+    return released
+
+
+def resting_on_found(since, *, limit=LIST_LIMIT):
+    """(rows, total) of the holds page's list (R3-13; D-F-36): the documents whose latest round rests on a found answer
+    used on or after the start of ``since`` (a date, UTC). A round rests on the found answers its context was coded
+    with - the entries of its context's "found", each naming its found_answer (studio.jobs.context_snapshot) - so a
+    round started after a found answer was rejected, changed or withdrawn rests on it no longer, and one started before
+    still does. Each row, ids and counts only: the document's id and short reference, its practice's id, its latest
+    round's number, how many found answers used since that day the round rests on, and how many of those are withdrawn
+    now; the latest rounds newest first, at most ``limit``. ``total``: how many documents there are. A destroyed
+    document keeps no found answer (its disposal removes them) and is never listed."""
+    Action = models.FoundAnswerAction
+    used, practice = {}, {}
+    for found_id, encounter_id, workspace_id in (
+            Action.objects.filter(action__in=Action.USES, created_at__gte=_day_start(since),
+                                  found_answer__round__encounter__destroyed_at__isnull=True)
+            .values_list('found_answer_id', 'found_answer__round__encounter_id',
+                         'found_answer__round__encounter__workspace_id')):
+        used.setdefault(encounter_id, set()).add(str(found_id))
+        practice[encounter_id] = workspace_id
+    if not used:
+        return [], 0
+    latest = (models.CodingRound.objects.filter(encounter_id__in=list(used)).order_by('encounter_id', '-number')
+              .distinct('encounter_id').only('pk', 'encounter_id', 'number', 'context', 'created_at'))
+    resting = []
+    for round_ in latest:
+        context = round_.context if isinstance(round_.context, dict) else {}
+        entries = context.get('found') if isinstance(context.get('found'), list) else []
+        named = {entry['found_answer'] for entry in entries
+                 if isinstance(entry, dict) and isinstance(entry.get('found_answer'), str)}
+        ids = named & used[round_.encounter_id]
+        if ids:
+            resting.append((round_, ids))
+    resting.sort(key=lambda item: (item[0].created_at, str(item[0].pk)), reverse=True)
+    shown = resting[:limit]
+    last_acts = {str(found): action for found, action in (
+        Action.objects.filter(found_answer_id__in=sorted({found for _, ids in shown for found in ids}))
+        .order_by('found_answer_id', '-pk').distinct('found_answer_id').values_list('found_answer_id', 'action'))}
+    rows = [{'encounter_id': round_.encounter_id, 'reference': short_reference(round_.encounter_id),
+             'workspace_id': practice[round_.encounter_id], 'round': round_.number, 'used': len(ids),
+             'withdrawn': sum(1 for found in ids if last_acts.get(found) == Action.WITHDRAWN)}
+            for round_, ids in shown]
+    return rows, len(resting)
+
+
+def _withdrawn_by(holds) -> dict:
+    """{hold id: (documents, found answers)} each of ``holds`` withdrew, read from its answers.found_withdrawn rows."""
+    out = {}
+    events = models.AuditEvent.objects.filter(event='answers.found_withdrawn',
+                                              data__hold__in=[str(hold.pk) for hold in holds])
+    for data in events.values_list('data', flat=True):
+        key = data.get('hold') if isinstance(data, dict) else None
+        count = data.get('count') if isinstance(data, dict) else None
+        documents, answers = out.get(key, (0, 0))
+        out[key] = (documents + 1, answers + (count if type(count) is int else 0))
+    return out
+
+
+def _hold_answers(request):
+    """POST /ops/answers/holds: an answer hold with this operator's note and, optionally, withdraw_since
+    (set_answer_hold); each refusal a 303 back to the holds page with its code."""
+    try:
+        note = _note(request).strip()
+    except jobs.Refused as exc:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error={_error_code(str(exc))}')
+    if not note:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=answer-note')
+    try:
+        since = clean_withdraw_since(request.POST.get('withdraw_since', ''))
+    except ValueError:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=withdraw-since')
+    set_answer_hold(user=request.user, note=note, withdraw_since=since)
+    return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-held')
+
+
+@operator_view
+@_methods('GET', 'POST')
+@read_audit.phi_read(read_audit.OPS_LIST)
+def answer_holds(request):
+    """GET: the holds page - the standing answer holds with what each withdrew, the forms that set and release them,
+    and the documents whose latest round rests on a found answer used since ?since=YYYY-MM-DD (resting_on_found; none
+    without a date), recorded as ops.list naming the documents shown before the page is built. POST: an act
+    (_hold_answers), answering a redirect - never the list - and recording no read."""
+    if request.method == 'POST':
+        return _hold_answers(request)
+    since = _date_given(request.GET.get('since', ''))
+    rows, total = resting_on_found(since) if since is not None else ([], 0)
+    read_audit.record(request, view=read_audit.OPS_LIST, encounter_ids=[row['encounter_id'] for row in rows],
+                      count=len(rows), filters={'list': ANSWER_HOLDS_LIST, 'since': since})
+    holds = list(jobs.standing_answer_holds().select_related('set_by'))
+    withdrew = _withdrawn_by(holds)
+    return render(request, 'studio/ops_answer_holds.html', {
+        'holds': [{'hold': hold, 'documents': withdrew.get(str(hold.pk), (0, 0))[0],
+                   'withdrawn': withdrew.get(str(hold.pk), (0, 0))[1]} for hold in holds],
+        'since': since, 'rows': rows, 'total': total, 'limit': LIST_LIMIT, 'note_chars': MAX_NOTE_CHARS,
+        'error': ERRORS.get(request.GET.get('error', '')), 'done': DONE.get(request.GET.get('done', '')),
+        'release': settings.RELEASE_SHA, 'section': 'encounters'})
+
+
+@operator_view
+@_methods('POST')
+def release_answers(request):
+    """POST /ops/answers/release: every standing answer hold released with this operator's note
+    (release_answer_holds); a refusal answers 303 back to the holds page with its code."""
+    try:
+        note = _note(request).strip()
+    except jobs.Refused as exc:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error={_error_code(str(exc))}')
+    if not note:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=release-note')
+    if not release_answer_holds(user=request.user, note=note):
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=no-hold')
+    return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-released')

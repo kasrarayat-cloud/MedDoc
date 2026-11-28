@@ -321,6 +321,43 @@ def _record_hold(run, outcome):
         run=run)
 
 
+# --- the answer hold (release 3, the kill switch: FEATURES-SPEC R3-13; D-F-19, D-F-36) ---------------------------------
+# An operator's AnswerHold, set and released on the admin host (studio.operator), stands until its release. While one
+# stands no answer step starts, no found answer is accepted, no automatic round is queued and a member's "Use" is refused
+# (studio.decisions.record_changes); rounds finish as in release 2. It is read from the database at each of those
+# moments, so a hold takes effect at once, with no deploy.
+#
+# The hold's transaction lock closes the gap between a read of "no hold" and the act it allows. Every act that records
+# acts on found answers - a member's use, "Not right" or change, and the automatic round's automatic uses - takes the
+# lock SHARED in its transaction before it locks the encounter or reads the hold; setting a hold takes it EXCLUSIVE, so it
+# waits for every such act in flight to commit and holds new ones until the hold is committed. A withdrawal made in the
+# hold's transaction therefore sees every use recorded before it, and every act after it sees the hold. Acts never wait
+# for each other (the shared mode); the order - this lock, then the encounter's row - is the same everywhere, and the
+# hold's transaction locks no encounter row, so the two cannot deadlock.
+
+ANSWER_HOLD_LOCK_KEY = 0x435054414E53  # 'CPTANS': apart from PROVIDER_LOCK_KEY's slots and maintenance's key
+
+
+def answer_hold_lock(*, exclusive=False):
+    """Take the answer hold's transaction lock (above): shared for an act on found answers, exclusive for setting a hold.
+    Released when the transaction ends; outside one it would end with its own statement, so that is refused."""
+    if not connection.in_atomic_block:
+        raise RuntimeError('The answer hold lock is taken inside a transaction.')
+    function = 'pg_advisory_xact_lock' if exclusive else 'pg_advisory_xact_lock_shared'
+    with connection.cursor() as cursor:
+        cursor.execute(f'SELECT {function}(%s)', [ANSWER_HOLD_LOCK_KEY])
+
+
+def standing_answer_holds():
+    """Every AnswerHold no release names, oldest first."""
+    return models.AnswerHold.objects.filter(release__isnull=True).order_by('created_at', 'pk')
+
+
+def answer_hold_stands() -> bool:
+    """Whether an answer hold stands now: one statement, read again at every moment that needs it (above)."""
+    return standing_answer_holds().exists()
+
+
 # --- spend (BUILD-SPEC 3.2) ----------------------------------------------------------------------------------------------
 
 def ceiling_usd() -> Decimal:
