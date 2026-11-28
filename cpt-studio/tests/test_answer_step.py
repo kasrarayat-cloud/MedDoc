@@ -1996,6 +1996,101 @@ class TypedAnswerReplacesFoundTests(StepCase):
             self.assertEqual(self.changed_rows(), sorted((self.user.pk, str(row.pk)) for row in (f1, f2, f3)))
             self.assertNotIn('found', last.context)
 
+    # --- lane A2's repair round 4: the lead's D-X-100 - his change wins in every direction: every found answer in force
+    # of the changed one's own round or a later round whose stored question names a line or a code its question names
+    # leaves force the same way (fail closed as D-X-95 (2)), so none about the same line or code stays in force beside
+    # his answer, whichever round it came from (REPAIR-R3's open point 1, shapes (a) and (b)).
+
+    def found_in_one_round(self, affected):
+        """A new encounter whose round 1 asks Q1 (q1, naming L2 45380) and REWORDED (q2) about the codes ``affected``
+        names; the finder finds both, both are accepted, and his one send uses both; round 2 runs: (F1, F2)."""
+        from studio import decisions as decisions_
+        if Job.objects.filter(encounter=self.enc, state=Job.QUEUED).exists():
+            jobs.stop_encounter(self.enc, self.user)  # a round an earlier subtest left queued is never run by this one
+        self.enc = f.encounter(self.ws, self.user, service_date='2026-10-05', insurance='medicare')
+        self.rev = f.upload(self.enc, self.user)
+        asked = '45385' in affected
+        reader = f.reader_result([f.code('45385', 'needs_answer', question=REWORDED) if asked else f.code('45385'),
+                                  f.code('45380', 'needs_answer', question=Q1)],
+                                 questions=[{'question': Q1, 'affects': ['45380']},
+                                            {'question': REWORDED, 'affects': list(affected)}])
+        checker_ = f.checker_result([f.review('45385', 'agree', line='L1', status='needs_answer' if asked else 'ready'),
+                                     f.review('45380', 'agree', line='L2', status='needs_answer')])
+        self.fake(reader=reader, checker_=checker_,
+                  answer_finder=finder(r.found('q1'), r.found('q2', answer=READ_AGAIN)),
+                  answer_checker=checker(r.verdict('q1'), r.verdict('q2')))
+        first, _ = self.code()
+        self.assertEqual([(item['id'], item['text']) for item in first.questions], [('q1', Q1), ('q2', REWORDED)])
+        f1, f2 = (Found.objects.get(round=first, question_key=key) for key in ('q1', 'q2'))
+        self.assertEqual((f1.accepted, f2.accepted, f2.answer), (True, True, READ_AGAIN))
+        decisions_.record_changes(self.enc, self.user, decisions_.change_send(
+            {'found': [{'found_answer': str(f1.pk), 'use': True}, {'found_answer': str(f2.pk), 'use': True}]}))
+        self.assertEqual(self.roles_and_texts()[0], ['reader', 'checker'])  # round 2
+        return f1, f2
+
+    def assert_his_change(self, f1, f2, last, leaves):
+        """He changed F1 (HIS_NO): F2 left force with it (``leaves``) - a CHANGED act by him and an
+        answers.found_changed row on each - or stays in force beside his answer; ``last``, the round his change started,
+        holds his answer to Q1, on F1's round, and F2 under found only while it is in force, and so do both of its
+        coder's requests (run here)."""
+        mine = [(Action.USED, self.user.pk), (Action.CHANGED, self.user.pk)]
+        self.assertEqual((self.acts_on(f1), self.acts_on(f2)), (mine, mine if leaves else mine[:1]))
+        self.assertEqual(self.changed_rows(),
+                         sorted([(self.user.pk, str(f1.pk))] + [(self.user.pk, str(f2.pk))] * leaves))
+        his = models.CodingAnswer.objects.get(encounter=self.enc)
+        self.assertEqual((his.round_id, his.question, his.answer, his.replaces_found_id),
+                         (f1.round_id, Q1, HIS_NO, f1.pk))
+        self.assertEqual(last.context['answers'], [{'question': Q1, 'answer': HIS_NO}])
+        self.assertEqual([entry['found_answer'] for entry in last.context.get('found', ())],
+                         [] if leaves else [str(f2.pk)])
+        roles, texts = self.roles_and_texts()
+        self.assertEqual(roles, ['reader', 'checker'])
+        for text in texts:
+            self.assertIn(f'Q: {Q1}\nA: {HIS_NO}', text)
+            self.assertNotIn(f1.answer, text)
+            self.assertEqual((prompts.FOUND_HEADING in text, READ_AGAIN in text), (not leaves, not leaves))
+
+    @SHOW
+    def test_his_change_of_a_found_answer_takes_a_later_rounds_found_answer_on_its_line_or_code_out_of_force(self):
+        # shape (a), the round-2 checker's second probe: he changes F1 (round 1, Q1 naming L2 45380) while F2 (round 2,
+        # re-worded) stands - naming F1's line and code, or, fail closed, F2's question unreadable in its round or F1's
+        # naming none: F2 leaves force with it, and round 4's coder requests carry no F2 reading; the control, F2's
+        # question naming neither F1's line nor its code: F2 stays in force and round 4's requests carry its reading
+        from studio import decisions as decisions_
+
+        def unreadable(first, second):
+            Round.objects.filter(pk=second.pk).update(questions=[{**item, 'id': 'q9'} for item in second.questions])
+
+        def naming_none(first, second):
+            Round.objects.filter(pk=first.pk).update(
+                questions=[{**item, 'lines': [], 'codes': []} for item in first.questions])
+        for name, affected, tweak, leaves in (
+                ("F1's line and code", ['45380'], None, True),
+                ("fail closed: F2's question unreadable in its round", ['45385'], unreadable, True),
+                ("fail closed: F1's question naming none", ['45385'], naming_none, True),
+                ('the control: neither', ['45385'], None, False)):
+            with self.subTest(names=name):
+                f1, f2, second = self.found_twice(['45385', '45380'], affected, tweak)
+                fourth = decisions_.record_changes(self.enc, self.user, decisions_.change_send(
+                    {'changes': [{'found_answer': str(f1.pk), 'text': HIS_NO}]}))
+                self.assertEqual(fourth.number, 4)
+                self.assert_his_change(f1, f2, fourth, leaves)
+
+    @SHOW
+    def test_his_change_of_a_found_answer_takes_its_rounds_other_found_answer_on_its_line_or_code_out_of_force(self):
+        # shape (b): round 1 asks Q1 (L2 45380) and REWORDED, both are found and he uses both; he changes F1: F2, of the
+        # same round, leaves force with it when REWORDED names F1's line and code, and round 3's coder requests carry no
+        # F2 reading; the control, REWORDED about L1 45385 alone: F2 stays in force beside his answer
+        from studio import decisions as decisions_
+        for name, affected, leaves in (("F1's line and code", ['45380'], True),
+                                       ('the control: neither', ['45385'], False)):
+            with self.subTest(names=name):
+                f1, f2 = self.found_in_one_round(affected)
+                third = decisions_.record_changes(self.enc, self.user, decisions_.change_send(
+                    {'changes': [{'found_answer': str(f1.pk), 'text': HIS_NO}]}))
+                self.assertEqual(third.number, 3)
+                self.assert_his_change(f1, f2, third, leaves)
+
 # --- the stopping flag (D-X-57) ----------------------------------------------------------------------------------------
 
 class StopSignalTests(SimpleTestCase):

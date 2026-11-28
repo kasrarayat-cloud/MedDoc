@@ -469,7 +469,11 @@ RELEASE_3_BLOBS = {
     # answer takes out of force every other found answer in force that its answer answers by D-X-95's three conditions,
     # in the changed one's own round (changes_replace), fail closed, before any write; no request of a round with no
     # found answer in force moves, and no pinned request moves; it was c2179558)
-    'studio/decisions.py': 'dbee523bb3bc09446b418224085698a09205ddb9',
+    # (lane A2, repair round 4 - lane A1's file again, for the lead's merge: the lead's D-X-100, his change also takes
+    # out of force every found answer in force of the changed one's own round or a later round whose question names a
+    # line or a code its question names, fail closed, before any write (changes_replace, _names_in_common); no request
+    # of a round with no found answer in force moves, and no pinned request moves; it was dbee523b)
+    'studio/decisions.py': '33e217a9ecf43ce903a6dd5ac9c5b865e4e29c91',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)

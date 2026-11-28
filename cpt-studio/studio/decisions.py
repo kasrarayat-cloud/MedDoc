@@ -357,7 +357,8 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 #  - use false ("Not right"): such a found answer, or any found answer in force, of any round;
 #  - a change: a found answer in force or withdrawn, of any round - a CodingAnswer on the found answer's own round (its
 #    question as asked, his text, him, replaces_found) and a CHANGED act; and every other found answer in force that his
-#    answer answers there, by typed_replaces' three conditions, leaves force as his typed answer takes it (D-X-99:
+#    answer answers there, by typed_replaces' three conditions, or that is of its round or a later round and names a
+#    line or a code its question names (D-X-100, fail closed), leaves force as his typed answer takes it (D-X-99:
 #    changes_replace - a CHANGED act and answers.found_changed, never replaces_found);
 #  - chosen_from: a found answer of the latest round and of the answer's own question, whose passages are offered as
 #    options (studio.fable.answers.options: a conflict, at least two located passages, every one's fixed rendering
@@ -576,13 +577,18 @@ def _named_by(question):
 def _answers_found(row, round_, question) -> bool:
     """D-X-95 (1) and (2): whether his answer to ``question`` (of ``round_``) answers the question of the found answer
     ``row``: the same text, folded; or ``round_`` later than ``row``'s round and the two questions naming a line or a
-    code in common - the lines and codes ``row``'s question (its question_key) names in its own round's questions,
-    structure, never words -, or, fail closed, either naming none or its lines and codes unreadable."""
+    code in common (_names_in_common: structure, never words; fail closed)."""
     text = question.get('text')
     if isinstance(text, str) and fable_result._folded(text) == fable_result._folded(row.question):
         return True
-    if not row.round.number < round_.number:
-        return False
+    return row.round.number < round_.number and _names_in_common(row, question)
+
+
+def _names_in_common(row, question) -> bool:
+    """D-X-95 (2)'s structure, never words: whether ``question`` and the question of the found answer ``row`` - the
+    lines and codes its question (its question_key) names in its own round's questions - name a line or a code in
+    common, or, fail closed, either naming none or its lines and codes unreadable. Read for his typed answer to a later
+    round's question (_answers_found) and for his change, in every direction (changes_replace, D-X-100)."""
     named, theirs = _named_by(_own_question(row)), _named_by(question)
     return not named or not theirs or bool(named & theirs)
 
@@ -623,11 +629,18 @@ def changes_replace(encounter_id, changed, *, skip=()) -> list:
     naming a line or a code; a round whose context carried it): the question as that round stored it (_own_question)
     with the text he answered (FoundAnswer.question, his CodingAnswer's) - or, fail closed, that text naming no line or
     code when the stored question cannot be read, so every found answer of an earlier round leaves force
-    (_answers_found). ``skip``: typed_replaces'. Two statements for each change, and its round's."""
+    (_answers_found). And (the lead's D-X-100, lane A2's repair round 4: his change wins in every direction) every
+    found answer in force of the changed one's own round or a later round whose question names a line or a code that
+    question names - fail closed as (2): either naming none, or unreadable, matches (_names_in_common) -, so no found
+    answer about the same line or code stays in force beside his answer, whichever round it came from. ``skip``:
+    typed_replaces'. Two statements, then two for each change, and its round's."""
     out = []
+    in_force = typed_replaces(encounter_id, skip=skip) if changed else []
     for row in changed:
         question = {**(_own_question(row) or {}), 'text': row.question}
-        out += [other for other in typed_replaces(encounter_id, row.round, [question], skip=skip) if other not in out]
+        answered = typed_replaces(encounter_id, row.round, [question], skip=skip)
+        out += [other for other in in_force if other not in out and (other in answered or (
+            row.round.number <= other.round.number and _names_in_common(other, question)))]
     return out
 
 
