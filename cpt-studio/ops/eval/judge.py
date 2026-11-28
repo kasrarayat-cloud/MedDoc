@@ -17,7 +17,8 @@ gate PASS, FAIL, INVALID or INSUFFICIENT exactly as section 8.2 says:
   the words' sha256 the named one (a row changed after it was named fails); ``at`` the heading's own exact time; and
   that time after the evidence the gate reports was measured (the last paid run of a gate document for I8 and A8, the
   two I9 comparisons for I9) - a telling written before its measurement cannot have reported it. Keyed by gate, so a
-  row stands only for the gate it is named for.
+  row stands only for the gate it is named for, and a bare list fails all three (decisions-3 M-Q1 confirmed the shape:
+  owner_told = {I8: [rows], I9: [rows], A8: [rows]}).
 - **The auto-answer gates:** coverage first - every decision-point kind (A1, A2, N1, N2, N3, N4 and an ns-03-type
   trap) asked at least once across the gate pairs, else INSUFFICIENT, never a pass; A1-A5 and A7 from the rows (A5 also
   needs the walk's change of a found answer on a DEV document); A6 at least half of the asked A points answered
