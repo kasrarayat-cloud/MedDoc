@@ -22,6 +22,7 @@ from studio.fable import client as fable_client
 from studio.fable import result as fable_result
 from tests.support import coding as f
 from tests.support import rounds as r
+from tests.test_r3_dx_job import lists_answer, not_checked_answer
 
 Round = models.CodingRound
 CHECKER = override_settings(ICD10='checker', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',))
@@ -167,3 +168,60 @@ class RealListsTests(RealListsCase):
                          combined['diagnoses'])  # the lists' facts changed no code and no status (D358, D-F-4)
         self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['header', 'valid'])
         self.assertEqual(round_.codes[0]['second_check']['diagnosis_pointers'], ['E1'])  # beside the reader's ['D1']
+
+
+class CheckCodesContractTests(RealListsCase):
+    """decisions-3 CONTRACT (U-Q1): lane R's check_codes(codes, service_date) answers {written code: fact} - one key per
+    code as written, no 'codes' key - and every reader of that answer in studio.jobs takes it as lane R returns it:
+    _lookup keeps it as the lookup's result (a code it answered for is never kept not_checked), _references gives each
+    line its code's fact, and _checker_facts and _diagnosis_fields read the facts through _references. Fed lane R's real
+    answer - its module over a synthetic release in its tables, no seam replaced -, never a hand-made dict; and the
+    stand-ins tests/test_r3_dx_job.py puts at the seams are held here to the shape lane R's functions give."""
+
+    # a line for each state the synthetic release gives on DAY, and two lines asking about one code (asked once)
+    LINES = {'D1': 'Z12.11', 'D2': 'K21.0', 'D3': 'k63.5', 'D4': 'G01.05', 'L2': 'Z12.11'}
+
+    def asked(self):
+        """The codes a lookup of LINES asks about, each once and in order (as jobs._lookup asks them)."""
+        return list(dict.fromkeys(self.LINES.values()))
+
+    def test_a_lookup_keeps_check_codes_answer_and_each_line_gets_its_code_s_fact(self):
+        install_synthetic_release()
+        answer = self.icd10cm.check_codes(self.asked(), DAY)
+        self.assertEqual(list(answer), self.asked())  # a key per code as written, and nothing else
+        lookup = jobs._lookup(self.LINES, DAY, lists=True)  # jobs._icd10_check calls lane R's check_codes itself
+        self.assertEqual(lookup, {'lines': self.LINES, 'result': answer, jobs.DX_LISTS_INSTALLED: True})
+        references = jobs._references(lookup)
+        self.assertEqual(references, {line: answer[code] for line, code in self.LINES.items()})
+        self.assertEqual({line: fact['state'] for line, fact in references.items()},
+                         {'D1': 'valid', 'D2': 'header', 'D3': 'not_a_shape', 'D4': 'not_icd10cm', 'L2': 'valid'})
+
+    def test_a_round_keeps_lane_r_s_answers_and_its_checker_is_told_lane_r_s_rendering_of_them(self):
+        install_synthetic_release()
+        with CHECKER:
+            round_, fake = self.code()  # READER_DX: D1 Z12.11, D2 K63.5; CHECKER_DX: E1 K57.30
+        first, second = self.icd10cm.check_codes(['Z12.11', 'K63.5'], DAY), self.icd10cm.check_codes(['K57.30'], DAY)
+        self.assertEqual(round_.diagnosis_reference['lookups'],
+                         [{'lines': {'D1': 'Z12.11', 'D2': 'K63.5'}, 'result': first, jobs.DX_LISTS_INSTALLED: True},
+                          {'lines': {'E1': 'K57.30'}, 'result': second}])
+        self.assertEqual([row['reference'] for row in round_.diagnoses],
+                         [first['Z12.11'], first['K63.5'], second['K57.30']])
+        told = self.icd10cm.checker_facts([('D1', first['Z12.11']), ('D2', first['K63.5'])])
+        self.assertEqual(self.texts(fake)[1][2].count(told), 1)
+
+    def test_the_job_tests_stand_ins_answer_in_the_shape_lane_r_s_functions_give(self):
+        # most of lane C's job tests run on these stand-ins (tests/test_r3_dx_job.py); for the same codes each answers
+        # as lane R's function does: the same keys - each code as written, nothing else -, each fact with every key of
+        # FACT_KEYS, and lane R's written, dotted and date (for not_checked, its whole fact but the sentence)
+        install_synthetic_release()
+        self.assertEqual(r.LISTS_FACT_KEYS, self.icd10cm.FACT_KEYS)
+        asked, kept = self.asked(), ('written', 'dotted', 'date')
+        but_text = tuple(key for key in self.icd10cm.FACT_KEYS if key != 'text')
+        for name, real, stand_in, same in (
+                ('check_codes', self.icd10cm.check_codes(asked, DAY), lists_answer(asked, DAY), kept),
+                ('not_checked', self.icd10cm.not_checked(asked, DAY), not_checked_answer(asked, DAY), but_text)):
+            with self.subTest(name):
+                self.assertEqual(list(stand_in), list(real))
+                for code in asked:
+                    self.assertEqual(set(stand_in[code]), set(real[code]))
+                    self.assertEqual([stand_in[code][key] for key in same], [real[code][key] for key in same])
