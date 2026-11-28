@@ -405,6 +405,9 @@ RELEASE_1_BLOBS = {
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
     'studio/decisions.py': 'adf92a6c91a788abb7b5145fd106bb9edb606c2f',
+    # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
+    # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
+    'studio/fable/answers.py': '8dc12b89cf788aa56305716013ce17fb4487ea4a',
 }
 
 
