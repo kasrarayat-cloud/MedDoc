@@ -738,8 +738,11 @@ function ownWording(text, ctx) {
 
 // A JSON value that is never a passage of the document: a code line's modifier is part of the code line the coding
 // review returned, so it is scanned whole even when a quote holds the same words (SEC-S4: a modifier "Claude" beside a
-// cited "Dr. Claude Example ..." was set aside as a part of the quote). ops/scan_customer.py reads the same paths.
-const NEVER_QUOTED = /\.modifiers\[\d+\]$/;
+// cited "Dr. Claude Example ..." was set aside as a part of the quote); release 3, as ops/scan_customer.py reads them
+// since lane U's 0c0e52243 (contract-6): a found answer's reading (the coding review's sentence, D-F-33), a pointer's
+// line and code, a diagnosis's code and a question's codes. The same paths as scan_customer.py's NEVER_QUOTED, pinned
+// by test_walk.cjs.
+const NEVER_QUOTED = /\.modifiers\[\d+\]$|\.reading$|\.(?:diagnoses|second_check_diagnoses)\[\d+\]\.(?:line|code)$|\.questions\[\d+\]\.codes\[\d+\]$/;
 
 // The hits of one string on one surface: {id, severity, surface, where, match}; a string that is not ``quotable``
 // (NEVER_QUOTED) is scanned whole, nothing of it set aside as the document's.
@@ -2909,8 +2912,10 @@ function release3DomChecks(enc, dom) {
   }
   out.push(check('dom.date', date.length === 0, date.length ? date.join('; ')
     : `the date of service: ${corrected ? 'its correction shown with who made it' : 'no correction'}${correctable ? `, "${CORRECT_DATE}" offered` : ''}`));
-  const used = (Array.isArray(enc?.answers) ? enc.answers : [])
-    .filter(item => item?.kind === 'found' && UUID_TEXT.test(String(item.id ?? '')) && (item.withdrawn ?? null) === null).length;
+  // the automatic round's banner names the round's own count, round.found_used (lane U's 0c0e52243, app.js
+  // automaticBanner): the answers found in the document it was coded with, a withdrawn one included - never the answers
+  // still in force, which a withdrawal after the round lowers
+  const used = Number.isInteger(enc?.round?.found_used) ? enc.round.found_used : 0;
   const banner = enc?.round?.automatic === true && used > 0;
   const bannerOk = banner ? (dom?.banner || '').includes(`used ${used} ${used === 1 ? 'answer' : 'answers'} found in the document`) : !dom?.banner;
   out.push(check('dom.banner', bannerOk, bannerOk ? (banner ? `the automatic round's banner names its ${used} answer(s)` : 'no automatic round, no banner')
@@ -4277,9 +4282,11 @@ function scanEvidenceI7(scan, earlier) {
 
 // The export mode (--practice-export): no browser and no sign-in. Writes OUT/evidence.json (schema
 // cpt-studio-walk-export-evidence@1) with i7_passed - the walk's I7 parts, the export's checks and the PDF scan's
-// evidence all holding - and a5_found_answer_changed and base_url carried from the walk evidence, which the judge reads
-// (judge.py: format_pair.walk; the base_url held to the synthetic test instance's own address, lane M repair round 1,
-// finding M-r1-paidsafety-1). Exit 0 when I7 is shown, 1 otherwise, 2 on a usage error.
+// evidence all holding - and a5_found_answer_changed, a5_encounters (the uploads whose found answer was changed and seen
+// whole) and base_url carried from the walk evidence, which the judge reads (judge.py: format_pair.walk; the base_url
+// held to the port the format pair's scored exports name, and A5 to the A5 document's scored upload - lane M repair
+// rounds 1 and 2, findings M-r1-paidsafety-1, M-r2-repairs-3, M-r2-paid-8). Exit 0 when I7 is shown, 1 otherwise, 2 on
+// a usage error.
 async function runPracticeExport(opts) {
   let earlier;
   let earlierBytes;
@@ -4320,6 +4327,7 @@ async function runPracticeExport(opts) {
     i7: { walk: walked, export: { ok: exportOk, failed: result.checks.filter(item => item.status === 'fail').map(item => item.id) }, pdf_scan: scanned },
     i7_passed: walked.ok && exportOk && scanned.ok,
     a5_found_answer_changed: earlier.a5_found_answer_changed === true,
+    a5_encounters: a5Encounters(earlier),
   };
   const file = path.join(opts.out, 'evidence.json');
   fs.writeFileSync(file, `${JSON.stringify(evidence, null, 2)}\n`, { mode: 0o600 });
@@ -4377,6 +4385,16 @@ function i7Of(record) {
 function a5Of(record) {
   const ids = ['change.request', 'change.saved', 'change.new_round', 'change.recorded', 'change.activity'];
   return ids.every(id => (record.checks || []).some(item => item.id === id && item.status === 'pass'));
+}
+
+// The uploads (encounter ids) of a walk evidence whose found answer was changed and seen whole (a5Of, found_change
+// .changed): the export mode carries them, and the judge holds A5 to the A5 document's scored upload being one of them -
+// never a change made on an INVALID attempt's path, or on another server's document (lane M repair round 2, findings
+// M-r2-repairs-3, M-r2-paid-8).
+function a5Encounters(evidence) {
+  return (Array.isArray(evidence?.documents) ? evidence.documents : [])
+    .filter(doc => doc?.found_change?.changed === true && typeof doc.encounter_id === 'string' && UUID_TEXT.test(doc.encounter_id))
+    .map(doc => doc.encounter_id);
 }
 
 const REPORT_STATUS = { draft: 'DRAFT · REVIEW REQUIRED', approved: 'APPROVED CODES' };
@@ -4926,7 +4944,7 @@ module.exports = {
   answeringChecks, activityHas, readyDiagnosis, approveDiagnosis, diagnosisApprovalProblems, answersFileProblems,
   readAnswersFile, sendAnswersFile, answersFileRequestProblems, answersFileRoundProblems, foundToChange, changeFoundAnswer,
   changeRequestProblems, changeRecordProblems, readZip, fetchBundle, recordDocumentProblems, recordRoundProblems,
-  bundleChecks, namesCheck, i7Of, a5Of, filesUnder, sumsProblems, exportDocumentProblems, practiceExportChecks, walkI7,
+  bundleChecks, namesCheck, i7Of, a5Of, a5Encounters, filesUnder, sumsProblems, exportDocumentProblems, practiceExportChecks, walkI7,
   scanEvidenceI7, runPracticeExport, scorerDocument, writeReading,
   // test wave 1: the answers-file mode's driver (B2 calls it) and the view read as it draws the round served
   verifyDocument, pageDrawsRound, ROUND_DRAWN_MS,

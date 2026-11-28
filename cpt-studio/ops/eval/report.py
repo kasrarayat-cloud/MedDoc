@@ -4,7 +4,8 @@
   recomputed from the raw usage of the run's final message - the bytes the API returned (ProviderRun.response_bytes,
   exported as ``message``), never the stored ``usage`` field - and compared with the console's figure
   (studio.spend.run_spend, exported beside the run). A sent run whose usage cannot be priced, or whose two figures
-  differ, makes its document INVALID (8.2); its cost still counts toward the $20, at the worst case it was reserved at.
+  differ, makes its document INVALID (8.2); its cost still counts toward the $20, at the worst case it was reserved at -
+  or, when the two figures differ, at the largest of that worst case and the two figures (finding M-r2-paid-7).
 - **Per document:** its cost to the final state, its costliest round, tokens per pass (purpose), minutes to round 1
   and to the final state, the provider seconds it held a slot, and its peak reservation against the per-document
   ceiling (each send's worst case on top of what the document had spent).
@@ -19,17 +20,26 @@
 
 Command lines (outputs: ids, purposes, counts, dollars and minutes; never content):
 
+    python -B ops/eval/report.py init --ledger LEDGER_DIR
     python -B ops/eval/report.py document --export EXPORT.json --encounter UUID --doc-id ID \
         --length short|realistic --pair FORMAT|P1|P2|P3|R1|R2 --arm off|on|checker --ledger LEDGER_DIR
     python -B ops/eval/report.py ceiling --ledger LEDGER_DIR --acceptance ops/eval/acceptance-r3.json --step STEP
     python -B ops/eval/report.py summary --ledger LEDGER_DIR --acceptance ops/eval/acceptance-r3.json \
         [--volume DOCUMENTS_A_MONTH] [--out THROUGHPUT.json]
 
-LEDGER_DIR is made once, before the first ceiling check (step format_pair), and every command refuses (exit 2) a ledger
-path that names no folder: a mistyped path, an unset variable or a file never reads as a ledger holding $0 (finding
-M-r1-paidsafety-6). ``document`` writes the document's report into the ledger - one report per upload (pair, document,
-arm and encounter), so an INVALID run's re-run on a fresh upload never writes over the attempt it replaces, and both
-count toward the $20 (8.2; findings M-r1-falsegreen-4, M-r1-paidsafety-0); a later export of the same upload replaces
+LEDGER_DIR is made once, by ``init``, before the first ceiling check (step format_pair): ``init`` makes a NEW folder
+(never one that exists, and never its parents) and writes its marker, LEDGER.json (schema cpt-studio-eval-ledger@1);
+every other command refuses (exit 2) a ledger path whose folder holds no such marker - a mistyped path, an unset
+variable ('' is the current folder, '$LEDGER_DIR/' is '/'), a file, a parent or work folder, or any other existing
+folder never reads as a ledger holding $0, and ``document`` never writes a report outside the ledger (findings
+M-r1-paidsafety-6, M-r2-paid-3, M-r2-repairs-5). Every ceiling check after format_pair follows a paid send, so it also
+refuses a ledger holding no report: report every sent upload - an in-flight one too, its unfinished runs held at their
+reservation - before the next check. ``--pair`` is one of FORMAT, P1, P2, P3, R1, R2 (a gate or reserve document has one
+arm, on), and ``ceiling`` refuses a ledger whose reports do not each name a committed slot under its own pair, so a
+mislabelled document never splits a pair's measured cost (finding M-r2-paid-4). ``document`` writes the document's
+report into the ledger - one report per upload (pair, document, arm and encounter), so an INVALID run's re-run on a
+fresh upload never writes over the attempt it replaces, and both count toward the $20 (8.2; findings
+M-r1-falsegreen-4, M-r1-paidsafety-0); a later export of the same upload replaces
 its own report, never with one holding fewer runs - and prints the stop rule's inputs: the document's cost, the
 costliest round measured so far and the running total. ``ceiling`` prints GO or STOP (exit 0 or 3) and how many reports
 it read. STEP is one of format_pair, pair, document, round, rerun, reserve_pair. Before each act that starts a round
@@ -42,16 +52,20 @@ import argparse
 import json
 import statistics
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 DOCUMENT_SCHEMA = 'cpt-studio-eval-cost@1'
 THROUGHPUT_SCHEMA = 'cpt-studio-eval-throughput@1'
 EXPORT_SCHEMA = 'cpt-studio-eval-export@1'
+LEDGER_SCHEMA = 'cpt-studio-eval-ledger@1'
+LEDGER_MARKER = 'LEDGER.json'  # written by init alone: a folder without it is never a ledger (finding M-r2-paid-3)
 STEPS = ('format_pair', 'pair', 'document', 'round', 'rerun', 'reserve_pair')
 LENGTHS = ('short', 'realistic')
 ARMS = ('off', 'on', 'checker')
+PAIRS = ('FORMAT', 'P1', 'P2', 'P3', 'R1', 'R2')  # the format pair, the gate pairs and the reserve pairs (8.4)
+SEALED_PAIRS = ('P1', 'P2', 'P3', 'R1', 'R2')
 SETTLED = ('succeeded', 'failed')
 TOKEN_KEYS = {'input': 'input_tokens', 'output': 'output_tokens', 'cache_write': 'cache_creation_input_tokens',
               'cache_read': 'cache_read_input_tokens'}
@@ -125,7 +139,12 @@ def price_run(run: dict, pricing=None) -> dict:
     """One run's cost, recomputed from its final message's usage, beside the console's figure. ``priced`` is False when
     its cost cannot be known (a sent run still in flight or of unknown outcome, or a usage cost_usd will not price);
     ``agree`` is True when the recomputed cost equals the console's exactly. ``held`` is what it counts toward a running
-    total: its cost, or the worst case it was reserved at when its cost is not known."""
+    total: its cost when the two figures agree; the worst case it was reserved at when its cost is not known; and when
+    the two figures differ, the largest of the recomputed cost, the console's figure and that worst case - never under
+    the worst case, as the module's rule says (finding M-r2-paid-7). ``system_sha256``, ``params`` and
+    ``request_sha256`` are the request's system text hash, its parameters and its hash (content-free, as the export
+    carries them): what the judge holds a ledger report's sent runs to the committed pins with (findings M-r2-paid-1,
+    M-r2-repairs-0, M-r2-paid-0)."""
     pricing = pricing or _pricing()
     state, sent, endpoint = run.get('state'), run.get('sent') is True, run.get('endpoint') or ''
     message = run.get('message') if isinstance(run.get('message'), dict) else None
@@ -147,13 +166,20 @@ def price_run(run: dict, pricing=None) -> dict:
         problems.append('unpriceable_usage')
     elif not agree:
         problems.append('cost_mismatch')
-    held = cost if priced else (worst if worst is not None else reserve)
+    if not priced:
+        held = worst if worst is not None else reserve
+    elif agree:
+        held = cost
+    else:  # the two figures differ (8.3): the largest in hand counts, never under the worst case it was reserved at
+        held = max(value for value in (cost, console, worst if worst is not None else reserve) if value is not None)
     return {'run': run.get('id'), 'round': run.get('round'), 'purpose': run.get('purpose'), 'state': state,
             'sent': sent, 'cost_usd': None if cost is None else str(cost), 'console_usd': None if console is None else str(console),
             'held_usd': None if held is None else str(held), 'worst_usd': None if worst is None else str(worst),
             'priced': priced, 'agree': agree, 'problems': problems, 'tokens': tokens(usage),
             'seconds': _seconds(run.get('started_at'), run.get('finished_at')),
-            'started_at': run.get('started_at') if sent else None}
+            'started_at': run.get('started_at') if sent else None,
+            'system_sha256': run.get('system_sha256'), 'params': run.get('params'),
+            'request_sha256': run.get('request_sha256')}
 
 
 def document_report(export: dict, encounter_id: str, *, doc_id: str, length: str, pair: str, arm: str,
@@ -161,8 +187,10 @@ def document_report(export: dict, encounter_id: str, *, doc_id: str, length: str
     """The cost and time of one document of the program, from its export."""
     if not isinstance(export, dict) or export.get('schema') != EXPORT_SCHEMA:
         raise ReportInputError(f'not an export of schema {EXPORT_SCHEMA}')
-    if length not in LENGTHS or arm not in ARMS or not pair:
-        raise ReportInputError('length, pair and arm are required: short|realistic, a pair name, off|on|checker')
+    if length not in LENGTHS or arm not in ARMS or pair not in PAIRS:
+        raise ReportInputError(f'length, pair and arm are required: short|realistic, {"|".join(PAIRS)}, off|on|checker')
+    if pair != 'FORMAT' and arm != 'on':  # a gate or reserve document runs with both flags on, once (8.4 step 4)
+        raise ReportInputError(f'a {pair} document has one arm, on: off and checker are the format pair\'s arms')
     encounter = next((item for item in _list(export.get('encounters')) if item.get('id') == encounter_id), None)
     if encounter is None:
         raise ReportInputError('the export holds no such encounter')
@@ -225,11 +253,37 @@ def ledger_name(report: dict) -> str:
 
 
 def ledger_folder(value) -> Path:
-    """The ledger's folder, which must exist: a path that names no folder (a mistyped one, an unset variable's '' -
-    Path('') is the current folder - or a file) is refused, never read as an empty ledger holding $0."""
+    """The ledger's folder: one that ``init`` made, holding its marker (LEDGER.json, schema cpt-studio-eval-ledger@1).
+    A path that names no folder (a mistyped one, an unset variable's '' - Path('') is the current folder - or a file),
+    and any folder without the marker ('/' from '$LEDGER_DIR/', '.', a parent or work folder, an empty folder), is
+    refused - never read as an empty ledger holding $0, never written into (findings M-r1-paidsafety-6, M-r2-paid-3)."""
     folder = Path(value) if isinstance(value, (str, Path)) else None
     if folder is None or not str(value).strip() or not folder.is_dir():
-        raise ReportInputError(f'no ledger folder at {str(value)!r}: make it once, before the first ceiling check')
+        raise ReportInputError(f'no ledger folder at {str(value)!r}: make it once with report.py init, before the first '
+                               f'ceiling check')
+    try:
+        marker = json.loads((folder / LEDGER_MARKER).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        marker = None
+    if not isinstance(marker, dict) or marker.get('schema') != LEDGER_SCHEMA:
+        raise ReportInputError(f'no ledger folder at {str(value)!r}: it holds no {LEDGER_MARKER} of {LEDGER_SCHEMA} - '
+                               f'only a folder report.py init made is a ledger')
+    return folder
+
+
+def init_ledger(value) -> Path:
+    """Make the ledger once: a NEW folder (never one that exists - '/', '.', '' - and never its parents) holding its
+    marker. Raises ReportInputError when the folder cannot be made."""
+    if not isinstance(value, (str, Path)) or not str(value).strip():
+        raise ReportInputError(f'no ledger made at {str(value)!r}: name a new folder')
+    folder = Path(value)
+    try:
+        folder.mkdir()
+    except OSError as exc:
+        raise ReportInputError(f'no ledger made at {str(value)!r}: {type(exc).__name__} (init makes a new folder, never one '
+                               f'that exists, and never its parents)') from exc
+    made = {'schema': LEDGER_SCHEMA, 'made_at': datetime.now(timezone.utc).isoformat()}
+    (folder / LEDGER_MARKER).write_text(json.dumps(made, sort_keys=True) + '\n', encoding='utf-8')
     return folder
 
 
@@ -277,11 +331,61 @@ def costliest(reports: list, kind: str) -> Decimal:
     raise ReportInputError(f'a step is one of {", ".join(STEPS)}')
 
 
+def _filled(value) -> bool:
+    return isinstance(value, str) and bool(value.strip()) and value != 'LEAD'
+
+
+def committed_slots(acceptance: dict) -> tuple:
+    """(pairs of each committed document, documents of each pair whose slots are all filled): the format pair's two
+    documents (FORMAT), gate.pairs' and gate.reserve's - read from the acceptance file, a 'LEAD' slot never filled."""
+    acceptance = _dict(acceptance)
+    groups = {'FORMAT': [_dict(_dict(acceptance.get('format_pair')).get(name)).get('doc_id') for name in LENGTHS]}
+    gate = _dict(acceptance.get('gate'))
+    for group in ('pairs', 'reserve'):
+        for pair, slot in _dict(gate.get(group)).items():
+            groups[pair] = [_dict(slot).get(name) for name in LENGTHS]
+    pairs_of, docs_of = {}, {}
+    for pair, slots in groups.items():
+        for doc_id in slots:
+            if _filled(doc_id):
+                pairs_of.setdefault(doc_id, set()).add(pair)
+        if all(_filled(doc_id) for doc_id in slots):
+            docs_of[pair] = set(slots)
+    return pairs_of, docs_of
+
+
+def label_problems(reports: list, acceptance: dict) -> list:
+    """Why a report's pair label is not its document's committed one (finding M-r2-paid-4): a pair that is not one of
+    PAIRS; a committed document reported under another pair; a pair whose slots are filled reported for a document that
+    is none of them. Ids only."""
+    pairs_of, docs_of = committed_slots(acceptance)
+    problems = []
+    for report in reports:
+        report = _dict(report)
+        pair, doc_id = report.get('pair'), report.get('doc_id')
+        where = f"{doc_id!r} (pair {pair!r}, upload {report.get('encounter')!r})"
+        if pair not in PAIRS:
+            problems.append(f'{where}: the pair is not one of {", ".join(PAIRS)}')
+        elif doc_id in pairs_of and pair not in pairs_of[doc_id]:
+            problems.append(f"{where}: committed under {', '.join(sorted(pairs_of[doc_id]))}, not {pair}")
+        elif pair in docs_of and doc_id not in docs_of[pair]:
+            problems.append(f'{where}: not one of {pair}\'s committed documents')
+    return problems
+
+
 def ceiling_check(reports: list, acceptance: dict, step: str) -> dict:
     """D-X-77 (4): GO when the running total plus the step's upper - the table's, or the costliest of its kind measured
-    so far if higher - is at or under the program's ceiling."""
+    so far if higher - is at or under the program's ceiling. Refused (ReportInputError) when a step after format_pair
+    meets a ledger holding no report - each follows a paid send (8.4 steps 3-5; findings M-r2-paid-3, M-r2-repairs-5) -
+    or when a report does not name a committed slot under its own pair (finding M-r2-paid-4)."""
     if step not in STEPS:
         raise ReportInputError(f'a step is one of {", ".join(STEPS)}')
+    if not reports and step != 'format_pair':
+        raise ReportInputError(f'the ledger holds no report, and step {step} follows a paid send: name LEDGER_DIR itself, '
+                               f'and report every sent upload before this check')
+    mislabelled = label_problems(reports, acceptance)
+    if mislabelled:
+        raise ReportInputError('a report does not name its committed slot: ' + '; '.join(mislabelled[:6]))
     paid = _dict(_dict(acceptance).get('paid'))
     ceiling = money(paid.get('ceiling_usd'))
     table = money(_dict(paid.get('upper_usd')).get(step))
@@ -380,12 +484,14 @@ def _read(path) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description='Cost, time and throughput of the paid program (content-free).')
     commands = parser.add_subparsers(dest='command', required=True)
+    made = commands.add_parser('init')
+    made.add_argument('--ledger', required=True)
     one = commands.add_parser('document')
     one.add_argument('--export', required=True)
     one.add_argument('--encounter', required=True)
     one.add_argument('--doc-id', required=True)
     one.add_argument('--length', required=True, choices=LENGTHS)
-    one.add_argument('--pair', required=True)
+    one.add_argument('--pair', required=True, choices=PAIRS)
     one.add_argument('--arm', required=True, choices=ARMS)
     one.add_argument('--ledger', required=True)
     gate = commands.add_parser('ceiling')
@@ -399,6 +505,10 @@ def main(argv=None) -> int:
     total.add_argument('--out')
     args = parser.parse_args(argv)
     try:
+        if args.command == 'init':
+            folder = init_ledger(args.ledger)
+            print(json.dumps({'ledger': str(folder.resolve()), 'marker': LEDGER_MARKER, 'reports': 0}, sort_keys=True))
+            return 0
         if args.command == 'document':
             folder = ledger_folder(args.ledger)  # never made here: a mistyped path must not start a ledger at $0
             report = document_report(_read(args.export), args.encounter, doc_id=args.doc_id, length=args.length,

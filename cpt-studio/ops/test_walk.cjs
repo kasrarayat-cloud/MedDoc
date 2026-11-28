@@ -59,6 +59,10 @@ function decision(fields, id = 'f6200000-0000-4000-8000-000000000001') {
 // builder then carries them with their empty values, as the server serves an encounter with both features off.
 const RELEASE3 = Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys, 'diagnoses');
 const R3_CODE = () => (RELEASE3 ? { diagnoses: [], second_check_diagnoses: null, reference: null } : {});
+// and whether its round lists found_used (lane U's 0c0e52243: how many answers found in the document the round was
+// coded with, a withdrawn one included - the automatic round's banner says it); 0 for none
+const FOUND_USED = RELEASE3 && Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.round.keys, 'found_used');
+const R3_ROUND = () => ({ ...(RELEASE3 ? { automatic: false } : {}), ...(FOUND_USED ? { found_used: 0 } : {}) });
 const ACK = 'I reviewed this code against the document.';
 
 function scratch() {
@@ -105,7 +109,7 @@ function encounter(overrides = {}) {
     context: { service_date: '2026-10-14', insurance: 'medicare' },
     progress: { phase: 'done', busy: false, started_at: null, finished_at: null, server_time: '2026-11-20T10:05:30Z',
       message: '', can_stop: false, can_resume: false, can_retry: true, error: null },
-    round: { number: 1, trigger: 'upload', finished_at: '2026-11-20T10:05:00Z', ...(RELEASE3 ? { automatic: false } : {}) },
+    round: { number: 1, trigger: 'upload', finished_at: '2026-11-20T10:05:00Z', ...R3_ROUND() },
     codes,
     questions: [{ id: 'q1', text: 'How long was the anesthesia?', codes: ['00731'],
       ...(QUESTION_LINES ? { lines: ['L2'] } : {}), ...(RELEASE3 ? { found: null } : {}) }],
@@ -357,6 +361,30 @@ test('a modifier is scanned whole in the JSON, even where a quote holds the same
   assert.deepEqual(walk.scanJson(enc, ctx), []);
   assert.ok(walk.NEVER_QUOTED.test('$.codes[3].modifiers[12]'));
   assert.ok(!walk.NEVER_QUOTED.test('$.codes[0].quotes[0].text'));
+});
+
+test('the walk\'s NEVER_QUOTED is ops/scan_customer.py\'s, path for path: release 3\'s model-written values scanned whole (lane U 0c0e52243, contract-6)', () => {
+  for (const where of ['$.questions[0].found.reading', '$.answers[2].reading', '$.codes[1].diagnoses[0].line',
+    '$.codes[1].diagnoses[0].code', '$.codes[0].second_check_diagnoses[1].code', '$.diagnoses[3].code', '$.questions[2].codes[0]',
+    '$.rounds[0].diagnoses[1].code']) {
+    assert.ok(walk.NEVER_QUOTED.test(where), where);
+  }
+  for (const where of ['$.codes[0].quotes[0].text', '$.diagnoses[0].quotes[0].text', '$.questions[0].found.quotes[0].text',
+    '$.diagnoses[0].reason', '$.questions[0].text', '$.codes[0].diagnoses[0].letter', '$.answers[0].answer', '$.reading.text']) {
+    assert.ok(!walk.NEVER_QUOTED.test(where), where);
+  }
+  // SEC-S4's shape on a found answer's reading: a provider's name the reading holds is a hit though a quote holds it
+  const enc = release3Encounter();
+  enc.questions[0].found.quotes = [{ text: 'Dr. Claude Example gave the sedation.', page: null }];
+  enc.questions[0].found.reading = 'Claude';
+  const ctx = walk.scanContext({});
+  walk.addQuotes(ctx, enc);
+  assert.deepEqual(walk.scanJson(enc, ctx).map(hit => [hit.id, hit.where]), [['provider_name', '$.questions[0].found.reading']]);
+  // the scanner's own pattern, read from its source: the two copies cannot drift apart unseen
+  const source = fs.readFileSync(path.join(__dirname, 'scan_customer.py'), 'utf8');
+  const match = /^NEVER_QUOTED = re\.compile\(((?:\s*r'[^']*')+)\)/m.exec(source);
+  assert.ok(match, 'ops/scan_customer.py names NEVER_QUOTED as one re.compile of raw strings');
+  assert.equal(walk.NEVER_QUOTED.source, [...match[1].matchAll(/r'([^']*)'/g)].map(part => part[1]).join(''));
 });
 
 test('scanFile reads a text line by line, its quoted lines set aside (a PDF report is scanned by ops/scan_customer.py)', () => {
@@ -2534,15 +2562,26 @@ test('release 3 on the page (R3-16; D-X-74, D-X-76): the diagnoses outside the c
   const boxed = domOf3(enc);
   boxed.questions.rows[1].textarea = true;
   assert.deepEqual(failed(walk.domChecks(enc, boxed, BASE)), ['dom.questions']);
-  // the automatic round: its banner names the answers in force; a withdrawn one says so and keeps Change alone
+  // the automatic round: its banner names the round's own count of the answers it was coded with (round.found_used, a
+  // withdrawn one included - lane U's 0c0e52243); a withdrawn one says so and keeps Change alone
   const automatic = release3Encounter();
   automatic.round.automatic = true;
+  if (FOUND_USED) automatic.round.found_used = 2;
   automatic.answers.push({ ...automatic.answers[0], id: WITHDRAWN_ID, question: 'Was the upper endoscopy performed?', withdrawn: '2026-11-21T09:00:00Z' });
   const drawn = domOf3(automatic);
-  drawn.banner = 'This coding review used 1 answer found in the document. You can change any of them below.';
-  assert.deepEqual(failed(walk.domChecks(automatic, drawn, BASE)), []);
+  drawn.banner = 'This coding review used 2 answers found in the document. You can change any of them below.';
+  assert.deepEqual(failed(walk.domChecks(automatic, drawn, BASE)), FOUND_USED ? [] : ['dom.banner']);
+  // the answers still in force (1) are not the round's count: a banner saying them is a failure of its own
+  const inForce = structuredClone(drawn);
+  inForce.banner = 'This coding review used 1 answer found in the document. You can change any of them below.';
+  assert.deepEqual(failed(walk.domChecks(automatic, inForce, BASE)), ['dom.banner']);
+  // a round that used none shows no banner, automatic or not
+  const none = structuredClone(automatic);
+  if (FOUND_USED) none.round.found_used = 0;
+  assert.deepEqual(failed(walk.domChecks(none, drawn, BASE)), ['dom.banner']);
+  assert.deepEqual(failed(walk.domChecks(none, domOf3(none), BASE)), []);
   drawn.answers[1].reject = drawn.answers[1].change;
-  assert.deepEqual(failed(walk.domChecks(automatic, drawn, BASE)), ['dom.answers']);
+  assert.deepEqual(failed(walk.domChecks(automatic, drawn, BASE)), FOUND_USED ? ['dom.answers'] : ['dom.answers', 'dom.banner']);
   // a corrected date is shown with who corrected it
   const corrected = release3Encounter();
   corrected.service_date_corrected = { date: '2026-10-13', by: 'Reviewer', at: '2026-11-21T09:00:00Z' };
@@ -2630,7 +2669,7 @@ test('release 3 (D-X-76; decisions-2 Q9): the answers file goes in one send - ev
   const practice = (question, answer) => ({ question, answer, by: 'Reviewer', at: '2026-11-21T09:00:00Z', kind: 'practice',
     id: crypto.randomUUID(), quotes: [], reading: null, withdrawn: null, can_change: false });
   const after = structuredClone(enc);
-  after.round = { number: 2, trigger: 'answers', finished_at: '2026-11-21T09:05:00Z', automatic: false };
+  after.round = { number: 2, trigger: 'answers', finished_at: '2026-11-21T09:05:00Z', ...R3_ROUND() };
   after.questions = [];
   after.answers = [...enc.answers, practice('Were the biopsies from the antrum or the body?', 'The antrum only.'),
     practice('Was the preparation adequate?', 'Adequate.'),
@@ -2689,6 +2728,13 @@ test('release 3 (A5; R3-14): the change of one found answer - one change in the 
   assert.equal(walk.a5Of(record), false);
   record.checks.splice(2, 1);
   assert.equal(walk.a5Of(record), false);
+  // the uploads A5 is shown on (lane M repair round 2): only a document whose change was seen whole, by its encounter id
+  const changed = crypto.randomUUID();
+  const documents = [{ encounter_id: changed, found_change: { changed: true } }, { encounter_id: crypto.randomUUID(), found_change: { changed: false } },
+    { encounter_id: crypto.randomUUID(), found_change: null }, { encounter_id: 'not-an-encounter', found_change: { changed: true } },
+    { encounter_id: null, found_change: { changed: true } }, { encounter_id: crypto.randomUUID(), found_change: { changed: 'yes' } }];
+  assert.deepEqual(walk.a5Encounters({ documents }), [changed]);
+  assert.deepEqual([walk.a5Encounters({}), walk.a5Encounters(null)], [[], []]);
   // the change is made only where it is asked: a live check or a gate document never changes a found answer
   const source = fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8');
   const step = source.slice(source.indexOf("await step('change', async () => {"), source.indexOf("await step('approve', async () => {"));
@@ -2965,7 +3011,9 @@ test('the export mode writes its evidence for the judge - i7_passed and a5_found
   const dir = scratch();
   const root = writeExport(path.join(dir, 'export'), enc);
   const evidenceFile = path.join(dir, 'walk-evidence.json');
-  fs.writeFileSync(evidenceFile, JSON.stringify({ ...earlierOf(enc), base_url: 'http://127.0.0.1:9941' }));
+  // the walked document changed its found answer and saw it whole (a5Of): its upload is the one A5 is shown on
+  const walked = earlierOf(enc, { found_change: { found_answer: FOUND_ID, withdrawn: false, status: 201, changed: true } });
+  fs.writeFileSync(evidenceFile, JSON.stringify({ ...walked, base_url: 'http://127.0.0.1:9941' }));
   const scanFile = path.join(dir, 'scan-evidence.json');
   fs.writeFileSync(scanFile, JSON.stringify({ schema: walk.SCAN_EVIDENCE_SCHEMA, result: 'pass', encounters: [{ id: enc.id, status: 200, reports: 2 }] }));
   const quiet = async argv => {
@@ -2990,6 +3038,8 @@ test('the export mode writes its evidence for the judge - i7_passed and a5_found
   assert.equal(evidence.walk_evidence.sha256, sha(fs.readFileSync(evidenceFile)));
   // the instance the walk ran on, carried for the judge, which holds it to the test instance's (lane M repair round 1)
   assert.equal(evidence.base_url, 'http://127.0.0.1:9941');
+  // and the upload whose found answer was changed, which the judge holds to the A5 document's scored upload (round 2)
+  assert.deepEqual(evidence.a5_encounters, [enc.id]);
   assert.equal(fs.statSync(path.join(out, 'evidence.json')).mode & 0o777, 0o600);
   assert.equal(await quiet(argv(out)), 2);  // never over an earlier evidence
   const unscanned = path.join(dir, 'unscanned');

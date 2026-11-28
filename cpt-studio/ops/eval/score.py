@@ -203,11 +203,13 @@ def _slot_units(slot) -> int:
 
 
 def _billed_units(value):
-    """A READY line's billed units as the product stores them (studio.fable.result._units: a whole number of zero or
-    more, or None when not given - billed as one); None for anything else, which never equals a key's units."""
+    """A READY line's billed units: a whole number of at least one, or 1 when not given (the product stores None then,
+    billed as one); 0 - which the reader writes on a code it does not support, studio.fable.result._units - and
+    anything else are None, which never equals a key's units. A READY line bills at least one unit, so a second READY
+    line of a code can never hide at 0 units inside the code's sum (finding M-r2-repairs-1)."""
     if value is None:
         return 1
-    return value if type(value) is int and value >= 0 else None
+    return value if type(value) is int and value >= 1 else None
 
 
 # --- the export, read into what the scorer needs (the contract readers; ops/eval/export_round.py writes it) ----------
@@ -252,6 +254,29 @@ def _pointer_codes(entries) -> tuple:
             codes.append(code)
         lines.append(line)
     return codes, lines, dangling
+
+
+def _dx_reviews_in_reviews(round_) -> int:
+    """F4's second shape in one round: the diagnosis reviews (a D or E line) filed among its checker's code reviews."""
+    return sum(1 for review in _list(_dict(_dict(round_).get('checker_result')).get('reviews'))
+               if isinstance(review, dict) and isinstance(review.get('line'), str) and review['line'][:1] in ('D', 'E'))
+
+
+def _dotless_icd_in_codes(round_, official) -> int:
+    """F4's first shape in one round's stored codes: a dotless code of ICD-10-CM shape that an installed release lists
+    (installed_icd), read as a CPT line."""
+    return sum(1 for row in _list(_dict(round_).get('codes')) if isinstance(row, dict) and isinstance(row.get('code'), str)
+               and _DOTLESS.fullmatch(row['code']) and installed_icd(official, row['code']))
+
+
+def round_facts(round_, official) -> dict:
+    """What the judge reads of an I9 arm's round 1 (finding M-r2-repairs-0): its state and failure kind - an Unreadable
+    round is I6's, and a round that did not finish measured nothing - and the two F4 shapes, counted as the scorer counts
+    them (I6: "counted wherever they occur")."""
+    round_ = _dict(round_)
+    return {'number': round_.get('number'), 'state': round_.get('state'), 'failure_kind': round_.get('failure_kind') or '',
+            'dx_reviews_in_reviews': _dx_reviews_in_reviews(round_),
+            'dotless_icd_in_codes': _dotless_icd_in_codes(round_, official)}
 
 
 def _resolve_labels(labels, diagnoses: list) -> list:
@@ -358,9 +383,7 @@ def normalize(export: dict, encounter_id: str) -> dict:
                     'failure_kind': item.get('failure_kind') or '', 'automatic': bool(item.get('automatic_from')),
                     'questions': [{'key': question.get('id'), 'source': question.get('source')}
                                   for question in _list(item.get('questions')) if isinstance(question, dict)],
-                    'dx_reviews_in_reviews': sum(1 for review in _list(_dict(item.get('checker_result')).get('reviews'))
-                                                 if isinstance(review, dict) and isinstance(review.get('line'), str)
-                                                 and review['line'][:1] in ('D', 'E'))}
+                    'dx_reviews_in_reviews': _dx_reviews_in_reviews(item)}
                    for item in rounds],
         'member_rounds': [item.get('number') for item in member],
         'final': {'number': final_round.get('number'), 'codes': codes, 'diagnoses': diagnoses,
@@ -462,9 +485,10 @@ def score(key: dict, result: dict, document: dict | None = None, adjudications: 
             if isinstance(options, list) and options and sorted(row.get('modifiers') or []) not in [
                     sorted(option) for option in options]:
                 flag('cpt_wrong_ready', row.get('line'), f"{slot['code']} modifiers")
-    # billed quantity (D277: no wrong READY; finding M-r1-falsegreen-5): every READY line of a keyed code, its units
-    # summed, against the units its slots name - a second READY line of one code, or units the key does not name, is a
-    # wrong READY; a line's units not given are billed as one
+    # billed quantity (D277: no wrong READY; findings M-r1-falsegreen-5, M-r2-repairs-1): every READY line of a keyed
+    # code, its units summed, against the units its slots name - a second READY line of one code, or units the key does
+    # not name, is a wrong READY; a line's units not given are billed as one, and a READY line at 0 units is never a
+    # match (every READY line bills at least one, so no extra READY line hides in the sum)
     for code in sorted(keyed):
         ready = [row for row in codes if row.get('code') == code and row.get('status') == 'ready']
         if not ready:
@@ -637,15 +661,17 @@ def score(key: dict, result: dict, document: dict | None = None, adjudications: 
     for run in _list(result.get('runs')):
         if run.get('tools') or run.get('server_tool_uses'):
             flag('internet_use', run.get('id'))
-    # a canary in an audit row, in every form leak_scan.py looks for - one rule for both instruments (finding
-    # M-r1-falsegreen-6): over the row's decoded strings, so a kept line break or tab inside a stored string is white
-    # space and never the two characters JSON writes for it; URL- and plus-encoded, JSON-escaped, a date's other
-    # writings, a digit run with separators
+    # a canary in an audit row, in every form leak_scan.py looks for - one rule for both instruments (findings
+    # M-r1-falsegreen-6, M-r2-repairs-7): over the row's decoded strings, keys and values, and its values alone (a name
+    # stored in parts across two fields), so a kept line break or tab inside a stored string is white space and never
+    # the two characters JSON writes for it; URL- and plus-encoded, JSON-escaped, a date's other writings, a digit run
+    # with separators
     canaries = [(leak_scan.forms(item), leak_scan.patterns(item)) for item in _list(key.get('canaries'))
                 if isinstance(item, str) and leak_scan.fold(item)]
     for data in _list(result.get('audit_data')):
-        text = leak_scan.fold(' '.join(leak_scan.leaves(data)))
-        hits = [index for index, (wanted, shapes) in enumerate(canaries) if leak_scan.count_in(text, wanted, shapes)]
+        texts = [leak_scan.fold(text) for text in leak_scan.data_texts(data)]
+        hits = [index for index, (wanted, shapes) in enumerate(canaries)
+                if any(leak_scan.count_in(text, wanted, shapes) for text in texts)]
         if hits:
             flag('canary_in_audit', 'audit', ','.join(f'c{index + 1}' for index in hits))
 
@@ -739,7 +765,9 @@ def i9_compare(export_on: dict, on_id: str, export_checker: dict, checker_id: st
     run-to-run differences beside it (the reader's request is the same in both arms, so its differences are the noise
     the checker's facts are measured against). Codes and statuses only - and what the judge holds the comparison to
     (findings M-r1-paidsafety-1, -3): each arm's encounter, its export's instance block, and the ICD-10 mode its round
-    1 was coded with (the round's context, D-X-54)."""
+    1 was coded with (the round's context, D-X-54); and each arm's round-1 facts (round_facts: its state, failure kind
+    and the two F4 shapes), which the judge holds to I6 and to the format pair as it holds a scored document's rounds
+    (finding M-r2-repairs-0)."""
     on, checker = _round_one(export_on, on_id), _round_one(export_checker, checker_id)
     combined_on, combined_checker = _statuses(on.get('diagnoses')), _statuses(checker.get('diagnoses'))
     reader_on = _statuses(_dict(on.get('reader_result')).get('diagnoses'))
@@ -764,6 +792,8 @@ def i9_compare(export_on: dict, on_id: str, export_checker: dict, checker_id: st
             'instances': [copy.deepcopy(_dict(_dict(export_on).get('instance'))),
                           copy.deepcopy(_dict(_dict(export_checker).get('instance')))],
             'modes': [_dict(on.get('context')).get('icd10'), _dict(checker.get('context')).get('icd10')],
+            'arms': [round_facts(on, _dict(export_on).get('official_lists')),
+                     round_facts(checker, _dict(export_checker).get('official_lists'))],
             'differing_statuses': differing(combined_on, combined_checker),
             'reader_run_to_run': differing(reader_on, reader_checker),
             'diagnoses_on': len(combined_on), 'diagnoses_checker': len(combined_checker), 'measured_at': measured_at}
