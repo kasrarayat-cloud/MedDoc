@@ -217,6 +217,19 @@ class DiagnosisTests(SimpleTestCase):
         self.assertEqual(diagnoses[0]['title'], 'Reflux with esophagitis')
         check.assert_not_called()
 
+    def test_a_stored_note_stays_as_stored_when_its_code_is_checked_again_for_another_row(self):
+        # the check on reading answers for a code another row needs (stored not_checked); a row whose stored state is
+        # readable and final keeps its stored note - only a state among RECHECK_STATES takes the fresh fact (test wave
+        # 1: the mutant U-16, the stored state's condition removed, survived the test above, whose lookup never runs)
+        stored = [dx('D1', 'K21.00'), dx('D2', 'K21.00', ref=reference('not_checked'))]
+        answer = {'K21.00': reference('header', 'A category in FY2027, not valid for submission.', 'Title')}
+        _codes, diagnoses, check = self.rows(coded([], stored), answer=answer)
+        self.assertEqual(check.call_count, 1)
+        self.assertEqual(diagnoses[0]['reference'], {'state': 'valid', 'checked_on_read': False, 'text': (
+            'Valid for submission in ICD-10-CM FY2027 (date of service 2026-10-03).')})
+        self.assertEqual((diagnoses[1]['reference']['state'], diagnoses[1]['reference']['checked_on_read']),
+                         ('header', True))
+
     def test_stored_states_are_checked_again_on_reading_in_one_statement_for_diagnoses_and_cpt_lines(self):
         stored = [dx('D1', 'K74.0A', ref=reference('not_installed')), dx('D2', 'Z86.17', ref=reference('not_checked')),
                   dx('D3', 'K63.5', ref=reference('no_release_for_date', 'No installed ICD-10-CM release covers '
