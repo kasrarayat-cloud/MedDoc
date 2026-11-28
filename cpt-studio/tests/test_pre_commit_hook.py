@@ -20,12 +20,14 @@ Round 3: both doors take a declared reason by the one rule in scripts/lib/inflig
 characters once trimmed, a letter among them, never a bare token - and a hook that cannot read it opens no door (X3-1). An
 OLE2 file whose directory names a Workbook or Book stream, or an EncryptedPackage, is a spreadsheet (X3-2). The allowlist
 is read as a closed world: a line of it that is not blank, a comment or one arm fails the test (X3-4). The document
-refusal names no folder, only an exact row with the date and what was read (X3-7).
+refusal names no folder, only an exact row with the date and what was read (X3-7). CI runs these tests when the hook, a
+file it calls or sources, or AGENTS.md changes, not only cpt-studio/ (X3-3).
 
 Each case is a fresh copy of one repository holding the hook, the ruling check it calls, the shared library it sources
 and an empty ledger, with no global or system git configuration read and no ALLOW_* variable set. Every staged file is a
 synthetic placeholder, never a document - an office container's parts placeholders too; everything is written under the
 test's own temporary folder and removed with it."""
+import fnmatch
 import io
 import os
 import re
@@ -787,6 +789,26 @@ class PreCommitHookTests(SimpleTestCase):
         added = allowlist_rows(text.replace(anchor, anchor + '    "docs/blank-intake.pdf") continue ;;\n'))
         self.assertEqual(added, rows[:rows.index(('colon_blank_answers.pdf', True)) + 1] + [('docs/blank-intake.pdf', True)]
                          + rows[rows.index(('colon_blank_answers.pdf', True)) + 1:])
+
+    def test_ci_runs_these_tests_when_the_hook_or_anything_they_read_changes(self):
+        """Round 3, hook-0 (X3-3): the only workflow that runs these tests (cpt-studio.yml) started only for changes
+        under cpt-studio/, so a pull request that changed the hook alone, AGENTS.md's allowlist table alone or
+        scripts/lib/inflight.sh alone ran none of them, and the next pull request under cpt-studio/ failed for a change
+        it never made. Both its pull_request and its push paths now cover every file these tests read from the
+        repository: this module, the hook, the ruling check and the library it calls and sources, and AGENTS.md."""
+        workflow = HOOK_REPOSITORY / '.github' / 'workflows' / 'cpt-studio.yml'
+        if not workflow.is_file():
+            self.skipTest('the tree holds no .github folder here, so there is no workflow to read')
+        triggers = re.search(r'(?ms)^on:\n(.*?)^\S', workflow.read_text(encoding='utf-8')).group(1)
+        needed = [path.relative_to(HOOK_REPOSITORY).as_posix() for path in (Path(__file__).resolve(), HOOK_FILE, HOOK_RULING_CHECK)]
+        needed += [f'scripts/lib/{name}' for name in HOOK_LIBRARY_FILES] + ['AGENTS.md']
+        for event in ('pull_request', 'push'):
+            with self.subTest(event=event):
+                block = re.search(rf'(?ms)^  {event}:\n(.*?)(?=^  \S|\Z)', triggers)
+                self.assertIsNotNone(block, event)
+                paths = re.findall(r"(?m)^      - '([^']+)'$", block.group(1))
+                self.assertIn('cpt-studio/**', paths)
+                self.assertEqual([path for path in needed if not any(fnmatch.fnmatchcase(path, pattern) for pattern in paths)], [])
 
     def test_the_hook_is_executable_and_committed_executable(self):
         self.assertTrue(os.access(HOOK_FILE, os.X_OK))
