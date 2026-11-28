@@ -1,0 +1,35 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1d3557">
+  <meta name="robots" content="noindex, nofollow">
+  <title>QuillMD Dictation Studio</title>
+  <link rel="icon" href="{% static 'studio/favicon.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'dictation/dictation.css' %}">
+  <script defer src="{% static 'dictation/dictation.js' %}"></script>
+</head>
+<body data-idle-seconds="{{ idle_seconds }}" data-cap-seconds="{{ cap_seconds }}" data-warning-seconds="{{ warning_seconds }}" data-session="{{ session }}" data-worklet="{% static 'dictation/dictation-worklet.js' %}" data-preroll-ms="{{ preroll_ms }}" data-postroll-ms="{{ postroll_ms }}" data-print-name="{{ print_name }}" data-templates-json="{{ templates_json }}">
+  <a class="skip-link" href="#main">Skip to Dictation Studio</a>
+  <header class="topbar">
+    <a class="back" href="/">Back to CPT Studio</a>
+    <span class="brand"><span class="brand-mark" aria-hidden="true"></span>QuillMD <strong>Dictation Studio</strong></span>
+    <span class="badge">Synthetic only</span>
+  </header>
+  <div class="update-notice" id="updateNotice" role="alert" hidden><span>Dictation Studio was updated. Reload this page to continue.</span> <button type="button" class="button primary" data-action="reload">Reload</button></div>
+  <main id="main" class="main" tabindex="-1"><noscript><p>Dictation Studio needs JavaScript switched on.</p></noscript></main>
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+  <dialog id="signDialog" class="dialog" aria-labelledby="signTitle" aria-describedby="signText">
+    <h2 id="signTitle">Sign</h2>
+    <p id="signText"></p>
+    <div class="actions"><button type="button" class="button" data-action="sign-cancel">Cancel</button> <button type="button" class="button primary" data-action="sign-go">Sign</button></div>
+  </dialog>
+  <dialog id="idleDialog" class="dialog" aria-labelledby="idleTitle" aria-describedby="idleText">
+    <h2 id="idleTitle">You will be signed out in 2 minutes</h2>
+    <p id="idleText"></p>
+    <div class="actions"><button type="button" class="button primary" id="idleStay" data-action="stay-signed-in">Stay signed in</button> <button type="button" class="button" id="idleClose" data-action="idle-close" hidden>Close</button></div>
+  </dialog>
+  <form id="signoutForm" method="post" action="/logout/" hidden>{% csrf_token %}</form>
+</body>
+</html>

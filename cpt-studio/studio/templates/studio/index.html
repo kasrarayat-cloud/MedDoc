@@ -43,7 +43,8 @@
         <a href="#workspace" data-nav="workspace"><svg aria-hidden="true"><use href="#i-grid"/></svg>Overview</a>
         <a href="#documents" data-nav="documents"><svg aria-hidden="true"><use href="#i-file"/></svg>Documents<span class="nav-count" id="documentsCount" hidden></span></a>
         <a href="#queue" data-nav="queue"><svg aria-hidden="true"><use href="#i-circle-check"/></svg>Review queue<span class="nav-count queue-count" id="queueCount" hidden></span></a>
-        <a href="#team" data-nav="team" id="teamNav" hidden><svg aria-hidden="true"><use href="#i-shield"/></svg>Team</a>
+        <a href="#team" data-nav="team" id="teamNav" hidden><svg aria-hidden="true"><use href="#i-shield"/></svg>Team</a>{% if dictation %}
+        <a href="/dictation/" id="dictationNav"><svg aria-hidden="true"><use href="#i-arrow"/></svg>Dictation Studio</a>{% endif %}
       </nav>
       <div class="sidebar-bottom">
         <div class="side-note"><span class="side-note-icon"><svg aria-hidden="true"><use href="#i-link"/></svg></span><h3>Every code has a story.</h3><p>Keep the clinical evidence right beside the coding decision.</p><a href="#how-it-works">Explore the workflow <svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>
