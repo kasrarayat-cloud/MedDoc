@@ -114,7 +114,7 @@ class FakeContext {
     this.state = 'running';
     this.destination = {};
     this.played = [];
-    this.audioWorklet = { addModule: async url => { this.module = url; } };
+    this.audioWorklet = { addModule: async url => { if (FakeContext.failModule) throw new Error('browser words'); this.module = url; } };
     FakeContext.made.push(this);
   }
   createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
@@ -135,6 +135,7 @@ class FakeContext {
 }
 FakeContext.rate = 48000;
 FakeContext.made = [];
+FakeContext.failModule = false;
 
 // The worklet node as the page meets it, running the real Resampler and TakeRecorder: each command answers at once, and
 // each batch of audio is handed over with its events in one message, as the processor sends them.
@@ -227,6 +228,7 @@ function reset() {
   FakeNode.made = [];
   FakeContext.made = [];
   FakeContext.rate = 48000;
+  FakeContext.failModule = false;
   channelImpl = null;
   doc = null;
   hash.value = '';
@@ -1065,10 +1067,15 @@ test('the sedation question offers the other note as a third answer, and the ref
   assert.match(html, /Start and stop time of sedation\?/);
   assert.match(html, />My moderate sedation is documented in the upper endoscopy note of this session</);
   assert.match(html, />Type it<.*>Not done<.*>Not applicable</s);
-  const refusal = D.refusalView({ id: DICTATION_ID, title: 'Colonoscopy', state: 'failed' });
+  const refusal = D.refusalView({ id: DICTATION_ID, title: 'Colonoscopy', state: 'failed', transcript: { doctor: { text: 'w' } } });
   assert.match(refusal, /The note could not be written from this dictation\. Try again, or discard it\./);
   assert.match(refusal, /data-action="try-again">Try again</);
   assert.match(refusal, /data-action="discard">Discard</);
+  // a recording that could not be transcribed has no note to write again: Discard alone, the server's sentence
+  const speech = D.refusalView({ id: DICTATION_ID, title: 'Colonoscopy', state: 'failed', error: 'This recording could not be transcribed.' });
+  assert.doesNotMatch(speech, /try-again/);
+  assert.match(speech, /This recording could not be transcribed\./);
+  assert.match(speech, /data-action="discard">Discard</);
 });
 
 test('the Dictate screen: the name to print, no template chosen, the two lines, the typed fields, the box and the browser line', () => {
@@ -1194,4 +1201,104 @@ test('each file is within its gate by node\'s gzip at level 9, read from the rec
     assert.ok(zlib.gzipSync(data, { level: 9 }).length <= item.gate.node_gzip9, `${name}: over its gate`);
     assert.ok(data.length <= item.gate.raw, `${name}: over its raw gate`);
   }
+});
+
+// --- a small document: elements by selector, the boxes for the wipe -------------------------------------------------------
+function element(props = {}) {
+  return { value: '', checked: false, type: 'text', tagName: 'INPUT', innerHTML: '', hidden: false, disabled: false, submitted: 0,
+    ...props, setAttribute(name, value) { this[name] = value; }, submit() { this.submitted += 1; }, addEventListener() {} };
+}
+function documentWith(elements) {
+  return { hidden: false, cookie: '', body: { dataset: {} }, addEventListener() {},
+    querySelector: selector => elements[selector] || null,
+    querySelectorAll: selector => (selector === 'input, textarea'
+      ? Object.values(elements).filter(el => el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') : []) };
+}
+
+test('the wipe clears what was typed and keeps the sign-out form\'s own CSRF value, so the idle end signs out', () => {
+  reset();
+  const form = element({ tagName: 'FORM' });
+  const csrf = element({ type: 'hidden', value: 'synthetic-csrf-value' });
+  const patient = element({ value: 'ZZPATIENTZZ Synthetic' });
+  const box = element({ type: 'checkbox', checked: true });
+  const note = element({ tagName: 'TEXTAREA', value: 'a fix typed and not sent' });
+  doc = documentWith({ '#signoutForm': form, csrf, '#typed-patient': patient, '#attest': box, '#fixText': note });
+  D.signOutIdle('idle');
+  assert.equal(patient.value, '');
+  assert.equal(note.value, '');
+  assert.equal(box.checked, false);
+  assert.equal(csrf.value, 'synthetic-csrf-value', 'the form the idle end submits keeps its CSRF value');
+  assert.equal(form.submitted, 1);
+  assert.equal(form.action, '/logout/?reason=idle');
+});
+
+test('after the session cap\'s warning the microphone is not armed again', async () => {
+  reset();
+  D.page.screen = 'dictate';
+  D.page.dictation = { id: DICTATION_ID, state: 'recording', segments: 0, bytes: 0, template_id: 'gi.colonoscopy' };
+  D.page.dictationId = DICTATION_ID;
+  D.idle.idleEnd = clock.wall + 900000;
+  D.idle.capEnd = clock.wall + 60000;  // the cap comes first, inside its warning
+  D.idle.warningMs = 120000;
+  assert.equal(D.canArm(), false);
+  await D.maybeArm();
+  assert.equal(FakeNode.made.length, 0, 'no microphone inside the cap\'s warning');
+  D.idle.capEnd = clock.wall + 3600000;  // the control: an hour from the cap, it arms
+  assert.equal(D.canArm(), true);
+  await D.maybeArm();
+  assert.equal(FakeNode.made.length, 1);
+  D.endAll('test');
+});
+
+test('a press needs the template, the box and a name; unticking the box releases the microphone', async () => {
+  reset();
+  const box = element({ id: 'attest', type: 'checkbox', checked: true });
+  doc = documentWith({ '#attest': box });
+  D.page.screen = 'dictate';
+  D.page.chosen = 'gi.colonoscopy';
+  await D.maybeArm();
+  const recorder = D.page.recorder;
+  assert.ok(recorder && recorder.armed, 'armed once all three hold');
+  D.page.chosen = '';
+  D.talkDown();
+  assert.equal(recorder.held, false, 'no template: no press, so no take without one');
+  D.page.chosen = 'gi.colonoscopy';
+  box.checked = false;
+  D.onChange({ target: box });
+  assert.equal(D.page.recorder, null);
+  assert.ok(media.tracks.every(track => track.readyState === 'ended'), 'the microphone is released when the box is unticked');
+});
+
+test('saving the name to print redraws its own holder and leaves the typed boxes alone', async () => {
+  reset();
+  const name = element({ value: '  Dr   New\u00a0Name ' });
+  const holder = element({ tagName: 'DIV', innerHTML: 'the field' });
+  const main = element({ tagName: 'MAIN', innerHTML: 'the Dictate screen, typed boxes and all' });
+  doc = documentWith({ '#printName': name, '#signerHolder': holder, '#main': main });
+  D.page.screen = 'dictate';
+  await D.saveName();
+  const sent = requests.find(request => request.url === '/api/dictation-print-name');
+  assert.deepEqual(JSON.parse(sent.body), { name: 'Dr New Name' });
+  assert.match(holder.innerHTML, /Signed as <strong id="signerName">Dr New Name<\/strong>/);
+  assert.equal(main.innerHTML, 'the Dictate screen, typed boxes and all');
+  assert.equal(name.value, '', 'the name box is emptied once saved');
+});
+
+test('after an end the worklet\'s last message is zeroed when it arrives', async () => {
+  reset();
+  const { recorder, node } = await armed();
+  recorder.press();
+  node.feed(tone(48000, 0.5));
+  recorder.end('discard');
+  const late = Int16Array.from([501, -502, 503]);
+  node.port.onmessage({ data: { audio: late, events: [] } });
+  assert.ok(allZero(late));
+});
+
+test('a worklet that cannot load is said in the page\'s words, and the microphone is released', async () => {
+  reset();
+  FakeContext.failModule = true;
+  const recorder = new D.Recorder({ dictationId: DICTATION_ID, prerollMs: 400, postrollMs: 300, workletUrl: SHELL.workletUrl });
+  await assert.rejects(recorder.arm(), error => error.message === D.CANNOT_RECORD_TEXT);
+  assert.ok(media.tracks.length === 1 && media.tracks[0].readyState === 'ended');
 });

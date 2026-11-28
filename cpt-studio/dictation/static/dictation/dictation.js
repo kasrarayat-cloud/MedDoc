@@ -866,7 +866,12 @@ class Recorder {
     this.settings = appliedSettings(this.tracks[0]);
     const context = new Context();
     this.context = context;
-    await context.audioWorklet.addModule(this.workletUrl);
+    try {
+      await context.audioWorklet.addModule(this.workletUrl);
+    } catch {
+      this.releaseMic();
+      throw new ApiError(CANNOT_RECORD_TEXT);
+    }
     if (this.ended || this.wiped || !this.context) {
       this.releaseMic();
       return false;
@@ -1066,7 +1071,11 @@ class Recorder {
     }
     try {
       if (this.node) {
-        this.node.port.onmessage = null;
+        // a message the worklet sent before it stopped may still arrive: its audio is zeroed, never kept
+        this.node.port.onmessage = event => {
+          const audio = event?.data?.audio;
+          if (audio && typeof audio.fill === 'function') audio.fill(0);
+        };
         this.node.disconnect();
       }
     } catch {
@@ -1325,7 +1334,7 @@ function dictateView(shell, { resume = null, name = '', editingName = false, cho
   const head = resume
     ? `<h1 id="dictateTitle">${escapeHtml(text(resume.title) || 'Dictation')}</h1><p class="note">The recording continues where it stopped.</p>`
     : '<h1 id="dictateTitle">New dictation</h1>';
-  const form = resume ? '' : signerView(name, editingName)
+  const form = resume ? '' : `<div id="signerHolder">${signerView(name, editingName)}</div>`
     + '<div class="field"><label for="template">Template</label><select id="template"><option value="" selected>Choose a template</option>'
     + templates.map(t => `<option value="${escapeHtml(t.id)}"${t.id === chosen ? ' selected' : ''}>${escapeHtml(text(t.title))}</option>`).join('')
     + '</select></div>'
@@ -1560,12 +1569,16 @@ function signBoxText(review) {
     + 'It will be printed as PDF and Word and sent for coding.';
 }
 
+// A dictation that failed: after the note writer (its words were confirmed) V1-D-9's refusal and its two actions, Try
+// again or Discard; before it (the recording could not be transcribed), the server's sentence and Discard.
 function refusalView(detail) {
-  const sentence = text(detail?.error) || REFUSAL_TEXT;
+  const noteFailed = Boolean(detail?.transcript && typeof detail.transcript === 'object' && detail.transcript.doctor);
+  const sentence = noteFailed ? REFUSAL_TEXT : text(detail?.error) || 'This recording could not be transcribed. Discard it, and dictate again.';
   return `<section class="screen" aria-labelledby="failedTitle"><h1 id="failedTitle">${escapeHtml(text(detail?.title) || 'Dictation')}</h1>`
     + `<p class="refusal" role="status">${escapeHtml(sentence)}</p>`
     + '<p class="form-error" id="failedError" role="alert" hidden></p>'
-    + '<div class="actions"><button type="button" class="button primary" data-action="try-again">Try again</button>'
+    + '<div class="actions">'
+    + (noteFailed ? '<button type="button" class="button primary" data-action="try-again">Try again</button>' : '')
     + '<button type="button" class="button" data-action="discard">Discard</button></div></section>';
 }
 
@@ -1639,10 +1652,13 @@ function stopPolling() {
   page.poll = 0;
 }
 
+// What the doctor typed goes from the page: every box and the attestation; never a hidden field the page needs (the
+// sign-out form's CSRF value, which the idle end submits after the wipe).
 function clearTyped() {
-  for (const field of $$('input, textarea, select')) {
+  for (const field of $$('input, textarea')) {
+    if (field.type === 'hidden') continue;
     if (field.type === 'checkbox') field.checked = false;
-    else if (field.tagName !== 'SELECT') field.value = '';
+    else field.value = '';
   }
 }
 
@@ -1814,6 +1830,8 @@ function showDictate(detail) {
 function canArm() {
   if (page.screen !== 'dictate' || page.leaving || idle.gone || idle.warned) return false;
   if (env.document()?.hidden) return false;
+  // inside the session cap's warning the page sends what it has and lets the sign-out come; the cap never moves
+  if (capFirst() && idle.capEnd - env.wall() <= idle.warningMs) return false;
   if (page.dictation) return true;
   return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
 }
@@ -1911,9 +1929,14 @@ function ensureStarted(recorder) {
   return page.starting;
 }
 
+function startable() {
+  return Boolean($('#attest')?.checked) && Boolean(chosenTemplate()) && Boolean(page.printName);
+}
+
 function talkDown() {
   const recorder = page.recorder;
   if (!recorder || page.screen !== 'dictate') return;
+  if (!recorder.dictationId && !page.dictation && !startable()) return;
   if (!recorder.press()) return;
   $('#talk')?.setAttribute('aria-pressed', 'true');
   announce('Recording');
@@ -1995,7 +2018,9 @@ async function saveName() {
     page.printName = name;
     page.editingName = false;
     if (field) field.value = '';
-    showDictate(page.dictation);
+    const holder = $('#signerHolder');
+    if (holder) holder.innerHTML = signerView(page.printName, false);
+    maybeArm();
   } catch (error) {
     showError('nameError', error.message);
   }
@@ -2211,7 +2236,8 @@ function onClick(event) {
   else if (action === 'open' && UUID.test(data.id || '')) go(`#d/${data.id}`);
   else if (action === 'change-name') {
     page.editingName = true;
-    showDictate(page.dictation);
+    const holder = $('#signerHolder');
+    if (holder) holder.innerHTML = signerView(page.printName, true);
   } else if (action === 'save-name') saveName();
   else if (action === 'finish') finishDictation();
   else if (action === 'discard') discardDictation();
@@ -2265,7 +2291,16 @@ function onChange(event) {
     const holder = $('#cues');
     if (holder) holder.innerHTML = cuesView(chosenTemplate());
   }
-  if (target.id === 'template' || target.id === 'attest') maybeArm();
+  if (target.id === 'template' || target.id === 'attest') {
+    const recorder = page.recorder;
+    if (recorder && !recorder.dictationId && !page.dictation && !startable()) {
+      recorder.end('unready');  // nothing started: the microphone is released and nothing was kept
+      page.recorder = null;
+      setTalk(false);
+      return;
+    }
+    maybeArm();
+  }
 }
 
 function onInput(event) {
@@ -2309,6 +2344,8 @@ function wire(doc) {
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) doc.addEventListener(type, event => { if (event.target?.id === 'talk') talkUp(); });
   env.listen('blur', talkUp);
   env.listen('pagehide', () => endAll('pagehide'));
+  // a page restored from the back-forward cache was wiped when it was left: it reads the server again
+  env.listen('pageshow', event => { if (event?.persisted && !idle.gone) route(); });
   env.listen('hashchange', route);
 }
 
@@ -2335,7 +2372,8 @@ if (typeof module === 'object' && module.exports) {
     noteLines, shownText, holders, openCount, entryView, entryChoices, notInNoteView, itemView, fitView, signBoxText,
     refusalView, signedView, messageView, readShell, endAll, pauseRecording, dictationGone, studioGone, route, showList,
     openDictation, showDictate, maybeArm, ensureStarted, talkDown, talkUp, finishDictation, sendFinish, discardDictation,
-    confirmCounts, confirmWords, signGo, signNote, writeAgain, onClick, onKeyDown, onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE,
+    confirmCounts, confirmWords, signGo, signNote, writeAgain, onClick, onChange, onKeyDown, onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE,
+    saveName, canArm, clearTyped, CANNOT_RECORD_TEXT,
     durationText, TYPED_FIELDS,
   };
 }
