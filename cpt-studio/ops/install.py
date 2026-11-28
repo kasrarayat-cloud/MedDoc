@@ -3096,6 +3096,17 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
     return figures
 
 
+def feature_settings_env() -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
+    the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
+    its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with.
+    ICD10, AUTO_ANSWER and ANSWER_EFFORT as the constants hold them; FEATURE_SPECIALTIES comma-separated, as
+    cptstudio/settings.py splits it."""
+    return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
+            FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
+            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
+
+
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
                 interpreter_file=False, coding=None, coding_file=False):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
@@ -3131,11 +3142,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
-    # release 3's four settings, given wherever the effort is (R3-1)
-    values[FEATURE_SETTINGS_ENV['icd10']] = ICD10
-    values[FEATURE_SETTINGS_ENV['auto_answer']] = AUTO_ANSWER
-    values[FEATURE_SETTINGS_ENV['answer_effort']] = ANSWER_EFFORT
-    values[FEATURE_SETTINGS_ENV['feature_specialties']] = ','.join(FEATURE_SPECIALTIES)
+    values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -7421,6 +7428,10 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
+    # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
+    # coder's mode and effort; the post-check reads the same four names from the running containers.
+    features = feature_settings_env()
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
     # it derived. Blue/green (I-state): only once the drained old web has stopped too (switch_services' S5). Nothing is
@@ -7441,10 +7452,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     except BaseException as error:  # noqa: BLE001 — the pair is installed: the receipt says what is left to do
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
-                           details={**services, 'states_recomputed': states, 'coding': coding}) from error
+                           details={**services, 'states_recomputed': states, 'coding': coding,
+                                    'features': features}) from error
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts,
+            'install_counts': counts, 'features': features,
             'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)})'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}

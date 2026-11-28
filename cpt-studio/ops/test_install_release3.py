@@ -12,6 +12,10 @@ gastroenterology. These are declared values: a feature is turned on, or a specia
 reviewed change of its constant and an app phase (9.9), so a change to any of them fails here until this test changes
 with it, in that same reviewed commit. The names are the variables cptstudio/settings.py reads, and the installer's
 specialties and scope are the settings' own slugs (both read from settings.py's source; nothing is imported from it).
+Each app phase's receipt records the four as 'features', by environment name, from the one mapping runtime_env writes
+(install.feature_settings_env): in the receipt of a success and in that of a failure once the new pair runs, following
+the constants when a reviewed change moves one (9.9); FEATURES-SPEC 9.6's post-check reads the same four names from the
+running containers.
 
 This file is new for release 3: ops/test_install_r3.py is release 2's round-3 refutation tests of the installer, a
 different file (D-X-44). No Docker, sudo, nginx or network: test_install's host guard, and the calls that would start a
@@ -28,7 +32,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
-from test_install import guard_host, release_host  # noqa: E402
+from test_install import TemporaryDirectoryTest, guard_host, release_host  # noqa: E402
+from test_install_harness import AppWorld, app_args  # noqa: E402  (phase_app with Docker and the database stood in for)
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 REVISION = 'a' * 40
@@ -89,6 +94,9 @@ class DeclaredValuesTests(unittest.TestCase):
         self.assertEqual(install.FEATURE_SPECIALTIES, ('gastroenterology',))
         self.assertIsInstance(install.FEATURE_SPECIALTIES, tuple)
         self.assertEqual(install.CODING_EFFORT, 'high')  # the coder's effort, which the four travel with
+
+    def test_the_one_mapping_runtime_env_writes_and_the_receipt_records(self):
+        self.assertEqual(install.feature_settings_env(), DECLARED)
 
     def test_the_names_are_the_variables_the_settings_read(self):
         read = settings_env_names()
@@ -193,6 +201,68 @@ class EveryContainerTests(unittest.TestCase):
         with mock.patch.object(install, 'FEATURE_SPECIALTIES', ('gastroenterology', 'neurosurgery')):
             given = dict(entries(install.runtime_env('disabled', '')))
         self.assertEqual(given['CPT_STUDIO_FEATURE_SPECIALTIES'], 'gastroenterology,neurosurgery')
+
+
+class AppReceiptTests(TemporaryDirectoryTest):
+    """The REAL phase_app in test_install_harness's AppWorld (Docker, the database and the in-image scripts stood in
+    for): its receipt records the four as 'features' - by environment name, at the values runtime_env gives every
+    container - in the receipt of a success and in that of a failure once the new pair runs, and it follows the
+    constants when a reviewed change moves one (FEATURES-SPEC 9.9). Each check reads the key with .get, so a receipt
+    without it fails the assertion instead of erroring."""
+
+    def app(self, world, args):
+        patches = world.patches()
+        for patcher in patches:
+            patcher.start()
+        try:
+            return install.phase_app(install.Context(args, self.tmp))
+        finally:
+            for patcher in reversed(patches):
+                patcher.stop()
+
+    @staticmethod
+    def given():
+        """The four as runtime_env writes them into a container (its -e entries), by name."""
+        written = dict(entries(install.runtime_env('disabled', '')))
+        return {name: written.get(name) for name in install.FEATURE_SETTINGS_ENV.values()}
+
+    def test_the_receipt_records_the_four_at_the_declared_values(self):
+        for coding in ('live', 'disabled'):
+            with self.subTest(coding=coding):
+                details = self.app(AppWorld(self.tmp), app_args(self.tmp, coding=coding))
+                self.assertEqual(details.get('features'), DECLARED)
+                self.assertEqual(details.get('features'), self.given())  # what the pair was started with
+                self.assertEqual((details['coding']['mode'], details['coding']['effort']), (coding, 'high'))
+
+    def test_a_failure_once_the_new_pair_runs_records_them_too(self):
+        world = AppWorld(self.tmp)
+        answer = world.app_script
+
+        def recompute_fails(image_id, env_bytes, body, params, **kwargs):
+            if body == install.RECOMPUTE_STATES:
+                raise install.InstallError('synthetic: the recompute did not finish')
+            return answer(image_id, env_bytes, body, params, **kwargs)
+
+        with mock.patch.object(world, 'app_script', recompute_fails), self.assertRaises(install.InstallError) as caught:
+            self.app(world, app_args(self.tmp))
+        details = caught.exception.details or {}
+        self.assertIn('states_recomputed', details)  # the receipt of a pair that runs, not an earlier refusal
+        self.assertIn('the stored list states were not recomputed', str(caught.exception))
+        self.assertEqual(details.get('features'), DECLARED)
+        self.assertEqual((details.get('coding') or {}).get('mode'), 'live')
+
+    def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
+        # FEATURES-SPEC 9.9: a feature is turned on, or a specialty added, by a reviewed change of its constant and an
+        # app phase; that app's receipt names the new values, as its containers are given them
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
+                   'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
+        with mock.patch.multiple(install, **changed):
+            details = self.app(AppWorld(self.tmp), app_args(self.tmp))
+            given = self.given()
+        self.assertEqual(details.get('features'), {
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
+        self.assertEqual(details.get('features'), given)
 
 
 if __name__ == '__main__':
