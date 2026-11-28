@@ -848,6 +848,7 @@ test('no audio, typed text or name to print is written to Web Storage, IndexedDB
   }
   try {
     respond = (url) => (url === '/api/dictations' ? { status: 200, body: { id: DICTATION_ID } } : { status: 200, body: {} });
+    doc = documentWith({ '#attest': element({ id: 'attest', type: 'checkbox', checked: true }) });  // the box a press needs
     const { recorder, node } = await armed({ dictationId: '' });
     D.page.recorder = recorder;
     D.page.screen = 'dictate';
@@ -865,6 +866,11 @@ test('no audio, typed text or name to print is written to Web Storage, IndexedDB
   } finally {
     for (const [name, value] of Object.entries(savedGlobals)) globalThis[name] = value;
   }
+  // the positive control: audio really flowed through the page (a press, a take, segments sent), so a write of it
+  // anywhere would have been seen here
+  assert.ok(uploads().length >= 2 && uploads().every(request => request.body.length > 0), 'audio was recorded and sent');
+  assert.ok(requests.findIndex(request => request.url === '/api/dictations') < requests.findIndex(request => /\/segments$/.test(request.url)),
+    'the dictation started at the first press, before any segment left the page');
   assert.deepEqual(touched, [], 'the page reached for a storage global itself');
   const writes = storageLog.filter(entry => entry[0] !== 'localStorage.getItem');
   assert.equal(writes.length, 1, 'one write: the session channel\'s fallback message');
