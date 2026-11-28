@@ -3823,17 +3823,20 @@ print(ANSWER + json.dumps({'encounters': rows.count(), 'changed': changed, 'deri
 # 'decisions' (rows by action), 'approved' (codes whose current decision on their encounter's latest round is an
 # approval) and 'exports' (by kind). Nothing is written or sent.
 CODING_MADE = '''
-from studio import models, state
+from studio import jobs, models, state
 Round = models.CodingRound
 coded = sorted({str(pk) for pk in Round.objects.values_list('encounter_id', flat=True)})
 earlier = ({str(pk) for pk in models.Job.objects.exclude(kind='code').values_list('encounter_id', flat=True)}
            | {str(pk) for pk in models.EncounterContext.objects.values_list('encounter_id', flat=True)}
            | {str(pk) for pk in models.Assessment.objects.values_list('encounter_id', flat=True)})
 approved = 0
+resting = []
 for encounter in models.Encounter.objects.filter(pk__in=coded):
     latest = state.latest_round(encounter)
     approved += sum(1 for decision in state.current_decisions(latest).values()
                     if decision.action == models.CodeDecision.APPROVE)
+    if latest is not None and jobs.found_named(latest):
+        resting.append(str(encounter.pk))
 decisions = {action: models.CodeDecision.objects.filter(action=action).count()
              for action, _ in models.CodeDecision.ACTIONS}
 exports = {kind: models.ExportArtifact.objects.filter(kind=kind).count()
@@ -3841,7 +3844,7 @@ exports = {kind: models.ExportArtifact.objects.filter(kind=kind).count()
 print(ANSWER + json.dumps({'coding': {
     'encounters': coded, 'created': sorted(set(coded) - earlier), 'rounds': Round.objects.count(),
     'answers': models.CodingAnswer.objects.count(), 'decisions': decisions, 'approved': approved,
-    'exports': exports}}))
+    'exports': exports}, 'found_resting': sorted(resting)}))
 '''
 # Design v2 (FINAL-V2 6.2 [R:MO-1]; step 6b): the app phase asserts on the target, before the switch, that NO DESIGN V1
 # ROW exists - no Assessment whose engine_version is V1_ENGINE_VERSION and no EventInventory row whose
@@ -4435,14 +4438,21 @@ def coding_note(image_id, env_bytes, revision) -> dict:
     them (FOUR_TABLES_KEPT: no row is deleted; the close marks the rounds it closes) and are not carried back - the
     accepted loss of a rollback, declared before the act. {'encounters',
     'created', 'rounds', 'answers', 'decisions', 'approved', 'exports', 'note'}. It never stops an undo: a read that
-    fails, or an answer that does not say what it read, is recorded as not counted (an interrupt is never swallowed)."""
+    fails, or an answer that does not say what it read, is recorded as not counted (an interrupt is never swallowed).
+
+    Release 3 (FEATURES-SPEC 9.7 and R3-19's X7; D-F-43; lane A): and 'found_resting', the encounters whose latest
+    round rests on a found answer - its context names one (studio.jobs.found_named), as the holds list reads it - ids
+    only, their count said in the note: release 2 shows no found answer and its approved report lists none, so a
+    switch-back's declaration names them, and a switch forward shows them again. None when the read could not say;
+    CODING_MADE always lists them, so an answer without the key is a stand-in's (the installer's own tests), and the
+    record then carries no 'found_resting' - an absence a reader sees, never a count of 0."""
     def uncounted(why):
         return {'encounters': None, 'created': None, 'rounds': None, 'answers': None, 'decisions': None,
-                'approved': None, 'exports': None,
+                'approved': None, 'exports': None, 'found_resting': None,
                 'note': f'what this revision coded was not counted ({why}): its coding rounds, answers, code decisions '
                         'and exports are in tables no earlier revision reads, so none of them is carried back - an '
                         'accepted loss of a rollback - and the earlier revision shows its own records only; '
-                        f'{FOUR_TABLES_KEPT}'}
+                        f'{FOUR_TABLES_KEPT}; {FOUND_RESTING_UNREAD}'}
     try:
         answer = app_script(image_id, env_bytes, CODING_MADE, {},
                             what=f'Counting what revision {revision[:12]} coded, which is not carried back')
@@ -4480,8 +4490,32 @@ def coding_note(image_id, env_bytes, revision) -> dict:
                      f'{"holds" if created == 1 else "hold"} no reading the earlier revision made: it shows each by its '
                      'own derivation (states_put_back) and processes none of them unless the document is uploaded again '
                      'there')
-    return {key: made[key] for key in ('encounters', 'created', 'rounds', 'answers', 'decisions', 'approved',
-                                       'exports')} | {'note': note}
+    out = {key: made[key] for key in ('encounters', 'created', 'rounds', 'answers', 'decisions', 'approved',
+                                      'exports')}
+    if 'found_resting' in answer:  # release 3 (X7): every answer of this revision's CODING_MADE carries it
+        resting = answer['found_resting']
+        if _is_ids(resting) and set(resting) <= set(made['encounters']):
+            out['found_resting'] = resting
+            note += f'; {found_resting_sentence(len(resting))}'
+        else:
+            out['found_resting'] = None
+            note += f'; {FOUND_RESTING_UNREAD}'
+    return out | {'note': note}
+
+
+# Release 3 (9.7, X7; D-F-43): what an undo's note says of the encounters whose latest round rests on a found answer
+FOUND_RESTING_UNREAD = ('the encounters whose latest round rests on a found answer were not listed: the earlier revision '
+                        'shows no found answer, and its approved report lists none')
+
+
+def found_resting_sentence(count: int) -> str:
+    """The note's sentence of the ``count`` encounters whose latest round rests on a found answer (X7)."""
+    if not count:
+        return 'no encounter\'s latest round rests on a found answer'
+    return (f'{count} {"encounter" if count == 1 else "encounters"} ("found_resting") '
+            f'{"rests" if count == 1 else "rest"} on a found answer in {"its" if count == 1 else "their"} latest round: '
+            'the earlier revision shows none of those found answers and its approved report lists none (a switch '
+            'forward shows them again)')
 
 
 def _is_ids(value) -> bool:
