@@ -209,14 +209,17 @@ def legacy(enc, user, marker):
 
 def found_answer_rows(enc, user, marker):
     """Release 3 (FEATURES-SPEC R3-13, 2.6): the document search's rows on ``enc``'s latest round, in the shapes the answer
-    step writes them, so each of its tables holds rows of the practice to destroy (a FoundAnswer with its located
-    passage)."""
+    step and the answers endpoint write them, so each of its tables holds rows of the practice to destroy: a FoundAnswer
+    with its located passage, its use by ``user`` and then its change."""
     round_ = Round.objects.filter(encounter=enc).latest('number')
-    return models.FoundAnswer.objects.create(
+    found = models.FoundAnswer.objects.create(
         round=round_, question_key='q1', question=f'ZZ-QUESTION-MARKER {marker}?', outcome='answered',
         answer=f'ZZ-FOUND-MARKER {marker}', value='yes',
         quotes=[{'text': f'ZZ-QUOTE-MARKER {marker}', 'page': 1, 'start': None, 'end': None}],
         verdict='agree', alone=True, accepted=True, reason='accepted')
+    for action in (models.FoundAnswerAction.USED, models.FoundAnswerAction.CHANGED):
+        models.FoundAnswerAction.objects.create(found_answer=found, action=action, actor=user)
+    return found
 
 
 class PracticeCase(rounds.CustomerCase):

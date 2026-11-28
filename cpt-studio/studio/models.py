@@ -1181,6 +1181,63 @@ class FoundAnswer(ImmutableModel):
         super().save(*args, **kwargs)
 
 
+class FoundAnswerAction(ImmutableModel):
+    """Release 3 (FEATURES-SPEC R3-12 to R3-14; D-F-18, D-F-35, D-F-36, D-F-44; migration 0026): one act on a found
+    answer, append-only - USED_AUTO by the automatic round of mode auto, with no actor; USED by a member's click ("Use",
+    "Use all found answers"); REJECTED by his "Not right"; CHANGED when his own answer replaces it
+    (CodingAnswer.replaces_found); WITHDRAWN by an operator's hold, the operator its actor. Nothing is used for a member
+    by default: a found answer no act names is neither used nor rejected. The key is a sequence, so the acts on one found
+    answer read back in the order they were recorded, and its latest act is never a tie. ``action`` is a plain column
+    whose values live in code (ACTIONS), as ExportArtifact's formats do, so a new value needs no migration (the
+    installer's gate refuses AlterField); save() refuses any other, and an actor on an automatic use or none on any
+    other act."""
+    USED_AUTO, USED, REJECTED, CHANGED, WITHDRAWN = 'used_auto', 'used', 'rejected', 'changed', 'withdrawn'
+    ACTIONS = (USED_AUTO, USED, REJECTED, CHANGED, WITHDRAWN)
+    USES = (USED_AUTO, USED)
+    id = models.BigAutoField(primary_key=True)
+    found_answer = models.ForeignKey(FoundAnswer, on_delete=models.PROTECT, related_name='actions')
+    action = models.CharField(max_length=12)
+    actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def save(self, *args, **kwargs):
+        if self.action not in self.ACTIONS:
+            raise ValidationError(f'{self.action!r} is not an act on a found answer.')
+        if (self.action == self.USED_AUTO) != (self.actor_id is None):
+            raise ValidationError('An automatic use names no actor, and every other act names who made it.')
+        super().save(*args, **kwargs)
+
+
+class AnswerHold(ImmutableModel):
+    """Release 3, the kill switch (FEATURES-SPEC R3-13; D-F-19, D-F-36; migration 0026): an operator's hold of the
+    document search, set on the admin host. While one stands - no AnswerHoldRelease names it - no answer step starts, no
+    found answer is accepted, no automatic round is queued and a member's "Use" is refused. A hold given
+    ``withdraw_since`` (a date) gives every found answer in force whose use was recorded on or after it a WITHDRAWN act
+    when it is set; a release never reinstates one. Installation-wide, so it names no workspace and has no path to an
+    encounter (no disposal reaches it). Shaped like InterpreterHold: append-only, standing until its release."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    note = models.TextField()
+    set_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    withdraw_since = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+
+class AnswerHoldRelease(ImmutableModel):
+    """The end of one AnswerHold (FEATURES-SPEC R3-13), set on the admin host; the hold row stays. A release never
+    reinstates a withdrawn found answer."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    hold = models.OneToOneField(AnswerHold, on_delete=models.PROTECT, related_name='release')
+    released_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    note = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class CodeDecision(ImmutableModel):
     """A reviewer's decision on one code line of one round (FIX-SPEC 1: the line, L1.. or M1.., and the code it holds).
     Append-only: the current decision for (round, line) is the latest row by sequence, and ``revoke`` clears it."""

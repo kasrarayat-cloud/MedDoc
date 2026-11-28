@@ -137,9 +137,11 @@ DISPOSAL_TABLES = (
     (models.Clarification, 'encounter'),
     (models.MemberAnswer, 'encounter'),
     (models.CodeDecision, 'encounter'),
+    # release 3 (FEATURES-SPEC R3-13, 2.6): the acts on found answers first, then the members' answers (which may name a
+    # found answer), then the found answers, all before their round; AnswerHold and its release have no path to an
+    # encounter
+    (models.FoundAnswerAction, 'found_answer__round__encounter'),
     (models.CodingAnswer, 'encounter'),
-    # release 3 (FEATURES-SPEC R3-13, 2.6): the document search's rows, after the members' answers that may name them and
-    # before their round
     (models.FoundAnswer, 'round__encounter'),
     (models.ExportArtifact, 'encounter'),
     (models.ReportArtifact, 'encounter'),

@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import date
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -718,3 +719,70 @@ class FoundAnswerTests(StorageCase):
                 self.assertLessEqual(max(map(len, words)), field(column).max_length)
         self.assertEqual(answers.QUESTION_ID.pattern, r'q[1-9][0-9]{0,14}')  # 16 characters at most
         self.assertEqual(field('question_key').max_length, 16)
+
+
+class FoundAnswerActionTests(StorageCase):
+    """0026: the acts on a found answer, append-only, in the order they were recorded, each naming who made it - none
+    for the automatic round's use (D-F-44)."""
+
+    def setUp(self):
+        super().setUp()
+        self.found = models.FoundAnswer.objects.create(
+            round=self.round, question_key='q1', question=QUESTION, outcome=answers.ANSWERED, answer=ANSWER,
+            quotes=[passage(BIOPSY)], verdict=answers.AGREE, alone=True, accepted=True, reason=answers.ACCEPTED)
+        self.operator = f.user('synthetic-operator')
+
+    def test_the_acts_read_back_in_the_order_they_were_recorded(self):
+        Action = models.FoundAnswerAction
+        made = [Action.objects.create(found_answer=self.found, action=Action.USED_AUTO),
+                Action.objects.create(found_answer=self.found, action=Action.REJECTED, actor=self.usr),
+                Action.objects.create(found_answer=self.found, action=Action.CHANGED, actor=self.usr),
+                Action.objects.create(found_answer=self.found, action=Action.WITHDRAWN, actor=self.operator)]
+        self.assertEqual(list(self.found.actions.all()), made)
+        self.assertEqual(self.found.actions.last().action, Action.WITHDRAWN)
+        self.assertEqual(Action.USES, (Action.USED_AUTO, Action.USED))
+
+    def test_an_automatic_use_names_no_actor_and_every_other_act_names_one(self):
+        Action = models.FoundAnswerAction
+        for action, actor in ((Action.USED_AUTO, self.usr), (Action.USED, None), (Action.REJECTED, None),
+                              (Action.CHANGED, None), (Action.WITHDRAWN, None), ('approved', self.usr),
+                              ('', self.usr), ('USED', self.usr)):
+            with self.subTest(action=action, actor=actor), self.assertRaises(ValidationError):
+                Action.objects.create(found_answer=self.found, action=action, actor=actor)
+        self.assertFalse(Action.objects.exists())
+
+    def test_an_act_is_immutable(self):
+        Action = models.FoundAnswerAction
+        act = Action.objects.create(found_answer=self.found, action=Action.USED, actor=self.usr)
+        act.action = Action.REJECTED
+        with self.assertRaises(ValidationError):
+            act.save()
+        with self.assertRaises(ValidationError):
+            act.delete()
+        with self.assertRaises(ValidationError):
+            Action.objects.all().update(action=Action.REJECTED)
+        with self.assertRaises(ValidationError):
+            Action.objects.all().delete()
+        self.assertEqual(Action.objects.get().action, Action.USED)
+
+
+class AnswerHoldTests(TestCase):
+    """0026: the operator's hold stands until its one release; both rows stay (the kill switch, D-F-36)."""
+
+    def test_a_hold_stands_until_its_release_and_is_released_once(self):
+        operator = f.user('synthetic-operator')
+        hold = models.AnswerHold.objects.create(note='Synthetic: pause the document search.', set_by=operator,
+                                                withdraw_since=date(2026, 11, 1))
+        self.assertEqual(list(models.AnswerHold.objects.filter(release__isnull=True)), [hold])
+        release = models.AnswerHoldRelease.objects.create(hold=hold, released_by=operator, note='Synthetic: resume.')
+        self.assertFalse(models.AnswerHold.objects.filter(release__isnull=True).exists())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            models.AnswerHoldRelease.objects.create(hold=hold, released_by=operator, note='Synthetic: again.')
+        for row in (hold, release):
+            with self.subTest(row=type(row).__name__), self.assertRaises(ValidationError):
+                row.delete()
+        self.assertEqual((models.AnswerHold.objects.get().withdraw_since, models.AnswerHoldRelease.objects.count()),
+                         (date(2026, 11, 1), 1))
+        # a hold names no workspace and has no path to an encounter: nothing of a practice's points at it
+        self.assertEqual(sorted(field.name for field in models.AnswerHold._meta.concrete_fields if field.is_relation),
+                         ['set_by'])
