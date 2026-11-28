@@ -77,8 +77,11 @@ const DECISIONS = { approve: ['approved', 'Approved', 'green', 'check'], reject:
 // [action, button kind, label, icon]: the only decision buttons the page draws, each only when the server allows it.
 const ACTION_BUTTONS = [['approve', 'primary', 'Approve', 'check'], ['reject', 'secondary', 'Reject', ''], ['revoke', 'secondary', 'Undo', '']];
 // A line of a coding review: "L1".."Ln" for the codes it listed, in its order, then "M1".."Mk" for the codes the second
-// check added. A decision names one; a row without one is shown and never decided.
-const LINE = /^[LM][1-9][0-9]{0,2}$/;
+// check added; release 3: "D1".."Dn" for the diagnoses it listed, then "E1".."Ek" for the second check's. A decision
+// names one; a row without one is shown and never decided.
+const LINE = /^[LMDE][1-9][0-9]{0,2}$/;
+const DIAGNOSIS_LINE = /^[DE]/;
+const CODE_CHARS = 8;  // the longest code a decision holds (the server's): a longer one is shown and never decided
 // The id the server gives a line's current decision (the CodeDecision's own id): what an Undo names, so the server can
 // refuse to undo a decision the member never saw. A decision without one the page can send back is shown, never undone.
 const DECISION_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -96,15 +99,17 @@ const TALLY = [
   ['needs_review', 'needs your review', 'need your review'], ['needs_answer', 'needs your answer', 'need your answer'],
   ['not_supported', 'not supported', 'not supported'],
 ];
-const PHASES = ['queued', 'reading', 'checking', 'done', 'failed', 'stopped', 'earlier'];
-const BUSY_PHASES = new Set(['queued', 'reading', 'checking']);
+const PHASES = ['queued', 'reading', 'checking', 'answering', 'done', 'failed', 'stopped', 'earlier'];
+const BUSY_PHASES = new Set(['queued', 'reading', 'checking', 'answering']);
+const ANSWERING = 'Looking for answers in the document';  // release 3: the step's one phrase, in both of its places
 const PHASE_TITLES = {
   queued: 'Waiting to start', reading: 'Reading your document', checking: 'Checking the codes a second time',
+  answering: ANSWERING,
   done: 'Coding review finished', failed: 'The coding review could not finish', stopped: 'The coding review was stopped',
   earlier: 'Earlier review',
 };
 const STEP_KEYS = ['reading', 'checking', 'finished'];
-const STEP_LABELS = { reading: 'Reading', checking: 'Checking', finished: 'Finished' };
+const STEP_LABELS = { reading: 'Reading', checking: 'Checking', answering: ANSWERING, finished: 'Finished' };
 const STEP_STATES = { done: 'Done', active: 'In progress', waiting: 'Waiting', failed: 'Did not finish', stopped: 'Stopped', unknown: '' };
 const STEP_ICONS = { done: 'check', active: 'clock', failed: 'close', stopped: 'stop' };
 // phase -> the state of each step. A review that failed or was stopped does not say how far it got, so the earlier
@@ -140,6 +145,18 @@ const SEARCH_PAUSE_MS = 300;
 const AUTO_PAGES = 3;
 const LOCAL_SEARCH_MAX = 200;
 const MORE_TEXT = 'Show more documents';
+// Release 3 (R3-16): the diagnoses and the answers found in the document, in spec 2.8's words only.
+const DX_TITLE = 'Diagnoses (ICD-10-CM)';
+const DX_MANY = 'A claim lists at most 12 diagnoses; the biller chooses.';
+const POINTERS_MANY = 'A claim line points to at most 4 diagnoses; the biller chooses.';
+const CANNOT_APPROVE = 'This code cannot be approved here.';
+const FOUND_LABEL = 'Found in the document';
+const READ_AS = 'The coding review read this as:';
+const NOT_DOCUMENTED = 'Not documented';
+const CHOSEN_LABEL = 'Chosen between passages that say different things';
+const CORRECT_DATE = 'Correct the date of service';
+const SEND_CHANGES = 'Send changes';
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // --- pure helpers ----------------------------------------------------------------
 
@@ -969,12 +986,22 @@ function codesOf(doc) {
   return objects(doc?.codes).filter(code => text(code.code));
 }
 
+// Release 3: the diagnoses (ICD-10-CM) the page shows, in the served order - never among the CPT codes' rows.
+function diagnosesOf(doc) {
+  return objects(doc?.diagnoses).filter(item => text(item.code));
+}
+
+// Every row a decision can name, the codes' then the diagnoses': a row's place here names a row the server gave no line.
+function rowsOf(doc) {
+  return [...codesOf(doc), ...diagnosesOf(doc)];
+}
+
 // The line a code row stands on, or '' when the server named none the page can use. Given the document, also '' when
 // the same line is named on two of its rows: the page cannot tell which one a decision is about, so it decides neither.
 function lineOf(code, doc) {
   const line = typeof code?.line === 'string' && LINE.test(code.line) ? code.line : '';
   if (!line || doc === undefined) return line;
-  return codesOf(doc).filter(item => item.line === line).length === 1 ? line : '';
+  return rowsOf(doc).filter(item => item.line === line).length === 1 ? line : '';
 }
 
 // The number of the coding review the page shows: what every decision names, so the server can refuse one made on a
@@ -992,7 +1019,7 @@ function rowRef(code, position, doc) {
 // The one row on `line` of the coding review the page shows, or null (no row, or more than one).
 function findLine(doc, line) {
   const wanted = typeof line === 'string' && LINE.test(line) ? line : '';
-  const rows = wanted ? codesOf(doc).filter(code => lineOf(code) === wanted) : [];
+  const rows = wanted ? rowsOf(doc).filter(code => lineOf(code) === wanted) : [];
   return rows.length === 1 ? rows[0] : null;
 }
 
@@ -1101,6 +1128,28 @@ function quoteKey(code, index, position, doc) {
   return `${rowRef(code, position, doc)}#${index}`;
 }
 
+// Release 3: the passages found in the document, each source named by its found answer ("found:<id>", the conflict's
+// options among them, in the same places) or by an earlier answer ("answer:<id>"), so a passage keeps its key while
+// the page is redrawn.
+function foundSources(doc) {
+  const sources = questionsOf(doc).map(question => foundOf(question)).filter(Boolean).map(found => [`found:${found.id}`, quotesOf(found)]);
+  for (const item of answersOf(doc)) if (UUID.test(item.id ?? '')) sources.push([`answer:${item.id}`, quotesOf(item)]);
+  return sources;
+}
+
+// A question's answer found in the document, as the server gives it, or null.
+function foundOf(question) {
+  const found = record(question?.found);
+  return ['found', 'conflicting', 'not_found'].includes(found.state) && UUID.test(found.id ?? '') ? found : null;
+}
+
+// The passages a conflict offers as options: only when the server offers at least two, each with the exact text a
+// choice of it sends (the server offers all of them or none).
+function optionsOf(found) {
+  const options = objects(found?.options).filter(option => text(option.text) && typeof option.choice === 'string' && option.choice.trim());
+  return options.length >= 2 && options.length === list(found?.options).length ? options : [];
+}
+
 // The viewer's address for one page of the original (the browser's own PDF viewer, where the page cannot draw the PDF
 // itself, opens at #page=N), or the plain view address.
 function viewerUrl(viewUrl, page) {
@@ -1149,18 +1198,46 @@ function decisionBody(target, action, acknowledgement = '', note = '') {
 }
 
 // The answers one send carries: every question answered on this page, trimmed, in the order asked - or the sentence
-// that says what is missing.
-function answersPayload(doc, drafts) {
+// that says what is missing. Release 3 (R3-14): also what the member picked of the answers found in the document -
+// "Use" or "Not right" on a question's, a passage chosen in a conflict (its exact text, with chosen_from) or "Not
+// documented" - each change or "Not right" of an earlier found answer, and the corrected date of service. Nothing he
+// did not click is sent: a found answer he left alone is neither used nor rejected (D-F-35).
+function answersPayload(doc, drafts, picks = null, held = {}) {
   const typed = drafts instanceof Map ? drafts : new Map();
+  const picked = picks instanceof Map ? picks : new Map();
   const answers = [];
+  const found = [];
+  const tooLong = 'An answer can be at most 2,000 characters. Shorten it, then send.';
   for (const question of questionsOf(doc)) {
+    const own = foundOf(question);
+    const pick = picked.get(question.id);
+    if (own?.state === 'found' && (pick === 'use' || pick === 'reject')) {
+      found.push({ found_answer: own.id, use: pick === 'use' });
+      if (pick === 'use') continue;
+    }
+    const options = optionsOf(own);
+    if (own?.state === 'conflicting' && options.length) {
+      const option = options[Number(/^option:(\d+)$/.exec(pick || '')?.[1] ?? -1)];
+      if (option) answers.push({ question_id: question.id, text: option.choice, chosen_from: own.id });
+      else if (pick === NOT_DOCUMENTED) answers.push({ question_id: question.id, text: NOT_DOCUMENTED });
+      if (pick !== 'other') continue;
+    }
     const value = text(typed.get(question.id));
     if (!value) continue;
-    if (codePoints(value) > MAX_ANSWER_CHARS) return 'An answer can be at most 2,000 characters. Shorten it, then send.';
+    if (codePoints(value) > MAX_ANSWER_CHARS) return tooLong;
     answers.push({ question_id: question.id, text: value });
   }
-  if (!answers.length) return 'Write an answer to at least one question, then send.';
-  return { answers };
+  const changes = [];
+  for (const item of answersOf(doc)) {
+    if (item.kind !== 'found' || item.can_change !== true || !UUID.test(item.id ?? '')) continue;
+    const change = held.changes instanceof Map ? text(held.changes.get(item.id)) : '';
+    if (codePoints(change) > MAX_ANSWER_CHARS) return tooLong;
+    if (change) changes.push({ found_answer: item.id, text: change });
+    else if (held.rejects instanceof Set && held.rejects.has(item.id) && !item.withdrawn) found.push({ found_answer: item.id, use: false });
+  }
+  const date = doc?.can_correct_date === true && typeof held.date === 'string' && ISO_DATE.test(held.date) ? held.date : '';
+  if (!answers.length && !found.length && !changes.length && !date) return 'Write an answer to at least one question, then send.';
+  return { answers, ...(found.length ? { found } : {}), ...(changes.length ? { changes } : {}), ...(date ? { service_date: date } : {}) };
 }
 
 function insuranceLabel(value) {
@@ -1247,10 +1324,20 @@ const state = {
   keptViews: new Map(), early: null, viewHints: new Map(), wipes: 0,
   // the list on the page (R2-22)
   list: null,
+  // release 3 (R3-16): what the member picked of the answers found in the document (question id -> 'use', 'reject', a
+  // conflict's 'option:<n>', 'Not documented' or 'other'), each change and "Not right" of an earlier found answer, the
+  // corrected date and whether its field is open, and the server's sentence for a refused send (kept across redraws).
+  // Page memory only: wiped at every end and on leaving the document.
+  picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null,
 };
 
 function uiState(overrides = {}) {
-  return { open: state.open, answers: state.answers, ack: state.ack, reconnecting: state.reconnecting, nowMs: Date.now(), clock: state.clock, ...overrides };
+  return { open: state.open, answers: state.answers, ack: state.ack, reconnecting: state.reconnecting, nowMs: Date.now(), clock: state.clock, picks: state.picks, changes: state.changes, rejects: state.rejects, date: state.dateDraft, dateOpen: state.dateOpen, note: state.sendNote, ...overrides };
+}
+
+// Release 3: forgets everything the member picked or wrote about found answers and the date (R2-18's wipes).
+function forgetPicks() {
+  Object.assign(state, { picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null });
 }
 
 function badge(tone, label, iconName = '', attributes = '') {
@@ -1349,7 +1436,8 @@ function ackView(ack) {
 
 function reviewMeta(doc) {
   const context = record(doc?.context);
-  const date = formatDate(context.service_date);
+  // release 3: a corrected date of service is the date (R3-14); the panel under the progress says who corrected it
+  const date = formatDate(record(doc?.service_date_corrected).date || context.service_date);
   const items = [date ? `Date of service ${date}` : 'Date of service not entered', insuranceText(context.insurance)];
   const round = record(doc?.round);
   if (Number.isInteger(round.number) && round.number > 0) {
@@ -1420,7 +1508,7 @@ function quoteTitle(doc) {
 }
 
 function quotesPanel(doc) {
-  const entries = codesOf(doc).flatMap((code, position) => quotesOf(code).map((quote, index) => ({ code, quote, index, position })));
+  const entries = rowsOf(doc).flatMap((code, position) => quotesOf(code).map((quote, index) => ({ code, quote, index, position })));
   const items = entries.map(({ code, quote, index, position }) => `<li><button type="button" class="quote" data-code="${escapeHtml(code.code)}" data-line="${escapeHtml(lineOf(code, doc))}" data-page="${quote.page ?? ''}" data-quote="${escapeHtml(quoteKey(code, index, position, doc))}"${quoteTitle(doc)}><span class="quote-code">${escapeHtml(code.code)}</span>${quoteBody(quote)}</button></li>`).join('');
   const empty = isBusy(doc) ? 'Quoted passages appear here when the coding review finishes.'
     : progressPhase(doc) === 'earlier' ? 'Quoted passages appear here once the document is reviewed again.' : 'No passage of the document is quoted.';
@@ -1432,6 +1520,9 @@ function quotesPanel(doc) {
 // --- the progress panel ---
 
 function progressSteps(phase) {
+  // release 3: while the answers are looked for in the document, a step of its own before the last; every other phase
+  // keeps its three
+  if (phase === 'answering') return [['reading', 'done'], ['checking', 'done'], ['answering', 'active'], ['finished', 'waiting']].map(([key, stepState]) => ({ key, label: STEP_LABELS[key], state: stepState }));
   const states = lookup(PHASE_STEPS, phase, PHASE_STEPS.queued);
   return states.map((stepState, index) => ({ key: STEP_KEYS[index], label: STEP_LABELS[STEP_KEYS[index]], state: stepState }));
 }
@@ -1471,7 +1562,7 @@ function progressPanel(doc, ui = {}) {
   const progress = record(doc?.progress);
   const phase = progressPhase(doc);
   const busy = isBusy(doc);
-  const animate = busy && (phase === 'reading' || phase === 'checking' || phase === 'queued');
+  const animate = busy && (phase === 'reading' || phase === 'checking' || phase === 'queued' || phase === 'answering');
   const steps = progressSteps(phase).map(step => progressStep(step, animate)).join('');
   const time = progressTime(progress, phase, busy, ui);
   const message = text(progress.message);
@@ -1504,34 +1595,139 @@ function questionsLead(count, editable, busy) {
   return `${count === 1 ? 'The coding review has one question' : `The coding review has ${count} questions`} about this document. Answer what you can, then send all answers at once.`;
 }
 
+// Release 3: whether a question takes the member's own words - always, but while he uses its found answer, or, for a
+// conflict offered as options, until he picks "Other". His box is never filled for him (D-F-15).
+function typesAnswer(found, pick) {
+  if (found?.state === 'found') return pick !== 'use';
+  if (found?.state === 'conflicting' && optionsOf(found).length) return pick === 'other';
+  return true;
+}
+
+// Passages found in the document, each a button that opens its page and marks its words (the viewer's own path).
+function passageList(quotes, owner, doc) {
+  return quotes.length ? `<ul class="code-quotes">${quotes.map((quote, index) => `<li><button type="button" class="code-quote" data-quote="${escapeHtml(`${owner}#${index}`)}" data-view-page="${quote.page ?? ''}"${quoteTitle(doc)}>${quoteBody(quote)}</button></li>`).join('')}</ul>` : '';
+}
+
+// Release 3 (R3-16): a question's answer found in the document. Found: the passages, the document's words, then the
+// coding review's reading under its own label, and Use / Not right with neither pressed (D-F-35). Not found: one line.
+// A conflict: its passages as options - only when the server offers at least two that all fit - then "Not documented"
+// and "Other", none checked; otherwise its passages as help, never as options (D-F-33, D-X-66).
+function foundBlock(question, index, editable, pick, doc) {
+  const found = foundOf(question);
+  if (!found) return '';
+  if (found.state === 'not_found') return '<p class="found-none">Not found in the document.</p>';
+  const owner = `found:${found.id}`;
+  if (found.state === 'found') {
+    const reading = text(found.reading);
+    const picks = editable ? `<div class="found-actions">${[['use', 'Use'], ['reject', 'Not right']].map(([value, label]) => `<button type="button" class="button secondary" aria-pressed="${pick === value}" data-found-pick="${value}" data-question="${escapeHtml(question.id)}">${label}</button>`).join('')}</div>` : '';
+    return `<div class="found-box"><p class="found-label">${escapeHtml(FOUND_LABEL)}</p>${passageList(quotesOf(found), owner, doc)}${reading ? `<p class="found-reading"><strong>${escapeHtml(READ_AS)}</strong> ${escapeHtml(reading)}</p>` : ''}${picks}</div>`;
+  }
+  const options = optionsOf(found);
+  const lead = '<p class="found-label">The document says different things:</p>';
+  if (!editable || !options.length) return `<div class="found-box">${lead}${passageList(quotesOf(found), owner, doc)}</div>`;
+  const radio = (value, body, page = '') => `<li class="found-option"><label><input type="radio" name="choice-${index + 1}" value="${escapeHtml(value)}" data-found-choice="${escapeHtml(question.id)}"${pick === value ? ' checked' : ''}> ${body}</label>${page}</li>`;
+  const chosen = options[Number(/^option:(\d+)$/.exec(pick || '')?.[1] ?? -1)];
+  return `<div class="found-box">${lead}<ul class="found-options">`
+    + options.map((option, at) => radio(`option:${at}`, `<q class="quote-text">${escapeHtml(text(option.text))}</q>`,
+      `<button type="button" class="code-quote" data-quote="${escapeHtml(`${owner}#${at}`)}" data-view-page="${quotePage(option) ?? ''}"${quoteTitle(doc)}>${escapeHtml(quotePage(option) ? `Page ${quotePage(option)}` : 'Show this passage in the document')}</button>`)).join('')
+    + radio(NOT_DOCUMENTED, NOT_DOCUMENTED) + radio('other', 'Other')
+    + `</ul>${chosen ? `<p class="found-chosen">${escapeHtml(chosen.choice)}</p>` : ''}</div>`;
+}
+
+// The server's sentence for a refused send, kept across every redraw of the document it was sent on (release 3: the
+// hold's 409 on "Use" among them), in the panel that sent it.
+function sendNote(doc, ui, place) {
+  const note = record(ui.note);
+  return note.id === doc?.id && note.place === place ? text(note.text) : '';
+}
+
 function questionsPanel(doc, ui = {}) {
   const questions = questionsOf(doc);
   if (!questions.length) return '';
   const busy = isBusy(doc);
   const editable = canReview(doc) && !busy;
   const drafts = ui.answers instanceof Map ? ui.answers : new Map();
+  const picks = ui.picks instanceof Map ? ui.picks : new Map();
   const rows = questions.map((question, index) => {
     const field = `answer-${index + 1}`;
     const codes = strings(question.codes);
+    const pick = picks.get(question.id);
+    const typing = editable && typesAnswer(foundOf(question), pick);
     const lead = `<span class="question-number">${escapeHtml(`Question ${index + 1}`)}</span><span class="question-text">${escapeHtml(text(question.text))}</span>`;
     const draft = typeof drafts.get(question.id) === 'string' ? drafts.get(question.id) : '';
-    return `<li class="question-row" data-question="${escapeHtml(question.id)}">${editable ? `<label class="question-label" for="${field}">${lead}</label>` : `<p class="question-label">${lead}</p>`}`
+    return `<li class="question-row" data-question="${escapeHtml(question.id)}">${typing ? `<label class="question-label" for="${field}">${lead}</label>` : `<p class="question-label">${lead}</p>`}`
       + (codes.length ? `<p class="question-codes">${escapeHtml(`About ${joinWords(codes)}`)}</p>` : '')
-      + (editable ? `<textarea id="${field}" class="question-answer" data-answer="${escapeHtml(question.id)}" rows="3" maxlength="${MAX_ANSWER_CHARS}" placeholder="Your answer">${escapeHtml(draft)}</textarea>` : '')
+      + foundBlock(question, index, editable, pick, doc)
+      + (typing ? `<textarea id="${field}" class="question-answer" data-answer="${escapeHtml(question.id)}" rows="3" maxlength="${MAX_ANSWER_CHARS}" placeholder="Your answer">${escapeHtml(draft)}</textarea>` : '')
       + '</li>';
   }).join('');
-  const send = editable ? `<p class="form-error" id="answersError" role="alert" hidden></p><div class="questions-actions"><button type="button" class="button primary" id="sendAnswers" data-action="send-answers">Send answers ${icon('arrow')}</button><p>Your answers start a new coding review of the whole document. Its codes replace these when it finishes, and decisions on these codes do not carry over.</p></div>` : '';
+  // "Use all found answers" names each found answer of the round, as each "Use" does; it sends nothing by itself
+  const useAll = questions.filter(question => foundOf(question)?.state === 'found').length > 1 ? '<button type="button" class="button secondary" data-action="use-all">Use all found answers</button>' : '';
+  const note = sendNote(doc, ui, 'answers');
+  const send = editable ? `<p class="form-error" id="answersError" role="alert"${note ? '' : ' hidden'}>${escapeHtml(note)}</p><div class="questions-actions">${useAll}<button type="button" class="button primary" id="sendAnswers" data-action="send-answers">Send answers ${icon('arrow')}</button><p>Your answers start a new coding review of the whole document. Its codes replace these when it finishes, and decisions on these codes do not carry over.</p></div>` : '';
   return `<section class="questions-panel" id="questionsPanel" aria-labelledby="questionsTitle"><div class="questions-head">${icon('help')}<div><h2 id="questionsTitle">Questions for you</h2><p>${escapeHtml(questionsLead(questions.length, editable, busy))}</p></div></div><ol class="question-list">${rows}</ol>${send}</section>`;
 }
 
-function answersPanel(doc) {
+// Release 3: whether the page holds something "Send changes" sends - a changed found answer with its text, a "Not
+// right", a corrected date - for a member who may send it now (D-X-73).
+function changesWaiting(doc, ui = {}) {
+  if (!canReview(doc) || isBusy(doc)) return false;
+  const held = { changes: ui.changes, rejects: ui.rejects, date: ui.date };
+  return typeof answersPayload({ ...doc, questions: [] }, null, null, held) === 'object';
+}
+
+function sendChanges(doc, ui, place) {
+  const note = sendNote(doc, ui, place);
+  return `<p class="form-error" id="${place}Error" role="alert"${note ? '' : ' hidden'}>${escapeHtml(note)}</p><button type="button" class="button primary send-changes" data-action="send-changes" data-place="${place}"${changesWaiting(doc, ui) ? '' : ' hidden'}>${SEND_CHANGES}</button>`;
+}
+
+function answersPanel(doc, ui = {}) {
   const items = answersOf(doc);
   if (!items.length) return '';
+  const editable = canReview(doc) && !isBusy(doc);
+  const changes = ui.changes instanceof Map ? ui.changes : new Map();
+  const rejects = ui.rejects instanceof Set ? ui.rejects : new Set();
+  let changeable = false;
   const rows = items.map(item => {
     const by = [text(item.by), formatTimestamp(item.at)].filter(Boolean).join(', ');
-    return `<li class="answer-item"><p class="answer-question">${escapeHtml(text(item.question))}</p><p class="answer-text">${escapeHtml(text(item.answer))}</p>${by ? `<small>${escapeHtml(by)}</small>` : ''}</li>`;
+    const head = `<li class="answer-item"><p class="answer-question">${escapeHtml(text(item.question))}</p>`;
+    const tail = `${by ? `<small>${escapeHtml(by)}</small>` : ''}</li>`;
+    if (item.kind === 'chosen') return `${head}<p class="found-label">${escapeHtml(CHOSEN_LABEL)}</p>${passageList(quotesOf(item), `answer:${item.id}`, doc)}<p class="answer-text">${escapeHtml(text(item.answer))}</p>${tail}`;
+    if (item.kind !== 'found' || !UUID.test(item.id ?? '')) return `${head}<p class="answer-text">${escapeHtml(text(item.answer))}</p>${tail}`;
+    // a found answer: the document's words, the reading labelled apart; Change (his own words) and Not right while no
+    // job runs; a withdrawn one keeps Change (R3-14, R3-16)
+    const reading = text(item.reading);
+    const withdrawn = formatDate(String(item.withdrawn ?? '').slice(0, 10));
+    const can = editable && item.can_change === true;
+    changeable ||= can;
+    const open = can && changes.has(item.id);
+    const actions = can ? `<div class="found-actions"><button type="button" class="button secondary" aria-pressed="${open}" data-answer-change="${escapeHtml(item.id)}">Change</button>${withdrawn ? '' : `<button type="button" class="button secondary" aria-pressed="${rejects.has(item.id)}" data-answer-reject="${escapeHtml(item.id)}">Not right</button>`}</div>` : '';
+    const box = open ? `<textarea class="question-answer" data-change="${escapeHtml(item.id)}" rows="3" maxlength="${MAX_ANSWER_CHARS}" aria-label="Change" placeholder="Your answer">${escapeHtml(typeof changes.get(item.id) === 'string' ? changes.get(item.id) : '')}</textarea>` : '';
+    return `${head}<p class="found-label">${escapeHtml(FOUND_LABEL)}</p>${passageList(quotesOf(item), `answer:${item.id}`, doc)}`
+      + (reading ? `<p class="found-reading"><strong>${escapeHtml(READ_AS)}</strong> ${escapeHtml(reading)}</p>` : '')
+      + (withdrawn ? `<p class="found-none">${escapeHtml(`Withdrawn by CPT Studio on ${withdrawn}. Answer this question yourself.`)}</p>` : '')
+      + `${actions}${box}${tail}`;
   }).join('');
-  return `<section class="answers-panel" id="answersPanel" aria-labelledby="answersTitle"><h2 id="answersTitle">Earlier answers</h2><p>The coding review reads these with the document.</p><ol class="answer-list">${rows}</ol></section>`;
+  return `<section class="answers-panel" id="answersPanel" aria-labelledby="answersTitle"><h2 id="answersTitle">Earlier answers</h2><p>The coding review reads these with the document.</p><ol class="answer-list">${rows}</ol>${changeable ? sendChanges(doc, ui, 'changes') : ''}</section>`;
+}
+
+// Release 3 (R3-14, R3-16): the date of service a member corrected, who and when, beside the date entered at upload;
+// "Correct the date of service" for an owner or reviewer while no job runs (ICD-10 on: the server says so).
+function datePanel(doc, ui = {}) {
+  const corrected = record(doc?.service_date_corrected);
+  const can = doc?.can_correct_date === true && canReview(doc) && !isBusy(doc);
+  if (!formatDate(corrected.date) && !can) return '';
+  const entered = formatDate(record(doc?.context).service_date) || 'not entered';
+  const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDate(String(corrected.at ?? '').slice(0, 10)) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (entered at upload: ${entered}).`)}</p>` : '';
+  const field = can && ui.dateOpen ? `<input type="date" id="correctDate" class="date-input" aria-label="${CORRECT_DATE}" value="${escapeHtml(ISO_DATE.test(ui.date || '') ? ui.date : '')}">${sendChanges(doc, ui, 'date')}` : '';
+  return `<section class="date-panel" aria-label="${CORRECT_DATE}">${said}${can ? `<button type="button" class="button secondary" data-action="correct-date" aria-expanded="${Boolean(ui.dateOpen)}">${CORRECT_DATE}</button>${field}` : ''}</section>`;
+}
+
+// Release 3 (R3-12): the round the coding review started by itself with the answers it found in the document.
+function automaticBanner(doc) {
+  const used = answersOf(doc).filter(item => item.kind === 'found' && !item.withdrawn).length;
+  if (doc?.round?.automatic !== true || !used) return '';
+  return `<p class="found-banner" role="status">${icon('info')}<span>${escapeHtml(`This coding review used ${plural(used, 'answer', 'answers')} found in the document. You can change any of them below.`)}</span></p>`;
 }
 
 // --- the codes ---
@@ -1576,6 +1772,7 @@ function codeRow(code, doc, position = 0) {
   return `<li class="code-row" id="code-${rowKey(rowRef(code, position, doc))}" tabindex="-1" data-code="${escapeHtml(code.code)}" data-line="${escapeHtml(lineOf(code, doc))}" data-status="${escapeHtml(codeStatus(code).key)}"${decision ? ` data-decision="${escapeHtml(decision.action)}"` : ''} data-units="${escapeHtml(Number.isInteger(code.units) && code.units >= 0 ? code.units : '')}" data-modifiers="${escapeHtml((modifiersOf(code) || []).join(' '))}">`
     + `<div class="code-head"><span class="code-number">${escapeHtml(code.code)}</span><span class="code-units">${escapeHtml(unitsLabel(code.units))}</span><span class="code-modifiers">${escapeHtml(modifiersLabel(code))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
     + `<p class="code-reason">${escapeHtml(text(code.reason) || 'No reason was given for this code.')}</p>`
+    + pointersLine(code)
     + `<p class="code-check" data-check="${check.verdict}">${icon(check.verdict === 'agrees' ? 'circle-check' : 'info')}<span><strong>${escapeHtml(check.label)}</strong>${check.reason ? ` ${escapeHtml(check.reason)}` : ''}</span></p>`
     + (question ? `<p class="code-question">${icon('help')}<span>${escapeHtml(question)}</span></p>` : '')
     + codeQuotes(code, doc, position)
@@ -1583,6 +1780,59 @@ function codeRow(code, doc, position = 0) {
     + codeHint(code)
     + (actions.length ? `<div class="code-actions">${actions.map(action => decisionButton(action, code, position, doc)).join('')}</div>` : '')
     + '</li>';
+}
+
+// Release 3 (R3-16): a pointer as a line shows it - the diagnosis's letter (its line from the 13th on) and code - or
+// the line it names when it names no diagnosis.
+function pointerText(pointer) {
+  const line = text(pointer.line);
+  return text(pointer.code) ? `${text(pointer.letter) || line} ${text(pointer.code)}` : `${line} names no diagnosis`;
+}
+
+// A CPT line's diagnoses as the coding review suggests them, the second check's beside them where they differ, and the
+// fact that its code is an ICD-10-CM code (D-F-41); nothing for a line without them (release 2's line, unchanged).
+function pointersLine(code) {
+  const mine = objects(code?.diagnoses);
+  const theirs = objects(code?.second_check_diagnoses);
+  const fact = text(record(code?.reference).text);
+  const line = (label, items) => (items.length ? `<p class="code-pointers">${escapeHtml(`${label} ${items.map(pointerText).join(' · ')}`)}</p>` : '');
+  return line('Diagnoses:', mine) + line('Second check suggests:', theirs)
+    + (mine.length > 4 || theirs.length > 4 ? `<p class="code-hint">${escapeHtml(POINTERS_MANY)}</p>` : '')
+    + (fact ? `<p class="code-hint">${escapeHtml(fact)}</p>` : '');
+}
+
+// Release 3 (R3-16): one diagnosis, decided as a code line is (its own attestation), with its letter, its official
+// title and the official list's note; a code no decision can hold says so (D-F-51).
+function diagnosisRow(item, doc, position) {
+  const status = shownStatus(item);
+  const decision = currentDecision(item);
+  const check = secondCheck(item);
+  const question = text(item.question);
+  const actions = allowedActions(item, doc);
+  const note = text(record(item.reference).text);
+  const held = !decision && !(typeof item.line === 'string' && LINE.test(item.line) && String(item.code).length <= CODE_CHARS);
+  return `<li class="code-row" id="code-${rowKey(rowRef(item, position, doc))}" tabindex="-1" data-code="${escapeHtml(item.code)}" data-line="${escapeHtml(lineOf(item, doc))}" data-status="${escapeHtml(codeStatus(item).key)}"${decision ? ` data-decision="${escapeHtml(decision.action)}"` : ''}>`
+    + `<div class="code-head"><span class="code-number">${escapeHtml(`${text(item.letter) ? `${item.letter} ` : ''}${item.code}`)}</span><span class="code-units">${escapeHtml(text(item.title))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
+    + (note ? `<p class="code-check dx-note">${icon('info')}<span>${escapeHtml(note)}</span></p>` : '')
+    + `<p class="code-reason">${escapeHtml(text(item.reason) || 'No reason was given for this code.')}</p>`
+    + `<p class="code-check" data-check="${check.verdict}">${icon(check.verdict === 'agrees' ? 'circle-check' : 'info')}<span><strong>${escapeHtml(check.label)}</strong>${check.reason ? ` ${escapeHtml(check.reason)}` : ''}</span></p>`
+    + (question ? `<p class="code-question">${icon('help')}<span>${escapeHtml(question)}</span></p>` : '')
+    + codeQuotes(item, doc, position)
+    + decisionLine(item)
+    + (held ? `<p class="code-hint">${escapeHtml(CANNOT_APPROVE)}</p>` : codeHint(item))
+    + (actions.length ? `<div class="code-actions">${actions.map(action => decisionButton(action, item, position, doc)).join('')}</div>` : '')
+    + '</li>';
+}
+
+// The "Diagnoses (ICD-10-CM)" section, after the codes and never inside their list; none when there is no diagnosis.
+function diagnosesSection(doc) {
+  const items = diagnosesOf(doc);
+  if (!items.length) return '';
+  const offset = codesOf(doc).length;  // a row's place counts among every row (rowsOf)
+  return `<section class="codes-section" id="diagnosesSection" aria-labelledby="diagnosesTitle"><div class="results-topline"><h2 id="diagnosesTitle">${escapeHtml(DX_TITLE)}</h2><span class="small-badge">${items.length}</span></div>`
+    + `<ol class="codes-list diagnoses-list" aria-label="${escapeHtml(DX_TITLE)}">${items.map((item, index) => diagnosisRow(item, doc, offset + index)).join('')}</ol>`
+    + (items.length > 12 ? `<p class="code-hint">${escapeHtml(DX_MANY)}</p>` : '')
+    + '</section>';
 }
 
 function reviewBar(doc) {
@@ -1619,7 +1869,7 @@ function activityLog(doc, ui = {}) {
 }
 
 function reviewColumn(doc, ui = {}) {
-  return `${progressPanel(doc, ui)}${questionsPanel(doc, ui)}${answersPanel(doc)}${codesSection(doc)}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  return `${progressPanel(doc, ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -2015,6 +2265,7 @@ function route() {
     state.selectedQuote = '';
     state.open = new Set();
     state.answers = new Map();
+    forgetPicks();
     state.reconnecting = false;
   }
   state.route = next;
@@ -2581,10 +2832,14 @@ function tick() {
 // --- quoted passages: open the page, or find the passage in a text document ---
 
 function findQuote(key) {
-  const codes = codesOf(state.doc);
+  const codes = rowsOf(state.doc);
   for (let position = 0; position < codes.length; position += 1) {
     const quotes = quotesOf(codes[position]);
     for (let index = 0; index < quotes.length; index += 1) if (quoteKey(codes[position], index, position, state.doc) === key) return { code: codes[position], quote: quotes[index] };
+  }
+  // release 3 (D-X-74 (c)): a passage found in the document - a question's, a conflict's option, an earlier answer's
+  for (const [owner, quotes] of foundSources(state.doc)) {
+    for (let index = 0; index < quotes.length; index += 1) if (`${owner}#${index}` === key) return { code: null, quote: quotes[index] };
   }
   return null;
 }
@@ -4073,7 +4328,10 @@ async function openReview(line, action) {
     toast('Your identity could not be confirmed, so no decision can be recorded. Reload the page and try again.');
     return;
   }
-  const acknowledgement = typeof state.session?.acknowledgement === 'string' ? state.session.acknowledgement : '';
+  // release 3 (R3-9): a diagnosis is approved with its own attestation
+  const diagnosis = DIAGNOSIS_LINE.test(target.line);
+  const said = state.session?.[diagnosis ? 'diagnosis_acknowledgement' : 'acknowledgement'];
+  const acknowledgement = typeof said === 'string' ? said : '';
   if (action === 'approve' && !acknowledgement.trim()) {
     toast('The approval statement could not be loaded, so no approval can be recorded. Reload the page and try again.');
     return;
@@ -4084,7 +4342,7 @@ async function openReview(line, action) {
   $('#reviewTitle').textContent = copy.title;
   $('#reviewCopy').textContent = reviewCopyText(action, isAgent());
   $('#reviewCode').textContent = code.code;
-  $('#reviewLine').textContent = lineDetail(code);
+  $('#reviewLine').textContent = diagnosis ? text(code.title) || text(record(code.reference).text) : lineDetail(code);
   $('#reviewStatus').textContent = codeStatus(code).label;
   $('#reviewSummary').textContent = text(code.reason);
   $('#reviewAcknowledgement').hidden = action !== 'approve';
@@ -4139,7 +4397,8 @@ function submitReview(event) {
     const button = $('#saveReview');
     setBusy(button, true);
     hideError('reviewError');
-    const body = decisionBody(review, review.action, approve ? state.session?.acknowledgement : '', $('#reviewNote').value);
+    const said = state.session?.[DIAGNOSIS_LINE.test(review.line) ? 'diagnosis_acknowledgement' : 'acknowledgement'];
+    const body = decisionBody(review, review.action, approve ? said : '', $('#reviewNote').value);
     try {
       await postDecision(review.encounter, body);
       closeDialog('reviewDialog');
@@ -4184,25 +4443,80 @@ function handleDecision(action, line, button) {
 
 // --- answers: typed on the page, sent together ---
 
+// Release 3: one send carries everything the page holds (answersPayload), whichever button sent it - "Send answers",
+// or "Send changes" in the earlier answers or beside the date (D-X-73) - and a refusal's sentence stays in that panel
+// across every redraw of the document (the hold's 409 on "Use" among them).
 function sendAnswers(button) {
   if (!state.doc) return undefined;
-  const payload = answersPayload(state.doc, state.answers);
+  const place = ['changes', 'date'].includes(button?.dataset?.place) ? button.dataset.place : 'answers';
+  const errorId = `${place}Error`;
+  const payload = answersPayload(state.doc, state.answers, state.picks, { changes: state.changes, rejects: state.rejects, date: state.dateDraft });
   if (typeof payload === 'string') {
-    showError('answersError', payload);
+    showError(errorId, payload);
     return undefined;
   }
+  const encounter = state.doc.id;
   return guarded('answers', async () => {
     setBusy(button, true);
-    hideError('answersError');
+    hideError(errorId);
+    state.sendNote = null;
     try {
-      await api(`/api/encounters/${encodeURIComponent(state.doc.id)}/answers`, { method: 'POST', json: payload });
+      await api(`/api/encounters/${encodeURIComponent(encounter)}/answers`, { method: 'POST', json: payload });
       for (const item of payload.answers) state.answers.delete(item.question_id);
-      await afterChange(payload.answers.length === 1 ? 'Answer sent. A new coding review has started.' : `${payload.answers.length} answers sent. A new coding review has started.`);
+      forgetPicks();
+      const count = payload.answers.length;
+      await afterChange(count === 1 ? 'Answer sent. A new coding review has started.' : count ? `${count} answers sent. A new coding review has started.` : 'A new coding review has started.');
     } catch (error) {
-      showError('answersError', error.message);
+      // a send of release 2's shape (typed answers only) is answered as release 2 does
+      const found = payload.found || payload.changes || payload.service_date;
+      if (found && error.status === 409 && error.code !== 'client_outdated') state.sendNote = { id: encounter, place, text: error.message };
+      showError(errorId, error.message);
       setBusy(button, false);
     }
   });
+}
+
+// Release 3: what the member picks or writes about found answers and the date redraws the review column alone, so the
+// viewer and the passage marked in it stay as they are.
+function redrawColumn() {
+  const column = $('#reviewColumn');
+  if (!column || !state.doc) return;
+  const keep = focusTarget();
+  column.innerHTML = reviewColumn(state.doc, uiState());
+  markSelectedQuote();
+  restoreFocus(keep);
+}
+
+// "Use" or "Not right" on a question's found answer: pressed again, neither (nothing is picked for him).
+function pickFound(question, pick) {
+  if (state.picks.get(question) === pick) state.picks.delete(question);
+  else state.picks.set(question, pick);
+  redrawColumn();
+}
+
+// "Use all found answers": "Use" on each found answer of the round, each named; nothing is sent until he sends.
+function useAllFound() {
+  for (const question of questionsOf(state.doc)) if (foundOf(question)?.state === 'found') state.picks.set(question.id, 'use');
+  redrawColumn();
+}
+
+// Change on an earlier found answer opens its box (his own words, required to send); pressed again, it closes.
+function toggleChange(id) {
+  if (state.changes.has(id)) state.changes.delete(id);
+  else state.changes.set(id, '');
+  redrawColumn();
+}
+
+function toggleReject(id) {
+  if (state.rejects.has(id)) state.rejects.delete(id);
+  else state.rejects.add(id);
+  redrawColumn();
+}
+
+// "Send changes" shows itself while something is waiting, without a redraw that would take the member's place.
+function showChangesWaiting() {
+  const waiting = changesWaiting(state.doc, uiState());
+  for (const button of $$('[data-action="send-changes"]')) button.hidden = !waiting;
 }
 
 // --- upload ---
@@ -4675,6 +4989,7 @@ function clearScreen() {
   state.doc = null;
   state.docKey = '';
   state.viewerKey = '';
+  forgetPicks();  // release 3: the found answers' picks and changes go with the document (its quotes went with it)
   const main = $('#main');
   if (main) main.innerHTML = '';
   for (const dialog of $$('dialog')) {
@@ -4986,6 +5301,22 @@ function onClick(event) {
     generateReport(report.dataset.exportKind, report.dataset.exportFmt);
     return;
   }
+  // release 3: the found answers' picks, Change and Not right of an earlier one
+  const picked = target.closest('[data-found-pick]');
+  if (picked) {
+    pickFound(picked.dataset.question, picked.dataset.foundPick);
+    return;
+  }
+  const changing = target.closest('[data-answer-change]');
+  if (changing) {
+    toggleChange(changing.dataset.answerChange);
+    return;
+  }
+  const rejecting = target.closest('[data-answer-reject]');
+  if (rejecting) {
+    toggleReject(rejecting.dataset.answerReject);
+    return;
+  }
   const action = target.closest('[data-action]');
   if (!action) return;
   ({
@@ -4993,6 +5324,12 @@ function onClick(event) {
     about: () => openDialog('aboutDialog'),
     export: openExport,
     'send-answers': () => sendAnswers(action),
+    'send-changes': () => sendAnswers(action),
+    'use-all': useAllFound,
+    'correct-date': () => {
+      state.dateOpen = !state.dateOpen;
+      redrawColumn();
+    },
     stop: () => progressAction('stop', action),
     resume: () => progressAction('resume', action),
     retry: () => progressAction('retry', action),
@@ -5011,6 +5348,15 @@ function onInput(event) {
   else if (input.matches?.('textarea[data-answer]')) {
     state.answers.set(input.dataset.answer, input.value);
     hideError('answersError');
+  } else if (input.matches?.('input[data-found-choice]')) {  // release 3: a conflict's option, Not documented, Other
+    state.picks.set(input.dataset.foundChoice, input.value);
+    redrawColumn();
+  } else if (input.matches?.('textarea[data-change]')) {
+    state.changes.set(input.dataset.change, input.value);
+    showChangesWaiting();
+  } else if (input.id === 'correctDate') {
+    state.dateDraft = input.value;
+    showChangesWaiting();
   } else if (['pasteText', 'serviceDate', 'insurance'].includes(input.id)) forgetAttemptKey();
 }
 
@@ -5123,6 +5469,10 @@ if (typeof module === 'object' && module.exports) {
     scheduleStandby, startStandby, endStandby, takeWorker, forgetMemory, downloadFor, forgetPdfLibrary, PDF_STANDBY,
     keepView, startEarly, takeEarly, dropEarly, KEPT_VIEWS,
     showList, closeList, listPage, applySearch, moreDocuments, LIST_ADDRESS, SEARCH_URL, SEARCH_PAUSE_MS, AUTO_PAGES, LOCAL_SEARCH_MAX, MORE_TEXT,
+    diagnosesOf, rowsOf, foundOf, optionsOf, foundSources, typesAnswer, foundBlock, passageList, datePanel, automaticBanner,
+    diagnosesSection, diagnosisRow, pointersLine, pointerText, changesWaiting, findQuote, pickFound, useAllFound, toggleChange,
+    toggleReject, forgetPicks, redrawColumn, sendNote, ANSWERING, DX_TITLE, CANNOT_APPROVE, FOUND_LABEL, READ_AS, NOT_DOCUMENTED,
+    CHOSEN_LABEL, CORRECT_DATE, SEND_CHANGES, CODE_CHARS,
   };
 }
 if (typeof document !== 'undefined') boot();

@@ -523,3 +523,26 @@ main:not([data-entrance])>.view-entrance{animation:none}
 /* Release 2 (R2-22): a paged list's end, in the layout while empty so it can be seen nearing the window. */
 .list-more{min-height:1px;margin-top:12px;text-align:center}
 .list-more .empty-state{padding:12px 20px}
+/* Release 3 (R3-16): the diagnoses (ICD-10-CM), the answers found in the document, the corrected date of service -
+   appended rules, with the approved values only. A found answer's passages are the document's words; its reading sits
+   under its own label; nothing is pressed or checked until the member picks it. */
+.code-pointers{font-size:12px;line-height:1.6;margin:8px 0 0;overflow-wrap:anywhere}
+.dx-note{color:var(--muted)}
+.found-box{margin:8px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.found-label{font-size:11px;font-weight:600;margin:8px 0 0}
+.found-box>.found-label:first-child{margin-top:0}
+.found-reading,.found-none,.found-chosen{font-size:12px;line-height:1.6;margin:6px 0 0;overflow-wrap:anywhere}
+.found-reading strong{font-weight:500;color:var(--muted)}
+.found-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.found-actions .button[aria-pressed="true"]{border-color:var(--forest);background:var(--soft);color:var(--forest)}
+.found-options{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.found-option{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;font-size:12px;line-height:1.6}
+.found-option label{flex:1 1 20ch;overflow-wrap:anywhere}
+.found-option input{accent-color:var(--forest)}
+.found-banner,.date-panel{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 14px;padding:10px 12px;border-radius:8px;font-size:12px;line-height:1.6}
+.found-banner{background:var(--amber-bg);align-items:flex-start}
+.found-banner>svg{width:14px;height:14px;margin-top:3px}
+.date-panel{border:1px solid var(--line);background:var(--paper)}
+.date-panel p{margin:0;flex:1 1 100%}
+.date-input{padding:6px 8px;border:1px solid var(--line);border-radius:6px}
+.send-changes{margin-top:8px}
