@@ -416,6 +416,23 @@ class TheSendDisciplineTests(StageCase):
         self.assertEqual(self.dictation.state, dm.Dictation.REVIEW)
         self.assertEqual((self.note_runs(), writer.sends), ([], []))
 
+    def test_a_dictation_deleted_before_the_lock_cancels_the_write_and_nothing_is_sent(self):
+        from django.db import connection
+        writer = FakeWriter(self.dictation, [answered()])
+        counted = FakeWriter.count_input_tokens
+
+        def count_then_delete(this, request):  # deleted meanwhile (its keys are checked only at commit, never here)
+            with connection.cursor() as cursor:
+                cursor.execute('DELETE FROM dictation_dictation WHERE id = %s', [self.dictation.pk])
+            return counted(this, request)
+        with mock.patch.object(FakeWriter, 'count_input_tokens', count_then_delete):
+            outcome = self.run_stage(writer)
+        self.assertFalse(dm.Dictation.objects.filter(pk=self.dictation.pk).exists())
+        self.dictation.save(force_insert=True)  # back, so the test's own end-of-test key check passes
+        self.assertEqual((outcome.state, outcome.error), (dm.DictationJob.CANCELLED, stage.NOT_WAITING))
+        self.assertEqual(writer.sends, [])
+        self.assertFalse(dm.DictationRun.objects.filter(purpose=dm.DictationRun.WRITE_NOTE).exists())
+
     def test_a_draft_that_cannot_be_stored_ends_failed_not_writing(self):
         writer = FakeWriter(self.dictation, [answered()])
         with mock.patch.object(stage, '_store_draft', side_effect=RuntimeError('the database went away')):
