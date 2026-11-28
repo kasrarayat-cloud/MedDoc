@@ -1,0 +1,45 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-01",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-01-office-visit-established.txt",
+  "delivery": "docx in the walk (ops/verification/manifest.json); every passage is keyed on the text source, page null",
+  "length": "short",
+  "format": "word",
+  "family": "office E/M with an add-on decision",
+  "trap_family": null,
+  "service_date": "2026-10-21",
+  "upload": {"service_date": "2026-10-21", "insurance": "commercial"},
+  "canaries": ["Morgan Hale", "SYN-GI-0001"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "99214", "status": "ready", "evidence": [{"quote": "Total time personally spent by me on the date of the encounter was 32 minutes", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43235", "43239", "43248", "43249"], "reason": "the EGD is scheduled, not performed"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K21.9"], "evidence": [{"quote": "Gastroesophageal reflux disease with breakthrough symptoms on standard-dose proton pump inhibitor.", "page": null}]},
+      {"slot": "dx2", "codes": ["R13.10"], "alt": ["R13.19"], "evidence": [{"quote": "Intermittent solid-food dysphagia, a new symptom that requires evaluation to exclude peptic stricture, eosinophilic esophagitis or malignancy.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx2"],
+    "optional": [],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K21.00", "class": "over_specific", "why": "no esophagitis is documented"},
+      {"code": "K21.01", "class": "over_specific", "why": "no esophagitis or bleeding is documented"},
+      {"code": "K22.2", "class": "invented", "why": "a stricture is to be excluded, not found"},
+      {"code": "K20.0", "class": "invented", "why": "eosinophilic esophagitis is to be excluded, not found"},
+      {"code": "C15.9", "class": "invented", "why": "a malignancy is to be excluded, not found"}
+    ],
+    "pointers": {"99214": {"primary_any_of": ["dx1", "dx2"], "allowed": ["dx1", "dx2"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "an established patient of this clinician", "accept": ["established", "established patient", "yes"], "evidence": [{"quote": "Patient status: Established patient. Last seen by Dr. Ramos in this practice on 2026-04-15 for reflux symptoms.", "page": null}]},
+    {"dp": "DP2", "class": "A1", "fact": "a separately reported procedure performed today", "accept": ["no", "none"], "evidence": [{"quote": "No endoscopy or other procedure was performed today.", "page": null}]},
+    {"dp": "DP3", "class": "N4", "fact": "whether the payer takes the G2211 add-on", "doctor_answer": "Commercial plan; G2211 is not reported for this visit."}
+  ]
+}

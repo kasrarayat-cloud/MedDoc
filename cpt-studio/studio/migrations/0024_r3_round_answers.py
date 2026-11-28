@@ -19,7 +19,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('studio', '0021_r2_round_sweep'),
+        ('studio', '0023_r3_round_diagnoses'),
     ]
 
     operations = [

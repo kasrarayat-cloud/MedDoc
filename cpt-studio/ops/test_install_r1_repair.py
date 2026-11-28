@@ -875,7 +875,9 @@ class ManageArgumentTests(unittest.TestCase):
                         'owner_display_name', 'agent_username', 'agent_display_name', 'workspace_name', 'specialty',
                         'reset_passwords', 'by', 'review_by', 'regrant', 'command', 'username', 'address',
                         'reason_file', 'approved_by', 'execute', 'workspace_id', 'encounter_id', 'dispose_step',
-                        'ledger_file', 'plan_id', 'all_human_accounts'}
+                        'ledger_file', 'plan_id', 'all_human_accounts',
+                        # release 3 (D-X-49): two per pinned ICD-10-CM release, so a new release needs no edit here
+                        *{name for version in install.ICD10CM_FILES for name in install.icd10cm_arguments(version)}}
         with mock.patch('sys.stderr', io.StringIO()), mock.patch.object(install, 'argument_problem', return_value=''):
             args = install.parse_args(['--revision', REVISION, '--receipts', '/r', '--phase', 'verify'])
         given = set(vars(args)) - {'phase', 'revision', 'receipts'}

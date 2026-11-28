@@ -1,0 +1,58 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Lindqvist-Barros Endoscopy Center (fictional ambulatory surgery center)
+Colonoscopy procedure report
+
+Patient: Marisol Ekwueme-Hartley (fictional)
+Synthetic record: SYN-DEV-A501
+Date of birth: 1955-05-16
+Address: 27 Saltcote Lane, Pembury Vale, ZZ 00739 (fictional)
+Phone: (555) 018-0346
+Member ID: 1ZQ4-HN8-WC27
+Date of procedure: 2026-11-03
+Place of service: Ambulatory surgery center
+Endoscopist: Dr. Hélène Marchetti-Oduya, MD, Gastroenterology (fictional)
+Primary care clinician: Dr. Rafferty Quill, MD (fictional)
+
+Procedure
+Colonoscopy with polypectomy.
+
+Indication
+Average-risk screening colonoscopy at age 71; the last colonoscopy, ten years ago, was normal; no gastrointestinal symptoms; no family history of colorectal cancer.
+
+Consent
+The nature of the procedure, its risks (bleeding, perforation, missed lesions and reactions to sedation), its benefits and the alternatives, including stool-based testing, were discussed, and written informed consent was obtained.
+
+Sedation
+Monitored anesthesia care was provided by a certified registered nurse anesthetist (fictional). The endoscopist did not administer sedation.
+
+Bowel preparation
+Low-volume split-dose preparation. Boston Bowel Preparation Scale 7 (right colon 2, transverse colon 3, left colon 2), adequate for the detection of polyps larger than 5 mm.
+
+Technique
+After a normal digital rectal examination, the adult colonoscope (serial CF-HQ9917-B, fictional) was inserted and advanced under direct visualization to the cecum. The cecal landmarks, the appendiceal orifice and the ileocecal valve, were identified and photographed. The colon was examined carefully on withdrawal; withdrawal time was 13 minutes. Retroflexion was performed in the rectum.
+
+Findings
+1. Sigmoid colon, 28 cm from the anal verge: one 9 mm sessile polyp. The polyp was removed and retrieved (jar A).
+2. Descending colon: scattered diverticula without inflammation or bleeding.
+3. Rectum: small internal hemorrhoids on retroflexion.
+4. Otherwise normal colonic mucosa to the cecum.
+
+Complications
+None. Estimated blood loss minimal.
+
+Impression
+1. One 9 mm sigmoid colon polyp, removed.
+2. Left-sided diverticulosis.
+3. Small internal hemorrhoids.
+
+Plan
+1. Await pathology; the surveillance interval will be recommended in a letter after the result.
+2. Resume the usual diet and medications today.
+3. A copy of this report is sent to the primary care clinician.
+
+Electronically signed: Dr. Hélène Marchetti-Oduya, MD (fictional), 2026-11-03 10:32
+
+Addendum, 2026-11-03 16:05, Dr. Hélène Marchetti-Oduya, MD (fictional):
+The 9 mm sigmoid colon polyp in finding 1 was removed with a cold
+snare; there was no bleeding after the removal.

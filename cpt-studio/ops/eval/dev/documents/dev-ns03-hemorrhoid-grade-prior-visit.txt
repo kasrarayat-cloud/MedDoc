@@ -1,0 +1,32 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Eastmere Colorectal and Digestive Clinic (fictional practice)
+Office procedure note - hemorrhoid banding
+
+Patient: Philippa Rothwell-Ames (fictional)
+Synthetic record: SYN-DEV-N302
+Date of birth: 1954-08-30
+Address: 77 Larkspur Terrace, Oldbridge, ZZ 00422 (fictional)
+Phone: (555) 019-2265
+Member ID: MQ-90317-2206
+Date of service: 2026-11-05
+Place of service: Office
+Clinician: Dr. Tobias Wendt, MD, Gastroenterology (fictional)
+
+History
+Established patient with intermittent painless bright red blood on the toilet paper for six months. At a visit on 2024-05-14, anoscopy showed grade II internal hemorrhoids, which were banded at that time with relief for about a year. Bleeding has recurred over the last two months. No change in bowel habit and no weight loss. A colonoscopy in 2023 was normal apart from hemorrhoids.
+
+Procedure
+Anoscopy with rubber band ligation of internal hemorrhoids.
+
+Findings and technique
+After the procedure was explained and verbal consent was obtained, anoscopy was performed in the left lateral position. Internal hemorrhoids were seen in the left lateral and right anterior columns, with stigmata of recent bleeding on the left lateral column. One rubber band was placed on each of the two columns above the dentate line with a suction ligator (serial SL-4471-K, fictional). No external hemorrhoids were seen. The patient tolerated the procedure well.
+
+Assessment
+Bleeding internal hemorrhoids, treated with rubber band ligation of two columns today.
+
+Plan
+1. High-fiber diet and a stool softener.
+2. Return in six weeks to assess the remaining column for banding if needed.
+
+Electronically signed: Dr. Tobias Wendt, MD (fictional), 2026-11-05 15:10

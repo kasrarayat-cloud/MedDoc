@@ -5047,3 +5047,976 @@ Recorded before the second B measurement starts, so that its commit time precede
   Stricter than 9.8's "a 5xx rate above the hour before", which it supersedes.
 
 (Copied from /home/claude/cpt-r2-20261125/design/RELEASE-2-SPEC.md section 10 on 2026-11-27 by session 799ffbc5.)
+
+### Owner direction, 2026-11-27 (799ffbc5) — release 3's ICD-10 and the auto-answer agent are high priority, as soon as possible — DECISIONS D455
+
+D455 — 2026-11-27 ~23:39Z — OWNER DIRECTION: release 3's ICD-10 and the auto-answer agent are high priority, as soon as possible (session 799ffbc5), verbatim
+> also agent audit and icd-10 is really important for me i wanna have it asap make sure you put this on high proiroty as well
+  - Read as release 3's two features (FEATURES-SPEC.md: ICD-10-CM diagnoses, and the auto-answer step that finds answers
+    in the document); "agent audit" is taken as the auto-answer agent he asked about before ("autoagent anwser").
+  - The lead's scheduling under D422: release 2 continues to its install (its B measurement and rehearsal are the last
+    steps; stopping them would delay everything after). Release 3 moves AHEAD of 2.1 (Excel, D437) and the Spending tab
+    (D431): its preparation starts now as text-only work (the spec re-checked against release 2's final code, the build
+    plan, the lane briefs), allowed during B by D-R2-59; its build starts the moment B ends, branching from release 2's
+    measured revision a680d837b (frozen: after it only documents change, D-R2-53), in parallel with release 2's rehearsal
+    and install, with heavy runs paused during the install window. Excel and Spending ride with release 3's install when
+    ready and never delay it. The paid tests stay within D436's $20 hard ceiling, one pair at a time.
+
+(Copied from the host decision log, DECISIONS.md, on 2026-11-28 by session 799ffbc5.)
+
+### Owner direction, 2026-11-27 (799ffbc5) — accelerate; run multiple jobs in parallel for speed — DECISIONS D456
+
+D456 — 2026-11-27 ~23:43Z — OWNER DIRECTION: accelerate; run multiple jobs in parallel for speed (session 799ffbc5), verbatim
+> accelerate the job if you need to run muktiple jobs and task for speed the run it
+  - Applied by the lead: release 2's B measurement still runs on a quiet host (D-R2-54; a disturbed B would cost another
+    5 hours); D-R2-59 (amended before B starts) lets agents that only read and write files run during it, so release 3's
+    readiness, its lane code and tests are WRITTEN while B runs and tested after it; after B, release 3's lanes, release
+    2's rehearsal and install steps, and Excel and Spending run in parallel, with heavy runs paused during the install
+    window. Paid tests stay within D436's $20, one pair at a time.
+
+(Copied from the host decision log, DECISIONS.md, on 2026-11-28 by session 799ffbc5.)
+
+### Session record, 2026-11-28 (799ffbc5) — release 3: D430 supersedes "Return CPT-only results"; the specification's decisions D-F-1 to D-F-55 and the build plan's rulings D-X-35 to D-X-80, as the lead accepted them, recorded before release 3 is built
+
+Recorded by lane F as the first commit on `feat/cpt-r3-foundation-20261128`, which starts at release 2's frozen revision
+`a680d837b0d1e9895683cb1eb27b3dc59a1af03e` (D-X-35), before anything that depends on these decisions is built
+(AGENTS.md: a ruling is recorded by the receiving session in its first commit; R3-1; D-X-38 as the lead amended it on
+2026-11-28: lane F, not the lead, makes this commit). Documents only: nothing above this entry is changed, and no line
+is removed.
+
+**The supersession (D-F-28), dated.** Superseded on 2026-11-26 by the owner's decision D430 ("So we reuse the ICD 10
+and added a auto anwser agent right?", recorded above as "Owner decision, 2026-11-26 (738699b2) — reuse ICD-10 and add
+an auto-answer agent (release 3) — DECISIONS D430"): these two lines of the 2026-10-23 brief recorded near the top of
+this file, under "4. Implement real CPT generation and verification" (lines 177-178 at `a680d837`):
+
+> Return CPT-only results. Diagnoses may remain internal clinical context; do
+> not add an ICD results section.
+
+CPT Studio gains ICD-10-CM diagnosis codes in release 3 (D430; the specification's R3-1 to R3-9). Until ICD-10 is
+turned on for a workspace (`CPT_STUDIO_ICD10`, off at install, and scoped by `CPT_STUDIO_FEATURE_SPECIALTIES`; D-F-8,
+D-F-55), that workspace's results stay CPT-only, as in release 2. The two lines stay where they are, as written:
+recorded as superseded, not deleted (D-F-28), and not edited in place, so that every citation of this file by line
+number stays true. This entry supersedes those two lines and nothing else in the brief.
+
+**Cited here, not copied** (D-X-38): the owner's D430, D435 and D436, recorded above under their own headings ("... —
+DECISIONS D430", "... — DECISIONS D435", "... — DECISIONS D436"; lines 4493-4509, 4582 and 4599 at `a680d837`), and
+their rows in `docs/foundation/RULINGS.md`. D455 and D456, the owner's directions of 2026-11-27 that put release 3 at
+high priority and ask for speed, are copied verbatim just above this entry.
+
+**Sources, read only, by sha256:** the specification `/home/claude/cpt-r3-20261126/design/FEATURES-SPEC.md`
+(`afef60fc866814a358a13048361cc547d60059657c4d9a6c6d667cc8ac87d9ec`); the build plan
+`/home/claude/cpt-r3-20261126/build-plan/BUILD-PLAN.md`
+(`fde6010e150920c9a789112a13d23c0f90b2e3057751c16d2d87f990f61b39c8`); the lead's decisions
+`/home/claude/cpt-r3-20261126/lead/R3-LEAD-DECISIONS.md`
+(`2879fc363a18d2c839788ae636bc41c5d40ecb15a1c3f16a4992ff37884501bb`); the host decision log
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`
+(`9204cab1cd8ce5599978592f4560da2981708302501a7bc1db4f1239d76b8957`; D455 and D456 at lines 20890-20908).
+
+**The specification's decisions D-F-1 to D-F-55, with their dated amendments and settlements**, copied verbatim from
+the specification's section 11 ("Decisions recorded by this session"), lines 2107-2379. Where an accepted D-X ruling
+below amends one of them, the D-X ruling governs.
+
+Decided under the standing rules and D422. Lane F records them in its first commit
+(`docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` and `RULINGS.md` rows), and the session's `DECISIONS.md` gets the
+entry.
+
+- **D-F-1.** Release 3 is scoped as in section 1: ICD-10-CM diagnoses with pointers, the auto-answer step, their proof and
+  their install. Section 1.2's items stay out, each with its reason.
+- **D-F-2.** "Reuse" means copying the same official archives QuillMD verified, with the same pins, into CPT Studio's own
+  tables through its own importer and install phase. CPT Studio never calls QuillMD, shares a package with it, or reuses
+  its coding engine (a rule layer D358 forbids).
+- **D-F-3.** All three of QuillMD's releases are mirrored (FY2026-October, FY2026-April, FY2027), with category headers
+  from the order files: 294,775 rows. The release is chosen by the round's date of service, by QuillMD's rule: the typed
+  date, or the date a member corrected (D-F-31). No new date field is read from the coder; the check names every
+  installed release whose state differs.
+- **D-F-4 (amended 2026-11-26, C13).** The official-list check (each diagnosis looked up in the CDC list for the date of
+  service) never changes a code, a status, the combination or an approval, and no approval is refused for it. **Whether
+  it may be used at all is put to the owner** (section 12, question 4, class a): it cannot be shown to be inside D358's
+  allowed list, whose "identity of code lines" means line identity in the tree (`studio/decisions.py:3-4`), while D358
+  names "a vocabulary check" among the forbidden things; QuillMD's "SHOW, never hide" is a rule of another product's
+  suggester; the rules area left it open (`compliance-rules-notes.md:389-390`); D430's "reuse the ICD 10" authorizes the
+  lists without saying how they are used. The earlier reading ("within D358's identity of code lines, so not put to the
+  owner") is withdrawn. **Until he answers:** lane R builds the tables, importer, phase and pure functions (reference
+  data that changes nothing a doctor or the coder sees); lane C builds the rest of R3-6 to R3-9 first and wires the facts
+  last. **If yes:** the note beside each diagnosis and in every report and export; the facts join the checker's request
+  (`ICD10=checker`) only after I9's paired comparison is reported. **If no:** no lookup reaches a doctor, a report or
+  the coder; the lists serve only the key validator and the scorer. **If he has not answered when lane C reaches the
+  wiring:** the display
+  only (the note beside the diagnosis and in the reports, never in the checker's request), the least form that still
+  shows the code-set fact (45 CFR 162.1002): it reads no meaning, changes nothing Fable returned, steers no send, and is
+  removed in one commit if he later says no.
+  **Settled 2026-11-26 (D435).** The owner answered "Yes, check and show (Recommended)": each ICD-10-CM code the AI
+  writes is checked against the official list for the date of service, its validity shown to the doctor and given to
+  the AI's second check, and it never changes a code by itself. Recorded as his own exception to D358's "vocabulary
+  check", for this identity fact only. So the "if yes" branch is built: the note beside each diagnosis and in every
+  report and export, and the facts in the checker's request (`ICD10=checker`) once I9's paired comparison is reported;
+  I9 stays as a measurement. The "if no" branch and the display-only fallback are void and not built; the build order
+  (the lists first, the facts wired last) stands.
+- **D-F-5.** Diagnoses are their own list (D1.. the reader's, E1.. the checker's additions) in a new nullable column, never
+  inside `codes`. Pointers are kept on each CPT row exactly as written, the primary first, the checker's beside them
+  (D-F-32). Nothing is capped or dropped: beyond 12 diagnoses or 4 pointers the page says so and the biller chooses.
+- **D-F-6.** Diagnoses are read leniently where CPT lines are strict: QuillMD's shape (letters allowed second and third); a
+  dotless code read dotted; any other form kept as written and flagged; an unreadable item kept as JSON text in the
+  round's problems. A diagnosis never makes a round Unreadable. CPT reading is unchanged.
+- **D-F-7.** Diagnoses are decided one by one through CodeDecision, with their own exact attestation. No new decision table
+  and no new readiness blocker.
+- **D-F-8.** Three settings: `ICD10` (off, on, checker: D-F-4), `AUTO_ANSWER` (off, show, auto), `ANSWER_EFFORT` (high
+  by default), written by the installer from constants, off at install. With both features off, every coder request of
+  a document with no found answer in force is release 2's byte for byte. A feature turns on or off by a reviewed
+  constant change and an
+  `app` phase.
+  **Amended 2026-11-26 (D436, D390 (f)):** a fourth setting, `FEATURE_SPECIALTIES` (default `gastroenterology`), scopes
+  the two features to the listed specialties' workspaces (D-F-55).
+- **D-F-9.** The answer step runs inside the code job, after the combination, never as a new job kind.
+- **D-F-10.** Two sends: the finder and an independent answer checker. A found answer is accepted only when V0 holds
+  (outcome `answered`, an askable question of the round, at least one located API citation in its own section) and the
+  checker says exactly `agree` and that the passage alone states it, which is its own judgement (D-F-38). No separate
+  quote-only call unless the must-not-answer cases show a need; D-F-38 names the trigger.
+- **D-F-11.** Policy P1: an automatic round only when every question of a member-started round, of every source, is
+  accepted (D-F-34), in mode `auto`, with no Stop, no hold, the practice open and the ceiling holding a full round. At
+  most one per member act; automatic rounds never search; after any typed answer, or any change or rejection of a found
+  answer, on a revision, that revision is not searched again.
+- **D-F-12.** The automatic round has trigger `answers` and a nullable `automatic_from`. No choices change.
+- **D-F-13.** The answer step never fails or cancels a round and never sends anything twice. Any refusal, hold, ceiling,
+  Stop, failed count, no free slot, unreadable reply or worker shutdown skips it; the round ends DONE with its questions
+  (D-F-49). A round with any answer run that did not succeed skips the step on Resume.
+- **D-F-14.** `jobs.PURPOSES` means every coding send (reader, checker, answer finder, answer checker);
+  `DECIDING_PURPOSES` (reader, checker) decides how a round ends and gates Resume. A new index `studio_run_round3`; release
+  2's `studio_run_round` stays.
+- **D-F-15.** Found answers are shown apart from the doctor's answers and never put in his answer box. In both modes a
+  found answer shown to him is used only on his click ("Use", "Use all found answers"); mode `auto` adds only the
+  automatic round, when every question of the round was found (D-F-35). A change after use carries his own text. A
+  conflict is offered as options only with at least two located passages, beside "Not documented" and "Other", nothing
+  pre-selected (D-F-33).
+- **D-F-16.** The next round hears found answers in their own block, "Passages found in the document for earlier
+  questions … not the practice's answers", rendered only when there are some, each passage labelled the document's own
+  words and the finder's sentence labelled the coding review's reading (D-F-33).
+- **D-F-17.** No internet and no rules document in release 3. Coding-rule and payer questions stay with the doctor or the
+  biller. Live search, if the owner ever wants it, is a separate request with no document.
+- **D-F-18.** Records: one FoundAnswer row per askable question, accepted or not; append-only FoundAnswerAction rows
+  (uses, rejections, changes, withdrawals); audit events with ids and counts, the automatic round's with no actor; the
+  reports and record.json list diagnoses, found answers and changes; the approved report prints the answers used, the
+  passages chosen in a conflict, and the addendum sentence. No new AccessRecord kind. Answer content is behind the
+  console's content opening.
+- **D-F-19.** The kill switch is an operator hold on the admin host, with no deploy: at once for acceptances, automatic
+  rounds and "Use", at the next round for searches; it can withdraw found answers used since a date (D-F-36).
+- **D-F-20.** `CODE_STALE_SECONDS` becomes 5,400 s. A worker asked to stop skips the answer step. `STOP_SECONDS['worker']`
+  stays 3,600 s.
+- **D-F-21.** The answer sends use `ANSWER_EFFORT`, `high` by default; `client.py` and `max_tokens` are unchanged.
+- **D-F-22.** Migrations 0022-0028, each locking at most one existing table; no foreign key from the round to the answer
+  runs.
+- **D-F-23.** Release 2's budgets are moved in the open: a detail read ≤ 22 statements, a poll ≤ 19; `app.js` ≤ release 2
+  + 6,000 B gzipped.
+- **D-F-24.** Lanes F, R, C, A, U, M and the merge order of section 5; C and A each through the coding-path gate with
+  refutation rounds until a round finds nothing medium or higher, then the integrated pass and the D358 rule audit.
+- **D-F-25.** The measurement plan of section 8: the measure area's sets, keys, scorer and gates, the INVALID rules,
+  `acceptance-r3.json` and the seal's hashes committed before the first paid send, one pair at a time, stop on any critical
+  or high row.
+  **Amended 2026-11-26 (D436):** the sets are sized for coverage under the owner's $20 ceiling: 3 gate pairs, 2 reserve
+  pairs, the coverage minimum (D-F-47, D-F-53); the program also stops as soon as it works (2026-11-15 rule).
+- **D-F-26.** The paid program's cap: $250 proposed, asked once (class d), against about $135-205 expected (an estimate
+  at effort `max`); each pair's cost and the total reported; no yes per pair (D422).
+  **Settled 2026-11-26 (D435, D436).** D435's answer, "Up to $100 (Recommended)", was replaced by D436: a hard ceiling
+  of $20 for the whole paid program (the format pair, every gate pair, any reserve pair, any re-run of an INVALID run),
+  planned at about $15; one pair at a time; each pair's cost and the running total reported; a pair that would take the
+  total past $20 is not sent, and the owner is told instead (D-F-53). The $250 proposal and its $135-205 estimate are
+  withdrawn; nothing is asked.
+- **D-F-27.** The install is blue/green through the ruled-act door, with the `icd10cm` phase after `app` and the flags the
+  gates allow, the search off on the live site while D429's flag stands (D-F-45); the declaration names the full diff,
+  its dated HIPAA line, and what was told to the owner.
+- **D-F-28.** D430 supersedes the ruling "Return CPT-only results … do not add an ICD results section"
+  (`docs/foundation/rulings/2026-10-23-cpt-studio-gi.md:177-178`), recorded as superseded, not deleted.
+- **D-F-29 (amended 2026-11-26, B4).** Told to the owner, not asked: class b, a document with questions reaches the
+  doctor about 2-7 minutes later when nothing is found and about 3-11 minutes later when something is (ICD-10's longer
+  answers and one or two whole-document sends in turn; only with the features on); class d, the cost per document and
+  the throughput change, first as estimates at effort `max`, then measured (D-F-52).
+  **Amended 2026-11-26 (D434):** told at effort `high`, the coder's setting from release 2: class b, about 15-60 seconds
+  later when nothing is found and about 25-90 seconds later when something is; class d, about $0.49-0.55 a document with
+  no question and $1.07-1.76 with questions, estimates until measured (D-F-52).
+- **D-F-30.** An ops test holds CPT Studio's ICD pins equal to QuillMD's committed hashes, reading the repository root's
+  `docs/coding-reference-guide.md` when present and skipping with a stated reason in the image.
+
+**Decided 2026-11-26 on the critics' findings** (under D422: the safer technical or safety choice, recorded; the
+findings are the Amendments table's):
+
+- **D-F-31 (C1).** An owner or reviewer may correct the date of service, with `ICD10=on`, through the answers endpoint:
+  kept as `user_values.service_date_corrected` beside the typed date, which is never overwritten; audited without the
+  date; the next round's context carries it and the official-list check uses it; with `ICD10=off` nothing reads it, so
+  flags-off requests are unchanged. The check names every installed release whose state differs, valid codes included.
+  I2 is scored against the key's date. The session's to decide: it is member data, not coder output (D358 untouched);
+  the rules area itself proposed a reviewer correcting the entered date (`compliance-rules-notes.md:383-385`, B2); and
+  it is the safer choice under 45 CFR 162.1011 (the code set in force on the date of service).
+- **D-F-32 (C2, B1).** Diagnosis order and pointers are the coding review's suggestion: the reader's, and the checker's
+  where they differ. The checker's pointers may name D and E lines, and a checker-added CPT line carries the checker's.
+  Nothing chooses between them. Every report says the biller sets the claim's order and pointers; the approved report's
+  letters label the report, not the claim. Calling them "the claim's" was false and could invert a screening claim
+  (ICD-10-CM I.C.21.c.5; CMS ch.26 items 21 and 24E). A person ordering the list and setting pointers on the page is a
+  product decision (class a), recorded for later (section 13), not asked now: the corrected statement is safe without it.
+- **D-F-33 (C3, C15, C16).** Only the API's passages are labelled the document's words; the finder's sentence is "The
+  coding review read this as: …" on the page, in the next round's block and in the reports. A conflict is offered as
+  options only with at least two located passages, beside "Not documented" and "Other"; with one, its passage is help. A
+  passage he picks is stored as `CodingAnswer.chosen_from` and reported as a choice between passages, with the addendum
+  sentence and "add the chosen reading to the record" on the lines it affects (AHIMA 2026 V.I, and template element B: no
+  option selectively included or omitted; IV.H: a paraphrase can drop a hedge).
+- **D-F-34 (C4 = B2, C7).** P1 starts an automatic round only when every question of the round, of every source, is
+  accepted: CPT Studio's own questions, never searched, block it (D379). A revision on which a member typed an answer, or
+  changed or rejected a found answer, is never searched again, so a question re-worded after his answer (D370 records
+  such re-wording) cannot be answered against it (AHIMA 2026 IX, XI.II).
+- **D-F-35 (C5, C14).** Nothing is used for the doctor by default: a found answer shown to him is used only on his
+  click, "Use" or "Use all found answers"; one he did not touch is neither used nor rejected. "Not right" and Change are
+  accepted on any found answer in force whenever no job runs, open questions or not, alone or with answers; a "Not
+  right" alone starts a round. `can_change` is "in force or withdrawn, and no job running" (AHIMA 2026 XI.I-II; the
+  guardrail that he can change every automatic answer).
+- **D-F-36 (C6).** The answer hold is read again before answers are accepted, before an automatic round is queued, and
+  on every "Use", which it refuses. A hold can withdraw the found answers used since a date (a `withdrawn` action, the
+  operator as actor): they leave every later context and the practice is shown it. The holds page lists, ids and counts
+  only, the encounters resting on found answers used since a date. Before the search serves real documents, a recorded
+  human sample audit of automatic answers is in place (AHIMA 2026 XI.III-IV).
+- **D-F-37 (C8).** Approvals carry the attestation for the approver's kind, as today, and agents serve the synthetic
+  walk. With `SYNTHETIC_ONLY` off, an agent cannot approve a diagnosis or any line of a round whose context carried found
+  answers, nor use or change a found answer (403). Section 0's "a person's approval" is corrected (AHIMA 2026 p.27,
+  quoted whole, and XI.III: "humans remain responsible").
+- **D-F-38 (C9).** The checker's `alone` is its own judgement, made with the whole document in view; code reads it and
+  never claims to enforce it. Two sends stay (D-F-10: D432's cost, and the owner's rule that checks around Fable must
+  earn their cost), with a concrete trigger: ns-03-type must-not-answer documents are in DEV (the format pair runs one)
+  and in the gate (A2); one passing the checker is a high row, and its class fix is the questions area's document-less
+  passage check (V1), a third send with new pins. In `show` his click still gates every use, and `auto` waits for the
+  gates. F8 tests this spec's V0, not the prototype's twelve cases.
+- **D-F-39 (C10, C11).** The finder and checker texts add: hedged or qualified wording states nothing; only the treating
+  provider answers (the pathologist or radiologist for their own reading, other clinicians only for I.B.14's elements);
+  never add specificity; a template, default or copied line proves nothing either way. 2.4 gains A10 (IV.J) and A11
+  (I.B.16); the reader's paragraph gains A4's screening and surgery clauses and A7; the checker's ICD-10 paragraph is
+  drafted; the coding-path review ticks each 2.4 rule off against the final texts. Principles in the prompt, never word
+  lists in code (D358).
+- **D-F-40 (C12, C18).** Wherever the official-list note is shown (as D-F-4 allows), the approved report, the PDF, the
+  practice export and record.json print it with the screen's sentence. `not_checked` has its own sentence. A stored
+  `not_checked`, `not_installed` or `no_release_for_date` state is checked again when the round is read (one indexed
+  query; the stored row unchanged), so neither the gap between S4 and `icd10cm` nor a database error leaves a stale "not
+  checked" in front of an approval. The detail budget becomes 22.
+- **D-F-41 (B6).** A8 is a prompt rule only: no structural check exists and none is added here (looking a CPT-list code
+  up in the ICD-10-CM list is the same question as D-F-4). F4 pins a dotless ICD code in `codes` and a D-labelled review
+  in `reviews` as they read; I5 and I6 count them. With a yes to question 4, a CPT line whose code is an installed
+  ICD-10-CM code read dotted shows that fact, its status unchanged.
+  **Settled 2026-11-26 (D435):** the yes was given, so that fact is shown.
+- **D-F-42 (B7).** `studio/reference/icd10cm.py` is in the blob table. Any change to the rendered official facts is a
+  request change (new pins; a gate document it touched retires to DEV). Every replay that judges a fix, and the final
+  one, runs on an instance holding the three pinned releases.
+- **D-F-43 (C17, B3, B12).** A switch-back never refuses on these limits; it names them. The close cancels release 3's
+  queued code jobs, automatic rounds included, and a Resume in release 2 codes them without found answers (X4). Release
+  2 cannot show found answers: the switch-back's record lists those encounters (X7), the declaration names them, and
+  `auto` is turned on no sooner than 14 days after the install with no switch-back (a switch-back comes from the first
+  hour's stop conditions, 9.8; two weeks of use clears them with margin, and `auto` also waits for the owner's look).
+  Release 2 cannot dispose of a searched document: such disposals wait for a switch forward, and the constraint is never
+  dropped (X6).
+- **D-F-44 (C19).** The automatic round's audit events are written with no actor (`actor_kind` `system`) and name
+  `automatic_from`; its job's `requested_by`, the member who started round N, is kept only for the live gate and
+  labelled "automatic, after round N".
+- **D-F-45 (C20).** The declaration's HIPAA line is dated and names the added sends and D429's flag, never "none". The
+  search (`AUTO_ANSWER` `show` or `auto`) stays off on the live site until the Anthropic BAA is signed or the owner
+  confirms the documents on the live site hold no patient details; the synthetic paid tests and ICD-10 (no added send)
+  do not wait. 2.5 is retitled and says earlier answers are free text that can hold patient details. The session's to
+  decide because minimum necessary (45 CFR 164.502(b)) and D429's own flag make "off" the safer default; turning it on
+  earlier would be the owner's risk to accept as security official (D411), and he is told so (section 12).
+- **D-F-46 (B5).** Builders see the gate's families only. The slot list once printed here, and still in the measure
+  notes, is exposed, so it is DEV material; the 20 gate and 12 reserve slots are drawn blind by the authoring workflow
+  and recorded only inside the seal, before authoring starts; the seal record names the exposure.
+  **Amended 2026-11-26 (D436):** 6 gate and 4 reserve slots, drawn the same way (D-F-53).
+- **D-F-47 (B8).** The auto-answer verdict needs at least 8 asked A points across the gate pairs, else INSUFFICIENT,
+  never a pass (`AUTO_ANSWER` stays `off`; reserve pairs may be run within the cap); A6 at 0 of 0 is FAIL; A5 is proven
+  on a DEV document. "About 30 automatic answers" becomes "at most about 16". At 8 zero-failure answers the bound is
+  31.2%; fewer cannot tell a working step from an idle one.
+  **Amended 2026-11-26 (D436):** the minimum is coverage, not a count: every decision-point kind (A1, A2, N1, N2, N3, N4
+  and an ns-03-type trap) asked at least once across the gate pairs, so at least 2 asked A points; a kind not asked is
+  INSUFFICIENT until a reserve pair asks it within the ceiling, else `AUTO_ANSWER` stays `off` and the owner is told
+  which kind. "At least 8 asked A points" and its 31.2% are withdrawn: three pairs carry about 6 A points, so 8 cannot be
+  reached. At the minimum of 2 the bound is 77.6% (8.2): the owner's aim is that each kind is handled, not a rate. An
+  idle step is still caught by A6 (0 of 2 is below half, so it stays at `off` or `show`; 0 of 0 stays FAIL); A5 stays
+  proven on DEV.
+- **D-F-48 (B9).** Each Word gate document is converted twice in the release image before its reader hash is committed;
+  if the two sha256 differ, its slot becomes a PDF (Word stays covered by release 2's Word tests and the DEV set).
+- **D-F-49 (B10, B11).** In the answer step, `_send` and `_worst_case` take the `refused` hook; the step catches
+  `StageCancelled` and writes DONE; it reads its runs' outcomes without `_settled`. No free slot skips the step (reason
+  `busy`) rather than a Requeue whose 120-minute deadline could cancel a round whose coding is finished.
+- **D-F-50 (B13).** The ICD-10-CM import is recorded as one SecurityEvent per release (version, counts, hashes, URL),
+  never an AuditEvent, which requires a workspace.
+- **D-F-51 (B14).** A diagnosis whose code no CodeDecision can hold is shown "This code cannot be approved here." and
+  counts as `not_supported` for the encounter's state, so it never keeps a document in the queue.
+- **D-F-52 (B4).** Every time and cost figure here is an estimate at effort `max` (today's coder setting and the basis of
+  the audit's measurements); the answer sends' figures are an upper estimate at their default `high`; the time
+  arithmetic is kept (`amend-scratch/time_estimates.py`, `.out`). Corrected: a document with questions reaches the doctor
+  about 2-7 minutes later when nothing is found and about 3-11 minutes later when something is; automatic mode about
+  22-33 minutes from upload to the final state; about 460-520 documents a day with ICD-10 on and no question (today
+  about 600). D433's effort test, running now, will change them; the paid pairs measure them.
+  **Amended 2026-11-26 (D434, D436).** D433's test has run (D434) and release 2 codes at `high` (R2-33), so every time
+  and cost figure is restated at `high`: the estimates at `max` above, scaled by D434's measured ratios (cost 0.1624,
+  time 0.1358), an answer send's input left unscaled because effort does not shrink it (`amend-scratch/high_estimates.py`,
+  `.out`; the arithmetic at `max` is kept). A document with questions reaches the doctor about 15-60 seconds later when
+  nothing is found and about 25-90 seconds later when something is; automatic mode about 3-4.5 minutes from upload to
+  the final state; a document costs about $0.49-0.55 with no question and $1.07-1.76 with questions; about 3,400-4,200
+  documents a day with ICD-10 on and no question (release 2 about 4,400-4,900, by the same arithmetic). Still
+  estimates: the paid pairs measure them.
+
+**Decided 2026-11-26 on the owner's answers** (D435, D436; under D422: the session's own sizing and mechanism, recorded):
+
+- **D-F-53 (D436).** The paid program is sized for coverage, not for a rate. A hard ceiling of $20 for everything it
+  sends (the format pair, every gate pair, any reserve pair, any re-run of an INVALID run), planned at about $15; one
+  pair at a time; each pair's cost and the running total told to the owner; before each pair, its second document and
+  any INVALID re-run, the running total plus the upper estimate (or the costliest of its kind measured so far, if
+  higher) must not pass $20, else it is not sent and the owner is told; it stops as soon as it works, never a pair for
+  confidence (2026-11-15 rule). The set: 3 gate pairs (6 documents) carrying every decision-point kind at least twice
+  and the ICD-10 families first; 2 reserve pairs; the coverage minimum of D-F-47. Computed at effort `high` from section
+  0's figures, every document on its costliest usual path (`amend-scratch/high_estimates.py`, `.out`): the format pair
+  $5.47-6.88; a gate pair $2.30-3.53; three pairs and the format pair $12.38-17.46, $14.92 at the middle; one INVALID
+  re-run of the costliest document adds at most $2.31, $19.77 at the upper estimate. Three is the largest count for
+  which that stays under $20: four reach $20.98 at the upper estimate before any re-run. A reserve pair fits at the
+  middle estimate ($17.83), not at the upper. The owner set the money and the aim (*"as long as we care the question
+  ehich ai can handled is enough"*); this is the plan that meets both.
+- **D-F-54 (D435).** The answer key is AI-made, as the owner chose ("No, AI-made answers"): no person codes the gate or
+  reserve set. It is made as strong as an AI key can be: two independent keyers, blind to the builders, the author's
+  codes and every CPT Studio answer, must agree item by item; a third, given the two keys unlabelled, settles a
+  disagreement with the rule it cites or marks the item AMBIGUOUS (excluded, reported apart); the author's expected codes
+  are the cross-check, and every difference goes back to the third and is listed in the seal record; then the
+  deterministic validator and the seal. Every report of the gates, and the owner message, say plainly that this is the
+  weaker kind of accuracy proof: the AI checks itself.
+- **D-F-55 (D390 (f), D399, D436).** The neurosurgery and orthopedic pair is not part of release 3's paid program: the
+  owner removed the orthopedic test from his priorities (D399) and set release 3's money at $20 (D436). So the features
+  are scoped: `CPT_STUDIO_FEATURE_SPECIALTIES`, written by the installer, default `gastroenterology`; through
+  `features.for_workspace`, a workspace whose category's slug is not listed is coded and shown with both features off,
+  whatever `ICD10` and `AUTO_ANSWER` say, its requests release 2's byte for byte (F1). Neurosurgery and orthopedic
+  surgery join only by a reviewed change of that constant and an `app` phase (9.9), after their own pair (D390 (f)),
+  run with the owner's go, later. The scope reads the workspace's category, never the document; it changes no code and
+  no instruction, and every workspace in scope is sent the same requests, so it is no coding rule in D358's sense, nor
+  a specialty's own engine or routing in D390 (b)'s: it holds back, where it is untested, a feature that is the same
+  everywhere it acts. `provision.py`'s sentence that nothing on the coding path reads the specialty gains this one
+  exception, named; the L-CODING lens tries to break it (2.9).
+
+**The build plan's rulings D-X-35 to D-X-80**, copied verbatim from the build plan's section 1 ("Proposed rulings D-X-35
+to D-X-80"), lines 56-631, its sub-headings moved one level down (`###` to `####`) so that they sit inside this entry;
+no other character is changed. The lead accepted all 46 on 2026-11-28, with the changes recorded after them, which
+govern where they differ.
+
+**Numbering.** SPEC's last D-X number is D-X-34 (SPEC:529, :1679), the Excel spec's ruling. `EXCEL-SPEC.md` also ends
+at D-X-34 (`grep`, 2026-11-28), so D-X is a shared series: these numbers are claimed here, and the Excel lane's next
+ruling takes the next number free after the lead's acceptance. Severity uses the reports' scale: **blocks-build**,
+**changes-design**, **wording**. "Owner" is the lane that carries it out. Each ruling names the report findings it
+merges; every finding of the four reports is in exactly one ruling or in a brief's builder-risk list (the map is at the
+end of this section).
+
+| # | ruling (short) | severity | owner |
+|---|---|---|---|
+| D-X-35 | base `a680d837`; build at B's end; #1537 first; never local `main` | blocks-build | lead, all |
+| D-X-36 | Excel and Spending ride with release 3 | changes-design | lead, F, U, A |
+| D-X-37 | every anchor re-based to `a680d837`; re-find by content | wording | all |
+| D-X-38 | the rulings record: the lead's first commit on F's branch, only what is missing | wording | lead |
+| D-X-39 | the merge flow, the integration branch, the install revision | changes-design | lead |
+| D-X-40 | the host rule while release 2's rehearsal and install run | changes-design | lead, all |
+| D-X-41 | flags off = three committed pins, none re-pinned | wording | F, C, A, U |
+| D-X-42 | CI's must-run test ids: kept, extended for release 3's pins | changes-design | F, C, A, M |
+| D-X-43 | the client version: 22 files, the "build before" constant | wording | F |
+| D-X-44 | lane F's installer test is `ops/test_install_release3.py` | blocks-build | F |
+| D-X-45 | the specialty slugs: a literal in settings, a parity test | changes-design | F |
+| D-X-46 | lane R: pinned facts module, unpinned importer, no code tuples | changes-design | R |
+| D-X-47 | written new, never ported; what QuillMD holds; both April members pinned | wording | R |
+| D-X-48 | `--check`'s expected delta passed as pinned data | changes-design | R |
+| D-X-49 | the ICD read-back, the phase's arguments, its migrate guard | changes-design | R |
+| D-X-50 | the staleness warning's surface | changes-design | R |
+| D-X-51 | migrations: "existing table", the FK-target test, the harness list | changes-design | R, C, A |
+| D-X-52 | an unplaced diagnosis review reaches D and E lines only | changes-design | C |
+| D-X-53 | `check_codes`: a savepoint per list, `not_checked` on a database error | wording | C |
+| D-X-54 | a round's ICD-10 mode fixed at creation | changes-design | C |
+| D-X-55 | the shared test fake: four roles, an unknown system raises | changes-design | C |
+| D-X-56 | hedge examples are the Guidelines' IV.H words | wording | C, A |
+| D-X-57 | stale seconds and the parked worker: the rule tested, not the value | blocks-build | A |
+| D-X-58 | never resend: reuse a succeeded answer run; one row per question | changes-design | A |
+| D-X-59 | the ANSWER and VERIFY reader lives in `answers.py`; its grammar | changes-design | A |
+| D-X-60 | the step's writes and its guards | changes-design | A |
+| D-X-61 | an unreadable finder reply and over-long fields | changes-design | A |
+| D-X-62 | P1 never holds vacuously; `used_auto` before round N+1 | changes-design | A |
+| D-X-63 | a found answer is bound to the URL's encounter | changes-design | A |
+| D-X-64 | the changes path; who may correct the date | changes-design | A, U |
+| D-X-65 | context keys only when present; the corrected date's own sentence | wording | A |
+| D-X-66 | passages with no page; options only when every passage fits | changes-design | A, U |
+| D-X-67 | section 2.5 lists the found block and two disclosures per send | wording | A |
+| D-X-68 | `PURPOSE_LABELS` and its real readers | wording | A |
+| D-X-69 | the operator routes classified; the holds page's template | changes-design | A |
+| D-X-70 | agent refusals tested under `override_settings`; refusals as `decisions.Refused` | wording | A, C |
+| D-X-71 | the size gates move in the open, with numbers | blocks-build | U |
+| D-X-72 | the preview mock joins lane U | changes-design | U |
+| D-X-73 | a "Send changes" control on the zero-touch path | changes-design | U |
+| D-X-74 | contract keys always present; the CPT-line ICD fact; quotes; the 7th activity line | wording | U, C |
+| D-X-75 | the browser speed gate runs; release 3 is not bench-measured | changes-design | U, INT |
+| D-X-76 | the walk's duties and its floors | wording | M |
+| D-X-77 | the paid program: measured maxima, the trim, the ceiling's checks | changes-design | lead, M |
+| D-X-78 | the install package follows release 2's final package | changes-design | lead |
+| D-X-79 | a switch-back's four limits | wording | lead, A |
+| D-X-80 | sources and release 2's deferred items | wording | lead |
+
+#### Base, process and record
+
+**D-X-35 · blocks-build · The base is `a680d837`; the build starts when B ends; PR #1537 merges first; never local `main`.**
+- *Ruling.* Release 3's base is `a680d837b0d1e9895683cb1eb27b3dc59a1af03e` (cpt-studio tree `f737bcde188c`), frozen under
+  D-R2-53. D-X-34 ("branch from 2.1's merged `main`") is superseded by D455. Building (runs) starts when release 2's B
+  measurement ends; writing may start earlier under amended D-R2-59. Every worktree is created from the full SHA. No
+  release-3 PR merges into `main` before release 2's PR #1537 has merged (otherwise the first release-3 merge would
+  carry release 2's 33 commits into `main` outside their own gate). If release 2's rehearsal forces a code change after
+  `a680d837`, the lead merges it into every release-3 branch as a union (BASE risk 11). Never branch from, or diff
+  against, the local `main` ref of the shared tree.
+- *Evidence.* D455 (DECISIONS.md:20890-20900): "branching from release 2's measured revision a680d837b (frozen ...)
+  Excel and Spending ride with release 3's install". This checkout's `origin/main` is `9bb88a4ab` (#1536), an ancestor
+  of `a680d837` lacking 33 commits; `physician_xlsx.py` and `spending.py` are absent at `a680d837` (BASE V-1; LISTS 1;
+  CODING A4; PAGE A2; re-checked here with `git cat-file`). The shared tree's local `main` is `29930d0c8`: four commits
+  by "hook lens" (2026-11-27T07:29Z, scratch paths under `/home/claude/cpt-xlsx-20261126/round3/r3/hook/`) on top of
+  `c8b54991c` (#1456, 2026-11-01); it holds neither `5ed431afb` nor `a680d837` (BASE risk 1; `git log` here).
+- *Spec changes.* The preamble's "base tree"; section 0 ("building starts after release 2 is installed" → "when B
+  ends"); section 3's preamble; section 5 merge step 1; section 10 steps 1-2.
+
+**D-X-36 · changes-design · Excel (2.1) and the Spending tab ride with release 3.**
+- *Ruling.* Each merges into `main` after lane F, when ready, in the merge queue's gap between C and A if possible, with
+  its own refutation and its own rows in release 3's install declaration (a declaration of the full diff, SPEC 9.3).
+  The client version is bumped once, by lane F, for the combined install; Excel and Spending do not bump it. Whichever
+  of Excel and lane U lands second extends the Excel writer: the approved Excel file carries R3-17's approved diagnoses
+  and each CPT row's letters, `physician_xlsx.py` and its tests join lane U if Excel is on `main` first, the report
+  `fmt` enum gains `xlsx`, the About row follows format `@4`. If release 3 is ready to install before that extension is
+  merged, the Excel download refuses ICD-10 documents (its writer already refuses unknown report fields) and the owner
+  is told once, class b. Excel's own bytes (+53 to +159 B `app.js`, +21 B `styles.css`) fit inside D-X-71's budgets or
+  get their own line. `jobs.PURPOSE_LABELS` (D-X-68) is adopted by the Spending tab whichever lands second; its
+  `studio/spending.py` already reads `jobs.PURPOSES`, so it counts the answer runs by itself.
+- *Evidence.* PAGE A2 (`EXCEL-SPEC.md:1735-1738`, `:1898-1903` D-X-4, `:201`, `:945-968`); LISTS 1 (Excel 33 files,
+  Spending 20, neither adds a migration; both keep `customer-2026-11-26`); BASE V-1 (`spending.py` `:758`, `:918`,
+  `:1448`). Re-checked here: the current heads `e89a50d5b` (Excel) and `485655d46` (Spending) both contain `a680d837`
+  and add no migration.
+- *Spec changes.* Section 5 (a merge step for each); R3-17; I2 and I7 name the Excel file; section 7; R3-13's labels.
+
+**D-X-37 · wording · Every anchor is re-based to `a680d837`.**
+- *Ruling.* SPEC's `file:line` citations are release 1's tree. The anchor tables in BASE V-2 and risk 2, LISTS 13,
+  CODING A14 and PAGE section 3 give each at `a680d837`, and the lane briefs carry them. Builders re-find every anchor by
+  content and never edit by line number. Section 3's sentence on what release 2 changed is replaced by
+  `git diff --name-status 5ed431afb a680d837 -- cpt-studio` (it also changed `api.py`, `bundle_api.py`, `console.py`,
+  `operator.py`, `read_audit.py`, `views.py`, `run_worker.py`, `cptstudio/{settings,urls,urls_admin,wsgi}.py`, four
+  templates, `styles.css`, and added `db_unavailable.py`, `paging.py`, `cptstudio/warm.py`, `session_news.js`,
+  migrations 0019-0021).
+- *Evidence.* BASE V-2 (20 citations into changed files, each behaviour still present), BASE risk 2, LISTS 13, CODING
+  A14, PAGE section 3.
+
+**D-X-38 · wording · The rulings record is the lead's first commit on lane F's branch, and adds only what is missing.**
+- *Ruling.* Before F's builder starts, the lead commits (docs only, `git commit -F`) to
+  `docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` and `docs/foundation/RULINGS.md`: the dated supersession of
+  `:177-178` ("Return CPT-only results ... do not add an ICD results section"), kept as written; D-F-1 to D-F-55 with
+  their dated amendments; D455 and D456 verbatim; the D-X rulings of this plan as the lead accepted them. It cites the
+  D430, D435 and D436 entries already there (`:4493-4509`, `:4582`, `:4599`; rows `:571`, `:576`, `:577`) instead of
+  copying them. Builders never edit either file. The acceptance grep looks for the supersession and D455 (a D430 grep
+  already passes at `a680d837`, so it proves nothing).
+- *Evidence.* LISTS 6 (D455, D-F-*, D-X-34 and any supersession: `git grep` count 0; owner entries end at D438, rows at
+  D-R2-57). Release 2's house pattern: lane F started at the lead's rulings commit `93c33dc1d` (`briefs/laneF.md`).
+  AGENTS.md: a ruling is recorded by the receiving session in its first commit.
+- *Spec changes.* R3-1's "First commit" and its acceptance.
+
+**D-X-39 · changes-design · The merge flow, the integration branch, and the install's revision.**
+- *Ruling.*
+  1. Every lane branch starts at `a680d837` (not at F's merge commit, which cannot exist before #1537 merges). When F's
+     head passes its full suite, the lead merges it into each lane branch (one merge commit, unions only), and merges
+     `main` into each lane branch after every earlier lane's merge, as release 2's lead did. Builders never merge.
+  2. Lane PRs target `main`, through `scripts/merge-pr.sh` only, each waiting for the previous merge commit's runs;
+     `gh pr ready` before the push that carries the citation (AGENTS.md's third door).
+  3. C and A are strictly serial: A's coding-path integration (`jobs.py`, `prompts.py`, `decisions.py`) is built on C's
+     final refuted head, and A's pins are measured on top of C's (SPEC 5). U and M are not coding path: they build and
+     are refuted on the pre-merge heads of A and U, then get a rebase, a full suite and one light check after the
+     merge they depend on.
+  4. The integration branch `feat/cpt-r3-integration-<date>` starts at the merge commit of M; the integrated pass's
+     repairs, the ARCHITECTURE pass and any rulings land there; its PR merges after the paid program and the final
+     replay. That merge commit is the install's revision.
+  5. "The paid revision stands" (release 2's B-stands rule, re-judged for release 3): the install runs only if every
+     file the integration merge changes since the revision the paid program ran on is a document; otherwise every
+     recording is replayed through the merge commit, free, and the free table re-run.
+- *Evidence.* Release 2: lanes merged into `main` (#1531-#1536), then 33 integration commits wait in #1537 (`git log`);
+  "Five builders from F's head ... If F changes before its merge, the lead merges main into each lane branch"
+  (`lead/STATE.md`); `RUNBOOK-r2.md` step 1 (B stands, the third door). CI runs on every pull request and on pushes to
+  `main` (`.github/workflows/cpt-studio.yml`, `test.yml`).
+- *Spec changes.* Section 5 (merge order step 1, "every lane branches from its merge commit"); section 9.1.
+
+**D-X-40 · changes-design · The host rule while release 2's rehearsal and install run on this host.** (Section 4 holds
+the full rule.)
+- *Ruling.* One host-wide hold flag, `/home/claude/cpt-r2-20261125/lead/QUIET-HOLD`, set by release 2's lead, and
+  release 3's own `/home/claude/cpt-r3-20261126/lead/QUIET-HOLD`; while either exists no full suite, no Chromium, no
+  node suite, no docker and no program-running workflow; single Django modules only, under `ulimit -v 6291456`. Release
+  2 sets it for B, for its quiet-host final suite and browser speed gate, for its rehearsal's image builds, and for its
+  install window. Outside it: at most two full suites host-wide (release 3, Excel and Spending together), each with
+  `CPT_GATE_WORKERS=8`, each holding one of two `flock` slots.
+- *Evidence.* D455 ("heavy runs paused during the install window"); D456; amended D-R2-59; `lead/b-run3.sh:13-15` (the
+  flag's text); `RUNBOOK-r2.md` step 1 ("the final full suite on a quiet host"; the speed gate's V16 flakes about 1 run
+  in 20); `lead/STATE.md` (wall-clock tests failing under load: PlanAtEighteenThousand, BenchTabPaint); LISTS risk 14.
+- *Spec changes.* 2.10 (house rules).
+
+#### Lane F
+
+**D-X-41 · wording · Flags off is three committed pins, and no lane re-pins any of them.**
+- *Ruling.* The flags-off expectation is: (1) R2-3's 11 cases, `RELEASE_1_REQUESTS` (`tests/test_request_identity.py:242-309`)
+  and `RELEASE_1_WIRE` (`:321-388`), 22 and 22 values measured at effort `high`; (2) release 2's clean-Word pin,
+  `RELEASE_1_WORD_REQUESTS` (`tests/test_r2_word.py:3296-3395`, `CleanWordRequestTests` `:3398-3430`), 10 shapes;
+  (3) the instructions fixture for contexts with answers, `tests/fixtures/instructions-d7c6a77dc.json` through
+  `tests/test_question_ids.py:843-851`. "R2-3's test stays, unchanged" reads: its values and its two tests stay unchanged;
+  the module grows (F's settings assertions, R's blob row, C's and A's pins). R2SPEC's eight measure-area hashes are
+  `max` values and are not cited.
+- *Evidence.* BASE V-3 (R2-33, `c05a6601f`, re-measured all 44 values at `high`), BASE V-4 (Word is not in R2-3's
+  pins), CODING A12 (all 11 R2-3 cases are first rounds with no answers).
+- *Spec changes.* 2.1; R3-1; R3-12 ("renders exactly release 2's text"); 9.9; F1.
+
+**D-X-42 · changes-design · CI's must-run test ids.**
+- *Ruling.* The five ids `scripts/ci/verify-cpt-studio.sh:50-64` requires keep their names (renaming the
+  `RELEASE_1_BLOBS` dictionary is safe; renaming a class or method fails CI unless the list changes in the same commit).
+  Release 3's pin tests (F1's out-of-scope cases, F2's flags-on pins) are added to the must-run list in the commit that
+  adds them, so they cannot leave the gate by vanishing or by a skip. `scripts/ci/verify-cpt-studio.sh` joins lanes F,
+  C and A's files (their pinned-id lines only) and lane M's (the walk floor, D-X-76).
+- *Evidence.* BASE V-5; LISTS 4 (`:44-49`: the list exists so a pin "cannot leave the gate by vanishing or by a skip");
+  R2-33's commit had to change the script when it renamed one id.
+
+**D-X-43 · wording · The client version's copies.**
+- *Ruling.* Lane F's value `customer-<F's build date>` replaces `customer-2026-11-26` in every copy in one commit; the
+  copy list is `git grep -l customer-2026-11-26` at the branch point (22 files, 39 occurrences), by file not by line;
+  `VERSION` is `studio/client_contract.py:27`. `ARCHITECTURE.md:676` and `tests/frontend/session_news_browser.cjs:93`
+  join `VERSION_COPIES` (`tests/test_cux_client_contract.py:56-61`). The "build before this one" constant
+  (`RELEASE_1_BUILD`, `:42`) and its importers (`tests/test_lists.py:20`, `:370`, `:1367`) name `customer-2026-11-26`,
+  the installed build, never an uninstalled one; `CURRENT_BUILD` (`:37`) names the new value; the walk test
+  (`:255-271`) proves no other copy is left.
+- *Evidence.* BASE V-6; LISTS 7; PAGE section 5 (R2SPEC 7's table misses the two files).
+
+**D-X-44 · blocks-build · Lane F's installer test is `ops/test_install_release3.py`.**
+- *Ruling.* The release-3 installer test is a new file `ops/test_install_release3.py` (absent at `a680d837`).
+  `ops/test_install_r3.py` is never written: it holds 926 lines of round-3 refutation tests that CI runs
+  (`discover -s ops`).
+- *Evidence.* LISTS 2; PAGE section 6; its header read here ("Offline tests of the round-3 refutation repairs of the
+  installer (refute-r3, lens D ...)").
+- *Spec changes.* R3-1 tests; section 5 row F.
+
+**D-X-45 · changes-design · The specialty slugs.**
+- *Ruling.* `cptstudio/settings.py` holds the allowed slugs as a literal (`gastroenterology`, `neurosurgery`,
+  `orthopedic-surgery`) and refuses an unknown slug at import, so the web and the worker both refuse.
+  `CPT_STUDIO_FEATURE_SPECIALTIES` is comma-separated (`gastroenterology` by default), with a round-trip test. A parity
+  test asserts the literal equals `set(provision.SPECIALTIES)` and `set(install.SPECIALTY_NAMES)`, and that the
+  installer's `FEATURE_SPECIALTIES` is a subset.
+- *Evidence.* LISTS 5 and CODING risk 6: `settings.py` imports only `decimal`, `pathlib`, `os` (`:9-11`);
+  `provision.py` imports `studio.models` at load (`:39-48`); the slugs live in three places with no parity test; the
+  only start-up check pattern (a system check in `StudioConfig.ready`) does not stop the WSGI web.
+- *Spec changes.* R3-1 ("a slug not in `provision.SPECIALTIES` is refused").
+
+#### Lane R
+
+**D-X-46 · changes-design · Lane R's module split, and no code literals in product modules.**
+- *Ruling.* `studio/reference/icd10cm.py` (in the blob table, D-F-42) holds only `release_for`, `check_codes`, the
+  re-check on read and the rendering of the official facts, and reads nothing at import. The archive parser and the
+  importer live in an unpinned module (for example `studio/reference/icd10cm_import.py`) and the command, so a parser fix
+  never re-pins a request file. Row counts and other five-digit numbers stay out of tuples, lists and sets under
+  `studio/` (they live in `ops/install.py`'s `ICD10CM_FILES` and arrive by argument); the new ICD gate requires a digit
+  in a candidate code. ICD fixtures never sit under `studio/reference/data/`.
+- *Evidence.* LISTS risks 2-5 (`tests/test_no_rule_engine.py:20-46` flags any 10000-99999 integer in a tuple, list or set
+  in `studio/*.py`; the blob gate pins whole files, `test_request_identity.py:541-545`; `phase_passages` imports every
+  file under `studio/reference/data/`, `install.py:7968-8010`); CODING risk 5 (`tests/test_web_process.py` trips on a
+  database connection at import).
+- *Spec changes.* R3-3 ("`studio/reference/icd10cm.py` and `studio/management/commands/import_icd10cm.py`").
+
+**D-X-47 · wording · Written new, never ported; what QuillMD holds; both April members pinned.**
+- *Ruling.* The importer and its tests are written new from R3-3's stated rules and CDC's format guides
+  (`design/icd-scratch/dl-codes/fy2027-guides/`); `rebuild/` is cited only as the behaviour's parity reference, never
+  read, copied or ported (D430 approves the code lists, D440 bars QuillMD's code, and this workflow forbids opening
+  `rebuild/`). Section 0 says "the same official CDC and CMS files". The install takes its archives from 9.1 step 4's
+  download, never from QuillMD's host (which keeps extracted code members only, untracked, and no archive). Both April
+  members are pinned explicitly (codes `a7e2a77e…`, order `6dc95c9c…`). D-F-30's parity test compares only what the
+  guide holds: the three archive hashes (`docs/coding-reference-guide.md:28, :50, :52`) and the codes-member hashes
+  (`:37`, `:57`); the two order hashes and the two FY2026 archive sizes rest on the ICD area's measurements, said so.
+- *Evidence.* LISTS 9 and 10 (`docs/rebuild/terminology.md:17-32`, `:104-111`; the FY2027 mutation `:31-32`).
+
+**D-X-48 · changes-design · `--check`'s expected delta is pinned data.**
+- *Ruling.* `ICD10CM_FILES` carries each release's expected addenda counts (FY2027: 190 added, 30 removed, 4 titles
+  revised; FY2026-April: 0, 0, 0; FY2026-October: none, no earlier release installed), passed to `--check` by argument;
+  `--check` opens only the two pinned members of each archive.
+- *Evidence.* LISTS 8 (R3-3 step 1 "open only the two pinned member paths" against step 7 "compared with the release's
+  own addenda counts"; the addenda are unpinned members).
+
+**D-X-49 · changes-design · The ICD read-back, the phase's arguments and its guard.**
+- *Ruling.* `manage.py import_icd10cm --read-back` writes nothing and prints the release chosen for 2025-09-30,
+  2025-10-01, 2026-04-01, 2026-10-01 and 2027-10-01; `phase_icd10cm` runs it in a one-shot after its three imports and
+  records it in its receipt, which `post_check_r3.sh` reads (9.4 row 8). `--phase icd10cm` takes the three archive paths
+  and one retrieved-at time each, from 9.1 step 4's download receipts, declared in `PHASE_ARGUMENTS` and checked by
+  `retrieved_at_problem`, fixed in `act_r3.sh` (the act takes no installer arguments). `phase_icd10cm` refuses unless
+  `migrate --check` shows 0022 applied, as `phase_passages` does.
+- *Evidence.* LISTS 11 and 12, LISTS risks 7-8 (`phase_verify` `:10309` runs no application command;
+  `PHASE_ARGUMENTS` `:632-650`; `act_r2.sh:84`; `phase_passages`' guard `:7994-7998`); BASE risk 9.
+- *Spec changes.* R3-2 (`retrieved_at`), R3-4, 9.4 row 8, section 5 row R.
+
+**D-X-50 · changes-design · The staleness warning's surface.**
+- *Ruling.* The operator's `/ops/` index (`studio/operator.py:592`) shows the staleness count from the last
+  `maintenance.daily` record (no live query on the index), and "ICD-10-CM lists: none installed" when no release exists.
+- *Evidence.* LISTS risk 9 (neither `operator.py` nor `console.py` reads `maintenance.daily` today).
+- *Spec changes.* R3-4.
+
+#### Migrations
+
+**D-X-51 · changes-design · "Existing table", the foreign-key-target test, and the harness's exact list.**
+- *Ruling.* (a) In 2.7 and section 6, "an existing table" is one a running release-2 pair reads or writes;
+  `studio_foundanswer`, new in 0025, is named as the second, idle, release-3-only table that 0026 and 0027 lock. (b) A
+  new release-3 ops test counts every foreign-key target (CreateModel fields and AddField keys) not created in the same
+  migration and allows at most one release-2 table per migration (release 2's `r2_one_table_problems` sees only
+  indexes). (c) `ops/test_install_harness2.py`'s exact after-baseline list (`:460-469`) and its pinned verdicts are
+  extended in each migration's own commit: lane R for 0022, C for 0023, A for 0024-0028. (d) 0024's self key and 0027's
+  two keys are index-adding AddFields and stay alone on their tables (`ops/test_install.py:2479`).
+- *Evidence.* BASE V-12 and risk 10; CODING A6 (the spec itself: "a foreign key from a new table takes a share row
+  exclusive lock on the table it names"); LISTS 3.
+
+#### Lane C (the coding path)
+
+**D-X-52 · changes-design · An unplaced diagnosis review reaches D and E lines only.**
+- *Ruling.* A `DXREVIEW` whose label names no listed diagnosis, or whose code (a dotless code read dotted) differs from
+  that line's code, is unplaced: every D and E line becomes `needs_review`, both reasons kept; it never reaches a CPT
+  line. A code review never reaches a D or E line. Each direction has a test and a mutant.
+- *Evidence.* CODING risk 3 (today an unplaced review reaches every line it can see, `result.py:64-68`, `:364-371`;
+  R3-7's "unchanged in kind" leaves the reach unsaid).
+- *Spec changes.* R3-7, the combination.
+
+**D-X-53 · wording · `check_codes`' lookups and its failure.**
+- *Ruling.* A round makes two lookups: the D lines (and any ICD-shaped CPT code, D-X-74) before the checker request, the
+  E lines after the combination. Each runs in its own savepoint and catches `DatabaseError` only, recording
+  `not_checked` without aborting the enclosing transaction (the read path's or the automatic round's). R3-5's "one
+  indexed query per round" reads "one per list".
+- *Evidence.* CODING risk 4.
+
+**D-X-54 · changes-design · A round's ICD-10 mode is fixed when the round is created.**
+- *Ruling.* `context_snapshot` writes the round's ICD-10 mode (`on` or `checker`, from `features.for_workspace`) into
+  the round's context only when it is not `off`, and `_code` takes the reader's and checker's systems and the facts'
+  reach from the round, never from the live setting, so a Resume after a flag change never pairs a release-2 reader with
+  a DX checker. `AUTO_ANSWER` is read live at the step's rule 1, as the hold is. A flags-off context stays release 2's
+  dict exactly (D-X-65).
+- *Evidence.* CODING risk 7 (`_reused` matches runs by purpose, round and state only, `jobs.py:586-589`).
+- *Spec changes.* R3-6, R3-8 ("`jobs._code` picks by the setting").
+
+**D-X-55 · changes-design · The shared test fake is a written contract owned by lane C.**
+- *Ruling.* `tests/support/coding.py`'s `FakeCoder` maps the six system texts to four roles (reader, checker,
+  answer_finder, answer_checker) and raises on an unknown system; `tests/support/rounds.py` gains DX, finder and
+  answer-checker message builders. Both files are lane C's; lane A uses them and adds to them only after C has merged,
+  naming each addition in its report.
+- *Evidence.* CODING A13 (`FakeCoder.send`, `tests/support/coding.py:166-172`, names the role `reader` only for
+  `READER_SYSTEM` and `checker` otherwise, `:156-158`; a finder answered with the checker's message reads as unreadable,
+  so a test expecting "no found answer" passes for the wrong reason).
+
+**D-X-56 · wording, coding path · Hedge examples are the Guidelines' own words.**
+- *Ruling.* In all four texts (the reader's and the checker's ICD paragraphs, the finder, the answer checker) the
+  examples of uncertain wording are IV.H's own: probable, suspected, questionable, rule out, compatible with, consistent
+  with, working diagnosis, stated as a class ("or any similar wording"). The exposed slot list's phrases (possible,
+  likely, suspicious for) are not used. The coding-path review ticks this off with 2.4.
+- *Evidence.* CODING A9 (`measure-scratch/MEASURE-NOTES.md:87-104` is exposed DEV material, D-F-46; IV.H quoted at
+  `rules-scratch/compliance-rules-notes.md:79-80`).
+
+#### Lane A (the auto-answer agent; the coding path)
+
+**D-X-57 · blocks-build · Stale seconds and the parked worker: the rule is tested, not the value.**
+- *Ruling.* Lane A owns `ops/test_install_coding.py`'s `StopBoundTests` (`:405-413`), the stop-timeout comment in
+  `ops/install.py` (`:77-91`) and `ops/INSTALL.md`'s two passages (`:18`, `:2298-2312`). The equality assertion
+  (`CODE_STALE_SECONDS = {STOP_SECONDS['worker']}`) is replaced by a test of the rule it encoded: 3,600 s bounds what a
+  parked worker can still run (the coder's two sends and a conversion), because a stopping worker sends no answer send.
+  The stopping flag lives in `studio.jobs`' module state, set from `jobs.work`'s and `jobs.drain`'s `should_stop`
+  (`run_worker.py` untouched), and is read before EACH answer send, not only at the step's start. `--stop-timeout 3600`
+  stays; `CODE_STALE_SECONDS` becomes 5,400 (D-F-20).
+- *Evidence.* CODING A1 (read here: `StopBoundTests` asserts `STOP_SECONDS == {'web': 30, 'worker': 3600}` and that
+  `jobs.py` contains `CODE_STALE_SECONDS = 3600`); CODING risk 12 (`run_worker.py:26-32` keeps a local Event).
+- *Spec changes.* R3-11, D-F-20, section 4 row 31, section 5 row A.
+
+**D-X-58 · changes-design · Never resend on a Resume.**
+- *Ruling.* The step reuses a succeeded answer run of the round per purpose, as `_reused` does for the coder ("a read
+  already paid for is never sent again"); a run that did not succeed skips the step (rule 6). FoundAnswer has
+  `UNIQUE (round, question_key)` in 0025 (safe on a new table), and the FoundAnswer rows, `answer_result` and DONE are
+  written in one transaction. Tests: the finder succeeded, then the worker died, Resume: 0 sends; both succeeded, then it
+  died before DONE, Resume: 0 sends and one row per question.
+- *Evidence.* CODING A2 (`_reused` `jobs.py:586-589`, used at `:459`, `:471`; the sweep `:970-991`, `:1029-1049`; a
+  Resume re-runs `_code`, `:221-249`).
+- *Spec changes.* R3-11 rule 6, R3-13 (0025), D-F-13.
+
+**D-X-59 · changes-design · The ANSWER and VERIFY reader lives in `answers.py`.**
+- *Ruling.* `answers.py` (lane A, pinned) holds its own section reader; `result.py` stays lane C's alone and is reused
+  only for the final-answer reader, `blank_question` and `_folded`. Grammar: a line that is exactly `ANSWER q<n>` or
+  `VERIFY q<n>`, case-sensitive, `n` from the round's stored ids. A section ends at the next marker of its kind, `END`, a
+  fence, or the final answer; never at a heading or at prose naming a line or a code (the coder's `_MARKER_LIKE` rule is
+  not applied). A citation in a text block that itself changes section counts for none. Both reply-format paragraphs
+  gain "write no heading inside a section". Tests: an answer whose prose says "line L1 (45380)" before its citation is
+  read; `ANSWER Q1` is no section.
+- *Evidence.* CODING A3 (`_MARKER` `result.py:134`, `_MARKER_LIKE` `:139-141`, `_HEADING` `:144`, `_ROLE_MARKS` `:150`,
+  `_section_events` `:897-918`; `READER_SYSTEM`'s "write no heading inside a section", `prompts.py:37`).
+- *Spec changes.* R3-10 (V0's "as in `result.citations`"), 2.1's blob table (`result.py` stays C's).
+
+**D-X-60 · changes-design · The step's writes and guards.**
+- *Ruling.* Rules 1-7 are read before any write: a round that skips the step is written exactly once, DONE, as in
+  release 2; only a round that runs the step is written RUNNING (with its codes, questions and diagnoses) and then DONE.
+  An exception after the combination is written never makes the round FAILED: the step's own guard writes it DONE with
+  its questions, and if that write itself fails (a lost connection), the round is left to the stale sweep (cancelled,
+  and resumable at no cost because its paid reads are reused), never failed by `stage_code`'s catch-all. A `Requeue`
+  from `_take_slot` is caught around each answer send (reason `busy`). The `refused` hook replaces `_fail`, never wraps
+  it.
+- *Evidence.* CODING risks 9-11 and 22 (`_take_slot` `jobs.py:784-810`; `stage_code` `:417-428`; `_fail` writes FAILED
+  and records before raising, `:371-379`; release 2 writes the round once, `:479-482`).
+- *Spec changes.* R3-11 ("Where", "Never fails the round").
+
+**D-X-61 · changes-design · An unreadable finder reply, and over-long fields.**
+- *Ruling.* An unreadable finder reply writes no FoundAnswer row; `answer_result` and `answers.searched` record the reason
+  and `rows: 0`, and F10's equality is between `answers.searched`'s row count and the rows. A proposal whose answer,
+  value or reason exceeds its column is stored not accepted, reason `too_long`, the over-long field stored empty, never
+  truncated; nothing raises inside the step.
+- *Evidence.* CODING risk 21 (a model copied from CodingAnswer raises over 2,000 characters, `models.py:1128-1131`).
+- *Spec changes.* 2.6, R3-13 (FoundAnswer), F10.
+
+**D-X-62 · changes-design · P1 never holds vacuously, and its order inside the transaction.**
+- *Ruling.* The automatic round needs at least one accepted found answer and every question of every source accepted;
+  a member-started round with no question queues none (tested in `auto`). Inside the transaction the `used_auto`
+  actions are written before round N+1 is created, because its context is snapshotted at creation.
+- *Evidence.* CODING risks 15-16 (`round_questions` can be empty, `decisions.py:185-193`, and `all([])` is True;
+  `jobs.py:185-186`).
+- *Spec changes.* R3-12 (P1).
+
+**D-X-63 · changes-design · A found answer is bound to the URL's encounter.**
+- *Ruling.* `found`, `changes` and `chosen_from` accept only found answers of a round of this encounter; a found answer of
+  any other encounter, of this practice or another, is the same 404. Tested.
+- *Evidence.* CODING A5 (release 2 binds every answer to the URL's encounter, `decisions.py:179-193`, `:263-271`; a
+  FoundAnswer is named by its own UUID).
+- *Spec changes.* R3-14 ("of any round" → "of any round of this encounter").
+
+**D-X-64 · changes-design · The changes path, and who may correct the date.**
+- *Ruling.* `record_changes` (changes, a "Not right" alone, a corrected date alone) does not need an open question;
+  `record_answers`' "latest round DONE with questions" check stays for typed answers. The new round codes the latest
+  round's revision, as release 2's does (`decisions.py:279`). The date may be corrected by `can_review` (an active owner
+  or reviewer, `models.py:109-111`), with ICD-10 on for the workspace through `features.for_workspace`, while no job
+  runs; an empty value is refused explicitly (`api._service_date('')` returns `''`).
+- *Evidence.* CODING risks 17-18 (`decisions.py:265-271`, `api.py:240-242`); PAGE A9 (R3-15 said "the reviewer role").
+- *Spec changes.* R3-14, R3-15 (`can_correct_date`), D-F-31, D-F-35.
+
+**D-X-65 · wording, coding path · Context keys only when present; the corrected date's own sentence.**
+- *Ruling.* `context_snapshot` adds `found` only when at least one found answer is in force, and
+  `service_date_corrected` only when a correction exists with ICD-10 on; a round with neither stores release 2's
+  context exactly (`tests/test_coding_job.py:143` and `tests/test_api_customer.py:291` stay as they are).
+  `practice_context` renders the correction as its own sentence after the upload sentence: *"The practice corrected the
+  date of service after upload (not part of the document): <date>."* F2's corrected-date pins measure that wording.
+- *Evidence.* CODING A7 (`context_snapshot`, `jobs.py:156-165`, returns exactly three keys, pinned whole by two tests);
+  CODING A8 (`prompts.py:105-106`'s one sentence says "entered at upload").
+- *Spec changes.* R3-12.
+
+**D-X-66 · changes-design · Passages with no page; options only when every passage fits.**
+- *Ruling.* A text or pasted document's citation (character indices) renders without a page: "The document says: «…»"
+  and, in the found block, "Passage, the document's own words: "…"". A conflict is offered as options only when every
+  located passage's fixed rendering fits CodingAnswer's 2,000 characters; otherwise none is an option and all are shown
+  as help (offering some passages and not others would be selective, AHIMA template element B). Tested at the edge.
+- *Evidence.* CODING risk 19; PAGE risk (a citation over about 1,970 characters cannot be chosen, `models.py:1116`).
+- *Spec changes.* R3-12 (the found block), R3-14 (`chosen_from`), R3-16, D-F-33.
+
+**D-X-67 · wording · Section 2.5 lists the found block and counts two disclosures per send.**
+- *Ruling.* 2.5 lists the found block (earlier passages and the coding review's readings) among what both answer sends
+  carry, and says each answer send is two disclosures: the token count, then the stream.
+- *Evidence.* CODING A10 (`practice_context` builds every request of the round; "The count is itself a disclosure",
+  `jobs.py:692-707`).
+
+**D-X-68 · wording · `PURPOSE_LABELS` and its real readers.**
+- *Ruling.* `jobs.PURPOSE_LABELS` is new. It replaces the operator round card's inline map (`operator.py:365`) and is
+  printed by `templates/studio/ops_index.html:17` (one line, joining lane A's files); D431's tab adopts it when it merges
+  (D-X-36). "Read by the Spending page" is dropped: `console.spending()` sums by day, practice and document, never by
+  purpose.
+- *Evidence.* CODING A11 (`git grep PURPOSE_LABELS`: nothing; `console.py:749-800`).
+
+**D-X-69 · changes-design · The operator routes are classified; the holds page has a template.**
+- *Ruling.* Lane A adds `POST /ops/answers/holds` (its GET is the holds list) and `POST /ops/answers/release` to
+  `tests/test_route_coverage.py`'s `NO_PHI_ROUTES`, each with its reason (ids and counts only), consistent with 2.2's "no
+  new AccessRecord kind", and adds a new template for the holds page (for example
+  `studio/templates/studio/ops_answer_holds.html`). Both join lane A's files.
+- *Evidence.* BASE risk 4 (`tests/test_route_coverage.py:110-132` fails on any route neither marked `phi_read` nor in
+  `NO_PHI_ROUTES`); operator pages are templates (`cptstudio/urls.py:37-43`).
+
+**D-X-70 · wording · Agent refusals and refusal sentences.**
+- *Ruling.* `SYNTHETIC_ONLY` is a constant True, so D-F-37's agent refusals are tested under
+  `override_settings(SYNTHETIC_ONLY=False)` and checked again by the release that opens real documents. The hold's 409 on
+  "Use" and the agent's 403 are raised as `decisions.Refused`, so their sentences reach the page.
+- *Evidence.* CODING risks 13-14 (`settings.py:27-29`; `api.py:68-74`, `:150-158`).
+
+#### Lane U
+
+**D-X-71 · blocks-build · The size gates move in the open, with numbers.**
+- *Ruling.* Lane U's first `app.js` commit re-bases both instruments and records the baselines it measured:
+  - **Binding:** WhiteNoise's own gzip (the instrument of R2SPEC 8), computed by a new Django test with WhiteNoise's
+    compressor on the built file (the bench rows are frozen for release 2, D-R2-49, so a test carries it):
+    `app.js` ≤ its measured baseline at `a680d837` (blob `a7b0ffe6`, about 78,980 B) + 6,000 B;
+    `styles.css` ≤ its measured baseline (blob `c6b431f9`, 15,714 B measured by B) + 1,000 B.
+  - **Early warning:** node's gzip-9 in `tests/frontend/app.test.cjs:8990-8996`: `app.js` ≤ the binding − 200 B (node
+    reads 148-197 B above WhiteNoise on `app.js`, the gate's own comment, so a node pass leaves WhiteNoise at least
+    348 B under); `styles.css` ≤ 99% of its binding (node reads within −13..+3 B of WhiteNoise there).
+  - `ops/bench/acceptance.json`'s rows stay release 2's (frozen); they are not release 3's gates.
+- *Evidence.* PAGE A1 (read here: `app.test.cjs:8990-8996` asserts `app.js` ≤ 79,200 and `styles.css` ≤ 15,840;
+  `lead/STATE.md` records `app.js` at 79,134 B, 66 B of room); BASE risk 8 (no test reads WhiteNoise's `.gz`).
+- *Spec changes.* 2.2, R3-16's acceptance, section 4 row 30, D-F-23, F13.
+
+**D-X-72 · changes-design · The preview mock joins lane U.**
+- *Ruling.* `ops/dev_preview_server.cjs` is lane U's: it plays the `answering` phase; serves found, conflicting and
+  not-found questions; takes `found`, `changes`, `chosen_from` and `service_date` on the answers POST as R3-14 does, a
+  send with no typed answer included; plays an automatic round and one withdrawn answer.
+- *Evidence.* PAGE A4 (the mock answers 400 to a send with no typed answer, `:722-737`, and knows no `answering` phase,
+  `:19-20`; it serves the walk's browser tests, the speed gate and `tests/test_frontend.py:638-647`).
+
+**D-X-73 · changes-design · A "Send changes" control on the zero-touch path.**
+- *Ruling.* The page shows "Send changes" in the earlier-answers panel and beside the date of service whenever no job runs
+  and the page holds a change, a "Not right" or a corrected date not yet sent; it sends through the answers endpoint with
+  no typed answer. 2.8 gains "Send changes". `app.test.cjs` covers a change alone, a "Not right" alone and a date
+  correction alone on a document with no open question.
+- *Evidence.* PAGE A5 (the page's only send lives in `questionsPanel`, which returns `''` with no question,
+  `app.js:1506-1525`; `answersPanel` has no control, `:1527-1535`).
+- *Spec changes.* R3-16, 2.8.
+
+**D-X-74 · wording · Contract keys always present; the CPT-line ICD fact; quotes; the seventh activity sentence.**
+- *Ruling.* (a) Every new key is present on every encounter and row: `[]` or `null` when it does not apply (diagnoses
+  `[]` before a done round, with ICD-10 off, or outside the scope; `second_check_diagnoses` `null` when the same; `found`
+  `null`; `quotes` `[]` and `reading` `null` on a practice answer; `service_date_corrected` `null`), with nullable types
+  in the contract. (b) D-F-41's fact gets a code-row key `reference: {text} | null`: lane C stores, from its first
+  `check_codes` lookup, the CPT lines whose code read dotted is an installed ICD-10-CM code (in
+  `diagnosis_reference`, never in `codes`), and lane U renders "{written} is ICD-10-CM {dotted}, not a CPT or HCPCS
+  code." on the page, in both reports and the PDF; 2.8 gains it. A stored `not_checked` or `not_installed` state of
+  that map is checked again on reading, in the same one query as the diagnoses' re-check (2.2's budget).
+  (c) `findQuote`, `showQuote` and the quote key space include each question's found quotes, the conflict options and
+  the earlier found and chosen answers' quotes; one found passage is marked in `app.test.cjs` and the walk. (d) The activity gains "{who} marked {n} answers found in the
+  document as not right." with its `ACTIVITY_EVENTS` entry; 2.8's count becomes seven.
+- *Evidence.* PAGE A6 (`customer-contract.json:3`; `walk.cjs:504-506`), A7 (`:23-28` carry nothing for it), A8
+  (`app.js:2583-2590`, `:2637-2640`, `:1100-1102`, `:988-990`), A10 (`customer.py:952-953`).
+- *Spec changes.* R3-15, R3-16, R3-17, 2.8.
+
+**D-X-75 · changes-design · The browser speed gate runs; release 3 is not bench-measured.**
+- *Ruling.* `ops/test_viewer_speed.cjs` (18 tests; all pass, 0 skipped; V16's single re-run) runs on the integration
+  merge commit before the declaration, exactly as `RUNBOOK-r2.md` step 1 runs it, under release 3's QUIET-HOLD; the
+  declaration carries SPEED_GATE. Lane U keeps the gate's five fixture documents serving (`test_viewer_speed.cjs:37-44`).
+  Release 3 is not bench-measured (the bench is frozen for release 2, D-R2-49): named as a residual in the declaration.
+  Lane U does not change the viewer's drawing code (`renderPage`, the standby, the text layer, the quote-marking canvas
+  path); if it must, the lead decides a page-timing bench run before the declaration.
+- *Evidence.* BASE V-11; PAGE A3 (no CI job and no installer phase runs the speed gate; D-R2-52, D-R2-57; release 2's
+  timing rows live only in the frozen bench).
+- *Spec changes.* R3-16 tests, R3-19 suites, F14, 9.1, 2.2.
+
+#### Lane M, the gates and the paid program
+
+**D-X-76 · wording · The walk's duties and its floors.**
+- *Ruling.* The walk approves one diagnosis through the dialog with `diagnosis_acknowledgement` (else the approved report
+  carries none); in the gate pairs it sends "Use all found answers" in the same send as the key's answers (an untouched
+  found answer is neither used nor rejected, D-F-35); it never draws diagnoses inside `ol#codesList` (the walk waits for
+  that list to equal `enc.codes.length`). I7 states how record.json (`GET /api/encounters/<id>/bundle`) and the practice
+  export (`export_workspace` on the test instance) are produced and scanned. F14's browser floor is at least 105 tests
+  plus the new ones (0 failed, 0 skipped); CI's non-browser floor (`verify-cpt-studio.sh:95-111`, 59) is raised by the
+  new non-browser walk tests.
+- *Evidence.* PAGE A11 (`walk.cjs:63-69`, `:114`, `:2757`, `:2772`), A16 (`RUNBOOK-r2.md:25`; 105 at release 2's
+  integration), PAGE risk (`walk.cjs:2746-2754`).
+- *Spec changes.* R3-18, 8.2 I7, F14.
+
+**D-X-77 · changes-design · The paid program: measured maxima, the trim, the ceiling's checks.**
+- *Ruling.*
+  1. 8.3 cites `cost_usd` at `studio/fable/pricing.py:38-52` (rates `:18-19`; `:62-71` is `worst_case_usd`).
+  2. The format pair is one short and one realistic DEV document, named in `acceptance-r3.json`: the short one is the
+     ns-03-type must-not-answer document; the realistic one is the A5 document, a **text** document holding an NFC
+     accent and a kept break, so the API's character indices are compared with Python's over `canonical_text` once
+     before any gate pair (a mismatch fails closed, and its fix is in the comparison, never the document).
+  3. Upper figures come from measured maxima (D434's costliest round, gi-07 at $0.528, plus 30% for ICD-10: $0.69 a
+     round), not the audit's mean. The flags-off arm becomes round 1 of each format document (F1 proves byte identity
+     free; D434 measured release 2's round at `high`). Planned $11.53-19.38 (middle about $15.46). The table is
+     recomputed from the format pair's measured runs before P1.
+  4. The ceiling check (running total plus that step's upper, or the costliest of its kind measured so far, if higher,
+     at or under $20) runs before each pair, before its second document, before every act that starts a round (the
+     walk's answers or change), before any re-run and before any reserve pair.
+  5. The owner is told, with the pair reports, that one runaway send inside a round could pass the ceiling by up to
+     about $3.9 (96,000 output tokens at $40 a million), which a mechanical per-send cap cannot prevent without
+     refusing every send once about $11.5 is spent.
+- *Evidence.* PAGE A12-A15 and section 4; CODING risk 20 (`document.py:143-146`; the identity cases' kept breaks,
+  `test_request_identity.py:208-213`); `client.py:49`, `:51`, `:84-95`.
+- *Spec changes.* 8.3, 8.4 steps 1 and 3, R3-20, D-F-53.
+
+#### The install package and the switch-back
+
+**D-X-78 · changes-design · The install package follows release 2's final package.**
+- *Ruling.* Section 9 adopts release 2's final rules (section 5.6 lists each script):
+  - (a) the pre-app connection gate is release 2's web's: at most 4 connections, each no older than 3,600 s and none
+    older than the web container (a gate copied with release 1's 2-connection, 600 s numbers stops on an ordinary
+    moment);
+  - (b) "preflight again" between `converter` and the pre-app reads, always, at most 900 s before PRE-APP PASS, with no
+    other pre-app reading between them (R3P-4); after a WAIT, preflight and pre-app again under the same TAG;
+  - (c) a code job queued or running is PRE-APP STOP (wait, then preflight and pre-app again), never a declared pause;
+    the declaration declares only the rows a finished coding may move (N6);
+  - (d) 9.8's 5xx reading is D-R2-55's COUNT (any 5xx other than `/health/` in [S3, S3 + 1 h) is stop-and-judge), and the
+    two dropped stops come back: a stored state outside the eight, and the web killed for memory;
+  - (e) the package is the whole derived set, `b_stands` re-judged as "the paid revision stands" (D-X-39);
+  - (f) the live check reads only `WALK_DOCUMENTS` (gi-01, gi-02), checked at the baseline by the walk check;
+  - (g) the rehearsal states what it runs and what it cannot (as `REHEARSAL.md` does), adds a re-bound `icd10cm` step,
+    and release 2's own rehearsal result is taken first;
+  - (h) the post-check and the stage digests follow the port's flip back to 9150.
+- *Evidence.* BASE V-7 (`pre_app_r2.sh:27-30`, `:158-170`; `gunicorn.conf.py:22`; `settings.py:102-103`), V-8
+  (`act_r2.sh:19-23`, `:40-44`, `:264-283`; N3; D-R2-53), V-9 (D-R2-53; Q7), V-10 (D-R2-55), V-13, V-14 (R4P-3,
+  D-R2-57), V-15 (`REHEARSAL.md:3-6`), risk 7 (N9).
+- *Spec changes.* 9.1-9.8.
+
+**D-X-79 · wording · A switch-back's four limits.**
+- *Ruling.* 2.7, 9.7 and a switch-back's declaration name four limits: release 2 shows no found answers; it cannot
+  dispose of a searched document; it neither shows nor uses a corrected date (it reads only
+  `user_values['service_date']`); its ceiling and console ignore answer runs (its `PURPOSES` are the coder's two; the
+  console lists them as `other_runs`). `ops/bench/bench_run.py`'s reads of `jobs.PURPOSES` keep READER first.
+- *Evidence.* BASE V-16 (`customer.py:260-262`, `jobs.py:156-165`); CODING risk 23 (`jobs.py:346-349`, `console.py:789`;
+  `bench_run.py:1775`, `:1895`).
+
+**D-X-80 · wording · Sources and release 2's deferred items.**
+- *Ruling.* The Sources cite R2SPEC by ruling number (D-R2-1 to D-R2-59). Section 1.2's row of release 2's deferred items
+  adds, as open at release 3's base and riding with 2.1: D-R2-49 (bench-r3), D-R2-51 (the search-word guard rebuilt
+  before any real patient; if 2.1 lands in release 3's line, it merges into `app.test.cjs` as a union), D-R2-52 (stale
+  `studio/` docstrings; `ops/INSTALL.md`'s "60 s" against the code's 70 s).
+- *Evidence.* BASE V-17; PAGE section 5.
+
+**Where each report finding went.** BASE V-1 → D-X-35/36; V-2 → 37; V-3, V-4 → 41; V-5 → 42; V-6 → 43; V-7-V-10,
+V-13-V-15 → 78; V-11 → 75; V-12 → 51; V-16 → 79; V-17 → 80; risks 1 → 35; 2 → 37; 3, 5, 8 → U brief, 36, 71; 4 → 69;
+6, 12 → INT (section 5.2); 7, 9, 10, 11 → 78, 49, 51, 35. LISTS 1 → 35/36; 2 → 44; 3 → 51; 4 → 42; 5 → 45; 6 → 38;
+7 → 43; 8 → 48; 9, 10 → 47; 11, 12 → 49; 13 → 37; risks 1, 6, 10-13 → R and F briefs; 2-5 → 46; 7-8 → 49; 9 → 50;
+14 → 40. CODING A1 → 57; A2 → 58; A3 → 59; A4 → 35; A5 → 63; A6 → 51; A7, A8 → 65; A9 → 56; A10 → 67; A11 → 68; A12
+→ 41; A13 → 55; A14 → 37; risks 1, 2, 5, 8 → C brief; 3 → 52; 4 → 53; 6 → 45; 7 → 54; 9-11, 22 → 60; 12 → 57; 13, 14 →
+70; 15, 16 → 62; 17, 18 → 64; 19 → 66; 20 → 77; 21 → 61; 23 → 79; 24 → common rules. PAGE A1 → 71; A2 → 35/36; A3 →
+75; A4 → 72; A5 → 73; A6-A8, A10 → 74; A9 → 64; A11, A16 → 76; A12-A15 → 77; section 5 risks → U and M briefs, 66;
+section 6 → 44, 78, section 8 below.
+
+**The lead's acceptance, verbatim**: the lead's decisions, lines 3-44, the whole file but its title (line 1 is its title, "Release 3: the lead's
+decisions on the build plan (2026-11-28 ~01:25Z; owner D455 top priority, D456 speed)"; line 2 is blank). It governs
+where it differs from the build plan or a lane brief.
+
+Source: /home/claude/cpt-r3-20261126/build-plan/ (BUILD-PLAN.md, briefs/, validate-*.md, READINESS-RESULT.json).
+Governs where it differs from BUILD-PLAN.md or a brief.
+
+1. ACCEPTED: all 46 proposed rulings D-X-35 to D-X-80, as written in BUILD-PLAN.md, with the changes below.
+2. Worktrees exist (made by the lead at a680d837b0d1e9895683cb1eb27b3dc59a1af03e, setup-worktree.sh run, rebuild/.venv
+   re-pointed to /home/claude/cpt-r1-20261124/venv-rebuild): /opt/meddoc-pro/.worktrees/cpt-r3-{f,r,c,a,u,m}-20261128 on
+   feat/cpt-r3-{foundation,icd-lists,diagnoses,auto-answer,page,measure}-20261128. Lane folders /home/claude/cpt-r3-20261126/lane{F,R,C,A,U,M}.
+3. WHILE RELEASE 2'S B RUNS (the file /home/claude/cpt-r2-20261125/lead/QUIET-HOLD exists): run NOTHING but single-file
+   syntax checks (python -m py_compile with PYTHONPYCACHEPREFIX in your lane folder, node --check, bash -n) and git. This
+   overrides common.md's host rule, which allows single test modules under a hold: under release 2's D-R2-59 none run.
+4. The rulings record (D-X-38) is lane F's FIRST commit (docs only, copied verbatim, union, 0 lines removed): the dated
+   supersession, D-F-1..55, D455 and D456 verbatim from DECISIONS.md, and D-X-35..80 as accepted here, into
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md and a row in docs/foundation/RULINGS.md.
+5. The completeness critic's findings, decided:
+   - HIGH (refutation workflow): before any lane's round 1, the lead makes a release-3 copy of the per-lane refutation
+     workflow (FEATURES-SPEC.md + these rulings + BUILD-PLAN's lane table; r3<lane>l<n> suffixes; both hold flags; a
+     flock suite slot). Builders do not run refutation themselves.
+   - Timeline: release 2's holds (its speed gate on #1537's merge commit, the rehearsal's image builds, the install
+     window) are rows in the schedule; under them only write work and single Django modules run (never under B).
+   - Paid sizing (class d, told not asked): three gate pairs are kept knowingly; at measured maxima the $20 ceiling
+     leaves no room for a reserve re-run at the upper estimate. The owner is told this once, in one sentence, before the
+     format pair; nothing ever passes $20 (D436).
+   - The holds list's GET is phi_read(read_audit.OPS_LIST), recording the encounter ids it shows, with a test row and a
+     mutant; the two POST acts stay NO_PHI.
+   - Shared files: the missing rows are added to BUILD-PLAN section 2's table (R: the warning block of ops_index.html;
+     A: its line 17; A's endpoint and decision tests in a new tests/test_answers_api.py), and the Excel/Spending overlaps
+     are listed for the lead's merges.
+   - F15: lane M adds ops/eval/__init__.py or a discover line for ops/eval in CI and in full_suite_tree.sh, plus a
+     require_module_passed entry; F and R add each new ops test module to require_module_passed in the commit that
+     creates it.
+   - The foreign-key-target test (D-X-51(b), F19) is lane A's, phase A1, with its file named, a mutant and a must-pass
+     entry.
+   - M lines (checker-added CPT lines) get the CPT-line ICD fact: their codes join the lookup after the combination
+     under the same savepoint rule (lane C), with a test and a mutant.
+   - Time and throughput (spec 8.3): lane M owns a report step built from the exported runs' timestamps and usage; judge
+     reads it for I8 and A8; the owner's install message carries it.
+   - Early real-archive check (lane R, before its PR, after B): the three archives imported into a scratch database,
+     never the Django test database: 294,775 rows, a rerun writing 0, the delta 190/30/4, the four version traps, the
+     read-back, the staleness count at 2027-08-01.
+   - The critic's LOW findings: the builders take each fix where cheap; the lead's integration pass checks the rest.
+6. Excel and Spending ride with release 3 (D-X-36): each merges after C, before A, with its own check; one contract bump
+   (lane F's value).
+
+(Copied from the specification, the build plan and the lead's decisions named above, by their sha256, on 2026-11-28 by session 799ffbc5, lane F.)

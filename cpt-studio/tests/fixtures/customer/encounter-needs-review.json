@@ -1,4 +1,7 @@
 {
+ "diagnoses": [],
+ "service_date_corrected": null,
+ "can_correct_date": false,
  "id": "f4000000-0000-4000-8000-000000000001",
  "title": "Synthetic EGD and colonoscopy, two polyps",
  "created_at": "2026-11-20T08:20:00Z",
@@ -38,7 +41,8 @@
  "round": {
   "number": 1,
   "trigger": "upload",
-  "finished_at": "2026-11-20T08:27:31Z"
+  "finished_at": "2026-11-20T08:27:31Z",
+  "automatic": false
  },
  "codes": [
   {
@@ -68,7 +72,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L2",
@@ -97,7 +104,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L3",
@@ -124,7 +134,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   }
  ],
  "questions": [],

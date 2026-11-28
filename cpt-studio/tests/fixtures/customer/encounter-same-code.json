@@ -1,4 +1,7 @@
 {
+ "diagnoses": [],
+ "service_date_corrected": null,
+ "can_correct_date": false,
  "id": "fc000000-0000-4000-8000-000000000001",
  "title": "Synthetic EGD and colonoscopy, one code on two lines",
  "created_at": "2026-11-20T07:20:00Z",
@@ -38,7 +41,8 @@
  "round": {
   "number": 2,
   "trigger": "retry",
-  "finished_at": "2026-11-20T07:34:40Z"
+  "finished_at": "2026-11-20T07:34:40Z",
+  "automatic": false
  },
  "codes": [
   {
@@ -64,7 +68,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L2",
@@ -89,7 +96,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L3",
@@ -119,7 +129,10 @@
    },
    "allowed_actions": [
     "revoke"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "M1",
@@ -146,7 +159,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   }
  ],
  "questions": [],

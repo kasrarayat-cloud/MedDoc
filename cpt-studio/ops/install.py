@@ -226,6 +226,11 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
          'effort_env': 'CPT_STUDIO_CODING_EFFORT', 'module': 'studio.fable.credentials',
          'loader': 'load_anthropic_credentials', 'setting': 'ANTHROPIC_CREDENTIALS_FILE',
          'required': ('ANTHROPIC_API_KEY',), 'optional': ('ANTHROPIC_WORKSPACE_ID',)}
+# Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
+# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT.
+FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
+                        'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
+                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -235,6 +240,20 @@ CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts
 # (the migrate, dispose and manage runs); never to the converter (converter_args), the database (db_args) or a root
 # helper, which run no coder.
 CODING_EFFORT = 'high'
+# Release 3's four settings (FEATURES-SPEC R3-1; D430, D-F-8, D-F-21, D-F-55; cptstudio/settings.py says what each value
+# means), which runtime_env gives, as FEATURE_SETTINGS_ENV names them, to every container it gives CODING_EFFORT: the
+# web and the worker, the incoming web and a switch-back's earlier pair (service_args), and every one-shot of the app
+# image (oneshot, migrate_bounded, the dispose step). Release 3 installs both features off - ICD10 and AUTO_ANSWER
+# 'off', so the coder is sent release 2's requests, byte for byte - the answer sends at 'high', and the features scoped
+# to gastroenterology (neurosurgery and orthopedic surgery join after their own pair, D390 (f)). A feature is turned on
+# or off, or a specialty added to the scope, only by a reviewed change of its constant here and an app phase under its
+# own small declaration (FEATURES-SPEC 9.9); ops/test_install_release3.py pins these values, so that change carries its
+# test. FEATURE_SPECIALTIES is written comma-separated. Release 2's settings read named keys only, so a switch-back's
+# release-2 pair ignores all four.
+ICD10 = 'off'
+AUTO_ANSWER = 'off'
+ANSWER_EFFORT = 'high'
+FEATURE_SPECIALTIES = ('gastroenterology',)
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
@@ -319,6 +338,65 @@ REFERENCE_FILES = {
                              'url': 'https://www.cms.gov/files/zip/'
                                     'medicare-ncci-2026-q4-practitioner-services-mue-table.zip'},
 }
+# Release 3 (RELEASE-3 R3-4; D-F-2, D-F-3, D-F-30; D-X-46 to D-X-49): the three official ICD-10-CM code-descriptions
+# archives the icd10cm phase imports, in the order it imports them - each release before the one after it, so a later
+# release's delta is read against the release in force before it. Each URL is a literal, never derived (CMS changed a
+# URL's shape between years). The archive hashes and the codes-member hashes equal QuillMD's committed records
+# (docs/coding-reference-guide.md, which ops/test_install_icd10cm.py reads: D-F-30); the order-member hashes and the two
+# FY2026 archive sizes rest on the release-3 design session's own measurements alone (QuillMD never pinned an order
+# file, D-X-47). Both FY2026-April members are pinned: CMS's copies are byte-identical to CDC's FY2026 members. 'valid'
+# and 'headers' count the order file's lines by their flag; 'delta' is the release's own addenda counts - added, removed
+# and titles revised against the release before it - which the importer holds its delta to (D-X-48); FY2026-October has
+# none, since no release before it is installed. Every count reaches the importer by argument (icd10cm_command), so
+# none sits in a product module (D-X-46).
+ICD10CM_FILES = {
+    'FY2026-October': {
+        'fiscal_year': 2026, 'effective_start': '2025-10-01', 'size': 2198159,
+        'url': 'https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2026/'
+               'icd10cm-Code%20Descriptions-2026.zip',
+        'sha256': 'a852eb91b3344ae38476e63816976ee1eeb94dcced7151118324f060e8499f88',
+        'codes_member': 'icd10cm-codes-2026.txt',
+        'codes_sha256': 'a7e2a77e4627ed55c8afe2b8a7ae22efcbab6b6b162d96cf145213772c1246ba',
+        'order_member': 'icd10cm-order-2026.txt',
+        'order_sha256': '6dc95c9c7e96c734806e1682f4bf9df76251d60e99199bba0d375ba3dd11026b',
+        'valid': 74719, 'headers': 23467, 'delta': None},
+    'FY2026-April': {
+        'fiscal_year': 2026, 'effective_start': '2026-04-01', 'size': 2242530,
+        'url': 'https://www.cms.gov/files/zip/april-1-2026-code-descriptions-tabular-order.zip',
+        'sha256': '4fd9d8b37f02ab42827c7e7be30595c005b0cc3a6bae7a515e3f4c86b6918688',
+        'codes_member': 'Code Descriptions/icd10cm_codes_2026.txt',
+        'codes_sha256': 'a7e2a77e4627ed55c8afe2b8a7ae22efcbab6b6b162d96cf145213772c1246ba',
+        'order_member': 'Code Descriptions/icd10cm_order_2026.txt',
+        'order_sha256': '6dc95c9c7e96c734806e1682f4bf9df76251d60e99199bba0d375ba3dd11026b',
+        'valid': 74719, 'headers': 23467, 'delta': {'added': 0, 'removed': 0, 'revised': 0}},
+    'FY2027': {
+        'fiscal_year': 2027, 'effective_start': '2026-10-01', 'size': 2192779,
+        'url': 'https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/'
+               'icd10cm-code-descriptions-2027.zip',
+        'sha256': '93e3ad6004badf470c55bfe679b748ae88fd9b2b421851e409eec382c7713b9a',
+        'codes_member': 'icd10cm-code-descriptions-2027/icd10cm-codes-2027.txt',
+        'codes_sha256': '3c0583a38ee0e848f7dc0ac8ce88e8f001bbba8c6385ed825d44d46f6e5297c9',
+        'order_member': 'icd10cm-code-descriptions-2027/icd10cm-order-2027.txt',
+        'order_sha256': '38981fb2c1226e2b92393cef7d921d2293494dd184b5ad039dde08e4b364265f',
+        'valid': 74879, 'headers': 23524, 'delta': {'added': 190, 'removed': 30, 'revised': 4}},
+}
+# What the icd10cm phase's read-back must find once the three are installed (D-X-49; 9.4 row 8): the release each date
+# selects, QuillMD's own boundary table (D-F-3).
+ICD10CM_READ_BACK = {'2025-09-30': None, '2025-10-01': 'FY2026-October', '2026-04-01': 'FY2026-April',
+                     '2026-10-01': 'FY2027', '2027-10-01': None}
+# The importer's answer lines (studio/management/commands/import_icd10cm.py ANSWER and READ_BACK)
+ICD10CM_ANSWER = 'icd10cm-answer '
+ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
+
+
+def icd10cm_arguments(version) -> tuple:
+    """The icd10cm phase's two arguments for one release of ICD10CM_FILES, by destination: its archive
+    (--icd10cm-<release>-zip) and when it was downloaded (--icd10cm-<release>-retrieved-at), e.g.
+    ('icd10cm_fy2026_april_zip', 'icd10cm_fy2026_april_retrieved_at')."""
+    slug = version.lower().replace('-', '_')
+    return f'icd10cm_{slug}_zip', f'icd10cm_{slug}_retrieved_at'
+
+
 # CPT Studio's own note on every CMS reference source it imports (ReferenceSource.license_note, written from
 # studio.reference.importers.LICENSE_NOTE). The owner, 2026-11-01 (HARNESS.md 11.6): CPT Studio's own wording must not
 # imply a licensing exemption, so the note states a fact, never a permission. The license-note phase replaces exactly
@@ -637,6 +715,8 @@ def check_tree(revision, declaration_commit) -> dict:
 PHASE_ARGUMENTS = {
     'pfs_zip': {'reference'}, 'mue_zip': {'reference'},
     'pfs_retrieved_at': {'reference'}, 'mue_retrieved_at': {'reference'},
+    # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
+    **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
     'coding_mode': {'app', 'switch-back'}, 'authorization_ref': {'app', 'switch-back'},
     # an earlier revision's modes, which only a switch-back to its pair is given (the Fable coding build has none)
     'provider_mode': {'switch-back'}, 'astra_mode': {'switch-back'}, 'fable_mode': {'switch-back'},
@@ -667,6 +747,11 @@ def parse_args(argv=None):
     parser.add_argument('--mue-zip')
     parser.add_argument('--pfs-retrieved-at', help='when the operator downloaded the PFS zip, ISO-8601 with offset')
     parser.add_argument('--mue-retrieved-at', help='when the operator downloaded the MUE zip, ISO-8601 with offset')
+    for version in ICD10CM_FILES:  # release 3 (D-X-49): each pinned archive, and when it was downloaded (9.1 step 4)
+        parser.add_argument(f'--icd10cm-{version.lower()}-zip',
+                            help=f'icd10cm: the pinned {version} ICD-10-CM archive, an absolute path')
+        parser.add_argument(f'--icd10cm-{version.lower()}-retrieved-at',
+                            help=f'icd10cm: when the {version} archive was downloaded, ISO-8601 with offset')
     parser.add_argument('--coding-mode', choices=CODING_MODES,
                         help='the Fable coder (DECISIONS D351-D353; CPT_STUDIO_CODING_MODE): required by app - live on '
                              'the live install, sending under --authorization-ref with the Anthropic credentials file '
@@ -783,6 +868,15 @@ def argument_problem(args) -> str:
             return '--phase reference needs --pfs-zip, --mue-zip, --pfs-retrieved-at and --mue-retrieved-at.'
         for value in (args.pfs_retrieved_at, args.mue_retrieved_at):
             problem = retrieved_at_problem(value)
+            if problem:
+                return problem
+    if args.phase == 'icd10cm':  # release 3 (D-X-49): every archive, and when each was downloaded
+        for version in ICD10CM_FILES:
+            archive, retrieved = icd10cm_arguments(version)
+            if not (getattr(args, archive) and getattr(args, retrieved)):
+                return (f'--phase icd10cm needs each release\'s archive and the time it was downloaded: '
+                        f'--icd10cm-{version.lower()}-zip and --icd10cm-{version.lower()}-retrieved-at.')
+            problem = retrieved_at_problem(getattr(args, retrieved))
             if problem:
                 return problem
     if args.phase == 'manage':
@@ -3082,6 +3176,17 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
     return figures
 
 
+def feature_settings_env() -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
+    the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
+    its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
+    (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
+    constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it."""
+    return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
+            FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
+            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
+
+
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
                 interpreter_file=False, coding=None, coding_file=False):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
@@ -3091,8 +3196,9 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT) and the two owner figures
-    (CODING_FIGURES, at the revision's settings values)."""
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
+    (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
+    figures (CODING_FIGURES, at the revision's settings values)."""
     values = {'CPT_STUDIO_DB_HOST': DB_CONTAINER, 'CPT_STUDIO_DB_PORT': '5432', 'CPT_STUDIO_DB_NAME': DB_NAME,
               'CPT_STUDIO_DB_USER': DB_USER, 'CPT_STUDIO_HTTPS': '1', 'CPT_STUDIO_TRUST_PROXY': '1',
               'CPT_STUDIO_PROVIDER_MODE': provider_mode, 'CPT_STUDIO_AUTHORIZATION_REF': authorization_ref}
@@ -3116,6 +3222,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
+    values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -5940,7 +6047,12 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the four settings this switch starts
+    # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
+    # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
+    # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
+    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps,
+              'features': feature_settings_env()}
     reached = [None]
 
     def step(name):
@@ -7401,6 +7513,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
+    # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
+    # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
+    # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
+    features = feature_settings_env()
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
     # it derived. Blue/green (I-state): only once the drained old web has stopped too (switch_services' S5). Nothing is
@@ -7421,10 +7538,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     except BaseException as error:  # noqa: BLE001 — the pair is installed: the receipt says what is left to do
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
-                           details={**services, 'states_recomputed': states, 'coding': coding}) from error
+                           details={**services, 'states_recomputed': states, 'coding': coding,
+                                    'features': features}) from error
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts,
+            'install_counts': counts, 'features': features,
             'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)})'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}
@@ -7718,6 +7836,11 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the four settings this switch-back
+    # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
+    # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
+    # before B2 started nothing and records none
+    record['features'] = feature_settings_env()
     reached = [None]
 
     def step(name):
@@ -7968,6 +8091,136 @@ def phase_reference(ctx) -> dict:
         results[kind] = {**pinned, 'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy['copied'],
                          'log': log}
     return {'sources': results, 'summary': 'imported ' + ', '.join(results)}
+
+
+def icd10cm_command(version, path, retrieved_at) -> list:
+    """The importer's command for one release of ICD10CM_FILES (studio/management/commands/import_icd10cm.py): every pin
+    by argument (D-X-46), then the delta it must find against the release before it, or that there is none (D-X-48)."""
+    pinned = ICD10CM_FILES[version]
+    delta = pinned['delta']
+    return ['manage', 'import_icd10cm', '--zip', path, '--release', version,
+            '--fiscal-year', str(pinned['fiscal_year']), '--effective-start', pinned['effective_start'],
+            '--url', pinned['url'], '--archive-size', str(pinned['size']), '--archive-sha256', pinned['sha256'],
+            '--codes-member', pinned['codes_member'], '--codes-sha256', pinned['codes_sha256'],
+            '--order-member', pinned['order_member'], '--order-sha256', pinned['order_sha256'],
+            '--valid-count', str(pinned['valid']), '--header-count', str(pinned['headers']),
+            '--retrieved-at', retrieved_at,
+            *(['--no-earlier-release'] if delta is None
+              else ['--expected-delta', f"{delta['added']},{delta['removed']},{delta['revised']}"])]
+
+
+def icd10cm_answer(output, marker):
+    """The JSON a one-shot of the importer printed after ``marker``, on the last line that starts with it, or None."""
+    found = None
+    for line in output.decode('utf-8', 'replace').splitlines():
+        if line.startswith(marker):
+            try:
+                found = json.loads(line[len(marker):])
+            except ValueError:
+                found = None
+    return found
+
+
+def icd10cm_answer_problem(version, answer) -> str:
+    """'' when the importer's answer for ``version`` is the pinned release - its version, counts and hashes; every row
+    written, or none because it was installed already; the delta ICD10CM_FILES expects - else what is not. The importer
+    checks all of this itself; the phase does not take its word for it (9.8: an import whose counts or hashes differ
+    from the pins stops the install)."""
+    pinned = ICD10CM_FILES[version]
+    if not isinstance(answer, dict):
+        return 'its answer is not the counts this phase reads'
+    expected = {'release': version, 'valid': pinned['valid'], 'headers': pinned['headers'],
+                'rows': pinned['valid'] + pinned['headers'], 'archive_sha256': pinned['sha256'],
+                'codes_sha256': pinned['codes_sha256'], 'order_sha256': pinned['order_sha256'], 'checked': False}
+    differs = sorted(name for name, value in expected.items() if answer.get(name) != value)
+    if differs:
+        return f'its answer differs from the pins in {", ".join(differs)}'
+    written, loaded = answer.get('written'), answer.get('already_loaded')
+    if type(loaded) is not bool or type(written) is not int or written != (0 if loaded else expected['rows']):
+        return 'it wrote neither every row of a new release nor none of an installed one'
+    delta, found = pinned['delta'], answer.get('delta')
+    if delta is None:
+        if found is not None:
+            return 'it read a delta where no release before it is installed'
+    elif not isinstance(found, dict) or any(found.get(name) != delta[name] for name in delta):
+        return 'its delta is not the expected one'
+    return ''
+
+
+def phase_icd10cm(ctx) -> dict:
+    """After app (RELEASE-3 R3-4; D-X-49; 9.4 row 6): the three pinned ICD-10-CM releases (ICD10CM_FILES) imported by
+    the application's own importer, then read back.
+
+    Before anything is copied or run, each release's archive (--icd10cm-<release>-zip) must be an absolute path to a
+    regular file, not a link, of its pinned size and sha256, with the time it was downloaded
+    (--icd10cm-<release>-retrieved-at, from 9.1 step 4's receipt); then this revision's migrations - 0022, the ICD
+    tables', among them - must all be applied (manage migrate --check, as passages requires). Release by release, in
+    ICD10CM_FILES' order, the archive is copied into the files volume as reference/<sha256>.zip (files_volume_helper, as
+    reference copies) and imported in a one-shot of this revision's image with that volume read-only; its answer is held
+    to the pins (icd10cm_answer_problem). Last, a one-shot reads back the release each date of ICD10CM_READ_BACK
+    selects (manage import_icd10cm --read-back, writing nothing): its lines land in this receipt for the post-check (9.4
+    row 8), and a date that selects another release stops the phase. Idempotent: a release installed already with these
+    pins is verified row by row and nothing is written, and the receipt says so (written 0)."""
+    image_id = installed_image(ctx)
+    require_db()
+    given = {}
+    for version, pinned in ICD10CM_FILES.items():
+        archive, retrieved = icd10cm_arguments(version)
+        text, retrieved_at = getattr(ctx.args, archive, None), getattr(ctx.args, retrieved, None)
+        problem = retrieved_at_problem(retrieved_at) if retrieved_at else 'no time was given for its download'
+        if problem:
+            raise InstallError(f'{version}: {problem}; nothing was copied or imported.')
+        path = Path(text or '')
+        if not text or not path.is_absolute() or path.is_symlink() or not path.is_file():
+            raise InstallError(f'{version}: give an absolute path to a regular file, not a link; nothing was copied or '
+                               'imported.')
+        if path.stat().st_size != pinned['size'] or sha256(path.read_bytes()) != pinned['sha256']:
+            raise InstallError(f'{version}: the file is not the pinned archive (size/sha256 differ); nothing was copied '
+                               'or imported.')
+        given[version] = (path, retrieved_at)
+    env = read_protected_env(APP_ENV, APP_ENV_KEYS)
+    # The ICD tables are this revision's (migration 0022): every migration it has must be applied first.
+    pending = oneshot(image_id, ['manage', 'migrate', '--check'], env, timeout=120)
+    if pending.returncode:
+        raise InstallError(f'This revision\'s migrations are not all applied (manage migrate --check exited '
+                           f'{pending.returncode}): run --phase app first. Nothing was copied or imported.')
+    releases = {}
+    for version, (path, retrieved_at) in given.items():
+        pinned = ICD10CM_FILES[version]
+        copy = files_volume_helper({'sha256': pinned['sha256']}, [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+        in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
+        imported = oneshot(image_id, icd10cm_command(version, in_volume, retrieved_at), env,
+                           mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
+        log = ctx.log(f'icd10cm-{version.lower()}', imported.stdout + imported.stderr)
+        if imported.returncode:
+            raise InstallError(f'import_icd10cm {version} failed (exit {imported.returncode}); see {log}. The releases '
+                               'imported before it stay imported (a rerun verifies them and writes nothing).',
+                               details={'imported': releases, 'failed': version})
+        answer = icd10cm_answer(imported.stdout, ICD10CM_ANSWER)
+        problem = icd10cm_answer_problem(version, answer)
+        if problem:
+            raise InstallError(f'import_icd10cm {version} answered, but {problem}; see {log}.',
+                               details={'imported': releases, 'failed': version, 'answer': answer})
+        releases[version] = {'url': pinned['url'], 'size': pinned['size'], 'sha256': pinned['sha256'],
+                             'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy.get('copied'),
+                             'rows': answer['rows'], 'valid': answer['valid'], 'headers': answer['headers'],
+                             'written': answer['written'], 'already_loaded': answer['already_loaded'],
+                             'delta': answer['delta'], 'log': log}
+    command = ['manage', 'import_icd10cm', '--read-back',
+               *(part for day in ICD10CM_READ_BACK for part in ('--date', day))]
+    read = oneshot(image_id, command, env, timeout=120)
+    log = ctx.log('icd10cm-read-back', read.stdout + read.stderr)
+    found = icd10cm_answer(read.stdout, ICD10CM_READ_BACK_ANSWER)
+    lines = [line for line in read.stdout.decode('utf-8', 'replace').splitlines()
+             if line and not line.startswith(ICD10CM_READ_BACK_ANSWER)]
+    if read.returncode or found != ICD10CM_READ_BACK:
+        raise InstallError(f'The read-back (exit {read.returncode}) does not select the pinned release for every date '
+                           f'of ICD10CM_READ_BACK; see {log}. The releases imported stay imported.',
+                           details={'imported': releases, 'read_back': found, 'read_back_lines': lines})
+    written = sum(release['written'] for release in releases.values())
+    return {'releases': releases, 'read_back': found, 'read_back_lines': lines, 'read_back_log': log,
+            'summary': f'icd10cm: {len(releases)} releases imported ({written} rows written now); the read-back '
+                       f'selects the pinned release for each of its {len(found)} dates'}
 
 
 def passage_files(revision) -> dict:
@@ -10981,7 +11234,8 @@ def phase_rollback_vhost(ctx) -> dict:
 
 PHASES = {
     'preflight': phase_preflight, 'secrets': phase_secrets, 'image': phase_image, 'db': phase_db,
-    'converter': phase_converter, 'app': phase_app, 'reference': phase_reference, 'passages': phase_passages, 'license-note': phase_license_note,
+    'converter': phase_converter, 'app': phase_app, 'reference': phase_reference, 'icd10cm': phase_icd10cm,
+    'passages': phase_passages, 'license-note': phase_license_note,
     'provision': phase_provision, 'operators': phase_operators, 'manage': phase_manage,
     'http-vhost': phase_http_vhost, 'cert': phase_cert, 'https-vhost': phase_https_vhost, 'ingress': phase_ingress,
     'verify': phase_verify, 'switch-back': phase_switch_back, 'rollback-app': phase_rollback_app,

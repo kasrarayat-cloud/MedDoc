@@ -41,10 +41,14 @@ the requests are unchanged, so this module holds them to release 1's - at the co
    round 2, pins[0] to pins[2]). The SDK's x-stainless-* telemetry is not pinned. Nothing leaves the process: the base
    URL is a closed local port as a second guard, the key is synthetic, and the credentials loader is replaced, so no
    credentials file is read.
-3. The blob gate (specification 2.1). The seven files that are what the coder is asked and how its answer is read and
-   priced keep the git blob ids they had at 9ee0c85be: each file on disk hashed as git hashes a blob (so an edit that
-   was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image has no
-   .git: there the second check says so and is skipped, and the first still runs.
+3. The blob gate (specification 2.1). The files that are what the coder is asked and how its answer is read and priced
+   keep the git blob ids the blob table names (RELEASE_3_BLOBS): each file on disk hashed as git hashes a blob (so an
+   edit that was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image
+   has no .git: there the second check says so and is skipped, and the first still runs. Release 2's table held seven
+   files at the blobs they had at 9ee0c85be. Release 3 renamed it (FEATURES-SPEC 2.1 and R3-1) and, under the owner's
+   decision D430, changes a row, or adds one (studio/fable/answers.py, studio/reference/icd10cm.py), only in the
+   commit that changes that file, with the file's own pins: the table is the list, so no count is written here, and
+   every row release 3 has not changed still names release 2's blob.
 
 A failure here is the alarm working (R2-3's risk: a new SDK version - seen on the wire - or a changed document rebuild
 breaks the equality), never a value to re-pin: what the coder is sent may change only through the coding-path gate
@@ -54,6 +58,15 @@ efforts, and leave to change the effort if the quality held); the lead set the c
 after the paid test's result (D434: at "high" every code, unit and modifier matched "max", at 84% less cost), and these
 pins were re-measured on release 1's tree at "high" rather than taken from release 2's. Synthetic data only; nothing
 reaches the network.
+
+Release 3 (FEATURES-SPEC 2.1 and R3-1; D430, D-X-41). With both of its features off - ICD10 and AUTO_ANSWER 'off',
+the defaults, and in every workspace outside FEATURE_SPECIALTIES (D-F-55) - the coder is sent release 2's requests,
+byte for byte, so this module is the flags-off expectation, beside release 2's clean-Word pin (tests/test_r2_word.py)
+and the instructions fixture (tests/test_question_ids.py): its 22 request and 22 wire values and its two tests stay as
+they are, and no release-3 lane re-pins them. The module grows: the settings test also holds release 3's four
+settings at their defaults; the blob table is release 3's (RELEASE_3_BLOBS), whose rows change on purpose under D430,
+each in the commit that changes its file, with that file's own pins (lanes R, C and A). CI runs this module's five
+tests by id (scripts/ci/verify-cpt-studio.sh), so none of those five is renamed.
 """
 from __future__ import annotations
 
@@ -396,11 +409,18 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 
 # Specification 2.1: the files of the coding path that keep the blob ids they have at 9ee0c85be (the request's prompts,
 # its pricing, the reading of its answer, the credentials it is sent with, the package's kinds, the client, and the
-# decision rules).
-RELEASE_1_BLOBS = {
-    'studio/fable/prompts.py': 'b353b913e8fdd0c2bb84e76fa70bd13238de5155',
+# decision rules). Release 3 (FEATURES-SPEC 2.1; the owner's decision D430, which changes what the coder is sent and how
+# its answers are read): this is release 3's table, renamed from release 2's with its seven values as they were. A row
+# changes, or is added (studio/fable/answers.py, studio/reference/icd10cm.py), on purpose under D430 and only in the
+# commit that changes its file, with that file's pins; every row not changed keeps release 2's blob.
+# Release 3 changes three of them on purpose, under the owner's D430 (release 3 specification 2.1),
+# each row in the commit that changes its file: studio/fable/prompts.py (R3-6: the ICD-10-CM texts, release 2's texts
+# kept byte for byte - tests/test_r3_dx_prompts.py compares them with release 2's pinned copy), studio/fable/result.py
+# (R3-7) and studio/decisions.py (R3-9). Release 2's blob ids: prompts b353b913, result fc0ad228, decisions adf92a6c.
+RELEASE_3_BLOBS = {
+    'studio/fable/prompts.py': '4837f76334cd715ebea28fce2d332318fc065b06',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
-    'studio/fable/result.py': 'fc0ad228732cfb77459056836110fea4f0db88a3',
+    'studio/fable/result.py': 'd72d014b4eed50702655decb3766caf51abb4f20',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
@@ -408,7 +428,10 @@ RELEASE_1_BLOBS = {
     # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
     # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
     # them again, and the merge pins the merged file's blob (release 1's was adf92a6c91a788abb7b5145fd106bb9edb606c2f)
-    'studio/decisions.py': 'c95cff7d660262770fb7ccccfaa9e1726140e974',
+    # (the integration's merge of lane A, 2026-11-28: lane C's d072c5a7 and lane A's c95cff7d merged into one file)
+    'studio/decisions.py': '0beea09a7befd2f966d8d1b38e2502685a39ba53',
+    # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
+    'studio/reference/icd10cm.py': '189189774f7fced9292ad2a1e24028f617a78434',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     'studio/fable/answers.py': '43af6ef40a7ceeb793024f6f2b2768267526cbe8',
@@ -506,6 +529,12 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
         # every pin here was measured at; a run under another one is sent another request, so say it first
         self.assertEqual(settings.CODING_EFFORT, 'high')
         self.assertEqual(hashlib.sha256(PDF).hexdigest(), PDF_SHA256)
+        # release 3 (R3-1; D-F-8, D-F-55): both features off by default and scoped to gastroenterology, the answer sends
+        # at 'high' - the settings under which the pins below are release 2's requests; a default that is not 'off'
+        # changes every request at the install, so say it here too
+        self.assertEqual((settings.ICD10, settings.AUTO_ANSWER), ('off', 'off'))
+        self.assertEqual(settings.ANSWER_EFFORT, 'high')
+        self.assertEqual(settings.FEATURE_SPECIALTIES, ('gastroenterology',))
 
     def test_each_request_is_release_1_s(self):
         ws = f.workspace('Requests')
@@ -547,7 +576,7 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
 
 class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
     def test_each_file_on_disk_is_release_1_s_blob(self):
-        for path, blob in RELEASE_1_BLOBS.items():
+        for path, blob in RELEASE_3_BLOBS.items():
             with self.subTest(path=path):
                 self.assertEqual(git_blob_id((ROOT / path).read_bytes()), blob)
 
@@ -560,10 +589,195 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
         if prefix.returncode != 0 or prefix.stdout.decode().strip() != 'cpt-studio/':
             self.skipTest('not a git checkout of the repository (the image has no .git); the files on disk are checked '
                           'above')
-        listed = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--full-name', 'HEAD', '--', *RELEASE_1_BLOBS],
+        listed = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--full-name', 'HEAD', '--', *RELEASE_3_BLOBS],
                                 capture_output=True, check=True).stdout.decode()
         found = {}
         for line in listed.splitlines():
             meta, path = line.split('\t', 1)
             found[path.removeprefix('cpt-studio/')] = meta.split()[2]
-        self.assertEqual(found, RELEASE_1_BLOBS)
+        self.assertEqual(found, RELEASE_3_BLOBS)
+
+
+# --- release 3, lane C: the requests of a round coded with ICD-10 (R3-6; D430, D-X-41, D-X-42, D-F-42, D-F-55) ---
+# F1: a workspace outside the features' scope (neurosurgery, orthopedic surgery) is sent release 1's requests above byte
+# for byte with ICD10=checker and AUTO_ANSWER=auto - its rounds carry no ICD-10 mode (studio.jobs.context_snapshot).
+# F2: the requests of a round coded with ICD10=on and with ICD10=checker, over R2-3's cases, pinned three ways as above
+# (request.sha256, the parameters' sha256, the attempts; and the wire). The reader's request is the same in both modes
+# (READER_SYSTEM_DX and release 2's user text); the checker's carries the reader's diagnoses and pointers, and with
+# 'checker' the official facts lane R's studio/reference/icd10cm.py renders (D-F-42: a change to that rendering is a
+# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over the synthetic
+# release of tests/test_r3_dx_lists.py (its times fixed), so they need lane R's head on the branch (D-F-42: every
+# ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no release installed the
+# checker is told no facts at all (decisions-2 C-Q8): each request is then ICD10=on's, byte for byte, on lane R's real
+# module with nothing installed (test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s).
+#
+# MEASURED AFTER THE HOLD (lane C's AFTER-HOLD.md): the four tables below were written during release 2's B hold, when
+# nothing could run; they are filled from two independent measurements before lane C's PR, in the commit that
+# records them. Empty, every one of these tests FAILS, showing the value it measured - none passes on an empty table.
+RELEASE_3_DX_READER = {'document_kind': 'synthetic colonoscopy report',
+                       'services_found': ['colonoscopy with polypectomy'],
+                       'codes': [{'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
+                                  'reason': 'A 6 mm sigmoid polyp was removed by cold snare.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': [], 'diagnosis_pointers': ['D1', 'D2']},
+                                 {'code': '45380', 'units': 1, 'modifiers': [], 'status': 'needs_answer',
+                                  'reason': 'A biopsy may have been taken.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': ['Q1'], 'diagnosis_pointers': ['D2']},
+                                 {'code': 'Z1211', 'units': 1, 'modifiers': [], 'status': 'ready',
+                                  'reason': 'A screening is documented.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': [], 'diagnosis_pointers': ['D1']}],
+                       'diagnoses': [{'code': 'Z12.11', 'status': 'ready',
+                                      'reason': 'The visit is a screening colonoscopy.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}], 'question_ids': []},
+                                     {'code': 'K63.5', 'status': 'needs_answer',
+                                      'reason': 'A polyp of the colon is stated; its pathology is awaited.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}],
+                                      'question_ids': ['Q2']},
+                                     {'code': 'K21.0', 'status': 'ready', 'reason': 'Reflux is stated in the history.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}], 'question_ids': []}],
+                       'documentation_problems': ['The note is not signed.'],
+                       'questions': [{'id': 'Q1', 'question': 'Was a biopsy taken from a separate site?',
+                                      'affects': ['L2']},
+                                     {'id': 'Q2', 'question': 'Does the pathology report confirm the polyp?',
+                                      'affects': ['D2']}]}
+# its checker answer decides only the round's final state; it enters no request
+RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdict': 'agree', 'correct_code': code,
+                                     'correct_units': 1, 'correct_modifiers': [], 'correct_status': status,
+                                     'reason': 'Supported as listed.', 'evidence': [{'quote': 'cold snare', 'page': 1}],
+                                     'question_ids': []}
+                                    for number, (code, status) in enumerate(
+                                        (('45385', 'ready'), ('45380', 'needs_answer'), ('Z1211', 'ready')), start=1)],
+                        'missed_codes': [], 'questions': [],
+                        'diagnosis_reviews': [{'line': f'D{number}', 'code': code, 'verdict': 'agree',
+                                               'correct_code': code, 'correct_status': status,
+                                               'reason': 'The provider states it.',
+                                               'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}],
+                                               'question_ids': []}
+                                              for number, (code, status) in enumerate(
+                                                  (('Z12.11', 'ready'), ('K63.5', 'needs_answer'), ('K21.0', 'ready')),
+                                                  start=1)],
+                        'missed_diagnoses': []}
+# label -> each request the coder was sent, as RELEASE_1_REQUESTS (measured after the hold, AFTER-HOLD.md)
+R3_ICD10_ON_REQUESTS = {}
+R3_ICD10_CHECKER_REQUESTS = {}
+# label -> (role, sha256 of the count's body, sha256 of the send's body), as RELEASE_1_WIRE (measured after the hold)
+R3_ICD10_ON_WIRE = {}
+R3_ICD10_CHECKER_WIRE = {}
+R3_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+R3_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+
+
+def coded_dx(ws, user, case) -> tuple:
+    """coded() for a round of ``ws`` coded with ICD-10 on: the shipped job path answered by RELEASE_3_DX_READER and
+    RELEASE_3_DX_CHECKER (each section under its marker, tests.support.rounds' DX builders). The (role, Request) pairs
+    the coder was sent, in order, and the round's final state."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    return list(fake.calls), models.CodingRound.objects.get(encounter=enc).state
+
+
+class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
+    """Release 3, lane C: F1 (out of scope, flags on: release 1's requests) and F2 (ICD10=on and ICD10=checker, pinned).
+    A failure here is the alarm working - a pin moves only through the coding-path gate, re-measured on purpose."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def test_the_out_of_scope_workspaces_are_sent_release_1_s_requests(self):
+        # F1 (D-F-55): both features on, a neurosurgery and an orthopedic practice - release 1's requests, byte for byte
+        with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS):
+                ws = f.workspace(f'Out of scope: {slug}', slug=slug)
+                user = f.member(ws)
+                for case in CASES:
+                    with self.subTest(slug=slug, case=case):
+                        sent, final = requests_sent(ws, user, case)
+                        self.assertEqual(final, models.CodingRound.DONE)
+                        self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+                self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10')
+                                 .exists())
+
+    def dx_requests(self, settings_):
+        ws = f.workspace('Requests with ICD-10', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**settings_):
+            for case in CASES:
+                calls, final = coded_dx(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                out[case] = calls
+        return out
+
+    def assert_pinned(self, measured, pinned):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = tuple((role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                              request.attempts) for role, request in calls)
+                self.assertEqual(sent, pinned.get(case))  # an empty table shows the measured value here
+
+    def assert_wire_pinned(self, measured, pinned):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), pinned.get(case))
+
+    def test_each_request_with_icd10_on_is_pinned(self):
+        self.assert_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_REQUESTS)
+
+    def test_each_request_with_icd10_on_goes_on_the_wire_as_pinned(self):
+        self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
+
+    def test_each_request_with_icd10_checker_is_pinned(self):
+        from tests.test_r3_dx_lists import install_synthetic_release
+        install_synthetic_release()
+        measured = self.dx_requests(R3_CHECKER)
+        self.assert_pinned(measured, R3_ICD10_CHECKER_REQUESTS)
+        # the reader's request is the same in both modes: the facts reach only the checker (D-F-4)
+        on = self.dx_requests(R3_ON)
+        self.assertEqual([calls[0][1].sha256 for calls in measured.values()],
+                         [calls[0][1].sha256 for calls in on.values()])
+        self.assertNotEqual([calls[1][1].sha256 for calls in measured.values()],
+                            [calls[1][1].sha256 for calls in on.values()])
+
+    def test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned(self):
+        from tests.test_r3_dx_lists import install_synthetic_release
+        install_synthetic_release()
+        self.assert_wire_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_WIRE)
+
+    def test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s(self):
+        # decisions-2 C-Q8: no ICD-10-CM release installed - the checker is told no facts at all, so every request of a
+        # round coded with ICD10=checker is the one a round coded with ICD10=on is sent (pinned above), reader and
+        # checker alike, three ways; the lists' staleness warning tells the operator
+        self.assertFalse(models.DiagnosisRelease.objects.exists())
+        measured, on = self.dx_requests(R3_CHECKER), self.dx_requests(R3_ON)
+
+        def identities(calls):
+            return [(role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                     request.attempts) for role, request in calls]
+        self.assertEqual({case: identities(calls) for case, calls in measured.items()},
+                         {case: identities(calls) for case, calls in on.items()})
