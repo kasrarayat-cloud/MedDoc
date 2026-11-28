@@ -470,7 +470,10 @@ RELEASE_3_BLOBS = {
     # (lane A, repair round 3, 2026-11-28: a reply whose last section no END line or fence closes before its final
     # answer is malformed (MALFORMED_OPEN) - the replies are read, never sent, so nothing either request carries moves;
     # it was 3223226f)
-    'studio/fable/answers.py': '9a5e11f977ce7749ac7eccfcc3035826302db5c1',
+    # (lane A, repair round 3, 2026-11-28: D-X-83's diagnosis words DX, DXREVIEW and DXMISSED are section words of
+    # both replies' reading too - the replies are read, never sent, so nothing either request carries moves; it was
+    # 9a5e11f9)
+    'studio/fable/answers.py': 'a8805d050a9a50116bb2219c304e88af9bedd741',
 }
 
 

@@ -703,12 +703,13 @@ class SectionGrammarTests(SimpleTestCase):
                 self.assert_files_nothing(finder, answers.MALFORMED_ORDER, questions=askable)
 
     def test_prose_whose_first_word_is_no_section_word_reads_as_prose(self):
-        # no false refusal where nothing is malformed: headings, rules, other words that begin like a section word,
-        # lane C's DX words, and END closing every section all leave the reply usable and q1 accepted
+        # no false refusal where nothing is malformed: headings, rules, other words that begin like a section word
+        # ("Dxs" and "DXA" too), and END closing every section all leave the reply usable and q1 accepted (lane C's DX
+        # words are section words since repair round 3: test_a_dx_line_is_marker_like_and_the_reply_files_nothing)
         prose = ('### Findings', '**Findings**', '---', '# Pathology', '__Impression__', 'Endoscopy was performed.',
                  'Endoscopic findings:', 'Answers follow in order.', 'Answering this needs the pathology.',
                  'Verified against page 1.', 'Ending the analysis here.', 'Endpoints are not described.',
-                 'q1 is about the biopsies.', 'Dx: tubular adenoma per pathology.', 'DX D1 the polyp',
+                 'q1 is about the biopsies.', 'DXA scan results are not in this document.', 'Dxs are listed below.',
                  'Verification needs page 2.', 'e.g. the report says so', 'Mild: end of the colon')
         for line in prose:
             for where in ('inside', 'preface'):
@@ -725,6 +726,31 @@ class SectionGrammarTests(SimpleTestCase):
         finder = reply(plain('Read.\n\nANSWER q1\n'), cited(BIOPSY, at(BIOPSY)), plain('\nEND\n\nANSWER q2\n'),
                        cited(SNARE, at(SNARE)), plain('\nEND\n'), result={'answers': TWO_ENTRIES})
         self.assertEqual([row['accepted'] for row in judge(finder, two_checker(), questions=TWO)], [True, True])
+
+    def test_a_dx_line_is_marker_like_and_the_reply_files_nothing(self):
+        # D-X-83 names DX, DXREVIEW and DXMISSED for both readers (the check of round 2: NEEDS 29(a) read them as prose
+        # here); they open no section of these replies, so a line they lead is never exact and refuses the reply
+        dx_lines = ('DX D1 polyp of the rectum', 'Dx: tubular adenoma', 'DXREVIEW D1', 'DXMISSED', '**DX D1**',
+                    'DXD1', 'DXMISSEDE1', '- DX D1 K63.5', 'dxreview D2 K63.5', 'DX', '1. DXMISSED E1 K57.30')
+        document = text_document(CLOSING_NOTE)
+        for line in dx_lines:
+            with self.subTest(line=line):
+                self.assertTrue(answers._marker_like(line))
+                self.assert_files_nothing(planted(line), answers.MALFORMED_LINE)
+                # the check's input: the line inside the biopsy question's section, then the rectal polyp's passage, the
+                # question conflicting - the head offered that passage as a third option
+                finder = closing_reply(plain(f'\n{line}\n'), closing_cited(FORCEPS), plain('\nEND\n'))
+                read = answers.read_finder(finder, CLOSING_QUESTIONS)
+                self.assertEqual((read.malformed, read.cited), (answers.MALFORMED_LINE, {}))
+                self.assertEqual(answers.structural(CLOSING_QUESTIONS, read, document), [])
+                # the checker's reply, under the same rule
+                checker = checker_reply(('VERIFY q1', cited('Stated.', at(BIOPSY)), plain(f'\n{line}\n')))
+                self.assertEqual(answers.read_checker(checker, proposed_by()).malformed, answers.MALFORMED_LINE)
+                self.assertEqual(judge(good_finder(), checker), [])
+        # the control: without the DX line the biopsy question offers its own two passages and the polyp's is no one's
+        read = answers.read_finder(closing_reply(plain('\nEND\n'), closing_cited(FORCEPS)), CLOSING_QUESTIONS)
+        rows = answers.structural(CLOSING_QUESTIONS, read, document)
+        self.assertEqual(len(answers.options(rows[1])), 2)
 
     def test_the_cost_is_a_false_refusal_never_a_false_acceptance(self):
         # recorded on purpose (D-X-83 fails closed): a section word opening a line of plain prose refuses the whole

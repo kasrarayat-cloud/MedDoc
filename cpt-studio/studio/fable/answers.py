@@ -39,8 +39,11 @@ letter: "__ANSWER q2__", "END_OF_SECTIONS"), and whatever stands before that wor
 numbering or lettering ("1.", "2.1", "a)", "(iv)"), quote, table and heading marks and any other punctuation. A word is
 a run of letters - "Answers", "Ending" and "Endoscopy" are other words, but a hyphen is punctuation, so
 "END-OF-SECTIONS" begins with END, and so does "End-stage" (a false refusal) - and a section word joined to a question
-id ("ANSWERq2") is one. Lane C's section words (DX, DXREVIEW, DXMISSED) name no section of these replies and are prose
-here. A reply is MALFORMED - wholly unusable for the step - when any marker-like line is not exactly a marker of its own
+id or a label ("ANSWERq2", "DXD1") is one. The section words are this step's own (ANSWER, VERIFY, END) and, because
+D-X-83 names them for both readers, the diagnosis readers' DX, DXREVIEW and DXMISSED: these open no section of the
+finder's or the checker's reply, so a line they lead ("DX D1 ...", "Dx: tubular adenoma", "DXMISSED") is never exact here
+and refuses the reply (repair round 3: lane A had read them as prose, which accepted a reply the ruling refuses - a DX
+line in the biopsy question's section gave it the next passage as an option). A reply is MALFORMED - wholly unusable for the step - when any marker-like line is not exactly a marker of its own
 kind or END ("ANSWER Q2", "**ANSWER q2**", "__ANSWER q2__", "- ANSWER q2", "1. ANSWER q2", "a. ANSWER q2", "ANSWER 2",
 "ANSWER: q2", "Answer to q2:", "END.", "**END**", the other kind's marker), when its last section runs into the final
 answer - no END line and no fence closes it before the final answer starts, so the final answer would close it and a
@@ -282,9 +285,11 @@ class Reply(NamedTuple):
     malformed: str
 
 
-# The step's own section words (module docstring: the sections; D-X-83): a line whose first word is one of them, read
-# past its emphasis marks and whatever stands before that word, is marker-like.
-_SECTION_WORDS = frozenset(word.casefold() for word in (ANSWER_MARK, VERIFY_MARK, END_MARK))
+# The section words (module docstring: the sections; D-X-83): a line whose first word is one of them, read past its
+# emphasis marks and whatever stands before that word, is marker-like - this step's own, and the diagnosis readers' (lane
+# C's DX, DXREVIEW and DXMISSED, prompts.DX_MARK...), which D-X-83 names for both readers and which open no section here
+_SECTION_WORDS = frozenset(word.casefold() for word in (ANSWER_MARK, VERIFY_MARK, END_MARK, prompts.DX_MARK,
+                                                         prompts.DX_REVIEW_MARK, prompts.DX_MISSED_MARK))
 # an asterisk, markdown's emphasis even inside a word, is removed wherever it stands; an underscore is no letter, so
 # it is read as the mark or the separator it is ("__ANSWER q2__", "END_OF_SECTIONS")
 _EMPHASIS = str.maketrans('', '', '*')
@@ -294,7 +299,10 @@ _NOT_A_LETTER = re.compile(r'[\W\d_]+')  # white space, bullets, numbering, quot
 _LIST_LETTER = re.compile(r'(?:[^\W\d_]|(?=[ivx])x{0,3}(?:ix|iv|v?i{0,3}))[.)\]:](?![^\W\d_])', re.IGNORECASE)
 # a word: a run of letters; a hyphen is punctuation, so "END-OF-SECTIONS" and "End-stage" both begin with END
 _WORD = re.compile(r'[^\W\d_]+')
-_JOINED_ID = re.compile(r'(?:answer|verify)q[0-9]', re.IGNORECASE)  # a section word joined to a question id: "ANSWERq2"
+# a section word joined to an id or a label and its number ("ANSWERq2", "DXD1", "DXMISSEDE1"): the word, at most one
+# letter, then a digit
+_JOINED_ID = re.compile('(?:' + '|'.join(sorted(_SECTION_WORDS, key=len, reverse=True)) + r')[^\W\d_]?[0-9]',
+                        re.IGNORECASE)
 _FENCE = re.compile(r'[ \t]*(?:`{3,}|~{3,})')  # a line opening or closing a fenced block
 
 
