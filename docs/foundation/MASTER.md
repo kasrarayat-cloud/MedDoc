@@ -126,6 +126,7 @@ a pointer and go and read the ruling.**
    | ⚠️ **2026-11-28 — the `RULINGS.md` row above no longer holds:** the index is 154,637 characters, over the read limit again (the `RELAY.md` row still holds: 126,619) | the `READ-PROTOCOL: OVERSIZE` banner at line 3 of `docs/foundation/RULINGS.md` | **read that banner first**: grep by number in both paths, then read by line range, never the whole file |
    | any CLOSED arc — a deploy, a citation, a past item's proof | `docs/foundation/relay/` (26 files) | grep **head AND archives** |
    | any ruling's REASONING — argument, measurements, reversal path | `docs/foundation/rulings/` (5 files) | grep **head AND archives** |
+   | ⚠️ **2026-11-28 — the `rulings/` row above no longer holds its count:** "(5 files)" was true at the 2026-08-26 split (four archives and the README); archives have been added as rulings landed, and it holds 72 tracked files, 71 archives and the README (the `relay/` row's 26 still holds) | `docs/foundation/rulings/` (72 files on 2026-11-28) | grep **head AND archives**: `docs/foundation/rulings/*.md` reads every one |
 
    > **THE MANDATED GREP IS NOW TWO PATHS, AND IT IS STILL ONE COMMAND:**
    >
