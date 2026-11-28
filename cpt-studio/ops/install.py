@@ -4517,7 +4517,9 @@ def coding_note(image_id, env_bytes, revision) -> dict:
     Release 3 (FEATURES-SPEC 9.7 and R3-19's X7; D-F-43; lane A): and 'found_resting', the encounters whose latest
     round rests on a found answer - its context names one (studio.jobs.found_named), as the holds list reads it - ids
     only, their count said in the note: release 2 shows no found answer and its approved report lists none, so a
-    switch-back's declaration names them, and a switch forward shows them again. None when the read could not say;
+    switch-back's declaration names them, and a switch forward shows them again (one the practice answered on the
+    earlier revision's web leaves force before this revision codes its document again: the lead's D-X-103,
+    studio.decisions.replace_unjudged). None when the read could not say;
     CODING_MADE always lists them, so an answer without the key is a stand-in's (the installer's own tests), and the
     record then carries no 'found_resting' - an absence a reader sees, never a count of 0."""
     def uncounted(why):
@@ -4589,7 +4591,8 @@ def found_resting_sentence(count: int) -> str:
     return (f'{count} {"encounter" if count == 1 else "encounters"} ("found_resting") '
             f'{"rests" if count == 1 else "rest"} on a found answer in {"its" if count == 1 else "their"} latest round: '
             'the earlier revision shows none of those found answers and its approved report lists none (a switch '
-            'forward shows them again)')
+            'forward shows them again; one the practice answered on the earlier revision\'s web leaves force before '
+            'this revision codes its document again: the lead\'s D-X-103)')
 
 
 def _is_ids(value) -> bool:
