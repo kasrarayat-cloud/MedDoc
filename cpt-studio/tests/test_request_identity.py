@@ -405,6 +405,8 @@ RELEASE_1_BLOBS = {
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
     'studio/decisions.py': 'adf92a6c91a788abb7b5145fd106bb9edb606c2f',
+    # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
+    'studio/reference/icd10cm.py': 'b632d0775eb7fe878988eebf5235f518ecf92f54',
 }
 
 
