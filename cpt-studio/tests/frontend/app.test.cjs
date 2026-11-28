@@ -266,7 +266,7 @@ async function withPage({ elements = {}, answers = [] } = {}, fn) {
   global.window = { scrollY: 0, scrollTo() {}, matchMedia: () => ({ matches: false }) };
   const kept = ['doc', 'session', 'route', 'routeSerial', 'review', 'answers', 'leaving', 'outdated', 'docKey', 'viewerKey', 'selectedQuote', 'clock', 'reconnecting', 'ack',
     'exporting', 'making', 'made', 'madeRead', 'rereading', 'rereadAfter', 'sessionReadAt', 'standbyOn', 'standbyFails', 'pdfStandby', 'standbyFrame', 'standbyIdle',
-    'pdfStarted', 'list'];
+    'pdfStarted', 'list', 'picks', 'changes', 'rejects', 'dateDraft', 'dateOpen', 'sendNote'];
   const before = Object.fromEntries(kept.map(key => [key, app.state[key]]));
   const idleBefore = { ...app.idle };  // the idle timer's state is the page's too (B5)
   try {
@@ -8987,12 +8987,21 @@ test('R2-19, R2-20, R2-24: the dev preview pages its list and answers the search
   assert.equal(preview.searchAnswer(many, { text: 'é'.repeat(240), before: null })[0], 200, '240 characters are words');
 });
 
-test('R2: the page script and the stylesheet stay 1% under section 8\'s static weight, an early warning (node\'s gzip is not WhiteNoise\'s byte for byte; the bench reads the .gz itself)', () => {
+test('R3 (D-X-71): the page script and the stylesheet stay under their early gates, a warning ahead of the binding gate (WhiteNoise\'s own gzip, tests/test_static_weight.py, over the same record)', () => {
   // node bundles Chromium's zlib, whose level-9 deflate stream differs from Python's (WhiteNoise's compress_gzip):
-  // measured -13..+3 B on styles.css and +148..+197 B on app.js, so a pass here is a pass there with 1% to spare
+  // measured -13..+3 B on styles.css and +148..+197 B on app.js (release 2), so app.js's early gate sits 200 B under its
+  // binding gate and styles.css's at 99% of its own; a baseline not yet recorded keeps both gates closed
+  const weights = JSON.parse(fs.readFileSync(path.join(__dirname, 'static-weight.json'), 'utf8'));
   const gzipped = file => zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length;
-  assert.ok(gzipped(BUNDLE) <= 79200, `app.js: ${gzipped(BUNDLE)} B gzipped by node, the early gate 79,200 (section 8: 80,000)`);
-  assert.ok(gzipped(STYLES) <= 15840, `styles.css: ${gzipped(STYLES)} B gzipped by node, the early gate 15,840 (section 8: 16,000)`);
+  assert.deepEqual(Object.keys(weights.files), ['app.js', 'styles.css']);
+  for (const [name, file] of [['app.js', BUNDLE], ['styles.css', STYLES]]) {
+    const item = weights.files[name];
+    assert.ok(Number.isInteger(item.whitenoise_gzip) && item.whitenoise_gzip > 0, `${name}: release 2's baseline (blob ${item.blob}) is not recorded in static-weight.json; the gate stays closed (D-X-71)`);
+    const binding = item.whitenoise_gzip + item.budget;
+    const early = name === 'app.js' ? binding - item.early.below_binding : Math.floor(binding * item.early.ratio);
+    assert.ok(Number.isInteger(early) && early < binding, `${name}: the early gate ${early} is under the binding gate ${binding}`);
+    assert.ok(gzipped(file) <= early, `${name}: ${gzipped(file)} B gzipped by node, the early gate ${early} (binding ${binding}: release 2's ${item.whitenoise_gzip} + ${item.budget})`);
+  }
 });
 
 // --- I1-13 (session-0): the sign-in page and the account page tell this browser's app tabs they were reached
@@ -9102,4 +9111,405 @@ test('I1-13 (session-0): an app tab acts on what those pages say as on another t
       app.forgetMemory();
     });
   }
+});
+
+// --- release 3 (R3-16, D-X-73, D-X-74): the diagnoses and the answers found in the document ------------------------
+// A document of the asking fixture with every release-3 key filled: two diagnoses with the official list's notes and a
+// CPT line's pointers, a question with a found answer, one with a conflict offered as two options, a found answer in
+// force, one withdrawn, a passage chosen earlier, the corrected date of service. Every other fixture carries the keys
+// empty, and with them the page is release 2's.
+
+const R3_FOUND = 'f9800000-0000-4000-8000-000000000001';
+const R3_CONFLICT = 'f9800000-0000-4000-8000-000000000002';
+const R3_IN_FORCE = 'f9800000-0000-4000-8000-000000000003';
+const R3_WITHDRAWN = 'f9800000-0000-4000-8000-000000000004';
+const R3_CHOSEN = 'f9800000-0000-4000-8000-000000000005';
+const R3_PASSAGE = 'A 12 mm pedunculated polyp in the descending colon was removed.';
+const R3_READING = 'The polyp was removed; the note does not say with what.';
+const R3_PLANNED = 'Upper endoscopy was planned but is not recorded as performed.';
+const R3_CECUM = 'The colonoscope was advanced to the cecum.';
+const R3_HOLD = 'Answers found in the document are paused; answer the question yourself.';
+const r3Choice = passage => `The document says: «${passage}»`;
+
+function r3Diagnosis(line, letter, code, extra = {}) {
+  return { line, letter, code, title: 'A synthetic official title', status: 'ready', status_label: 'Ready for approval', reason: 'Stated by the provider.',
+    second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: R3_PASSAGE, page: null }],
+    reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-11-05).', checked_on_read: false },
+    decision: null, allowed_actions: ['approve', 'reject'], ...extra };
+}
+
+function r3Doc() {
+  const doc = clone(fixture('encounter-awaiting-answer.json'));
+  const [first, second] = doc.questions;
+  first.found = { id: R3_FOUND, state: 'found', reading: R3_READING, quotes: [{ text: R3_PASSAGE, page: null }], options: [] };
+  second.found = { id: R3_CONFLICT, state: 'conflicting', reading: null, quotes: [{ text: R3_PLANNED, page: null }, { text: R3_CECUM, page: null }],
+    options: [{ text: R3_PLANNED, page: null, choice: r3Choice(R3_PLANNED) }, { text: R3_CECUM, page: null, choice: r3Choice(R3_CECUM) }] };
+  doc.diagnoses = [r3Diagnosis('D1', 'A', 'K63.5'), r3Diagnosis('D2', 'B', 'Z12.11')];
+  doc.codes[0].diagnoses = [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D2', code: 'Z12.11' }];
+  doc.codes[0].second_check_diagnoses = [{ letter: 'B', line: 'D2', code: 'Z12.11' }, { letter: null, line: 'D9', code: null }];
+  doc.codes[1].reference = { text: 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.' };
+  doc.answers = [
+    { question: 'Was a biopsy taken?', answer: '', by: 'Reviewer', at: '2026-11-20T09:00:00Z', kind: 'found', id: R3_IN_FORCE,
+      quotes: [{ text: R3_PASSAGE, page: null }], reading: 'A biopsy was taken.', withdrawn: null, can_change: true },
+    { question: 'How many polyps?', answer: '', by: 'CPT Studio', at: '2026-11-20T09:01:00Z', kind: 'found', id: R3_WITHDRAWN,
+      quotes: [{ text: R3_CECUM, page: null }], reading: 'Two.', withdrawn: '2026-11-22T10:00:00Z', can_change: true },
+    { question: 'Which site?', answer: r3Choice(R3_CECUM), by: 'Reviewer', at: '2026-11-20T09:02:00Z', kind: 'chosen', id: R3_CHOSEN,
+      quotes: [{ text: R3_CECUM, page: null }], reading: null, withdrawn: null, can_change: false },
+  ];
+  doc.service_date_corrected = { date: '2026-11-06', by: 'Owner', at: '2026-11-21T09:00:00Z' };
+  doc.can_correct_date = true;
+  return doc;
+}
+
+test('R3: the release-3 document matches the contract, and with the keys empty every fixture draws as release 2 did', () => {
+  assert.deepEqual(contractProblems(r3Doc(), CONTRACT.encounter, 'r3'), []);
+  for (const name of ENCOUNTERS) {
+    const doc = fixture(name);
+    const page = dom(render(doc));
+    for (const absent of ['.found-box', '#diagnosesSection', '.date-panel', '.found-banner', '.code-pointers', '[data-found-pick]', '[data-action="send-changes"]']) {
+      assert.equal(page.one(absent), null, `${name}: ${absent}`);
+    }
+    const drafts = new Map(app.questionsOf(doc).map(question => [question.id, 'An answer.']));
+    const payload = app.answersPayload(doc, drafts, new Map(), { changes: new Map(), rejects: new Set(), date: '2026-11-06' });
+    if (typeof payload === 'object') assert.deepEqual(Object.keys(payload), ['answers'], `${name}: release 2's body`);
+  }
+  assert.ok(app.PHASES.includes('answering') && app.isBusy({ progress: { phase: 'answering' } }));
+});
+
+test('R3: a found answer shows its passages, the coding review\'s reading under its own label, Use and Not right with neither pressed, and his box empty', () => {
+  const doc = r3Doc();
+  const row = dom(render(doc)).all('li.question-row')[0];
+  const box = row.one('.found-box');
+  assert.equal(box.one('.found-label').text, 'Found in the document');
+  assert.deepEqual(box.all('button.code-quote').map(button => [button.attr('data-quote'), button.one('q').text]), [[`found:${R3_FOUND}#0`, R3_PASSAGE]]);
+  assert.equal(box.one('.found-reading').text, `The coding review read this as: ${R3_READING}`);
+  assert.ok(!box.all('button.code-quote').some(button => button.text.includes(R3_READING)), 'the reading is never shown as the document\'s words');
+  assert.deepEqual(box.all('[data-found-pick]').map(button => [button.text, button.attr('aria-pressed')]), [['Use', 'false'], ['Not right', 'false']]);
+  const answer = row.one('textarea[data-answer]');
+  assert.ok(answer, 'he may still answer in his own words');
+  assert.equal(answer.text, '', 'his box is never filled for him');
+  // pressed: Use hides his box (the found answer is his answer); Not right keeps it
+  const used = dom(app.questionsPanel(doc, ui(doc, { picks: new Map([[doc.questions[0].id, 'use']]) }))).all('li.question-row')[0];
+  assert.equal(used.one('textarea[data-answer]'), null);
+  assert.equal(used.one('[data-found-pick="use"]').attr('aria-pressed'), 'true');
+  const rejected = dom(app.questionsPanel(doc, ui(doc, { picks: new Map([[doc.questions[0].id, 'reject']]) }))).all('li.question-row')[0];
+  assert.ok(rejected.one('textarea[data-answer]'));
+  // a viewer sees the found answer and picks nothing
+  const viewer = clone(doc);
+  viewer.permissions.can_review = false;
+  assert.equal(dom(render(viewer)).one('[data-found-pick]'), null);
+});
+
+test('R3: one send carries only what he clicked: Use, Not right, a chosen passage with its exact text, Not documented', () => {
+  const doc = r3Doc();
+  const [first, second] = doc.questions.map(question => question.id);
+  const send = (picks, drafts = new Map()) => app.answersPayload(doc, drafts, new Map(picks));
+  assert.equal(send([]), 'Write an answer to at least one question, then send.', 'nothing clicked, nothing typed: nothing to send');
+  assert.deepEqual(send([[first, 'use']]), { answers: [], found: [{ found_answer: R3_FOUND, use: true }] });
+  assert.deepEqual(send([[first, 'use']], new Map([[first, 'typed too']])), { answers: [], found: [{ found_answer: R3_FOUND, use: true }] }, 'a used answer is his answer');
+  assert.deepEqual(send([[first, 'reject']], new Map([[first, 'With forceps.']])),
+    { answers: [{ question_id: first, text: 'With forceps.' }], found: [{ found_answer: R3_FOUND, use: false }] });
+  assert.deepEqual(send([], new Map([[first, 'With forceps.']])), { answers: [{ question_id: first, text: 'With forceps.' }] }, 'a found answer left alone is neither used nor rejected');
+  assert.deepEqual(send([[second, 'option:1']]), { answers: [{ question_id: second, text: r3Choice(R3_CECUM), chosen_from: R3_CONFLICT }] });
+  assert.deepEqual(send([[second, 'Not documented']]), { answers: [{ question_id: second, text: 'Not documented' }] });
+  assert.deepEqual(send([[second, 'other']], new Map([[second, 'It was not done.']])), { answers: [{ question_id: second, text: 'It was not done.' }] });
+  assert.equal(send([[second, 'option:7']]), 'Write an answer to at least one question, then send.');
+  assert.equal(send([], new Map([[second, 'typed without Other']])), 'Write an answer to at least one question, then send.', 'with options, his words go through Other');
+});
+
+test('R3: a conflict with two located passages is offered as options beside Not documented and Other, none checked; with one it is help, never an option', () => {
+  const doc = r3Doc();
+  const row = dom(render(doc)).all('li.question-row')[1];
+  assert.equal(row.one('.found-label').text, 'The document says different things:');
+  const radios = row.all('input[type="radio"]');
+  assert.deepEqual(radios.map(radio => radio.attr('value')), ['option:0', 'option:1', 'Not documented', 'other']);
+  assert.ok(radios.every(radio => radio.attr('checked') === null), 'nothing is pre-selected');
+  assert.deepEqual(row.all('.found-option').map(option => option.text.trim()).slice(0, 2).map(words => words.startsWith(R3_PLANNED) || words.startsWith(R3_CECUM)), [true, true]);
+  assert.deepEqual(row.all('button.code-quote').map(button => button.attr('data-quote')), [`found:${R3_CONFLICT}#0`, `found:${R3_CONFLICT}#1`]);
+  assert.equal(row.one('textarea[data-answer]'), null, 'his own words through Other');
+  const picked = dom(app.questionsPanel(doc, ui(doc, { picks: new Map([[doc.questions[1].id, 'option:0']]) }))).all('li.question-row')[1];
+  assert.equal(picked.one('.found-chosen').text, r3Choice(R3_PLANNED), 'shown read-only as his answer');
+  assert.ok(dom(app.questionsPanel(doc, ui(doc, { picks: new Map([[doc.questions[1].id, 'other']]) }))).all('li.question-row')[1].one('textarea[data-answer]'));
+  // one located passage: the server offers no option; the passage is help and his box stays
+  const one = r3Doc();
+  one.questions[1].found = { ...one.questions[1].found, quotes: [{ text: R3_PLANNED, page: null }], options: [] };
+  const help = dom(render(one)).all('li.question-row')[1];
+  assert.equal(help.one('input[type="radio"]'), null);
+  assert.deepEqual(help.all('button.code-quote').map(button => button.one('q').text), [R3_PLANNED]);
+  assert.ok(help.one('textarea[data-answer]'));
+  // an options list the page cannot read whole offers none: never some passages and not others
+  const partial = r3Doc();
+  partial.questions[1].found.options[1] = { text: R3_CECUM, page: null };
+  assert.equal(dom(render(partial)).all('li.question-row')[1].one('input[type="radio"]'), null);
+});
+
+test('R3: not found in the document is said, and the question stays his', () => {
+  const doc = r3Doc();
+  doc.questions[0].found = { id: R3_FOUND, state: 'not_found', reading: null, quotes: [], options: [] };
+  const row = dom(render(doc)).all('li.question-row')[0];
+  assert.equal(row.one('.found-none').text, 'Not found in the document.');
+  assert.ok(row.one('textarea[data-answer]'));
+  assert.equal(row.one('[data-found-pick]'), null);
+});
+
+test('R3: earlier answers: a found one with Change and Not right, a withdrawn one keeping Change, a chosen one labelled, and Send changes with no open question', () => {
+  const doc = r3Doc();
+  doc.questions = [];
+  const panel = dom(app.answersPanel(doc, ui(doc)));
+  const [inForce, withdrawn, chosen] = panel.all('li.answer-item');
+  assert.equal(inForce.one('.found-label').text, 'Found in the document');
+  assert.equal(inForce.one('.found-reading').text, 'The coding review read this as: A biopsy was taken.');
+  assert.deepEqual(inForce.all('button.code-quote').map(button => button.attr('data-quote')), [`answer:${R3_IN_FORCE}#0`]);
+  assert.deepEqual(inForce.all('.found-actions button').map(button => button.text), ['Change', 'Not right']);
+  assert.equal(withdrawn.one('.found-none').text, 'Withdrawn by CPT Studio on 22 Nov 2026. Answer this question yourself.');
+  assert.deepEqual(withdrawn.all('.found-actions button').map(button => button.text), ['Change']);
+  assert.equal(chosen.one('.found-label').text, 'Chosen between passages that say different things');
+  assert.equal(chosen.one('.answer-text').text, r3Choice(R3_CECUM));
+  assert.equal(chosen.one('.found-actions'), null);
+  // Send changes: there whenever something waits, hidden while nothing does
+  assert.equal(panel.one('[data-action="send-changes"]').attr('hidden'), '');
+  const waiting = dom(app.answersPanel(doc, ui(doc, { rejects: new Set([R3_IN_FORCE]) })));
+  assert.equal(waiting.one('[data-action="send-changes"]').attr('hidden'), null);
+  assert.equal(waiting.one('[data-answer-reject]').attr('aria-pressed'), 'true');
+  const changed = dom(app.answersPanel(doc, ui(doc, { changes: new Map([[R3_WITHDRAWN, 'Three polyps.']]) })));
+  assert.equal(changed.one('textarea[data-change]').text, 'Three polyps.');
+  assert.equal(changed.one('[data-action="send-changes"]').attr('hidden'), null);
+  // what it sends, with no typed answer: a change alone, a Not right alone, a date alone
+  const held = extra => app.answersPayload(doc, new Map(), new Map(), { changes: new Map(), rejects: new Set(), date: '', ...extra });
+  assert.deepEqual(held({ changes: new Map([[R3_WITHDRAWN, ' Three polyps. ']]) }), { answers: [], changes: [{ found_answer: R3_WITHDRAWN, text: 'Three polyps.' }] });
+  assert.deepEqual(held({ rejects: new Set([R3_IN_FORCE]) }), { answers: [], found: [{ found_answer: R3_IN_FORCE, use: false }] });
+  assert.deepEqual(held({ rejects: new Set([R3_WITHDRAWN]) }), 'Write an answer to at least one question, then send.', 'a withdrawn answer is not in force: Change only');
+  assert.deepEqual(held({ date: '2026-11-07' }), { answers: [], service_date: '2026-11-07' });
+  assert.equal(held({ changes: new Map([[R3_IN_FORCE, '   ']]) }), 'Write an answer to at least one question, then send.', 'a change needs its text');
+  // while a job runs, nothing is offered
+  const busy = clone(doc);
+  Object.assign(busy.progress, { phase: 'answering', busy: true });
+  assert.equal(dom(app.answersPanel(busy, ui(busy, { rejects: new Set([R3_IN_FORCE]) }))).one('.found-actions'), null);
+  assert.equal(app.changesWaiting(busy, { rejects: new Set([R3_IN_FORCE]) }), false);
+});
+
+test('R3: the date of service: corrected by whom and when beside the date entered, and Correct the date of service only for a reviewer while no job runs', () => {
+  const doc = r3Doc();
+  const panel = dom(app.datePanel(doc, ui(doc)));
+  assert.equal(panel.one('p').text, 'Date of service corrected by Owner on 21 Nov 2026: 6 Nov 2026 (entered at upload: 5 Nov 2026).');
+  assert.equal(panel.one('[data-action="correct-date"]').text, 'Correct the date of service');
+  assert.equal(panel.one('#correctDate'), null, 'the field opens on the member\'s click');
+  const open = dom(app.datePanel(doc, ui(doc, { dateOpen: true, date: '2026-11-07' })));
+  assert.equal(open.one('#correctDate').attr('value'), '2026-11-07');
+  assert.equal(open.one('[data-action="send-changes"]').attr('hidden'), null);
+  assert.match(dom(render(doc)).one('.review-meta').text, /Date of service 6 Nov 2026/);
+  for (const change of [d => { d.can_correct_date = false; }, d => { d.permissions.can_review = false; }, d => { Object.assign(d.progress, { phase: 'queued', busy: true }); }]) {
+    const other = r3Doc();
+    change(other);
+    assert.equal(dom(app.datePanel(other, ui(other))).one('[data-action="correct-date"]'), null);
+  }
+  const none = r3Doc();
+  Object.assign(none, { service_date_corrected: null, can_correct_date: false });
+  assert.equal(app.datePanel(none, ui(none)), '');
+  assert.deepEqual(app.answersPayload({ ...none, questions: [] }, null, null, { date: '2026-11-07' }), 'Write an answer to at least one question, then send.', 'never sent where it cannot be corrected');
+});
+
+test('R3: the automatic round\'s banner names how many answers found in the document it used', () => {
+  const doc = r3Doc();
+  doc.round.automatic = true;
+  assert.equal(dom(render(doc)).one('.found-banner').text, 'This coding review used 1 answer found in the document. You can change any of them below.');
+  doc.answers.push({ ...doc.answers[0], id: 'f9800000-0000-4000-8000-000000000006' });
+  assert.match(dom(app.automaticBanner(doc)).one('.found-banner').text, /^This coding review used 2 answers found in the document\./);
+  doc.round.automatic = false;
+  assert.equal(app.automaticBanner(doc), '');
+});
+
+test('R3: the diagnoses after the codes and never inside their list; each decided by its own line; the pointers and the CPT-line fact on a code row', () => {
+  const doc = r3Doc();
+  const page = dom(render(doc));
+  assert.equal(page.all('#codesList > li').length, doc.codes.length, 'the walk counts the code list');
+  const section = page.one('#diagnosesSection');
+  assert.equal(section.one('h2').text, 'Diagnoses (ICD-10-CM)');
+  assert.deepEqual(section.all('li.code-row').map(row => row.attr('data-line')), ['D1', 'D2']);
+  assert.deepEqual(section.all('[data-decision]').map(button => [button.attr('data-line'), button.attr('data-decision')]),
+    [['D1', 'approve'], ['D1', 'reject'], ['D2', 'approve'], ['D2', 'reject']]);
+  assert.match(section.one('.dx-note').text, /^Valid for submission in ICD-10-CM FY2027/);
+  assert.equal(section.one('.code-number').text, 'A K63.5');
+  assert.equal(app.findLine(doc, 'D2')?.code, 'Z12.11');
+  assert.equal(app.lineOf(doc.diagnoses[0], doc), 'D1');
+  const [first, second] = page.all('#codesList > li');
+  assert.deepEqual(first.all('.code-pointers').map(line => line.text), ['Diagnoses: A K63.5 · B Z12.11', 'Second check suggests: B Z12.11 · D9 names no diagnosis']);
+  assert.ok(second.all('.code-hint').some(line => line.text === 'Z1211 is ICD-10-CM Z12.11, not a CPT or HCPCS code.'));
+  // more than a claim holds is said, never dropped; a code no decision holds says so
+  const many = r3Doc();
+  many.diagnoses = Array.from({ length: 13 }, (_, n) => r3Diagnosis(`D${n + 1}`, n < 12 ? 'ABCDEFGHIJKL'[n] : null, `K${String(n).padStart(2, '0')}.9`));
+  many.codes[0].diagnoses = many.diagnoses.slice(0, 5).map(item => ({ letter: item.letter, line: item.line, code: item.code }));
+  const crowded = dom(render(many));
+  assert.equal(crowded.all('#diagnosesSection li.code-row').length, 13);
+  assert.ok(crowded.all('.code-hint').some(line => line.text === 'A claim lists at most 12 diagnoses; the biller chooses.'));
+  assert.ok(crowded.all('.code-hint').some(line => line.text === 'A claim line points to at most 4 diagnoses; the biller chooses.'));
+  const held = r3Doc();
+  held.diagnoses[0] = r3Diagnosis('D1', 'A', 'K63.5 (polyp)', { allowed_actions: [] });
+  assert.ok(dom(render(held)).one('#diagnosesSection').all('.code-hint').some(line => line.text === 'This code cannot be approved here.'));
+});
+
+test('R3: a found passage, a conflict\'s option and an earlier answer\'s passage are found and shown as a code\'s are', () => {
+  const saved = app.state.doc;
+  try {
+    app.state.doc = r3Doc();
+    assert.deepEqual(app.findQuote(`found:${R3_FOUND}#0`)?.quote, { text: R3_PASSAGE, page: null });
+    assert.deepEqual(app.findQuote(`found:${R3_CONFLICT}#1`)?.quote, { text: R3_CECUM, page: null });
+    assert.deepEqual(app.findQuote(`answer:${R3_CHOSEN}#0`)?.quote, { text: R3_CECUM, page: null });
+    assert.deepEqual(app.findQuote('D1#0')?.quote, { text: R3_PASSAGE, page: null });
+    assert.equal(app.findQuote(`found:${R3_FOUND}#5`), null);
+    assert.ok(dom(app.quotesPanel(app.state.doc)).all('[data-quote]').some(button => button.attr('data-quote') === 'D1#0'), 'the quotes panel lists the diagnoses\' passages');
+  } finally {
+    app.state.doc = saved;
+  }
+});
+
+test('R3: the progress step "Looking for answers in the document" in both of its places', () => {
+  assert.deepEqual(app.progressSteps('answering').map(step => [step.label, step.state]),
+    [['Reading', 'done'], ['Checking', 'done'], ['Looking for answers in the document', 'active'], ['Finished', 'waiting']]);
+  const doc = r3Doc();
+  Object.assign(doc.progress, { phase: 'answering', busy: true, can_stop: true });
+  const panel = dom(app.progressPanel(doc, ui(doc)));
+  assert.equal(panel.one('h2').text, 'Looking for answers in the document');
+  assert.deepEqual(app.progressSteps('done').map(step => step.label), ['Reading', 'Checking', 'Finished'], 'a finished review keeps release 2\'s three steps');
+});
+
+test('R3: what he picked of the found answers goes at every end, as the page\'s other memory does (R2-18)', async () => {
+  await withPage({}, async () => {
+    Object.assign(app.state, { doc: r3Doc(), picks: new Map([['q', 'use']]), changes: new Map([[R3_IN_FORCE, 'His words.']]), rejects: new Set([R3_IN_FORCE]),
+      dateDraft: '2026-11-07', dateOpen: true, sendNote: { id: 'x', place: 'answers', text: R3_HOLD } });
+    app.clearScreen();
+    assert.equal(app.state.doc, null, 'the found passages went with the document');
+    assert.deepEqual([app.state.picks.size, app.state.changes.size, app.state.rejects.size, app.state.dateDraft, app.state.dateOpen, app.state.sendNote], [0, 0, 0, '', false, null]);
+  });
+});
+
+test('R3: a hold refusing "Use": its sentence stays in the panel across a redraw, and nothing he picked is lost', async () => {
+  const doc = r3Doc();
+  const first = doc.questions[0].id;
+  await withPage({ answers: [{ status: 409, body: { error: R3_HOLD } }] }, async ({ calls, element }) => {
+    Object.assign(app.state, { doc, route: null, answers: new Map(), picks: new Map([[first, 'use']]) });
+    await app.sendAnswers(fakeElement());
+    assert.deepEqual(posted(calls), [{ url: `/api/encounters/${doc.id}/answers`, body: { answers: [], found: [{ found_answer: R3_FOUND, use: true }] } }]);
+    assert.equal(element('#answersError').textContent, R3_HOLD);
+    assert.equal(app.state.picks.get(first), 'use');
+    const redrawn = dom(app.questionsPanel(doc, app.uiState())).one('#answersError');
+    assert.deepEqual([redrawn.text, redrawn.attr('hidden')], [R3_HOLD, null]);
+  });
+});
+
+test('R3: a diagnosis is approved with the diagnosis attestation, a code with the code\'s', async () => {
+  const doc = r3Doc();
+  const session = fixture('session.json');
+  await withPage({ elements: { reviewAckBox: fakeElement({ checked: true }), reviewNote: fakeElement({ value: '' }) } }, async ({ calls, element }) => {
+    Object.assign(app.state, { doc, session, route: null });
+    await app.handleDecision('approve', 'D1', fakeElement());
+    assert.equal(element('#reviewAckText').textContent, session.diagnosis_acknowledgement);
+    assert.equal(element('#reviewCode').textContent, 'K63.5');
+    await app.submitReview({ preventDefault() {} });
+    const [body] = posted(calls).map(call => call.body);
+    assert.deepEqual([body.line, body.code, body.action, body.acknowledgement], ['D1', 'K63.5', 'approve', session.diagnosis_acknowledgement]);
+    assert.notEqual(session.diagnosis_acknowledgement, session.acknowledgement);
+  });
+});
+
+test('R3 (D-X-72): the preview plays the answer step and takes the answers POST as the server does, a send with no typed answer included', () => {
+  const asking = preview.releaseThreeAsking();
+  assert.deepEqual(contractProblems(asking, CONTRACT.encounter, 'asking'), []);
+  assert.deepEqual(asking.questions.map(question => question.found?.state), ['found', 'conflicting', 'not_found']);
+  assert.equal(asking.questions[1].found.options.length, 2);
+  const note = preview.SYNTHETIC_DOCUMENTS['synthetic-colonoscopy-note.txt'].pages[0];
+  for (const question of asking.questions) for (const quote of question.found.quotes) assert.ok(note.includes(quote.text), 'a passage of the played document');
+  const answering = preview.answeringStage();
+  assert.deepEqual(contractProblems(answering, CONTRACT.encounter, 'answering'), []);
+  assert.deepEqual([answering.progress.phase, answering.progress.busy], ['answering', true]);
+  const automatic = preview.automaticAnswers({ answers: [], started: Date.parse('2026-11-20T10:00:00Z') });
+  assert.deepEqual(automatic.map(item => [item.kind, item.by, item.withdrawn]), [['found', 'CPT Studio', null], ['found', 'CPT Studio', '2026-11-20T10:00:00Z']]);
+  const session = fixture('session.json');
+  const answer = body => preview.answersAnswer(asking, body, session);
+  const [first, second, third] = asking.questions;
+  const ok = [201, { round: { number: 2, trigger: 'answers', finished_at: null, automatic: false } }];
+  assert.deepEqual(answer({ answers: [] }), [400, { error: 'Write an answer to at least one question.', details: {} }]);
+  assert.deepEqual(answer({ answers: [{ question_id: third.id, text: 'Not recorded.' }] }), ok, 'release 2\'s send');
+  assert.deepEqual(answer({ answers: [], found: [{ found_answer: first.found.id, use: true }] }), ok, 'a found answer used, no typed answer');
+  assert.deepEqual(answer({ found: [{ found_answer: second.found.id, use: true }] }), [409, { error: preview.CHANGED, details: {} }], 'a conflict is never "used"');
+  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: second.found.options[1].choice, chosen_from: second.found.id }] }), ok);
+  assert.deepEqual(answer({ answers: [{ question_id: second.id, text: `${second.found.options[1].choice} (edited)`, chosen_from: second.found.id }] })[0], 400);
+  assert.deepEqual(answer({ service_date: '2026-11-07' }), ok);
+  assert.deepEqual(answer({ service_date: '2026-11-7' })[0], 400);
+  assert.deepEqual(preview.answersAnswer({ ...asking, can_correct_date: false }, { service_date: '2026-11-07' }, session)[0], 400);
+  const earlier = { ...asking, questions: [], answers: automatic };
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[1].id, text: 'Done.' }] }, session), ok, 'a withdrawn answer keeps Change');
+  assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[0].id, use: false }] }, session), ok, 'Not right alone');
+  assert.deepEqual(preview.answersAnswer(earlier, { found: [{ found_answer: automatic[1].id, use: false }] }, session)[0], 409, 'a withdrawn answer is not in force');
+  assert.deepEqual(preview.answersAnswer(earlier, { changes: [{ found_answer: automatic[0].id, text: '  ' }] }, session)[0], 400);
+  preview.flags.hold = true;
+  try {
+    assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: true }] }), [409, { error: preview.HOLD, details: {} }]);
+    assert.deepEqual(answer({ found: [{ found_answer: first.found.id, use: false }] }), ok, 'the hold pauses "Use" only');
+  } finally {
+    preview.flags.hold = false;
+  }
+  assert.equal(preview.HOLD, R3_HOLD);
+});
+
+test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with the diagnosis attestation, and every send plays one more round', () => {
+  const session = fixture('session.json');
+  // a code line is approved with the code attestation, never the diagnosis one (R3-9)
+  const same = fixture('encounter-same-code.json');
+  const approveM1 = acknowledgement => preview.decisionAnswer(same, { round: 2, line: 'M1', code: '45380', action: 'approve', acknowledgement, note: '' }, session);
+  assert.equal(approveM1(session.diagnosis_acknowledgement)[0], 400);
+  assert.equal(approveM1(session.acknowledgement)[0], 201, 'the control');
+  // a document of this test's own, played through the answer step as an upload after POST /__preview__/release3 is
+  const id = 'f9900000-0000-4000-8000-0000000000a1';
+  preview.startPlay(id, { at: Date.parse('2026-11-20T08:00:00Z'), answers: [], round: 1, trigger: 'upload', release3: true,
+    title: 'synthetic-colonoscopy-note', name: 'synthetic-colonoscopy-note.txt', kind: 'upload', mediaType: 'text/plain', size: 64,
+    context: { service_date: null, insurance: 'medicare' } });
+  // each read plays it one stage on, as the page's polling does; the first settled reading is what the page then shows
+  const settled = () => {
+    for (let read = 0; read < 12; read += 1) {
+      const doc = preview.encounterFor(id, true);
+      if (!doc.progress.busy) return doc;
+    }
+    throw new Error('the played document never settled');
+  };
+  try {
+    const first = settled();
+    assert.deepEqual([first.round.number, first.round.trigger, first.diagnoses.map(item => item.line)], [1, 'upload', ['D1', 'D2']]);
+    // a diagnosis line is decided as a code line is (R3-9): by the round shown, its line and its code, an approval with
+    // the session's diagnosis_acknowledgement - lane M's walk approves D1 through the dialog on this round
+    const decide = extra => preview.decisionAnswer(first, { round: 1, line: 'D1', code: 'K63.5', action: 'approve',
+      acknowledgement: session.diagnosis_acknowledgement, note: '', ...extra }, session);
+    const [status, made] = decide();
+    assert.equal(status, 201);
+    assert.deepEqual([made.line, made.code, made.action, made.by], ['D1', 'K63.5', 'approve', 'Reviewer']);
+    assert.equal(decide({ acknowledgement: session.acknowledgement })[0], 400, 'the code attestation never approves a diagnosis');
+    assert.equal(decide({ line: 'D2', code: 'Z12.11', action: 'reject', acknowledgement: '' })[0], 201);
+    for (const stale of [{ code: 'K63.9' }, { line: 'D3' }, { round: 2 }]) {
+      assert.deepEqual(decide(stale), [409, { error: preview.CHANGED, details: {} }], JSON.stringify(stale));
+    }
+    assert.equal(decide({ action: 'revoke', acknowledgement: '', decision: made.id })[0], 409, 'an undecided diagnosis takes no Undo');
+    // every send the document accepts plays one more round, numbered as the send's answer says (lane M's change.new_round)
+    const send = (doc, body) => {
+      const [code, answer] = preview.answersAnswer(doc, body, session);
+      assert.equal(code, 201, JSON.stringify(body));
+      const next = settled();
+      assert.deepEqual([next.round.number, next.round.trigger], [doc.round.number + 1, 'answers']);
+      assert.equal(answer.round.number, next.round.number, 'the round the answer names is the one that plays');
+      return next;
+    };
+    const second = send(first, { found: [{ found_answer: first.questions[0].found.id, use: true }] });
+    const used = second.answers.find(item => item.kind === 'found');
+    assert.ok(used, 'the used found answer is among the earlier answers');
+    const third = send(second, { answers: [], changes: [{ found_answer: used.id, text: 'Removed with a cold snare.' }] });
+    assert.equal(third.round.number, 3, 'a second send is round 3, never round 2 again');
+    // the automatic round is one more round too, and a send after it one more again
+    assert.equal(preview.beginAutomatic(id), true);
+    const automatic = settled();
+    assert.deepEqual([automatic.round.number, automatic.round.automatic], [4, true]);
+    const inForce = automatic.answers.find(item => item.kind === 'found' && !item.withdrawn);
+    assert.equal(send(automatic, { found: [{ found_answer: inForce.id, use: false }] }).round.number, 5);
+  } finally {
+    preview.plays.delete(id);
+  }
+  assert.equal(preview.beginAutomatic(id), false, 'no played upload, no automatic round');
 });
