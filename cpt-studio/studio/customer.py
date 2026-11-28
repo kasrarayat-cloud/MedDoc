@@ -59,8 +59,11 @@ from datetime import date as dt_date, timezone as dt_timezone
 from types import SimpleNamespace
 from typing import NamedTuple, Optional
 
+from django.contrib.postgres.expressions import ArraySubquery
 from django.db import DatabaseError, connection, transaction
-from django.db.models import Exists, OuterRef, Q, Subquery
+from django.db.models import CharField, Count, Exists, JSONField, Max, OuterRef, Q, Subquery
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
+from django.db.models.functions import Cast
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
@@ -101,9 +104,9 @@ ALSO_UNPLACED = 'Another review by the second check names none of these lines, s
 # A note on the encounter for each review that belongs to no line (FIX-SPEC-2 section 3), with its reason as written
 UNPLACED_NOTE = 'The second check made a comment that could not be tied to one line'
 # Release 3 (D-X-52; refutation round 1, truth-0): a diagnosis review no D line holds sends every D and E line to review,
-# so a D line can be reached by one that names ANOTHER of the diagnosis lines (not with that line's code): neither
-# release 2 sentence above is true of it, so it reads release 2's own words, joined - no new words (2.8); laneU
-# NEEDS.md asks the lead to confirm them
+# so a D line can be reached by one that names ANOTHER of the diagnosis lines - by its line or by its code (refutation
+# round 2, repairs-3) - and not this line: neither release 2 sentence above is true of it, so it reads release 2's own
+# words, joined - no new words (2.8); laneU NEEDS.md asks the lead to confirm them
 REACHED_CHECK = f'{UNPLACED_NOTE}, so this code needs your review.'
 OPERATOR = 'CPT Studio'  # who an act of anyone but a member of the workspace reads as (a platform operator's)
 STOPPING_MESSAGE = 'Stopping. A step that is already running finishes; nothing after it starts.'
@@ -978,15 +981,95 @@ def approved_lines(round_, current) -> list:
             and current[row['line']].action == models.CodeDecision.APPROVE]
 
 
-def export_current(export, latest_round_id, last_decision_at=None) -> bool:
+def export_current(export, latest_round_id, last_decision_at=None, step=None) -> bool:
     """Whether ``export`` is current: made from the latest round, and no decision on that round recorded after it - and
-    (release 3) nothing it prints changed since without a decision: no act on a found answer of the document recorded
-    after it, and no ICD-10-CM release loaded after it for a round whose notes are checked again on reading (the marks
-    with_changed_after reads in the same statement as the export; an export read without them is judged as before). The
-    page's rule, and the rule a request for the same report reuses a stored copy by (release 1, C5: studio.exports)."""
+    (release 3) nothing else it prints changed since: the state it carries is the state now (changed_since, the lead's
+    D-X-84; with_changed_after reads both in the same statement as the export, and an export read without them is judged
+    as before). ``step``: whether the answer step is on now for the document's workspace (answer_step), which a draft's
+    state is checked against - read by the caller only when a draft needs it (wants_step). A decision locks the
+    document's row, as making a report does, so the two never overlap and their times order them. The page's rule, and
+    the rule a request for the same report reuses a stored copy by (release 1, C5: studio.exports)."""
     return (export.round_id == latest_round_id
             and (last_decision_at is None or last_decision_at <= export.created_at)
-            and not getattr(export, 'answered_after', False) and not getattr(export, 'loaded_after', False))
+            and not changed_since(export, step))
+
+
+# The state a stored report carries (the lead's D-X-84; refutation round 2, repairs-0 to -2): what it was made from,
+# recorded on its export.created audit row under MADE_FROM (studio.exports.create) - its round is the export's own column
+# - and checked against the state now whenever the report is listed or would be answered again. States are compared by
+# what was committed, never by when a row was inserted: a row's time is its INSERT's, while a report reads what is
+# committed when it reads, so a withdrawal or an ICD-10-CM install in flight while a report was made - its rows inserted
+# earlier, committed later - left the time order claiming the report saw them (round 2's HIGH). It is read BEFORE the
+# report's snapshot, in the same transaction, so what a report prints is never older than the state it records: a
+# change committed between the two only makes the next request make it again.
+EXPORT_MADE = 'export.created'  # the audit row exports.create writes beside the export, in its transaction
+MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_state; a draft adds 'offers')
+
+
+def report_state(encounter_id) -> dict:
+    """What a report of the document made now is made from (D-X-84), besides its round - read in the export's
+    transaction before its snapshot (studio.exports.create):
+
+        acts    [how many acts there are on the document's found answers, the newest one's id or None]: the acts are
+                append-only (FoundAnswerAction refuses an update and a delete), so any act committed later changes the
+                pair, whenever it was inserted - an operator's withdrawal included, which starts no round and records
+                no decision (R3-13), yet both reports print it (R3-17)
+        lists   the installed ICD-10-CM releases' versions, sorted: a release is never changed or removed
+                (DiagnosisRelease), so one committed later changes the set, whenever its row was inserted
+
+    Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
+    action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
+    acts = {'n': 0, 'newest': None}
+    if action_model is not None:
+        acts = action_model.objects.filter(found_answer__round__encounter_id=encounter_id).aggregate(
+            n=Count('pk'), newest=Max('pk'))
+    lists = sorted(release_model.objects.values_list('version', flat=True)) if release_model is not None else []
+    return {'acts': [acts['n'], acts['newest']], 'lists': lists}
+
+
+def answer_step(workspace) -> bool:
+    """Whether the answer step is on now for ``workspace`` (feature_modes: 'show' or 'auto', inside the features' scope):
+    what a draft lists of the answers found in the document follows it (studio.exports.release_3_snapshot)."""
+    return feature_modes(workspace)[1] != OFF
+
+
+def wants_step(export) -> bool:
+    """Whether checking ``export``'s state needs the answer step now (answer_step): a draft whose state says whether it
+    listed what its round offers of the answers found ('offers' True or False, D-X-84; None when the round offers none,
+    so the step's switch changes nothing it prints)."""
+    made = getattr(export, 'made_from', None)
+    return export.kind == Export.DRAFT and isinstance(made, dict) and made.get('offers') is not None
+
+
+def changed_since(export, step=None) -> bool:
+    """Whether something ``export`` prints changed since it was made, besides a decision (export_current) - read from the
+    marks with_changed_after put on it. D-X-84: the state it carries (report_state) differs from the state now - an act
+    on a found answer of the document since; for a round whose notes are checked again on reading (rechecked_on_read),
+    another set of installed ICD-10-CM releases (D-F-40: the report printed what that check said then); for a draft
+    whose round offers answers found in the document, the answer step switched on or off (``step``: the draft lists
+    them only with it on, as the page shows them - refutation round 2, repairs-1; a switch between 'show' and 'auto'
+    changes nothing it prints). A state that cannot be read makes the report again. A report stored before D-X-84
+    carries none and is judged by refutation round 1's time marks (answered_after, loaded_after). False for an export
+    read without the marks: judged as before."""
+    if not hasattr(export, 'made_from'):
+        return False
+    made = export.made_from
+    if made is None:  # stored before D-X-84 (or by a path that records no state): refutation round 1's time marks
+        return bool(getattr(export, 'answered_after', False) or getattr(export, 'loaded_after', False))
+    if not isinstance(made, dict):
+        return True
+    if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
+        return True
+    if hasattr(export, 'lists_now') and not _same_versions(made.get('lists'), export.lists_now):
+        return True
+    offers = made.get('offers')
+    return export.kind == Export.DRAFT and offers is not None and offers is not step
+
+
+def _same_versions(stored, now) -> bool:
+    """Whether the releases a report's state names (``stored``, a list of versions) are the releases installed now."""
+    return (isinstance(stored, list) and all(isinstance(version, str) for version in stored)
+            and sorted(stored) == sorted(now or ()))
 
 
 def last_decision_at(round_id):
@@ -995,11 +1078,11 @@ def last_decision_at(round_id):
         'created_at', flat=True).first()
 
 
-def report_json(export, latest_round_id, last_decision_at=None) -> dict:
+def report_json(export, latest_round_id, last_decision_at=None, step=None) -> dict:
     """One export as the page lists it; ``current`` while it was made from the latest round, no decision on that round
-    was recorded after it and nothing it prints changed since (export_current; an earlier one is still listed and served
-    as stored, marked earlier)."""
-    current = export_current(export, latest_round_id, last_decision_at)
+    was recorded after it and nothing it prints changed since (export_current, with ``step``; an earlier one is still
+    listed and served as stored, marked earlier)."""
+    current = export_current(export, latest_round_id, last_decision_at, step)
     return {'id': str(export.pk), 'kind': export.kind, 'fmt': export.fmt, 'filename': export.filename,
             'generated_at': iso(export.created_at), 'download_url': f'/api/reports/{export.pk}/download',
             'current': current}
@@ -1012,12 +1095,16 @@ def reports_json(encounter, round_, decided=_NOT_READ) -> list:
     """The document's exports, newest first, each marked current or earlier against ``round_`` (the latest round) and
     ``decided`` - when the newest decision on it was recorded, revokes included (None: none was), as encounter_json reads
     it from the round's decisions (release 2, R2-25); read here (last_decision_at) when not given. Release 3: each
-    export carries with_changed_after's marks, read in the same statement (D-F-23: none added)."""
-    exports = with_changed_after(Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk').only(
-        'pk', 'kind', 'fmt', 'filename', 'created_at', 'round_id'), round_)
+    export carries with_changed_after's marks - the state it was made from and the state now (D-X-84) -, read in the
+    same statement (D-F-23: none added); the answer step is read only for a draft whose state needs it (wants_step), from
+    the workspace the API loads with the encounter and its category - no statement there (the practice export, which
+    reads documents without their workspace, pays for it then)."""
+    exports = list(with_changed_after(Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
+                                      .only('pk', 'kind', 'fmt', 'filename', 'created_at', 'round_id'), round_))
     if decided is _NOT_READ:
         decided = last_decision_at(round_.pk) if round_ is not None else None
-    return [report_json(export, round_.pk if round_ is not None else None, decided) for export in exports]
+    step = answer_step(encounter.workspace) if any(wants_step(export) for export in exports) else None
+    return [report_json(export, round_.pk if round_ is not None else None, decided, step) for export in exports]
 
 
 # --- release 3 (R3-15): diagnoses, answers found in the document, the corrected date of service ----------------------------
@@ -1229,24 +1316,33 @@ def rechecked_on_read(round_) -> bool:
 
 
 def with_changed_after(exports_, round_):
-    """``exports_`` - a query of the document's exports - with what makes a report of ``round_``, the latest round,
-    earlier besides a decision (export_current), read in the same statement as the exports, so no statement is added
-    (D-F-23; refutation round 1, bytes-0): ``answered_after``, an act on a found answer of the document recorded after
-    the report was made - an operator's withdrawal starts no round and records no decision (R3-13), yet the reports
-    print it (R3-17: _used's later withdrawal, the draft's acts) -; and, for a round whose notes are checked again on
-    reading (rechecked_on_read), ``loaded_after``, an ICD-10-CM release loaded after it - the report printed what that
-    check said when it was made (D-F-40). A member's own acts start a new round anyway. ``exports_`` as given for no
-    done round, or on a tree without lane A's or lane R's model."""
+    """``exports_`` - a query of the document's exports - with what changed_since compares for a report of ``round_``,
+    the latest round, read in the same statement as the exports, so no statement is added (D-F-23): ``made_from``, the
+    state each report carries (its export.created row's, D-X-84); the state now - ``acts_now`` and ``act_now``, how many
+    acts there are on the document's found answers and the newest one's id, and, for a round whose notes are checked
+    again on reading (rechecked_on_read), ``lists_now``, the installed ICD-10-CM releases' versions; and, for a report
+    stored before D-X-84, refutation round 1's time marks (bytes-0): ``answered_after``, an act on a found answer of the
+    document recorded after it, and ``loaded_after``, a release loaded after it. A member's own acts start a new round
+    anyway. ``exports_`` as given for no done round; a tree without lane A's or lane R's model reads none of its marks."""
     if round_ is None or round_.state != Round.DONE:
         return exports_
-    marks = {}
+    made = (models.AuditEvent.objects.filter(encounter_id=round_.encounter_id, event=EXPORT_MADE)
+            .annotate(made_export=KeyTextTransform('export', 'data'))
+            .filter(made_export=Cast(OuterRef('pk'), output_field=CharField()))
+            .values(state=KeyTransform(MADE_FROM, 'data'))[:1])
+    marks = {'made_from': Subquery(made, output_field=JSONField())}
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
     if action_model is not None:
+        acts = action_model.objects.filter(found_answer__round__encounter_id=round_.encounter_id)
+        marks['acts_now'] = Subquery(acts.order_by().values('found_answer__round__encounter_id')
+                                     .annotate(n=Count('pk')).values('n')[:1])  # no act: no row, read as 0
+        marks['act_now'] = Subquery(acts.order_by('-pk').values('pk')[:1])
         marks['answered_after'] = Exists(action_model.objects.filter(
             found_answer__round__encounter_id=OuterRef('encounter_id'), created_at__gt=OuterRef('created_at')))
     if release_model is not None and rechecked_on_read(round_):
+        marks['lists_now'] = ArraySubquery(release_model.objects.order_by('version').values('version'))
         marks['loaded_after'] = Exists(release_model.objects.filter(loaded_at__gt=OuterRef('created_at')))
-    return exports_.annotate(**marks) if marks else exports_
+    return exports_.annotate(**marks)
 
 
 def _text_or_none(value) -> Optional[str]:
@@ -1356,10 +1452,13 @@ def diagnosis_reach(round_, rows) -> dict:
     each sends every D and E line to review, D-X-52) reach each D line, for its second check's sentence (check_json):
     one that names the line or the line's code but not both (release 2's 'unmatched': its line read as lane C reads a
     review's, white space and letter case aside, its code as a diagnosis code); one that names another of the
-    diagnosis lines (reached); one that names none of them (release 2's 'unplaced'). Lane C stores only their number on
-    each D line (second_check['unplaced']; refutation round 1, truth-0)."""
+    diagnosis lines by its line or by its code (reached: release 2's placement counts a code as it counts a line,
+    fable.result._placement - refutation round 2, repairs-3); one that names none of them, by line or by code (release
+    2's 'unplaced': placed nowhere). Lane C stores only their number on each D line (second_check['unplaced'];
+    refutation round 1, truth-0)."""
     reviews = fable_result.unplaced_diagnosis_reviews(getattr(round_, 'diagnoses', None), round_.checker_result)
     labels = {row['line'] for row in rows}
+    codes = {row['code'].strip().upper() for row in rows}  # every listed D and E line's code, compared as lane C does
     out = {}
     for row in rows:
         if row.get('listed_by') == 'checker':
@@ -1369,9 +1468,10 @@ def diagnosis_reach(round_, rows) -> dict:
             item = entry['review'] if isinstance(entry['review'], dict) else {}
             named = item['line'].strip().upper() if isinstance(item.get('line'), str) else None
             code = fable_result.diagnosis_code(item.get('code'))
-            if named == row['line'] or (code is not None and code.strip().upper() == row['code'].strip().upper()):
+            key = code.strip().upper() if code is not None else None
+            if named == row['line'] or (key is not None and key == row['code'].strip().upper()):
                 counts['unmatched'] += 1
-            elif named in labels:
+            elif named in labels or (key is not None and key in codes):
                 counts['reached'] += 1
             else:
                 counts['unplaced'] += 1

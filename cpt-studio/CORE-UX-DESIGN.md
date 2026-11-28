@@ -81,9 +81,12 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   (`{kind, fmt, round}`, `fmt` pdf; any other format is refused, 400) and is refused as changed when that is not the
   latest; a PDF that cannot be made is refused (503, nothing stored). A download serves the stored bytes; an export from
   an earlier round, or made before a decision recorded after it on the same round, is marked earlier (`current: false`;
-  the page says "made before a later decision or coding review") - release 3: also one made before CPT Studio withdrew
-  a found answer of the document, or, for a round whose notes are checked again on reading, before an ICD-10-CM release
-  was installed.
+  the page says "made before a later decision or coding review") - release 3: also one whose recorded state is no longer
+  the state (the lead's D-X-84): CPT Studio withdrew a found answer of the document since, an ICD-10-CM release was
+  installed since for a round whose notes are checked again on reading, or - a draft whose round offers answers found -
+  the answer step was switched on or off since; a withdrawal or an install in flight while it was made counts once it
+  commits. The page's sentence names the release-1 causes only; laneU NEEDS asks the lead for words true of these
+  (refutation round 2, repairs-4: spec 2.8).
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
   CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
   `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3` and its bytes, which is every report of a

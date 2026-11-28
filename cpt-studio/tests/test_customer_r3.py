@@ -253,10 +253,18 @@ class DiagnosisTests(SimpleTestCase):
                    'another line': {'line': 'd2', 'code': 'K21.00', 'reason': 'R.'},
                    'its code, no line': {'line': 'D7', 'code': 'K210', 'reason': 'R.'},
                    'no line, no code': {'line': 'D7', 'code': 'Z99.99', 'reason': 'R.'},
-                   'the second check\'s line': {'line': 'E1', 'code': 'K57.31', 'reason': 'R.'}}
+                   'the second check\'s line': {'line': 'E1', 'code': 'K57.31', 'reason': 'R.'},
+                   # refutation round 2, repairs-3: another line's code reaches that line, as its label does (release 2's
+                   # placement counts a code as a line) - "names none of these lines" is never said of it
+                   'another line\'s code, no line': {'line': 'D7', 'code': 'K635', 'reason': 'R.'},
+                   'the second check\'s code, no line': {'line': 'D9', 'code': 'K57.30', 'reason': 'R.'},
+                   'another line\'s code, no line at all': {'code': 'Z12.11', 'reason': 'R.'}}
         expected = {'its line, another code': customer.UNMATCHED_CHECK, 'another line': customer.REACHED_CHECK,
                     'its code, no line': customer.UNMATCHED_CHECK, 'no line, no code': customer.UNPLACED_CHECK,
-                    'the second check\'s line': customer.REACHED_CHECK}
+                    'the second check\'s line': customer.REACHED_CHECK,
+                    'another line\'s code, no line': customer.REACHED_CHECK,
+                    'the second check\'s code, no line': customer.REACHED_CHECK,
+                    'another line\'s code, no line at all': customer.REACHED_CHECK}
         for name, review in reviews.items():
             with self.subTest(review=name):
                 round_ = coded([], [dict(row) for row in stored])
@@ -1266,7 +1274,11 @@ class MemberViewTests(TestCase):
         for written, sentences in ((f.dx_review('D1', 'K21.00', 'disagree', reason='DX-ECHO.'),
                                     [customer.UNMATCHED_CHECK, customer.REACHED_CHECK]),
                                    (f.dx_review('D7', 'K57.30', reason='DX-FOXTROT.'),
-                                    [customer.UNPLACED_CHECK, customer.UNPLACED_CHECK])):
+                                    [customer.UNPLACED_CHECK, customer.UNPLACED_CHECK]),
+                                   # refutation round 2, repairs-3: D2's code under a line no diagnosis has reaches D2
+                                   # by its code, so D1 is reached by a review naming another line - never "none"
+                                   (f.dx_review('D9', 'K63.5', 'disagree', reason='DX-GOLF: the polyp is K63.5.'),
+                                    [customer.REACHED_CHECK, customer.UNMATCHED_CHECK])):
             with self.subTest(review=written['reason']):
                 reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K21.0'), f.diagnosis('K63.5')])
                 enc, user, _round = self.coded(reader, f.checker_result([r.review('L1', '45385')],

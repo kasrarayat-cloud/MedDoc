@@ -21,7 +21,8 @@ Release 1, C5: a request for a report that is still current by the page's own ru
 the latest round, no decision on that round after it) returns the stored copy instead of rendering another - one
 export.reused audit row records it - so clicks stop piling up copies of PHI; a new decision makes the next request render
 a fresh one. The lock is the document's row alone (select_for_update(of=('self',))), so a report being made blocks no
-other work in its practice. How many reports a member and a practice may ask for is studio.api's limit.
+other work in its practice; what it does not order - an operator's withdrawal, an ICD-10-CM install - the state a report
+carries does (release 3, below). How many reports a member and a practice may ask for is studio.api's limit.
 
 Release 1b, not built here (D402): F1's reports half - sealing ExportArtifact.content with studio.file_crypto.
 
@@ -47,8 +48,12 @@ FORMAT_VERSION_R3 (@4) only with it (U-Q4). Turning the flags off later does not
 release 2's: a round coded with ICD-10 on keeps its diagnoses, and the answers found stay listed (refutation round 1,
 bytes-3). The draft lists what the latest round offers of the answers found only with the answer step on for the
 workspace, as the page shows it. A stored report is current (customer.export_current) while nothing it prints changed:
-no decision since, and - release 3 - no act on a found answer since (an operator's withdrawal) and, for a round whose
-notes are checked again on reading, no ICD-10-CM release installed since (customer.with_changed_after).
+no decision since, and - release 3 - the state it carries is the state now (the lead's D-X-84; refutation round 2,
+repairs-0 to -2): each report records what it was made from on its export.created row (customer.report_state, read
+under the document's lock BEFORE the snapshot, so nothing it prints is older: the acts on the document's found answers,
+the installed ICD-10-CM releases, and for a draft whether it listed what its round offers of the answers found), and is
+answered again only while that is still so - an operator's withdrawal or an install that was in flight while it was
+made marks it earlier the moment it commits, whatever its rows' times say (customer.changed_since).
 """
 from __future__ import annotations
 
@@ -152,6 +157,9 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         used        the approved report: the answers the round was coded with - found, typed and chosen
         corrected   the corrected date of service the round was coded with ({date, typed, by, at}), or None
         shown       whether any of it is printed: false, and the report is release 2's byte for byte (U-Q4)
+        offers      the draft: whether it lists what the round offers of the answers found (True; False with the answer
+                    step off), None when the round offers none either way, and for the approved report - never printed:
+                    the state a draft carries (customer.report_state, D-X-84), so the step's switch makes it again
 
     What is shown follows the round's own ICD-10 mode (U-Q1). Ids and counts are never read from an audit row's data:
     the corrected date's who and when are its audit row's actor and time."""
@@ -186,7 +194,7 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
     found = customer.found_records(encounter)
     answers = _answers_before(encounter, round_) if (found.rows or base_shown) else []
     members = customer.workspace_members(encounter) if found.rows else set()
-    entries, used = [], []
+    entries, used, offers = [], [], None
     if kind == APPROVED:
         used = _used(round_, found, answers, members)
         chosen = _chosen_codes(found, answers)
@@ -197,10 +205,18 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         # refutation round 1, truth-4); the features are read only when there is a found answer at all
         offered = bool(found.rows) and customer.feature_modes(encounter.workspace)[1] != customer.OFF
         entries = _found_entries(round_, found, answers, members, offered=offered)
+        if any(_offered_now(row, round_, found) for row in found.rows.values()):
+            offers = offered  # what it prints follows the step: its state says which way (round 2, repairs-1)
     shown = bool(base_shown or entries or any(entry['kind'] != 'typed' for entry in used)
                  or any(line['chosen'] for line in lines.values()))
     return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
-            'shown': shown}
+            'shown': shown, 'offers': offers}
+
+
+def _offered_now(row, round_, found) -> bool:
+    """Whether the found answer ``row`` is one ``round_`` offers (the page's question_found, of the round's own): the
+    draft lists it as offered with the answer step on, and not at all with it off (_found_entries)."""
+    return row.round_id == round_.pk and customer.question_found(row, found.actions) is not None
 
 
 def _answers_before(encounter, round_) -> list:
@@ -258,7 +274,7 @@ def _found_entries(round_, found, answers, members, offered=True) -> list:
     for key, row in found.rows.items():
         history = found.actions.get(key) or []
         state_ = customer.found_shown_state(row)
-        if row.round_id == round_.pk and customer.question_found(row, found.actions) is not None:
+        if _offered_now(row, round_, found):
             if offered:  # withheld, it falls through to nothing below: nobody acted on it
                 out.append({'kind': 'offered', 'question': row.question, 'state': state_,
                             'quotes': customer.found_quotes(row) if state_ != customer.NOT_FOUND else [],
@@ -349,12 +365,16 @@ def render_pdf(snap, encounter, round_) -> bytes:
 
 def current_export(encounter, round_, kind, fmt):
     """The latest stored export of ``round_`` of this kind and format when it is still current
-    (customer.export_current: release 3's marks - customer.with_changed_after - read in the same statement), or None.
-    Its bytes are not read: the caller lists it."""
+    (customer.export_current: release 3's marks - customer.with_changed_after, the state it was made from and the state
+    now, D-X-84 - read in the same statement; the answer step read only for a draft that needs it, from the workspace
+    loaded with the document), or None. Its bytes are not read: the caller lists it."""
     latest = (customer.with_changed_after(
         Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt).defer('content'),
         round_).order_by('-created_at', '-pk').first())
-    if latest is None or not customer.export_current(latest, round_.pk, customer.last_decision_at(round_.pk)):
+    if latest is None:
+        return None
+    step = customer.answer_step(encounter.workspace) if customer.wants_step(latest) else None
+    if not customer.export_current(latest, round_.pk, customer.last_decision_at(round_.pk), step):
         return None
     return latest
 
@@ -394,7 +414,9 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
     counter is never held under the document's lock. It counts the request or raises, and then nothing is made. A
     report still current is answered first, read without a lock, so it is never counted. A refusal (409) is never
     counted either. The made path re-checks everything under the document's lock: a copy that another request made
-    meanwhile is answered as the stored copy, and this request has then been counted once."""
+    meanwhile is answered as the stored copy, and this request has then been counted once. A report made records on its
+    export.created row the state it was made from, read before its snapshot (customer.report_state, D-X-84), which every
+    later listing and request checks against the state then."""
     if kind not in KINDS or fmt not in FORMATS:
         raise ValueError(FORMAT_REQUIRED)
     if charge is not None:
@@ -412,15 +434,20 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         stored = current_export(locked, round_, kind, fmt)
         if stored is not None:
             return _reused(locked, round_, stored, user, kind, fmt)
+        # the state this report is made from (D-X-84), read BEFORE the snapshot: what the report prints is then never
+        # older than what it records, and anything committed later - a withdrawal or an install in flight now - makes
+        # the next request make it again (customer.changed_since)
+        made_from = customer.report_state(locked.pk)
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
+        made_from['offers'] = snap['release_3']['offers']
         content = render_pdf(snap, locked, round_)
         stamp = now.astimezone(dt_timezone.utc).strftime('%Y%m%dT%H%M%S')
         export = Export.objects.create(
             encounter=locked, round=round_, kind=kind, fmt=fmt, filename=f'CPT-Studio-{kind}-r{round_.number}-{stamp}.{fmt}',
             content=content, sha256=hashlib.sha256(content).hexdigest(), created_by=user)
-        audit.record(locked.workspace, 'export.created', encounter=locked, actor=user, export=str(export.pk),
-                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt)
+        audit.record(locked.workspace, customer.EXPORT_MADE, encounter=locked, actor=user, export=str(export.pk),
+                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt, **{customer.MADE_FROM: made_from})
     export.reused = False
     return export
 

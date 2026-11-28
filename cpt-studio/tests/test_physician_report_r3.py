@@ -12,7 +12,10 @@ Held here:
   found in the document (passages as the document's words, readings labelled as the coding review's, who acted on which),
   the approved report's answers this coding review used (found, typed, chosen) with the addendum sentence and the lines a
   chosen answer affects, and the corrected date of service - all shown by the round's own ICD-10 mode (U-Q1);
-- the customer scanner's reading of those PDFs (ops/scan_customer.py): the document's words set aside, the reading never.
+- the customer scanner's reading of those PDFs (ops/scan_customer.py): the document's words set aside, the reading never;
+- a stored report is answered again only while nothing it prints changed (refutation round 1, bytes-0), judged by the
+  state it carries (the lead's D-X-84; refutation round 2, repairs-0 to -2): a withdrawal or an ICD-10-CM install in
+  flight while a report is made, on two real connections, and the answer step switched after a draft is made.
 The other lanes' rows are doubles of their contracts (lane C's diagnosis rows and jobs.round_icd10, lane A's found
 answers and their acts, lane R's check); phase U2's merged-tree cases are listed in laneU AFTER-HOLD.md. Synthetic data.
 """
@@ -21,6 +24,9 @@ import hashlib
 import io
 import json
 import sys
+import tempfile
+import threading
+import time
 import types
 import uuid
 from datetime import datetime, timedelta, timezone as dt_timezone
@@ -29,10 +35,13 @@ from types import SimpleNamespace
 from unittest import mock
 
 from django.conf import settings
-from django.test import TestCase, override_settings
+from django.db import connection, transaction
+from django.test import TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
 from pypdf import PdfReader
 
-from studio import audit, customer, decisions, exports, jobs, models, physician_report, state
+from studio import audit, customer, decisions, exports, jobs, models, operator, physician_report, security_events, state
+from studio.reference import icd10cm_import
 from tests.support import coding as f
 from tests.support import found_answers as fa
 from tests.support import rounds as r
@@ -626,3 +635,437 @@ class StoredReportCurrencyTests(FoundAnswersMixin, r.CustomerCase, TestCase):
         self.assertIn(customer.CHECKED_ON_OPEN, text)
         self.assertEqual(self.made(checked_again, 'draft')[:2][0], 200)
         self.assertEqual(self.made(stored, 'draft')[0], 200, 'a note never checked again: the stored copy stands')
+
+
+# --- the state a stored report carries (the lead's D-X-84; refutation round 2, repairs-0 to -2) ---------------------------
+
+WITHDRAWN_LINE = 'Withdrawn by CPT Studio'
+NOT_INSTALLED = 'not installed yet'
+
+
+def report_request(client, enc, kind):
+    """(status, the answer's id, the PDF's text) of a request for the ``kind`` report of the round the page shows."""
+    response = client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+        {'kind': kind, 'fmt': 'pdf', 'round': state.latest_round(enc).number}), content_type='application/json')
+    answered = response.json()
+    text = flat(client.get(answered['download_url']).content) if 'download_url' in answered else None
+    return response.status_code, answered.get('id'), text
+
+
+def listed_reports(client, enc) -> list:
+    """[(kind, current)] of the document's reports as its page lists them, newest first."""
+    return [(item['kind'], item['current']) for item in client.get(f'/api/encounters/{enc.pk}').json()['reports']]
+
+
+def recorded_state(export_id):
+    """The state the export.created row of export ``export_id`` carries (D-X-84), or None."""
+    row = models.AuditEvent.objects.get(event=customer.EXPORT_MADE, data__export=export_id)
+    return row.data.get(customer.MADE_FROM)
+
+
+class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
+    """D-X-84: every report made records on its export.created row the state it was made from - the acts on the
+    document's found answers (how many, the newest one's id), the installed ICD-10-CM releases' versions and, for a
+    draft, whether it listed what its round offers of the answers found (None when the round offers none) - and is
+    answered again only while that is still the state. A report stored before D-X-84 carries none and is judged by
+    refutation round 1's time marks; a state that cannot be read makes the report again."""
+
+    def stored_without_state(self, enc, state_=None):
+        """A draft of the latest round stored as a build before D-X-84 stored it - its export.created row with no state -,
+        or with ``state_`` as its state."""
+        round_ = state.latest_round(enc)
+        export = models.ExportArtifact.objects.create(
+            encounter=enc, round=round_, kind=DRAFT, fmt=exports.PDF, filename='CPT-Studio-draft-earlier.pdf',
+            content=b'%PDF-1.4 synthetic\n%%EOF', sha256='0' * 64, created_by=self.reviewer)
+        data = {} if state_ is None else {customer.MADE_FROM: state_}
+        audit.record(self.ws, customer.EXPORT_MADE, encounter=enc, actor=self.reviewer, export=str(export.pk),
+                     round=str(round_.pk), number=round_.number, kind=DRAFT, fmt=exports.PDF, **data)
+        return export
+
+    def post(self, enc, kind='draft'):
+        response = self.client.post(f'/api/encounters/{enc.pk}/reports', data=json.dumps(
+            {'kind': kind, 'fmt': 'pdf', 'round': state.latest_round(enc).number}), content_type='application/json')
+        return response.status_code, response.json()['id']
+
+    def test_each_report_records_the_state_it_was_made_from(self):
+        from tests.test_r3_dx_lists import install_synthetic_release  # lane R's synthetic FY2027 (lane C's tests)
+        install_synthetic_release()
+        enc, _first, row = self.searched()
+        self.members_round(enc, row)  # round 2, done, coded with row, which the reviewer used: one act
+        self.assertEqual(self.decide(enc, 'L1', '45385', 'approve').status_code, 201)
+        used = Action.objects.get(found_answer=row)
+        for kind in ('approved', 'draft'):
+            with self.subTest(report=kind):
+                status, made, _text = report_request(self.client, enc, kind)
+                self.assertEqual(status, 201)
+                # round 2 offers no found answer of its own: the answer step changes nothing its draft prints
+                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None})
+        self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('approved', True)])
+
+    def test_a_report_stored_before_its_state_was_recorded_is_judged_by_its_time(self):
+        enc, _first, row = self.searched()
+        self.members_round(enc, row)
+        earlier = self.stored_without_state(enc)
+        self.assertEqual(listed_reports(self.client, enc), [('draft', True)])
+        self.assertEqual(self.post(enc), (200, str(earlier.pk)), 'nothing since: answered again')
+        found_act(row, Action.WITHDRAWN, actor=f.user('platform-operator'),
+                  at=earlier.created_at + timedelta(seconds=1))
+        self.assertEqual(listed_reports(self.client, enc), [('draft', False)], "refutation round 1's time mark")
+        status, made = self.post(enc)
+        self.assertEqual(status, 201)
+        self.assertEqual(recorded_state(made)['acts'], [2, Action.objects.filter(found_answer=row).latest('pk').pk])
+
+    def test_a_state_that_cannot_be_read_makes_the_report_again(self):
+        for written in ('not a state', ['acts', 1], 7):
+            with self.subTest(state=written):
+                enc, _first, row = self.searched()
+                self.members_round(enc, row)
+                earlier = self.stored_without_state(enc, written)
+                self.assertEqual(listed_reports(self.client, enc), [('draft', False)])
+                status, made = self.post(enc)
+                self.assertEqual(status, 201)
+                self.assertNotEqual(made, str(earlier.pk))
+                self.assertEqual(self.post(enc), (200, made), 'the fresh copy carries a state that can be read')
+
+
+class DraftAnswerStepTests(r.CustomerCase, TestCase):
+    """Refutation round 2, repairs-1 (D-X-84): the draft lists what its round offers of the answers found only with the
+    answer step on for the workspace (refutation round 1, truth-4), so a draft made before the step is switched - by
+    setting or by the features' scope - prints what the page no longer shows, or leaves out what it now shows: its state
+    says which way it listed them, and once the step is switched it is listed earlier and made again. Between 'show' and
+    'auto' nothing it prints changes and it stands; a round that offers no found answer is never made again for it."""
+
+    searched_in = DraftFoundAnswersTests.searched_in
+
+    @staticmethod
+    def features(auto_answer, scope=(f.GI,)):
+        return override_settings(ICD10='off', AUTO_ANSWER=auto_answer, FEATURE_SPECIALTIES=scope)
+
+    def test_a_draft_made_before_the_answer_step_is_switched_is_made_again(self):
+        reading = f'The coding review read this as: {fa.READING}'
+        for first, then, scope in (('show', 'off', (f.GI,)), ('off', 'show', (f.GI,)),
+                                   ('show', 'show', (f.NEUROSURGERY,))):
+            with self.subTest(first=first, then=then, scope=scope):
+                with self.features(first):
+                    enc, user = self.searched_in(f.GI)
+                    client = self.client_for(user)
+                    status, made, text = report_request(client, enc, 'draft')
+                    self.assertEqual((status, reading in text), (201, first != 'off'))
+                shown_then = then != 'off' and scope == (f.GI,)
+                with self.features(then, scope):
+                    page = client.get(f'/api/encounters/{enc.pk}').json()
+                    self.assertEqual(page['questions'][0]['found'] is not None, shown_then)
+                    self.assertEqual(listed_reports(client, enc), [('draft', False)],
+                                     'it no longer prints what the page shows')
+                    status, fresh, text = report_request(client, enc, 'draft')
+                    self.assertEqual((status, reading in text), (201, shown_then))
+                    self.assertIn(exports.FORMAT_VERSION_R3 if shown_then else exports.FORMAT_VERSION, text)
+                    self.assertNotEqual(fresh, made)
+                    self.assertEqual(report_request(client, enc, 'draft')[:2], (200, fresh))
+                # each says which way it listed what the round offers
+                self.assertEqual((recorded_state(made)['offers'], recorded_state(fresh)['offers']),
+                                 (first != 'off', shown_then))
+
+    def test_a_switch_that_changes_nothing_a_draft_prints_leaves_it_current(self):
+        with self.features('show'):
+            enc, user = self.searched_in(f.GI)
+            client = self.client_for(user)
+            status, made, _text = report_request(client, enc, 'draft')
+            self.assertEqual(status, 201)
+        with self.features('auto'):  # both on: the draft lists what it listed
+            self.assertEqual(listed_reports(client, enc), [('draft', True)])
+            self.assertEqual(report_request(client, enc, 'draft')[:2], (200, made))
+        # a round that offers no found answer of its own (its only one acted on): the step changes nothing it prints
+        with self.features('show'):
+            enc, user = self.searched_in(f.GI)
+            found_act(models.FoundAnswer.objects.get(round__encounter=enc), Action.REJECTED, actor=user)
+            client = self.client_for(user)
+            status, made, _text = report_request(client, enc, 'draft')
+            self.assertEqual(status, 201)
+        with self.features('off'):
+            self.assertEqual(listed_reports(client, enc), [('draft', True)])
+            self.assertEqual(report_request(client, enc, 'draft')[:2], (200, made))
+        self.assertIsNone(recorded_state(made)['offers'])
+
+
+class InFlightWithdrawalTests(FoundAnswersMixin, r.CustomerCase, TransactionTestCase):
+    """Refutation round 2, repairs-0 (HIGH), and D-X-84: a report made while CPT Studio's withdrawal is in flight - its act
+    inserted before the report, committed after it - is never left current, on two real connections and the real
+    operator path (operator.set_answer_hold with a date): shape A, the withdrawal held after its act while both reports
+    are made; shape B, the withdrawal untouched while a report draws its PDF under the document's lock; shape C, a
+    withdrawal committed between a report's snapshot and its row - the state is read before the snapshot, so it is never
+    newer than what the report prints. Each report made meanwhile prints the withdrawal's absence (it was not committed),
+    is then listed earlier, and the next request makes it again with "Withdrawn by CPT Studio"; the request after it
+    answers the fresh copy. Orderings are forced through the database's own lock waits (pg_blocking_pids)."""
+
+    def setUp(self):
+        super().setUp()
+        self.operator_user = f.user('platform-operator')
+        self.enc, _first, self.row = self.searched()
+        self.members_round(self.enc, self.row)  # round 2, done: L1 45385, coded with row, which the reviewer used
+        self.assertEqual(self.decide(self.enc, 'L1', '45385', 'approve').status_code, 201)
+        self.results, self.pids = {}, {}
+
+    def start(self, name, act):
+        """``act`` on a thread of its own, named ``name``, on its own connection: its backend's pid, then its outcome."""
+        def run():
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT pg_backend_pid()')
+                    self.pids[name] = cursor.fetchone()[0]
+                self.results[name] = ('done', act())
+            except BaseException as exc:  # noqa: BLE001 - kept for the assertions
+                self.results[name] = ('raised', exc)
+            finally:
+                connection.close()
+        thread = threading.Thread(target=run, name=name, daemon=True)
+        thread.start()
+        return thread
+
+    def waits_for(self, waiter, holder) -> bool:
+        if waiter not in self.pids or holder not in self.pids:
+            return False
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT %s::int = ANY(pg_blocking_pids(%s::int))', [self.pids[holder], self.pids[waiter]])
+            return bool(cursor.fetchone()[0])
+
+    def until(self, condition, message, timeout=30.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if condition():
+                return
+            time.sleep(0.02)
+        self.fail(message)
+
+    def withdraw(self):
+        return operator.set_answer_hold(user=self.operator_user, note='Synthetic: the answers used today are wrong.',
+                                        withdraw_since=timezone.localdate())
+
+    def made_again(self, kinds, line=True):
+        """Each report listed earlier; the next request makes it again - with the withdrawal (``line``) -; the one after
+        answers it."""
+        client = self.client_for(self.reviewer)
+        self.assertEqual(sorted(listed_reports(client, self.enc)), sorted((kind, False) for kind in kinds),
+                         'an act committed after the report was made: it is not current')
+        for kind in kinds:
+            with self.subTest(report=kind):
+                status, fresh, text = report_request(client, self.enc, kind)
+                self.assertEqual(status, 201, 'made again: the stored copy omits an act')
+                if line:
+                    self.assertIn(WITHDRAWN_LINE, text)
+                self.assertEqual(report_request(client, self.enc, kind)[:2], (200, fresh))
+
+    def test_a_shape_reports_made_while_the_withdrawal_is_held_after_its_act(self):
+        inserted, go = threading.Event(), threading.Event()
+        real = jobs.cancel_withdrawn_rounds
+
+        def held(withdrawn):
+            if threading.current_thread().name == 'withdrawal':
+                inserted.set()  # its act is inserted, not committed
+                go.wait(60)
+            return real(withdrawn)
+
+        made = {}
+        with mock.patch.object(jobs, 'cancel_withdrawn_rounds', side_effect=held):
+            worker = self.start('withdrawal', self.withdraw)
+            try:
+                self.assertTrue(inserted.wait(60), 'the withdrawal never reached its act')
+                self.assertEqual(Action.objects.filter(found_answer=self.row).count(), 1, 'its act is not committed')
+                client = self.client_for(self.reviewer)
+                for kind in ('approved', 'draft'):
+                    made[kind] = report_request(client, self.enc, kind)
+            finally:
+                go.set()
+                worker.join(60)
+        self.assertEqual(self.results['withdrawal'][0], 'done', self.results)
+        for kind, (status, _id, text) in made.items():
+            self.assertEqual((kind, status, WITHDRAWN_LINE in text), (kind, 201, False))
+        withdrawn = Action.objects.get(found_answer=self.row, action=Action.WITHDRAWN)
+        self.assertLess(withdrawn.created_at, models.ExportArtifact.objects.get(pk=made['approved'][1]).created_at,
+                        'the act was inserted before the report it is not in: no time order can tell')
+        self.made_again(('approved', 'draft'))
+
+    def shape_b(self, kind):
+        rendering, go = threading.Event(), threading.Event()
+        real = exports.render_pdf
+
+        def slow(snap, encounter, round_):
+            if threading.current_thread().name == 'report':
+                rendering.set()  # its snapshot is read and the document's row is locked
+                go.wait(60)
+            return real(snap, encounter, round_)
+
+        threads = []
+        with mock.patch.object(exports, 'render_pdf', side_effect=slow):
+            try:
+                threads.append(self.start('report', lambda: report_request(self.client_for(self.reviewer), self.enc,
+                                                                           kind)))
+                self.assertTrue(rendering.wait(60), 'the report never reached its PDF')
+                threads.append(self.start('withdrawal', self.withdraw))  # the real path, nothing in it touched
+                self.until(lambda: self.waits_for('withdrawal', 'report'), 'the withdrawal never waited for the report')
+            finally:
+                go.set()
+                for thread in threads:
+                    thread.join(60)
+        self.assertEqual([self.results[name][0] for name in ('report', 'withdrawal')], ['done', 'done'], self.results)
+        status, _id, text = self.results['report'][1]
+        self.assertEqual((status, WITHDRAWN_LINE in text), (201, False))
+        self.made_again((kind,))
+
+    def test_b_shape_an_untouched_withdrawal_while_the_approved_report_draws(self):
+        self.shape_b('approved')
+
+    def test_b_shape_an_untouched_withdrawal_while_the_draft_draws(self):
+        self.shape_b('draft')
+
+    def test_c_shape_a_withdrawal_committed_between_the_snapshot_and_the_report(self):
+        real = exports.snapshot
+
+        def then_withdrawn(*args, **kwargs):
+            snap = real(*args, **kwargs)
+            if threading.current_thread() is threading.main_thread():
+                worker = self.start('withdrawal', lambda: found_act(self.row, Action.WITHDRAWN,
+                                                                    actor=self.operator_user))
+                worker.join(60)  # committed while the report is still open
+            return snap
+
+        client = self.client_for(self.reviewer)
+        with mock.patch.object(exports, 'snapshot', side_effect=then_withdrawn):
+            status, _id, text = report_request(client, self.enc, 'draft')
+        self.assertEqual(self.results['withdrawal'][0], 'done', self.results)
+        self.assertEqual((status, WITHDRAWN_LINE in text), (201, False))
+        self.made_again(('draft',))
+
+    def test_e_shape_an_act_inserted_before_another_and_committed_after_it(self):
+        # the count beside the newest id: an act inserted first and committed last leaves the newest id where it was
+        # when the report read it, and the count still moves (report_state: whenever it was inserted)
+        inserted, go = threading.Event(), threading.Event()
+
+        def early():
+            with transaction.atomic():
+                rejected = found_act(self.row, Action.REJECTED, actor=self.reviewer)
+                inserted.set()
+                go.wait(60)
+            return rejected.pk
+
+        worker = self.start('early', early)
+        try:
+            self.assertTrue(inserted.wait(60), 'the early act was never inserted')
+            later = found_act(self.row, Action.WITHDRAWN, actor=self.operator_user)  # committed first
+            status, made, _text = report_request(self.client_for(self.reviewer), self.enc, 'draft')
+        finally:
+            go.set()
+            worker.join(60)
+        self.assertEqual(self.results['early'][0], 'done', self.results)
+        self.assertLess(self.results['early'][1], later.pk, 'inserted first: the lower id')
+        self.assertEqual(status, 201)
+        self.made_again(('draft',), line=False)
+        self.assertEqual(recorded_state(made)['acts'], [2, later.pk], 'the newest id it saw is still the newest')
+
+
+class InFlightInstallTests(r.CustomerCase, TransactionTestCase):
+    """Refutation round 2, repairs-2, and D-X-84: a report of a round whose notes are checked again on reading (D1 stored
+    not_installed), made while an ICD-10-CM release is installed - lane R's real importer over its synthetic FY2027
+    archive (tests.test_icd10cm), its release row inserted before the report and committed after it - is never left
+    current: held open at its last write while the draft is made (A), or committed while the draft draws its PDF (D).
+    The draft says the lists are not installed (they were not, for it), is then listed earlier, and the next request
+    makes it again with the note checked now; the request after it answers the fresh copy."""
+
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        patcher = mock.patch.object(icd10cm_import, 'MIN_VALID_CODES', 1)  # the synthetic release's size (lane R's)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.enc = self.encounter()  # date of service 2026-11-02: in FY2027
+        round_ = r.write_round(self.enc, codes=[r.row('45385', 'ready')], diagnoses=[r.diagnosis_row(
+            'D1', 'K63.5', 'ready', reference=r.synthetic_fact('K63.5', 'not_installed'))])
+        Round.objects.filter(pk=round_.pk).update(context={**round_.context, jobs.ICD10_KEY: 'on'})
+        self.results = {}
+
+    def install(self):
+        from tests.test_icd10cm import FY27, build_archive, pins_for, synthetic_rows  # lane R's synthetic release
+        rows = synthetic_rows(FY27)
+        data, codes_bytes, order_bytes = build_archive(FY27, rows)
+        path = self.folder / 'fy2027.zip'
+        path.write_bytes(data)
+        return icd10cm_import.import_release(str(path), pins_for(FY27, data, codes_bytes, order_bytes, rows),
+                                             no_earlier=True)
+
+    def start(self, name, act):
+        def run():
+            try:
+                self.results[name] = ('done', act())
+            except BaseException as exc:  # noqa: BLE001 - kept for the assertions
+                self.results[name] = ('raised', exc)
+            finally:
+                connection.close()
+        thread = threading.Thread(target=run, name=name, daemon=True)
+        thread.start()
+        return thread
+
+    def made_again(self):
+        client = self.client_for(self.reviewer)
+        self.assertEqual(listed_reports(client, self.enc), [('draft', False)],
+                         'the release committed after the draft was made: it is not current')
+        status, fresh, text = report_request(client, self.enc, 'draft')
+        self.assertEqual(status, 201, 'made again: the stored copy says the lists are not installed')
+        self.assertNotIn(NOT_INSTALLED, text)
+        self.assertIn(customer.CHECKED_ON_OPEN, text)
+        self.assertEqual(report_request(client, self.enc, 'draft')[:2], (200, fresh))
+
+    def test_a_shape_a_draft_made_inside_an_open_install(self):
+        written, go = threading.Event(), threading.Event()
+        real = security_events.record
+
+        def held(event, **data):
+            if event == icd10cm_import.EVENT and threading.current_thread().name == 'install':
+                written.set()  # the release row and its codes are inserted, not committed
+                go.wait(120)
+            return real(event, **data)
+
+        with mock.patch.object(security_events, 'record', held):
+            worker = self.start('install', self.install)
+            try:
+                self.assertTrue(written.wait(120), 'the install never reached its last write')
+                self.assertFalse(models.DiagnosisRelease.objects.exists(), 'its release is not committed')
+                status, made, text = report_request(self.client_for(self.reviewer), self.enc, 'draft')
+            finally:
+                go.set()
+                worker.join(120)
+        self.assertEqual(self.results['install'][0], 'done', self.results)
+        self.assertEqual((status, NOT_INSTALLED in text), (201, True))
+        self.assertLess(models.DiagnosisRelease.objects.get().loaded_at,
+                        models.ExportArtifact.objects.get(pk=made).created_at,
+                        'the release row was inserted before the draft it is not in: no time order can tell')
+        self.made_again()
+
+    def test_d_shape_an_install_committed_while_the_draft_draws(self):
+        rendering, go = threading.Event(), threading.Event()
+        real = exports.render_pdf
+
+        def slow(snap, encounter, round_):
+            if threading.current_thread().name == 'report':
+                rendering.set()
+                go.wait(120)
+            return real(snap, encounter, round_)
+
+        threads = []
+        with mock.patch.object(exports, 'render_pdf', side_effect=slow):
+            try:
+                threads.append(self.start('report', lambda: report_request(self.client_for(self.reviewer), self.enc,
+                                                                           'draft')))
+                self.assertTrue(rendering.wait(120), 'the draft never reached its PDF')
+                threads.append(self.start('install', self.install))
+                threads[-1].join(120)  # committed while the draft is still open: it locks no document
+                self.assertEqual(self.results['install'][0], 'done', self.results)
+            finally:
+                go.set()
+                for thread in threads:
+                    thread.join(120)
+        self.assertEqual(self.results['report'][0], 'done', self.results)
+        status, _made, text = self.results['report'][1]
+        self.assertEqual((status, NOT_INSTALLED in text), (201, True))
+        self.made_again()
