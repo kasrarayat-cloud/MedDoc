@@ -627,10 +627,10 @@ def _lookup(lines: dict, service_date, *, lists: bool = False) -> dict:
     about: its fact}} - check_codes' answer, with lane R's not_checked fact for every code it gave none for, every code
     of a lookup that failed among them (the round goes on, and its page checks them again, R3-5). With ``lists`` (the
     first lookup of a round whose reader listed a diagnosis) also, under DX_LISTS_INSTALLED, whether the lists held any
-    release - None when the lookup failed (decisions-2 C-Q8). It runs in a savepoint of its
-    own and catches DatabaseError only, so a failed lookup never aborts a transaction around it (the read path's, or the
-    automatic round's) and never fails a paid round; any other error is a defect, and propagates. Its codes, each once,
-    in one call: one indexed query a lookup (and with ``lists`` one more, before it)."""
+    release - None when the lookup failed (decisions-2 C-Q8). It runs in a savepoint of its own and catches
+    DatabaseError only, so a failed lookup never aborts a transaction around it (the read path's, or the automatic
+    round's) and never fails a paid round; any other error is a defect, and propagates. Its codes, each once, in one
+    call: one indexed query a lookup (and with ``lists`` one more, before it)."""
     codes = list(dict.fromkeys(lines.values()))
     installed = None
     try:
@@ -665,10 +665,10 @@ def _first_lookup(round_, reader) -> dict:
     """The round's first lookup (D-X-53): its reader's diagnosis lines and every reader line whose code reads as an
     ICD-10-CM code (D-X-74 (b)), before the checker is asked - when the reader listed a diagnosis, with whether the
     lists held a release (decisions-2 C-Q8: read by _checker_facts for a round coded with ICD10=checker, kept for the
-    record by one coded with ICD10=on, so both keep one shape). Made once per round and stored on it at once,
-    so a later pass of the same round (a Resume, which reuses the reader's paid read) reuses it too: the facts a checker
-    is given, or not given, are always the ones the round keeps, and a request rebuilt on a Resume is the one first
-    built (R3-6)."""
+    record by one coded with ICD10=on, so both keep one shape). Made once per round and stored on it at once, so a
+    later pass of the same round (a Resume, which reuses the reader's paid read) reuses it too: the facts a checker is
+    given, or not given, are always the ones the round keeps, and a request rebuilt on a Resume is the one first built
+    (R3-6)."""
     stored = round_.diagnosis_reference
     if isinstance(stored, dict) and isinstance(stored.get('lookups'), list) and stored['lookups']:
         return stored['lookups'][0]
