@@ -14,7 +14,9 @@ offered as options only with at least two located passages that all fit (D-X-66)
 The lead's decisions-4: lane C's stored shapes (SHAPES) are read as lane C's real writer stores them - LaneCWriterTests
 codes a round through the shipped job path, so these tests need lanes F's, R's and C's heads and error until they are
 merged -; a round stopped with a found answer CPT Studio withdrew is shown as a failed round, its sentence, release 2's
-Retry and no Resume (A-Q3). Synthetic data only.
+Retry and no Resume (A-Q3). The lead's decisions-6 U-FIX (decisions-5 L-12/A-15): an agent opening a round carrying a
+found answer CPT Studio withdrew is offered no approval, over lane A's real rows and rule (WithdrawnRoundActionTests,
+which need lane A's head). Synthetic data only.
 """
 import tempfile
 import uuid
@@ -25,11 +27,14 @@ from unittest import mock
 
 from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
-from studio import customer, decisions, jobs, models
+from studio import customer, decisions, jobs, models, record_bundle
 from studio.fable import client as fable_client
 from tests.support import coding as f
 from tests.support import rounds as r
+from tests.support.found_answers import Action, FoundAnswersMixin, act
+from tests.test_read_audit import member_client
 
 Round = models.CodingRound
 T0 = datetime(2026, 11, 20, 8, 0, tzinfo=dt_timezone.utc)
@@ -712,8 +717,11 @@ class EncounterTests(r.CustomerCase, TestCase):
 
     def test_a_round_stopped_with_a_withdrawn_found_answer_is_shown_as_a_failed_round(self):
         # the lead's decisions-4 A-Q3 over a real document: round 2 cancelled, a found answer of the encounter
-        # withdrawn; lane A's rows and rule are doubles (no FoundAnswer table and no rule on lane U's tree: U2 repeats
-        # this over lane A's real withdrawal). The document stays 'stopped' ("Stopped"), the sentence's first word.
+        # withdrawn; lane A's rows and rule are doubles (lane A's real withdrawal: its WithdrawnRoundTests). Since
+        # decisions-5's one name the double is the rule of every reader: the page asks it first - withdrawn_stop, with
+        # the withdrawn ids it has already read, so it reads nothing - and Retry asks it after, of the same round
+        # (decisions.retry_offered, through jobs.retryable), so Retry is offered. The document stays 'stopped'
+        # ("Stopped"), the sentence's first word.
         enc = self.done()
         round_ = r.write_round(enc, state_=Round.CANCELLED)
         row = found_row()
@@ -723,15 +731,17 @@ class EncounterTests(r.CustomerCase, TestCase):
         with mock.patch.object(customer, 'found_records', return_value=record), carries_withdrawn(rule), \
                 mock.patch.object(customer, '_features', features('off', 'off')):
             payload = customer.encounter_json(enc, self.membership())
+            asked = [(call.args[0].pk, call.args[1:], call.kwargs) for call in rule.call_args_list]
+            offered = decisions.retry_offered(enc, round_)  # Retry's own rule, over the same double
         sc = r.scan_customer()
         self.assertEqual(sc.shape_problems(payload, sc.CONTRACT['encounter']), [])
-        (asked, withdrawn), _kwargs = rule.call_args
-        self.assertEqual((rule.call_count, asked.pk, withdrawn), (1, round_.pk, {str(row.pk)}))
+        self.assertEqual(asked[0], (round_.pk, ({str(row.pk)},), {}), "the page's own question, with the ids it read")
+        self.assertEqual([pk for pk, _args, _kwargs in asked], [round_.pk] * 2, "then Retry's, of the same round")
         progress = payload['progress']
         self.assertEqual((payload['state'], progress['phase'], progress['error'], progress['message']),
                          ('stopped', 'failed', {'text': customer.WITHDRAWN_STOP_TEXT}, ''))
         self.assertIs(progress['can_resume'], False, 'never offered: jobs.resume refuses such a round')
-        self.assertEqual(progress['can_retry'], decisions.retry_offered(enc, round_),
+        self.assertEqual((progress['can_retry'], offered), (True, True),
                          "release 2's Retry, exactly as its rule offers it")
 
     def test_the_session_carries_the_diagnosis_attestation(self):
@@ -742,6 +752,89 @@ class EncounterTests(r.CustomerCase, TestCase):
                              'attestation of human')
         sc = r.scan_customer()
         self.assertEqual(sc.shape_problems(customer.session_json(self.reviewer, membership), sc.CONTRACT['session']), [])
+
+
+class WithdrawnRoundActionTests(FoundAnswersMixin, r.CustomerCase, TestCase):
+    """The lead's decisions-6 U-FIX (decisions-5 L-12/A-15), over lane A's real rows and rule as its own tests write
+    them (tests.support.found_answers): the page gives decisions.allowed_actions who opens it, the round it shows and
+    the withdrawn found answers' ids it has already read, so an agent opening a round carrying a found answer CPT Studio
+    withdrew is offered no approval - on a code line or a diagnosis - exactly where decisions.record refuses one (403
+    WITHDRAWN_AGENT_REFUSED); reject, and the undo of his decision, stay his; a person is offered both. The detail and
+    its poll read no statement more for it - the request's user is the one the sign-in read, and the rule is given the
+    ids already read, never left to read them line by line -, so D-F-23's 22 and 19 hold on the worst case (found
+    answers and their acts, a stored note checked again). record.json reads the member's user, once, only for a
+    reviewer on such a document, and its latest round offers what the page does (record_bundle)."""
+
+    def membership(self, user):
+        return models.Membership.objects.select_related('workspace', 'workspace__category').get(user=user,
+                                                                                                 workspace=self.ws)
+
+    def offered(self, enc, user) -> dict:
+        """{line: the actions offered} of the code lines and diagnoses the page shows ``user``, read through its GET."""
+        response = self.client_for(user).get(f'/api/encounters/{enc.pk}')
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        payload = response.json()
+        return {item['line']: item['allowed_actions'] for item in payload['codes'] + payload['diagnoses']}
+
+    def detail_and_poll(self, enc, user) -> tuple:
+        """The statements of the page's GET as ``user`` opens it at the cpt door, then of its poll (the gates' reading,
+        tests.test_api_customer)."""
+        member = member_client(user)
+        url = f'/api/encounters/{enc.pk}'
+        with CaptureQueriesContext(connection) as detail:
+            self.assertEqual(member.get(url).status_code, 200)
+        with CaptureQueriesContext(connection) as poll:
+            self.assertEqual(member.get(url, HTTP_X_CPT_POLL='1').status_code, 200)  # within the minute: no row
+        return len(detail.captured_queries), len(poll.captured_queries)
+
+    def unrequested(self, enc, user) -> int:
+        """The statements of the payload for ``user``'s membership with no user given, as record.json reads it."""
+        membership = self.membership(user)
+        with CaptureQueriesContext(connection) as seen:
+            customer.encounter_json(enc, membership)
+        return len(seen.captured_queries)
+
+    def test_an_agent_opening_a_round_carrying_a_withdrawn_found_answer_is_offered_no_approve(self):
+        enc, first, row = self.searched()
+        auto = self.automatic(enc, first, row)  # round 2, done: L1 45385 and L2 45380, ready; its context names row
+        # coded with ICD-10 on, so its diagnoses are shown and decided by its own mode (U-Q1, decisions-3); D1's note
+        # stored not_checked, so it is checked again on reading: the budget's worst case
+        Round.objects.filter(pk=auto.pk).update(context={**auto.context, jobs.ICD10_KEY: 'on'},
+                                                diagnoses=[dx('D1', 'K63.5', ref=reference('not_checked')),
+                                                           dx('D2', 'Z12.11')])
+        both = dict.fromkeys(('L1', 'L2', 'D1', 'D2'), ['approve', 'reject'])
+        # the control: nothing withdrawn yet - the agent is offered what a person is
+        self.assertEqual(self.offered(enc, self.agent), both)
+        gates = self.detail_and_poll(enc, self.agent)
+        self.assertLessEqual(gates[0], 22, 'D-F-23: a detail read at most 22 statements')
+        self.assertLessEqual(gates[1], 19, 'D-F-23: a poll at most 19')
+        unrequested = self.unrequested(enc, self.agent)
+        act(row, Action.WITHDRAWN, actor=f.user('platform-operator'))  # CPT Studio withdraws what round 2 used
+        self.assertEqual(self.offered(enc, self.agent), dict.fromkeys(both, ['reject']),
+                         'no approval for an agent on a round carrying a withdrawn found answer')
+        self.assertEqual(self.offered(enc, self.reviewer), both, 'a person approves')
+        self.assertEqual(self.offered(enc, self.viewer), dict.fromkeys(both, []), 'a viewer acts on nothing')
+        # the detail and its poll read what they read before, for him as for a person
+        self.assertEqual((self.detail_and_poll(enc, self.agent), self.detail_and_poll(enc, self.reviewer)),
+                         (gates, gates))
+        # with no user given (record.json's reading), the member's user is read once, for a reviewer only
+        self.assertEqual((self.unrequested(enc, self.agent), self.unrequested(enc, self.reviewer),
+                          self.unrequested(enc, self.viewer)), (unrequested + 1, unrequested + 1, unrequested))
+        # the list and record agree: the approval not offered is refused - a diagnosis's too, before its attestation
+        # is read -; the rejection offered is recorded, and its undo is then offered
+        for line, code in (('L2', '45380'), ('D1', 'K63.5')):
+            refused = self.decide(enc, line, code, 'approve', user=self.agent, kind='agent')
+            self.assertEqual((refused.status_code, refused.json()),
+                             (403, {'error': decisions.WITHDRAWN_AGENT_REFUSED, 'details': {}}))
+        self.assertEqual(self.decide(enc, 'L1', '45385', 'reject', user=self.agent, kind='agent').status_code, 201)
+        self.assertEqual(self.offered(enc, self.agent), {**dict.fromkeys(both, ['reject']), 'L1': ['revoke']})
+        # record.json, his download: its latest round offers him what the page does, row for row
+        record = record_bundle.record_json(enc, self.membership(self.agent))
+        latest = record['rounds'][-1]
+        self.assertEqual((latest['number'], latest['codes'], latest['diagnoses']),
+                         (auto.number, record['document']['codes'], record['document']['diagnoses']))
+        self.assertEqual({item['line']: item['allowed_actions'] for item in latest['codes'] + latest['diagnoses']},
+                         {**dict.fromkeys(both, ['reject']), 'L1': ['revoke']})
 
 
 class RecheckSavepointTests(TestCase):
