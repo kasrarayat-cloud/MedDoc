@@ -396,9 +396,12 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 
 # Specification 2.1: the files of the coding path that keep the blob ids they have at 9ee0c85be (the request's prompts,
 # its pricing, the reading of its answer, the credentials it is sent with, the package's kinds, the client, and the
-# decision rules).
+# decision rules). Release 3 changes three of them on purpose, under the owner's D430 (release 3 specification 2.1),
+# each row in the commit that changes its file: studio/fable/prompts.py (R3-6: the ICD-10-CM texts, release 2's texts
+# kept byte for byte - tests/test_r3_dx_prompts.py compares them with release 2's pinned copy), studio/fable/result.py
+# (R3-7) and studio/decisions.py (R3-9). Release 2's blob ids: prompts b353b913, result fc0ad228, decisions adf92a6c.
 RELEASE_1_BLOBS = {
-    'studio/fable/prompts.py': 'b353b913e8fdd0c2bb84e76fa70bd13238de5155',
+    'studio/fable/prompts.py': 'c2b972441718f4e1ae26c81f47173d9b9f6bd443',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
     'studio/fable/result.py': 'fc0ad228732cfb77459056836110fea4f0db88a3',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
