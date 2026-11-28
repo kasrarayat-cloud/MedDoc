@@ -257,12 +257,19 @@ class QuoteMatchVectorTests(unittest.TestCase):
     def test_every_text_vector(self):
         for item in self.vectors['text']:
             with self.subTest(item['id']):
-                self.assertEqual(quote_match.find_passages(item['source'], item['passage']), item['found'])
+                try:
+                    found = quote_match.find_passages(item['source'], item['passage'])
+                except Exception as exc:  # a vector never crashes the rule: a crash is a wrong answer (X-8)
+                    self.fail(f"{item['id']}: the rule raised {exc!r}")
+                self.assertEqual(found, item['found'])
 
     def test_every_page_vector(self):
         for item in self.vectors['pages']:
             with self.subTest(item['id']):
-                answer = quote_match.own_search(item['quote'], item['pages'])
+                try:
+                    answer = quote_match.own_search(item['quote'], item['pages'])
+                except Exception as exc:  # as for the text vectors: a crash is a wrong answer
+                    self.fail(f"{item['id']}: the rule raised {exc!r}")
                 self.assertEqual(
                     (answer['status'], answer['count'], answer['scope'], answer['case_blind'], answer['pages']),
                     (item['status'], item['count'], item['scope'], item['case_blind'], item['pages_marked']))
@@ -1116,7 +1123,9 @@ class AcceptanceProvenanceTests(unittest.TestCase):
         value['status'] = 'draft'
         self.write(value)
         self.commit('2026-12-01T09:30:00+00:00')
-        self.assertIn('draft', self.provenance()['why'])
+        out = self.provenance()
+        self.assertFalse(out['ok'])  # X-6: a draft judged reads ok with no reason, an assertion here, never a TypeError
+        self.assertIn('draft', out['why'] or '')
 
     def test_an_untracked_file(self):
         other = self.repo / 'other.json'
@@ -1385,7 +1394,8 @@ class ExportRefusalTests(unittest.TestCase):
         # M-5
         for port in (9150, 9151):
             with self.subTest(port):
-                self.assertIn('live web port', self.refused(dict(GOOD, instance_port=port)))
+                # M-5: an accepted live port is no refusal (None), failed as an assertion, never a TypeError
+                self.assertIn('live web port', self.refused(dict(GOOD, instance_port=port)) or '')
 
     def test_each_refusal(self):
         cases = {
