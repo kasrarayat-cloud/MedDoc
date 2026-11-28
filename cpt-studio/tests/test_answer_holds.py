@@ -301,6 +301,61 @@ class HoldLockTests(KillSwitchCase):
             with self.subTest(withdraw_again=ident):
                 self.landed(self.ops.post(HOLDS, {'withdraw_again': ident}), 'error', 'withdraw-again')
 
+    def test_a_release_refuses_while_a_holds_withdrawal_is_owed_and_releases_once_it_has_run(self):
+        # refutation round 2 (A-r2-clinical-1): a release of a hold whose withdrawal did not run erased the only trace of
+        # it - the hold's row and its "Not withdrawn" flag - left the found answers in force for every later context, and
+        # closed the door that runs the withdrawal again; a release now refuses whole while any standing hold given a
+        # date still leaves found answers in force used since it, under the hold's lock, and goes through once it ran
+        today = timezone.localdate()
+        done_enc, _done_from, done_row = self.searched(title='Synthetic done note')
+        done = self.members_round(done_enc, done_row)  # round 2 rests on its found answer
+        queued_enc, _queued_from, queued_row = self.searched(title='Synthetic queued note')
+        queued = self.members_round(queued_enc, queued_row, state_=Round.QUEUED)  # round 2 queued, carrying it
+        real = operator.audit.record
+
+        def refused_at_its_last_row(workspace, event, *args, **kwargs):
+            if event == 'answers.found_withdrawn':
+                raise DatabaseError('synthetic: the database refused the withdrawal')
+            return real(workspace, event, *args, **kwargs)
+
+        quiet = ops.admin_client(self.operator_user, raise_request_exception=False)
+        with mock.patch.object(operator.audit, 'record', side_effect=refused_at_its_last_row):
+            response = quiet.post(HOLDS, {'note': 'Synthetic: the answers used today are wrong.',
+                                          'withdraw_since': today.isoformat()})
+        self.landed(response, 'error', 'withdrawal-not-run')
+        hold = models.AnswerHold.objects.get()
+        flag = '<span class="flag warn">Not withdrawn</span> 2 found answers used since then still in force'
+        # refused whole: nothing released, the hold, its flag and its door still there, both answers still in force
+        self.landed(self.ops.post(RELEASE, {'note': 'Synthetic: checked.'}), 'error', 'withdrawal-owed')
+        with CaptureQueriesContext(connection) as queries, self.assertRaises(operator.WithdrawalOwed):
+            operator.release_answer_holds(user=self.operator_user, note='Synthetic: checked.')
+        sql = [query['sql'] for query in queries.captured_queries]
+        exclusive = next(index for index, text in enumerate(sql) if 'pg_advisory_xact_lock(' in text)
+        read = next(index for index, text in enumerate(sql) if 'FROM "studio_answerhold"' in text)
+        self.assertLess(exclusive, read)  # the holds are read under the hold's exclusive lock
+        self.assertFalse(models.AnswerHoldRelease.objects.exists())
+        self.assertTrue(jobs.answer_hold_stands())
+        page = self.ops.get(HOLDS).content.decode()
+        self.assertIn(flag, page)
+        self.assertIn(f'name="withdraw_again" value="{hold.pk}"', page)
+        self.assertEqual(len(operator.in_force_used_since(today)), 2)
+        self.assertEqual(Round.objects.get(pk=queued.pk).state, Round.QUEUED)
+        # a page left open beside an undated hold - a second tab, a second operator - releases nothing either
+        undated, _withdrawn = operator.set_answer_hold(user=self.operator_user, note='Synthetic: held, nothing withdrawn.')
+        self.landed(self.ops.post(RELEASE, {'note': 'Synthetic: from a second tab.'}), 'error', 'withdrawal-owed')
+        self.assertFalse(models.AnswerHoldRelease.objects.exists())
+        with self.assertRaises(operator.WithdrawalOwed):
+            operator.release_answer_holds(user=self.operator_user, note='Synthetic: checked.')
+        # "Withdraw them now" runs it; then the release goes through, every standing hold released
+        self.landed(self.ops.post(HOLDS, {'withdraw_again': str(hold.pk)}), 'done', 'answers-withdrawn')
+        self.landed(self.ops.post(RELEASE, {'note': 'Synthetic: checked.'}), 'done', 'answers-released')
+        self.assertEqual(set(models.AnswerHoldRelease.objects.values_list('hold_id', flat=True)), {hold.pk, undated.pk})
+        self.assertEqual([acts(row)[-1] for row in (done_row, queued_row)],
+                         [(Action.WITHDRAWN, self.operator_user.pk)] * 2)
+        self.assertEqual(Round.objects.get(pk=queued.pk).state, Round.CANCELLED)
+        self.assertTrue(jobs.automatic_carries_withdrawn(done))
+        self.assertNotIn(flag, self.ops.get(HOLDS).content.decode())
+
 
 class HoldLockGuardTests(SimpleTestCase):
     def test_the_lock_is_refused_outside_a_transaction(self):
@@ -802,6 +857,108 @@ class WithdrawalRaceTests(FoundAnswersMixin, r.CustomerCase, TransactionTestCase
         self.assertEqual([self.results[name][0] for name in ('withdrawal', 'resume')], ['done', 'done'], self.results)
         self.assertIsNone(self.results['resume'][1])  # it waited, then read the withdrawal: nothing to resume
         self.assert_no_round_carries_it_queued()
+
+
+# --- a release racing a hold's withdrawal, on two real connections (refutation round 2, A-r2-repairs-2) ------------------
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class ReleaseRaceTests(FoundAnswersMixin, r.CustomerCase, TransactionTestCase):
+    """A withdrawal looks its hold up, then takes the hold's exclusive lock in a transaction of its own: "Withdraw them
+    now" (_withdraw_again) and a hold's first withdrawal (set_answer_hold's second transaction). A release by another
+    operator, or another tab, that commits in between - it owes nothing, so it is not refused - lets a member's "Use"
+    through, since no hold stands; the withdrawal then reads the hold again under its lock and withdraws nothing, so a
+    use made after the release is never credited to a released hold. The withdrawal thread is held just before it asks
+    for the lock (the lock's own function, wrapped to wait and then call itself: no statement of it has run, so no
+    transaction is open); the release and the "Use" then run on the test's own connection, and every wait is an event,
+    never a sleep."""
+
+    def setUp(self):
+        super().setUp()
+        self.operator_user = r.f.user('platform-operator')
+        self.other_operator = r.f.user('platform-operator-two')
+        self.enc, _from, self.row = self.searched(title='Synthetic second note')  # accepted, nobody has acted on it
+        self.results, self.locks = {}, []
+
+    def start(self, act):
+        """``act`` on a thread named "withdrawal", on its own connection; its outcome kept."""
+        def run():
+            try:
+                self.results['withdrawal'] = ('done', act())
+            except BaseException as exc:  # noqa: BLE001 - kept for the assertions
+                self.results['withdrawal'] = ('raised', exc)
+            finally:
+                connection.close()
+        thread = threading.Thread(target=run, name='withdrawal', daemon=True)
+        thread.start()
+        return thread
+
+    def held_before(self, nth, asked, go):
+        """jobs.answer_hold_lock, waiting in the withdrawal thread before its ``nth`` exclusive request until ``go``."""
+        real = jobs.answer_hold_lock
+
+        def lock(*, exclusive=False):
+            if exclusive and threading.current_thread().name == 'withdrawal':
+                self.locks.append('exclusive')
+                if len(self.locks) == nth:
+                    asked.set()
+                    self.assertTrue(go.wait(30), 'the test never let the withdrawal go on')
+            return real(exclusive=exclusive)
+        return lock
+
+    def release_and_use(self):
+        """Another operator releases every hold (it owes nothing, so it goes through), then the reviewer uses the found
+        answer - no hold stands - and his "Use" is recorded."""
+        released = ops.admin_client(self.other_operator).post(RELEASE, {'note': 'Synthetic: checked, resume it.'})
+        self.assertEqual((released.status_code, released['Location']), (303, f'{HOLDS}?done=answers-released'))
+        self.assertFalse(jobs.answer_hold_stands())
+        used = self.send(self.enc, {'found': [{'found_answer': str(self.row.pk), 'use': True}]})
+        self.assertEqual(used.status_code, 201, used.content[:300])
+        self.assertEqual(acts(self.row), [(Action.USED, self.reviewer.pk)])
+
+    def assert_nothing_withdrawn(self):
+        self.assertEqual(acts(self.row), [(Action.USED, self.reviewer.pk)])
+        self.assertFalse(models.AuditEvent.objects.filter(event='answers.found_withdrawn').exists())
+        self.assertFalse(Action.objects.filter(action=Action.WITHDRAWN).exists())
+
+    def test_withdraw_them_now_reads_the_hold_again_under_its_lock(self):
+        # a dated hold whose withdrawal ran and found nothing; a page left open still offers "Withdraw them now"
+        hold, withdrawn = operator.set_answer_hold(user=self.operator_user, note='Synthetic: held.',
+                                                   withdraw_since=timezone.localdate())
+        self.assertEqual(withdrawn, {})
+        asked, go = threading.Event(), threading.Event()
+        operator_a = ops.admin_client(self.operator_user)
+        with mock.patch.object(jobs, 'answer_hold_lock', side_effect=self.held_before(1, asked, go)):
+            thread = self.start(lambda: operator_a.post(HOLDS, {'withdraw_again': str(hold.pk)}))
+            try:
+                self.assertTrue(asked.wait(20), 'the withdrawal never asked for the lock')  # it looked the hold up
+                self.release_and_use()
+            finally:
+                go.set()
+                thread.join(30)
+        self.assertEqual(self.results['withdrawal'][0], 'done', self.results)
+        response = self.results['withdrawal'][1]
+        self.assertEqual((response.status_code, response['Location']), (303, f'{HOLDS}?error=withdraw-again'))
+        self.assert_nothing_withdrawn()
+
+    def test_a_holds_first_withdrawal_reads_the_hold_again_under_its_lock(self):
+        # the hold is committed in its own transaction; a release lands before its withdrawal's transaction takes the lock
+        asked, go = threading.Event(), threading.Event()
+        operator_a = ops.admin_client(self.operator_user)
+        with mock.patch.object(jobs, 'answer_hold_lock', side_effect=self.held_before(2, asked, go)):
+            thread = self.start(lambda: operator_a.post(HOLDS, {'note': 'Synthetic: the answers used today are wrong.',
+                                                                'withdraw_since': timezone.localdate().isoformat()}))
+            try:
+                self.assertTrue(asked.wait(20), "the hold's withdrawal never asked for the lock")
+                self.assertTrue(jobs.answer_hold_stands())  # its first transaction committed the hold
+                self.release_and_use()
+            finally:
+                go.set()
+                thread.join(30)
+        self.assertEqual(self.results['withdrawal'][0], 'done', self.results)
+        response = self.results['withdrawal'][1]
+        self.assertEqual((response.status_code, response['Location']), (303, f'{HOLDS}?error=hold-released'))
+        self.assertEqual(self.locks, ['exclusive', 'exclusive'])
+        self.assert_nothing_withdrawn()
 
 
 # --- the purposes' labels (D-X-68) ----------------------------------------------------------------------------------------

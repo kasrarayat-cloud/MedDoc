@@ -778,10 +778,11 @@ def release_holds(request):
 # nothing else (_fail_closed). Both POSTs are acts: each answers a redirect back to the page with its result's or its
 # refusal's code and records no read. Ids and counts only: a document by its short reference and id, its practice by its
 # id, never a title, a file name or a found answer's words. The hold itself is studio.jobs' (the answer hold): a hold set
-# here takes the hold's lock exclusive, and so does its withdrawal, which therefore sees every use recorded before it.
-# The withdrawal also cancels each queued round carrying an answer it withdraws, automatic or started by a member (his
-# own "Use", or any send while it was in force); a running one finishes, and the list marks it for a person (studio.jobs:
-# a withdrawal and the rounds already made; the lead's decisions A-Q4 and A-Q1).
+# here takes the hold's lock exclusive, and so does its withdrawal, which therefore sees every use recorded before it and
+# reads the hold again under it, and so does a release, which refuses while a withdrawal is still owed (refutation round
+# 2, A-r2-clinical-1 and A-r2-repairs-2). The withdrawal also cancels each queued round carrying an answer it withdraws,
+# automatic or started by a member (his own "Use", or any send while it was in force); a running one finishes, and the
+# list marks it for a person (studio.jobs: a withdrawal and the rounds already made; the lead's decisions A-Q4 and A-Q1).
 
 ANSWER_HOLDS_URL = '/ops/answers/holds'
 ANSWER_HOLDS_LIST = 'answer_holds'  # the page's ops.list filter "list", apart from the console's first page (none)
@@ -794,6 +795,12 @@ ERRORS.update({
     'withdrawal-not-run': ('The answer hold is set, but its withdrawal did not run: no found answer was withdrawn. The '
                            'row of the hold below names the found answers still in force; withdraw them from there.'),
     'withdraw-again': 'That is not a standing answer hold with a withdrawal date.',
+    # refutation round 2 (A-r2-clinical-1): a release never erases a withdrawal that is still owed
+    'withdrawal-owed': ('No hold was released: the withdrawal of a hold did not run, and its row below names the found '
+                        'answers still in force. Withdraw them, then release.'),
+    # refutation round 2 (A-r2-repairs-2): the hold was released between its setting and its withdrawal
+    'hold-released': ('The answer hold was set, but it was released before its withdrawal ran: no found answer was '
+                      'withdrawn.'),
 })
 DONE.update({
     'answers-held': ('The answer hold is set: until it is released, no found answer is accepted or used and no '
@@ -807,6 +814,17 @@ class WithdrawalNotRun(Exception):
     """A hold's withdrawal failed in its own transaction (a database error: a lost connection, a deadlock, a refusal at
     commit) and was rolled back whole - no found answer was withdrawn, no round cancelled - while the hold, committed
     before it, stands (set_answer_hold). The holds page names what is still in force; run_withdrawal runs it again."""
+
+
+class HoldReleased(WithdrawalNotRun):
+    """The hold no longer stood when its withdrawal took the hold's exclusive lock - released in between, by another
+    operator or another tab (refutation round 2, A-r2-repairs-2): nothing is withdrawn, because a use recorded after the
+    release is none of that hold's."""
+
+
+class WithdrawalOwed(Exception):
+    """A release refused, with nothing released, while a standing hold given a withdrawal date still leaves found
+    answers in force used since that date - its withdrawal did not run (refutation round 2, A-r2-clinical-1)."""
 
 
 def _day_start(day):
@@ -883,9 +901,11 @@ def set_answer_hold(*, user, note, withdraw_since=None):
     committed in a transaction of its own, after the hold's exclusive lock (studio.jobs: the answer hold), so the hold
     stands even if its withdrawal fails; the withdrawal follows in a second transaction under the same lock
     (run_withdrawal). Nothing is lost between the two: every use in flight committed before the hold, and every act after
-    it reads the hold, so no use can be recorded in between. (the hold, {encounter id: how many found answers were
-    withdrawn there}); WithdrawalNotRun, the hold standing, when its withdrawal failed (refutation round 1,
-    A-r1-withdraw-0)."""
+    it reads the hold, so no use can be recorded in between while the hold stands - and a release in between, the one way
+    it can stop standing, is seen by the withdrawal, which reads the hold again under its lock and then withdraws nothing
+    (refutation round 2, A-r2-repairs-2). (the hold, {encounter id: how many found answers were withdrawn there});
+    WithdrawalNotRun, the hold standing, when its withdrawal failed (refutation round 1, A-r1-withdraw-0), and its
+    HoldReleased when the hold was released before its withdrawal took the lock."""
     with transaction.atomic():
         jobs.answer_hold_lock(exclusive=True)
         hold = models.AnswerHold.objects.create(note=note, set_by=user, withdraw_since=withdraw_since)
@@ -900,11 +920,16 @@ def run_withdrawal(hold, user) -> dict:
     under the hold's exclusive lock: when the hold is set (set_answer_hold), and again under the same hold when the
     operator asks for it from the holds page - for a hold whose withdrawal did not run, whose row names the found answers
     it left in force (refutation round 1, A-r1-idempotent-2). Run again, it withdraws exactly what is still in force and
-    used since that day, so a second run after one that ran finds nothing. A database error rolls the withdrawal back
-    whole and is raised as WithdrawalNotRun. {encounter id: how many found answers were withdrawn there}."""
+    used since that day, so a second run after one that ran finds nothing. Under the lock it first reads again that the
+    hold still stands: a hold released since it was looked up withdraws nothing, and HoldReleased is raised - a use
+    recorded after that release is none of its (refutation round 2, A-r2-repairs-2). A database error rolls the
+    withdrawal back whole and is raised as WithdrawalNotRun. {encounter id: how many found answers were withdrawn
+    there}."""
     try:
         with transaction.atomic():
             jobs.answer_hold_lock(exclusive=True)
+            if not jobs.standing_answer_holds().filter(pk=hold.pk).exists():
+                raise HoldReleased(str(hold.pk))
             return withdraw_found_answers(hold, user)
     except DatabaseError as exc:
         raise WithdrawalNotRun(str(hold.pk)) from exc
@@ -913,14 +938,23 @@ def run_withdrawal(hold, user) -> dict:
 def release_answer_holds(*, user, note):
     """End every standing answer hold with an AnswerHoldRelease naming ``user`` and ``note``; the releases recorded (a
     hold released concurrently is skipped). A release reinstates no withdrawn found answer: the withdrawal is an act of
-    its own, and nothing undoes it."""
+    its own, and nothing undoes it. Under the hold's exclusive lock, and refused whole - WithdrawalOwed, nothing
+    released - while any standing hold given a withdrawal date still leaves found answers in force used since that date
+    (in_force_used_since): its withdrawal did not run, and a release would erase the only trace of it and close the
+    door that runs it again (refutation round 2, A-r2-clinical-1). While a hold stands no use is recorded, so the check
+    is exact; the lock keeps it so until the releases commit."""
     released = []
-    for hold in list(jobs.standing_answer_holds()):
-        try:
-            with transaction.atomic():
-                released.append(models.AnswerHoldRelease.objects.create(hold=hold, released_by=user, note=note))
-        except IntegrityError:
-            continue
+    with transaction.atomic():
+        jobs.answer_hold_lock(exclusive=True)
+        holds = list(jobs.standing_answer_holds())
+        if any(hold.withdraw_since is not None and in_force_used_since(hold.withdraw_since).exists() for hold in holds):
+            raise WithdrawalOwed()
+        for hold in holds:
+            try:
+                with transaction.atomic():
+                    released.append(models.AnswerHoldRelease.objects.create(hold=hold, released_by=user, note=note))
+            except IntegrityError:
+                continue
     return released
 
 
@@ -1035,6 +1069,8 @@ def _hold_answers(request):
         return _see_other(f'{ANSWER_HOLDS_URL}?error=withdraw-since')
     try:
         set_answer_hold(user=request.user, note=note, withdraw_since=since)
+    except HoldReleased:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=hold-released')
     except WithdrawalNotRun:
         return _see_other(f'{ANSWER_HOLDS_URL}?error=withdrawal-not-run')
     return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-held')
@@ -1044,13 +1080,17 @@ def _withdraw_again(request, ident):
     """POST /ops/answers/holds with withdraw_again (a hold's id): the withdrawal of that standing hold given
     withdraw_since run again under the same hold (run_withdrawal) - the act the holds page offers beside a hold whose
     withdrawal left found answers in force (refutation round 1, A-r1-idempotent-2). Its audit rows name that hold; run
-    when nothing is left, it withdraws nothing. Records no read."""
+    when nothing is left, it withdraws nothing. A hold released after this lookup - its withdrawal reads the hold again
+    under its lock - withdraws nothing and answers as a released hold does (refutation round 2, A-r2-repairs-2). Records
+    no read."""
     try:
         hold = jobs.standing_answer_holds().filter(withdraw_since__isnull=False).get(pk=ident)
     except (models.AnswerHold.DoesNotExist, ValueError, ValidationError):
         return _see_other(f'{ANSWER_HOLDS_URL}?error=withdraw-again')
     try:
         run_withdrawal(hold, request.user)
+    except HoldReleased:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=withdraw-again')
     except WithdrawalNotRun:
         return _see_other(f'{ANSWER_HOLDS_URL}?error=withdrawal-not-run')
     return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-withdrawn')
@@ -1088,13 +1128,18 @@ def answer_holds(request):
 @_methods('POST')
 def release_answers(request):
     """POST /ops/answers/release: every standing answer hold released with this operator's note
-    (release_answer_holds); a refusal answers 303 back to the holds page with its code."""
+    (release_answer_holds); a refusal answers 303 back to the holds page with its code - withdrawal-owed, nothing
+    released, while a hold's withdrawal is still owed (refutation round 2, A-r2-clinical-1)."""
     try:
         note = _note(request).strip()
     except jobs.Refused as exc:
         return _see_other(f'{ANSWER_HOLDS_URL}?error={_error_code(str(exc))}')
     if not note:
         return _see_other(f'{ANSWER_HOLDS_URL}?error=release-note')
-    if not release_answer_holds(user=request.user, note=note):
+    try:
+        released = release_answer_holds(user=request.user, note=note)
+    except WithdrawalOwed:
+        return _see_other(f'{ANSWER_HOLDS_URL}?error=withdrawal-owed')
+    if not released:
         return _see_other(f'{ANSWER_HOLDS_URL}?error=no-hold')
     return _see_other(f'{ANSWER_HOLDS_URL}?done=answers-released')
