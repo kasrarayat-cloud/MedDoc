@@ -47,7 +47,9 @@ const LEAD_SECONDS = 1.5;  // silence before the clip in the fake microphone's f
 // opens, a little before the page's worklet runs, so the clip itself must begin after the worklet is listening
 const PLACEMENT_SLACK_MS = 60;  // how far the walk's press or release may land from where it meant to, else the run is void
 const EDGE_MIN_SECONDS = 40;  // the edge clip keeps about 300 ms beyond itself (its rolls), so 1% needs 30 s or more
-const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-11-28' };  // dictation.js's copy of the build
+// the build the page names, read from the page's own script, so the walk never carries a copy of the value of its own
+const CLIENT_HEADERS = { 'X-CPT-Studio-Client': (/const CLIENT_VERSION = '([^']+)';/.exec(
+  fs.readFileSync(path.join(__dirname, '..', 'dictation', 'static', 'dictation', 'dictation.js'), 'utf8')) || [])[1] };
 
 // --- WAV in and out ----------------------------------------------------------------------------------------------------
 function readWav(bytes) {
@@ -487,6 +489,7 @@ async function record(playwright, baseURL, credentials, wav, { pressMs, holdMs, 
     const context = await browser.newContext({ baseURL, acceptDownloads: true });
     const page = await context.newPage();
     const answers = [];
+    let started = null;  // the start's own answer: the dictation's id (never another act's answer, which may hold an id)
     const offsets = { presses: [], releases: [] };
     page.on('request', request => {
       if (!/\/segments$/.test(request.url())) return;
@@ -497,7 +500,11 @@ async function record(playwright, baseURL, credentials, wav, { pressMs, holdMs, 
     });
     page.on('response', async response => {
       if (/\/api\/dictations/.test(response.url()) && (response.headers()['content-type'] || '').includes('application/json')) {
-        answers.push(await response.json().catch(() => null));
+        const answer = await response.json().catch(() => null);
+        answers.push(answer);
+        if (response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/dictations' && response.status() < 300) {
+          started = answer;
+        }
       }
     });
     await signIn(page, credentials);
@@ -523,8 +530,7 @@ async function record(playwright, baseURL, credentials, wav, { pressMs, holdMs, 
     await page.waitForTimeout(POSTROLL_MS + 200);
     await page.click('[data-action="finish"]');
     await page.waitForFunction(() => !location.hash.startsWith('#new'));
-    const started = answers.find(answer => answer && typeof answer.id === 'string');
-    if (!started) throw new Error('the start answered no dictation id');
+    if (!started || typeof started.id !== 'string') throw new Error('the start answered no dictation id');
     const read = await waitFor(page, started.id, ['transcribed']);
     const wavRead = await storedWav(page, started.id, read.audio_parts);
     fs.writeFileSync(path.join(folder, `answers-${started.id}.json`), JSON.stringify(answers));
@@ -558,9 +564,12 @@ async function toTheEnd(page, id) {
     }
     body.fill(0);
   }
-  const list = await page.request.get('/api/encounters', { headers: CLIENT_HEADERS });
+  // the document the signed note became (the read's signed.encounter), found in CPT Studio's own list
+  const encounter = signed?.signed?.encounter;
+  if (typeof encounter !== 'string') throw new Error('the signed dictation names no CPT Studio document');
+  const list = await page.request.get('/api/encounters?list=documents', { headers: CLIENT_HEADERS });
   const rows = (await list.json()).encounters || [];
-  if (!rows.length) throw new Error('the signed note is not in CPT Studio\'s list');
+  if (!rows.some(row => row && row.id === encounter)) throw new Error('the signed note is not in CPT Studio\'s list');
   return signed;
 }
 
