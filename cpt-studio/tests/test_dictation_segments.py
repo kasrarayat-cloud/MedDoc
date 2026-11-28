@@ -138,6 +138,8 @@ class CaptureHeaderTests(SegmentCase):
             {'x_dictation_presses': 'a'}, {'x_dictation_presses': '1,,2', 'x_dictation_prerolls': '1,1,1'},
             {'x_dictation_presses': ',1', 'x_dictation_prerolls': ',1'}, {'x_dictation_presses': '1,', 'x_dictation_prerolls': '1,'},
             {'x_dictation_presses': '1 2', 'x_dictation_prerolls': '1 2'}, {'x_dictation_presses': '-1', 'x_dictation_prerolls': '1'},
+            {'x_dictation_presses': '1, 2', 'x_dictation_prerolls': '1, 2'},  # int() would read ' 2' as 2
+            {'x_dictation_releases': ' 5'}, {'x_dictation_releases': '5\t'},
             {'x_dictation_presses': '١', 'x_dictation_prerolls': '1'}, {'x_dictation_presses': '1;2', 'x_dictation_prerolls': '1;2'},
             {'x_dictation_presses': '12345678', 'x_dictation_prerolls': '1'},
             {'x_dictation_releases': '5,'}, {'x_dictation_releases': '0x10'}, {'x_dictation_prerolls': '+5', 'x_dictation_presses': '5'},
