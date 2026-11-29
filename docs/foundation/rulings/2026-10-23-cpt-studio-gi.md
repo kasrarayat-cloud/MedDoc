@@ -6683,3 +6683,88 @@ command; the module's code is unchanged).
 **The closed set of rulings** becomes D-X-35 to D-X-115 and decisions-2 to -19.
 
 (Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by session 799ffbc5, the lead.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-116 to D-X-121 (the lead's decisions-20 to -22), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5), documents only, during the paid program
+and before the declaration. Decisions-20 (D-X-116 to D-X-119) govern the install package's repair round 4;
+decisions-21 (D-X-120) rules what the paid format pair's A5 gap blocks and how A5 is shown; decisions-22 (D-X-121)
+carries the owner's D463 (the test budget may pass $20 when needed for the pass, stopping as soon as it passes) into
+the paid ceiling. The closed set of rulings is D-X-35 to D-X-121 and decisions-2 to -22. Nothing above is changed
+and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-20.md` (`671106ebc1f792ca3e7945b340687c5fec703d976fc58bc9a421fa25076e31a8`), `R3-LEAD-DECISIONS-21.md` (`292a5b08deb3d2f6b91dd2722475ef5b7788cfb7b5291296a873ab633e80c6b8`), `R3-LEAD-DECISIONS-22.md` (`743c0b9ba19a1c71c7ec98e7e309fbaace55e9678dfa7d6db1587a46ce5ccb82`).
+
+#### `R3-LEAD-DECISIONS-20.md`, copied verbatim
+
+# Release 3: the lead's decisions, 20 (2026-11-29, after the install package's repair round 3)
+
+The package's repair round 3 and its checker (wf_c190bdeb-d4c; release/PKG-REPAIR-R3-RESULT.json): every round-2
+finding closed, decisions-15 carried, no HIGH or MEDIUM; 4 LOW new and one open question. These decisions govern a
+short repair round 4 (repair only: each change carries its own test and doc mutant; doc-level lows need no checker).
+
+**D-X-116 · AUTO_ANSWER `show` also requires ICD-10 PASS.** The auto-answer gates were measured with ICD-10 on, so
+`show` with ICD-10 off is an untested setting, and it would make D-X-112 (1)'s limit reachable. If the judge's ICD-10
+verdict is not PASS, both features install off; D-X-112 (1) stays unreachable as written.
+
+**D-X-117 · Every way S1 can end short.** S1 refused at the pair step, or half sent (its second document refused by
+the ceiling), or not sent for any other reason (an upload that failed before it was booked is retried once only if the
+ceiling allows): FEATURE_SPECIALTIES stays `all` (D459) and the told limit names each specialty with no paid
+structural check; a sent document's four structural checks are judged and named. Never a stop and never a question.
+A failed structural check keeps D-X-106 (3). With both features off, S1 is not needed.
+
+**D-X-118 · The package names the final acceptance file.** `cpt-studio/ops/eval/acceptance-r3-final.json` (committed
+at 312206f16) everywhere the package means the final file; `acceptance-r3.json` is lane M's draft, which the eval tests
+read.
+
+**D-X-119 · One replay.** After a reviewed constant change, the paid program's recordings are replayed once: through
+the merge commit at paid_stands (its PAID_TO_REVISION); item 1 lands the change and goes to the merge.
+
+**The closed set of rulings** becomes D-X-35 to D-X-119 and decisions-2 to -20.
+
+#### `R3-LEAD-DECISIONS-21.md`, copied verbatim
+
+# Release 3: the lead's decisions, 21 (2026-11-29 ~02:52Z, after the paid format pair)
+
+The format pair (wf_5b98b305-e1e; paid/FORMAT-PAIR-RESULT.json) cost $3.45. Every item passed but A5: the committed
+A5 document (dev-a5-colonoscopy-addendum) made Fable ask no question in any of its three arms, so no found answer
+existed for the walk to change. The judge will read "format pair FAIL" (that reason alone) and fail its A5 gate, so
+"auto-answer FAIL". Its ICD-10 verdict does not read the format pair's FAIL (judge.py: only an INVALID format pair
+touches I6 and I9). Told to the owner: D462.
+
+**D-X-120 · What the format pair's A5 gap blocks, and how A5 is shown.**
+1. D-X-105 refined: a format pair FAIL blocks a feature only through the gates it carries for that feature, as the
+   judge itself counts them (I6 and I9 for ICD-10; FORMAT_AA_GATES A4 and A5 for the auto-answer); an INVALID format
+   pair blocks both. So ICD-10 is judged on its own gates I1-I9, and a format pair whose ONLY reason is A5 not shown
+   does not block it.
+2. A5 not shown on its committed slot is a yield gap of that document (Fable at effort high read the addendum and
+   asked nothing), not a defect. It is shown on a supplementary DEV document, as 8.4 step 7 gives a kind not yet asked
+   a reserve pair that carries it: after P1-P3 and before S1, at most two DEV documents, one at a time, each only if
+   the ceiling check allows, chosen by their keys (a decision point whose answer is in the document), the walk's
+   --change-found on its upload; held to A5's own words (the walk changed a found answer and saw the new round and the
+   record) and to every INVALID rule. The judge's A5 FAIL on the committed slot stays recorded as it is.
+3. If A5 is shown that way and the judge's auto-answer verdict fails on A5 alone (every other gate and coverage PASS),
+   AUTO_ANSWER `show` stands on this ruling, told to the owner as the lead's reading. If it is not shown, or anything
+   else fails, AUTO_ANSWER installs `off` (D-X-105, D-X-116), told; ICD-10 per its own gates.
+4. Order (refines D-X-106 (1)): the format pair (done), P1-P3 as the judge needs them, the A5 supplement, S1 last.
+
+**The closed set of rulings** becomes D-X-35 to D-X-120 and decisions-2 to -21.
+
+#### `R3-LEAD-DECISIONS-22.md`, copied verbatim
+
+# Release 3: the lead's decisions, 22 (2026-11-29 ~02:58Z, the owner's D463)
+
+**D-X-121 · The paid program's ceiling after D463.** The owner (D463, 02:56:07Z, class d): "if you need increase the
+test udget dont hesiste but as soon as you get the pass stop testing extra".
+1. Up to $20, report.py's ceiling check against the committed acceptance file decides, as before.
+2. Past $20, a send needed for the pass (a reserve pair, the one INVALID re-run, the A5 supplement, S1) is checked by
+   the lead's arithmetic against a working ceiling of $40: the measured total plus the step's upper (the table's, or
+   the costliest of its kind measured so far) at or under $40, written down before the send; each such send is told.
+3. The program ends as soon as the gates pass (8.4 step 7): no send for confidence. D-X-117's "S1 refused by the
+   ceiling" now applies only past $40.
+4. The judge's committed $20 is unchanged (the acceptance file cannot move after the first send): its ceiling line is
+   read with D463 beside it, and the declaration cites D463 for any spend above $20.
+
+**The closed set of rulings** becomes D-X-35 to D-X-121 and decisions-2 to -22.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by session 799ffbc5, the lead.)
