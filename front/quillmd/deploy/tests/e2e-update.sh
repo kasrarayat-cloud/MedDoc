@@ -14,6 +14,8 @@
 #   fault-swap   a fault right after the swap: exit 4, current back on release 1, served again; then a rerun of
 #                the same checkout moves the earlier attempt's releases/<new> aside into attic/ and passes (exit 0)
 #   real-content a file of the staged release altered after STAGE: POST catches the bytes, swapped back (exit 4)
+#   header-moved somebody else adds a header to every answer right after the swap (an edit of quillfront and a reload):
+#                POST's comparison with PRE's headers names it, swapped back (exit 4)
 #   drift        a checkout whose inline script changed (so its CSP and its quillfront): refused in PRE (exit 1),
 #                nothing changed: that page needs a vhost act
 #   third-state  somebody else moves current after the swap: the swap back refuses to touch it (exit 5, MANUAL)
@@ -177,6 +179,13 @@ if want real-content && install_first real-content; then
   expect "real-content: exit 4 (POST caught it, swapped back)" exit_is 4 "$S/act.log"
   expect "real-content: POST named the body" log_has "$S/act.log" 'body sha256'
   expect "real-content: current -> releases/$PREV, release 1 served" test "$(current_of "$C")" = "releases/$PREV" -a "$(index_of "$C" quillmd.com)" = "$INDEX1"
+  echo "  · header-moved: somebody else adds a header to every answer (an edit of quillfront and a reload) right after the swap"
+  run_update_act "$C" "$CO2" "$S" "$S/act-header.log" \
+    ACT_TEST_HOOK_AFTER_SWAP="docker exec $C sh -c 'sed -i \"s|add_header X-Frame-Options \\\"SAMEORIGIN\\\" always;|add_header X-Frame-Options \\\"SAMEORIGIN\\\" always; add_header X-Test-Added \\\"1\\\" always;|\" /etc/nginx/sites-available/quillfront && nginx -s reload && sleep 2'"
+  expect "header-moved: exit 4 (swapped back)" exit_is 4 "$S/act-header.log"
+  expect "header-moved: POST's comparison with PRE's headers named the new header" \
+    bash -c "grep -q \"🔴 every answer's headers as PRE recorded them\" '$S/act-header.log' && grep -q 'x-test-added' '$S/act-header.log'"
+  expect "header-moved: current -> releases/$PREV" test "$(current_of "$C")" = "releases/$PREV"
 fi
 
 # ── drift: a page whose CSP moved; then a third party during the rollback ───
