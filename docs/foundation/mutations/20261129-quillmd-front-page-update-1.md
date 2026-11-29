@@ -9,7 +9,8 @@ mobile: their patches and evidence under ~/quillmd-front-mobile-20261129/), the 
 `python3 -I -B front/quillmd/deploy/frontdeploy.py manifest --repo . --kind update --write-declaration docs/foundation/mutations/20261129-quillmd-front-page-update-1.md`,
 run after front/quillmd/site/ and the act are final. The act refuses this file while a double-brace placeholder is
 left in it, and refuses any byte that differs from the manifest. The lead adds the DECISIONS.md numbers and times of
-the owner's two messages below (they reached this builder through the lead's brief and the workflow's relay).
+the owner's two messages below (they reached this builder through the lead's brief and the workflow's relay): done,
+DECISIONS.md D472.
 Amended 2026-11-29 by the repair subagent of the same session after the refutation pass over 90e8bb1f (twelve real
 findings, ids act-0 to act-4 and intro-0 to intro-6; the record is ~/quillmd-front-mobile-20261129/REPAIR.md): the
 previous-release line in the Baseline, the snapshot, the signals paragraph, the rollback's exit 5, the budget, the
@@ -24,13 +25,14 @@ Authority: the owner, 2026-11-29, about the live page (D465's front page, instal
 > fix also mobile version color and font and 3d kinda broken and shows kinda nothing it scroll good but its kinda
 > you know color and fonts kidna not intalled good or not optimzied well check it up for me"
 
-and, after checking on his phone:
+and, after checking on their phone:
 
 > "yeah it was dark mdoe i check it out when i turn off the dark mode it shows good but i think 3d model in mobile
 > version should be work or place better check it up if you can optimize much better and also loading motion it
 > only shows once and its will finish so fast fix this issue as welll"
 
-(the lead's reading: the colours and fonts were the phone browser's forced dark mode, which recolours a page that
+(DECISIONS.md D472, both messages verbatim, received 2026-11-29 about 15:30 to 15:45Z and recorded at
+2026-11-29T15:40:25.322Z. The lead's reading: the colours and fonts were the phone browser's forced dark mode, which recolours a page that
 declares no colour scheme; the 3D field should show and be placed for a phone and run lighter there; the loading
 intro should play on every load, a reload too, and last longer. Fable's design stays as it is in a normal
 light-mode browser apart from those changes. The page's copy is unchanged.)
@@ -260,8 +262,9 @@ certbot reload or a co-tenant's own edit before the act moves them legitimately;
    pages and frames the shards to the screen instead of flying into a tunnel of outlines; the phone draws less (the
    slow sway every other frame at rest, nothing before the note turns into dots, the progress mark's variable set on
    the mark instead of the whole page); the scroll easing catches up after a slow frame; the loading intro plays on
-   every load, a reload too, about 3.1 s on a fast connection, never less than 2.6 s on screen after its first paint
-   on a slow one (at most 5.2 s), and sooner than 5.2 s when what was missing at 4 s arrives; a page Chrome
+   every load, a reload too, about 3.1 s on a fast connection, at least 2.6 s on screen after its first paint on a
+   slow one whose script arrives inside the intro's 5.2 s ceiling (over Slow 3G, where it arrives later, the intro shows
+   for about 1.4 s: measured, the refutation check's low), and sooner than 5.2 s when what was missing at 4 s arrives; a page Chrome
    prerendered or opened in a background tab plays it when it is first shown; a key (not a modifier alone), a wheel
    turn or a swipe lets the visitor in at once, so nothing moves or takes the focus under it (a tap does not, and
    the touch that ends it cannot click through to the page); back from the back/forward cache the logo glides into
@@ -332,7 +335,7 @@ as PRE listed it, every field and time included.
 1. The dry-run from the act checkout exits 0 (every read-only PRE check, the PRE probe included; every step printed;
    no docker, no root, no receipt).
 2. The act exits 0, its log ending `RESULT: exit 0`, every PRE and POST row above green in the receipts.
-3. Then the lead's own look at the live page, and the owner's on his phone: with the phone's dark mode on, the page
+3. Then the lead's own look at the live page, and the owner's on their phone: with the phone's dark mode on, the page
    in its light colours and fonts; the loading intro on a first visit and again on a reload (about three seconds),
    and a swipe or a key during it lets the visitor in at once;
    the 3D on the phone: the note rising into the stack of pages and the shards, the stack of sheets under "How it
@@ -366,6 +369,18 @@ as PRE listed it, every field and time included.
   `current` still reads the previous release, and STAGE moves it aside into attic/ before staging again.
 
 ## Measured before this declaration
+
+### The lead's run of the whole test set on the repaired tree (859cc2b1f)
+
+`bash front/quillmd/deploy/tests/run-all.sh`, by the lead on 2026-11-29 (its timed steps 22:28:27Z to 22:32:38Z), on
+this branch at 859cc2b1f7905091da7790c66f88e8e3e84974c4: **ALL PASSED** - the unit tests (64 of 64), the update declaration's
+manifest against the tree, nginx routing on the fixture set (49 of 49) and on the live set (52 of 52), the first
+act end to end (103 of 103), the update act end to end on throwaway hosts (104 of 104), signals (47 of 47), the
+production root route against a scratch root (27 of 27), and the dry-runs on this host (15 of 15: the first act
+refuses, the update act's PRE 92 of 92, 0 checks that would stop it). The edits after it change only this
+declaration's prose (the owner's DECISIONS number, the intro's slow-connection sentence, the limits below), and
+check-decl still reads the manifest equal to the tree, 58 lines. The Stop condition's run on the merge commit
+stands.
 
 ### After the refutation pass: the repair (the commits after 90e8bb1f on this branch)
 
@@ -510,6 +525,13 @@ commit that adds this section changes nothing but this file's prose; the manifes
   do not prerender.
 - That a terminal signal stops the act: it stops the door alone (Signals, above); the act's own receipts are then
   the record of how it ended.
+- That a key, a wheel turn or a swipe that ends the intro lets a running logo-scan pass finish: it cuts the pass, and
+  the part-formed logo gives way to the whole one gliding into the header (the refutation check's low; a still
+  frame of at most one scan cycle).
+- That the rollback names a security header that moved after the swap as such: it exits 5 with "not served with its
+  own bytes" (a manual action either way, never a silent pass: the check's low).
+- That e2e-update's "written" scenario tells a write inside the same second as STAGE from one before it: it compares
+  whole seconds (the check's low; the act itself reads its copy of the checkout, act-1's repair).
 
 ## Stop conditions
 
