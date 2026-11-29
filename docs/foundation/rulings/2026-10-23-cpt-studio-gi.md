@@ -6883,3 +6883,37 @@ one checker. Findings travel by file path, never sliced into a prompt (the last 
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's principle fix agent for
 the lead, session 799ffbc5.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-130 and D-X-131 (the lead's decisions-25), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5) in the commit that adds the paid
+program's run-2 acceptance file `cpt-studio/ops/eval/acceptance-r3-final-2.json` (status final), before run 2's
+first paid send. Decisions-25 states the DX texts final at 0cfce0004 (D-X-130) and run 2 (D-X-131). Nothing above is
+changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-25.md` (`0a0b7a2da1e4b80e4d48623a6f371f9f72faa8603d8846765037cecf7c9034c3`).
+
+#### `R3-LEAD-DECISIONS-25.md`, copied verbatim
+
+# Release 3: the lead's decisions, 25 (2026-11-29 ~09:30Z, after the principle rewrite's pass)
+
+D-X-127's principle (head 2c962a988), its focused pass (3 real: 1 HIGH, 2 MEDIUM), its repair (head 0cfce0004: IV.A
+precedence after the procedure clause; the facts list names a healing or recovery phase; the integral-sign rule
+yields to the classification and the Guidelines) and its checker (all three closed or narrowed to low; 2 LOW new).
+
+**D-X-130 · The DX texts are final at 0cfce0004** (D-X-91: no HIGH or MEDIUM left). The lows are recorded limits,
+told with the results: aftercare after a recovery phase (hardware removal after healing) may read as follow-up; the
+pain-control exception reads 'direct' where I.C.6.b.1(a) says 'acceptable'; other-0 narrowed, not closed.
+
+**D-X-131 · The paid program's second run (D-X-126).** A new test image from 0cfce0004; a NEW empty test database
+(the first run's encounters stay in the old one, history); the three pinned releases; the same workspaces and fresh
+accounts. A new final acceptance file, committed on the integration branch before its own first send: the new
+template pins and every slot's reader hash measured on 0cfce0004 with the release block; P1's two documents retired
+(the stop's diagnosis exposed them), R1's pair in their place in the form judge.py accepts; no reserve left (the
+remaining sealed documents are retired or unused), so a gate pair that fails again ends the program with that
+feature off (D-X-105). A new ledger; program 1's $5.98 counts against D463's working ceiling ($40). Order: the
+format pair, the three gate pairs, the A5 supplement, S1 last.
+
+**The closed set of rulings** becomes D-X-35 to D-X-131 and decisions-2 to -25.
+
+(Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by session 799ffbc5, the lead.)
