@@ -194,8 +194,21 @@ def release_added(service_date) -> str:
                  .order_by('order_number', 'code').values_list('code', 'title'))
     if not added:
         return ''
-    heading = RELEASE_HEADING.format(release=in_force.version, day=day.isoformat(), earlier=earlier.version)
+    heading = RELEASE_HEADING.format(release=_named(in_force, releases), day=day.isoformat(),
+                                     earlier=_named(earlier, releases))
     return '\n'.join([heading, *(f'{code} {_on_one_line(title)}' for code, title in added)])
+
+
+def _named(release, releases) -> str:
+    """A release as RELEASE_HEADING names it: its version, and a version that is its year's name alone ('FY2027': an
+    October release named before its year had an April update) with the month it starts ('FY2027-October') when another
+    installed release is of the same fiscal year - _label's rule for a release that is not read alike (refutation round
+    1, R-r1-read-4) - so the whole year's name never stands for one of its releases. The stored version is unchanged."""
+    year = f'FY{release.fiscal_year}'
+    if release.version != year or not any(other.fiscal_year == release.fiscal_year and other.id != release.id
+                                          for other in releases):
+        return release.version
+    return f'{year}-{MONTH_NAMES[release.effective_start.month - 1]}'
 
 
 # --- reading ----------------------------------------------------------------------------------------------------------

@@ -701,6 +701,32 @@ class ReleaseAddedTests(SyntheticReleases, TestCase):
                                              'K31.B Synthetic\\nK99.9 a planted line'])
 
 
+class ReleaseAddedNamesTests(SyntheticReleases, TestCase):
+    """D-X-123's heading names each release as R-r1-read-4 names it: FY2027's version is its year's name alone, so once
+    an April update of that year is installed the October release is named 'FY2027-October', never 'FY2027', which
+    reads as the whole year (BareVersionLabelTests' releases: FY2027-April adds K63.50, K63.51 and K74.0B, and makes
+    K63.5 a category). With FY2027 alone in its year it is named 'FY2027' (ReleaseAddedTests)."""
+
+    def setUp(self):
+        super().setUp()
+        self.install_all()
+        rows = synthetic_rows(FY27)
+        rows.update({'K74.0B': (True, 'Synthetic title of K74.0B'), 'K63.5': (False, rows['K63.5'][1]),
+                     'K63.50': (True, 'Synthetic title of K63.50'), 'K63.51': (True, 'Synthetic title of K63.51')})
+        path, pins, _ = self.archive('FY2027-April', dict(sorted(rows.items())))
+        icd10cm_import.import_release(path, pins, expected_delta=(3, 1, 0))
+
+    def test_an_october_release_named_by_its_year_alone_is_named_with_its_month_beside_an_april_update(self):
+        added = getattr(icd10cm, 'release_added', None)
+        self.assertTrue(callable(added), 'icd10cm.release_added is missing (D-X-123)')
+        self.assertEqual(added('2027-05-01'), added_block('FY2027-April', '2027-05-01', 'FY2027-October',
+                                                          ['K63.50', 'K63.51', 'K74.0B']))
+        self.assertEqual(added('2026-12-01'), added_block('FY2027-October', '2026-12-01', FY26_APR, FY27_ADDED))
+        self.assertEqual(icd10cm.release_for('2026-12-01').version, FY27)  # the stored version is unchanged
+        # both FY2026 versions carry their month already: named as stored
+        self.assertEqual(added('2026-05-01'), added_block(FY26_APR, '2026-05-01', FY26_OCT, ['U09.9']))
+
+
 # --- F12 (spec 8.1): the lookup's plan at a release's order of size ---------------------------------------------------
 
 def plan_nodes(node):

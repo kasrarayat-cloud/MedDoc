@@ -505,7 +505,10 @@ RELEASE_3_BLOBS = {
     # installed release before it, from the lists and the date alone, told to both reads of a round coded with
     # ICD-10 on; pinned with TheCoderIsToldTheReleaseInForceTests - the facts' rendering is unchanged, so no
     # request of a round whose lists hold one release or none moves for it; it was e0bf0302)
-    'studio/reference/icd10cm.py': '468718af04e68110ea4f4761deefee1df23b08a2',
+    # (lane DX fix, 2026-11-29: the heading names a release whose version is its year's name alone with the month it
+    # starts beside another installed release of its year - R-r1-read-4's rule, _named; never the case over the
+    # three pinned releases or the pins' synthetic ones, so no request's bytes move; it was 468718af)
+    'studio/reference/icd10cm.py': 'f2af1ec80f6a82d352c95ddd448f34be34c0bba5',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
