@@ -11,7 +11,7 @@ lead's command, from the integrated tree on the host):
     docker exec -i \\
         -e CPT_EVAL_EXPORT='{"expect_db": "<the test instance database name>", "instance_port": <its web port on the
             host>, "expect_revision": "<the integrated head, 40 hex>", "encounters": ["<uuid>", ...]}' \\
-        <the test instance web container> python manage.py shell -c \\
+        <the test instance web container> python manage.py shell --no-imports -c \\
         "import sys; exec(compile(sys.stdin.read(), 'export_round.py', 'exec'), {'__name__': '__main__'})" \\
         < ops/eval/export_round.py > <seal folder>/export-<doc id>.json
 

@@ -6586,3 +6586,100 @@ the tracked rulings in round 2's first commit.
 
 (Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by lane INT's repair round 2 for
 session 799ffbc5, the lead.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-110 to D-X-115 (the lead's decisions-17 to -19), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5) in the commit that makes
+the lead's final acceptance file `cpt-studio/ops/eval/acceptance-r3-final.json` (status final; lane M's draft
+`acceptance-r3.json`, which the eval tests read, stays as it is), before the first paid send. Decisions-17 (D-X-110, D-X-111) rule the
+gate and reserve slots after the blind seal repair and the paid test instance; decisions-18 (D-X-112) records the
+integrated repair round 2's two lows as limits (the code final at `73736b097`); decisions-19 (D-X-113 to D-X-115) rules
+the two Word slots as PDF slots, the walk's admin door on the instance and export_round.py's `--no-imports`. The
+closed set of rulings is D-X-35 to D-X-115 and decisions-2 to -19. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-17.md` (`6970497c89a7193020f93a183b9c7e4e32521283feb848f43f49515a6a296240`), `R3-LEAD-DECISIONS-18.md` (`2cbbce187be4a7f826ab652bfd3ce9021a5c2ed8a0e180f6078df616588bab7a`), `R3-LEAD-DECISIONS-19.md` (`7201966e81046db67ea9987e6cd56d76cc9306d7db569acab29e52a1209be9c6`).
+
+#### `R3-LEAD-DECISIONS-17.md`, copied verbatim
+
+# Release 3: the lead's decisions, 17 (2026-11-29 ~01:35Z)
+
+After the paid preparation (lead/PAID-PREP-RESULT.json) and the blind seal repair (lead/SEAL-REPAIR-RESULT.json): the four
+keys are in the r3 schema, the scan sgi3-a6dab0e3 is retired, every remaining key is ok, the draw procedure cannot be
+re-run over existing documents, and P1 has no realistic document. The standing gate carries every decision-point kind
+(7 of 7). Earlier decisions stand; no question to the owner (D458); as soon as ready (D460).
+
+**D-X-110 · The gate and reserve slots after the retirement.**
+- P1 = sgi3-30cb87f4 (short, PDF) + sgi3-88e5df61 (realistic, PDF), the latter moved from R1. The authors differ (the
+  short is author 2's, the realistic author 3's), as the draw's no_author_writes_both_documents_of_a_pair asks.
+- P2 = sgi3-dac695f3 + sgi3-1085118b and P3 = sgi3-018136ca (Word) + sgi3-85dd9421, unchanged.
+- One reserve pair: R1 = sgi3-c4501146 (short, Word) + sgi3-73521e2d (realistic, text); authors 4 and 2.
+- sgi3-9b1b652a stays sealed and unused: its fail-closed pointer mapping would raise a high row from the key's own
+  limit, not from the coder. sgi3-a6dab0e3 stays retired (an unreadable scan cannot be keyed by quotes).
+- Recorded limits, told with the results: the gate's two ICD-10 families now in no remaining sealed document (8.2's
+  cannot-show list), the gate's formats (four PDF, one Word, one text: no scan), and a single reserve pair (the $20
+  allows at most one anyway).
+
+**D-X-111 · The paid test instance and the Word conversions.**
+1. The instance is built from the integration head once its round-2 check is clean (until then from the round-2 head,
+   rebuilt if the code changes): a test image by testinst/build_image.sh, an EMPTY test database (never named
+   `cptstudio`), the three pinned ICD-10-CM releases by the installer's own arguments, a gastroenterology workspace and
+   the two S1 workspaces (neurosurgery, orthopedic surgery) with fresh synthetic accounts, the web on 127.0.0.1:9940,
+   the paid settings (CODING_EFFORT high, ICD10 on, AUTO_ANSWER show, ANSWER_EFFORT high, FEATURE_SPECIALTIES all), the
+   coder in replay or disabled mode until the lead starts the first paid pair. Free smoke first (AFTER-HOLD.md 6.3).
+2. Docker for this instance is delegated to one operator agent, only through the testinst scripts and only on objects
+   named cptg-* or labelled cptg-test=1; never a live container, image, volume or port, never a prune. The Word slots'
+   two conversions in that image are delegated to one blind seal agent (docker run with no network, the seal mounted).
+3. The acceptance file is filled per D-X-110 and committed on the integration branch, status final, before the first
+   paid send; reader hashes re-run on the instance's revision.
+
+**The closed set of rulings** becomes D-X-35 to D-X-111 and decisions-2 to -17.
+
+#### `R3-LEAD-DECISIONS-18.md`, copied verbatim
+
+# Release 3: the lead's decisions, 18 (2026-11-29 ~01:55Z)
+
+After the integrated repair round 2 and its one checker (wf_ec1bb752-2b9; laneINT/REPAIR-INT-R2-RESULT.json): every
+item of round 1's check and decisions-16 is closed (7 of 7, severity left none); the checker found 2 LOW new ones.
+No HIGH or MEDIUM remains, so the integration branch's code is final at 73736b097 (D-X-91: repair until no medium+).
+
+**D-X-112 · The two lows are recorded limits, fixed in the next release, not now.**
+1. A round that carries a found answer in a workspace with ICD-10 off is left resumable for release 2 on a
+   switch-back, and release 3's approved report would then list the found answer as used. Unreachable under the
+   install's constants: ICD10 and AUTO_ANSWER share one scope ('all'), so no categorized workspace has the search on
+   with ICD-10 off. Next release: CLOSE_STAGES treats a round whose context carries a found block like an ICD-10 round.
+2. answers.found_unjudged is written for an agent's release-2 answer even when a member's later answer in the same
+   judge took that found answer out of force. Unreachable on the live site while SYNTHETIC_ONLY stands (agents' answers
+   replace a found answer as a person's do there). Next release: drop the replaced rows before recording.
+Both are written into the declaration's "What is not claimed" and the install report.
+
+**The closed set of rulings** becomes D-X-35 to D-X-112 and decisions-2 to -18.
+
+#### `R3-LEAD-DECISIONS-19.md`, copied verbatim
+
+# Release 3: the lead's decisions, 19 (2026-11-29, after the paid instance; real time in STATE.md)
+
+The paid test instance is up (cptg_paid_r3_73736b09 on 127.0.0.1:9940, image cpt-studio-test:73736b0978ed, settings
+as the paid program needs them, coder in replay). Three blockers before the first paid send.
+
+**D-X-113 · The two Word slots become PDF slots (D-F-48).** Both convert to different bytes on every run (the PDF's
+metadata), so a request built from a fresh conversion can never equal a precomputed reader hash. Under D-F-48 each slot
+becomes a PDF: conversion 1's bytes (the first, a fixed rule), placed as the slot's only document file, the .docx moved
+aside inside the seal and kept; slots.json's format for the two slots set to PDF, and the acceptance file's
+seal_manifest_sha256 taken from the new slots.json; the reader hashes recomputed for the two on 73736b097. Both keys
+already pass on the PDF reading. Recorded limit, joined to D-X-110's: the gate holds no Word document (5 PDF + 1 text);
+Word stays covered by release 2's Word tests and the DEV set (D-F-48).
+
+**D-X-114 · The walk's operator-gate control (A11) on the instance.** The web is the admin host only to Host
+admin.quillmd.com, and the walk takes --admin-url only as plain http on another loopback host. A test-harness
+forwarder (paid/admin_forward.py: 127.0.0.2:9941 to 127.0.0.1:9940, Host and Origin/Referer set to the admin host's
+own origin, nothing else changed) gives the walk the admin door as live has it; no product change. Checked: admin
+/ops/ 302 to /login/?next=%2Fops%2F, the doctors' /ops/ 404, admin /login/ 200.
+
+**D-X-115 · export_round.py runs with `shell --no-imports`.** Django 5.2's shell prints its auto-import notice to
+stdout, which breaks the export's JSON and the refusals' empty stdout. The paid program uses paid/exec_r3.sh
+--no-imports; the module's docstring command takes `--no-imports` in the acceptance commit (documentation of the
+command; the module's code is unchanged).
+
+**The closed set of rulings** becomes D-X-35 to D-X-115 and decisions-2 to -19.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by session 799ffbc5, the lead.)
