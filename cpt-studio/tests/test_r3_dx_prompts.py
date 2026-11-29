@@ -20,6 +20,11 @@
   its own place, and the paragraphs are rebuilt from release 3's first ones (2881f03a0) with exactly these parts.
 - reader_instruction_dx and checker_instruction_dx (D-X-123): the release in force's block after the practice's
   information, and with no block each is the text it was.
+- The adversarial pass over that fix (lane DX repair; RepairBoundsTests): the follow-up arm is not an exam done for a
+  symptom, a returned condition takes the follow-up code's place with no personal history code for a malignancy found
+  again at its former site, and a condition that still exists and is the reason for the exam is listed first; the
+  category sentence is the diagnoses' and never settles the procedure codes; the checker is told which pointer
+  differences are a reason to disagree. Each in its own place, rebuilt into the paragraphs as decisions-23's parts are.
 Synthetic text only; nothing reaches the network."""
 import inspect
 import json
@@ -50,19 +55,37 @@ def once(text, old, new):
 # --- the lead's decisions-23 (after P1's stop; the blind class diagnosis, principles only) ------------------------------
 # D-X-122 (class A): the follow-up arm (ICD-10-CM Guidelines I.C.21.c.8), in both texts before the screening arm, and
 # the visit's category read from the facts the provider states; the checker's reason for a history coded as current
+# The adversarial pass over that fix (lane DX repair) bounds the arm by the Guidelines' own text: not an exam done for a
+# symptom (guideline-2: I.C.21.c.5, IV.K); a condition found returned takes the follow-up code's place, with no personal
+# history code for a malignancy found again at its former site (guideline-7: I.C.2.d, I.C.2.m); and a condition that
+# still exists and is the reason for the exam is listed first (guideline-0: I.C.21.c.3, IV.G)
+NOT_FOR_A_SYMPTOM = 'not an exam done for a symptom'
 FOLLOW_UP_EXAM = ('a condition whose treatment is complete and which no longer exists (continuing surveillance '
-                  'following completed treatment)')
+                  f'following completed treatment, {NOT_FOR_A_SYMPTOM})')
+RETURNED = ("and the condition's own code in place of the follow-up code if the exam finds it has returned, with no "
+            'personal history code for a malignancy the exam finds again at its former site;')
 FOLLOW_UP_ORDER = ('the follow-up code first, then the history code, even when a status, a family history or another '
                    'risk also explains why or how often the exam is done (that status, family history or risk is an '
-                   "additional code), and the condition's own code instead if the exam finds it has returned;")
-READER_FOLLOW_UP = f'when the exam looks again for {FOLLOW_UP_EXAM}, it is a follow-up, not a screening: {FOLLOW_UP_ORDER}'
-CHECKER_FOLLOW_UP = f'for an exam that looks again for {FOLLOW_UP_EXAM}, {FOLLOW_UP_ORDER}'
+                   f'additional code), {RETURNED}')
+READER_CURRENT = ('but when the patient has a condition that still exists and that condition is the reason for the '
+                  "exam, its code is listed first, as the procedure's reason, with the history code after it;")
+CHECKER_CURRENT = ('but when the patient has a condition that still exists and that condition is the reason for the '
+                   "exam, its code first, as the procedure's reason;")
+READER_FOLLOW_UP = (f'when the exam looks again for {FOLLOW_UP_EXAM}, it is a follow-up, not a screening: '
+                    f'{FOLLOW_UP_ORDER} {READER_CURRENT}')
+CHECKER_FOLLOW_UP = f'for an exam that looks again for {FOLLOW_UP_EXAM}, {FOLLOW_UP_ORDER} {CHECKER_CURRENT}'
 CATEGORY_FACTS = ('follows from the facts the provider states (why the exam was done, what was treated and whether it '
                   'is gone, whether there are symptoms), not from the word the note uses for the visit, and never from a '
                   "practice's or a payer's preference")
-READER_CATEGORY = f'Which of these the visit is {CATEGORY_FACTS}.'
-CHECKER_CATEGORY = (f'Which of these a visit is {CATEGORY_FACTS}: placing stated facts in the category the Guidelines '
-                    'give them is coding, not an inference.')
+# guideline-4: the category sentence is the diagnoses', and it never settles the procedure codes (the payer-question
+# rule for procedure lines kept: P1-CLASSES "What I would not change")
+FOR_THE_DIAGNOSES = 'For the diagnoses, which of these'
+PROCEDURE_CODES = ('This never settles the procedure codes: whether a service is billed as a screening (a screening code '
+                   "or modifier) follows the payer's rules, and a payer-specific choice the document does not settle "
+                   'still needs an answer.')
+READER_CATEGORY = f'{FOR_THE_DIAGNOSES} the visit is {CATEGORY_FACTS}. {PROCEDURE_CODES}'
+CHECKER_CATEGORY = (f'{FOR_THE_DIAGNOSES} a visit is {CATEGORY_FACTS}: placing stated facts in the category the '
+                    f'Guidelines give them is coding, not an inference. {PROCEDURE_CODES}')
 TREATED_BEFORE = 'a condition treated before that no longer exists;'
 TREATED_BEFORE_AS_CURRENT = 'a condition treated before that no longer exists, coded as current;'
 # D-X-123 (class B): the release in force, in both texts; the checker's reason for a code less specific than it allows
@@ -76,6 +99,11 @@ MORE_SPECIFIC = 'more specific than the document;'
 LESS_SPECIFIC = 'less specific than the document when the release in force has a code for the documented detail;'
 # D-X-124 (class D): the claim's pointer limit, in both texts
 POINTER_LIMIT = "at most four, the claim's limit: the primary first, then those most relevant to the service."
+# guideline-5 (the checker half of D-X-124, for the lead's ruling): which pointer differences are a reason to disagree
+# and which are not (D-F-5: beyond four pointers the biller chooses), the checker's alone
+POINTER_CHOICE = ('A different choice than yours among the diagnoses that support its code, after the primary, or more '
+                  'than four of them, is not a reason to disagree with a line; a wrong primary, or a pointer that names '
+                  'no diagnosis or one that does not support the code, is.')
 # what decisions-23 keeps whole: "The screening and symptom arms, the history rule and 'code only what the provider
 # states' stay whole" (and each first-listed rule's procedure arm, which it does not touch)
 READER_KEPT = (
@@ -170,7 +198,7 @@ CHECKER_ICD = once(once(once(once(CHECKER_ICD_R3, STATED, f'{STATED} {RELEASE_IN
                    CHECKER_FIRST_LISTED_R3, CHECKER_FIRST_LISTED)
 CHECKER_POINTERS = once(once(CHECKER_POINTERS_R3, 'support its code, the primary first, naming', 'support its code, naming'),
                         'or your missed diagnoses (E1, E2, and so on).',
-                        f'or your missed diagnoses (E1, E2, and so on), {POINTER_LIMIT}')
+                        f'or your missed diagnoses (E1, E2, and so on), {POINTER_LIMIT} {POINTER_CHOICE}')
 
 # (release 2's sentence, what replaces it in its own place): the reader's text
 READER_REPLACED = [
@@ -469,7 +497,8 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
         self.assertNotIn(LESS_SPECIFIC, prompts.READER_SYSTEM_DX)  # a reason to disagree is the checker's alone
 
     def test_both_texts_hold_the_claim_s_pointer_limit(self):
-        # D-X-124: at most four pointers a line, the primary first, in each text's pointer paragraph
+        # D-X-124: at most four pointers a line, the primary first, in each text's pointer paragraph (the checker's
+        # followed by which pointer differences are a reason to disagree: RepairBoundsTests)
         for name, sentence in (
                 ('READER_SYSTEM_DX', 'Each code gives in "diagnosis_pointers" the lines of the diagnoses that support '
                                      'it (D1 for the first diagnosis of your list, D2 for the second, and so on), '
@@ -477,21 +506,92 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
                 ('CHECKER_SYSTEM_DX', 'Each review gives in "correct_diagnosis_pointers", and each missed code in '
                                       '"diagnosis_pointers", the lines of the diagnoses that support its code, naming '
                                       "the first coder's diagnoses (D1, D2, and so on) or your missed diagnoses (E1, "
-                                      f'E2, and so on), {POINTER_LIMIT}')):
+                                      f'E2, and so on), {POINTER_LIMIT} {POINTER_CHOICE}')):
             text = getattr(prompts, name)
             with self.subTest(name=name):
                 self.assertEqual(text.count(POINTER_LIMIT), 1)
                 self.assertIn(f'\n\nDiagnosis pointers. {sentence} Choose ', text)
 
     def test_release_2_s_texts_hold_none_of_it(self):
-        # flags off: release 2's texts are release 2's (D-X-41), whatever decisions-23 adds to the DX texts
+        # flags off: release 2's texts are release 2's (D-X-41), whatever decisions-23 and its repair add to the DX
+        # texts
         for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
             text = getattr(prompts, name)
             for part in (FOLLOW_UP_ORDER, CATEGORY_FACTS, RELEASE_IN_FORCE, LESS_SPECIFIC, TREATED_BEFORE_AS_CURRENT,
-                         POINTER_LIMIT):
+                         POINTER_LIMIT, NOT_FOR_A_SYMPTOM, RETURNED, READER_CURRENT, CHECKER_CURRENT,
+                         FOR_THE_DIAGNOSES, PROCEDURE_CODES, POINTER_CHOICE, 'still exists', 'former site'):
                 with self.subTest(name=name, part=part[:40]):
                     self.assertNotIn(part, text)
             self.assertEqual(text, getattr(release2.module('prompts'), name))
+
+
+class RepairBoundsTests(SimpleTestCase):
+    """The adversarial pass over decisions-23's fix (lane DX repair): the follow-up arm bounded by the Guidelines' own
+    text in both DX texts, the category sentence the diagnoses' alone, and the checker told which pointer differences
+    are a reason to disagree - each part once, in its own place, and release 2's texts holding none of it."""
+    TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
+
+    def test_a_current_condition_that_is_the_reason_for_the_exam_is_listed_first(self):
+        # guideline-0 (I.C.21.c.3, IV.G): right after the arm's returned exit and before the screening arm, in each text
+        # its own words - the reader's with the history code after it, the checker's naming the primary only
+        for name, bound, screening in (('READER_SYSTEM_DX', READER_CURRENT, READER_SCREENING),
+                                       ('CHECKER_SYSTEM_DX', CHECKER_CURRENT, CHECKER_SCREENING)):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(bound), 1)
+                self.assertIn(f'{FOLLOW_UP_ORDER} {bound} {screening}', text)
+                self.assertEqual(text.count('still exists'), 1)
+        self.assertNotIn(CHECKER_CURRENT, prompts.READER_SYSTEM_DX)
+        self.assertNotIn(READER_CURRENT, prompts.CHECKER_SYSTEM_DX)
+
+    def test_the_arm_is_never_an_exam_done_for_a_symptom(self):
+        # guideline-2 (I.C.21.c.5, IV.K): the bound inside the arm's own surveillance parenthesis, so a symptom exam goes
+        # to the reader's symptom arm (kept whole) and to the checker's "for a procedure, its reason"
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(NOT_FOR_A_SYMPTOM), 1)
+                self.assertEqual(text.count(f'(continuing surveillance following completed treatment, '
+                                            f'{NOT_FOR_A_SYMPTOM}),'), 1)
+                self.assertEqual(text.count(FOLLOW_UP_EXAM), 1)
+        self.assertEqual(prompts.READER_SYSTEM_DX.count(READER_KEPT[2]), 1)
+
+    def test_a_returned_condition_takes_the_follow_up_code_s_place_and_a_malignancy_found_again_no_history_code(self):
+        # guideline-7 (I.C.2.d, I.C.2.m): the exception scoped to a malignancy at its former site, so the history of
+        # removed polyps stays beside a new polyp (I.C.21.c.4)
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(RETURNED), 1)
+                self.assertIn(f'(that status, family history or risk is an additional code), {RETURNED}', text)
+                self.assertNotIn("own code instead if", text)
+                self.assertEqual(text.count('former site'), 1)
+
+    def test_the_category_sentence_is_the_diagnoses_and_never_settles_the_procedure_codes(self):
+        # guideline-4: the category is the diagnoses' (the Guidelines' HIPAA authority covers diagnosis codes), and the
+        # procedure line's screening billing follows the payer, a payer-specific choice still asked
+        for name, category in (('READER_SYSTEM_DX', READER_CATEGORY), ('CHECKER_SYSTEM_DX', CHECKER_CATEGORY)):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(category), 1)
+                self.assertEqual(text.count(FOR_THE_DIAGNOSES), 1)
+                self.assertEqual(text.count(PROCEDURE_CODES), 1)
+                self.assertNotIn('Which of these', text)
+        self.assertIn(f'{READER_KEPT[2]} {READER_CATEGORY} Code a coexisting condition', prompts.READER_SYSTEM_DX)
+        self.assertIn(f'{CHECKER_KEPT[1]} {CHECKER_CATEGORY} Disagree with a code line', prompts.CHECKER_SYSTEM_DX)
+        # the reader's CPT payer question, release 2's sentence, is where it was
+        self.assertEqual(prompts.READER_SYSTEM_DX.count(
+            'A payer-specific choice that the document does not settle (for example a screening modifier that differs '
+            'by payer) also needs an answer.'), 1)
+
+    def test_the_checker_is_told_which_pointer_differences_are_a_reason_to_disagree(self):
+        # guideline-5 (D-F-5): after the claim's limit, before "Choose them", in the checker's pointer paragraph alone
+        checker = prompts.CHECKER_SYSTEM_DX
+        self.assertEqual(checker.count(POINTER_CHOICE), 1)
+        self.assertIn(f'{POINTER_LIMIT} {POINTER_CHOICE} Choose them from the documentation', checker)
+        self.assertGreater(checker.index(POINTER_CHOICE), checker.index('\n\nDiagnosis pointers. '))
+        self.assertNotIn(POINTER_CHOICE, prompts.READER_SYSTEM_DX)
+        self.assertNotIn('a reason to disagree', prompts.READER_SYSTEM_DX)
 
 
 class ReleaseInForceBlockPlacementTests(SimpleTestCase):
