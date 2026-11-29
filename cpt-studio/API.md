@@ -319,11 +319,12 @@ round).
 - `reports[].current` is false for an export made from an earlier round, or before a later decision - or (release 3)
   once what it prints changed with no decision. Each report records the state it was made from (the lead's D-X-84):
   the acts on the document's found answers, the installed ICD-10-CM releases and, for a draft, whether it listed what
-  its round offers of the answers found; it is current only while that is still the state - so an act on a found answer
+  its round offers of the answers found - for an approved report whose answers were all typed, whether it named the
+  kinds of answer the answer step gives; it is current only while that is still the state - so an act on a found answer
   since (CPT Studio's withdrawal, which starts no round), another release installed for a round whose notes are checked
-  again on reading, or the answer step switched on or off for a draft whose round offers answers found, makes it
-  earlier. States are compared by what was committed, never by time: a withdrawal or an install in flight while the
-  report was made marks it earlier once it commits.
+  again on reading, or the answer step switched on or off for a draft whose round offers answers found, or for such an
+  approved report, makes it earlier. States are compared by what was committed, never by time: a withdrawal or an
+  install in flight while the report was made marks it earlier once it commits.
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 
@@ -376,8 +377,9 @@ round, kind and format is still current (made from the latest round, no decision
 changed since - `reports[].current`'s rule): the stored copy is
 returned, not made again, and an `export.reused` audit row records the request (release 1, C5). Every stored copy of
 that round, kind and format is judged, newest first, and the newest current one is answered, with `current` true, as
-`reports[]` lists it: a draft's answer step can be switched off and back on, which makes an older copy the current one
-again (refutation round 3). The stored copy counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
+`reports[]` lists it: the answer step can be switched off and back on, which makes an older copy of a draft (or of an
+approved report whose answers were all typed) the current one again (refutation round 3).
+The stored copy counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
 is named
 `CPT-Studio-<kind>-r<round>-<UTC time>.pdf`. The PDF is the only report made (owner direction 2026-11-21). Refused: a
 kind that is not one, or any format but `pdf` (400 "Choose a draft or an approved PDF report."); no round named (400); `round` is not the latest round's number (409 "This coding
@@ -421,7 +423,11 @@ the latest round offers of the answers found only with the answer step on for th
   different things, with who, when and the passages' pages), the lines a chosen answer affects ("Add the chosen reading
   to the record."), and "An answer given by the practice outside the document, or a choice between passages that say
   different things, is not part of the medical record. Where a code depends on one, add it to the record (an
-  addendum)." A corrected date of service is the date printed, with who corrected it and when in the review scope.
+  addendum)." With the answer step off for the workspace and every answer it lists typed, the approved PDF names no
+  kind of answer the step gives: beside its answers it says "Typed by the practice", and the sentence is "An answer
+  given by the practice outside the document is not part of the medical record. Where a code depends on one, add it to
+  the record (an addendum)." A corrected date of service is the date printed, with who corrected it and when in the
+  review scope.
   What is printed follows the round's own ICD-10 mode, never the setting in force now.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.

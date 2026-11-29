@@ -85,8 +85,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   an earlier round, or made before a decision recorded after it on the same round, is marked earlier (`current: false`;
   the page says "made before a later decision or coding review") - release 3: also one whose recorded state is no longer
   the state (the lead's D-X-84): CPT Studio withdrew a found answer of the document since, an ICD-10-CM release was
-  installed since for a round whose notes are checked again on reading, or - a draft whose round offers answers found -
-  the answer step was switched on or off since; a withdrawal or an install in flight while it was made counts once it
+  installed since for a round whose notes are checked again on reading, or - a draft whose round offers answers found,
+  or an approved report whose answers were all typed - the answer step was switched on or off since; a withdrawal or an
+  install in flight while it was made counts once it
   commits. The page's sentence names the release-1 causes only; laneU NEEDS asks the lead for words true of these
   (refutation round 2, repairs-4: spec 2.8).
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
@@ -100,7 +101,9 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   and each line's pointers are the coding review's suggestion. The biller sets the claim's order and pointers."; the
   draft's answers found in the document (each passage the document's words, each reading under "The coding review read
   this as:", who acted on which), the approved report's "Answers this coding review used" with the addendum sentence and
-  "Add the chosen reading to the record." on the lines a chosen answer affects; the corrected date. The letters label
+  "Add the chosen reading to the record." on the lines a chosen answer affects (with the answer step off for the
+  workspace and every answer typed: "Typed by the practice", and the sentence without the choice between passages);
+  the corrected date. The letters label
   the report, never the claim. record.json (the bundle) and the practice export carry the diagnoses with their notes and
   decisions, the answers found with their passages, readings and acts, the answers' kinds and the corrected date, keys
   always present (`studio/record_bundle.py`). What any of them shows follows the round's own ICD-10 mode, never the
