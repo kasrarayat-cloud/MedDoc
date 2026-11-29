@@ -33,7 +33,7 @@ import ast
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from studio import audit, customer, decisions, jobs, models, state
+from studio import audit, customer, decisions, exports, jobs, models, state
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result as fable_result
@@ -506,6 +506,30 @@ class SwitchForwardJudgesReleaseTwosAnswersTests(fa.FoundAnswersMixin, r.Custome
         fifth = state.latest_round(models.Encounter.objects.get(pk=enc.pk))
         self.assertEqual(fifth.number, 5)
         self.assert_judged(enc, row, fifth)
+
+    def test_a_the_approved_report_of_a_round_release_2_coded_lists_no_found_answer_as_used(self):
+        # the lead's D-X-108 (2) (the checker of repair round 1, its new finding 2): shape A's round 4, coded by
+        # release 2 with its own context (no found block), lists no found answer as used - before the switch forward's
+        # judge and after it; the control, round 2, coded by release 3 with F in its context, lists F
+        enc, second, row = self.use_f()
+        finish(enc, second, questions=[Q2_ONLY], codes=fa.CODES)
+        release2_answer(enc, self.reviewer, second, 'q1', CECUM_YES)
+        third = release2_round(enc, questions=[Q1_AGAIN], codes=fa.CODES)
+        release2_answer(enc, self.reviewer, third, 'q1', NO_BIOPSY)
+        fourth = release2_round(enc, codes=[r.row('45385', 'ready')])
+        self.assertEqual(jobs.found_named(fourth), set())
+
+        def used(round_):
+            snap = exports.snapshot(models.Encounter.objects.get(pk=enc.pk), round_, {}, exports.APPROVED,
+                                    self.reviewer, timezone.now())
+            return [(entry['kind'], entry['question']) for entry in snap['release_3']['used']]
+        before = used(fourth)
+        self.assertEqual([kind for kind, _ in before], ['typed', 'typed'])
+        self.assertNotIn((customer.FOUND_KIND, fa.Q1), before)
+        replaced, _ = decisions.replace_unjudged(models.Encounter.objects.get(pk=enc.pk))
+        self.assertEqual([item.pk for item in replaced], [row.pk])
+        self.assertEqual(used(fourth), before)
+        self.assertIn((customer.FOUND_KIND, fa.Q1), used(second))  # release 3's round carried F: its coder had it
 
     def test_b_the_x4_resume_then_any_round_release_3_starts(self):
         # 9.7/X4's path with ICD-10 off (D-X-102 fails a round coded with it instead): the close cancels round 2,

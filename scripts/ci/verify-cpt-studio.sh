@@ -289,6 +289,12 @@ release3_pins=(
   tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_release_3s_own_answers_are_judged_once_and_never_again
   tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_on_real_documents_an_agents_answer_on_release_2_replaces_nothing_and_is_listed
   tests.test_r3_switch_back.EveryNewRoundIsJudgedFirstTests.test_every_round_made_with_a_new_context_judges_release_2s_answers_before_its_snapshot
+  # the lead's D-X-108 (2): the approved report lists a found answer as used only when the round's own context carried
+  # it (jobs.found_named) - a round release 2 coded lists none, before and after the switch forward's judge; lane U's
+  # reader and its release-2 parity over stored rows
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_a_the_approved_report_of_a_round_release_2_coded_lists_no_found_answer_as_used
+  tests.test_physician_report_r3.ReportContentTests.test_a_found_answer_its_round_was_not_coded_with_is_not_listed_as_used
+  tests.test_physician_report_r3.ReleaseTwoParityStoredRowsTests.test_the_approved_report_of_a_round_release_2_coded_beside_a_found_answer_in_force_is_release_2s
   # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values,
   # and a chosen passage, each on its own line (guess-3, compliance-1); the search's count claiming only a result it
   # reached (compliance-0, guess-4, stop-1); rule 5 never searching a question again - in force, already read on the

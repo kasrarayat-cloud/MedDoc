@@ -254,16 +254,38 @@ class ReleaseTwoParityStoredRowsTests(r.CustomerCase, TestCase):
                     self.assertEqual(made, r2_report.render(expected, encounter=enc, round_=round_))
                     self.assertIn('cpt-studio-customer-export@3', flat(made))
 
+    ACCEPTED = dict(outcome='answered', answer='Two biopsies.', value='yes',
+                    quotes=[{'text': 'Two biopsies were taken.', 'page': 1}], verdict='agree', alone=True,
+                    accepted=True, reason='accepted')
+
     def test_the_control_a_found_answer_in_force_is_release_3s(self):
-        accepted = dict(outcome='answered', answer='Two biopsies.', value='yes',
-                        quotes=[{'text': 'Two biopsies were taken.', 'page': 1}], verdict='agree', alone=True,
-                        accepted=True, reason='accepted')
-        enc, round_ = self.coded(accepted, used=True)
+        enc, round_ = self.coded(self.ACCEPTED, used=True)
         for kind, snap, _current, _now in self.reports(enc, round_):
             with self.subTest(kind=kind):
                 self.assertIs(snap['release_3']['shown'], True)
                 self.assertIn('cpt-studio-customer-export@4', flat(physician_report.render(snap, encounter=enc,
                                                                                            round_=round_)))
+
+    def test_the_approved_report_of_a_round_release_2_coded_beside_a_found_answer_in_force_is_release_2s(self):
+        # the lead's D-X-108 (2): release 2 coded round 2 after a switch-back - its context holds no found block - while
+        # the found answer stayed in force by its acts; its coder never had it, so its approved report lists none: it is
+        # release 2's snapshot and bytes, @3 (the draft follows the page, which lists it until the next round, D-X-108 (6))
+        enc, round_ = self.coded(self.ACCEPTED, used=True)
+        self.assertTrue(jobs.found_named(round_))
+        Round.objects.filter(pk=round_.pk).update(context={key: value for key, value in round_.context.items()
+                                                          if key != jobs.FOUND_KEY})
+        round_ = Round.objects.get(pk=round_.pk)
+        r2_exports, r2_report = oracle('exports'), oracle('physician_report')
+        now = T0 + timedelta(hours=1)
+        current = state.current_decisions(round_)
+        snap = exports.snapshot(enc, round_, current, APPROVED, self.reviewer, now)
+        self.assertEqual([entry['kind'] for entry in snap['release_3']['used']], ['typed'])
+        self.assertIs(snap['release_3']['shown'], False)
+        expected = r2_exports.snapshot(enc, round_, current, APPROVED, self.reviewer, now)
+        self.assertEqual({key: value for key, value in snap.items() if key != 'release_3'}, expected)
+        made = physician_report.render(snap, encounter=enc, round_=round_)
+        self.assertEqual(made, r2_report.render(expected, encounter=enc, round_=round_))
+        self.assertIn('cpt-studio-customer-export@3', flat(made))
 
 
 # --- what a report adds (R3-17) ---------------------------------------------------------------------------------------------
@@ -329,6 +351,10 @@ class Scenario:
         earlier = uuid.uuid4()
         self.used = found_row('How was the polyp removed?', [{'text': SNARE, 'page': 2}], answer='Removed with a cold '
                               'snare.', round_id=earlier)
+        # the round was coded with it: its context's found block names it (jobs.found_named), as release 3's
+        # context_snapshot writes one - the approved report lists only what the round's own coder had (D-X-108 (2))
+        self.round.context['found'] = [{'found_answer': str(self.used.pk), 'question': self.used.question,
+                                        'reading': self.used.answer, 'quotes': self.used.quotes}]
         self.conflict = found_row('Was a biopsy taken?', [{'text': 'Biopsy taken.', 'page': 1},
                                                           {'text': 'No biopsy.', 'page': 2}],
                                   outcome='conflicting', round_id=earlier, key='q2')
@@ -458,6 +484,15 @@ class ReportContentTests(TestCase):
         snap, report = later.report(APPROVED)
         found_entry = [entry for entry in report.answers if entry.evidence and entry.evidence[0].quote == SNARE][0]
         self.assertTrue(found_entry.lines[-1].startswith('Withdrawn by CPT Studio on 21 Nov 2026'))
+
+    def test_a_found_answer_its_round_was_not_coded_with_is_not_listed_as_used(self):
+        # the lead's D-X-108 (2): in force by its acts when the round was made, but absent from the round's own context
+        # (a round release 2 coded after a switch-back): its coder never had it, so the approved report does not say so
+        scenario = Scenario()
+        scenario.round.context = {key: value for key, value in scenario.round.context.items() if key != 'found'}
+        snap, report = scenario.report(APPROVED)
+        self.assertEqual([entry['kind'] for entry in snap['release_3']['used']], ['typed', 'chosen'])
+        self.assertNotIn(SNARE, [item.quote for entry in report.answers for item in entry.evidence])
 
     def test_shown_by_the_rounds_own_mode_never_the_live_setting(self):
         # U-Q1: the reports read no live setting at all; a round coded with ICD-10 off shows no diagnosis whatever is on now

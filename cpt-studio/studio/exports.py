@@ -64,7 +64,7 @@ from datetime import timezone as dt_timezone
 from django.db import transaction
 from django.utils import timezone
 
-from . import audit, customer, decisions, models, physician_report, state
+from . import audit, customer, decisions, jobs, models, physician_report, state
 
 Round, Export = models.CodingRound, models.ExportArtifact
 DRAFT, APPROVED = Export.DRAFT, Export.APPROVED
@@ -293,8 +293,10 @@ def _found_entries(round_, found, answers, members, offered=True) -> list:
 
 
 def _used(round_, found, answers, members) -> list:
-    """The approved report's "Answers this coding review used", oldest first: each found answer in force when the round
-    was made (customer.found_in_force as of its creation) - its passages, its reading, who used it and when, and a later
+    """The approved report's "Answers this coding review used", oldest first: each found answer the round's own context
+    carried (jobs.found_named, the reader the page's found_used counts - the lead's D-X-108 (2): a round release 2
+    coded carries none, so it lists none, whatever acts were recorded after it) and in force when the round was made
+    (customer.found_in_force as of its creation) - its passages, its reading, who used it and when, and a later
     withdrawal -, each answer the practice typed, and each passage chosen between passages that say different things."""
     out = []
     for answer in answers:
@@ -303,8 +305,11 @@ def _used(round_, found, answers, members) -> list:
         else:
             out.append({'kind': 'typed', 'question': answer.question, 'answer': answer.answer,
                         'by': answer.answered_by.label(), 'at': answer.answered_at})
+    carried = jobs.found_named(round_)
     for key, row in found.rows.items():
         history = found.actions.get(key) or []
+        if str(key) not in carried:  # its coder never had it (D-X-108 (2))
+            continue
         if row.round_id == round_.pk or customer.found_shown_state(row) != customer.FOUND:
             continue
         if not customer.found_in_force(history, until=round_.created_at):
