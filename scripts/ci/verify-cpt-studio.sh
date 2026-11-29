@@ -278,6 +278,10 @@ release3_pins=(
   tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_round_a_member_stopped_keeps_its_finish_time_and_its_job_never_says_resume
   tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_job_retired_after_an_earlier_close_failed_its_round_keeps_its_own_words
   tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_install_md_a_and_b_state_the_d_x_102_exception
+  # the lead's D-X-108 (4): the close names the rounds it failed (icd10_failed_ids), and every undo that hands the rows
+  # back to this revision's pair names them in its message (they keep Retry, not Resume)
+  tests.test_r3_switch_back.TheCloseNamesTheRoundsItFailedTests.test_the_close_names_each_round_it_failed_and_none_it_kept_resumable
+  tests.test_r3_switch_back.TheCloseNamesTheRoundsItFailedTests.test_every_undo_that_hands_the_rows_back_names_them
   # the switch forward (the lead's D-X-103; records-1): a typed answer release 2's web recorded takes the found
   # answers it answers out of force before release 3 snapshots a round's context again, at every place one is made
   tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_a_his_answer_on_release_2_to_the_same_question_takes_the_found_answer_out_of_force

@@ -3621,8 +3621,10 @@ print(ANSWER + json.dumps({'reads': reads}))
 #     diagnosis reads, which its reader files under the last CPT line (its result.py reads no DX section). A round the
 #     coding loop above would leave stopped is decided there (D-X-108 (5)): failed, its job closed with the ICD-10 note,
 #     never counted as stopped; a round a member stopped keeps the time it finished; a cancelled job retired for an
-#     earlier worker takes the ICD-10 note too. Each counted once, as 'icd10_failed'. A pair whose image reads the mode
-#     (this design or later) resumes them as this revision would;
+#     earlier worker takes the ICD-10 note too. Each counted once, as 'icd10_failed', and named in 'icd10_failed_ids'
+#     (D-X-108 (4): every undo that hands the rows back to this pair names them, icd10_failed_said, since this
+#     revision cannot resume them either - they keep Retry, a recorded limit of an incident path). A pair whose image
+#     reads the mode (this design or later) resumes them as this revision would;
 #   - every coding run still reserved or sending whose round has no open job (an orphan its stage left) is settled the
 #     same way, so the next pair never meets a coding run in flight;
 #   - every stage of another kind the next worker does not run that is queued, running, or cancelled as its encounter's
@@ -3823,6 +3825,7 @@ print(ANSWER + json.dumps({'closed': closed, 'kinds': sorted(kinds), 'encounters
                            'stopped': stopped, 'unknown': unknown_jobs, 'code_failed': code_failed,
                            'retired': retired, 'failed': failed,
                            'rounds': rounds, 'icd10_failed': icd10_failed,
+                           'icd10_failed_ids': sorted(icd10_failed_ids),
                            'hazards': dict(sorted(hazards.items())), 'relabel': sorted(coded | swept)}))
 '''
 # The stages this image's worker cannot run (a kind its STAGES does not know) that are queued, running, or cancelled
@@ -4861,6 +4864,23 @@ def interrupted_put_back(closes, error) -> dict:
             'sentence': may_not_have_been_put_back(reverted, problem, 'whichever web serves next') if reverted else ''}
 
 
+def icd10_failed_said(closes) -> str:
+    """The lead's D-X-108 (4): the coding rounds the closes failed under D-X-102 (CLOSE_STAGES' 'icd10_failed_ids'),
+    named in the message of every undo that hands the rows back to this revision's pair (kept_serving, not_put_back,
+    the switch-back undone before its switch) - ' ...', or '' when no close failed one. They keep Retry, not Resume,
+    on this revision too: a recorded limit of an incident path (ops/INSTALL.md, the switch-back)."""
+    named = [closed.get('icd10_failed_ids') for closed in closes if isinstance(closed, dict)]
+    ids = sorted({str(pk) for listed in named if isinstance(listed, list) for pk in listed})
+    if not ids:
+        return ''
+    one = len(ids) == 1
+    it, they = ('it', 'it stays') if one else ('them', 'they stay')
+    return (f' The close failed {len(ids)} {"coding round" if one else "coding rounds"} coded with ICD-10-CM '
+            f'({named_ids(ids)}; icd10_failed_ids) for the revision it closed for, which could not resume {it} in '
+            f'this revision\'s shape (the lead\'s D-X-102): {they} failed here too, so no Resume continues {it} and a '
+            f'Retry codes {"its document" if one else "each document"} again.')
+
+
 def kept_serving(image_id, env_bytes, closes, details) -> str:
     """reapply_reverted for an undo whose close set pending saves back and that then leaves this revision's pair to
     serve again - its web keeps serving, neither pair runs for the operator to choose, or rollback-app stopped with this
@@ -4879,26 +4899,29 @@ def kept_serving(image_id, env_bytes, closes, details) -> str:
         done = interrupted_put_back(closes, error)
     if done['asked'] or done['problem']:
         details['reapplied'] = done
-    return f' {done["sentence"][:1].upper()}{done["sentence"][1:]}.' if done['sentence'] else ''
+    said = f' {done["sentence"][:1].upper()}{done["sentence"][1:]}.' if done['sentence'] else ''
+    return said + icd10_failed_said(closes)  # the lead's D-X-108 (4)
 
 
 def not_put_back(closes, why, where='stages_closed.reverted') -> str:
     """The sentence for an undo's message that may leave this revision's pair to serve again when the put-back could
     not run (refutation 6b-r2 F1, DECISIONS D247) - an interrupt, or an undo left half way, which puts nothing back while
     the earlier web may serve (F3): it names the encounters whose saves the close set back (context.rollback_reverted;
-    ``where`` names the receipt's field) and says they were not put back ' ...', or '' when nothing was set back."""
+    ``where`` names the receipt's field) and says they were not put back ' ...', or '' when nothing was set back. The
+    lead's D-X-108 (4): and the coding rounds the closes failed under D-X-102 (icd10_failed_said)."""
     parts = _undo_parts(closes)
     if parts is None:
         return (' A close did not say which unapplied details it set back to their context\'s values, and nothing was '
                 f'put back ({why}): read each close in this receipt, and ask the members of the encounters it names to '
-                'check their details.')
+                'check their details.' + icd10_failed_said(closes))
     reverted = parts[1]
     if not reverted:
-        return ''
+        return icd10_failed_said(closes)
     return (f' The unapplied details the close set back on {len(reverted)} '
             f'{"encounter" if len(reverted) == 1 else "encounters"} ({named_ids(reverted)}; context.rollback_reverted, '
             f'each field\'s saved and restored value in {where}) were not put back '
-            f'({why}): whichever web serves next, ask each of those members to save the change again there.')
+            f'({why}): whichever web serves next, ask each of those members to save the change again there.'
+            + icd10_failed_said(closes))
 
 
 def possibly_set_back(started_at) -> str:
@@ -6341,10 +6364,15 @@ def undo_switch(ctx, failure, reached, *, image_id, env_bytes, plan, preflight, 
 # own stage would have ended it (studio.jobs.abandoned_outcome, the stale sweep's rule), so the sentence says each way
 # (install-2): only a round with nothing it sent unsettled reads stopped for a Resume; one whose request was in flight
 # or whose send's outcome is unknown is failed as unknown and waits for an operator's reconcile; one whose send failed is
-# failed with that send's kind.
+# failed with that send's kind; and (the lead's D-X-102, D-X-108 (4)) one coded with ICD-10-CM that the pair closed for
+# could not resume, or whose image could not be asked, is failed with the ICD-10 note, never left stopped.
 CLOSED_STAGES_SAID = ('a coding job it closed ends as its own stage would have ended it, with the installer\'s note: with '
                       'nothing it sent unsettled, the job reads failed and its round stopped, and a Resume continues '
-                      'that round whenever this revision serves again; with a request in flight or a send whose unknown '
+                      'that round whenever this revision serves again - except a round coded with ICD-10-CM that the '
+                      'revision closed for could not resume in this revision\'s shape, or whose image could not be '
+                      'asked (the lead\'s D-X-102): its job reads failed with the ICD-10 note and the round failed, so '
+                      'no Resume continues it on either revision and a Retry codes its document again (the close names '
+                      'those rounds: icd10_failed_ids); with a request in flight or a send whose unknown '
                       'outcome no operator has reconciled, the job reads unknown and its round failed as unknown, so no '
                       'Resume continues it and a retry waits for an operator\'s reconcile; with a send that failed, the '
                       'job reads failed and its round failed with that send\'s kind, so no Resume continues it and a '
@@ -8205,9 +8233,10 @@ def undo_switch_back(ctx, failure, reached, *, image_id, env_bytes, plan, parked
                        f'{possibly_set_back(closed["first_started_at"])}.')
         else:
             closing = '. Nothing was closed.'
+        # the lead's D-X-108 (4): this revision's pair resumes, so the rounds B4's close failed under D-X-102 are named
         return (f'{cause}; nothing was switched: {web} kept serving on {live}, this revision\'s worker was '
                 f'{worker_note} and the previous revision\'s web ({INCOMING_WEB}) {removed}'
-                + (f'; {"; ".join(notes)}' if notes else '') + closing)
+                + (f'; {"; ".join(notes)}' if notes else '') + closing + icd10_failed_said([closed.get('first')]))
     if reached == 'B8':
         log_tail(ctx, worker, 'worker', 'worker-failed')
         stop_service_container(worker, 'worker')

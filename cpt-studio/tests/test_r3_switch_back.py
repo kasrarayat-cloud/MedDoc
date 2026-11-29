@@ -25,6 +25,7 @@ import importlib.util
 import json
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import ast
@@ -357,6 +358,62 @@ class FailsClosedWhateverTheNextImageAnswersTests(SwitchBackCase):
                 self.assertIn('`icd10_failed`', text)
         self.assertIn('could not be asked', a)
         self.assertIn('keeping the finish time a stopped round already had', b)
+
+
+NOTHING_PUT_BACK = {'asked': False, 'problem': None, 'sentence': ''}  # reapply_reverted: this revision sets nothing back
+
+
+@INSTALLED
+class TheCloseNamesTheRoundsItFailedTests(SwitchBackCase):
+    """The lead's D-X-108 (4) (the checker of lane INT's repair round 1, its new finding 4): the D-X-102 close names the
+    rounds it failed (icd10_failed_ids), and every undo that hands the rows back to this revision's pair - B4's close
+    then a refusal before the switch, an undo that leaves this revision's web serving or offers to keep it
+    (kept_serving), one that could not put back (not_put_back) - names them in its message: this revision cannot resume
+    them either, so they keep Retry, not Resume (a recorded limit of an incident path)."""
+
+    def test_the_close_names_each_round_it_failed_and_none_it_kept_resumable(self):
+        stopped_enc, stopped = self.stopped()
+        died_enc, died = self.died()
+        _params, answer = closed_as_the_installer_closes(INSTALL.StageKinds(['code'], False),
+                                                         timezone.now() - dt.timedelta(minutes=30))
+        self.assertEqual(answer.get('icd10_failed'), 2)
+        self.assertEqual(answer.get('icd10_failed_ids'), sorted([str(stopped.pk), str(died.pk)]))
+        kept_enc, kept = self.stopped()
+        _params, answer = closed_as_the_installer_closes(INSTALL.StageKinds(['code'], True),
+                                                         timezone.now() - dt.timedelta(minutes=30))
+        self.assertEqual((answer.get('icd10_failed'), answer.get('icd10_failed_ids')), (0, []))
+        kept.refresh_from_db()
+        self.assertEqual(kept.state, Round.CANCELLED)
+
+    def test_every_undo_that_hands_the_rows_back_names_them(self):
+        enc, round_ = self.stopped()
+        _params, answer = closed_as_the_installer_closes(INSTALL.StageKinds(['code'], False),
+                                                         timezone.now() - dt.timedelta(minutes=30))
+        said = 'no Resume continues it and a Retry codes its document again'
+        # B4's close, then a refusal (refuse_on_hazards) before the switch: this revision's pair resumes
+        closes = {'first': answer, 'first_started_at': timezone.now().isoformat()}
+        with mock.patch.object(INSTALL, 'remove_incoming_web', return_value='was removed'), \
+                mock.patch.object(INSTALL, 'reapply_reverted', return_value=NOTHING_PUT_BACK), \
+                mock.patch.object(INSTALL, 'restore_parked_worker', return_value='started again'):
+            message = INSTALL.undo_switch_back(
+                SimpleNamespace(revision='a' * 40), INSTALL.InstallError('a synthetic refusal after B4'), 'B4',
+                image_id=IMAGE, env_bytes=b'', plan={'live': 9150, 'idle': 9151}, parked={'worker': {'id': 'w'}},
+                progress={}, put_back=[], closes=closes, prev_revision='b' * 40)
+        self.assertIn('nothing was switched', message)
+        self.assertIn(str(round_.pk), message)
+        self.assertIn(said, message)
+        # the undos that leave this revision's web serving, or offer to keep it, and those that could not put back
+        with mock.patch.object(INSTALL, 'reapply_reverted', return_value=NOTHING_PUT_BACK):
+            kept = INSTALL.kept_serving(IMAGE, b'', [answer], {})
+        interrupted = INSTALL.not_put_back([answer], 'the phase was interrupted before they could be')
+        for name, text in (('kept_serving', kept), ('not_put_back', interrupted)):
+            with self.subTest(sentence=name):
+                self.assertIn(str(round_.pk), text)
+                self.assertIn(said, text)
+        # a close that failed none adds nothing
+        with mock.patch.object(INSTALL, 'reapply_reverted', return_value=NOTHING_PUT_BACK):
+            self.assertEqual(INSTALL.kept_serving(IMAGE, b'', [{**answer, 'icd10_failed_ids': []}], {}), '')
+        self.assertEqual(INSTALL.not_put_back([{**answer, 'icd10_failed_ids': []}], 'an interrupt'), '')
 
 
 # --- the switch forward: what release 2's web recorded is judged before release 3 codes again (D-X-103) ---------------

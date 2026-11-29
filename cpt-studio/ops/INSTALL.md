@@ -1300,11 +1300,16 @@ a round the close itself cancels, a queue left - so release 2 offers Retry, a
 fresh round in its own shape, never a Resume that would reuse the round's
 diagnosis reads (release 2 reads no `DX` section, and would file the
 diagnoses' passages under the last CPT line); the close's answer counts them
-as `icd10_failed` (the lead's D-X-102). It asks the image of the pair it
-returns to whether its `studio.jobs` reads a round's ICD-10 mode
-(`UNRUNNABLE_STAGES`' `icd10_rounds`): an undo to a pair of this design or
-later keeps such rounds resumable, and one whose image cannot be asked fails
-them, the safe side.
+as `icd10_failed` and names them in `icd10_failed_ids` (the lead's D-X-102).
+It asks the image of the pair it returns to whether its `studio.jobs` reads a
+round's ICD-10 mode (`UNRUNNABLE_STAGES`' `icd10_rounds`): an undo to a pair
+of this design or later keeps such rounds resumable, and one whose image
+cannot be asked fails them, the safe side, whatever kinds it then assumes
+(D-X-108). An undo that hands the rows back to this revision's pair - a
+switch-back undone before its switch, an undo that leaves this revision's web
+serving or offers to keep it - names those rounds in its message: they keep
+Retry, not Resume, on this revision too (a recorded limit of an incident
+path).
 The `switch-back` receipt records the four it gave the earlier pair as
 `features`, as the `app` receipt does: in the receipt of a success, and in
 that of a failure from B2 on, the step that starts the earlier web (a refusal
@@ -1627,7 +1632,7 @@ the earlier image only for what that pair reads of its own.
 | `UNRUNNABLE_STAGES` | this revision's, and the next worker's (`stage_kinds_of`) | `app`; every undo | body kept (every revision's `jobs.STAGES`); `app` records it and no longer refuses on it; release 3 adds `icd10_rounds`, whether that image's `studio.jobs` reads a round's ICD-10 mode (D-X-102) |
 | `RECOMPUTE_STATES` | this revision's | `app` S6 and the swap; an undo that keeps this revision | rewritten: `studio.state.refresh` for encounters with a coding round, every other state left |
 | `UNDO_HAZARDS_READ`, `TOUCHED_SINCE_READ` | this revision's | `switch-back`, `rollback-app`, the app undos | rewritten: `unknown` coding runs only; the four tables among the records touched |
-| `CLOSE_STAGES` | this revision's (the revision undone) | B4 and B7, `rollback-app`, the app undos | rewritten: (a) above; its answer's `relabel` and `hazards` |
+| `CLOSE_STAGES` | this revision's (the revision undone) | B4 and B7, `rollback-app`, the app undos | rewritten: (a) above; its answer's `relabel` and `hazards`; release 3 adds `icd10_failed` and `icd10_failed_ids` (D-X-102, D-X-108) |
 | `CODING_MADE` (was `INTERPRETATION_MADE`) | this revision's | every undo that hands the rows on | new: (d) above |
 | `PUT_BACK_STATES` (was `RECOMPUTE_STATES` with encounters) | the next pair's (e426c747c7b7's) | B4 and B7, `rollback-app`, the app undos | new: (c) above, that image's own `studio.review.refresh_state` (`studio.state` in an image of this design) |
 | `TARGET_MODEL_READS` | the previous pair's | `switch-back` | kept (every revision's `jobs` and `models`) |
