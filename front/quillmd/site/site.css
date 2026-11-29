@@ -22,7 +22,7 @@
   --ease: cubic-bezier(.22, 1, .36, 1);
   --gutter: clamp(20px, 4.4vw, 72px);
   --max: 1320px;
-  color-scheme: light;
+  color-scheme: only light;   /* one light design: "only" asks a browser's forced dark mode to leave it alone (index.html says it too) */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -517,10 +517,10 @@ html:not(.immersive) .sheet-wrap::after { transform: translate(26px, -24px); opa
 .foot-notes { display: grid; gap: 4px; max-width: 36em; }
 
 /* ---------- loading intro ----------
-   Shown once per browser tab (see the script in <head>). The logo sits in the middle while the highlighter
-   under it fills with the page's real loading; then the logo glides to its place in the header, the screen
-   clears, and the page's own entrance plays. If site.js never runs, the timer in <head> and the one on
-   .intro clear the screen after 7 seconds. */
+   Shown on every page load (see the script in <head>, and site.js for its timing). The logo sits in the middle
+   while the highlighter under it fills with the page's real loading; then the logo glides to its place in the
+   header, the screen clears, and the page's own entrance plays. If site.js never runs, the timer in <head> and
+   the one on .intro clear the screen after 7 seconds. */
 .intro { display: none; }
 .is-intro .intro, .intro-out .intro {
   display: block; position: fixed; left: 0; top: 0; width: 100%; height: 100vh; z-index: 100;
@@ -547,9 +547,9 @@ html:not(.immersive) .sheet-wrap::after { transform: translate(26px, -24px); opa
   content: ""; position: absolute; inset: 0;
   background: radial-gradient(circle, var(--ink) 1.1px, rgba(32, 45, 41, 0) 1.5px) 0 50% / 6px 6px repeat-x; opacity: .62;
 }
-.intro-line i {          /* the highlighter: how much of the page has loaded */
+.intro-line i {          /* the highlighter: how much of the page has loaded (site.js sets each step and its time) */
   position: absolute; inset: 0; background: var(--lime); transform-origin: 0 50%;
-  transform: scaleX(var(--load, .06)); transition: transform .55s var(--ease);
+  transform: scaleX(var(--load, .06)); transition: transform var(--load-t, .55s) linear;
 }
 .intro-out .intro-bg { opacity: 0; }
 .intro-out .intro-line { opacity: 0; }
@@ -595,6 +595,10 @@ html:not(.immersive) .sheet-wrap::after { transform: translate(26px, -24px); opa
   .nav a:not(.nav-dict) { display: none; }   /* four links no longer fit: the second product keeps its link */
   .hero-pin { grid-template-columns: minmax(0, 1fr); gap: 44px; padding-top: 116px; }
   .hero-note { justify-self: start; max-width: 600px; }
+  /* a section link lands with its heading clear of the fixed header (68px tall, 71px while the nav link
+     shows): where a section's own top padding is shorter than 84px, the difference is kept as scroll margin */
+  .how, .dict, .close { scroll-margin-top: max(0px, 84px - clamp(72px, 12vh, 140px)); }
+  .spec { scroll-margin-top: max(0px, 84px - clamp(56px, 9vh, 110px)); }
 }
 @media (max-width: 820px) {
   .get-list { grid-template-columns: minmax(0, 1fr); }
