@@ -7219,3 +7219,67 @@ $8.76) of D463's $40. Decision-point kinds asked over the six gate documents: N2
 
 (Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by the integration-prep agent for
 the lead, session 799ffbc5.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-141 to D-X-143 (the lead's decisions-31), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5), documents only, before the integration
+PR. Decisions-31 confirm the agent-off repair (D-X-141: the approved report's words with the answer step off, the
+checker's four lows recorded as limits no install-time state can reach, the checker's attack as the refutation pass
+over 2ba08eb7e..17118e90c), confirm D-X-134's repair for an unread reader reply (D-X-142), and answer package repair
+round 5's open questions (D-X-143: PAID kept; the D358 paragraph names every instruction change; D-X-130's limits
+join what is not claimed; the gate's formats; the ceiling's two readings; FEATURES_NOTICE without the auto line;
+the head's re-pointing at the commit; R2_REV from release 2's declaration). The closed set of rulings is D-X-35 to
+D-X-143 and decisions-2 to -31. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-31.md` (`82679873e6fc958a78d415844cbcd6d7e392860910f7396dfd0811327818d253`).
+
+#### `R3-LEAD-DECISIONS-31.md`, copied verbatim
+
+# Release 3: the lead's decisions, 31 (2026-11-29 ~21:00Z, before the integration PR)
+
+The agent-off repair and its checker are done (wf_fd2c9bcd-f63; int-prep/REPAIR.md, int-prep/AGENT-OFF-REPAIR-RESULT.json):
+the three findings closed at 17118e90c, four lows found. Package repair round 5 (PKG-REPAIR-R5.md) left nine open
+questions for the lead. main was merged into the integration branch at 6c37c8d27, its two ledger conflicts resolved as
+unions (0 lines removed against either parent).
+
+**D-X-141 · The agent-off repair, confirmed.**
+1. With the answer step off and every answer an approved report lists typed, the report's side note "Typed by the
+   practice" and its addendum sentence without the clause about choosing between passages are confirmed (spec 2.8,
+   R3-17): they say only what happened.
+2. A report that lists a found or chosen answer made earlier keeps the step's words with the step off, because it prints
+   those kinds: confirmed.
+3. The checker's four lows are recorded limits; none can happen at this install, where the step is off from the start
+   and has never been on in production, so no found answer exists: (a) after the step is turned on and then off, the
+   record bundle carries the newest stored PDF, which may name the step's kinds; (b) turning the step on marks every
+   typed-only approved report "Earlier" with a reason naming a decision or round that did not happen; (c) the
+   typed-plus-found case with the step off is pinned by no test (an any() mutant survives at exports.py:221); (d)
+   REPAIR.md counts 3 new tests passing on 2ba08eb7e where 4 do. (a) to (c) are the first items of the release that
+   turns the step on.
+4. The checker's attack on the repaired diff is the refutation pass over 2ba08eb7e..17118e90c; no high or medium is left.
+
+**D-X-142 · D-X-134's repair, confirmed (de4ccc79d).** When the reader's own reply is the one D-X-83 cannot read, the
+reader's ruling does not stand and its lines go to a person. The combine fix's checker (wf_90b5931a-f06) attacked the
+repaired diff and closed every finding with none new: that is the re-run pass the commit asked for.
+
+**D-X-143 · The package's open questions (PKG-REPAIR-R5.md).**
+1. paid_stands_r3.sh's PAID, filled by the round with c8dab54ca68c4717261792154367e17923b22429, is kept.
+2. The declaration's D358 paragraph and its Delta bullet name every way release 3 changed Fable's instructions: the
+   official facts to the checker (R3-8), the release in force's added codes to both diagnosis reads (D435's exception
+   widened by D-X-123), and the DX texts' class repairs (D-X-122, D-X-124, D-X-127); each is an instruction to Fable,
+   never an engine (D461).
+3. D-X-130's three recorded limits of the DX texts join "What is not claimed".
+4. The gate's formats are four PDF and two text, confirmed from run 3's records (P1 sgi3-c4501146 PDF and sgi3-73521e2d
+   text; P2 sgi3-dac695f3 and sgi3-1085118b PDF; P3 sgi3-018136ca, the Word slot converted to PDF, and sgi3-85dd9421
+   text). D-X-110's list of ICD-10 families no sealed document can show was set before P1's documents retired
+   (D-X-126): it is re-measured blind before the declaration's commit, or the declaration says it was not.
+5. "Within the ceiling" in D-X-140 (2) means both readings: the judge's within_ceiling on run 3's ledger against the
+   committed $20, and the program's total ($27.12) inside D463's $40.
+6. With the agent off, FEATURES_NOTICE drops the line that `auto` waits 14 days: nothing of the agent is installed.
+7. The integration head moved (to 6c37c8d27): the package's sentences pinned to the head are re-pointed to the merge
+   commit at the declaration's commit, as runbook item 4 already says.
+8. rehearsal_r3.sh's R2_REV is 2008ffddc946be142e8b856b4003e4c4959b1dd7, read from release 2's committed declaration
+   (docs/foundation/mutations/20261128-cpt-studio-release-2-install.md, "Revision to install").
+
+**The closed set of rulings** becomes D-X-35 to D-X-143 and decisions-2 to -31.
+
+(Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by the lead, session 799ffbc5.)
