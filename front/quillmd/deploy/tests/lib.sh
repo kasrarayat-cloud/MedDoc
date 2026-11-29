@@ -12,6 +12,7 @@ SITE_SRC="${QF_SITE:-$SRC_ROOT/front/quillmd/site}"
 NGINX_IMAGE="${QF_NGINX_IMAGE:-nginx:1.24.0-alpine}"   # the host runs nginx 1.24.0
 SCRATCH_PARENT="${QF_SCRATCH:-$HOME/quillmd-front-tests}"
 DECL_REL=docs/foundation/mutations/20261129-quillmd-front-page.md
+UPDATE_DECL_REL=docs/foundation/mutations/20261129-quillmd-front-page-update-1.md
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_ALTERNATE_OBJECT_DIRECTORIES
 mkdir -p "$SCRATCH_PARENT"
 export GIT_CEILING_DIRECTORIES="$SCRATCH_PARENT"
@@ -48,6 +49,27 @@ make_checkout() {
   gitc "$dest" add -A || return 1
   gitc "$dest" commit -q -m "test checkout of the QuillMD front page act" || return 1
 }
+
+# make_update_checkout <dest> [<site dir>]: a clean git checkout like the UPDATE act's - the deploy folder,
+# the site (the repository's, or the one given), the door and its libraries, check-cotenants.sh, CPT Studio's
+# installer, and the update declaration with its two fill steps applied (render-vhost, manifest --kind update).
+make_update_checkout() {
+  local dest="$1" site="${2:-$SITE_SRC}" p
+  mkdir -p "$dest/front/quillmd" "$dest/scripts/lib" "$dest/docs/foundation/mutations" "$dest/cpt-studio/ops" || return 1
+  cp -a "$DEPLOY_DIR" "$dest/front/quillmd/deploy" && cp -a "$site" "$dest/front/quillmd/site" || return 1
+  for p in scripts/run-ruled-mutation.sh scripts/lib/declaration.sh scripts/lib/run-watched.sh scripts/check-cotenants.sh \
+           cpt-studio/ops/install.py "$UPDATE_DECL_REL"; do
+    cp -p "$SRC_ROOT/$p" "$dest/$p" || return 1
+  done
+  (cd "$dest" && python3 -I -B front/quillmd/deploy/frontdeploy.py render-vhost --repo . --write >/dev/null \
+    && python3 -I -B front/quillmd/deploy/frontdeploy.py manifest --repo . --kind update --write-declaration "$UPDATE_DECL_REL" >/dev/null) || return 1
+  git -C "$dest" init -q || return 1
+  gitc "$dest" add -A || return 1
+  gitc "$dest" commit -q -m "test checkout of the QuillMD front page update act" || return 1
+}
+update_budget_secs() { bash "$DEPLOY_DIR/act-update.sh" --budget | sed -n 's/^RULED_ACT_MAX_SECS=//p'; }
+# release_of <checkout>: the release the update act names for that checkout's site (its manifest's release row)
+release_of() { (cd "$1" && python3 -I -B front/quillmd/deploy/frontdeploy.py manifest --repo . --kind update | sed -n 's|^release  *.*/releases/\([0-9a-f]\{12\}\) .*|\1|p'); }
 
 # make_certs <dir>: a throwaway CA and a leaf for every test name (2 days)
 make_certs() {
@@ -142,6 +164,25 @@ run_act() {
   else
     (cd "$co" && env "${envs[@]}" timeout 3700 bash scripts/run-ruled-mutation.sh --declaration "$DECL_REL" \
       -- bash front/quillmd/deploy/act.sh "$co") > "$log" 2>&1
+  fi
+}
+
+# run_update_act <container> <checkout> <scratch> <log> [--dry-run] [VAR=value ...]:
+# the UPDATE act in test mode, through the copy of the door (or, with --dry-run, alone)
+run_update_act() {
+  local c="$1" co="$2" s="$3" log="$4"; shift 4
+  local dry=0
+  if [ "${1:-}" = --dry-run ]; then dry=1; shift; fi
+  local p80 p443
+  p80="$(docker port "$c" 80/tcp | head -n 1 | sed 's/.*://')"; p443="$(docker port "$c" 443/tcp | head -n 1 | sed 's/.*://')"
+  local -a envs=(ACT_MODE=test ACT_TEST_CONTAINER="$c" ACT_TEST_ADDR=127.0.0.1 ACT_TEST_PORTMAP="80=$p80,443=$p443"
+                 ACT_TEST_CAFILE="$s/certs/ca.pem" ACT_TEST_CONF_DIR="$s/seed/sites" ACT_TEST_CONFD_DIR="$s/conf.d"
+                 ACT_RECEIPTS_DIR="$s/receipts" RULED_ACT_MAX_SECS="${QF_MAX_SECS:-$(update_budget_secs)}" RULED_ACT_POLL=1 "$@")
+  if [ "$dry" = 1 ]; then
+    (cd "$co" && env "${envs[@]}" timeout 600 bash front/quillmd/deploy/act-update.sh --dry-run "$co") > "$log" 2>&1
+  else
+    (cd "$co" && env "${envs[@]}" timeout 2400 bash scripts/run-ruled-mutation.sh --declaration "$UPDATE_DECL_REL" \
+      -- bash front/quillmd/deploy/act-update.sh "$co") > "$log" 2>&1
   fi
 }
 

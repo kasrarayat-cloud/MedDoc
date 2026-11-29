@@ -104,6 +104,16 @@ def plan(a):
             real = os.path.realpath(lp)
             if not real.startswith('/etc/nginx/sites-available/'):
                 raise ValueError('live sites-enabled/%s -> %s, outside sites-available' % (name, target))
+            if name == 'quillfront':
+                # installed by the first act (2026-11-29): the "before" set is the configuration without it, and the
+                # "after" set adds the repository's file in its place, which must be these very bytes
+                want = open(os.path.join(a.deploy, 'nginx', 'quillfront'), 'rb').read()
+                if target != '/etc/nginx/sites-available/quillfront' or open(real, 'rb').read() != want:
+                    raise ValueError('the live quillfront is not the repository\'s nginx/quillfront and its link: the "after" '
+                                     'set would not be the live one')
+                notes.append('the live quillfront (installed by the first act) is the repository\'s file, byte for byte: '
+                             'left out of the "before" set, it is the "after" set\'s quillfront')
+                continue
             enabled.append((name, target, real, real))
     else:
         enabled.append(('quillmd', '../sites-available/quillmd', os.path.join(a.deploy, 'nginx', 'quillmd.baseline'),

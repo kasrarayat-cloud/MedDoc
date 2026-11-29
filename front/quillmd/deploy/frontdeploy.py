@@ -36,6 +36,24 @@ Commands (each prints what it found; exit 0 = pass, 1 = refused/failed, 2 = cann
   probe           --repo R --phase pre|post|rollback --conf-dir D --out F [--pre F]
                   [--deadline-secs N]       the HTTP checks of the act's PRE, POST and rollback
 
+The update act (act-update.sh: a new release of the page while quillfront is installed; no nginx change):
+
+  manifest        --repo R --kind update [--write-declaration D]
+  check-decl      --repo R --kind update --declaration D
+                                            as above, for the update manifest (it names the release:
+                                            releases/<the first 12 hex digits of the site-tree sha256>)
+  release-check   --listing F               a release directory's listing (list.sh) is complete, root-owned,
+                                            dirs 755 and files 644; prints its site-tree sha256
+  same-listing    --a F --b F               two listings of one release directory are equal, file for file
+  etc-same        --pre F --now F           two listings of /etc/nginx (etc-state.sh) are equal in every field,
+                                            the times included: nothing there was touched in between
+  probe           --repo R --phase update-pre|update-post|update-rollback --conf-dir D --out F
+                  [--pre F] [--prev-listing F] [--deadline-secs N]
+                                            the update act's HTTP checks: every file of the release that should
+                                            be served, on both hosts, its bytes and its headers (no Origin
+                                            header is ever sent); the headers equal PRE's; the old paths' 301s,
+                                            the QuillMD hosts and every co-tenant as at PRE
+
 The probes talk to this host's nginx at 127.0.0.1 and [::1] with the real host
 name as SNI and Host (prod), or to a test container (ACT_MODE=test,
 ACT_TEST_ADDR, ACT_TEST_PORTMAP, ACT_TEST_CAFILE). They are GET/HEAD only and
@@ -99,6 +117,8 @@ HEADERS_MARK = '@@HEADERS@@'
 MANIFEST_BEGIN = '<!-- quillmd-front-manifest:begin -->'
 MANIFEST_END = '<!-- quillmd-front-manifest:end -->'
 MANIFEST_HEAD = 'quillmd-front manifest v2'
+UPDATE_MANIFEST_HEAD = 'quillmd-front update manifest v1'
+RELEASE_NAME_RE = re.compile(r'^[0-9a-f]{12}$')
 
 # Caddy's MODE B headers (Caddyfile, (security_headers_mode_b)), re-stated. Only
 # the CSP differs, and it is built from the page below.
@@ -908,6 +928,67 @@ def build_manifest(repo):
     return lines
 
 
+def site_tree_of(pairs):
+    """The site-tree sha256 of [(relpath, sha256)]: the sha256 of "<sha256>  <relpath>\\n" per file, in
+    relpath order (the formula of the manifest's site-tree row)."""
+    return sha256(''.join('%s  %s\n' % (s, r) for r, s in sorted(pairs)).encode())
+
+
+def release_name(tree_sha):
+    """The update act names a release by its content: the first 12 hex digits of its site-tree sha256."""
+    return tree_sha[:12]
+
+
+def update_program_files(repo):
+    files = [DEPLOY_REL + '/act-update.sh', DEPLOY_REL + '/steps.sh', DEPLOY_REL + '/frontdeploy.py']
+    rdir = rel(repo, ROOT_REL)
+    if os.path.isdir(rdir):
+        files += sorted(ROOT_REL + '/' + n for n in os.listdir(rdir) if n.endswith('.sh'))
+    return files
+
+
+def build_update_manifest(repo):
+    """The update act's manifest: what it must find installed and never writes (the quillmd vhost, quillfront
+    and its link, the CSP they carry), the release it creates (named by the site's content), the program that
+    ships it and every byte of the site. check-site must pass, so the checkout's quillfront is the rendering
+    of this site's CSP: an inline script changed since the installed quillfront moves that CSP, and the act
+    then refuses (the installed file differs from this row) instead of shipping a page its CSP blocks."""
+    problems, hashes, files, rendered = check_site(repo, quiet=True)
+    if problems:
+        raise ValueError('check-site fails: ' + '; '.join(problems))
+    base = read_bytes(rel(repo, BASELINE_REL))
+    pins = cpt_pins(repo)
+    if sha256(base) != pins['QUILLMD_VHOST_AFTER']:
+        raise ValueError('%s (sha256 %s) is not the state %s pins as QUILLMD_VHOST_AFTER (%s)'
+                         % (BASELINE_REL, sha256(base)[:12], CPT_INSTALL_REL, pins['QUILLMD_VHOST_AFTER'][:12]))
+    qf = read_bytes(rel(repo, QUILLFRONT_REL))
+    tmpl = read_bytes(rel(repo, TEMPLATE_REL))
+    lines = [UPDATE_MANIFEST_HEAD]
+
+    def row(kind, data, label):
+        lines.append('%-15s sha256=%s bytes=%d %s' % (kind, sha256(data), len(data), label))
+
+    row('quillmd-vhost', base, '%s, never written (= %s = %s QUILLMD_VHOST_AFTER)' % (LIVE_VHOST, BASELINE_REL, CPT_INSTALL_REL))
+    row('quillfront', qf, '%s, installed, never written: the live file must be these bytes (= %s)' % (QF_FILE, QUILLFRONT_REL))
+    lines.append('%-15s %s -> %s, never written' % ('quillfront-link', QF_LINK, QF_LINK_TARGET))
+    row('template', tmpl, TEMPLATE_REL)
+    lines.append('%-15s %s' % ('csp', csp_for(hashes)))
+    data = [(r, read_bytes(p)) for r, p in files]
+    tree = site_tree_of([(r, sha256(d)) for r, d in data])
+    lines.append('%-15s %s/releases/%s (new; named by the first 12 hex digits of the site-tree sha256 below)'
+                 % ('release', WEB_BASE, release_name(tree)))
+    for p in update_program_files(repo):
+        row('program', read_bytes(rel(repo, p)), p)
+    for r, d in data:
+        row('site', d, r)
+    lines.append('%-15s %d' % ('site-files', len(files)))
+    lines.append('%-15s sha256=%s' % ('site-tree', tree))
+    return lines
+
+
+MANIFEST_KINDS = {'first': (MANIFEST_HEAD, build_manifest), 'update': (UPDATE_MANIFEST_HEAD, build_update_manifest)}
+
+
 def manifest_block(lines):
     return '\n'.join([MANIFEST_BEGIN, '```text'] + lines + ['```', MANIFEST_END])
 
@@ -924,7 +1005,7 @@ def declared_manifest(decl_text):
 
 def cmd_manifest(a):
     try:
-        lines = build_manifest(a.repo)
+        lines = MANIFEST_KINDS[getattr(a, 'kind', None) or 'first'][1](a.repo)
     except (ValueError, OSError) as e:
         out('🔴 manifest: %s' % e)
         return 1
@@ -956,11 +1037,17 @@ def cmd_check_decl(a):
     if '{{' in text:
         out('🔴 the declaration still carries a {{PLACEHOLDER}}: fill it before the act')
         return 1
+    kind = getattr(a, 'kind', None) or 'first'
+    head, build = MANIFEST_KINDS[kind]
     try:
         declared = declared_manifest(text)
-        computed = build_manifest(a.repo)
+        computed = build(a.repo)
     except (ValueError, OSError) as e:
         out('🔴 %s' % e)
+        return 1
+    if not declared or declared[0] != head:
+        out('🔴 the declaration\'s manifest begins %r, not %r: it is not a manifest of the kind --kind %s checks'
+            % (declared[0] if declared else '', head, kind))
         return 1
     if declared == computed:
         out('🟢 the declaration\'s manifest equals this checkout, line for line (%d lines)' % len(computed))
@@ -1074,6 +1161,101 @@ def cmd_verify_listing(a):
         return 1
     out('  🟢 %d files, every sha256 equal to the checkout; %d directories; dirs 755, files 644, root:root'
         % (len(got_f), len(got_d)))
+    return 0
+
+
+def parse_release_listing(text):
+    """A release directory's listing as root/list.sh (or a stage step) prints it: its ROOT line, every file
+    and directory (mode, owner, sha256), anything else, whether it ended (LIST-DONE / STAGE-LISTED), and the
+    CURRENT line if any."""
+    st = {'root': None, 'files': {}, 'dirs': {}, 'other': [], 'done': False, 'current': None, 'fail': []}
+    for line in text.splitlines():
+        if line in ('LIST-DONE', 'STAGE-LISTED'):
+            st['done'] = True
+            continue
+        if line.startswith(('LIST-FAIL', 'STAGE-FAIL')):
+            st['fail'].append(line)
+            continue
+        m = re.match(r'^ROOT (\S+) (\S+) (\S+)$', line)
+        if m:
+            st['root'] = m.groups()
+            continue
+        m = re.match(r'^CURRENT (\S+)', line)
+        if m:
+            st['current'] = m.group(1)
+            continue
+        if not line or line[0] not in 'DFLX' or line[1:2] != ' ':
+            continue
+        m = LISTING_RE.match(line)
+        if not m:
+            st['other'].append(line)
+            continue
+        t, path = m.group('t'), m.group('path')
+        if t == 'F':
+            st['files'][path] = (m.group('mode'), m.group('uid'), m.group('gid'), m.group('sha'))
+        elif t == 'D':
+            st['dirs'][path] = (m.group('mode'), m.group('uid'), m.group('gid'))
+        else:
+            st['other'].append(line)
+    return st
+
+
+def release_problems(st):
+    """What makes a release listing unusable as a release nginx serves (and a rollback swaps back to)."""
+    p = list(st['fail'])
+    if not st['done']:
+        p.append('the listing did not complete')
+    if st['root'] != ('755', '0', '0'):
+        p.append('the release directory itself is not 755 root:root (%s)' % (' '.join(st['root']) if st['root'] else 'unread'))
+    for path, (mode, uid, gid, _) in sorted(st['files'].items()):
+        if (mode, uid, gid) != ('644', '0', '0'):
+            p.append('file %s is %s %s:%s, not 644 root:root' % (path, mode, uid, gid))
+    for path, (mode, uid, gid) in sorted(st['dirs'].items()):
+        if (mode, uid, gid) != ('755', '0', '0'):
+            p.append('directory %s is %s %s:%s, not 755 root:root' % (path, mode, uid, gid))
+    p.extend('not a file or directory: %s' % line for line in st['other'])
+    if 'index.html' not in st['files']:
+        p.append('no index.html')
+    return p
+
+
+def listing_tree(st):
+    return site_tree_of([(path, f[3]) for path, f in st['files'].items()])
+
+
+def cmd_release_check(a):
+    st = parse_release_listing(read_bytes(a.listing).decode('utf-8', 'replace'))
+    problems = release_problems(st)
+    for p in problems:
+        out('  🔴 ' + p)
+    if problems:
+        return 1
+    out('  🟢 a complete release: %d files and %d directories, root:root, dirs 755, files 644; site-tree sha256 %s%s'
+        % (len(st['files']), len(st['dirs']), listing_tree(st), '; current -> %s' % st['current'] if st['current'] else ''))
+    return 0
+
+
+def cmd_same_listing(a):
+    x = parse_release_listing(read_bytes(a.a).decode('utf-8', 'replace'))
+    y = parse_release_listing(read_bytes(a.b).decode('utf-8', 'replace'))
+    problems = []
+    for name, st in (('first', x), ('second', y)):
+        if not st['done'] or st['fail']:
+            problems.append('the %s listing did not complete' % name)
+    if x['root'] != y['root']:
+        problems.append('the directory itself: %s, then %s' % (x['root'], y['root']))
+    for path in sorted(set(x['files']) | set(y['files'])):
+        if x['files'].get(path) != y['files'].get(path):
+            problems.append('%s: %s, then %s' % (path, x['files'].get(path, 'absent'), y['files'].get(path, 'absent')))
+    for path in sorted(set(x['dirs']) | set(y['dirs'])):
+        if x['dirs'].get(path) != y['dirs'].get(path):
+            problems.append('directory %s: %s, then %s' % (path, x['dirs'].get(path, 'absent'), y['dirs'].get(path, 'absent')))
+    for p in problems:
+        out('  🔴 ' + p)
+    if problems:
+        return 1
+    out('  🟢 the same release, file for file: %d files (site-tree sha256 %s), %d directories, modes and owners unchanged'
+        % (len(x['files']), listing_tree(x), len(x['dirs'])))
     return 0
 
 
@@ -1318,6 +1500,50 @@ def cmd_etc_compare(a):
         'configuration names unchanged; the act\'s two paths %s'
         % (len(paths), len({k[0] for k in named if k[0] not in ACT_PATHS}),
            'present as declared' if a.act == 'present' else 'absent'))
+    return 0
+
+
+def cmd_etc_same(a):
+    """The update act writes nothing under /etc/nginx: its listings before and after (etc-state.sh, the same
+    mode both times) must be equal in every field of every entry, the times included, and in every link's
+    target, and both complete."""
+    try:
+        pre = parse_etc_state(read_bytes(a.pre).decode('utf-8', 'replace'))
+        now = parse_etc_state(read_bytes(a.now).decode('utf-8', 'replace'))
+    except (ValueError, OSError) as e:
+        out('🔴 cannot read the listings: %s' % e)
+        return 2
+    for name, st in (('PRE', pre), ('now', now)):
+        if not st['done'] or st['problems'] or st['unreadable'] or not st['entries']:
+            out('🔴 the %s listing is incomplete (done=%s, %d unparsed line(s), %d unreadable, %d entries)'
+                % (name, st['done'], len(st['problems']), len(st['unreadable']), len(st['entries'])))
+            return 2
+    if pre['mode'] != now['mode']:
+        out('🔴 the two listings are not of the same kind (%s, %s)' % (pre['mode'], now['mode']))
+        return 2
+    problems = []
+    for p in sorted(set(pre['entries']) | set(now['entries'])):
+        e1, e2 = pre['entries'].get(p), now['entries'].get(p)
+        if e1 != e2:
+            if e1 and e2:
+                what = ', '.join('%s %s -> %s' % (k, fmt_ns(e1[k]) if k in 'mc' else e1[k], fmt_ns(e2[k]) if k in 'mc' else e2[k])
+                                 for k in ('t', 'mode', 'uid', 'gid', 'size', 'sha', 'm', 'c') if e1[k] != e2[k])
+            else:
+                what = 'absent at PRE' if e1 is None else 'absent now'
+            problems.append('%s: %s' % (p, what))
+    for p in sorted(set(pre['links']) | set(now['links'])):
+        if pre['links'].get(p) != now['links'].get(p):
+            problems.append('%s: links to %s at PRE, to %s now' % (p, pre['links'].get(p), now['links'].get(p)))
+    for k in sorted(set(pre['stats']) | set(now['stats'])):
+        if pre['stats'].get(k) != now['stats'].get(k):
+            problems.append('%s (named by the configuration): changed' % k[0])
+    for p in problems:
+        out('  🔴 ' + p)
+    if problems:
+        out('  🔴 /etc/nginx is not as PRE read it (%d difference(s))' % len(problems))
+        return 1
+    out('  🟢 /etc/nginx exactly as PRE read it: %d entries, every type, mode, owner, size%s and time unchanged, '
+        'every link the same' % (len(now['entries']), ', sha256' if now['mode'] == 'sha' else ''))
     return 0
 
 
@@ -1795,6 +2021,22 @@ def probe_cotenants(target, rows, c, compare=None, label='co-tenant'):
     return snap
 
 
+def probe_quillmd_hosts(target, c):
+    """QuillMD's other hosts, as scripts/check-cotenants.sh reads them, and the five :80 redirects."""
+    out('  -- QuillMD\'s other hosts (the rows of scripts/check-cotenants.sh, and the :80 redirects)')
+    fixed = [
+        ('https', 'pro.quillmd.com', lambda r: r.get('status') == 410 and b'MedDoc Pro was decommissioned' in (r.get('_body') or b''), '410 with the decommission text'),
+        ('https', 'app.quillmd.com', lambda r: r.get('status') == 302, '302'),
+        ('https', 'admin.quillmd.com', lambda r: r.get('status') == 302 and location(r) == 'https://admin.quillmd.com/login/', '302 -> https://admin.quillmd.com/login/'),
+    ]
+    for scheme, h, pred, want in fixed:
+        r = fetch(target, scheme, h, '/')
+        c.add('%s://%s/' % (scheme, h), pred(r), brief(r), want)
+    for h in ('quillmd.com', 'www.quillmd.com', 'app.quillmd.com', 'admin.quillmd.com', 'pro.quillmd.com'):
+        r = fetch(target, 'http', h, '/')
+        c.add('http://%s/' % h, r.get('status') == 301 and location(r) == 'https://%s/' % h, brief(r), '301 -> https://%s/' % h)
+
+
 def first_old_css(body):
     m = re.search(rb'href="(/_next/static/[^"?#]+\.css)"', body or b'')
     return m.group(1).decode() if m else None
@@ -1930,18 +2172,7 @@ def run_probe(a):
             # "/" row: if only these fail, quillfront is gone and "/" is the old site's (exit 4, THE FINDING)
             check_old(c, 'old page https://%s/privacy' % h, fetch(target, 'https', h, '/privacy'), 200, 'text/html')
     if a.phase == 'pre' or not c.failed or a.phase == 'rollback':
-        out('  -- QuillMD\'s other hosts (the rows of scripts/check-cotenants.sh, and the :80 redirects)')
-        fixed = [
-            ('https', 'pro.quillmd.com', lambda r: r.get('status') == 410 and b'MedDoc Pro was decommissioned' in (r.get('_body') or b''), '410 with the decommission text'),
-            ('https', 'app.quillmd.com', lambda r: r.get('status') == 302, '302'),
-            ('https', 'admin.quillmd.com', lambda r: r.get('status') == 302 and location(r) == 'https://admin.quillmd.com/login/', '302 -> https://admin.quillmd.com/login/'),
-        ]
-        for scheme, h, pred, want in fixed:
-            r = fetch(target, scheme, h, '/')
-            c.add('%s://%s/' % (scheme, h), pred(r), brief(r), want)
-        for h in ('quillmd.com', 'www.quillmd.com', 'app.quillmd.com', 'admin.quillmd.com', 'pro.quillmd.com'):
-            r = fetch(target, 'http', h, '/')
-            c.add('http://%s/' % h, r.get('status') == 301 and location(r) == 'https://%s/' % h, brief(r), '301 -> https://%s/' % h)
+        probe_quillmd_hosts(target, c)
         out('  -- every co-tenant this nginx serves (derived from %s)' % a.conf_dir)
         if a.phase == 'pre':
             result['snapshot'] = probe_cotenants(target, cot_rows, c)
@@ -1989,6 +2220,246 @@ def run_probe(a):
 
 
 # ---------------------------------------------------------------------------
+# The update act's HTTP checks (act-update.sh)
+# ---------------------------------------------------------------------------
+# Every request is a plain GET or HEAD carrying Host, User-Agent, Accept and Connection only (fetch's header list):
+# no Origin header is ever sent, so each answer is what a visitor's own navigation gets, and a CORS header appearing
+# in one would be a change the comparison with PRE reports.
+
+VOLATILE = ('date', 'etag', 'last-modified', 'content-length', 'connection', 'keep-alive')
+UPDATE_OLD_PATHS = OLD_PAGES + ('/index.html',)
+
+
+def norm_headers(r):
+    """Every header of an answer except those that move with any content or with the connection (date, etag,
+    last-modified, content-length, connection, keep-alive): names lowered, values in order."""
+    keep = {}
+    for k, v in r.get('headers', []):
+        if k not in VOLATILE:
+            keep.setdefault(k, []).append(v)
+    return keep
+
+
+def header_diff(before, after):
+    parts = []
+    for k in sorted(set(before) | set(after)):
+        if before.get(k) != after.get(k):
+            parts.append('%s %r -> %r' % (k, before.get(k), after.get(k)))
+    return ', '.join(parts)
+
+
+def check_served(c, cid, r, want_sha, relpath):
+    """A page file's answer: 200 from host nginx (no via), the release's bytes (its sha256), its type and
+    cache-control, the declared security headers exactly once each."""
+    if r.get('status') != 200:
+        return c.add(cid, False, brief(r), '200 from host nginx')
+    problems = []
+    if from_caddy(r):
+        problems.append('came through Caddy (via: %s)' % ', '.join(hvals(r, 'via')))
+    if r.get('body_sha256') != want_sha or r.get('truncated'):
+        problems.append('body sha256 %s != %s' % (str(r.get('body_sha256'))[:16], want_sha[:16]))
+    ct, cc = hvals(r, 'content-type'), hvals(r, 'cache-control')
+    if ct != [expected_type(relpath)]:
+        problems.append('content-type %r != %r' % (ct, expected_type(relpath)))
+    if cc != [expected_cache(relpath)]:
+        problems.append('cache-control %r != %r' % (cc, expected_cache(relpath)))
+    for name, value in c.sec:
+        if hvals(r, name) != [value]:
+            problems.append('%s %r != [%r]' % (name, hvals(r, name), value))
+    return c.add(cid, not problems, '200, %d bytes, sha256 %s…' % (r.get('body_len', 0), str(r.get('body_sha256'))[:12]),
+                 '200, sha256 %s…, the declared headers' % want_sha[:12], '; '.join(problems))
+
+
+def probe_release(target, c, want, headers, v6, label):
+    """"/" and every file of a release (want: {relpath: sha256}) on both hosts over IPv4, "/" over IPv6 too,
+    "/" gzipped and on HEAD, and "/" on www with no Origin header: no CORS header. Every answer's headers are
+    kept in `headers`, by row id."""
+    out('  -- %s: every file, on both hosts' % label)
+    index_len = None
+    for relpath in sorted(want, key=lambda p: (p != 'index.html', p)):
+        for h in PAGE_HOSTS:
+            if c.out_of_time():
+                return
+            cid = 'https://%s%s' % (h, served_path(relpath))
+            r = fetch(target, 'https', h, served_path(relpath))
+            check_served(c, cid, r, want[relpath], relpath)
+            headers[cid] = norm_headers(r)
+            if relpath == 'index.html' and h == 'quillmd.com':
+                index_len = r.get('body_len')
+    if v6:
+        for h in PAGE_HOSTS:
+            cid = 'https://%s/ [%s]:443' % (h, v6)
+            r = fetch(target, 'https', h, '/', addr=v6, port=443)
+            check_served(c, cid, r, want['index.html'], 'index.html')
+            headers[cid] = norm_headers(r)
+    r = fetch(target, 'https', 'quillmd.com', '/', extra=[('Accept-Encoding', 'gzip')])
+    body = r.get('_body') or b''
+    try:
+        plain = gzip.decompress(body) if hvals(r, 'content-encoding') == ['gzip'] else None
+    except OSError:
+        plain = None
+    c.add('https://quillmd.com/ (gzip)', r.get('status') == 200 and plain is not None and sha256(plain) == want['index.html'],
+          '%s %s, %s' % (r.get('status'), hvals(r, 'content-encoding'), 'unzips to sha256 %s…' % sha256(plain)[:12] if plain is not None else 'not gzip'),
+          '200 gzip, unzipping to sha256 %s…' % want['index.html'][:12])
+    headers['https://quillmd.com/ (gzip)'] = norm_headers(r)
+    r = fetch(target, 'https', 'quillmd.com', '/', method='HEAD')
+    c.add('HEAD https://quillmd.com/', r.get('status') == 200 and not from_caddy(r) and index_len is not None
+          and hvals(r, 'content-length') == [str(index_len)], '%s content-length %s' % (r.get('status'), hvals(r, 'content-length')),
+          '200, content-length %s, not via Caddy' % index_len)
+    headers['HEAD https://quillmd.com/'] = norm_headers(r)
+    r = fetch(target, 'https', 'www.quillmd.com', '/')
+    cors = [k for k, _ in r.get('headers', []) if k.startswith('access-control-')]
+    c.add('https://www.quillmd.com/ with no Origin header', r.get('status') == 200 and r.get('body_sha256') == want['index.html'] and not cors,
+          '%s, sha256 %s…, %d access-control header(s)' % (r.get('status'), str(r.get('body_sha256'))[:12], len(cors)),
+          '200, sha256 %s…, no access-control header' % want['index.html'][:12])
+
+
+def probe_unchanged_rows(target, c, headers, v6):
+    """The two names' other answers, which no release changes: /fonts/ nginx's 404, every old path a 301 to "/"."""
+    out('  -- the two names\' other answers: /fonts/ a 404 from nginx, the old paths a 301 to "/" (D467)')
+    r = fetch(target, 'https', 'quillmd.com', '/fonts/')
+    c.add('https://quillmd.com/fonts/', r.get('status') == 404 and not from_caddy(r)
+          and hvals(r, 'content-security-policy') == [dict(c.sec)['content-security-policy']],
+          brief(r), '404 from host nginx with the page\'s headers')
+    headers['https://quillmd.com/fonts/'] = norm_headers(r)
+    for h in PAGE_HOSTS:
+        for p in UPDATE_OLD_PATHS:
+            if c.out_of_time():
+                return
+            cid = 'https://%s%s' % (h, p)
+            r = fetch(target, 'https', h, p)
+            check_redirect_home(c, cid, r, h)
+            headers[cid] = norm_headers(r)
+        if v6:
+            cid = 'https://%s/privacy [%s]:443' % (h, v6)
+            r = fetch(target, 'https', h, '/privacy', addr=v6, port=443)
+            check_redirect_home(c, cid, r, h)
+            headers[cid] = norm_headers(r)
+
+
+def listing_shas(path):
+    """{relpath: sha256} of a release listing, refused unless it is a complete release (release_problems)."""
+    st = parse_release_listing(read_bytes(path).decode('utf-8', 'replace'))
+    problems = release_problems(st)
+    if problems:
+        raise ValueError('the release listing %s: %s' % (path, '; '.join(problems)))
+    return {p: f[3] for p, f in st['files'].items()}
+
+
+UPDATE_PHASES = ('update-pre', 'update-post', 'update-rollback')
+
+
+def run_update_probe(a):
+    """update-pre: the release current serves now (the listing --prev-listing gives) on both hosts, every file,
+    its bytes and headers, recorded; the old paths, /fonts/, the QuillMD hosts and every co-tenant recorded.
+    update-post: the checkout's site the same way, every header equal to PRE's for the same request, every file
+    only the previous release had now a 404, every co-tenant as at PRE, and the public route (DNS).
+    update-rollback: the previous release served again, its headers equal to PRE's, every co-tenant as at PRE.
+    Exit 0 pass, 1 fail (rollback: the previous page is not back on "/"), 2 cannot tell, 3 (rollback) "/" is
+    back but another row differs."""
+    target = Target()
+    c = Checks(time.monotonic() + a.deadline_secs)
+    problems, hashes, files, _ = check_site(a.repo, quiet=True)
+    if problems:
+        out('🔴 the site does not pass check-site; the probes cannot be judged: ' + '; '.join(problems))
+        return 2
+    delay = os.environ.get('ACT_TEST_PROBE_DELAY_' + a.phase.upper().replace('-', '_')) if target.mode == 'test' else None
+    if delay:
+        out('  [test] the probe sleeps %s s first (ACT_TEST_PROBE_DELAY_%s)' % (delay, a.phase.upper().replace('-', '_')))
+        time.sleep(float(delay))
+    c.sec = SEC_FIXED + [('content-security-policy', csp_for(hashes))]
+    new = {r: sha256(read_bytes(p)) for r, p in files}
+    try:
+        prev = listing_shas(a.prev_listing) if a.prev_listing else None
+        cot_rows, notes = derive_cotenants(a.conf_dir)
+        pre = None
+        if a.phase in ('update-post', 'update-rollback'):
+            with open(a.pre) as f:
+                pre = json.load(f)
+    except (ValueError, OSError) as e:
+        out('🔴 cannot tell: %s' % e)
+        return 2
+    if prev is None:
+        out('🔴 cannot tell: --prev-listing (the previous release\'s listing) is required')
+        return 2
+    for n in notes:
+        out('  · ' + n)
+    want = new if a.phase == 'update-post' else prev
+    label = {'update-pre': 'the release current serves now', 'update-post': 'the new release',
+             'update-rollback': 'the previous release, served again'}[a.phase]
+    result = {'phase': a.phase, 'mode': target.mode, 'started': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+              'cotenant_rows': [list(r) for r in cot_rows], 'want': want}
+    v6 = target.addr6
+    if not v6:
+        out('  · no IPv6 rows (test mode without ACT_TEST_ADDR6)')
+    headers = {}
+    probe_release(target, c, want, headers, v6, label)
+    if a.phase == 'update-post':
+        gone = sorted(set(prev) - set(new))
+        for relpath in gone:
+            r = fetch(target, 'https', 'quillmd.com', served_path(relpath))
+            c.add('https://quillmd.com%s (only the previous release had it)' % served_path(relpath),
+                  r.get('status') == 404 and not from_caddy(r), brief(r), '404 from host nginx')
+        out('  · files only in the previous release: %d%s; only in the new one: %d%s'
+            % (len(gone), (' (' + ', '.join(gone) + ')') if gone else '', len(set(new) - set(prev)),
+               (' (' + ', '.join(sorted(set(new) - set(prev))) + ')') if set(new) - set(prev) else ''))
+    probe_unchanged_rows(target, c, headers, v6)
+    result['headers'] = headers
+    if pre is not None:
+        ph, diffs, compared = pre.get('headers', {}), [], 0
+        for cid in sorted(headers):
+            if cid in ph:
+                compared += 1
+                if ph[cid] != headers[cid]:
+                    diffs.append('%s: %s' % (cid, header_diff(ph[cid], headers[cid])))
+        c.add('every answer\'s headers as PRE recorded them', compared > 0 and not diffs,
+              '%d answers compared, %d differ' % (compared, len(diffs)), 'all equal (date, etag, last-modified, '
+              'content-length and connection aside)', '; '.join(diffs[:6]))
+    probe_quillmd_hosts(target, c)
+    out('  -- every co-tenant this nginx serves (derived from %s)' % a.conf_dir)
+    if pre is None:
+        result['snapshot'] = probe_cotenants(target, cot_rows, c)
+        out('  ·  %d co-tenant answers recorded; POST must find each one the same' % len(result['snapshot']))
+    else:
+        result['snapshot'] = probe_cotenants(target, cot_rows, c, compare=pre.get('snapshot', {}),
+                                             label='co-tenant' if a.phase == 'update-post' else 'co-tenant (after the swap back)')
+        for k in sorted(set(pre.get('snapshot', {})) - set(result['snapshot'])):
+            c.add('co-tenant %s' % k, False, 'not probed now', pre['snapshot'][k])
+    if target.public and not c.failed:
+        out('  -- the public route (DNS, as a visitor reaches it)')
+        for h in PAGE_HOSTS:
+            for fam, tag in ((socket.AF_INET, 'IPv4'), (socket.AF_INET6, 'IPv6')):
+                try:
+                    ip = socket.getaddrinfo(h, 443, fam, socket.SOCK_STREAM)[0][4][0]
+                except OSError as e:
+                    if fam == socket.AF_INET:
+                        c.add('public https://%s/' % h, False, 'DNS: %s' % e, 'the release\'s index.html')
+                    else:
+                        out('  ·  %s has no AAAA record: visitors reach it over IPv4' % h)
+                    continue
+                r = fetch(target, 'https', h, '/', addr=ip, port=443)
+                c.add('public https://%s/ (%s)' % (h, ip), r.get('status') == 200 and r.get('body_sha256') == want['index.html']
+                      and not from_caddy(r), brief(r) + ' sha256 ' + str(r.get('body_sha256'))[:12],
+                      'sha256 %s… (%s)' % (want['index.html'][:12], tag))
+    result['rows'] = c.rows
+    result['ok'] = not c.failed
+    result['finished'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    if a.out:
+        with open(a.out, 'w') as f:
+            json.dump(result, f, indent=1, sort_keys=True)
+    n_ok = sum(1 for r in c.rows if r['ok'])
+    out('  %s %s: %d of %d checks pass' % ('🟢' if not c.failed else '🔴', a.phase.upper(), n_ok, len(c.rows)))
+    if a.phase == 'update-rollback' and c.failed:
+        head = [r for r in c.rows if r['id'] in ('https://quillmd.com/', 'https://www.quillmd.com/')]
+        return 1 if (len(head) != 2 or any(not r['ok'] for r in head)) else 3
+    return 0 if not c.failed else 1
+
+
+def cmd_probe(a):
+    return run_update_probe(a) if a.phase in UPDATE_PHASES else run_probe(a)
+
+
+# ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
 
@@ -2005,8 +2476,13 @@ def main(argv):
     s = sub.add_parser('render-vhost'); s.add_argument('--repo', required=True); s.add_argument('--write', action='store_true')
     s.add_argument('--vhost-in'); s.add_argument('--expect-vhost'); s.set_defaults(fn=cmd_render_vhost)
     s = sub.add_parser('cpt-pin'); s.add_argument('--repo', required=True); s.set_defaults(fn=cmd_cpt_pin)
-    s = sub.add_parser('manifest'); s.add_argument('--repo', required=True); s.add_argument('--write-declaration'); s.set_defaults(fn=cmd_manifest)
-    s = sub.add_parser('check-decl'); s.add_argument('--repo', required=True); s.add_argument('--declaration', required=True); s.set_defaults(fn=cmd_check_decl)
+    s = sub.add_parser('manifest'); s.add_argument('--repo', required=True); s.add_argument('--write-declaration')
+    s.add_argument('--kind', choices=sorted(MANIFEST_KINDS), default='first'); s.set_defaults(fn=cmd_manifest)
+    s = sub.add_parser('check-decl'); s.add_argument('--repo', required=True); s.add_argument('--declaration', required=True)
+    s.add_argument('--kind', choices=sorted(MANIFEST_KINDS), default='first'); s.set_defaults(fn=cmd_check_decl)
+    s = sub.add_parser('release-check'); s.add_argument('--listing', required=True); s.set_defaults(fn=cmd_release_check)
+    s = sub.add_parser('same-listing'); s.add_argument('--a', required=True); s.add_argument('--b', required=True); s.set_defaults(fn=cmd_same_listing)
+    s = sub.add_parser('etc-same'); s.add_argument('--pre', required=True); s.add_argument('--now', required=True); s.set_defaults(fn=cmd_etc_same)
     s = sub.add_parser('verify-listing'); s.add_argument('--repo', required=True); s.add_argument('--listing', required=True)
     s.add_argument('--root-line', action='store_true'); s.set_defaults(fn=cmd_verify_listing)
     s = sub.add_parser('nginx-t-compare'); s.add_argument('--before', required=True); s.add_argument('--after', required=True)
@@ -2019,9 +2495,10 @@ def main(argv):
     s = sub.add_parser('routes'); s.add_argument('--conf', action='append', required=True); s.set_defaults(fn=cmd_routes)
     s = sub.add_parser('route-check'); s.add_argument('--repo', required=True); s.add_argument('--conf-dir', required=True)
     s.add_argument('--confd-dir'); s.set_defaults(fn=cmd_route_check)
-    s = sub.add_parser('probe'); s.add_argument('--repo', required=True); s.add_argument('--phase', required=True, choices=['pre', 'post', 'rollback'])
+    s = sub.add_parser('probe'); s.add_argument('--repo', required=True)
+    s.add_argument('--phase', required=True, choices=['pre', 'post', 'rollback'] + list(UPDATE_PHASES))
     s.add_argument('--conf-dir', required=True); s.add_argument('--out'); s.add_argument('--pre'); s.add_argument('--deadline-secs', type=float, default=300)
-    s.set_defaults(fn=run_probe)
+    s.add_argument('--prev-listing'); s.set_defaults(fn=cmd_probe)
     a = ap.parse_args(argv)
     if getattr(a, 'repo', None):
         a.repo = os.path.abspath(a.repo)

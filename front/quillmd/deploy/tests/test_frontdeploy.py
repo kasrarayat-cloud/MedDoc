@@ -597,5 +597,234 @@ class Budget(unittest.TestCase):
         self.assertGreater(need_c, rb)
 
 
+# ---------------------------------------------------------------------------
+# The update act (act-update.sh): its manifest, the release listings, /etc/nginx unchanged, its probe's pieces
+# ---------------------------------------------------------------------------
+UPDATE_DECL = os.path.join(SRC_ROOT, 'docs', 'foundation', 'mutations', '20261129-quillmd-front-page-update-1.md')
+
+
+def manifest_row(lines, kind):
+    return [l for l in lines if l.split(' ', 1)[0] == kind]
+
+
+class UpdateManifest(unittest.TestCase):
+    def decl(self, r):
+        d = os.path.join(r, 'decl-update.md')
+        wr(d, '# x\n%s\n```text\n{{MANIFEST}}\n```\n%s\n' % (fd.MANIFEST_BEGIN, fd.MANIFEST_END))
+        return d
+
+    def test_roundtrip_the_release_named_by_its_content_and_the_kinds_kept_apart(self):
+        r = make_repo()
+        d = self.decl(r)
+        a = args(repo=r, declaration=d, write_declaration=d, kind='update')
+        self.assertEqual(quiet(fd.cmd_check_decl, a)[0], 1)                 # the placeholder is refused
+        self.assertEqual(quiet(fd.cmd_manifest, a)[0], 0)
+        self.assertEqual(quiet(fd.cmd_check_decl, a)[0], 0)
+        lines = fd.build_update_manifest(r)
+        self.assertEqual(lines[0], fd.UPDATE_MANIFEST_HEAD)
+        tree = manifest_row(lines, 'site-tree')[0].split('sha256=')[1]
+        self.assertEqual(len(manifest_row(lines, 'release')), 1)
+        self.assertIn(' %s/releases/%s ' % (fd.WEB_BASE, tree[:12]), manifest_row(lines, 'release')[0] + ' ')
+        self.assertEqual(manifest_row(lines, 'quillfront')[0].split()[1], 'sha256=' + hashlib.sha256(rd(os.path.join(r, *fd.QUILLFRONT_REL.split('/')), 'rb')).hexdigest())
+        self.assertEqual(manifest_row(lines, 'quillmd-vhost')[0].split()[1], 'sha256=' + BASELINE_SHA)
+        progs = [l.split()[-1] for l in manifest_row(lines, 'program')]
+        for p in ('front/quillmd/deploy/act-update.sh', 'front/quillmd/deploy/steps.sh', 'front/quillmd/deploy/frontdeploy.py',
+                  'front/quillmd/deploy/root/stage-update.sh', 'front/quillmd/deploy/root/swap-from.sh', 'front/quillmd/deploy/root/list.sh'):
+            self.assertIn(p, progs)
+        self.assertNotIn('nginx-t-adds', [l.split(' ', 1)[0] for l in lines])   # no nginx change, no warnings to accept
+        rc, outp = quiet(fd.cmd_check_decl, args(repo=r, declaration=d, kind='first'))
+        self.assertEqual(rc, 1)
+        self.assertIn('not a manifest of the kind', outp)
+        for rel_path in ('front/quillmd/site/site.js', 'front/quillmd/deploy/act-update.sh', 'front/quillmd/deploy/root/swap-from.sh',
+                         'front/quillmd/deploy/root/stage-update.sh', 'front/quillmd/deploy/nginx/quillfront-locations.in'):
+            p = os.path.join(r, *rel_path.split('/'))
+            old = rd(p, 'rb')
+            wr(p, old + b'# changed\n', 'wb')
+            self.assertEqual(quiet(fd.cmd_check_decl, a)[0], 1, rel_path)
+            wr(p, old, 'wb')
+        self.assertEqual(quiet(fd.cmd_check_decl, a)[0], 0)
+
+    def test_a_changed_site_byte_moves_the_release_name(self):
+        r = make_repo()
+        before = manifest_row(fd.build_update_manifest(r), 'release')[0]
+        with open(os.path.join(r, 'front', 'quillmd', 'site', 'site.css'), 'a') as f:
+            f.write('/* one more byte */\n')
+        after = manifest_row(fd.build_update_manifest(r), 'release')[0]
+        self.assertNotEqual(before, after)
+
+    def test_a_changed_inline_script_cannot_ship_as_an_update(self):
+        # the CSP moves: check-site refuses the stale quillfront, and once quillfront is re-rendered for the new CSP its
+        # manifest row is no longer the installed file's, which the act's PRE then refuses (e2e-update.sh, drift)
+        r = make_repo()
+        qf_path = os.path.join(r, *fd.QUILLFRONT_REL.split('/'))
+        installed = hashlib.sha256(rd(qf_path, 'rb')).hexdigest()
+        with open(os.path.join(r, 'front', 'quillmd', 'site', 'index.html'), 'a') as f:
+            f.write('<script>var changed = 2;</script>\n')
+        with self.assertRaisesRegex(ValueError, 'check-site fails'):
+            fd.build_update_manifest(r)
+        _, _, hashes, _ = fd.scan_site(r)
+        wr(qf_path, fd.render_quillfront(BASELINE, TEMPLATE, fd.csp_for(hashes))[0], 'wb')
+        row = manifest_row(fd.build_update_manifest(r), 'quillfront')[0]
+        self.assertNotIn(installed, row)
+
+    def test_the_staged_update_declaration_is_this_tree(self):
+        if not os.path.isfile(UPDATE_DECL):
+            self.skipTest('no update declaration under %s' % SRC_ROOT)
+        self.assertEqual(quiet(fd.cmd_check_decl, args(repo=SRC_ROOT, declaration=UPDATE_DECL, kind='update'))[0], 0)
+
+
+def release_text(files, root='ROOT 755 0 0', extra=(), done='LIST-DONE'):
+    lines = [root, 'D 755 0 0 - fonts'] + ['F 644 0 0 %s %s' % (s, p) for p, s in sorted(files.items())] + list(extra)
+    if done:
+        lines.append(done)
+    return '\n'.join(lines) + '\n'
+
+
+class ReleaseListing(unittest.TestCase):
+    def files(self, r):
+        return {rp: fd.sha256(rd(p, 'rb')) for rp, p in fd.site_files(r)}
+
+    def write(self, r, name, text):
+        p = os.path.join(r, name)
+        wr(p, text)
+        return p
+
+    def test_a_complete_release_and_its_tree_is_the_manifests(self):
+        r = make_repo()
+        files = self.files(r)
+        rc, outp = quiet(fd.cmd_release_check, args(listing=self.write(r, 'l.txt', release_text(files))))
+        self.assertEqual(rc, 0, outp)
+        tree = manifest_row(fd.build_update_manifest(r), 'site-tree')[0].split('sha256=')[1]
+        self.assertIn(tree, outp)
+
+    def test_every_kind_of_unusable_release_is_refused(self):
+        r = make_repo()
+        files = self.files(r)
+        no_index = dict(files)
+        del no_index['index.html']
+        cases = {
+            'incomplete': release_text(files, done=None),
+            'failed': release_text(files, extra=['LIST-FAIL no-release /x']),
+            'root mode': release_text(files, root='ROOT 777 0 0'),
+            'file mode': release_text(files).replace('F 644 0 0', 'F 664 0 0', 1),
+            'owner': release_text(files).replace('F 644 0 0', 'F 644 1000 0', 1),
+            'directory mode': release_text(files).replace('D 755 0 0 - fonts', 'D 775 0 0 - fonts'),
+            'symlink': release_text(files, extra=['L - - - - fonts/evil']),
+            'no index.html': release_text(no_index),
+        }
+        for name, text in cases.items():
+            self.assertEqual(quiet(fd.cmd_release_check, args(listing=self.write(r, 'bad.txt', text)))[0], 1, name)
+
+    def test_same_listing(self):
+        r = make_repo()
+        files = self.files(r)
+        a = self.write(r, 'a.txt', release_text(files) + 'CURRENT releases/aaaaaaaaaaaa\n')
+        self.assertEqual(quiet(fd.cmd_same_listing, args(a=a, b=self.write(r, 'b.txt', release_text(files))))[0], 0)
+        changed = dict(files, **{'site.js': 'f' * 64})
+        extra = dict(files, **{'fonts/x.txt': '0' * 64})
+        for name, text in (('sha', release_text(changed)), ('extra file', release_text(extra)),
+                           ('mode', release_text(files).replace('F 644 0 0', 'F 600 0 0', 1)),
+                           ('root', release_text(files, root='ROOT 700 0 0')), ('incomplete', release_text(files, done=None))):
+            self.assertEqual(quiet(fd.cmd_same_listing, args(a=a, b=self.write(r, 'c.txt', text)))[0], 1, name)
+
+
+class EtcSame(unittest.TestCase):
+    NOSHA = [('D', '/etc/nginx', '-', None), ('F', '/etc/nginx/nginx.conf', '-', None),
+             ('F', '/etc/nginx/sites-available/quillfront', '-', None),
+             ('L', '/etc/nginx/sites-enabled/quillfront', '-', '/etc/nginx/sites-available/quillfront')]
+
+    def run_same(self, pre, now):
+        d = tempfile.mkdtemp(prefix='etcsame-', dir=SCRATCH)
+        wr(os.path.join(d, 'pre'), pre)
+        wr(os.path.join(d, 'now'), now)
+        return quiet(fd.cmd_etc_same, args(pre=os.path.join(d, 'pre'), now=os.path.join(d, 'now')))
+
+    def test_equal_passes_and_every_change_is_caught(self):
+        pre = etc_text(self.NOSHA, mode='nosha')
+        self.assertEqual(self.run_same(pre, pre)[0], 0)
+        later = '2026-11-29 18:00:00.000000001 +0000'
+        touched = pre.replace('%s %s /etc/nginx/nginx.conf' % (ETC_T, ETC_T), '%s %s /etc/nginx/nginx.conf' % (ETC_T, later))
+        self.assertNotEqual(touched, pre)
+        self.assertEqual(self.run_same(pre, touched)[0], 1)                                      # a ctime alone
+        relinked = pre.replace('-> /etc/nginx/sites-available/quillfront', '-> /elsewhere')
+        self.assertEqual(self.run_same(pre, relinked)[0], 1)
+        grown = etc_text(self.NOSHA + [('F', '/etc/nginx/conf.d/new.conf', '-', None)], mode='nosha')
+        self.assertEqual(self.run_same(pre, grown)[0], 1)
+        resized = pre.replace('E F 644 0 0 10 - %s %s /etc/nginx/nginx.conf' % (ETC_T, ETC_T), 'E F 644 0 0 11 - %s %s /etc/nginx/nginx.conf' % (ETC_T, ETC_T))
+        self.assertNotEqual(resized, pre)
+        self.assertEqual(self.run_same(pre, resized)[0], 1)
+
+    def test_an_incomplete_or_mixed_pair_cannot_be_judged(self):
+        pre = etc_text(self.NOSHA, mode='nosha')
+        self.assertEqual(self.run_same(pre, etc_text(self.NOSHA, mode='nosha', done=False))[0], 2)
+        self.assertEqual(self.run_same(pre, etc_text(self.NOSHA, mode='sha'))[0], 2)
+        self.assertEqual(self.run_same(pre, pre + 'E-UNREADABLE-DIR /etc/nginx/private\n')[0], 2)
+
+
+class UpdateProbePieces(unittest.TestCase):
+    """The update probe's checks on made-up answers: a served file, and the headers it compares with PRE's."""
+    def checks(self):
+        c = fd.Checks(time.monotonic() + 60)
+        c.sec = fd.SEC_FIXED + [('content-security-policy', CSP)]
+        return c
+
+    def resp(self, status=200, sha='a' * 64, ctype='text/html; charset=utf-8', cache='no-cache', via=None, drop=None, twice=None, extra=()):
+        h = [[n, v] for n, v in fd.SEC_FIXED + [('content-security-policy', CSP)] if n != drop]
+        if ctype is not None:
+            h.append(['content-type', ctype])
+        if cache is not None:
+            h.append(['cache-control', cache])
+        if via:
+            h.append(['via', via])
+        if twice:
+            h.append([twice, dict(h)[twice]])
+        h.extend([list(x) for x in extra])
+        return {'url': 'https://quillmd.com/', 'status': status, 'headers': h, 'body_sha256': sha, 'body_len': 10}
+
+    def ok(self, r, rel_path='index.html', want='a' * 64):
+        return quiet(fd.check_served, self.checks(), 'x', r, want, rel_path)[0]
+
+    def test_a_served_file(self):
+        self.assertTrue(self.ok(self.resp()))
+        self.assertTrue(self.ok(self.resp(ctype='font/woff2', cache=fd.CACHE_YEAR), 'fonts/a.woff2'))
+        for r in (self.resp(sha='b' * 64), self.resp(status=304), self.resp(status=404), self.resp(via='1.1 Caddy'),
+                  self.resp(ctype='text/plain'), self.resp(cache=fd.CACHE_YEAR), self.resp(cache=None),
+                  self.resp(drop='content-security-policy'), self.resp(twice='x-frame-options')):
+            self.assertFalse(self.ok(r), r)
+        self.assertFalse(self.ok(self.resp(cache='no-cache'), 'fonts/a.woff2'))
+
+    def test_only_what_moves_with_content_is_left_out_of_the_comparison(self):
+        moving = [('date', 'x'), ('etag', '"1"'), ('last-modified', 'y'), ('content-length', '5'), ('connection', 'close'), ('keep-alive', 't')]
+        a = fd.norm_headers(self.resp(extra=moving))
+        b = fd.norm_headers(self.resp(extra=[(k, v + '2') for k, v in moving]))
+        self.assertEqual(a, b)
+        self.assertIn('content-security-policy', a)
+        cors = fd.norm_headers(self.resp(extra=[('access-control-allow-origin', '*')]))
+        self.assertNotEqual(a, cors)
+        self.assertIn('access-control-allow-origin', fd.header_diff(a, cors))
+        other_csp = fd.norm_headers(self.resp(drop='content-security-policy', extra=[('content-security-policy', "default-src 'none'")]))
+        self.assertIn('content-security-policy', fd.header_diff(a, other_csp))
+
+
+class UpdateBudget(unittest.TestCase):
+    def test_the_update_declaration_names_the_update_budget(self):
+        out = subprocess.run(['bash', os.path.join(DEPLOY, 'act-update.sh'), '--budget'], capture_output=True, text=True, timeout=60).stdout
+        m = re.search(r'^RULED_ACT_MAX_SECS=(\d+)$', out, re.M)
+        self.assertTrue(m, out)
+        if not os.path.isfile(UPDATE_DECL):
+            self.skipTest('no update declaration under %s' % SRC_ROOT)
+        named = set(re.findall(r'RULED_ACT_MAX_SECS=(\d+)', rd(UPDATE_DECL)))
+        self.assertEqual(named, {m.group(1)}, 'the update declaration names %s; act-update.sh --budget derives %s' % (named, m.group(1)))
+
+    def test_the_update_budget_is_the_sum_of_its_step_bounds(self):
+        out = subprocess.run(['bash', os.path.join(DEPLOY, 'act-update.sh'), '--budget'], capture_output=True, text=True, timeout=60).stdout
+        rows = dict(re.findall(r'^  (pre|stage|swap|post|rollback|fast) +(\d+)s', out, re.M))
+        need = int(re.search(r'NEED   = .* = (\d+)s', out).group(1))
+        need_c = int(re.search(r'NEED_C = .* = (\d+)s', out).group(1))
+        self.assertEqual(need, sum(int(rows[k]) for k in ('pre', 'stage', 'swap', 'post', 'rollback')) + 120)
+        self.assertEqual(need_c, sum(int(rows[k]) for k in ('swap', 'post', 'rollback')) + 120)
+        self.assertEqual(int(rows['swap']), 10 + 5 + 15 + 5 + (12 + 8 + 5 + 5 + 2 + 1))   # one root step: swap-from.sh
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=1)

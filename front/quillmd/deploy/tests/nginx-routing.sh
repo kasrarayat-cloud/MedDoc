@@ -23,7 +23,9 @@
 # The normal variant also runs nginx -t with quillfront ALONE in sites-enabled (it uses no map or
 # variable of the quillmd vhost: D467), and probes an old site's path (/privacy) on the 4 pairs:
 # after, a 301 to "/" from quillfront; before, not a 301 (the quillmd vhost's proxy).
-# --live also checks the quillmd vhost's sha256 is QUILLMD_VHOST_AFTER before and after.
+# --live also checks the quillmd vhost's sha256 is QUILLMD_VHOST_AFTER before and after, and, once the first act has
+# run (2026-11-29), that the live quillfront is the repository's file and link: the live set is then planned without
+# it as the "before" set, and with the repository's file (those very bytes) as the "after" set.
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 MODE=fixtures; [ "${1:-}" = --live ] && MODE=live
 CURL_IMAGE="${QF_CURL_IMAGE:-alpine/curl:latest}"
@@ -101,8 +103,15 @@ for v in normal late-name broken; do run_variant "$v"; done
 if [ "$MODE" = live ]; then
   LIVE_SHA_AFTER="$(sha256sum < /etc/nginx/sites-available/quillmd | cut -d' ' -f1)"
   expect "live: the quillmd vhost is still QUILLMD_VHOST_AFTER after the test" test "$LIVE_SHA_AFTER" = "$AFTER_PIN"
-  expect "live: nothing under /etc/nginx/sites-enabled or sites-available is named quillfront" \
-    test ! -e /etc/nginx/sites-available/quillfront -a ! -L /etc/nginx/sites-enabled/quillfront
+  if [ -e /etc/nginx/sites-available/quillfront ] || [ -L /etc/nginx/sites-enabled/quillfront ]; then
+    # the first act has run (2026-11-29 10:23Z): the live quillfront must be the repository's, which the update act requires
+    expect "live: the installed quillfront is the repository's nginx/quillfront, byte for byte, and its link the declared one" \
+      test "$(sha256sum < /etc/nginx/sites-available/quillfront | cut -d' ' -f1)" = "$(fsha "$DEPLOY_DIR/nginx/quillfront")" \
+        -a "$(readlink /etc/nginx/sites-enabled/quillfront)" = /etc/nginx/sites-available/quillfront
+  else
+    expect "live: nothing under /etc/nginx/sites-enabled or sites-available is named quillfront" \
+      test ! -e /etc/nginx/sites-available/quillfront -a ! -L /etc/nginx/sites-enabled/quillfront
+  fi
 fi
 cleanup; CONTAINERS=()
 expect "no test container is left" test -z "$(docker ps -aq --filter "name=qf-route-$$-")"
