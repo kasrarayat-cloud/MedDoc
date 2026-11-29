@@ -6,10 +6,17 @@
 <title>QuillMD: CPT Studio and Dictation Studio</title>
 <meta name="description" content="CPT Studio by QuillMD reads visit and procedure notes, proposes CPT and HCPCS codes, and asks your coder only about what the note leaves open. Dictation Studio turns a spoken visit into a signed note.">
 <meta name="theme-color" content="#183d35">
+<!-- The page has one, light design: "only light" asks a phone browser's forced dark mode to leave it as it is.
+     site.css says the same on :root. -->
+<meta name="color-scheme" content="only light">
 <meta property="og:type" content="website">
 <meta property="og:title" content="QuillMD: CPT Studio and Dictation Studio">
 <meta property="og:description" content="CPT Studio reads visit and procedure notes, proposes CPT and HCPCS codes, and asks your coder only about what the note leaves open. Dictation Studio turns a spoken visit into a signed note.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Cpath d='M33 0H87A33 33 0 0 1 120 33V87A33 33 0 0 1 87 120H33A33 33 0 0 1 0 87V33A33 33 0 0 1 33 0Z' fill='%23183d35'/%3E%3Cpath d='M74.47 79.3L102.02 79.3L96.82 94.8L57.7 94.8L59.73 88.75Q61.52 88.24 63.19 87.53Q69.17 85 73.38 80.52Q73.94 79.92 74.47 79.3Z' fill='%23d8eb96'/%3E%3Cpath d='M49.66 90.07Q42.1 90.07 36.13 87.53Q30.16 85 25.97 80.52Q21.79 76.04 19.58 70.14Q17.36 64.24 17.36 57.52Q17.36 48.56 21.25 41.31Q25.14 34.05 32.37 29.77Q39.61 25.49 49.69 25.49Q59.77 25.49 67.01 29.77Q74.26 34.05 78.14 41.31Q82.02 48.56 82.02 57.52Q82.02 64.24 79.8 70.14Q77.59 76.04 73.38 80.52Q69.17 85 63.19 87.53Q57.22 90.07 49.66 90.07Z M49.84 85.96Q55.49 85.96 58.95 82.53Q62.41 79.1 64.02 72.74Q65.64 66.39 65.64 57.6Q65.64 48.82 63.96 42.53Q62.28 36.24 58.75 32.9Q55.23 29.55 49.58 29.55Q43.97 29.55 40.46 32.9Q36.96 36.24 35.33 42.53Q33.7 48.82 33.7 57.6Q33.7 66.39 35.4 72.74Q37.09 79.1 40.66 82.53Q44.23 85.96 49.84 85.96Z' fill='%23f5f5ef' stroke='%23f5f5ef' stroke-width='3.4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<!-- The script below is pinned, byte for byte, by its sha256 in the page's Content-Security-Policy
+     (front/quillmd/deploy/nginx/quillfront), so its words stay as they are. Its "once per browser tab" no longer
+     holds: site.js clears the tab's "quill-intro" flag on every load and never writes it, so the intro plays on every
+     load (a tab still holding the flag from an earlier version of the page skips it once). -->
 <script>
 /* Runs before first paint. "js" switches on the scripted layout; "is-intro" shows the loading intro,
    once per browser tab and never when the visitor asks for reduced motion. The intro cannot keep the
