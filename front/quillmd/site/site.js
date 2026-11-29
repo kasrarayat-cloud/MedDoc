@@ -1119,13 +1119,19 @@
   // the page's CSP) still skips it while this tab's sessionStorage holds "quill-intro", which earlier versions of
   // this file wrote once the intro had played: the flag is cleared here, and nothing writes it any more.
   try { window.sessionStorage.removeItem('quill-intro'); } catch (e) {}
-  // When it ends, in ms since the address was entered (the clock of performance.now()): at INTRO_END once the page,
-  // its fonts and the 3D field are in; on a slower connection as soon as they are, and at INTRO_MAX whatever has or
-  // has not arrived. The logo's glide into the header follows.
-  var INTRO_END = 3100, INTRO_MAX = 5200;
+  // When it ends, in ms since the page was first shown (the clock of performance.now(), less introAt below: for a
+  // page on screen from the start, since the address was entered): at INTRO_END once the page, its fonts and the 3D
+  // field are in, and never sooner than INTRO_SEEN after the intro was first painted (on a slow phone network much of
+  // INTRO_END goes by before anything is on screen); on a slower connection as soon as they are in, and at INTRO_MAX
+  // whatever has or has not arrived. A key, a wheel turn or a swipe ends it at once. The logo's glide into the
+  // header follows.
+  var INTRO_END = 3100, INTRO_MAX = 5200, INTRO_SEEN = 2600;
   var introEl = $('#intro'), introOn = root.classList.contains('is-intro'), introT0 = performance.now();
   var pageIn = document.readyState === 'complete', fontsIn = !(document.fonts && document.fonts.ready);
-  var endAt = 0, fillFrom = null, level = 0, levelAt = 0;
+  var endAt = 0, endAll = false, fillFrom = null, level = 0, levelAt = 0;
+  // A page Chrome prerendered (an address-bar prediction, speculation rules) or one opened in a background tab is
+  // first seen later than it loaded: its intro waits for that moment (introShown) and is timed from it (introAt).
+  var introAt = 0, introWait = introOn && (!!document.prerendering || document.visibilityState === 'hidden');
   // The highlighter fills steadily toward the end, never far ahead of what has really arrived ("level", which
   // creeps on while it waits). Each step goes to a linear CSS transition aimed 0.6 s ahead, so the fill keeps
   // moving while the page is busy starting up.
@@ -1139,11 +1145,15 @@
     introEl.style.setProperty('--load-t', Math.round(ahead) + 'ms');
     introEl.style.setProperty('--load', fillAt(now + ahead).toFixed(3));
   }
-  // The end: INTRO_END, or half a second from now if that is later, never after INTRO_MAX; a scan pass under
-  // way finishes first, and the intro ends as its logo is whole.
+  // The end: INTRO_END, or half a second from now if that is later, and not sooner than INTRO_SEEN after the first
+  // paint; never after INTRO_MAX; a scan pass under way finishes first, and the intro ends as its logo is whole.
+  // Planned at INTRO_MAX before everything was in, it is planned again once it is (introCheck).
   function planEnd(now, all) {
+    var paint = performance.getEntriesByType ? performance.getEntriesByType('paint') : [];
+    var seen = Math.max(0, (paint.length ? paint[0].startTime : introT0) - introAt);
     fillFrom = [now, fillAt(now)];
-    endAt = Math.min(INTRO_MAX, Math.max(all ? Math.max(INTRO_END, now + 500) : INTRO_MAX, passEnd(now)));
+    endAt = Math.min(INTRO_MAX, Math.max(all ? Math.max(INTRO_END, seen + INTRO_SEEN, now + 500) : INTRO_MAX, passEnd(now)));
+    endAll = all;
   }
   // The end moves later (to let a scan pass finish, never beyond INTRO_MAX): the fill goes on from where it is.
   function moveEnd(now, at) {
@@ -1152,21 +1162,51 @@
     endAt = Math.min(INTRO_MAX, at);
   }
   function introCheck() {
-    if (!introOn) return;
-    var now = performance.now(), fieldIn = ready || !running, all = pageIn && fontsIn && fieldIn;
-    if (!root.classList.contains('is-intro')) { introOn = false; stopScan(); return; }      // the 7-second timer in <head> got there first
+    if (!introOn || introWait) return;
+    var now = performance.now() - introAt, fieldIn = ready || !running, all = pageIn && fontsIn && fieldIn;
+    if (!root.classList.contains('is-intro')) { introOn = false; introInputs(false); stopScan(); return; }   // a 7-second fallback got there first
     // how much has really arrived: the page itself, its fonts, its scripts and styles, the 3D field
     var lv = 0.3 + (fontsIn ? 0.3 : 0) + (pageIn ? 0.2 : 0) + (fieldIn ? 0.12 : 0);
     if (lv !== level) { level = lv; levelAt = now; }
-    if (!endAt && (all || now >= INTRO_MAX - 1200)) planEnd(now, all);
+    // planned at INTRO_MAX because something was missing: planned again (sooner) once everything is in
+    if (endAt ? all && !endAll : all || now >= INTRO_MAX - 1200) planEnd(now, all);
     setFill(now);
     // a running scan ends the intro itself once its logo is whole (scanFrame); this is the backstop
     if (endAt && now >= endAt + (scan ? 400 : 0)) { introLeave(); return; }
     setTimeout(introCheck, 80);
   }
+  // A visitor who acts during the intro is let in at once, so the page never moves or takes the focus unseen under
+  // it: a key (not a modifier alone, nor a key still held down from the page before), a wheel turn, a finger that
+  // moves more than 10 px (a swipe, beyond a tap's slop). Not a tap or a click: a tap's click is aimed once the
+  // finger lifts, and with the intro gone it would land on the page under it. For the same reason the touch that
+  // lets the visitor in still ends on the intro, its click included: the intro takes clicks until 0.4 s after it.
+  var touchAt = null, INTRO_INPUTS = ['keydown', 'wheel', 'touchstart', 'touchmove'];
+  var MODIFIER = /^(Shift|Control|Alt|AltGraph|Meta|OS|CapsLock|Fn|FnLock|Hyper|Super|Symbol|SymbolLock|NumLock|ScrollLock)$/;
+  function introInput(e) {
+    var p = e.touches && e.touches[0];
+    if (e.type === 'keydown' && (e.repeat || MODIFIER.test(e.key))) return;
+    if (e.type === 'touchstart') { touchAt = p ? [p.clientX, p.clientY] : null; return; }
+    if (e.type === 'touchmove') {
+      if (p && touchAt && Math.hypot(p.clientX - touchAt[0], p.clientY - touchAt[1]) <= 10) return;
+      introEl.style.pointerEvents = 'auto';
+      var release = function () {
+        window.removeEventListener('touchend', release, true); window.removeEventListener('touchcancel', release, true);
+        setTimeout(function () { introEl.style.pointerEvents = ''; }, 400);
+      };
+      window.addEventListener('touchend', release, true); window.addEventListener('touchcancel', release, true);
+    }
+    introLeave();
+  }
+  function introInputs(on) {
+    INTRO_INPUTS.forEach(function (t) {
+      if (on) window.addEventListener(t, introInput, { capture: true, passive: true });
+      else window.removeEventListener(t, introInput, { capture: true });
+    });
+  }
   function introLeave() {
     if (!introOn) return;
     introOn = false;
+    introInputs(false);
     stopScan();
     if (!root.classList.contains('is-intro')) return;
     introEl.style.setProperty('--load-t', '250ms'); introEl.style.setProperty('--load', '1');
@@ -1285,7 +1325,7 @@
   }
   function startScan() {
     // a first pass that could not be whole before the intro must end never starts
-    if (scan || !introOn || performance.now() + APART + FORM > (endAt || INTRO_MAX)) return;
+    if (scan || !introOn || introWait || performance.now() - introAt + APART + FORM > (endAt || INTRO_MAX)) return;
     var logo = $('#introBrand'), cv = $('#introScan'), dpr = Math.min(window.devicePixelRatio || 1, 3), M = Math.round(26 * dpr) / dpr;
     try {
       var r = logo.getBoundingClientRect(); if (r.width < 20) return;
@@ -1346,11 +1386,18 @@
   }
   function scanFrame(now) {
     if (!scan) return;
+    now -= introAt;
     var e, apart, built, t, k;
     // The first frame only shows where the pass starts from: the whole logo if it is on show, else nothing. The clock
     // starts with the next frame, so the cost of a new graphics context's first frame never shows as a jump; an end
-    // planned meanwhile waits for this first pass.
-    if (scan.t0 < 0) { if (scan.from < 0) scan.from = logoShown() ? 1 : 0; else { scan.t0 = now; moveEnd(now, passEnd(now)); } }
+    // planned meanwhile waits for this first pass. A pass that could no longer be whole before the last moment the
+    // intro can end (INTRO_MAX and the backstop's 400 ms: a long stall since startScan) never starts: the canvas
+    // still shows where it would start from, and the plain logo takes over from it.
+    if (scan.t0 < 0) {
+      if (scan.from < 0) scan.from = logoShown() ? 1 : 0;
+      else if (now + (scan.from ? APART : 0) + FORM > INTRO_MAX + 400) { stopScan(); return; }
+      else { scan.t0 = now; moveEnd(now, passEnd(now)); }
+    }
     if (scan.t0 < 0) t = scan.from;
     else {
       e = now - scan.t0; apart = (scan.from ? APART : 0) * scan.k; built = apart + FORM * scan.k;
@@ -1372,7 +1419,38 @@
     var lose = scan.g.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
     scan = null;
   }
+  // First shown (a prerendered page activated, a background tab brought forward): the intro starts over, as on any
+  // other load, timed from here. The two 7-second fallbacks count from the navigation (the timer in <head>, pinned
+  // by the page's CSP, and the animation on .intro in site.css): the CSS one starts again with the intro; the
+  // head's removal, if it has not come yet, is put back once; and site.js keeps 7 seconds of its own from here.
+  function introShown() {
+    if (!introWait || document.prerendering || document.visibilityState === 'hidden') return;
+    introWait = false;
+    document.removeEventListener('visibilitychange', introShown);
+    document.removeEventListener('prerenderingchange', introShown);
+    var due = root.classList.contains('is-intro'), hold = null;
+    root.classList.remove('is-intro'); void introEl.offsetWidth; root.classList.add('is-intro');
+    introAt = introT0 = performance.now();
+    if (due) {
+      hold = new MutationObserver(function () {
+        if (!introOn) hold.disconnect();
+        else if (!root.classList.contains('is-intro')) { hold.disconnect(); root.classList.add('is-intro'); }
+      });
+      hold.observe(root, { attributes: true, attributeFilter: ['class'] });
+    }
+    setTimeout(function () { if (hold) hold.disconnect(); root.classList.remove('is-intro'); }, 7000);
+    if (fontsIn) startScan();
+    introCheck();
+  }
+  if (introWait) {
+    document.addEventListener('visibilitychange', introShown);
+    document.addEventListener('prerenderingchange', introShown);
+  }
   if (introOn) {
+    introInputs(true);
+    // Back from the back/forward cache: the CSS failsafe's clock (the document timeline) ran on while the page was
+    // stored, and may have hidden the intro under the glide this script is about to play. site.js ends it from here.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) introEl.style.animation = 'none'; });
     window.addEventListener('load', function () { pageIn = true; });
     window.addEventListener('resize', function () {
       // the scan is drawn where the logo stood when it began: if the logo has moved, the plain logo takes over

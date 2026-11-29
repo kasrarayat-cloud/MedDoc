@@ -214,7 +214,8 @@ if want written && install_first written; then
   ( for i in $(seq 1 1200); do grep -q -- '── pre / cpt-pin' "$S/act-written.log" 2>/dev/null && break; sleep 0.1; done
     printf '\nwindow.__qfUndeclared = "written after PRE checked the manifest";\n' >> "$CO5/front/quillmd/site/site.js"
     sed -i 's|<title>[^<]*</title>|<title>UNDECLARED TITLE</title>|' "$CO5/front/quillmd/site/index.html"
-    printf '%s\n' 'touch /tmp/qf-undeclared-lib-line-ran 2>/dev/null' >> "$CO5/front/quillmd/deploy/root/lib.sh"
+    # on the test host's /var/www volume, which its root steps (--volumes-from) and read-only steps both see
+    printf '%s\n' 'touch /var/www/qf-undeclared-lib-line-ran 2>/dev/null' >> "$CO5/front/quillmd/deploy/root/lib.sh"
     echo "written at $(date -u +%H:%M:%SZ)" ) > "$S/writer.log" 2>&1 &
   WPID=$!
   run_update_act "$C" "$CO5" "$S" "$S/act-written.log"
@@ -225,7 +226,7 @@ if want written && install_first written; then
   expect "written: https://quillmd.com/ is the declared index.html, not the rewritten one" test "$(index_of "$C" quillmd.com)" = "$INDEX2"
   curl_host "$C" www.quillmd.com /site.js -o "$S/b-js-written.js"
   expect "written: https://www.quillmd.com/site.js is the declared site.js, not the rewritten one" test "$(fsha "$S/b-js-written.js")" = "$JS_DECLARED"
-  expect "written: no root or read-only step ran the line appended to root/lib.sh" in_host "$C" 'test ! -e /tmp/qf-undeclared-lib-line-ran'
+  expect "written: no root or read-only step ran the line appended to root/lib.sh" in_host "$C" 'test ! -e /var/www/qf-undeclared-lib-line-ran'
   expect "written: check-decl now refuses that checkout (so the bytes served are the declared ones, not the checkout's)" \
     not bash -c "cd '$CO5' && python3 -I -B front/quillmd/deploy/frontdeploy.py check-decl --repo . --kind update --declaration '$UPDATE_DECL_REL' >/dev/null"
 fi

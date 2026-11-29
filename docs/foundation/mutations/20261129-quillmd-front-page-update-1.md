@@ -59,7 +59,7 @@ also what a changed inline script produces (its quillfront re-renders with a new
 
 **The release is named by its content**: `/var/www/quillmd-front/releases/<the first 12 hex digits of the
 site-tree sha256>`, the manifest's `release` row, so this declaration names the directory before the act:
-`releases/b196b3ea436b`. The act refuses a manifest whose release row is not its site-tree's first 12 digits.
+`releases/07c80ed38e69`. The act refuses a manifest whose release row is not its site-tree's first 12 digits.
 
 **`RULED_ACT_MAX_SECS=2100` is derived from the act's step bounds** (`bash front/quillmd/deploy/act-update.sh
 --budget`; the step bounds are steps.sh's, the act's own table is in act-update.sh). Every step is bounded by
@@ -141,7 +141,7 @@ quillfront      sha256=550a126db67b807c797eea83afb7edaeb0a6313766543e12916d43fdc
 quillfront-link /etc/nginx/sites-enabled/quillfront -> /etc/nginx/sites-available/quillfront, never written
 template        sha256=9a941dce7ea1de2b5d654beb9d1357f63811ba666e1b7f8ada2d276afd901190 bytes=2067 front/quillmd/deploy/nginx/quillfront-locations.in
 csp             default-src 'self'; script-src 'self' 'sha256-tXjxI0MNUdEZNCahvwMZoNYfKj+7j/00HTzkfgz9ALE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none';
-release         /var/www/quillmd-front/releases/b196b3ea436b (new; named by the first 12 hex digits of the site-tree sha256 below)
+release         /var/www/quillmd-front/releases/07c80ed38e69 (new; named by the first 12 hex digits of the site-tree sha256 below)
 program         sha256=bd454979638b767e2bb327f24d8cbc9b0bfcb61334681c365b5ad4e8151c9590 bytes=42691 front/quillmd/deploy/act-update.sh
 program         sha256=dfbcc90e8ca93de9df353c95ef40d110896e3383694402ad9a10274f27f32602 bytes=9193 front/quillmd/deploy/steps.sh
 program         sha256=bf9c3aa70349a5cd997d778ee4873cdd0698d84f4efc803bc8583d4dda6ae5ee bytes=121991 front/quillmd/deploy/frontdeploy.py
@@ -190,9 +190,9 @@ site            sha256=34b9c504cab7a73e37b746343a449132e56cf7b5481af2cb81dc74dcf
 site            sha256=5c66f9e07e90c6d4ac4922cc68d60de26c17b1858e677fb5e603fce3952b3ff2 bytes=10252 fonts/inter-vietnamese-400-500-600.woff2
 site            sha256=a9947544e7705d159c373e96a140b9c6099ec02d4b9352d8d9ac8627f5421832 bytes=32180 index.html
 site            sha256=ec55a5cf328f8c0b74c0ac04795dcafd15b48dfe41ade1678b211c3de04a5826 bytes=37173 site.css
-site            sha256=b7c49e01510dc387f9be6771e0c24b2f77e2320250fb2cdf6ce9ba49a4b0276e bytes=87028 site.js
+site            sha256=ddcc9af328ab7de289b2fcdaac4e2f095f0860691e40376160c47929a135305b bytes=92395 site.js
 site-files      32
-site-tree       sha256=b196b3ea436b72631de3a925a50bba4f81ca2be7ba63cc5b0a910ee37615cf78
+site-tree       sha256=07c80ed38e690045a364ac2ddcc5a72b02202ecd9fffb4c4a057e12cab66ee70
 ```
 <!-- quillmd-front-manifest:end -->
 
@@ -245,13 +245,13 @@ certbot reload or a co-tenant's own edit before the act moves them legitimately;
 
 ## What changes
 
-1. **`/var/www/quillmd-front/releases/b196b3ea436b/`**: new, 755 root:root, holding every file of
+1. **`/var/www/quillmd-front/releases/07c80ed38e69/`**: new, 755 root:root, holding every file of
    front/quillmd/site/ (the manifest's `site` rows: 32 files, directories 755, files 644, root:root). It arrives as a
-   tar on stdin, is extracted into `releases/.staging-b196b3ea436b-<UTC>-<pid>/` and renamed into place whole, then
+   tar on stdin, is extracted into `releases/.staging-07c80ed38e69-<UTC>-<pid>/` and renamed into place whole, then
    listed file by file as root and again as the invoking user (what the nginx workers read). An earlier attempt's
-   `releases/b196b3ea436b` or `.staging-*` (never served: current is the previous release) is moved aside, whole,
+   `releases/07c80ed38e69` or `.staging-*` (never served: current is the previous release) is moved aside, whole,
    into `/var/www/quillmd-front/attic/<UTC>-update/` first: renamed, never deleted.
-2. **`/var/www/quillmd-front/current`**: `releases/747e0b86cd89` -> `releases/b196b3ea436b`, by renaming a new symlink
+2. **`/var/www/quillmd-front/current`**: `releases/747e0b86cd89` -> `releases/07c80ed38e69`, by renaming a new symlink
    (`.current-<UTC>-<pid>`) over it (rename(2)), and only from `releases/747e0b86cd89`.
 3. **What the two names answer**: `/` (index.html), `/site.css` and `/site.js` answer the new release's bytes; the
    29 other files (fonts/fonts.css, the fonts, the licence texts) are byte-identical to the previous release's. What
@@ -260,9 +260,15 @@ certbot reload or a co-tenant's own edit before the act moves them legitimately;
    pages and frames the shards to the screen instead of flying into a tunnel of outlines; the phone draws less (the
    slow sway every other frame at rest, nothing before the note turns into dots, the progress mark's variable set on
    the mark instead of the whole page); the scroll easing catches up after a slow frame; the loading intro plays on
-   every load, a reload too, about 3.1 s on a fast connection (at most 5.2 s); a section link clears the fixed
-   header below 960 px; a tap outside the open menu closes it in WebKit. In a normal light-mode browser at desktop
-   width the page looks and moves as it did, the intro aside.
+   every load, a reload too, about 3.1 s on a fast connection, never less than 2.6 s on screen after its first paint
+   on a slow one (at most 5.2 s), and sooner than 5.2 s when what was missing at 4 s arrives; a page Chrome
+   prerendered or opened in a background tab plays it when it is first shown; a key (not a modifier alone), a wheel
+   turn or a swipe lets the visitor in at once, so nothing moves or takes the focus under it (a tap does not, and
+   the touch that ends it cannot click through to the page); back from the back/forward cache the logo glides into
+   the header (no moment without it); a logo-scan pass that a stall has left too late to finish whole does not
+   start (no part-formed logo swapped for the whole one); a section link clears the fixed header below 960 px; a tap
+   outside the open menu closes it in WebKit. In a normal light-mode browser at desktop width the page looks and
+   moves as it did, the intro aside.
 4. The act's receipts: `$HOME/quillmd-front-act/<UTC>-<pid>-update/` (outside the repository, mode 700): the log,
    every step's output, the PRE and POST observations (every answer's headers included), the listings of both
    releases and of /etc/nginx, the nginx workers before and after, `checkout/` (the act's own copy of the commit it
@@ -296,7 +302,7 @@ And: pro 410 with its text; app 302; admin 302 to https://admin.quillmd.com/logi
 every co-tenant row exactly as PRE recorded it (a mismatch retried three times, 3 s apart); through DNS, both hosts'
 `/` answer the new index.html; `bash scripts/check-cotenants.sh` exits 0; the quillmd vhost's sha256 is still
 QUILLMD_VHOST_AFTER; quillfront's file is still the manifest's bytes, 644 root:root, and its link the same;
-`current -> releases/b196b3ea436b`; `releases/747e0b86cd89` still there and unchanged, file for file (listed again);
+`current -> releases/07c80ed38e69`; `releases/747e0b86cd89` still there and unchanged, file for file (listed again);
 the nginx master is PRE's pid with exactly PRE's running workers (no reload); every entry under /etc/nginx exactly
 as PRE listed it, every field and time included.
 
@@ -327,7 +333,8 @@ as PRE listed it, every field and time included.
    no docker, no root, no receipt).
 2. The act exits 0, its log ending `RESULT: exit 0`, every PRE and POST row above green in the receipts.
 3. Then the lead's own look at the live page, and the owner's on his phone: with the phone's dark mode on, the page
-   in its light colours and fonts; the loading intro on a first visit and again on a reload (about three seconds);
+   in its light colours and fonts; the loading intro on a first visit and again on a reload (about three seconds),
+   and a swipe or a key during it lets the visitor in at once;
    the 3D on the phone: the note rising into the stack of pages and the shards, the stack of sheets under "How it
    works", the page and its seal under "Coding that asks before it guesses", the sound wave under Dictation Studio.
    A phone tab that already showed the old intro skips it once more (the old flag), then plays it on every load.
@@ -336,7 +343,7 @@ as PRE listed it, every field and time included.
 
 - **Automatic, in the act**: any failure after the swap began (the swap not confirmed, any POST row, the co-tenant
   check, the listings, the workers, a signal) runs (e): `root/swap-from.sh <new> <prev>` points `current` back at
-  `releases/747e0b86cd89` **only if it reads `releases/b196b3ea436b`** (already `releases/747e0b86cd89`: nothing to
+  `releases/747e0b86cd89` **only if it reads `releases/07c80ed38e69`** (already `releases/747e0b86cd89`: nothing to
   undo; anything else is somebody else's state and is not touched: exit 5), then current read back, then the
   previous release confirmed served on both hosts, **every file of it** (`/`, site.css, site.js, the fonts and texts;
   `/` over IPv6 too) with its own bytes, then PRE's headers and every co-tenant compared again. Exit 4 (a header or
@@ -351,11 +358,11 @@ as PRE listed it, every field and time included.
 - After a signal within 20 s of the door's ceiling the rollback is the fast one (the swap back only) and says so.
 - A failure in STAGE (exit 3) leaves `current` untouched; a partly staged directory is inert.
 - **Later, by hand** (an incident after a successful act): through the documented root route, only if `current`
-  reads `releases/b196b3ea436b`: `ln -s releases/747e0b86cd89 /var/www/quillmd-front/.current-manual-<UTC> && mv -T
+  reads `releases/07c80ed38e69`: `ln -s releases/747e0b86cd89 /var/www/quillmd-front/.current-manual-<UTC> && mv -T
   /var/www/quillmd-front/.current-manual-<UTC> /var/www/quillmd-front/current`; then check `https://quillmd.com/`
   answers releases/747e0b86cd89's index.html (sha256 `b7caf4ea843f...`) and `scripts/check-cotenants.sh` exits 0. No
   nginx step. Recorded as its own act.
-- **A rerun after a failed attempt is safe**: PRE accepts the earlier attempt's `releases/b196b3ea436b` while
+- **A rerun after a failed attempt is safe**: PRE accepts the earlier attempt's `releases/07c80ed38e69` while
   `current` still reads the previous release, and STAGE moves it aside into attic/ before staging again.
 
 ## Measured before this declaration
@@ -388,6 +395,29 @@ before the act (a Stop condition below). What was run on the repaired tree:
   ACTION (on 90e8bb1f: exit 4). A fault after the swap, a header added after it, a TERM to the act during POST: exit
   4. A later commit replacing scripts/check-cotenants.sh: refused at the manifest (on 90e8bb1f: exit 0). A HUP to the
   door's process group during POST: the door ends (129, no FINISHED line), the act ends `exit=0` on its own.
+- **The page, in browsers** (the repaired site.js; index.html and site.css unchanged, so the CSP and quillfront are
+  the same; each probe the builder's or a verifier's, copied, against a copy of the site served with this vhost's
+  headers; ~/quillmd-front-mobile-20261129/rep/matrix and rep/out): the builder's matrix (Chromium 1440x900, Pixel 7,
+  the iPhone 13 shape, Chromium forced dark on Pixel 7, WebKit iPhone 13): 0 CSP violations, 0 page or console errors
+  (SwiftShader's notices aside), 0 failed or foreign requests, the three font families; `is-intro` off at 3113 to
+  3137 ms on a first load and on a reload in Chromium (WebKit 3870 on a fresh container's first load, 3119 on the
+  reload), the glide done 0.9 s later; the 3D field's pixels at the seven positions as before; forced dark still
+  frames 0 pixels from a light browser's; with a frozen clock, 0 pixels apart from 90e8bb1f's site at desktop and on
+  the iPhone shape (the 21 faint pixels at desktop are there between two loads of 90e8bb1f itself). Prerendered
+  (Chrome for Testing 147, speculation rules, a lead of 1, 3, 5 and 8 s): the intro on screen 3124 to 3137 ms after
+  activation, on a phone 3131 (90e8bb1f: 1706 ms at 3 s, none at 8 s); a background tab shown at 2.5 s and 12 s:
+  3127 and 3113 ms (90e8bb1f at 12 s: none); a plain navigation 3157. A Tab 1.24 s in: the intro gone 22 ms later
+  (WebKit 4 ms), focus on "How it works" and visible; Space: gone in 7 ms, then the page scrolls in view
+  (90e8bb1f: focus and the scroll under the intro until 3.1 s). A swipe on Pixel 7: gone at its first move past 10 px
+  (1440 ms, the page still at the top, so the 3D reveal runs), the scroll in view (90e8bb1f: 488 px under the intro,
+  no reveal); a wheel turn: gone at once (WebKit at the wheel's dispatch); a tap and a 3 px drift: nothing, the click
+  on the intro; a 20 px drift and a click 60 ms after it: the click on the intro (the guard removed in a copy: on
+  "Book a demo", #demo). A font held 3.95 s: planned again once in, off 4814 to 4851 ms (90e8bb1f: 5230 to 5257).
+  DevTools Slow 4G reloads: the intro on screen 2552 to 2624 ms after the first paint (90e8bb1f: 1749 to 1903); WebKit
+  over 562 ms / 1440 kbit/s reloads 2605 to 2629; on localhost unchanged (off 3123 to 3136). Back from the
+  back/forward cache after 9 s away: 0 ms without a logo (90e8bb1f: 916 ms); 3 s away and the back/forward flow: 0.
+  A 700 ms stall as the logo scan's clock starts (fonts at about 3.5 s): no part-formed logo swapped (2 of 2;
+  90e8bb1f: pops of 0.10 and 0.17); without the stall the pass ends whole.
 - **e2e-update.sh**, written for the repaired act and not run (above): release 1 named as the previous release in
   its update checkouts; new scenarios `prev-changed` (exit 5), `another-prev` (refused, nothing changed) and
   `written` (the declared bytes served after the checkout is rewritten); the happy path's rows for the previous
@@ -470,6 +500,14 @@ commit that adds this section changes nothing but this file's prose; the manifes
   browser revalidates them); the fonts did not change.
 - That the CI citation covers these files: CI does not run front/quillmd/deploy/tests; the results above are the
   record, to be re-run by the lead on the committed tree.
+- That a real iPhone handles a touch during the intro as Chromium's touch emulation does: no real touch device was
+  used. A tap does not end the intro; a finger that moves more than 10 px does, and the intro still takes that
+  touch's click (for 0.4 s after the finger lifts), so a tap Safari still counts as one cannot land on the page
+  under it: measured with a 20 px drift and a click 60 ms after it in Chromium (the click on the intro; with that
+  guard removed in a copy, on "Book a demo").
+- That the intro waits for a prerendered page in every browser: it waits when `document.prerendering` is true or the
+  page starts hidden (Chrome's prerender, a background tab), measured in Chrome for Testing 147; Safari and Firefox
+  do not prerender.
 - That a terminal signal stops the act: it stops the door alone (Signals, above); the act's own receipts are then
   the record of how it ended.
 
