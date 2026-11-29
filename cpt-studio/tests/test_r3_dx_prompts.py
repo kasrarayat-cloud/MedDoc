@@ -28,6 +28,11 @@
   the principle, in the ruling's words, and the checker's pointer rule takes the same principle; the rules D-X-127 keeps
   are whole and in their places; no arm or bound of the text it supersedes (6c8427119's: the follow-up arm and its
   bounds, the screening and symptom arms, the category sentence) is in either text.
+- The focused pass over D-X-127 (the lead's D-X-129) and its repair (lane DX principle repair;
+  FocusedPassRepairTests), principle wording only - no arm, case list or code list: in both texts the
+  procedure clause yields where the classification's conventions or the Guidelines' general or
+  chapter-specific rules sequence the codes otherwise, IV.A's own precedence attached to the clause it
+  governs (gi-0).
 Synthetic text only; nothing reaches the network."""
 import inspect
 import json
@@ -91,9 +96,11 @@ STATED = 'or a complication or link the provider does not state.'  # the end of 
 
 # --- the lead's decisions-24, D-X-127 (supersedes D-X-122's arm wording): the first-listed rule by principle -------------
 # In READER_SYSTEM_DX the whole first-listed sentence (its arms and bounds) and the category sentence become the
-# principle, in the ruling's own words (after "becomes:"), its first word a sentence's; CHECKER_SYSTEM_DX's pointer rule
-# takes the same principle, in the same words, after the rule's opening and before D-X-122's coding sentence
-PRINCIPLE = (
+# principle, in the ruling's own words (after "becomes:", D_X_127), its first word a sentence's; CHECKER_SYSTEM_DX's
+# pointer rule takes the same principle, in the same words, after the rule's opening and before D-X-122's coding
+# sentence. The focused pass over it (the lead's D-X-129) gave the principle exactly these parts, in both texts and in
+# principle wording only (FocusedPassRepairTests): PRINCIPLE is D_X_127 with them, each in its place.
+D_X_127 = (
     'list first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient '
     'services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed '
     'postoperative diagnosis when it differs; decide what kind of encounter it is (a screening, a follow-up after '
@@ -101,6 +108,13 @@ PRINCIPLE = (
     'Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone, '
     "what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's "
     'preference; then sequence the codes as the Guidelines direct for that kind of encounter')
+PROCEDURE_CLAUSE = 'for a procedure, its reason, or the confirmed postoperative diagnosis when it differs'
+# gi-0: IV.A's precedence - the classification's conventions and the Guidelines' general and chapter-specific rules over
+# the outpatient ones - attached to the clause it governs (a screening that finds a condition keeps the screening code
+# first, I.C.21.c.5; a convention's code-first note is followed, I.A.13)
+IV_A_PRECEDENCE = (", unless the classification's conventions or the Guidelines' general or chapter-specific rules "
+                   'sequence the codes otherwise (IV.A)')
+PRINCIPLE = once(D_X_127, PROCEDURE_CLAUSE, f'{PROCEDURE_CLAUSE}{IV_A_PRECEDENCE}')
 READER_PRINCIPLE = f'L{PRINCIPLE[1:]}.'
 CHECKER_OPENING = ('For each code line, give the diagnoses that support it, the primary first, naming listed or missed '
                    'diagnoses:')
@@ -552,13 +566,14 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
                 self.assertIn(f'\n\nDiagnosis pointers. {sentence} Choose ', text)
 
     def test_release_2_s_texts_hold_none_of_it(self):
-        # flags off: release 2's texts are release 2's (D-X-41), whatever decisions-23, its repair and decisions-24 put
-        # in the DX texts
+        # flags off: release 2's texts are release 2's (D-X-41), whatever decisions-23, its repair, decisions-24 and the
+        # focused pass's repair put in the DX texts
         for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
             text = getattr(prompts, name)
             for part in (PRINCIPLE[1:], CODING_NOT_AN_INFERENCE, PROCEDURE_CODES, RELEASE_IN_FORCE, LESS_SPECIFIC,
                          TREATED_BEFORE_AS_CURRENT, POINTER_LIMIT, POINTER_CHOICE, 'Section IV', 'I.C.21', 'Z-code',
-                         'kind of encounter', 'still exists', 'what the patient has now', 'chiefly responsible'):
+                         'kind of encounter', 'still exists', 'what the patient has now', 'chiefly responsible',
+                         IV_A_PRECEDENCE, 'IV.A', 'chapter-specific'):
                 with self.subTest(name=name, part=part[:40]):
                     self.assertNotIn(part, text)
             self.assertEqual(text, getattr(release2.module('prompts'), name))
@@ -657,6 +672,27 @@ class RepairPartsKeptTests(SimpleTestCase):
         self.assertGreater(checker.index(POINTER_CHOICE), checker.index('\n\nDiagnosis pointers. '))
         self.assertNotIn(POINTER_CHOICE, prompts.READER_SYSTEM_DX)
         self.assertNotIn('a reason to disagree', prompts.READER_SYSTEM_DX)
+
+
+class FocusedPassRepairTests(SimpleTestCase):
+    """The focused pass over D-X-127 (the lead's D-X-129: one guideline lens, two finders, each finding re-tested) and
+    its repair, in principle wording only - no arm, case list or code list (D-X-127): each part once in each DX text, in
+    its place, the same words in both; release 2's texts hold none of it (DecisionsTwentyThreeTextTests)."""
+    TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
+
+    def test_the_procedure_clause_yields_to_the_conventions_and_the_guidelines_own_rules(self):
+        # gi-0: IV.A's precedence (the classification's conventions and the Guidelines' general and chapter-specific
+        # rules take precedence over the outpatient ones) attached to the clause it governs - right after the procedure
+        # clause and before the kind of encounter - so a screening that finds a condition keeps the screening code
+        # first (I.C.21.c.5); once in each text, the precedence's one statement
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(IV_A_PRECEDENCE), 1)
+                self.assertIn(f'(I.C.21) sequence it - {PROCEDURE_CLAUSE}{IV_A_PRECEDENCE}; decide what kind of '
+                              'encounter it is (', text)
+                self.assertEqual(text.count(PROCEDURE_CLAUSE), 1)
+                self.assertEqual(text.count('(IV.A)'), 1)
 
 
 class ReleaseInForceBlockPlacementTests(SimpleTestCase):
