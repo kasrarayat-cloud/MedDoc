@@ -31,9 +31,10 @@
 - The focused pass over D-X-127 (the lead's D-X-129) and its repair (lane DX principle repair; FocusedPassRepairTests),
   principle wording only - no arm, case list or code list: in both texts the procedure clause yields where the
   classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise, IV.A's
-  own precedence attached to the clause it governs (gi-0); and the facts the kind of encounter is decided from say
-  whether what was treated is gone or still under care during its healing or recovery phase, the kinds as D-X-127 rules
-  them (other-0).
+  own precedence attached to the clause it governs (gi-0); the facts the kind of encounter is decided from say whether
+  what was treated is gone or still under care during its healing or recovery phase, the kinds as D-X-127 rules them
+  (other-0); and the integral-sign rule, the reader's and the checker's reason, yields where the classification or the
+  Guidelines direct it (other-1).
 Synthetic text only; nothing reaches the network."""
 import inspect
 import json
@@ -128,10 +129,18 @@ READER_PRINCIPLE = f'L{PRINCIPLE[1:]}.'
 CHECKER_OPENING = ('For each code line, give the diagnoses that support it, the primary first, naming listed or missed '
                    'diagnoses:')
 CHECKER_PRINCIPLE = f'{CHECKER_OPENING} {PRINCIPLE}: {CODING_NOT_AN_INFERENCE}'
+# other-1 (the focused pass, D-X-129): the Guidelines' own qualifier on the integral-sign rule (I.B.5 and I.C.18.b:
+# "unless otherwise instructed by the classification"), on the reader's rule and the checker's reason to disagree,
+# so a sign or symptom the classification or a chapter rule directs is coded (I.C.6.b.1, I.C.19.g.2; a use-additional
+# note)
+INTEGRAL_RULE = 'do not code a sign or symptom that is integral to a confirmed diagnosis'
+INTEGRAL_REASON = 'a sign or symptom integral to a confirmed diagnosis'
+INTEGRAL_UNLESS = 'unless the classification or the Guidelines direct it'
 # what D-X-127 keeps ("Kept as repaired"): the procedure-codes sentence (guideline-4); the coexisting, integral-sign,
 # history, link, interpreted-report and required-character rules; every quote rule - after the principle, to the
 # paragraph's end, in this order; and before it the rules decisions-23 kept whole ("code only what the treating provider
-# states"), the uncertain wording and the specificity, then the release in force (D-X-128)
+# states"), the uncertain wording and the specificity, then the release in force (D-X-128); the integral-sign rule
+# with other-1's qualifier
 READER_EARLIER_RULES = (
     'Code only what the treating provider states for this encounter; never derive a diagnosis from test results, '
     'images, vital signs or symptoms.',
@@ -141,7 +150,7 @@ READER_EARLIER_RULES = (
 READER_LATER_RULES = (
     PROCEDURE_CODES,
     "Code a coexisting condition only when the document states it and it affects this encounter's care, and do not "
-    'code a sign or symptom that is integral to a confirmed diagnosis.',
+    f'code a sign or symptom that is integral to a confirmed diagnosis {INTEGRAL_UNLESS}.',
     "Never code a condition treated before that no longer exists as a current one; its history may be coded when it "
     "affects this encounter's care.",
     'Code a complication or a cause-and-effect link only when the provider states the link; otherwise ask.',
@@ -263,7 +272,9 @@ OFFICE = "Write for the physician's office."
 # then the sentence that it never settles the procedure codes; the checker's reasons to disagree gain the less specific
 # code and the history coded as current, the release in force follows them (before its missed diagnoses), and its
 # pointer rule (2881f03a0's procedure and screening arms) is the same principle, D-X-122's coding sentence and the
-# procedure-codes sentence; both pointer sentences the claim's limit, the checker's its pointer latitude
+# procedure-codes sentence; both pointer sentences the claim's limit, the checker's its pointer latitude; and the
+# focused pass's repair (D-X-129): the principle's parts (PRINCIPLE), and the integral-sign rule's qualifier on
+# the reader's rule and the checker's reason (other-1)
 READER_FIRST_LISTED_R3 = (
     'List first the diagnosis chiefly responsible for the service: for a procedure, its reason, or the confirmed '
     'postoperative diagnosis when it differs; when the visit is for a screening, the screening code, with any condition '
@@ -274,13 +285,15 @@ CHECKER_FIRST_LISTED_R3 = (
     'For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: for '
     'a procedure, its reason or the confirmed postoperative diagnosis; for a screening visit, the screening code first.')
 CHECKER_FIRST_LISTED = f'{CHECKER_PRINCIPLE} {PROCEDURE_CODES}'
-READER_ICD = once(once(READER_ICD_R3, SPECIFICITY, f'{SPECIFICITY} {RELEASE_IN_FORCE}'),
-                  READER_FIRST_LISTED_R3, READER_FIRST_LISTED)
+READER_ICD = once(once(once(READER_ICD_R3, SPECIFICITY, f'{SPECIFICITY} {RELEASE_IN_FORCE}'),
+                       READER_FIRST_LISTED_R3, READER_FIRST_LISTED),
+                  f'{INTEGRAL_RULE}.', f'{INTEGRAL_RULE} {INTEGRAL_UNLESS}.')
 READER_POINTERS = once(READER_POINTERS_R3, 'and so on), the primary first.', f'and so on), {POINTER_LIMIT}')
-CHECKER_ICD = once(once(once(once(CHECKER_ICD_R3, STATED, f'{STATED} {RELEASE_IN_FORCE}'),
-                             MORE_SPECIFIC, f'{MORE_SPECIFIC} {LESS_SPECIFIC}'),
-                        TREATED_BEFORE, TREATED_BEFORE_AS_CURRENT),
-                   CHECKER_FIRST_LISTED_R3, CHECKER_FIRST_LISTED)
+CHECKER_ICD = once(once(once(once(once(CHECKER_ICD_R3, STATED, f'{STATED} {RELEASE_IN_FORCE}'),
+                                  MORE_SPECIFIC, f'{MORE_SPECIFIC} {LESS_SPECIFIC}'),
+                             TREATED_BEFORE, TREATED_BEFORE_AS_CURRENT),
+                        CHECKER_FIRST_LISTED_R3, CHECKER_FIRST_LISTED),
+                   f'{INTEGRAL_REASON};', f'{INTEGRAL_REASON}, {INTEGRAL_UNLESS};')
 CHECKER_POINTERS = once(once(CHECKER_POINTERS_R3, 'support its code, the primary first, naming', 'support its code, naming'),
                         'or your missed diagnoses (E1, E2, and so on).',
                         f'or your missed diagnoses (E1, E2, and so on), {POINTER_LIMIT} {POINTER_CHOICE}')
@@ -537,8 +550,8 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
         text = prompts.CHECKER_SYSTEM_DX
         self.assertEqual(text.count(TREATED_BEFORE_AS_CURRENT), 1)
         self.assertEqual(text.count(TREATED_BEFORE), 0)  # the reason names what is wrong: coded as current
-        self.assertIn(f'a sign or symptom integral to a confirmed diagnosis; {TREATED_BEFORE_AS_CURRENT} a coexisting or '
-                      'history condition', text)
+        self.assertIn(f'{INTEGRAL_REASON}, {INTEGRAL_UNLESS}; {TREATED_BEFORE_AS_CURRENT} a coexisting or history '
+                      'condition', text)
         self.assertNotIn(TREATED_BEFORE_AS_CURRENT, prompts.READER_SYSTEM_DX)
 
     def test_both_texts_code_from_the_release_in_force(self):
@@ -583,7 +596,7 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
                          TREATED_BEFORE_AS_CURRENT, POINTER_LIMIT, POINTER_CHOICE, 'Section IV', 'I.C.21', 'Z-code',
                          'kind of encounter', 'still exists', 'what the patient has now', 'chiefly responsible',
                          IV_A_PRECEDENCE, 'IV.A', 'chapter-specific', STILL_UNDER_CARE,
-                         'healing or recovery'):
+                         'healing or recovery', INTEGRAL_UNLESS):
                 with self.subTest(name=name, part=part[:40]):
                     self.assertNotIn(part, text)
             self.assertEqual(text, getattr(release2.module('prompts'), name))
@@ -717,6 +730,20 @@ class FocusedPassRepairTests(SimpleTestCase):
                 self.assertIn(f'decide what kind of encounter it is {KINDS} from the facts the provider states '
                               f'(why the exam was done, {TREATED_AND_GONE}{STILL_UNDER_CARE}, what the patient has '
                               'now), not from the word the note uses for the visit', text)
+
+    def test_the_integral_sign_rule_yields_where_the_classification_or_the_guidelines_direct_it(self):
+        # other-1: the Guidelines' own qualifier on the integral-sign rule (I.B.5 and I.C.18.b: "unless otherwise
+        # instructed by the classification"; I.C.6.b.1 and I.C.19.g.2 direct a pain code) - on the reader's rule and
+        # on the checker's reason to disagree, in its place, once in each text and on that rule alone
+        self.assertEqual(prompts.READER_SYSTEM_DX.count(
+            f"care, and {INTEGRAL_RULE} {INTEGRAL_UNLESS}. Never code a condition"), 1)
+        self.assertEqual(prompts.CHECKER_SYSTEM_DX.count(
+            f'; {INTEGRAL_REASON}, {INTEGRAL_UNLESS}; {TREATED_BEFORE_AS_CURRENT}'), 1)
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(INTEGRAL_UNLESS), 1)
+                self.assertEqual(text.count('integral to a confirmed diagnosis'), 1)
 
 
 class ReleaseInForceBlockPlacementTests(SimpleTestCase):
