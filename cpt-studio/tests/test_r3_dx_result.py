@@ -939,11 +939,14 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
     detector, unchanged - and combine sent EVERY D and E line to needs_review, two lines both reads had ruled
     not_supported among them: the page offered them for review and the scorer counted them as suggested. Now the read
     that cannot be read contributes nothing and each line's state comes from what remains: a D line the reader ruled
-    not_supported stays not_supported, whatever the second check says; a line the reader proposes, a status not exactly
-    one the instructions allow, and every line the checker added go to needs_review; every D and E line carries
-    SECTIONS_UNREAD, nothing is filed under one, and the codes, questions and problems are those the round reads either
-    way. A round read exactly is combined as before, and with ICD-10 off the combination is release 2's whatever
-    ``sections_read`` says. The mutants are in laneCF/PROOFS.md. Synthetic codes, never coding advice."""
+    not_supported stays not_supported, whatever the second check says, when the reader's own reply read exactly; when
+    the reader's reply is the one that cannot be read, that ruling is the unread read's and the line is what an exact
+    read makes it (refutation clinical-0: never less review than the same replies read exactly); a line the reader
+    proposes, a status not exactly one the instructions allow, and every line the checker added go to needs_review;
+    every D and E line carries SECTIONS_UNREAD, nothing is filed under one, and the codes, questions and problems are
+    those the round reads either way. A round read exactly is combined as before, and with ICD-10 off the combination
+    is release 2's whatever ``sections_read`` says. The mutants are in laneCF/PROOFS.md and laneCF/REPAIR.md.
+    Synthetic codes, never coding advice."""
 
     READER = f.reader_result(
         [f.code('45385'), f.code('43251', 'not_supported', reason='No snare was used in the upper tract.')],
@@ -981,9 +984,20 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
     @staticmethod
     def combined(reader_message, checker_message, **kwargs):
         """combine as studio.jobs calls it: the two replies read, and told whether their diagnosis sections read
-        exactly."""
+        exactly and whether the reader's own did."""
         return result.combine(result.read_reader(reader_message), result.read_checker(checker_message),
-                              sections_read=result.diagnosis_sections_read(reader_message, checker_message), **kwargs)
+                              sections_read=result.diagnosis_sections_read(reader_message, checker_message),
+                              reader_read=result.reader_sections_read(reader_message), **kwargs)
+
+    @staticmethod
+    def sections(lines):
+        """Each of ``lines`` on a line of its own, each but END then a quote of its own: 'after <the line>'."""
+        out = []
+        for line in lines:
+            out.append(f.text_block(f'\n{line}\n'))
+            if line != 'END':
+                out.append(f.text_block('A sentence.', [f.page_cite(f'after {line}', 1)]))
+        return out
 
     @staticmethod
     def statuses(combined):
@@ -1027,9 +1041,10 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
                                                         old.read_checker(checker_message)))
 
     def test_a_line_the_reader_ruled_not_supported_stays_so_whatever_the_unread_check_says(self):
-        # the checker can only hold or demote a line, and nothing offers a code no read supports: unread, no view of the
-        # second check moves D2 off not_supported, and its second check is kept as read; read exactly, each view is
-        # combined as before - only an agreement, with no diagnosis review unplaced, holds not_supported
+        # the checker can only hold or demote a line, and nothing offers a code no read supports: unread - the checker's
+        # reply the one unread, as in the stop, so the reader's read exactly (reader_read) - no view of the second check
+        # moves D2 off not_supported, and its second check is kept as read; read exactly, each view is combined as
+        # before - only an agreement, with no diagnosis review unplaced, holds not_supported
         reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K63.5'),
                                                                 f.diagnosis('K57.30', 'not_supported')])
         views = {'agree': [f.dx_review('D2', 'K57.30', status='not_supported')],
@@ -1045,7 +1060,7 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
                       result.read_checker(r.dx_checker_message(checker)))
             with self.subTest(view=view):
                 read = result.combine(*parsed, diagnoses=True)
-                unread = result.combine(*parsed, diagnoses=True, sections_read=False)
+                unread = result.combine(*parsed, diagnoses=True, sections_read=False, reader_read=True)
                 self.assertEqual(read['diagnoses'][1]['status'], 'not_supported' if view == 'agree' else 'needs_review')
                 self.assertEqual(self.statuses(unread), [('D1', 'needs_review', result.SECTIONS_UNREAD),
                                                          ('D2', 'not_supported', result.SECTIONS_UNREAD)])
@@ -1054,7 +1069,8 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
     def test_every_other_line_of_an_unread_round_goes_to_a_person(self):
         # fail-closed, as D-X-83 had it: a line the reader proposes (ready, needs_answer), one whose status is not
         # exactly one the instructions allow or that has none, and every line the checker added - one it wrote
-        # not_supported too - goes to needs_review; only the reader's own not_supported line keeps its status
+        # not_supported too - goes to needs_review; only the reader's own not_supported line keeps its status (the
+        # reader's reply read exactly, reader_read, as in the stop)
         no_status = {key: value for key, value in f.diagnosis('K57.33').items() if key != 'status'}
         reader = f.reader_result([f.code('45385')], diagnoses=[
             f.diagnosis('K63.5'), f.diagnosis('K62.1', 'needs_answer'), f.diagnosis('K57.30', 'not_supported'),
@@ -1064,7 +1080,7 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
                                   for number, item in enumerate(reader['diagnoses'], start=1)],
             'missed_diagnoses': [f.diagnosis('K21.9'), f.diagnosis('K29.70', 'not_supported')]})
         parsed = result.read_reader(r.dx_reader_message(reader)), result.read_checker(r.dx_checker_message(checker))
-        unread = result.combine(*parsed, diagnoses=True, sections_read=False)
+        unread = result.combine(*parsed, diagnoses=True, sections_read=False, reader_read=True)
         self.assertEqual([(row['line'], row['listed_status'], row['status'], row.get('studio_reason'))
                           for row in unread['diagnoses']],
                          [('D1', 'ready', 'needs_review', result.SECTIONS_UNREAD),
@@ -1082,6 +1098,92 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
                          [('D1', 'ready', None), ('D2', 'needs_answer', None), ('D3', 'not_supported', None),
                           ('D4', 'needs_review', None), ('D5', 'needs_review', None), ('D6', 'needs_review', None),
                           ('E1', 'needs_review', None), ('E2', 'needs_review', None)])
+
+    # the reader's reply in the instructions' form, and four replies of it the round cannot read exactly, each by one
+    # line: prose led by "diagnosis" and a label number, prose led by "Dx", a D2 marker naming another code than its
+    # line's, and one of D-X-83's normalizations
+    READER_LINES = ('LINE L1 45385', 'LINE L2 43251', 'DX D1 K63.5', 'DX D2 K57.30', 'DX D3 Z86.010', 'END')
+    READER_UNREAD = {
+        'a prose line led by "diagnosis" and a label number': (
+            'LINE L1 45385', 'LINE L2 43251', 'DX D1 K63.5', 'DX D2 K57.30',
+            'Diagnosis 2 is not documented: no diverticula are described.', 'DX D3 Z86.010', 'END'),
+        'a prose line led by "Dx"': (
+            'LINE L1 45385', 'LINE L2 43251', 'DX D1 K63.5', 'Dx: the polyp is the only finding.', 'DX D2 K57.30',
+            'DX D3 Z86.010', 'END'),
+        "a marker naming another code than its line's": (
+            'LINE L1 45385', 'LINE L2 43251', 'DX D1 K63.5', 'DX D2 K57.31', 'DX D3 Z86.010', 'END'),
+        'emphasis': ('LINE L1 45385', 'LINE L2 43251', 'DX D1 K63.5', '**DX D2 K57.30**', 'DX D3 Z86.010', 'END')}
+
+    def test_a_ruling_out_in_the_reader_s_own_unread_reply_never_gives_less_review_than_an_exact_read(self):
+        # refutation clinical-0 (the adversarial pass over D-X-134): when the READER's reply is the one that cannot be
+        # read exactly, its ruling is the unread read's - what remains is the checker's exact read - so a line the
+        # reader ruled not_supported is what the round read exactly makes it: not_supported where the exact second check
+        # agrees, a person's decision where it disagrees, says nothing or an unplaced review reaches it. Before, the
+        # unread reply's ruling held the line not_supported over the exact disagreement: less review than the same
+        # replies written exactly, and than d860c7778. The checker's reply the unread one (the stop's shape): D-X-134 as
+        # ruled, the reader's exact ruling stands whatever the check says. Both unread: what the exact read makes it
+        views = {'agree': [f.dx_review('D2', 'K57.30', status='not_supported')],
+                 'disagree': [f.dx_review('D2', 'K57.30', 'disagree', reason='Diverticulosis is stated.')],
+                 'no review': [],
+                 'an unplaced review besides': [f.dx_review('D2', 'K57.30', status='not_supported'),
+                                                f.dx_review('D9', 'K92.1', 'disagree')]}
+        # (D1, D2, D3) as the round read exactly combines them, per view; E1, the checker's, is needs_review in all
+        read_exactly = {'agree': ('ready', 'not_supported', 'not_supported'),
+                        'disagree': ('ready', 'needs_review', 'not_supported'),
+                        'no review': ('ready', 'needs_review', 'not_supported'),
+                        'an unplaced review besides': ('needs_review', 'needs_review', 'needs_review')}
+        unread_reason = result.SECTIONS_UNREAD
+        exact_reader = r.dx_reader_message(self.READER, sections=self.sections(self.READER_LINES))
+        for view, d2_reviews in views.items():
+            checker = f.checker_result(
+                [r.review('L1', '45385'), r.review('L2', '43251', status='not_supported')],
+                diagnosis_reviews=[f.dx_review('D1', 'K63.5'), *d2_reviews,
+                                   f.dx_review('D3', 'Z86.010', status='not_supported')],
+                missed_diagnoses=[f.diagnosis('K21.9', reason='Reflux is stated in the history.')])
+            # the checker marks each listed line it reviews, as the instructions write each marker (the D9 review names
+            # no listed line and has no section), so its reply reads exactly; then the stop's prose in its first review
+            lines = ('REVIEW L1 45385', 'REVIEW L2 43251', 'DXREVIEW D1 K63.5',
+                     *(('DXREVIEW D2 K57.30',) if d2_reviews else ()), 'DXREVIEW D3 Z86.010', 'DXMISSED E1 K21.9',
+                     'END')
+            exact_checker = r.dx_checker_message(checker, sections=self.sections(lines))
+            unread_checker = r.dx_checker_message(checker,
+                                                  sections=self.sections(lines[:1] + self.PROSE[:1] + lines[1:]))
+            d1, d2, d3 = read_exactly[view]
+            read = self.combined(exact_reader, exact_checker, diagnoses=True)
+            with self.subTest(view=view, unread='neither reply (the control)'):
+                self.assertTrue(result.reader_sections_read(exact_reader))
+                self.assertTrue(result.diagnosis_sections_read(exact_reader, exact_checker))
+                self.assertEqual(self.statuses(read), [('D1', d1, None), ('D2', d2, None), ('D3', d3, None),
+                                                       ('E1', 'needs_review', None)])
+            with self.subTest(view=view, unread="the checker's reply, the stop's shape"):
+                self.assertTrue(result.reader_sections_read(exact_reader))
+                self.assertFalse(result.diagnosis_sections_read(exact_reader, unread_checker))
+                self.assertEqual(self.statuses(self.combined(exact_reader, unread_checker, diagnoses=True)),
+                                 self.UNREAD)
+            for shape, reader_lines in self.READER_UNREAD.items():
+                reader_message = r.dx_reader_message(self.READER, sections=self.sections(reader_lines))
+                for unread, checker_message in (("the reader's reply", exact_checker),
+                                                ('both replies', unread_checker)):
+                    with self.subTest(view=view, unread=unread, shape=shape):
+                        self.assertFalse(result.reader_sections_read(reader_message))
+                        self.assertFalse(result.diagnosis_sections_read(reader_message, checker_message))
+                        combined = self.combined(reader_message, checker_message, diagnoses=True)
+                        # the reader's not_supported lines as the exact read has them; every other line to a person;
+                        # each with CPT Studio's reason (read with get: a combine that drops it fails by assertion)
+                        self.assertEqual(self.statuses(combined),
+                                         [('D1', 'needs_review', unread_reason), ('D2', d2, unread_reason),
+                                          ('D3', d3, unread_reason), ('E1', 'needs_review', unread_reason)])
+                        # nothing else moves: codes, questions, problems; each line's second check as read
+                        self.assertEqual({key: value for key, value in combined.items() if key != 'diagnoses'},
+                                         {key: value for key, value in read.items() if key != 'diagnoses'})
+                        self.assertEqual([row['second_check'] for row in combined['diagnoses']],
+                                         [row['second_check'] for row in read['diagnoses']])
+                        # no partial filing
+                        cited = result.citations(reader_message, checker_message, diagnoses=True)
+                        self.assertEqual([key for key in cited if key[0] in 'DE'], [])
+                        # combine told nothing of the reader's own reply takes no ruling of it as read (fail-closed)
+                        parsed = result.read_reader(reader_message), result.read_checker(checker_message)
+                        self.assertEqual(result.combine(*parsed, diagnoses=True, sections_read=False), combined)
 
 
 class ListingTests(SimpleTestCase):

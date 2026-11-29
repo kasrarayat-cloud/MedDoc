@@ -168,6 +168,11 @@ release3_pins=(
   tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_a_line_the_reader_ruled_not_supported_stays_so_whatever_the_unread_check_says
   tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_every_other_line_of_an_unread_round_goes_to_a_person
   tests.test_r3_dx_job.UnreadSectionsKeepARuledOutLineJobTests.test_the_stop_s_shape_through_the_job_the_page_and_the_scorer
+  # the adversarial pass over D-X-134 (lane CF repair, clinical-0): the reader's ruling out stands only where the
+  # reader's own reply read exactly - when it is the reply that cannot be read, the line is what an exact read makes
+  # it - in the combination, through the job, on the page and in the scorer's reading of it
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_a_ruling_out_in_the_reader_s_own_unread_reply_never_gives_less_review_than_an_exact_read
+  tests.test_r3_dx_job.UnreadSectionsKeepARuledOutLineJobTests.test_a_ruling_out_in_the_reader_s_own_unread_reply_is_offered_where_an_exact_read_offers_it
   # lane A (refutation round 1; lane A NEEDS 26): the answers endpoint waits for a reconcile, a withdrawal's races
   # with a resume, and no round marked for a person is ever cut from the holds list
   tests.test_answers_api.ReconcileFirstTests.test_a_corrected_date_waits_for_the_reconcile_as_retry_and_resume_do

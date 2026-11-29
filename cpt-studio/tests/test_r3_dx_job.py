@@ -726,7 +726,10 @@ class UnreadSectionsKeepARuledOutLineJobTests(DiagnosisJobCase):
     proposed and its E line go to a person with SECTIONS_UNREAD; its two D lines both reads ruled not_supported stay
     not_supported - the page shows them "Not supported" with no decision offered, and the scorer (ops/eval/score.py,
     reading the page as the export carries it, and the stored round) counts them as not suggested. Before, all four were
-    needs_review: offered for review, and counted as suggested. The mutants are in laneCF/PROOFS.md."""
+    needs_review: offered for review, and counted as suggested. When the READER's reply is the one that cannot be read
+    (refutation clinical-0), its ruling is the unread read's: a line it ruled not_supported is what the exact read makes
+    it - offered for a person's decision where the exact second check disagrees or says nothing. The mutants are in
+    laneCF/PROOFS.md and laneCF/REPAIR.md."""
 
     READER = f.reader_result(
         [f.code('45385'), f.code('43251', 'not_supported', reason='No snare was used in the upper tract.')],
@@ -754,11 +757,23 @@ class UnreadSectionsKeepARuledOutLineJobTests(DiagnosisJobCase):
     def page_and_round(self, prose):
         """Round 1 of a new GI document coded with ICD-10 on through the job, and the page's JSON of it as the export
         carries it to the scorer (studio.customer.encounter_json, opened by the practice's reviewer)."""
+        return self.coded(self.CHECKER, r.dx_reader_message(self.READER), self.checker_message(prose))
+
+    @staticmethod
+    def sections(lines):
+        """Each of ``lines`` on a line of its own, each but END then a quote of its own: 'after <the line>'."""
+        out = []
+        for line in lines:
+            out.append(f.text_block(f'\n{line}\n'))
+            if line != 'END':
+                out.append(f.text_block('A sentence.', [f.page_cite(f'after {line}', 1)]))
+        return out
+
+    def coded(self, checker, reader_msg, checker_msg):
+        """page_and_round's round and page from READER, ``checker`` and the two replies given."""
         with ON:
             enc, rev = self.document()
-            round_, _fake = self.code(enc, rev, self.READER, self.CHECKER,
-                                      reader_msg=r.dx_reader_message(self.READER),
-                                      checker_msg=self.checker_message(prose))
+            round_, _fake = self.code(enc, rev, self.READER, checker, reader_msg=reader_msg, checker_msg=checker_msg)
             membership = models.Membership.objects.get(user=self.user, workspace=self.ws)
             lists_double = SimpleNamespace(check_codes=mock.Mock(return_value={}))
             with mock.patch.object(customer, '_icd10cm', lists_double):
@@ -814,6 +829,74 @@ class UnreadSectionsKeepARuledOutLineJobTests(DiagnosisJobCase):
                                   ('E1', 'needs_review')], name)
                 self.assertEqual([row['line'] for row in final['diagnoses'] if row['status'] in score.SUGGESTED],
                                  ['D1', 'E1'], name)
+
+    def test_a_ruling_out_in_the_reader_s_own_unread_reply_is_offered_where_an_exact_read_offers_it(self):
+        # refutation clinical-0 through the job, the page and the scorer: the READER's reply holds one prose line led by
+        # "diagnosis" and a label number in its D2 section, so it - and the round - cannot be read exactly, while the
+        # checker's reply reads exactly. D2, which the reader ruled not_supported, is what the exact read makes it:
+        # offered for a person's decision where the exact second check disagrees or says nothing, ruled out where it
+        # agrees. Before, it was "Not supported" with no decision offered beside the disagreement. Last, the checker's
+        # reply the unread one (the stop's shape) with the same disagreement: the reader's exact ruling stands as
+        # D-X-134 rules - which also pins that the job tells combine whose reply could be read
+        offered = [decisions.APPROVE, decisions.REJECT]
+        unread = fable_result.SECTIONS_UNREAD
+        reader_lines = ('LINE L1 45385', 'LINE L2 43251', 'DX D1 K63.5', 'DX D2 K57.30',
+                        'Diagnosis 2 is not documented: no diverticula are described.', 'DX D3 Z86.010', 'END')
+        exact_reader_lines = tuple(line for line in reader_lines if not line.startswith('Diagnosis'))
+        agree = [f.dx_review('D2', 'K57.30', status='not_supported')]
+        disagree = [f.dx_review('D2', 'K57.30', 'disagree', reason='Diverticulosis is stated in the impression.')]
+        for view, d2_reviews, whose, d2 in (('agree', agree, 'reader', 'not_supported'),
+                                            ('disagree', disagree, 'reader', 'needs_review'),
+                                            ('no review', [], 'reader', 'needs_review'),
+                                            ('disagree', disagree, 'checker', 'not_supported')):
+            checker = f.checker_result(
+                [r.review('L1', '45385'), r.review('L2', '43251', status='not_supported')],
+                diagnosis_reviews=[f.dx_review('D1', 'K63.5'), *d2_reviews,
+                                   f.dx_review('D3', 'Z86.010', status='not_supported')],
+                missed_diagnoses=[f.diagnosis('K21.9', reason='Reflux is stated in the history.')])
+            checker_lines = ('REVIEW L1 45385', 'REVIEW L2 43251', 'DXREVIEW D1 K63.5',
+                             *(('DXREVIEW D2 K57.30',) if d2_reviews else ()), 'DXREVIEW D3 Z86.010',
+                             'DXMISSED E1 K21.9', 'END')
+            exact_checker_msg = r.dx_checker_message(checker, sections=self.sections(checker_lines))
+            if whose == 'checker':
+                reader_msg = r.dx_reader_message(self.READER, sections=self.sections(exact_reader_lines))
+                prose = ('Diagnosis D2 is not documented as a current condition.',)
+                unread_lines = checker_lines[:1] + prose + checker_lines[1:]
+                checker_msg = r.dx_checker_message(checker, sections=self.sections(unread_lines))
+            else:
+                reader_msg = r.dx_reader_message(self.READER, sections=self.sections(reader_lines))
+                checker_msg = exact_checker_msg
+            # the round is unread; beside the checker's exact reply it reads exactly only where the reader's reply does
+            self.assertFalse(fable_result.diagnosis_sections_read(reader_msg, checker_msg))
+            self.assertIs(fable_result.diagnosis_sections_read(reader_msg, exact_checker_msg), whose == 'checker')
+            enc, round_, page = self.coded(checker, reader_msg, checker_msg)
+            label = {'needs_review': 'Needs your review', 'not_supported': 'Not supported'}[d2]
+            with self.subTest(view=view, unread=f"the {whose}'s reply", part='the round as stored'):
+                self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in round_.diagnoses],
+                                 [('D1', 'needs_review', unread), ('D2', d2, unread), ('D3', 'not_supported', unread),
+                                  ('E1', 'needs_review', unread)])
+                self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
+                self.assertEqual([(row['line'], row['status']) for row in round_.codes],
+                                 [('L1', 'ready'), ('L2', 'not_supported')])
+            with self.subTest(view=view, unread=f"the {whose}'s reply", part='the page'):
+                # offered for a decision exactly when needs_review; the second check shown as read either way
+                (shown,) = [row for row in page['diagnoses'] if row['line'] == 'D2']
+                self.assertEqual((shown['status'], shown['status_label'], shown['allowed_actions']),
+                                 (d2, label, offered if d2 == 'needs_review' else []))
+                self.assertEqual(shown['second_check']['agrees'], {'agree': True, 'disagree': False}.get(view))
+            with self.subTest(view=view, unread=f"the {whose}'s reply", part="the scorer's reading"):
+                try:
+                    from ops.eval import score
+                except ImportError:  # the image does not carry ops/ (deploy/.dockerignore)
+                    self.skipTest("no ops/ here: the page's statuses are checked above")
+                export = {'schema': score.EXPORT_SCHEMA, 'encounters': [{
+                    'id': str(enc.pk), 'customer': page,
+                    'rounds': [{'id': str(round_.pk), 'number': round_.number, 'state': round_.state,
+                                'codes': round_.codes, 'diagnoses': round_.diagnoses, 'context': round_.context,
+                                'questions': round_.questions}]}]}
+                final = score.normalize(export, str(enc.pk))['final']
+                self.assertEqual([row['line'] for row in final['diagnoses'] if row['status'] in score.SUGGESTED],
+                                 ['D1', 'D2', 'E1'] if d2 == 'needs_review' else ['D1', 'E1'])
 
 
 class ListsDateTests(DiagnosisJobCase):

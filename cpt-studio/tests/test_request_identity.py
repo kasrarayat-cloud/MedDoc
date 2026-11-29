@@ -474,7 +474,13 @@ RELEASE_3_BLOBS = {
     # a round whose askable question names a D line the reader ruled not_supported (not_supported where it was
     # needs_review) - no pinned request is such a round, and the paid judge's template pins read only those requests'
     # system text and parameters; it was dce028d5d144b5f7)
-    'studio/fable/result.py': '4767e21bbbd4f1cc4dd05d7acb8a768256976df1',
+    # (lane CF repair, 2026-11-29: the adversarial pass over D-X-134, clinical-0 - that keep holds only where the
+    # reader's own reply read exactly (reader_sections_read); where the reader's is the reply that cannot be read, its
+    # line is what an exact read makes it, not_supported only where an exact agreement holds it; still no coder
+    # request's bytes move and no pin moves; the finder's and the answer checker's requests of the shape above move
+    # only where the line ends not_supported - a reader-unread round's line an exact read sends to a person is
+    # listed needs_review again, as at dce028d5d144b5f7; it was 4767e21bbbd4f1cc)
+    'studio/fable/result.py': '4f68eb726f85b844495b19bb8ddf35f2ff6c1230',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
