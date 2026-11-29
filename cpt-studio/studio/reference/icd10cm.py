@@ -19,6 +19,9 @@ pinned), so a fix to the reading of an archive never re-pins a request (D-X-46).
                                        stored is changed (D-F-40)
     checker_facts(labelled)            what the checker is told, with ICD10=checker only (D-F-4): the heading, then per
                                        diagnosis its label, its code as written, the sentence and the official title
+    release_added(service_date)        what both reads of a round coded with ICD-10 on are told of the release in force
+                                       (the lead's D-X-123): RELEASE_HEADING, then each code it added against the
+                                       installed release before it, with its official title; '' when there is none
 
 A fact is a dict of FACT_KEYS, each key always present (None, or [] for ``releases``, where it does not apply):
 ``state`` (one of STATES); ``text``, the sentence; ``written``, the code as written; ``dotted``, its dotted reading
@@ -31,9 +34,11 @@ recheck adds ``checked_on_read``. No fact holds a key a coded line holds (code, 
 line never overwrites it.
 
 Nothing here reads anything at import, holds a code list, or changes a code, a status, the combination or an approval
-(D358; D435 is the owner's exception for this identity fact only, D-F-4). A code is read as written: a dotless code of
-the diagnosis shape is compared dotted (the dot always follows the third character), and nothing is folded, trimmed or
-corrected. Every judgement stays the coding review's.
+(D358; D435 is the owner's exception for this identity fact only, D-F-4, which the lead's D-X-123 widens to one more
+block, release_added's, for both reads: facts of the release in force read from the installed lists and the date alone,
+never from the note). A code is read as written: a dotless code of the diagnosis shape is compared dotted (the dot
+always follows the third character), and nothing is folded, trimmed or corrected. Every judgement stays the coding
+review's.
 """
 from __future__ import annotations
 
@@ -44,6 +49,7 @@ from collections import namedtuple
 from collections.abc import Mapping
 
 from django.db import connection
+from django.db.models import Exists, OuterRef
 
 from studio import models
 
@@ -64,6 +70,11 @@ NOT_ICD10CM = 'Not a code in any installed ICD-10-CM release.'
 CHECKED_ON_READ = 'Checked when this page was opened.'
 FACTS_HEADING = ("Official ICD-10-CM facts for the date of service (from CDC's code files; facts to check the list "
                  'against, not advice):')
+# D-X-123: the heading of what release_added tells both reads - the release in force, the date it is in force for, the
+# release before it - framed as facts, as FACTS_HEADING frames its own
+RELEASE_HEADING = ('ICD-10-CM {release} is the release in force for the date of service {day}. The codes it added '
+                   'against {earlier}, the release before it, each with its official title (official facts from the '
+                   'code files, not advice):')
 # a release named by its year alone, beside another of that year, is named with the month it starts (_label): written
 # out, so no locale can change a sentence
 MONTH_NAMES = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
@@ -153,6 +164,40 @@ def checker_facts(labelled) -> str:
     return '\n'.join([FACTS_HEADING, *lines]) if lines else ''
 
 
+def release_added(service_date) -> str:
+    """What both reads of a round coded with ICD-10 on are told of the release in force (the lead's D-X-123, widening
+    D435's exception to this one block): RELEASE_HEADING, naming the installed release in force on ``service_date``
+    (release_for's rule: the latest effective_start among the releases whose window holds it) and the installed release
+    before it (the latest that starts before it, as the importer reads its delta), then one line per code valid for
+    submission in the release in force and not in the one before it - new, or a header then, as the importer counts
+    'added' - in the order file's order, each with its official title in the release in force.
+
+    Read from the installed lists and ``service_date`` alone - the round's date of service as the caller chooses it, the
+    date a member corrected when there is one: no note, no context and no answer reaches it. '' when there is no date
+    (or one _date cannot read), no installed release covers it, no release before it is installed, or the release added
+    no code. Two statements (the releases, then the codes), one when no release covers the date or none is before it,
+    none without a date. Nothing is changed."""
+    day = _date(service_date)
+    if day is None:
+        return ''
+    releases = [_Release(*row) for row in
+                models.DiagnosisRelease.objects.order_by('effective_start').values_list(*_Release._fields)]
+    in_force = _in_force(releases, day)
+    if in_force is None:
+        return ''
+    before = [release for release in releases if release.effective_start < in_force.effective_start]
+    if not before:
+        return ''
+    earlier = before[-1]
+    valid_then = models.DiagnosisCode.objects.filter(release_id=earlier.id, valid=True, code=OuterRef('code'))
+    added = list(models.DiagnosisCode.objects.filter(release_id=in_force.id, valid=True).filter(~Exists(valid_then))
+                 .order_by('order_number', 'code').values_list('code', 'title'))
+    if not added:
+        return ''
+    heading = RELEASE_HEADING.format(release=in_force.version, day=day.isoformat(), earlier=earlier.version)
+    return '\n'.join([heading, *(f'{code} {_on_one_line(title)}' for code, title in added)])
+
+
 # --- reading ----------------------------------------------------------------------------------------------------------
 
 def _date(value):
@@ -202,6 +247,13 @@ def _shown(written) -> str:
     WRITTEN_SHOWN characters. The code itself is never changed."""
     shown = written if written.isprintable() else written.encode('unicode_escape').decode('ascii')
     return shown if len(shown) <= WRITTEN_SHOWN else shown[:WRITTEN_SHOWN] + '\N{HORIZONTAL ELLIPSIS}'
+
+
+def _on_one_line(title) -> str:
+    """An official title as release_added's line repeats it: as stored when it is printable - every title the importer
+    writes is (it refuses a control character and a line or paragraph separator) - else with its unprintable characters
+    escaped, so no title can break its line or start a line of its own. The stored title is never changed."""
+    return title if title.isprintable() else title.encode('unicode_escape').decode('ascii')
 
 
 def _fact(**values) -> dict:

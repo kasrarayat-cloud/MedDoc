@@ -776,9 +776,13 @@ def _code(job, round_):
     _keep_view(round_, document, encounter)
     context = round_.context or {}
     icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
-    reader_request = fable_client.build_request(system=prompts.READER_SYSTEM_DX if icd10 else prompts.READER_SYSTEM,
-                                                document=document, instruction=prompts.reader_instruction(context),
-                                                effort=settings.CODING_EFFORT)
+    # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read once a pass,
+    # from the lists and the round's date alone; never read with ICD-10 off, whose requests stay release 2's
+    release = _icd10_release(_lists_date(round_)) if icd10 else ''
+    reader_request = fable_client.build_request(
+        system=prompts.READER_SYSTEM_DX if icd10 else prompts.READER_SYSTEM, document=document,
+        instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
+        effort=settings.CODING_EFFORT)
     reader_run = _reused(round_, READER) or _send(job, round_, READER, reader_request, coder)
     _update_round(round_, reader_run=reader_run)
     reader_message = _settled(round_, reader_run, document)
@@ -793,7 +797,7 @@ def _code(job, round_):
         checker_system = prompts.CHECKER_SYSTEM_DX
         checker_instruction = prompts.checker_instruction_dx(
             context, fable_result.listing(reader, diagnoses=True),
-            _checker_facts(reader, first) if icd10 == ICD10_CHECKER else '')
+            _checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', release)
     else:
         checker_system = prompts.CHECKER_SYSTEM
         checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
@@ -1310,6 +1314,17 @@ def _icd10_facts(labelled: list) -> str:
     words are R's, so a change to them is a request change with new pins."""
     from .reference import icd10cm
     return icd10cm.checker_facts(labelled)
+
+
+def _icd10_release(service_date) -> str:
+    """studio.reference.icd10cm.release_added (the lead's D-X-123; in the blob gate, D-F-42), imported here: what both
+    reads of a round coded with ICD-10 on are told of the release in force - the codes it added against the installed
+    release before it, with their official titles - from the installed lists and ``service_date`` alone (the round's
+    _lists_date: the corrected date when there is one), never the note; '' when there is none to tell. Its words are
+    R's, so a change to them is a request change with new pins. A database error is not caught: it fails the round
+    before the send it would have joined, so no read is ever sent without the block its round should carry."""
+    from .reference import icd10cm
+    return icd10cm.release_added(service_date)
 
 
 def _lists_date(round_) -> Optional[date]:

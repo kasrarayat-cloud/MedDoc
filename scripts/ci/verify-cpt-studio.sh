@@ -51,7 +51,8 @@ require_ran "$log" 'CPT Studio Django tests'
 # request pins and their guard, lane F's flags-off pins held in a practice inside the features' scope (lane F
 # NEEDS 20), lane A's corrected-date pins (lane A NEEDS 26) and lane A's phase A2 pins (D-X-42: the finder's and the
 # answer checker's requests, the coder's carrying a found block, with and without a corrected date, and F1's
-# practices outside the features' scope never searched).
+# practices outside the features' scope never searched), and the lead's D-X-123 pins (lane DX fix: the requests
+# told the codes the release in force added, with ICD10=on and with ICD10=checker, and on the wire).
 require_request_identity() {  # <log>
   local pinned
   for pinned in TheCoderIsSentWhatRelease1SentTests.test_the_settings_are_those_the_pins_were_measured_at \
@@ -75,7 +76,11 @@ require_request_identity() {  # <log>
       TheDocumentSearchIsPinnedTests.test_the_document_searchs_requests_go_on_the_wire_as_pinned \
       TheDocumentSearchIsPinnedTests.test_with_a_corrected_date_each_request_is_pinned \
       TheDocumentSearchIsPinnedTests.test_with_a_corrected_date_each_request_goes_on_the_wire_as_pinned \
-      TheDocumentSearchIsPinnedTests.test_a_practice_outside_the_features_scope_is_never_searched; do
+      TheDocumentSearchIsPinnedTests.test_a_practice_outside_the_features_scope_is_never_searched \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_on_each_request_is_told_the_release_in_force_and_is_pinned \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_on_each_request_goes_on_the_wire_as_pinned \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_checker_each_request_is_told_the_release_in_force_and_is_pinned \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_checker_each_request_goes_on_the_wire_as_pinned; do
     if ! grep -qF "(tests.test_request_identity.$pinned)" "$1" || ! grep -qx 'OK' "$1"; then
       echo "The request identity pin (R2-3): $pinned did not run and pass, or a test of it failed or was skipped." >&2
       exit 1

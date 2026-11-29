@@ -26,6 +26,7 @@ read-back) runs on a scratch database and on the test instance, never in the sui
 import ast
 import copy
 import hashlib
+import inspect
 import io
 import json
 import math
@@ -592,6 +593,112 @@ class CheckerFactsTests(SyntheticReleases, TestCase):
         written = 'K63.5\nD9 Z12.11: Valid for submission'
         fact = icd10cm.check_codes([written], '2026-10-03')[written]
         self.assertEqual(len(icd10cm.checker_facts([('D1', fact)]).splitlines()), 2)
+
+
+# --- the lead's D-X-123: the codes the release in force added, told to both reads ----------------------------------------
+
+# synthetic_rows: FY2026-April adds U09.9 to FY2026-October; FY2027 adds these 14 to FY2026-April (valid now, valid in
+# no form before: new codes, and none a header then), in the order file's order - its rows are written sorted by code
+FY27_ADDED = ('K31.B', 'K6A.01', 'K6A.09', 'K6A.8', 'K74.0A', 'M86.8X1A', 'Z68.10', 'Z68.11', 'Z86.17', 'Z87.8901',
+              'Z87.8902', 'Z87.8903', 'Z87.8904', 'Z87.8909')
+ADDED_HEADING = ('ICD-10-CM {release} is the release in force for the date of service {day}. The codes it added '
+                 'against {earlier}, the release before it, each with its official title (official facts from the code '
+                 'files, not advice):')
+
+
+def added_block(release, day, earlier, codes) -> str:
+    """The block release_added renders: its heading, then each code with its synthetic official title."""
+    return '\n'.join([ADDED_HEADING.format(release=release, day=day, earlier=earlier),
+                       *(f'{code} Synthetic title of {code}' for code in codes)])
+
+
+class ReleaseAddedTests(SyntheticReleases, TestCase):
+    """D-X-123: release_added - the release in force for a date of service, read as release_for reads it, the installed
+    release before it, and the codes valid in the first and not in the second, each with its official title - from the
+    installed lists and the date alone; '' when there is none to tell."""
+
+    def added(self, service_date):
+        found = getattr(icd10cm, 'release_added', None)
+        self.assertTrue(callable(found), 'icd10cm.release_added is missing (D-X-123)')
+        return found(service_date)
+
+    def test_the_release_in_force_on_each_boundary_against_the_one_before_it(self):
+        outcomes = {outcome.release: outcome for outcome in self.install_all()}
+        april = added_block(FY26_APR, '{day}', FY26_OCT, ['U09.9'])
+        fy27 = added_block(FY27, '{day}', FY26_APR, FY27_ADDED)
+        # the boundary table release_for reads (QuillMD's, D-F-3): no release; FY2026-October, which has none installed
+        # before it; FY2026-April against FY2026-October; FY2027 against FY2026-April; no release
+        table = {'2025-09-30': '', '2025-10-01': '', '2026-03-31': '', '2026-04-01': april, '2026-09-30': april,
+                 '2026-10-01': fy27, '2027-09-30': fy27, '2027-10-01': ''}
+        for day, expected in table.items():
+            with self.subTest(day=day):
+                text = self.added(day)
+                self.assertEqual(text, expected.replace('{day}', day))
+                self.assertEqual(self.added(date.fromisoformat(day)), text)  # a date and its ISO text alike
+                release = icd10cm.release_for(day)
+                if text:  # the heading names the release release_for chooses, the latest before it, and the date
+                    self.assertTrue(text.startswith(f'ICD-10-CM {release.version} is the release in force for the '
+                                                    f'date of service {day}. '))
+        # the same codes the importer counted as its delta's 'added' against the release before (D-X-48)
+        self.assertEqual(outcomes[FY27].delta['added'], len(FY27_ADDED))
+        self.assertEqual(outcomes[FY26_APR].delta['added'], 1)
+
+    def test_every_day_around_each_boundary_reads_the_release_release_for_chooses(self):
+        self.install_all()
+        for start in (date(2025, 9, 28), date(2026, 3, 29), date(2026, 9, 28), date(2027, 9, 28)):
+            for step in range(6):
+                day = start + timedelta(days=step)
+                release = icd10cm.release_for(day)
+                with self.subTest(day=day.isoformat()):
+                    text = self.added(day)
+                    expected = {None: '', FY26_OCT: '', FY26_APR: added_block(FY26_APR, day, FY26_OCT, ['U09.9']),
+                                FY27: added_block(FY27, day, FY26_APR, FY27_ADDED)}
+                    self.assertEqual(text, expected[release.version if release is not None else None])
+
+    def test_none_when_no_release_before_the_one_in_force_is_installed(self):
+        self.install(FY27, no_earlier=True)
+        self.assertEqual(self.added('2026-10-01'), '')  # FY2027 alone: nothing to compare it with
+        self.assertEqual(self.added('2027-09-30'), '')
+
+    def test_none_when_the_release_in_force_added_no_code(self):
+        # the real FY2026-April: CMS's members are byte-identical to CDC's FY2026, so its delta is 0, 0, 0
+        self.install(FY26_OCT)
+        path, pins, _rows = self.archive(FY26_APR, synthetic_rows(FY26_OCT))
+        icd10cm_import.import_release(path, pins, expected_delta=(0, 0, 0))
+        for day in ('2026-04-01', '2026-06-15', '2026-09-30'):
+            with self.subTest(day=day):
+                self.assertEqual(icd10cm.release_for(day).version, FY26_APR)
+                self.assertEqual(self.added(day), '')
+
+    def test_read_from_the_date_alone(self):
+        self.install_all()
+        found = getattr(icd10cm, 'release_added', None)
+        self.assertTrue(callable(found), 'icd10cm.release_added is missing (D-X-123)')
+        # nothing but a date of service reaches it: no note, no context, no answer
+        self.assertEqual(list(inspect.signature(found).parameters), ['service_date'])
+        # no date - or none that reads as one - reads nothing and tells nothing
+        for value in (None, '', '2026-13-01', '20261001', '2026-10-01T00:00:00', ' 2026-10-01',
+                      datetime(2026, 10, 1, tzinfo=dt_timezone.utc), 20261001, {'date': '2026-10-01'}):
+            with self.subTest(value=value), self.assertNumQueries(0):
+                self.assertEqual(found(value), '')
+        with self.assertNumQueries(2):  # the releases, then the codes
+            self.assertTrue(found('2026-10-01'))
+        with self.assertNumQueries(1):  # no release covers the date: the releases alone
+            self.assertEqual(found('2027-10-01'), '')
+        with self.assertNumQueries(1):  # no release before the one in force
+            self.assertEqual(found('2025-10-01'), '')
+
+    def test_a_title_that_is_not_printable_stays_on_its_line(self):
+        # the importer refuses such a title; a row made any other way still cannot break the block's lines
+        release_row(version='FY2026-April', fiscal_year=2026, effective_start=date(2026, 4, 1),
+                    fiscal_year_end=date(2026, 9, 30)).save()
+        later = release_row()
+        later.save()
+        models.DiagnosisCode.objects.create(release=later, code='K31.B', valid=True, order_number=1,
+                                            short_title='Synthetic', title='Synthetic\nK99.9 a planted line')
+        text = self.added('2026-10-01')
+        self.assertEqual(text.splitlines(), [added_block('FY2027', '2026-10-01', 'FY2026-April', []),
+                                             'K31.B Synthetic\\nK99.9 a planted line'])
 
 
 # --- F12 (spec 8.1): the lookup's plan at a release's order of size ---------------------------------------------------
@@ -1296,7 +1403,8 @@ class IcdGateTests(SimpleTestCase):
 
     def test_the_pinned_module_reads_nothing_at_import_and_holds_no_importer(self):
         """D-X-46: studio/reference/icd10cm.py holds release_for, check_codes (and the facts of a failed lookup), the
-        re-check on read and the checker's rendering, and nothing runs at its import but compiling a pattern and making
+        re-check on read, the checker's rendering and, by the lead's D-X-123, the release in force's added codes
+        (release_added), and nothing runs at its import but compiling a pattern and making
         a named tuple; the importer, its archive reading and its parsing live in the unpinned module."""
         tree = ast.parse((STUDIO / 'reference' / 'icd10cm.py').read_text(encoding='utf-8'))
         modules = ({alias.name for node in tree.body if isinstance(node, ast.Import) for alias in node.names}
@@ -1312,7 +1420,8 @@ class IcdGateTests(SimpleTestCase):
                 if not isinstance(node, ast.FunctionDef):
                     self.assertLessEqual(set(calls), {'re.compile', 'namedtuple'})
         public = sorted(node.name for node in tree.body if isinstance(node, ast.FunctionDef) and not node.name.startswith('_'))
-        self.assertEqual(public, ['check_codes', 'checker_facts', 'not_checked', 'recheck', 'release_for'])
+        self.assertEqual(public, ['check_codes', 'checker_facts', 'not_checked', 'recheck', 'release_added',
+                                  'release_for'])  # release_added: the lead's D-X-123
         self.assertTrue(hasattr(icd10cm_import, 'import_release') and not hasattr(icd10cm, 'import_release'))
 
 
