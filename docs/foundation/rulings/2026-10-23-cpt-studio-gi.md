@@ -6493,3 +6493,96 @@ money-1).
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-28 by lane INT's repair round 1 for
 session 799ffbc5, the lead.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-105 to D-X-109 (the lead's decisions-15 and -16), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` by lane INT's repair round 2 (a subagent of the lead's session
+799ffbc5), in its first commit and before any change that depends on them, after lane INT's repair round 1 and its
+checker (`d14b555a0`). Decisions-15 (D-X-105 to D-X-107) govern the install package's repair round 3; decisions-16
+(D-X-108, D-X-109) govern the integrated repair round 2. D-X-109 states the closed set of rulings as D-X-35 to
+D-X-109 and decisions-2 to -16. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-15.md` (`6c99967568f8ec68e63be1100bc79ed90e27488121741e0d7769a0665b41093e`), `R3-LEAD-DECISIONS-16.md` (`bbdeda7acfce1d301fb3c7be97ce2780d88e908fc9ba3f9997b461731c6c6511`).
+
+#### `R3-LEAD-DECISIONS-15.md`, copied verbatim
+
+# Release 3: the lead's decisions, 15 (2026-11-28 ~23:45Z)
+
+After the install package's repair round 2 and its one checker (wf_3fa93c78-c6c; `release/PKG-REPAIR-R2-RESULT.json`):
+round 2's eleven findings are all closed; the checker found 1 MEDIUM and 5 LOW new ones; the repairer left four open
+questions. These decisions govern the package's repair round 3. Earlier decisions stand; the owner gets no question
+(D458), the paid program stays inside D436's $20, and the features cover every category (D459).
+
+**D-X-105 · A feature is committed on only with the judge's own verdict PASS (the checker's MEDIUM).**
+The paid-gates stop reads the judge's verdicts, never only the named gates: ICD10 `on` only with the judge's ICD-10
+verdict PASS; AUTO_ANSWER `show` only with its auto-answer verdict PASS (which already holds coverage, unmapped rows,
+the pairs, the slots and INVALID); both only with the format pair PASS (judge exit 0, D-X-77 (2)). A verdict of
+INCOMPLETE (a needed pair not sent), FAIL or INVALID is a failed gate: that feature's constant becomes `off` by the
+reviewed change, a new revision, and the free replay. PAID_VERDICTS records the judge's verdict lines verbatim.
+
+**D-X-106 · The paid program's order, and the structural pair (the repairer's question 1; the checker's order low).**
+1. Order: the format pair, then the gastroenterology gate pairs as the judge needs them, then the structural pair S1
+   last. With D-X-105 a needed gate pair that the ceiling refuses turns its feature off, and the two features are the
+   release's purpose (D455), so the gates spend first.
+2. S1 refused by the ceiling check (not sent): FEATURE_SPECIALTIES stays `all` (D459, the owner's own words). This is
+   told as a recorded limit: no paid structural check outside gastroenterology; the evidence for the other categories
+   is the free suite's every-category tests. Nothing past $20 is spent and no question is asked.
+3. S1 sent and failing any of its four structural checks: a defect of the every-category path. The remedy is a
+   reviewed fix and a new revision (free replay). If no fix is ready for the install, FEATURE_SPECIALTIES becomes
+   `('gastroenterology',)` by a reviewed constant change, told; the every-category fix is then the next item. The
+   declaration is never committed with `all` on a failed S1.
+4. The paid verdicts and these rules are judged BEFORE runbook item 1's merge. Any reviewed constant change lands on
+   the integration branch first, then the merge, so item 5's one told message tells a settled state.
+
+**D-X-107 · The other questions and lows.**
+- The rehearsal's icd10cm margin (a step past half the installer's limit fails) is kept.
+- `auto` and D-F-43: "the owner has looked" is only his own recorded words about his own look, never read from
+  silence or from D458. `auto` is outside release 3's install and needs its own declaration, no sooner than 14 days.
+- Decisions-13 and -14 (D-X-97 to D-X-104, recorded at 7d22d9b9b) govern the package. The declaration's X4 sentence,
+  the runbook's incident path and R3-G1's X7 note follow D-X-102 (after a switch-back an ICD-10 round is retried and
+  never resumed, and the close record counts such rounds) and D-X-103 (a switch forward re-judges what release 2's
+  web recorded). PAID_STRUCTURAL_PAIR follows D-X-104 (S1 bookable in the paid ledger).
+- The five lows are fixed as the checker proposed: the D-X-93 window query pinned and given a positive control in
+  rehearsal step 13; the gates-failed branch gets its own words in D45_CONFIRMATION and HIPAA_SEARCH_STATE (D458's
+  confirmation by delegation stands); a2's sixth read says exactly what it reads and cites the suite's behavioural
+  test of the automatic round; the rulings read uses `--no-renames`.
+
+**The closed set of rulings** becomes D-X-35 to D-X-107 and decisions-2 to -15, through the placeholder for the last
+number. Decisions-15 is recorded in the tracked rulings with the next docs-only commit on the integration branch.
+
+#### `R3-LEAD-DECISIONS-16.md`, copied verbatim
+
+# Release 3: the lead's decisions, 16 (2026-11-29 ~00:25Z)
+
+After the integrated repair round 1 and its one checker (wf_6853e4be-96c; `laneINT/REPAIR-INT-R1-RESULT.json`): ten of
+the twelve real findings are closed; records-0 is left at MEDIUM and records-1 at LOW; the checker found 2 MEDIUM and
+3 LOW new ones; the repairer left five questions. These decisions govern the integrated repair round 2. Earlier
+decisions stand; the owner gets no question (D458); the install follows as soon as every gate passes (D460).
+
+**D-X-108 · The repair round 2's scope.**
+1. D-X-102 fails closed whatever the next pair's image answers: the close runs the D-X-102 block whenever
+   `icd10_rounds_read` is not True (drop the `CODE in kept` condition). "Could not be asked" never means "runs no
+   coding jobs". A test runs the close with `stage_kinds_of`'s fallback.
+2. The approved report lists a found answer as used only when the round's own context carried it (`jobs.found_named`),
+   so a round release 2 coded lists none. Pin it with shape A's round 4 before and after `replace_unjudged`; re-run
+   lane U's report parity pins.
+3. D-X-94's "listed" is made real: an agent's release-2 answer on real documents that `replace_unjudged` lists is
+   recorded where a person sees it (an `answers.found_unjudged` audit row on the encounter, ids and counts only).
+4. The D-X-102 close names the rounds it failed (`icd10_failed_ids`) in its answer, and every undo that hands the rows
+   back names them in its message. Those rounds keep Retry, not Resume: a recorded limit of an incident path.
+5. The close's record agrees with itself: a round failed by D-X-102 is decided inside the coding loop (failed note,
+   counted once, as `icd10_failed`), a round already finished keeps its finished_at, and INSTALL.md (a)/(b) state
+   the D-X-102 exception.
+6. Accepted as a recorded limit (9.7): between a switch forward and the encounter's next round, the page may list a
+   found answer beside a contrary answer typed on release 2's web; the next round's start judges it (D-X-103, before
+   the first coder request).
+
+**D-X-109 · Outside the repository.** FEATURES-SPEC 2.8 and 9.7 take D-X-101 to D-X-103's words (the lead's edit). The
+package aligns in its repair round 3. The structural pair's S1 slots are filled by the lead before the first paid
+send, never by reading a sealed or acceptance folder.
+
+**The closed set of rulings** becomes D-X-35 to D-X-109 and decisions-2 to -16. Decisions-15 and -16 are recorded in
+the tracked rulings in round 2's first commit.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by lane INT's repair round 2 for
+session 799ffbc5, the lead.)
