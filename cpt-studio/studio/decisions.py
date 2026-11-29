@@ -377,7 +377,9 @@ def record_answers(encounter, user, items) -> models.CodingRound:
 # The refusals are decisions.Refused, so their sentences reach the page (D-X-70). Then one new round of the latest
 # round's revision, trigger answers, started by him (jobs.start_round). Audit rows carry ids and counts, never a date or a
 # text: answers.recorded {round, number, count}, answers.found_used and answers.found_rejected {round, number, count},
-# answers.found_changed {found_answer} for each change, encounter.service_date_corrected.
+# answers.found_changed {found_answer} for each change, encounter.service_date_corrected. And at a round's start after
+# a switch forward (replace_unjudged; the lead's D-X-108 (3)): answers.found_unjudged {answer, found_answers, count} for
+# an agent's release-2 answer on real documents that replaces none of the found answers it answers.
 
 ANSWERS_PAUSED = 'Answers found in the document are paused; answer the question yourself.'  # spec 2.8 (D-F-36)
 # An agent's found answers or changes on real documents are refused with PERSON_APPROVES, spec 2.8's one sentence for
@@ -653,6 +655,28 @@ def _record_replaced(encounter, user, replaced):
                      found_answer=str(row.pk))
 
 
+FOUND_UNJUDGED = 'answers.found_unjudged'  # an agent's release-2 answer that replaced nothing (D-X-108 (3))
+
+
+def _record_unjudged(encounter, unjudged):
+    """The lead's D-X-108 (3), D-X-94's "listed" made real: each agent's release-2 answer on real documents that
+    replace_unjudged lists, recorded where a person sees it - an answers.found_unjudged audit row on the encounter,
+    which the operator's encounter page and activity list show (studio.operator, studio.console) - ids and counts
+    only: the answer, the found answers it answers that stay in force, their count; written by CPT Studio (no actor),
+    never by the agent. Once per answer: a later round's start lists the same answer again and records nothing more.
+    Nothing is read when there is nothing to record."""
+    if not unjudged:
+        return
+    rows = models.AuditEvent.objects.filter(encounter_id=encounter.pk, event=FOUND_UNJUDGED)
+    seen = {data.get('answer') for data in rows.values_list('data', flat=True) if isinstance(data, dict)}
+    for answer, named in unjudged:
+        if str(answer.pk) in seen:
+            continue
+        seen.add(str(answer.pk))
+        audit.record(encounter.workspace, FOUND_UNJUDGED, encounter=encounter, answer=str(answer.pk),
+                     found_answers=sorted(str(row.pk) for row in named), count=len(named))
+
+
 def replace_unjudged(encounter) -> tuple:
     """The lead's D-X-103 (lane INT's refutation round 1, records-1): D-X-95 for the answers no release-3 send judged.
     Release 2's web, after a switch-back, records a typed answer as a bare CodingAnswer - no replaces_found, no
@@ -664,7 +688,8 @@ def replace_unjudged(encounter) -> tuple:
     recorded as his typed answer records them (_record_replaced: a CHANGED act by the answer's member and
     answers.found_changed). Release 3's own answers were judged when sent, so for them it finds nothing (a found answer
     one replaced is out of force; one it did not answer it does not answer now). An agent's answer on real documents
-    replaces none (D-X-94: a person replaces a found answer there): it is listed instead. Called inside jobs.start_round
+    replaces none (D-X-94: a person replaces a found answer there): it is listed instead, and recorded where a person
+    sees it, once (_record_unjudged: answers.found_unjudged, the lead's D-X-108 (3)). Called inside jobs.start_round
     and the automatic round's transaction, ``encounter``'s row locked, before the round's context is snapshotted - so
     no coder request on release 3 after a switch forward carries a found answer the practice answered on release 2's
     web. It reads "in force" with the one rule's reader (jobs.found_answers_in_force: one statement when the encounter
@@ -681,7 +706,7 @@ def replace_unjudged(encounter) -> tuple:
     bare = (Answer.objects.filter(encounter_id=encounter.pk, replaces_found__isnull=True, chosen_from__isnull=True,
                                   answered_at__gt=min(latest.values()))
             .select_related('round', 'answered_by').order_by('answered_at', 'pk'))
-    replaced, listed = [], []
+    replaced, listed, unjudged = [], [], []
     for answer in bare:
         asked = [item for _, item in round_questions(answer.round) if item.get('text') == answer.question]
         question = asked[0] if len(asked) == 1 else {'text': answer.question}  # fail closed: it names no line or code
@@ -691,9 +716,11 @@ def replace_unjudged(encounter) -> tuple:
             continue
         if agent_replaces(answer.answered_by, named):
             listed += [row for row in named if row not in listed]
+            unjudged.append((answer, named))
             continue
         _record_replaced(encounter, answer.answered_by, named)
         replaced += named
+    _record_unjudged(encounter, unjudged)
     return replaced, listed
 
 

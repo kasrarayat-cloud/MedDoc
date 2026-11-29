@@ -295,6 +295,10 @@ release3_pins=(
   tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_a_the_approved_report_of_a_round_release_2_coded_lists_no_found_answer_as_used
   tests.test_physician_report_r3.ReportContentTests.test_a_found_answer_its_round_was_not_coded_with_is_not_listed_as_used
   tests.test_physician_report_r3.ReleaseTwoParityStoredRowsTests.test_the_approved_report_of_a_round_release_2_coded_beside_a_found_answer_in_force_is_release_2s
+  # the lead's D-X-108 (3): on real documents an agent's release-2 answer that replaces nothing is recorded where a
+  # person sees it (answers.found_unjudged on the encounter, ids and counts only, once); synthetic-only, it replaces
+  tests.test_r3_switch_back.AnAgentsUnjudgedAnswerIsRecordedTests.test_on_real_documents_the_round_start_records_the_agents_unjudged_answer_once
+  tests.test_r3_switch_back.AnAgentsUnjudgedAnswerIsRecordedTests.test_the_control_on_a_synthetic_only_site_it_replaces_and_records_no_unjudged_row
   # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values,
   # and a chosen passage, each on its own line (guess-3, compliance-1); the search's count claiming only a result it
   # reached (compliance-0, guess-4, stop-1); rule 5 never searching a question again - in force, already read on the

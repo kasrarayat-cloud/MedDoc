@@ -484,7 +484,11 @@ RELEASE_3_BLOBS = {
     # one line, chosen_answer, so release 2's answers block after a switch-back holds no document line of its own; the
     # page sends the option exactly, as before; release 3's context already wrote it on one line, so no request's bytes
     # move; it was b681b92f)
-    'studio/decisions.py': '22e4ea28e56d5d38d4b0f7dd7d4607991897f40f',
+    # (lane INT, repair round 2, 2026-11-29: the lead's D-X-108 (3) - replace_unjudged records an agent's release-2
+    # answer on real documents that it lists, once, as an answers.found_unjudged audit row (ids and counts only); with
+    # no found answer in force it still reads one statement and writes nothing, so no request's bytes move; it was
+    # 22e4ea28)
+    'studio/decisions.py': '6145ac02f3857fb0d7547257479eb7a3071289c3',
     # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
     # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
     # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)

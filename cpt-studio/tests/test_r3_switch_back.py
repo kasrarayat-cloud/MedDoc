@@ -582,6 +582,49 @@ class SwitchForwardJudgesReleaseTwosAnswersTests(fa.FoundAnswersMixin, r.Custome
         self.assertEqual(([item.pk for item in replaced], listed), ([row.pk], []))
 
 
+@INSTALLED
+class AnAgentsUnjudgedAnswerIsRecordedTests(fa.FoundAnswersMixin, r.CustomerCase, TestCase):
+    """The lead's D-X-108 (3) (the checker of repair round 1, its new finding 3): D-X-94's "listed" is made real. On
+    real documents (SYNTHETIC_ONLY off) an agent's release-2 answer replaces no found answer (a person replaces one
+    there), so the next round's coder still carries it beside the agent's answer; replace_unjudged records it where a
+    person sees it - an answers.found_unjudged audit row on the encounter, ids and counts only, by CPT Studio, once -
+    shown on the operator's encounter page."""
+
+    def test_on_real_documents_the_round_start_records_the_agents_unjudged_answer_once(self):
+        enc, first, row = self.searched()
+        self.accepted(enc, {'found': [{'found_answer': str(row.pk), 'use': True}]})
+        second = finish(enc, state.latest_round(models.Encounter.objects.get(pk=enc.pk)), questions=[Q1_AGAIN],
+                        codes=fa.CODES)
+        release2_answer(enc, self.agent, second, 'q1', NO_BIOPSY)  # on release 2's web, after a switch-back
+        third = release2_round(enc, codes=fa.CODES)
+        agents = Answer.objects.get(encounter=enc, answered_by=self.agent)
+        with override_settings(SYNTHETIC_ONLY=False):
+            fourth = jobs.start_round(models.Encounter.objects.get(pk=enc.pk), third.revision, Round.UPLOAD,
+                                      self.reviewer)  # the switch forward's next round, e.g. a document uploaded again
+            self.assertEqual(jobs.found_named(fourth), {str(row.pk)})  # D-X-94: it stays in force
+            events = list(models.AuditEvent.objects.filter(encounter=enc, event='answers.found_unjudged'))
+            self.assertEqual([(event.data, event.actor_id, event.actor_kind) for event in events],
+                             [({'answer': str(agents.pk), 'found_answers': [str(row.pk)], 'count': 1}, None, 'system')])
+            finish(enc, fourth, codes=fa.CODES)
+            jobs.start_round(models.Encounter.objects.get(pk=enc.pk), fourth.revision, Round.UPLOAD, self.reviewer)
+        self.assertEqual(models.AuditEvent.objects.filter(encounter=enc, event='answers.found_unjudged').count(), 1)
+        self.assertEqual(fa.acts(row), [(Action.USED, self.reviewer.pk)])
+        from studio import operator
+        page = operator.encounter_view(models.Encounter.objects.get(pk=enc.pk))  # the operator's encounter page
+        self.assertIn('answers.found_unjudged', [item['event'].event for item in page['events']])
+
+    def test_the_control_on_a_synthetic_only_site_it_replaces_and_records_no_unjudged_row(self):
+        enc, first, row = self.searched()
+        self.accepted(enc, {'found': [{'found_answer': str(row.pk), 'use': True}]})
+        second = finish(enc, state.latest_round(models.Encounter.objects.get(pk=enc.pk)), questions=[Q1_AGAIN],
+                        codes=fa.CODES)
+        release2_answer(enc, self.agent, second, 'q1', NO_BIOPSY)
+        third = release2_round(enc, codes=fa.CODES)
+        fourth = jobs.start_round(models.Encounter.objects.get(pk=enc.pk), third.revision, Round.UPLOAD, self.reviewer)
+        self.assertEqual(jobs.found_named(fourth), set())
+        self.assertFalse(models.AuditEvent.objects.filter(encounter=enc, event='answers.found_unjudged').exists())
+
+
 class EveryNewRoundIsJudgedFirstTests(TestCase):
     def test_every_round_made_with_a_new_context_judges_release_2s_answers_before_its_snapshot(self):
         # the class, not the example: each place studio makes a coding round with a context snapshotted now
