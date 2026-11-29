@@ -47,11 +47,14 @@ only with both flags off - gives release 2's report exactly, cpt-studio-customer
 FORMAT_VERSION_R3 (@4) only with it (U-Q4). Turning the flags off later does not make an earlier document's report
 release 2's: a round coded with ICD-10 on keeps its diagnoses, and the answers found stay listed (refutation round 1,
 bytes-3). The draft lists what the latest round offers of the answers found only with the answer step on for the
-workspace, as the page shows it. A stored report is current (customer.export_current) while nothing it prints changed:
-no decision since, and - release 3 - the state it carries is the state now (the lead's D-X-84; refutation round 2,
-repairs-0 to -2): each report records what it was made from on its export.created row (customer.report_state, read
-under the document's lock BEFORE the snapshot, so nothing it prints is older: the acts on the document's found answers,
-the installed ICD-10-CM releases, and for a draft whether it listed what its round offers of the answers found), and is
+workspace, as the page shows it; and the approved report whose answers were all typed by the practice names the kinds
+of answer the step gives - found in the document, typed or chosen - only with the step on, and with it off the
+practice's typed answers alone (INT-PREP's refutation of 2ba08eb7e, finding 2). A stored report is current
+(customer.export_current) while nothing it prints changed: no decision since, and - release 3 - the state it carries is
+the state now (the lead's D-X-84; refutation round 2, repairs-0 to -2): each report records what it was made from on
+its export.created row (customer.report_state, read under the document's lock BEFORE the snapshot, so nothing it prints
+is older: the acts on the document's found answers, the installed ICD-10-CM releases, and for a draft whether it listed
+what its round offers of the answers found, for such an approved report whether it named the step's kinds), and is
 answered again only while that is still so - an operator's withdrawal or an install that was in flight while it was
 made marks it earlier the moment it commits, whatever its rows' times say (customer.changed_since).
 """
@@ -157,9 +160,15 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         used        the approved report: the answers the round was coded with - found, typed and chosen
         corrected   the corrected date of service the round was coded with ({date, typed, by, at}), or None
         shown       whether any of it is printed: false, and the report is release 2's byte for byte (U-Q4)
-        offers      the draft: whether it lists what the round offers of the answers found (True; False with the answer
-                    step off), None when the round offers none either way, and for the approved report - never printed:
-                    the state a draft carries (customer.report_state, D-X-84), so the step's switch makes it again
+        offers      whether what the report prints follows the answer step, and which way: the draft, whether it lists
+                    what the round offers of the answers found (True; False with the answer step off), None when the
+                    round offers none either way; the approved report, when its answers section lists answers typed
+                    by the practice alone, whether it names the kinds the step gives (True: "Found in the document,
+                    typed or chosen" and the whole addendum sentence; False with the step off: "Typed by the
+                    practice" and the sentence without the choice - INT-PREP's refutation of 2ba08eb7e, finding 2),
+                    None when the step changes nothing it prints (no answers section, or an answer found in the
+                    document or chosen listed). The state a report carries (customer.report_state, D-X-84), so the
+                    step's switch makes it again
 
     What is shown follows the round's own ICD-10 mode (U-Q1). Ids and counts are never read from an audit row's data:
     the corrected date's who and when are its audit row's actor and time."""
@@ -209,6 +218,12 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
             offers = offered  # what it prints follows the step: its state says which way (round 2, repairs-1)
     shown = bool(base_shown or entries or any(entry['kind'] != 'typed' for entry in used)
                  or any(line['chosen'] for line in lines.values()))
+    if kind == APPROVED and shown and used and all(entry['kind'] == 'typed' for entry in used):
+        # what its answers section says of them follows the answer step (INT-PREP's refutation of 2ba08eb7e, finding
+        # 2): with the step on, the kinds it can give - found in the document, typed or chosen -; with it off, none of
+        # which can be, the practice's typed answers alone. Read as the draft reads it, from the workspace loaded with
+        # the document; its state says which way, so the step's switch makes it again (D-X-84)
+        offers = customer.answer_step(encounter.workspace)
     return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
             'shown': shown, 'offers': offers}
 
@@ -371,13 +386,14 @@ def render_pdf(snap, encounter, round_) -> bytes:
 def current_export(encounter, round_, kind, fmt):
     """The newest stored export of ``round_`` of this kind and format that is still current (customer.export_current:
     release 3's marks - customer.with_changed_after, the state it was made from and the state now, D-X-84 - read in the
-    same statement; the answer step read only when a draft needs it, from the workspace loaded with the document), or
-    None. Its bytes are not read: the caller lists it.
+    same statement; the answer step read only when a stored copy's state needs it, from the workspace loaded with the
+    document), or None. Its bytes are not read: the caller lists it.
 
     Every stored copy of that round, kind and format is judged, newest first - not the newest alone: the answer step is
     the one part of a report's state that can switch back (customer.changed_since: a draft that listed what its round
     offers of the answers found is current again once the step is on again, and one that withheld them once it is off
-    again), so a copy older than the newest can be the one the page lists as current, and a request for that report
+    again; an approved report whose answers were all typed, likewise by whether it named the step's kinds), so a copy
+    older than the newest can be the one the page lists as current, and a request for that report
     answers it rather than storing one more copy of the same report (release 1, C5; refutation round 3). Every other
     part of the state only moves forward - decisions, acts and installed releases are only ever added -, so where the
     step decides nothing the newest copy is current or none is, as before. The copy answered carries the step it was
@@ -444,7 +460,7 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
         charge()
     with transaction.atomic():
         # the document's row alone: never its practice's, so a report being made blocks no other work there (UP-4); the
-        # workspace's category comes with it, which the draft's features read (release_3_snapshot)
+        # workspace's category comes with it, which the reports' answer step reads (release_3_snapshot)
         locked = models.Encounter.objects.select_for_update(of=('self',)).select_related('workspace__category').get(
             pk=encounter.pk)
         round_, current = _checked(locked, kind, round_number)

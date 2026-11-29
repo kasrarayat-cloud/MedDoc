@@ -27,8 +27,10 @@ second check's where they differ and its CPT-line fact, and the sentence that th
 review's suggestion and the biller sets the claim's (D-F-32); the draft's answers found in the document, each passage
 printed as the document's words and each reading labelled as the coding review's, with who used, changed, rejected or
 withdrew which; the approved report's answers this coding review used - found, typed, chosen - and the sentence that an
-answer outside the document is not part of the medical record; the corrected date of service. The format is then
-cpt-studio-customer-export@4. A snapshot with nothing of it builds release 2's report exactly, @3 (U-Q4).
+answer outside the document is not part of the medical record (with the answer step off for the workspace and every
+answer typed, the practice's typed answers alone and the sentence without the choice: INT-PREP's refutation of
+2ba08eb7e, finding 2); the corrected date of service. The format is then cpt-studio-customer-export@4. A snapshot with
+nothing of it builds release 2's report exactly, @3 (U-Q4).
 """
 from __future__ import annotations
 
@@ -68,6 +70,13 @@ CONFLICT_LABEL = 'The document says different things:'
 NOT_FOUND_LABEL = 'Not found in the document.'
 ADDENDUM = ('An answer given by the practice outside the document, or a choice between passages that say different '
             'things, is not part of the medical record. Where a code depends on one, add it to the record (an addendum).')
+USED_NOTE = 'Found in the document, typed or chosen'  # the approved report's answers: the kinds the answer step gives
+# INT-PREP's refutation of 2ba08eb7e, finding 2: with the answer step off for the workspace (D-X-140 (3)) no answer is
+# found in the document or chosen between passages, so an approved report whose answers were all typed says so, and its
+# sentence is ADDENDUM's without the choice (exports.release_3_snapshot's offers False)
+TYPED_NOTE = 'Typed by the practice'
+TYPED_ADDENDUM = ('An answer given by the practice outside the document is not part of the medical record. Where a '
+                  'code depends on one, add it to the record (an addendum).')
 ACT_WORDS = {'used': 'Used by {who} on {when}.', 'used_auto': 'Used by {who} on {when}.',
              'rejected': 'Marked not right by {who} on {when}.', 'changed': 'Changed by {who} on {when}.',
              'withdrawn': 'Withdrawn by {who} on {when}.'}
@@ -529,7 +538,9 @@ def _corrected_scope(corrected) -> tuple:
 def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) -> dict:
     """The report's release-3 sections (PhysicianReport's fields): the Diagnoses section - when the report lists a
     diagnosis or a line's pointers - with the order sentence, and the answers section with, in the approved report, the
-    addendum sentence when it lists an answer typed or chosen outside the document."""
+    addendum sentence when it lists an answer typed or chosen outside the document - the kinds the answer step gives
+    named as such unless the step was off and every answer typed (the snapshot's offers False): then the practice's
+    typed answers alone, and the sentence without the choice."""
     out: dict = {}
     pointers = any(extra.get('pointers') or extra.get('second') for extra in extras.values())
     if dx or pointers:
@@ -543,10 +554,12 @@ def _release_3_sections(r3, kind, dx, dx_rows, extras, text_source) -> dict:
     if kind == APPROVED:
         used = r3.get('used') or []
         if used:
+            typed_only = r3.get('offers') is False  # the answer step off, every answer typed (release_3_snapshot)
             out.update(answers_title='Answers this coding review used',
-                       answers_side_note='Found in the document, typed or chosen',
+                       answers_side_note=TYPED_NOTE if typed_only else USED_NOTE,
                        answers=tuple(_used_entry(entry, text_source) for entry in used),
-                       answers_closing=ADDENDUM if any(entry['kind'] in ('typed', 'chosen') for entry in used) else '')
+                       answers_closing=(TYPED_ADDENDUM if typed_only else ADDENDUM)
+                       if any(entry['kind'] in ('typed', 'chosen') for entry in used) else '')
     else:
         found = r3.get('found') or []
         if found:

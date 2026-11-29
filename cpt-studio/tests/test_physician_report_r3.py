@@ -863,7 +863,8 @@ class ReusedDraftCopyTests(r.CustomerCase, TestCase):
                 self.assertIs(again['current'], True, 'the page lists this very copy as current')
                 self.assertEqual(again, made, 'the 200 answers the stored copy in the shape the page lists it')
                 self.assertEqual(self.listed(client, enc), [again])
-        # the control: an approved report's state carries no step, and its 200 said current before
+        # the control: an approved report that lists no answer carries no step (one whose answers were all typed does:
+        # tests/test_r3_answer_step_off.py), and its 200 said current before
         with self.features('show'):
             enc, user = self.searched_in(f.GI)
             client = self.client_for(user)

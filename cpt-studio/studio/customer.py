@@ -985,8 +985,8 @@ def export_current(export, latest_round_id, last_decision_at=None, step=None) ->
     """Whether ``export`` is current: made from the latest round, and no decision on that round recorded after it - and
     (release 3) nothing else it prints changed since: the state it carries is the state now (changed_since, the lead's
     D-X-84; with_changed_after reads both in the same statement as the export, and an export read without them is judged
-    as before). ``step``: whether the answer step is on now for the document's workspace (answer_step), which a draft's
-    state is checked against - read by the caller only when a draft needs it (wants_step). A decision locks the
+    as before). ``step``: whether the answer step is on now for the document's workspace (answer_step), which a report's
+    state is checked against - read by the caller only when a report needs it (wants_step). A decision locks the
     document's row, as making a report does, so the two never overlap and their times order them. The page's rule, and
     the rule a request for the same report reuses a stored copy by (release 1, C5: studio.exports)."""
     return (export.round_id == latest_round_id
@@ -1003,7 +1003,7 @@ def export_current(export, latest_round_id, last_decision_at=None, step=None) ->
 # report's snapshot, in the same transaction, so what a report prints is never older than the state it records: a
 # change committed between the two only makes the next request make it again.
 EXPORT_MADE = 'export.created'  # the audit row exports.create writes beside the export, in its transaction
-MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_state; a draft adds 'offers')
+MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_state; a report adds 'offers')
 
 
 def report_state(encounter_id) -> dict:
@@ -1028,17 +1028,20 @@ def report_state(encounter_id) -> dict:
 
 
 def answer_step(workspace) -> bool:
-    """Whether the answer step is on now for ``workspace`` (feature_modes: 'show' or 'auto', inside the features' scope):
-    what a draft lists of the answers found in the document follows it (studio.exports.release_3_snapshot)."""
+    """Whether the answer step is on now for ``workspace`` (feature_modes: 'show' or 'auto', inside the features'
+    scope - studio.features.for_workspace, the reader the coding job's rule 1 asks too, studio.jobs._answer_plan): what
+    a draft lists of the answers found in the document follows it, and what an approved report whose answers were all
+    typed says of them (studio.exports.release_3_snapshot)."""
     return feature_modes(workspace)[1] != OFF
 
 
 def wants_step(export) -> bool:
-    """Whether checking ``export``'s state needs the answer step now (answer_step): a draft whose state says whether it
-    listed what its round offers of the answers found ('offers' True or False, D-X-84; None when the round offers none,
-    so the step's switch changes nothing it prints)."""
+    """Whether checking ``export``'s state needs the answer step now (answer_step): a report whose state says which way
+    what it prints followed the step ('offers' True or False, D-X-84) - a draft, whether it listed what its round offers
+    of the answers found; an approved report whose answers were all typed, whether it named the kinds the step gives
+    (INT-PREP's refutation of 2ba08eb7e, finding 2) -; None when the step's switch changes nothing it prints."""
     made = getattr(export, 'made_from', None)
-    return export.kind == Export.DRAFT and isinstance(made, dict) and made.get('offers') is not None
+    return isinstance(made, dict) and made.get('offers') is not None
 
 
 def changed_since(export, step=None) -> bool:
@@ -1048,7 +1051,9 @@ def changed_since(export, step=None) -> bool:
     another set of installed ICD-10-CM releases (D-F-40: the report printed what that check said then); for a draft
     whose round offers answers found in the document, the answer step switched on or off (``step``: the draft lists
     them only with it on, as the page shows them - refutation round 2, repairs-1; a switch between 'show' and 'auto'
-    changes nothing it prints). A state that cannot be read makes the report again. A report stored before D-X-84
+    changes nothing it prints), and likewise for an approved report whose answers were all typed (it names the kinds
+    the step gives only with it on: INT-PREP's refutation of 2ba08eb7e, finding 2). A state that cannot be read makes
+    the report again. A report stored before D-X-84
     carries none and is judged by refutation round 1's time marks (answered_after, loaded_after). False for an export
     read without the marks: judged as before."""
     if not hasattr(export, 'made_from'):
@@ -1063,7 +1068,7 @@ def changed_since(export, step=None) -> bool:
     if hasattr(export, 'lists_now') and not _same_versions(made.get('lists'), export.lists_now):
         return True
     offers = made.get('offers')
-    return export.kind == Export.DRAFT and offers is not None and offers is not step
+    return offers is not None and offers is not step
 
 
 def _same_versions(stored, now) -> bool:
@@ -1100,9 +1105,9 @@ def reports_json(encounter, round_, decided=_NOT_READ) -> list:
     ``decided`` - when the newest decision on it was recorded, revokes included (None: none was), as encounter_json reads
     it from the round's decisions (release 2, R2-25); read here (last_decision_at) when not given. Release 3: each
     export carries with_changed_after's marks - the state it was made from and the state now (D-X-84) -, read in the
-    same statement (D-F-23: none added); the answer step is read only for a draft whose state needs it (wants_step), from
-    the workspace the API loads with the encounter and its category - no statement there (the practice export, which
-    reads documents without their workspace, pays for it then)."""
+    same statement (D-F-23: none added); the answer step is read only for a report whose state needs it (wants_step),
+    from the workspace the API loads with the encounter and its category - no statement there (the practice export,
+    which reads documents without their workspace, pays for it then)."""
     exports = list(with_changed_after(Export.objects.filter(encounter_id=encounter.pk).order_by('-created_at', '-pk')
                                       .only('pk', 'kind', 'fmt', 'filename', 'created_at', 'round_id'), round_))
     if decided is _NOT_READ:
