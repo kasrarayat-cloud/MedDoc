@@ -6832,3 +6832,54 @@ after. The old program's records stay as history; the judge is given the new pro
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's fix agent for the lead,
 session 799ffbc5.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-127 to D-X-129 (the lead's decisions-24), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` for the lead (session 799ffbc5) by lane DX's principle fix agent,
+documents only, in the first commit of the fix it governs. Decisions-24 follow the adversarial pass over the DX class
+fix (883344673), its repair (6c8427119) and the repair's checker, which showed the first-listed sentence converging
+badly: D-X-127 states the first-listed rule by principle, not by arms, in both DX texts (the Guidelines' outpatient
+section and their Z-code rules; the kind of encounter decided from the facts the provider states), superseding
+D-X-122's arm wording, with guideline-4's procedure-codes sentence, the later rules, the checker's disagree reason and
+guideline-5's pointer latitude kept; D-X-128 keeps the repair's other parts (D-X-123's release block and its
+later-pass reuse, the one-line titles, D-X-124's pointer limit, every tests-only repair), re-pinning what moves, flags
+off byte for byte release 2; D-X-129 orders a focused pass (one guideline lens, two independent finders, each finding
+re-tested, a repair only if a finding is real, one checker, findings by file path). The closed set of rulings is
+D-X-35 to D-X-129 and decisions-2 to -24. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-24.md` (`b06a95d626864d651be679c22132a4286d383e28bc34b18ab22892214070ddfe`).
+
+#### `R3-LEAD-DECISIONS-24.md`, copied verbatim
+
+# Release 3: the lead's decisions, 24 (2026-11-29 ~07:05Z, after the DX class fix's adversarial pass)
+
+The fix of decisions-23 (head 883344673), its pass (13 real findings: 2 HIGH, 5 MEDIUM, 6 LOW), its repair (head
+6c8427119: 12 repaired or judged; guideline-1 HIGH held for this ruling) and its checker (1 MEDIUM new: the Z15
+genetic-susceptibility qualifier; 2 LOW new) show the first-listed sentence converging badly: each enumerated arm and
+bound opens the next gap (feedback: word-list repairs do not converge; rule by principle, not enumeration).
+
+**D-X-127 · The first-listed rule by principle, not by arms (supersedes D-X-122's arm wording).** In READER_SYSTEM_DX
+the whole first-listed sentence (its arms and bounds) becomes: list first the diagnosis chiefly responsible for the
+service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their Z-code rules (I.C.21)
+sequence it - for a procedure, its reason, or the confirmed postoperative diagnosis when it differs; decide what kind
+of encounter it is (a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a
+condition that still exists, or another kind the Guidelines name) from the facts the provider states (why the exam was
+done, what was treated and whether it is gone, what the patient has now), not from the word the note uses for the
+visit and never from a practice's or a payer's preference; then sequence the codes as the Guidelines direct for that
+kind of encounter. Kept as repaired: "This never settles the procedure codes ..." (guideline-4); the coexisting,
+integral-sign, history, link, interpreted-report and required-character rules; every quote rule. CHECKER_SYSTEM_DX's
+pointer rule takes the same principle; its disagree reason stays "a condition treated before that no longer exists,
+coded as current"; guideline-5's pointer latitude stays. guideline-1 (held), the Z15 finding and the checker's two
+lows are judged against this text by a focused pass, not repaired as arms.
+
+**D-X-128 · Kept from the repair.** D-X-123's release block and its later-pass reuse (request-0), the one-line titles
+(request-3), D-X-124's pointer limit, every tests-only repair. Re-pin what moves; flags off byte for byte release 2.
+
+**D-X-129 · The focused pass.** One guideline lens, two independent finders (a GI encounter matrix; the other
+specialties' encounters and the Z-code chapters), each finding re-tested; then a repair only if a finding is real, and
+one checker. Findings travel by file path, never sliced into a prompt (the last round's repair saw 2 of 13).
+
+**The closed set of rulings** becomes D-X-35 to D-X-129 and decisions-2 to -24.
+
+(Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's principle fix agent for
+the lead, session 799ffbc5.)
