@@ -1069,16 +1069,21 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
     def test_every_other_line_of_an_unread_round_goes_to_a_person(self):
         # fail-closed, as D-X-83 had it: a line the reader proposes (ready, needs_answer), one whose status is not
         # exactly one the instructions allow or that has none, and every line the checker added - one it wrote
-        # not_supported too - goes to needs_review; only the reader's own not_supported line keeps its status (the
-        # reader's reply read exactly, reader_read, as in the stop)
+        # not_supported or needs_answer too - goes to needs_review; only the reader's own not_supported line keeps its
+        # status (the reader's reply read exactly, reader_read, as in the stop). Not exactly the status: written
+        # folded (D4, D5), none (D6), padded (D7), as a list of one (D8), or a status the reader is not given (D9) -
+        # refutation falsegreen-0: each mutant loosening "exactly" now meets a row it moves
         no_status = {key: value for key, value in f.diagnosis('K57.33').items() if key != 'status'}
         reader = f.reader_result([f.code('45385')], diagnoses=[
             f.diagnosis('K63.5'), f.diagnosis('K62.1', 'needs_answer'), f.diagnosis('K57.30', 'not_supported'),
-            f.diagnosis('K57.31', 'Not_Supported'), f.diagnosis('K57.32', 'not supported'), no_status])
+            f.diagnosis('K57.31', 'Not_Supported'), f.diagnosis('K57.32', 'not supported'), no_status,
+            f.diagnosis('K57.90', 'not_supported '), f.diagnosis('K57.91', ['not_supported']),
+            f.diagnosis('K57.92', 'needs_review')])
         checker = codes_only({
             'diagnosis_reviews': [f.dx_review(f'D{number}', item['code'], status=item.get('status') or 'ready')
                                   for number, item in enumerate(reader['diagnoses'], start=1)],
-            'missed_diagnoses': [f.diagnosis('K21.9'), f.diagnosis('K29.70', 'not_supported')]})
+            'missed_diagnoses': [f.diagnosis('K21.9'), f.diagnosis('K29.70', 'not_supported'),
+                                 f.diagnosis('K29.50', 'needs_answer')]})
         parsed = result.read_reader(r.dx_reader_message(reader)), result.read_checker(r.dx_checker_message(checker))
         unread = result.combine(*parsed, diagnoses=True, sections_read=False, reader_read=True)
         self.assertEqual([(row['line'], row['listed_status'], row['status'], row.get('studio_reason'))
@@ -1089,15 +1094,20 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
                           ('D4', 'Not_Supported', 'needs_review', result.SECTIONS_UNREAD),
                           ('D5', 'not supported', 'needs_review', result.SECTIONS_UNREAD),
                           ('D6', None, 'needs_review', result.SECTIONS_UNREAD),
+                          ('D7', 'not_supported ', 'needs_review', result.SECTIONS_UNREAD),
+                          ('D8', ['not_supported'], 'needs_review', result.SECTIONS_UNREAD),
+                          ('D9', 'needs_review', 'needs_review', result.SECTIONS_UNREAD),
                           ('E1', 'ready', 'needs_review', result.SECTIONS_UNREAD),
-                          ('E2', 'not_supported', 'needs_review', result.SECTIONS_UNREAD)])
+                          ('E2', 'not_supported', 'needs_review', result.SECTIONS_UNREAD),
+                          ('E3', 'needs_answer', 'needs_review', result.SECTIONS_UNREAD)])
         # and read exactly, the same answers combine as before: each agreed line keeps the reader's status where the
         # instructions allow it, the checker's lines go to a person, and no line carries CPT Studio's reason
         read = result.combine(*parsed, diagnoses=True)
         self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in read['diagnoses']],
                          [('D1', 'ready', None), ('D2', 'needs_answer', None), ('D3', 'not_supported', None),
                           ('D4', 'needs_review', None), ('D5', 'needs_review', None), ('D6', 'needs_review', None),
-                          ('E1', 'needs_review', None), ('E2', 'needs_review', None)])
+                          ('D7', 'needs_review', None), ('D8', 'needs_review', None), ('D9', 'needs_review', None),
+                          ('E1', 'needs_review', None), ('E2', 'needs_review', None), ('E3', 'needs_review', None)])
 
     # the reader's reply in the instructions' form, and four replies of it the round cannot read exactly, each by one
     # line: prose led by "diagnosis" and a label number, prose led by "Dx", a D2 marker naming another code than its
