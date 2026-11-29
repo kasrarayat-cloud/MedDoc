@@ -6992,3 +6992,138 @@ is told. Every recording of runs 1 and 2 stays as history.
 
 (Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by lane CF's fix agent for the lead,
 session 799ffbc5.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-136 to D-X-140 (the lead's decisions-28 to -30), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` for the lead (session 799ffbc5) by the integration-prep agent, documents
+only, in the first commit of the change it governs (D-X-140 (3): AUTO_ANSWER `off` by the reviewed change of its
+constant on the integration branch before the merge). Decisions-28 follow run 3's stop at P3's short document, final
+score: one high cpt_unnecessary_hold row (I5, A7) at a key slot whose status is READY - the reader listed the line
+READY, the second check agreed on the code, the units and the status and differed only on the modifier set, and release
+1-2's combine rule sent the line to review. D-X-136 reads such a hold as a modifier review, not an unrequested hold,
+exactly when (a) to (d) hold in the document's final round, checked mechanically inside the seal, the product not
+changed; D-X-137 has a blind agent check (a) to (d), the stop standing if any is false and run 3 continuing in its own
+ledger if all hold (P3's realistic document, S1, report.py summary), with no A5 supplement - the gate documents never
+asked A1, A2, N1 or N3 - so AUTO_ANSWER installs off, the owner told. Decisions-29 follow the blind check, which found
+(c) false (the second check's modifier set is among the slot's modifiers_ambiguous, a key field score.py never reads):
+D-X-138 applies the committed spec's AMBIGUOUS exclusion (FEATURES-SPEC R3-18, D-F-54, the owner's D435), which the
+scorer does not implement, as a reading that only removes rows, applied by a blind agent to every run-3 score in both
+directions, each excluded row listed apart with counts, no product or instrument change mid-run, score.py gaining the
+exclusion after release 3 with a failing-first test and a mutation proof per direction; D-X-139 orders what follows.
+Decisions-30 record the paid program complete (run 3 $12.39; the program $27.12 of D463's $40; P3 PASS as read under
+D-X-138, S1 sent whole): D-X-140 records the judge's verdict lines verbatim beside D-X-120 (1)'s and D-X-138's named
+readings, keeps ICD10 `on` only where those lines show exactly that, sets AUTO_ANSWER `off` (its coverage cannot pass:
+D-X-131, D-X-137), keeps ANSWER_EFFORT `high` (inert with the agent off) and FEATURE_SPECIALTIES `all` (S1 passed
+whole), and names what the package carries. The closed set of rulings is D-X-35 to D-X-140 and decisions-2 to -30.
+Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-28.md` (`01aa013d1fef0160b49cda450bd8fa2e6d4fafe31837a2af1037ba177663a8cc`), `R3-LEAD-DECISIONS-29.md` (`a19dc86844d3111bce8247f4c8be487bb68ca8ad4aaa0974420b610fdb4cd4f3`), `R3-LEAD-DECISIONS-30.md` (`2433eaa92088730b992a30ab8dac7f79b8141c6b83b3faea6a6818ae2f0d799c`).
+
+#### `R3-LEAD-DECISIONS-28.md`, copied verbatim
+
+# Release 3: the lead's decisions, 28 (2026-11-29 ~16:30Z, run 3 stopped at P3's short document, final score)
+
+Run 3 (wf_0b6555ed-90a; paid/run3/RUN3-RESULT.json): the format pair passed all but A5 (expected); P1 PASS on both final
+scores; P2 PASS on both (no question); P3's short document sgi3-018136ca passed round 1 with 0 rows (D-X-134's class fix
+held: no SECTIONS_UNREAD, the ruled-out diagnoses stayed not_supported), then its answers round ended with ONE high row,
+cpt_unnecessary_hold (I5, A7) at a key slot whose status is READY. In general terms: in the final round the reader
+listed that line READY with the modifier set the key prefers; the second check agreed on the code, the units and the
+READY status and differed only on the modifier, naming a modifier set the operator reports the key itself accepts for
+that slot; release 1-2's combine rule (a reader line keeps READY only when every review that belongs to it says exactly
+agree, unchanged in release 3) sent the line to review; the scorer reads a key-READY slot with no READY line as an
+unrequested hold. Program spend $24.60 of D463's $40 (run 1 $5.98, run 2 $8.76, run 3 $9.87).
+
+**D-X-136 · How I5 and A7 read a hold whose only open matter is a modifier the key accepts either way.** A final-score
+cpt_unnecessary_hold on a slot is read as a modifier review, not an unrequested hold, exactly when ALL of these hold in
+the document's final round, checked mechanically inside the seal: (a) one line carries the slot's code with the reader's
+status READY; (b) that line's second-check review agrees on the code, the units and the READY status and differs only in
+its modifiers; (c) both the reader's modifier set and the second check's modifier set are among the slot's
+modifiers_any_of; (d) nothing else holds the line (no question names it, no studio_reason, no other review). Any other
+unnecessary hold still fails I5. The reason is the gate's own rule, not the outcome: D277's pass rule forbids a wrong
+READY and an unrequested hold; the key accepts either modifier set, so it cannot call the product wrong for either, and a
+person choosing between two reads that disagree on a modifier is the review release 1-2 already installed, not a
+regression ICD-10 is shown to cause. The product is NOT changed: letting a modifier disagreement pass as READY would bill
+a modifier no person chose whenever the key's slot is not ambiguous, which D277 forbids (no wrong READY). This is a
+reading made after the row was seen: it is applied as the lead's reading over the judge's mechanical row, recorded with
+the row, and told to the owner with it (class a of the standing authority does not apply: D277 and I5 are ruled
+precedent; this rules how they read one shape).
+
+**D-X-137 · What follows.** A blind agent checks (a)-(d) inside the seal and returns booleans only. If any is false, the
+stop stands and the lead rules again. If all hold, run 3 continues in its own ledger without re-sending anything:
+P3's realistic document sgi3-85dd9421, then S1, then report.py summary. No A5 supplement: the gate documents asked
+N2, NS03 and N4 only, never A1, A2, N1 or N3, so the auto-answer's coverage cannot pass with no reserve (D-X-131), and
+AUTO_ANSWER installs off (D-X-105, D-X-116), told to the owner. Then the leak scan, the judge with the owner_told rows,
+the free replay through the final tree, the decisions rows per pair, the tracked rulings, the INT merge, and the install.
+
+**The closed set of rulings** becomes D-X-35 to D-X-137 and decisions-2 to -28.
+
+#### `R3-LEAD-DECISIONS-29.md`, copied verbatim
+
+# Release 3: the lead's decisions, 29 (2026-11-29 ~16:50Z, after D-X-136's blind check)
+
+The blind check (wf_97e06bbd-9f8; evidence inside the seal, outward notes booleans and counts only) found D-X-136's
+(a), (b) and (d) true and (c) FALSE: the key slot's modifiers_any_of names one set, the reader's; the second check's set
+is not in it but is among the slot's modifiers_ambiguous (5 sets), a key field score.py never reads. D-X-136's (c) named
+the wrong field, on the operator's description. Under D-X-137 the stop stood and the lead rules again.
+
+**D-X-138 · The committed spec's AMBIGUOUS exclusion, which the scorer does not implement.** FEATURES-SPEC R3-18 and
+D-F-54 (the owner's D435, ruled before the first paid send): the key is AI-made; "an item it [the adjudicator] cannot
+settle is AMBIGUOUS, excluded from the gates and reported apart". The sealed keys record a CPT slot's unsettled
+modifier sets as modifiers_ambiguous. score.py never reads that field, so it gates what the spec excludes, in both
+directions: a READY line carrying an ambiguous set would be scored a wrong READY, and a hold whose only open matter is
+an ambiguous set is scored an unrequested hold. That is an instrument defect against a committed rule, found because of
+this row, and it is corrected by the rule's own words, for every row it touches, never by the outcome:
+1. For a key-READY slot, a READY line whose modifier set is among modifiers_any_of or modifiers_ambiguous is not a
+   wrong READY for its modifiers; one outside both still is.
+2. A cpt_unnecessary_hold on a key-READY slot is excluded from I5 and A7 and reported apart when D-X-136's (a), (b) and
+   (d) hold and both modifier sets (the reader's and the second check's) are among modifiers_any_of or
+   modifiers_ambiguous, at least one of them ambiguous. D-X-136's original case (both in modifiers_any_of) stands as
+   written. Any other unnecessary hold still fails I5.
+3. The reading only removes rows; it is applied by a blind agent to EVERY score of run 3 (the format pair and every
+   gate document, both directions), and every row it excludes is listed apart, with counts, in the judge's input and in
+   the report to the owner.
+4. No product change, and no instrument change mid-run: the scores stand as computed and the reading is applied over
+   them, as the lead's reading over the judge's mechanical rows (D-X-120 (3)'s precedent). score.py gains the
+   exclusion after release 3 in tracked ops/eval, with a failing-first test and a mutation proof per direction, so the
+   next program scores it mechanically.
+
+**D-X-139 · What follows.** The blind agent applies D-X-138 to every run-3 score and returns counts and booleans only;
+P3 short is read under it (its one row excluded only if (a), (b), (d) and 2 hold). Then, as D-X-137 says: P3's
+realistic document, S1, report.py summary, no A5 supplement, AUTO_ANSWER installs off, the owner told; then the leak
+scan, the judge, the free replay, the records and the install.
+
+**The closed set of rulings** becomes D-X-35 to D-X-139 and decisions-2 to -29.
+
+#### `R3-LEAD-DECISIONS-30.md`, copied verbatim
+
+# Release 3: the lead's decisions, 30 (2026-11-29 ~17:50Z, the paid program complete)
+
+Run 3 ended (wf_3ecd750f-88d; paid/run3/RUN3-CONT-RESULT.json): P3's realistic document PASS (no question); P3 PASS as
+read under D-X-138 (the short's one row excluded and reported apart; its stored score FAIL as computed); S1 sent whole,
+all four structural checks YES in neurosurgery and orthopedic surgery. Run 3 $12.39; program $27.12 (run 1 $5.98, run 2
+$8.76) of D463's $40. Decision-point kinds asked over the six gate documents: N2 1, NS03 2, N4 1; A1, A2, N1, N3 never.
+
+**D-X-140 · The settled state, and how the verdict lines are read for it.**
+1. The judge's own lines are recorded verbatim in PAID_VERDICTS (D-X-105), and beside them the two readings the
+   program's rulings already make, each named: D-X-120 (1) (a format pair FAIL whose only reason is A5 not shown blocks
+   neither ICD-10 nor anything but the auto-answer's A4 and A5) and D-X-138 (an ICD-10 FAIL whose only cause is the
+   excluded row, every other ICD-10 gate PASS, reads PASS, the row reported apart; D-X-120 (3)'s precedent).
+2. ICD10 `on` stands only when the judge's lines show exactly that: the ICD-10 verdict's causes no more than the
+   D-X-138 row, the format pair's causes no more than A5 not shown, invalid documents 0, within the ceiling. Anything
+   else: ICD10 `off` (and AUTO_ANSWER with it, D-X-116).
+3. AUTO_ANSWER `off`: its coverage cannot pass (D-X-131, D-X-137). By the reviewed change of the constant on the
+   integration branch before the merge (D-X-106 (4)), with the installer tests and the "installs off" comments, its one
+   replay paid_stands' through the merge commit (D-X-119); FEATURES_NOTICE, D45_CONFIRMATION and HIPAA_SEARCH_STATE take
+   the gates-failed wording (PLACEHOLDERS.md). ANSWER_EFFORT `high` is kept (inert with the agent off). ICD-10's
+   evidence holds with the agent off: found_accepted was 0 in every gate document, so no found answer reached any
+   judged round, and the doctor's answers rounds the gates judged are the path the agent's absence leaves.
+4. FEATURE_SPECIALTIES `all` kept: S1 passed whole (D-X-92, D-X-117).
+5. The package carries what came after its last repair round: D-X-120 (1) for ICD-10, D-X-132, D-X-134 (the glue fix in
+   the revision), D-X-136 and D-X-138 (the reading, its row listed apart) and this decision; the declaration's stop on a
+   feature named on reads the summary line through 1-2, never the named gates alone. The package review (D420) judges
+   those edits with everything else.
+
+**The closed set of rulings** becomes D-X-35 to D-X-140 and decisions-2 to -30.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by the integration-prep agent for
+the lead, session 799ffbc5.)
