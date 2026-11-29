@@ -480,7 +480,10 @@ RELEASE_3_BLOBS = {
     # request's bytes move and no pin moves; the finder's and the answer checker's requests of the shape above move
     # only where the line ends not_supported - a reader-unread round's line an exact read sends to a person is
     # listed needs_review again, as at dce028d5d144b5f7; it was 4767e21bbbd4f1cc)
-    'studio/fable/result.py': '4f68eb726f85b844495b19bb8ddf35f2ff6c1230',
+    # (lane CF repair, 2026-11-29: two docstrings of that repair made exact - diagnosis_sections_read's and
+    # _unread_status's -, the code unchanged: its syntax tree without docstrings is 4f68eb72's; it was
+    # 4f68eb726f85b844)
+    'studio/fable/result.py': 'ee723c060ca860c7aa04a1c25d88a85c4ae33a70',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
