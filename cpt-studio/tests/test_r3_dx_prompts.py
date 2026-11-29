@@ -28,11 +28,12 @@
   the principle, in the ruling's words, and the checker's pointer rule takes the same principle; the rules D-X-127 keeps
   are whole and in their places; no arm or bound of the text it supersedes (6c8427119's: the follow-up arm and its
   bounds, the screening and symptom arms, the category sentence) is in either text.
-- The focused pass over D-X-127 (the lead's D-X-129) and its repair (lane DX principle repair;
-  FocusedPassRepairTests), principle wording only - no arm, case list or code list: in both texts the
-  procedure clause yields where the classification's conventions or the Guidelines' general or
-  chapter-specific rules sequence the codes otherwise, IV.A's own precedence attached to the clause it
-  governs (gi-0).
+- The focused pass over D-X-127 (the lead's D-X-129) and its repair (lane DX principle repair; FocusedPassRepairTests),
+  principle wording only - no arm, case list or code list: in both texts the procedure clause yields where the
+  classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise, IV.A's
+  own precedence attached to the clause it governs (gi-0); and the facts the kind of encounter is decided from say
+  whether what was treated is gone or still under care during its healing or recovery phase, the kinds as D-X-127 rules
+  them (other-0).
 Synthetic text only; nothing reaches the network."""
 import inspect
 import json
@@ -114,7 +115,15 @@ PROCEDURE_CLAUSE = 'for a procedure, its reason, or the confirmed postoperative 
 # first, I.C.21.c.5; a convention's code-first note is followed, I.A.13)
 IV_A_PRECEDENCE = (", unless the classification's conventions or the Guidelines' general or chapter-specific rules "
                    'sequence the codes otherwise (IV.A)')
-PRINCIPLE = once(D_X_127, PROCEDURE_CLAUSE, f'{PROCEDURE_CLAUSE}{IV_A_PRECEDENCE}')
+TREATED_AND_GONE = 'what was treated and whether it is gone'
+# other-0: the fact that separates aftercare, or an injury's care while it heals or recovers, from a follow-up once the
+# condition is gone (I.C.21.c.7, I.C.19.a, I.C.21.c.8), in the Guidelines' own words, among the facts the kind of
+# encounter is decided from; the kinds stay as D-X-127 rules them (KINDS: no kind, arm or bound is added)
+STILL_UNDER_CARE = ' or still under care during its healing or recovery phase'
+KINDS = ('(a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that '
+         'still exists, or another kind the Guidelines name)')
+PRINCIPLE = once(once(D_X_127, PROCEDURE_CLAUSE, f'{PROCEDURE_CLAUSE}{IV_A_PRECEDENCE}'),
+                 TREATED_AND_GONE, f'{TREATED_AND_GONE}{STILL_UNDER_CARE}')
 READER_PRINCIPLE = f'L{PRINCIPLE[1:]}.'
 CHECKER_OPENING = ('For each code line, give the diagnoses that support it, the primary first, naming listed or missed '
                    'diagnoses:')
@@ -573,7 +582,8 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
             for part in (PRINCIPLE[1:], CODING_NOT_AN_INFERENCE, PROCEDURE_CODES, RELEASE_IN_FORCE, LESS_SPECIFIC,
                          TREATED_BEFORE_AS_CURRENT, POINTER_LIMIT, POINTER_CHOICE, 'Section IV', 'I.C.21', 'Z-code',
                          'kind of encounter', 'still exists', 'what the patient has now', 'chiefly responsible',
-                         IV_A_PRECEDENCE, 'IV.A', 'chapter-specific'):
+                         IV_A_PRECEDENCE, 'IV.A', 'chapter-specific', STILL_UNDER_CARE,
+                         'healing or recovery'):
                 with self.subTest(name=name, part=part[:40]):
                     self.assertNotIn(part, text)
             self.assertEqual(text, getattr(release2.module('prompts'), name))
@@ -693,6 +703,20 @@ class FocusedPassRepairTests(SimpleTestCase):
                               'encounter it is (', text)
                 self.assertEqual(text.count(PROCEDURE_CLAUSE), 1)
                 self.assertEqual(text.count('(IV.A)'), 1)
+
+    def test_the_facts_say_whether_what_was_treated_is_still_under_care_while_it_heals_or_recovers(self):
+        # other-0: the fact that separates aftercare (I.C.21.c.7), or an injury's care in its healing or recovery
+        # phase (I.C.19.a), from a follow-up once the condition is fully treated and gone (I.C.21.c.8), named in the
+        # Guidelines' own words among the facts the kind of encounter is decided from - once in each text, in its
+        # place; the kinds are D-X-127's, unchanged (no kind, arm or bound added)
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(STILL_UNDER_CARE), 1)
+                self.assertEqual(text.count(KINDS), 1)
+                self.assertIn(f'decide what kind of encounter it is {KINDS} from the facts the provider states '
+                              f'(why the exam was done, {TREATED_AND_GONE}{STILL_UNDER_CARE}, what the patient has '
+                              'now), not from the word the note uses for the visit', text)
 
 
 class ReleaseInForceBlockPlacementTests(SimpleTestCase):
