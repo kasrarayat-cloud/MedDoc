@@ -9,7 +9,11 @@ mobile: their patches and evidence under ~/quillmd-front-mobile-20261129/), the 
 `python3 -I -B front/quillmd/deploy/frontdeploy.py manifest --repo . --kind update --write-declaration docs/foundation/mutations/20261129-quillmd-front-page-update-1.md`,
 run after front/quillmd/site/ and the act are final. The act refuses this file while a double-brace placeholder is
 left in it, and refuses any byte that differs from the manifest. The lead adds the DECISIONS.md numbers and times of
-the owner's two messages below (they reached this builder through the lead's brief and the workflow's relay). -->
+the owner's two messages below (they reached this builder through the lead's brief and the workflow's relay).
+Amended 2026-11-29 by the repair subagent of the same session after the refutation pass over 90e8bb1f (twelve real
+findings, ids act-0 to act-4 and intro-0 to intro-6; the record is ~/quillmd-front-mobile-20261129/REPAIR.md): the
+previous-release line in the Baseline, the snapshot, the signals paragraph, the rollback's exit 5, the budget, the
+release name, the intro's behaviour and the measurements; the manifest was filled again by the command above. -->
 
 HIPAA impact: none: a static public marketing page; no application, database, container or clinical path is
 touched, and the page carries no patient data (every sample on it is marked "Made-up sample").
@@ -65,20 +69,29 @@ the act always waits for (up to 33 s). Per phase, in seconds:
 
 | phase | worst case | its steps (count x worst case each) |
 |---|---|---|
-| PRE | 785 | image 1x20; git 7x20; helper 5x35; read-only 4x20; HTTP probe 1x245; check-cotenants 1x125 |
+| PRE | 805 | image 1x20; git 8x20 (the snapshot is the eighth); helper 5x35; read-only 4x20; HTTP probe 1x245; check-cotenants 1x125 |
 | STAGE | 268 | tar 1x65; stage 1x113; helper 2x35; read-only 1x20 |
 | SWAP | 68 | swap 1x68 |
 | POST | 520 | HTTP probe 1x245; check-cotenants 1x125; read-only 4x20; helper 2x35 |
 | rollback | 310 | stopping the running step 1x37; swap back 1x68; read-only 1x20; HTTP probe 1x185 |
 
-NEED = the five phases + 120 s margin = 2071 s, rounded up to the minute: 2100. The act refuses a smaller ceiling in
-PRE, and starts the SWAP only while the time left covers SWAP, POST and a full rollback (NEED_C = 1018 s). A signal
-(an operator's TERM, a lost terminal's HUP, the door's TERM 15 s before its KILL) stops the running step's process
-group (TERM, KILL after 3 s) and, for a root step, removes its container and waits until `docker ps -a --filter
-name=<it>` lists nothing; then: in PRE exit 1; in STAGE exit 3 (current untouched); after the swap began, the
-rollback. Within 20 s of the ceiling the rollback is the fast one (the swap back only; worst case 95 s) and says so;
-otherwise the full one, HTTP checks included. **A signal during the rollback is ignored** (`trap '' TERM INT HUP` from
-its first line); its steps keep their bounds.
+NEED = the five phases + 120 s margin = 2091 s, rounded up to the minute: 2100. The act refuses a smaller ceiling in
+PRE, and starts the SWAP only while the time left covers SWAP, POST and a full rollback (NEED_C = 1018 s).
+
+**Signals.** A TERM, INT or HUP that reaches the act itself (the door's ceiling, TERM 15 s before its KILL, or an
+operator's `kill -TERM <the act's pid>`, the pid in its receipts directory's name `<UTC>-<pid>-update`) stops the
+running step's process group (TERM, KILL after 3 s) and, for a root step, removes its container and waits until
+`docker ps -a --filter name=<it>` lists nothing; then: in PRE exit 1; in STAGE exit 3 (current untouched); after the
+swap began, the rollback. Within 20 s of the ceiling the rollback is the fast one (the swap back only; worst case
+95 s) and says so; otherwise the full one, HTTP checks included. **A signal during the rollback is ignored**
+(`trap '' TERM INT HUP` from its first line); its steps keep their bounds. **The door runs the act in timeout's own
+process group, so a Ctrl-C or a hangup of the door's terminal, or a TERM sent to the door, ends the door alone**
+(no FINISHED line): the act runs on to its own end, done or its own rollback on a failed check, and its receipts
+(`act.log`, `result.txt`, which name this declaration and its commit) are the record. So the lead runs the door
+inside tmux, and stops the act by signalling the act's pid, **never timeout or its group** (timeout then KILLs the
+act 15 s later, mid-rollback). Measured on the repaired tree in the repair lab (below): a HUP to the door's process
+group 2 s into POST: the door exits 129 with no FINISHED line, the act ends `exit=0` on its own; a TERM to the act's
+pid there: the full rollback, exit 4.
 
 The three root steps (stage, swap, and the swap back if it comes to that) each run as one named container through
 the documented route, as in the first act: `docker create --name <it> --rm -i --pull=never --network none
@@ -88,22 +101,37 @@ step reads as the invoking user (inspect.sh, list.sh, etc-state.sh nosha, worker
 Every HTTP probe is a GET or HEAD, bounded (5 s connect, 10 s total), and carries no Origin header. Expected wall
 time: under a minute. The act prints the door's completion sentinel at its end.
 
+**The act reads the checkout once.** Right after its checkout checks it copies the commit it runs from (`git archive`
+of HEAD: the act, steps.sh, the helper, the root steps, nginx/, the site, scripts/check-cotenants.sh, CPT Studio's
+installer and this file; git's objects, not the working tree) into its private receipts (`checkout/`), and from there
+on every helper call, root step's script, tar of the site, expected byte of the listings and the probes, co-tenant
+check and this file's previous-release line is read from that copy, which check-decl judges against the manifest. The
+act-update.sh that runs is one `{ }` group, read whole before any of it runs, and PRE refuses unless it and the
+steps.sh it sourced are HEAD's. So a write to the checkout during the act (another session, an editor) ships nothing
+and runs nothing: measured in the repair lab, site.js, index.html, root/lib.sh, root/swap-from.sh and act-update.sh
+itself rewritten in the checkout right after the manifest check, the act served the declared bytes and ran only the
+declared scripts (and check-decl refused the rewritten checkout afterwards).
+
 The act refuses: a checkout that is not clean or not the top of its tree; an act-update.sh that is not the
-checkout's own; a run outside the door; a declaration commit that is not an ancestor of HEAD; this file untracked or
-modified; any line of the manifest below that differs from the checkout; ACT_TEST_* variables in production; the
-quillmd vhost not QUILLMD_VHOST_AFTER; the installed quillfront file or link not the declared ones; `current` not a
-link to a release directory; the new release already current; anything in /var/www/quillmd-front that is not a
-release, the attic, `current` or an act's own `.current-*` / `.staging-*`; a previous release that is not complete
-and root-owned (the rollback's target); the previous release not served on both hosts with its own bytes and the
-declared headers; `scripts/check-cotenants.sh` not exiting 0.
+checkout's own, or not HEAD's (it or its steps.sh changed as it started); a run outside the door; a declaration
+commit that is not an ancestor of HEAD; this file untracked or modified; any line of the manifest below that differs
+from its copy of HEAD (the programs it runs, scripts/check-cotenants.sh included, and every byte of the site);
+ACT_TEST_* variables in production; the quillmd vhost not QUILLMD_VHOST_AFTER; the installed quillfront file or link
+not the declared ones; `current` not a link to a release directory; the new release already current; anything in
+/var/www/quillmd-front that is not a release, the attic, `current` or an act's own `.current-*` / `.staging-*`; a
+previous release that is not complete and root-owned (the rollback's target); **`current` not on the previous release
+this declaration names, by name and site-tree (the Baseline's line)**; the previous release not served on both hosts
+with its own bytes and the declared headers; `scripts/check-cotenants.sh` not exiting 0.
 
 ## The manifest (what must be found, what ships, and the program that ships it)
 
-The act recomputes this block from the checkout and refuses on any difference, line for line. `quillmd-vhost` is the
-live quillmd vhost (= front/quillmd/deploy/nginx/quillmd.baseline = cpt-studio/ops/install.py's
+The act recomputes this block from its copy of the checkout's commit and refuses on any difference, line for line.
+`quillmd-vhost` is the live quillmd vhost (= front/quillmd/deploy/nginx/quillmd.baseline = cpt-studio/ops/install.py's
 QUILLMD_VHOST_AFTER): never written. `quillfront` and `quillfront-link` are the installed file and link (the first
 act's): the live file must be these bytes, and the act never writes either. `csp` is the Content-Security-Policy
 every answer on the two names must carry, exactly, before and after. `release` is the directory the act creates.
+`program` is every file the act runs, `scripts/check-cotenants.sh` (a PRE refusal and a POST rollback trigger)
+included.
 
 <!-- quillmd-front-manifest:begin -->
 ```text
@@ -114,9 +142,9 @@ quillfront-link /etc/nginx/sites-enabled/quillfront -> /etc/nginx/sites-availabl
 template        sha256=9a941dce7ea1de2b5d654beb9d1357f63811ba666e1b7f8ada2d276afd901190 bytes=2067 front/quillmd/deploy/nginx/quillfront-locations.in
 csp             default-src 'self'; script-src 'self' 'sha256-tXjxI0MNUdEZNCahvwMZoNYfKj+7j/00HTzkfgz9ALE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; form-action 'self'; base-uri 'self'; object-src 'none';
 release         /var/www/quillmd-front/releases/b196b3ea436b (new; named by the first 12 hex digits of the site-tree sha256 below)
-program         sha256=52205799230b03eb4a4880867ace5d8c94c8a9fa79add04ff590ec29398a4f2b bytes=37083 front/quillmd/deploy/act-update.sh
+program         sha256=bd454979638b767e2bb327f24d8cbc9b0bfcb61334681c365b5ad4e8151c9590 bytes=42691 front/quillmd/deploy/act-update.sh
 program         sha256=dfbcc90e8ca93de9df353c95ef40d110896e3383694402ad9a10274f27f32602 bytes=9193 front/quillmd/deploy/steps.sh
-program         sha256=a41181876d384e0ac289467630dda19592121edd58cb3cf52ae57092646702b5 bytes=120852 front/quillmd/deploy/frontdeploy.py
+program         sha256=bf9c3aa70349a5cd997d778ee4873cdd0698d84f4efc803bc8583d4dda6ae5ee bytes=121991 front/quillmd/deploy/frontdeploy.py
 program         sha256=0e7c247864eb78658f5f811959889bda71515ce1161f0bc57687eaf67cca12af bytes=2476 front/quillmd/deploy/root/etc-state.sh
 program         sha256=0a382e864e04d922656334f8b7ce3ca0c248d053864bb16fc73a4bc280f0e0c0 bytes=1751 front/quillmd/deploy/root/inspect.sh
 program         sha256=8797406eee9ef096e949a80ff9b3d75ea293c60d91d1579269758dcac9317e35 bytes=3159 front/quillmd/deploy/root/install.sh
@@ -130,6 +158,7 @@ program         sha256=f3aa593698eb2aab42dbc08ff2905c9f57cfa5e367a51573dd7b083fe
 program         sha256=badb5027fafef5a2411d859ad43015a22255a55e2ae84b1c694d7253e686be45 bytes=1698 front/quillmd/deploy/root/swap-from.sh
 program         sha256=553b770d08a54d3fea725266b3478f1c82d332b52dba26f05049a1c1766d2b0b bytes=1055 front/quillmd/deploy/root/swap.sh
 program         sha256=605ccd17e0580d8096a952bcd92e1c3f0db6594ab37a570483096a075895992f bytes=114 front/quillmd/deploy/root/workers.sh
+program         sha256=3bc5bf03e35061a9fbd1ccf732edefb8a977f967826620a58fbeb94c9c0661f7 bytes=11456 scripts/check-cotenants.sh
 site            sha256=079b3204dc18c6e0dba3f8ea1e5e2493c887fac4ebde8d273b2d873421dbff26 bytes=14277 fonts/fonts.css
 site            sha256=b393cb01867c919b44381512120dc3e4c954c7b47e2035c405f3a324799a4d29 bytes=4387 fonts/gelasio-OFL.txt
 site            sha256=ba5b902e472cfe3456eba6b2d8fcf2d237988ff181d8da3cb5cf839de989ab15 bytes=34832 fonts/gelasio-latin-400-500.woff2
@@ -167,7 +196,14 @@ site-tree       sha256=b196b3ea436b72631de3a925a50bba4f81ca2be7ba63cc5b0a910ee37
 ```
 <!-- quillmd-front-manifest:end -->
 
-## Baseline (read-only, 2026-11-29T17:30Z to 18:05Z, as the invoking user; PRE re-reads every file fact and answer and refuses on a difference; the co-tenant rows are reference values)
+## Baseline (read-only, 2026-11-29T17:30Z to 18:05Z, as the invoking user)
+
+**What PRE holds the host to, and refuses on**: the two nginx files and the quillfront link (the manifest's rows), the
+previous release (the line below: its name and site-tree) and that release's answers on both hosts (its own bytes,
+the declared types, cache-control and headers). **What is a reference value**, the state on the day this was
+written, which the act does not hold the host to but records in PRE and requires unchanged at POST: the number of
+entries under /etc/nginx and their times, the nginx master's pid and its running workers, and the co-tenant rows (a
+certbot reload or a co-tenant's own edit before the act moves them legitimately; during the act it is a stop).
 
 - `/etc/nginx/sites-available/quillmd`: sha256 `b3ab66023547790e861c3d12b39d8b268de8748ba6453f830194a4df6e4a3dbb`,
   7,189 bytes, 644 root:root; `sites-enabled/quillmd` is the symlink `../sites-available/quillmd`. QUILLMD_VHOST_AFTER
@@ -178,10 +214,17 @@ site-tree       sha256=b196b3ea436b72631de3a925a50bba4f81ca2be7ba63cc5b0a910ee37
 - `/var/www/quillmd-front/`: 755 root:root, holding `attic/` (empty), `releases/747e0b86cd89/` (32 files, 755/644
   root:root; its site-tree sha256 `d9fba7e748b273cfafc19f085282bd23008d42e447f10aa75ce485f9ef33b64c`, the first
   declaration's manifest's site-tree: the first act's bytes, untouched) and `current -> releases/747e0b86cd89`.
-- `/etc/nginx`: 44 entries (types, modes, owners, sizes, times read as the invoking user; the first act's listing
-  with every sha256 is in its receipts). Nothing under it has changed since the first act's reload.
-- nginx 1.24.0: the master is pid 1537; its 40 running workers started with the first act's reload at
-  2026-11-29 10:23:18Z (its receipt 8-reload.txt).
+  **PRE refuses unless `current` links to exactly this release, with exactly this site-tree** (every file name and
+  every byte), as the line below names it; the act reads that line (and a unit test holds its site-tree to the
+  first declaration's manifest):
+
+<!-- quillmd-front-previous: releases/747e0b86cd89 site-tree=d9fba7e748b273cfafc19f085282bd23008d42e447f10aa75ce485f9ef33b64c -->
+
+- `/etc/nginx` (a reference value): 44 entries (types, modes, owners, sizes, times read as the invoking user; the
+  first act's listing with every sha256 is in its receipts). Nothing under it has changed since the first act's
+  reload. POST compares every entry with PRE's own listing, field for field.
+- nginx 1.24.0 (a reference value): the master is pid 1537; its 40 running workers started with the first act's
+  reload at 2026-11-29 10:23:18Z (its receipt 8-reload.txt). POST requires PRE's master and exactly PRE's workers.
 - The answers (the update act's own PRE probe, read-only, run against the live host at 17:57Z: 92 of 92 rows):
   on quillmd.com and www.quillmd.com, over 127.0.0.1 and [::1], `/` and every file of releases/747e0b86cd89 answer
   200 from nginx with that release's bytes, the declared type and cache-control, and the six security headers
@@ -220,9 +263,11 @@ site-tree       sha256=b196b3ea436b72631de3a925a50bba4f81ca2be7ba63cc5b0a910ee37
    every load, a reload too, about 3.1 s on a fast connection (at most 5.2 s); a section link clears the fixed
    header below 960 px; a tap outside the open menu closes it in WebKit. In a normal light-mode browser at desktop
    width the page looks and moves as it did, the intro aside.
-4. The act's receipts: `$HOME/quillmd-front-act/<UTC>-<pid>-update/` (outside the repository): the log, every step's
-   output, the PRE and POST observations (every answer's headers included), the listings of both releases and of
-   /etc/nginx, the nginx workers before and after, the result.
+4. The act's receipts: `$HOME/quillmd-front-act/<UTC>-<pid>-update/` (outside the repository, mode 700): the log,
+   every step's output, the PRE and POST observations (every answer's headers included), the listings of both
+   releases and of /etc/nginx, the nginx workers before and after, `checkout/` (the act's own copy of the commit it
+   ran from: what it ran and shipped, read by nothing else), and `result.txt` (the exit, HEAD, this declaration and
+   the commit that carries it).
 
 ## Expected after the act (POST; every value exact, every row required)
 
@@ -262,8 +307,8 @@ as PRE listed it, every field and time included.
   (`550a126d...`) with its link. The act has no step that writes under /etc/nginx; PRE and POST read both files.
 - **Every entry under /etc/nginx**: its type, mode, owner, size and both times, every link's target: PRE lists them
   as the invoking user and POST compares the listing field for field (etc-same).
-- **No reload**: the act never signals nginx. PRE and POST read the master and its running workers (pid 1537, 40
-  workers); POST requires the same master and exactly the same workers. **No reload unless the CSP moved, and the
+- **No reload**: the act never signals nginx. PRE and POST read the master and its running workers (on the day the
+  Baseline was read: pid 1537, 40 workers); POST requires PRE's master and exactly PRE's workers. **No reload unless the CSP moved, and the
   CSP did not move**: had the inline script changed, PRE would refuse rather than reload.
 - **`/var/www/quillmd-front/releases/747e0b86cd89/`**: every file and directory, mode and owner (listed at PRE and at
   POST, compared file for file): the rollback target, kept, so a rollback is one swap.
@@ -293,9 +338,16 @@ as PRE listed it, every field and time included.
   check, the listings, the workers, a signal) runs (e): `root/swap-from.sh <new> <prev>` points `current` back at
   `releases/747e0b86cd89` **only if it reads `releases/b196b3ea436b`** (already `releases/747e0b86cd89`: nothing to
   undo; anything else is somebody else's state and is not touched: exit 5), then current read back, then the
-  previous release confirmed served on both hosts with its own bytes and PRE's headers, every co-tenant compared
-  again. Exit 4. The new release directory stays, inert (nothing points at it). If the swap back or its HTTP check
-  cannot be completed: exit 5 with the manual commands printed.
+  previous release confirmed served on both hosts, **every file of it** (`/`, site.css, site.js, the fonts and texts;
+  `/` over IPv6 too) with its own bytes, then PRE's headers and every co-tenant compared again. Exit 4 (a header or
+  co-tenant row that differs is printed as THE FINDING). The new release directory stays, inert (nothing points at
+  it). **Exit 5, with the manual commands printed**, if the swap back cannot be completed, or if a file of the
+  previous release is not served with its own bytes after it (somebody changed releases/747e0b86cd89 during the act:
+  POST's second listing of it fails first, the swap back runs, and its own check names the file): the manual text
+  reads `current` first, and when it is already releases/747e0b86cd89 it says stop and ask (the page that release
+  serves is not the one PRE found). Measured in the repair lab: its site.js removed, a byte added to its site.css or
+  its index.html right after the swap: exit 5, MANUAL ACTION, the file named on both hosts (before the repair:
+  exit 4 "swapped back" with site.js answering 404); a header added after the swap: exit 4, the row named.
 - After a signal within 20 s of the door's ceiling the rollback is the fast one (the swap back only) and says so.
 - A failure in STAGE (exit 3) leaves `current` untouched; a partly staged directory is inert.
 - **Later, by hand** (an incident after a successful act): through the documented root route, only if `current`
@@ -307,6 +359,42 @@ as PRE listed it, every field and time included.
   `current` still reads the previous release, and STAGE moves it aside into attic/ before staging again.
 
 ## Measured before this declaration
+
+### After the refutation pass: the repair (the commits after 90e8bb1f on this branch)
+
+A refutation pass over 90e8bb1f found twelve real defects (five in the act, seven in the intro); the repair and its
+record are in ~/quillmd-front-mobile-20261129/REPAIR.md. **The repair session was not permitted to run docker beyond
+the Playwright image, so the docker-backed parts of `tests/run-all.sh` (nginx-routing.sh, e2e.sh, e2e-update.sh,
+signals.sh, route-chroot.sh) were NOT run on the repaired tree, and neither was the update act's dry-run against the
+live host (dry-run.sh)**: the lead runs `bash front/quillmd/deploy/tests/run-all.sh` in full on the merge commit
+before the act (a Stop condition below). What was run on the repaired tree:
+
+- **Unit** (`test_frontdeploy.py`): 64 of 64: the 61 above, the rollback's verdict (every file of the previous release
+  on both hosts, `/` over IPv6 too, or MANUAL), and update-1's previous-release line (once, at column 0, the first
+  declaration's site-tree, and the site of the commit it is named after: 747e0b86cd89's front/quillmd/site is that
+  site-tree); scripts/check-cotenants.sh among the program rows, a changed byte of it refused.
+- **The staged update declaration's manifest equals the tree**: 58 lines (scripts/check-cotenants.sh's row added).
+- **The repair lab** (~/quillmd-front-mobile-20261129/rep/lab: the act-0, act-1 and act-3 verifiers' labs adapted:
+  a throwaway `docker run --rm --network none` Playwright-image container playing the host after the first act, its
+  previous release main's site, site-tree d9fba7e7...; a docker stand-in for the root route and a vhost stand-in that
+  reads the installed quillfront; the act through the real door from a clean detached checkout, the dry-run first;
+  the act runs as root there, the read-only steps as another uid). The control: dry-run 0, door 0, the declared
+  bytes served. current on another release, the declared name holding other bytes, or the declared release kept but
+  current on another: dry-run 1 and door 1, "not the declared host", nothing changed (on 90e8bb1f: exit 0 from the
+  undeclared release). A second writer rewriting site.js and index.html, root/lib.sh, act-update.sh in place, or
+  root/swap-from.sh (with a fault after the swap) once PRE passed its manifest check: exit 0 (4 with the fault)
+  serving the declared bytes, no line of the writer's run (on 90e8bb1f: the rewritten title served). Its previous
+  release's site.js removed, or a byte added to its site.css or its index.html, after the swap: exit 5, MANUAL
+  ACTION (on 90e8bb1f: exit 4). A fault after the swap, a header added after it, a TERM to the act during POST: exit
+  4. A later commit replacing scripts/check-cotenants.sh: refused at the manifest (on 90e8bb1f: exit 0). A HUP to the
+  door's process group during POST: the door ends (129, no FINISHED line), the act ends `exit=0` on its own.
+- **e2e-update.sh**, written for the repaired act and not run (above): release 1 named as the previous release in
+  its update checkouts; new scenarios `prev-changed` (exit 5), `another-prev` (refused, nothing changed) and
+  `written` (the declared bytes served after the checkout is rewritten); the happy path's rows for the previous
+  release, the snapshot and result.txt naming the declaration; the stopped step's process looked for under the act's
+  own copy too.
+
+### The builder's record at 264e4435, before the refutation pass (it does not certify the repaired tree)
 
 The act's tests (front/quillmd/deploy/tests/, `bash front/quillmd/deploy/tests/run-all.sh`), none of which changes
 the live host, on the committed tree: branch fix/quillmd-front-mobile-20261129 at
@@ -382,13 +470,20 @@ commit that adds this section changes nothing but this file's prose; the manifes
   browser revalidates them); the fonts did not change.
 - That the CI citation covers these files: CI does not run front/quillmd/deploy/tests; the results above are the
   record, to be re-run by the lead on the committed tree.
+- That a terminal signal stops the act: it stops the door alone (Signals, above); the act's own receipts are then
+  the record of how it ended.
 
 ## Stop conditions
 
+- `bash front/quillmd/deploy/tests/run-all.sh` on the merge commit not ending `ALL PASSED` (its docker-backed parts
+  were not run on the repaired tree: Measured, above).
 - The dry-run not exiting 0, or the act exiting anything but 0 (1 refused, 3 stopped before the swap, 4 swapped back,
   5 manual action).
-- Any PRE row that differs from the baseline above (the act refuses), or any POST value that differs from this
-  declaration (the act swaps back): a difference not declared here is THE finding, whatever its explanation.
+- A refusal in PRE (the act holds the host to the Baseline's files, link, previous release and its answers), or any
+  POST value that differs from this declaration (the act swaps back): a difference not declared here is THE finding,
+  whatever its explanation. A reference value of the Baseline that reads otherwise in the dry-run (the /etc/nginx
+  entries, the nginx master and workers, a co-tenant row) is not a stop by itself (a certificate renewal reloads
+  nginx; a co-tenant changes its own answers): it is read, and named in the act's report.
 - A co-tenant row that differs between PRE and POST, or after the rollback.
 - Anything under /etc/nginx changed, or nginx reloaded, during the act (the act swaps back and reports it: not ours).
 - The door's ceiling reached; the citation of the merge commit not success in both views; a held declaration found

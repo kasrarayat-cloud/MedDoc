@@ -81,6 +81,9 @@ def make_repo(index_html=None, extra=None, after_pin=BASELINE_SHA):
     os.makedirs(os.path.join(root, 'cpt-studio', 'ops'))
     with open(os.path.join(root, 'cpt-studio', 'ops', 'install.py'), 'w') as f:
         f.write("QUILLMD_VHOST_BEFORE = '%s'\nQUILLMD_VHOST_AFTER = '%s'\n" % ('e' * 64, after_pin))
+    # the co-tenant check the update act runs (a program row of its manifest)
+    os.makedirs(os.path.join(root, 'scripts'))
+    shutil.copy2(os.path.join(SRC_ROOT, *fd.COTENANTS_REL.split('/')), os.path.join(root, *fd.COTENANTS_REL.split('/')))
     problems, info, hashes, _ = fd.scan_site(root)
     if not problems:
         qf, _ = fd.render_quillfront(BASELINE, TEMPLATE, fd.csp_for(hashes))
@@ -629,14 +632,16 @@ class UpdateManifest(unittest.TestCase):
         self.assertEqual(manifest_row(lines, 'quillmd-vhost')[0].split()[1], 'sha256=' + BASELINE_SHA)
         progs = [l.split()[-1] for l in manifest_row(lines, 'program')]
         for p in ('front/quillmd/deploy/act-update.sh', 'front/quillmd/deploy/steps.sh', 'front/quillmd/deploy/frontdeploy.py',
-                  'front/quillmd/deploy/root/stage-update.sh', 'front/quillmd/deploy/root/swap-from.sh', 'front/quillmd/deploy/root/list.sh'):
+                  'front/quillmd/deploy/root/stage-update.sh', 'front/quillmd/deploy/root/swap-from.sh', 'front/quillmd/deploy/root/list.sh',
+                  'scripts/check-cotenants.sh'):
             self.assertIn(p, progs)
         self.assertNotIn('nginx-t-adds', [l.split(' ', 1)[0] for l in lines])   # no nginx change, no warnings to accept
         rc, outp = quiet(fd.cmd_check_decl, args(repo=r, declaration=d, kind='first'))
         self.assertEqual(rc, 1)
         self.assertIn('not a manifest of the kind', outp)
         for rel_path in ('front/quillmd/site/site.js', 'front/quillmd/deploy/act-update.sh', 'front/quillmd/deploy/root/swap-from.sh',
-                         'front/quillmd/deploy/root/stage-update.sh', 'front/quillmd/deploy/nginx/quillfront-locations.in'):
+                         'front/quillmd/deploy/root/stage-update.sh', 'front/quillmd/deploy/nginx/quillfront-locations.in',
+                         'scripts/check-cotenants.sh'):
             p = os.path.join(r, *rel_path.split('/'))
             old = rd(p, 'rb')
             wr(p, old + b'# changed\n', 'wb')
@@ -673,6 +678,48 @@ class UpdateManifest(unittest.TestCase):
         self.assertEqual(quiet(fd.cmd_check_decl, args(repo=SRC_ROOT, declaration=UPDATE_DECL, kind='update'))[0], 0)
 
 
+# the line act-update.sh's PRE reads (its sed pattern, as a regex): the release current must link to, by name and site-tree
+PREVIOUS_RE = re.compile(r'^<!-- quillmd-front-previous: releases/([0-9a-f]{12}) site-tree=([0-9a-f]{64}) -->$', re.M)
+FIRST_DECL = os.path.join(SRC_ROOT, 'docs', 'foundation', 'mutations', '20261129-quillmd-front-page.md')
+
+
+class UpdatePrevious(unittest.TestCase):
+    """update-1 names the release the live host serves (the first act's), and PRE refuses any other: its Baseline line."""
+    def previous(self):
+        if not os.path.isfile(UPDATE_DECL) or not os.path.isfile(FIRST_DECL):
+            self.skipTest('no declarations under %s' % SRC_ROOT)
+        found = PREVIOUS_RE.findall(rd(UPDATE_DECL))
+        self.assertEqual(len(found), 1, 'the previous-release line, exactly once at column 0: %r' % (found,))
+        self.assertEqual(rd(UPDATE_DECL).count('quillmd-front-previous:'), 1)
+        return found[0]
+
+    def test_update_1_names_the_first_acts_bytes_once(self):
+        name, tree = self.previous()
+        first_tree = manifest_row(fd.declared_manifest(rd(FIRST_DECL)), 'site-tree')
+        self.assertEqual(len(first_tree), 1)
+        self.assertEqual(first_tree[0].split('sha256=')[1], tree, 'the previous release is the first act\'s bytes')
+
+    def test_the_previous_name_is_the_commit_the_first_act_ran_from(self):
+        # act.sh names its release after the commit it runs from (the first 12 hex digits of HEAD): where this checkout
+        # has that commit (read-only git: rev-parse, ls-tree, cat-file), its front/quillmd/site is the declared site-tree
+        name, tree = self.previous()
+        env = dict(os.environ, GIT_OPTIONAL_LOCKS='0')
+        def git(*a, text=True):
+            return subprocess.run(['git', '-C', SRC_ROOT] + list(a), capture_output=True, text=text, timeout=30, env=env).stdout
+        try:
+            commit = git('rev-parse', '--verify', '--quiet', name + '^{commit}').strip()
+        except (OSError, subprocess.SubprocessError):
+            commit = ''
+        if len(commit) != 40:
+            self.skipTest('the commit %s is not in the checkout at %s' % (name, SRC_ROOT))
+        pairs = []
+        for line in git('ls-tree', '-r', commit, '--', fd.SITE_REL + '/').splitlines():
+            meta, path = line.split('\t', 1)
+            pairs.append((path[len(fd.SITE_REL) + 1:], hashlib.sha256(git('cat-file', 'blob', meta.split()[2], text=False)).hexdigest()))
+        self.assertEqual(len(pairs), 32)
+        self.assertEqual(fd.site_tree_of(pairs), tree, 'releases/%s is commit %s\'s site' % (name, commit[:12]))
+
+
 def release_text(files, root='ROOT 755 0 0', extra=(), done='LIST-DONE'):
     lines = [root, 'D 755 0 0 - fonts'] + ['F 644 0 0 %s %s' % (s, p) for p, s in sorted(files.items())] + list(extra)
     if done:
@@ -696,6 +743,8 @@ class ReleaseListing(unittest.TestCase):
         self.assertEqual(rc, 0, outp)
         tree = manifest_row(fd.build_update_manifest(r), 'site-tree')[0].split('sha256=')[1]
         self.assertIn(tree, outp)
+        # what act-update.sh's PRE reads from this line (its sed pattern) to compare with the declared previous release
+        self.assertEqual(re.findall(r'; site-tree sha256 ([0-9a-f]{64})', outp), [tree])
 
     def test_every_kind_of_unusable_release_is_refused(self):
         r = make_repo()
@@ -804,6 +853,28 @@ class UpdateProbePieces(unittest.TestCase):
         self.assertIn('access-control-allow-origin', fd.header_diff(a, cors))
         other_csp = fd.norm_headers(self.resp(drop='content-security-policy', extra=[('content-security-policy', "default-src 'none'")]))
         self.assertIn('content-security-policy', fd.header_diff(a, other_csp))
+
+    def test_the_rollback_is_back_only_when_every_file_of_the_previous_release_is(self):
+        # rollback_verdict: 1 (MANUAL: the page is not confirmed back) unless every file of the previous release, "/"
+        # included and "/" over IPv6 when probed, answered with its own bytes on both hosts; 3 when only another row differs
+        want = {'index.html': 'a' * 64, 'site.js': 'b' * 64, 'site.css': 'c' * 64, 'fonts/t.woff2': 'd' * 64}
+        v6 = '::1'
+        def rows(bad=(), missing=(), others_bad=False):
+            ids = ['https://%s%s' % (h, fd.served_path(p)) for p in want for h in fd.PAGE_HOSTS]
+            ids += ['https://%s/ [%s]:443' % (h, v6) for h in fd.PAGE_HOSTS]
+            out = [{'id': i, 'ok': i not in bad} for i in ids if i not in missing]
+            out.append({'id': "every answer's headers as PRE recorded them", 'ok': not others_bad})
+            out.append({'id': 'co-tenant https://pro.quillmd.com/', 'ok': True})
+            return out
+        self.assertEqual(fd.rollback_verdict(rows(others_bad=True), want, v6), 3)                   # back; the headers moved
+        for bad in ('https://quillmd.com/site.js', 'https://www.quillmd.com/site.css', 'https://quillmd.com/fonts/t.woff2',
+                    'https://www.quillmd.com/', 'https://quillmd.com/ [::1]:443'):
+            self.assertEqual(fd.rollback_verdict(rows(bad=(bad,), others_bad=True), want, v6), 1, bad)
+        self.assertEqual(fd.rollback_verdict(rows(missing=('https://www.quillmd.com/site.js',), others_bad=True), want, v6), 1)
+        # without IPv6 rows (a test host without ACT_TEST_ADDR6) the IPv4 answers decide
+        no6 = [r for r in rows(others_bad=True) if '[::1]' not in r['id']]
+        self.assertEqual(fd.rollback_verdict(no6, want, None), 3)
+        self.assertEqual(fd.rollback_verdict(no6, want, v6), 1)
 
 
 class UpdateBudget(unittest.TestCase):

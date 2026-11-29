@@ -90,6 +90,7 @@ TEMPLATE_REL = NGINX_REL + '/quillfront-locations.in'
 QUILLFRONT_REL = NGINX_REL + '/quillfront'
 ROOT_REL = DEPLOY_REL + '/root'
 CPT_INSTALL_REL = 'cpt-studio/ops/install.py'
+COTENANTS_REL = 'scripts/check-cotenants.sh'   # the update act runs it: a PRE refusal and a POST rollback trigger
 
 LIVE_VHOST = '/etc/nginx/sites-available/quillmd'
 QF_FILE = '/etc/nginx/sites-available/quillfront'
@@ -940,11 +941,13 @@ def release_name(tree_sha):
 
 
 def update_program_files(repo):
+    """Every file the update act runs: itself, steps.sh, this helper, the root steps, and scripts/check-cotenants.sh
+    (a PRE refusal and a POST rollback trigger: a program the act runs is a program its manifest pins)."""
     files = [DEPLOY_REL + '/act-update.sh', DEPLOY_REL + '/steps.sh', DEPLOY_REL + '/frontdeploy.py']
     rdir = rel(repo, ROOT_REL)
     if os.path.isdir(rdir):
         files += sorted(ROOT_REL + '/' + n for n in os.listdir(rdir) if n.endswith('.sh'))
-    return files
+    return files + [COTENANTS_REL]
 
 
 def build_update_manifest(repo):
@@ -2349,14 +2352,28 @@ def listing_shas(path):
 UPDATE_PHASES = ('update-pre', 'update-post', 'update-rollback')
 
 
+def rollback_verdict(rows, want, v6=None):
+    """update-rollback's exit once a row failed. 1: a file of the previous release ("/" included, over IPv6 too when
+    it is probed) is not served with its own bytes and headers on both hosts, or was not probed: the page is not
+    confirmed back (the act's MANUAL ACTION). 3: every one of those answers is back and another row differs (the
+    header comparison with PRE, a co-tenant, gzip, HEAD): the previous release serves, and the difference is THE
+    FINDING."""
+    own = set('https://%s%s' % (h, served_path(p)) for p in want for h in PAGE_HOSTS)
+    if v6:
+        own |= set('https://%s/ [%s]:443' % (h, v6) for h in PAGE_HOSTS)
+    got = [r for r in rows if r['id'] in own]
+    return 1 if ({r['id'] for r in got} != own or any(not r['ok'] for r in got)) else 3
+
+
 def run_update_probe(a):
     """update-pre: the release current serves now (the listing --prev-listing gives) on both hosts, every file,
     its bytes and headers, recorded; the old paths, /fonts/, the QuillMD hosts and every co-tenant recorded.
     update-post: the checkout's site the same way, every header equal to PRE's for the same request, every file
     only the previous release had now a 404, every co-tenant as at PRE, and the public route (DNS).
     update-rollback: the previous release served again, its headers equal to PRE's, every co-tenant as at PRE.
-    Exit 0 pass, 1 fail (rollback: the previous page is not back on "/"), 2 cannot tell, 3 (rollback) "/" is
-    back but another row differs."""
+    Exit 0 pass, 1 fail (rollback: a file of the previous release, "/" included, is not served with its own bytes
+    on both hosts: rollback_verdict), 2 cannot tell, 3 (rollback) every file of it is back but another row
+    differs."""
     target = Target()
     c = Checks(time.monotonic() + a.deadline_secs)
     problems, hashes, files, _ = check_site(a.repo, quiet=True)
@@ -2450,8 +2467,7 @@ def run_update_probe(a):
     n_ok = sum(1 for r in c.rows if r['ok'])
     out('  %s %s: %d of %d checks pass' % ('🟢' if not c.failed else '🔴', a.phase.upper(), n_ok, len(c.rows)))
     if a.phase == 'update-rollback' and c.failed:
-        head = [r for r in c.rows if r['id'] in ('https://quillmd.com/', 'https://www.quillmd.com/')]
-        return 1 if (len(head) != 2 or any(not r['ok'] for r in head)) else 3
+        return rollback_verdict(c.rows, want, v6)
     return 0 if not c.failed else 1
 
 

@@ -55,7 +55,7 @@ snap > "$S/before-u.txt" 2>&1
 RC=$?
 snap > "$S/after-u.txt" 2>&1
 NEW="$(release_of "$CO_U")"
-sed 's/^/    /' "$S/dry-run-u.log" | grep -E '── |🔴|DRY-RUN END|UPDATE-PRE:|current ->|the new release|a complete release' | head -n 60
+sed 's/^/    /' "$S/dry-run-u.log" | grep -E '── |🔴|DRY-RUN END|UPDATE-PRE:|current ->|the new release|a complete release|declared previous release' | head -n 60
 expect "update act: the dry-run exits 0 on this host (every read-only PRE check passes)" test "$RC" -eq 0
 expect "update act: the dry-run ran no docker at all" test ! -s "$S/docker-calls.log"
 expect "update act: the dry-run wrote nothing under HOME (no receipts)" test -z "$(ls -A "$S/home-u")"
@@ -65,6 +65,8 @@ expect "update act: it named the new release releases/$NEW, not current on this 
 expect "update act: the installed quillfront is the checkout's, byte for byte (the CSP did not move)" \
   bash -c "grep -q 'QF-FILE present 644 0 0 [0-9]* $(fsha "$CO_U/front/quillmd/deploy/nginx/quillfront")' '$S/dry-run-u.log'"
 expect "update act: the previous release (what current serves) is complete and root-owned" grep -q 'a complete release: ' "$S/dry-run-u.log"
+expect "update act: current serves the release the declaration names (its name and site-tree: the Baseline's line)" \
+  grep -q 'is the declared previous release (site-tree [0-9a-f]\{64\})' "$S/dry-run-u.log"
 expect "update act: the live hosts serve the previous release as declared (UPDATE-PRE)" grep -q 'UPDATE-PRE: [0-9]* of [0-9]* checks pass' "$S/dry-run-u.log"
 expect "update act: the dry-run printed every step through POST" grep -q '── post / etc' "$S/dry-run-u.log"
 echo "  the full logs: $S/dry-run.log $S/dry-run-u.log"

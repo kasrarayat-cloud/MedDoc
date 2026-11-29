@@ -256,17 +256,23 @@ RULED_ACT_MAX_SECS=2100 bash scripts/run-ruled-mutation.sh \
   -- bash front/quillmd/deploy/act-update.sh "$PWD"
 ```
 
-`2100` is `act-update.sh --budget` (PRE 785, STAGE 268, SWAP 68, POST 520, rollback 310, margin 120: 2071 s, rounded
+`2100` is `act-update.sh --budget` (PRE 805, STAGE 268, SWAP 68, POST 520, rollback 310, margin 120: 2091 s, rounded
 up to the minute); the act refuses a smaller ceiling and starts the swap only while what is left covers the swap,
 POST and a full rollback (1018 s). The dry-run runs every read-only PRE check, the HTTP probe of the release being
 served included, and prints every step; no docker, no root, no receipt.
 
-- **(a) PRE**: the tools; a clean checkout inside the door; the ceiling; the declaration's update manifest equals the
-  checkout; CPT Studio's pin; as the invoking user: the quillmd vhost is QUILLMD_VHOST_AFTER, **the installed
-  quillfront is the checkout's byte for byte** and its link the declared one, `current` links to `releases/<prev>`
-  (a directory), the new release is not current, nothing else in `/var/www/quillmd-front` but releases, the attic,
-  `current` and an act's own `.current-*` / `.staging-*`; `releases/<prev>` listed: complete, root-owned, dirs 755,
-  files 644 (the rollback's target); every entry under /etc/nginx listed (types, modes, owners, sizes, times); the
+- **(a) PRE**: the tools; a clean checkout inside the door; **a private copy of HEAD's files (`git archive` of the
+  commit, not the working tree) into the receipts' `checkout/`, from which every later step reads** (the helper,
+  the root steps' scripts, the site it tars, the bytes the listings and probes expect, check-cotenants.sh, the
+  declaration), and the act-update.sh that runs (one `{ }` group, read whole as it starts) and its steps.sh are
+  HEAD's; the ceiling; the declaration's update manifest equals that copy; CPT Studio's pin; as the invoking user:
+  the quillmd vhost is QUILLMD_VHOST_AFTER, **the installed quillfront is the checkout's byte for byte** and its link
+  the declared one, `current` links to `releases/<prev>` (a directory), the new release is not current, nothing
+  else in `/var/www/quillmd-front` but releases, the attic, `current` and an act's own `.current-*` / `.staging-*`;
+  `releases/<prev>` listed: complete, root-owned, dirs 755, files 644 (the rollback's target), and **it is the
+  release the declaration names** (`<!-- quillmd-front-previous: releases/<12 hex> site-tree=<sha256> -->`, once,
+  in its Baseline: the same name and the same site-tree, so every file and byte); every entry under /etc/nginx
+  listed (types, modes, owners, sizes, times); the
   nginx master and its workers read; on both hosts over IPv4 and IPv6, `releases/<prev>` served file by file with
   its own bytes, types, cache-control and the declared headers, every answer's headers recorded, the old paths'
   301s, `/fonts/`, the QuillMD hosts and every co-tenant recorded; `check-cotenants.sh` exits 0.
@@ -284,9 +290,14 @@ served included, and prints every step; no docker, no root, no receipt.
   back; `releases/<prev>` listed again, unchanged; the same nginx master and running workers as PRE (no reload);
   /etc/nginx exactly as PRE listed it, every field and time.
 - **(e) rollback**, on any failure or signal after the swap began: `root/swap-from.sh <new> <prev>` (only from
-  `releases/<new>`; a third state is not touched: exit 5), current read back, the previous release confirmed served
-  again with PRE's headers, every co-tenant compared again; exit 4. From its first line the rollback ignores TERM,
-  INT and HUP. Within 20 s of the door's ceiling it is the swap back alone.
+  `releases/<new>`; a third state is not touched: exit 5), current read back, **every file of the previous release
+  confirmed served again with its own bytes on both hosts** (`/` over IPv6 too; else exit 5, MANUAL), then PRE's
+  headers and every co-tenant compared again (a difference there: exit 4, named as THE FINDING); exit 4. From its
+  first line the rollback ignores TERM, INT and HUP. Within 20 s of the door's ceiling it is the swap back alone.
+- **Signals**: as for the first act (above), the door runs the act in timeout's own process group: a Ctrl-C or a
+  hangup of the door's terminal, or a TERM to the door, ends the door alone, and the act runs on to its own end
+  (its receipts say how). Run the door in tmux; stop the act with `kill -TERM <its pid>` (its receipts directory is
+  `<UTC>-<pid>-update`), never by signalling timeout or its group (timeout then KILLs the act 15 s later).
 
 | exit | meaning |
 |---|---|
@@ -294,12 +305,13 @@ served included, and prints every step; no docker, no root, no receipt.
 | 1 | refused in PRE: nothing changed |
 | 3 | stopped in STAGE: current untouched (a staged directory is inert) |
 | 4 | failed after the swap began; swapped back: the previous release serves again (confirmed, unless the fast rollback says it could not check) |
-| 5 | the swap back did not complete: MANUAL ACTION, the commands printed |
+| 5 | the swap back did not complete, or a file of the previous release is not served with its own bytes after it: MANUAL ACTION, the commands printed |
 | 64 | usage |
 
 The receipts go to `$HOME/quillmd-front-act/<UTC>-<pid>-update/` (or `$ACT_RECEIPTS_DIR`): the log, every step's
 output, `pre.json` and `post.json` (every answer's headers in them), the listings of both releases and of
-/etc/nginx, the nginx workers before and after, `result.txt`.
+/etc/nginx, the nginx workers before and after, `checkout/` (the act's own copy of HEAD: what it ran and shipped),
+`result.txt` (the exit, HEAD, the declaration and its commit).
 
 **Rerunning**: after exit 0 a rerun refuses (the release is already current). After exit 1, 3 or 4 a rerun is safe:
 PRE accepts the earlier attempt's `releases/<new>` while `current` reads the previous release, and STAGE moves it
@@ -312,13 +324,13 @@ stays until somebody removes it in an act of its own (the act never deletes).
 
 | test | what it proves |
 |---|---|
-| `test_frontdeploy.py` | quillfront is the quillmd block's head verbatim (up to its upload limit) with the page's locations and the 301 `location /` after it, and nothing of the proxy (no `proxy_*`, no `client_max_body_size`, no map variable); refusals (anchor doubled or missing, anything else after the anchor, the block missing or doubled, a bad template, a template that proxies, includes or reads the vhost's map, a `location /` that is not exactly `absolute_redirect off` + `return 301 /`); POST's 301 check on made-up answers (`/` and `https://<host>/` pass; another host, another path, 200/302/308, via Caddy, no `no-cache`, a missing or doubled header fail); the declared warnings; the nginx -t comparison (the measured change accepted; a second protocol line, a new warning, a missing conflict, a removed line caught); the routes (the 4 moves; a late name wins nothing; quillfront as a default server refused); the /etc/nginx listing comparison and the freshness check (sub-second: the live 0.33 s case); CPT's pin; the site checks; the manifest; the listing check; the budget the declaration names; and for the update act: its manifest (the release named by the site-tree, the program rows, the kinds kept apart, a changed byte of the site, the act or its root steps refused, a changed inline script refused), the release listings (complete and root-owned; every unusable shape refused; two listings compared), /etc/nginx compared field for field (a time alone caught), a served file and the header comparison on made-up answers, the budget update-1 names |
+| `test_frontdeploy.py` | quillfront is the quillmd block's head verbatim (up to its upload limit) with the page's locations and the 301 `location /` after it, and nothing of the proxy (no `proxy_*`, no `client_max_body_size`, no map variable); refusals (anchor doubled or missing, anything else after the anchor, the block missing or doubled, a bad template, a template that proxies, includes or reads the vhost's map, a `location /` that is not exactly `absolute_redirect off` + `return 301 /`); POST's 301 check on made-up answers (`/` and `https://<host>/` pass; another host, another path, 200/302/308, via Caddy, no `no-cache`, a missing or doubled header fail); the declared warnings; the nginx -t comparison (the measured change accepted; a second protocol line, a new warning, a missing conflict, a removed line caught); the routes (the 4 moves; a late name wins nothing; quillfront as a default server refused); the /etc/nginx listing comparison and the freshness check (sub-second: the live 0.33 s case); CPT's pin; the site checks; the manifest; the listing check; the budget the declaration names; and for the update act: its manifest (the release named by the site-tree, the program rows, the kinds kept apart, a changed byte of the site, the act or its root steps refused, a changed inline script refused), the release listings (complete and root-owned; every unusable shape refused; two listings compared), /etc/nginx compared field for field (a time alone caught), a served file and the header comparison on made-up answers, the rollback's verdict (every file of the previous release back on both hosts, or MANUAL), scripts/check-cotenants.sh a program row, update-1's previous-release line (once; the first declaration's site-tree; the site of the commit it is named after), the budget update-1 names |
 | `nginx-routing.sh` | quillfront beside a whole configuration in `nginx:1.24.0-alpine`, `--network none`: nginx -t before and after (exactly the declared warnings), and with quillfront **alone** in sites-enabled (it needs no other vhost); the routes, and at runtime through a curl container in the same network namespace: the 4 (name, socket) pairs answer from quillfront, `/privacy` on them a 301 to `/`, every other name on every socket and an unknown name on each answer exactly as before; negative controls (a late name wins nothing; a broken file fails). `--live` does it with **the live set**, every file mounted read-only, every certificate, key, dhparam and password file a dummy, and checks the quillmd vhost is QUILLMD_VHOST_AFTER before and after; once the first act has run, the live quillfront must be the repository's file and link, and the live set is planned without it (before) and with it (after) |
 | `e2e.sh` | the whole act through a copy of the door against throwaway hosts, root steps through docker create + start -a on the hosts' volumes: the happy path (bytes, headers, the two paths and nothing else new under /etc/nginx, the old site's paths a 301 to `/` on both hosts, the browser check), after a rollback the old site's pages back through Caddy, a rerun refused, faults rolled back, a failed attempt then a new commit then a successful rerun, a real content fault, the quillmd vhost raced (exit 3), a third party's change at rollback (exit 5), a pending edit refused, a change before the reload (rolled back, not reloaded), a change after it (rolled back), the dry-run |
 | `signals.sh` | the door's own ceiling (`timeout -k 15 60`) landing in the POST probe and in a root step: the step stopped, its container gone, the fast rollback, RESULT inside the 15 s; an operator's TERM: the full rollback; TERM, HUP and INT sent while the rollback runs: ignored, the rollback completes (exit 4, no MANUAL ACTION) |
 | `route-chroot.sh` | the production root route itself (alpine:3, chroot /host) against a scratch root: real steps, a step outrunning its bound and one stopped by a signal (removed, confirmed gone, and nothing of them runs later), a failing `docker ps` not read as gone; and the update act's root steps on a scratch root laid out as after the first act: a release staged while `current` stays, the swap, "unchanged" when asked again, the swap back, a third state refused and left alone, a wrong previous release, a new release that is the current one and a host without quillfront refused, an earlier attempt's release moved aside into the attic |
-| `e2e-update.sh` | the update act through a copy of the door against throwaway hosts on which the first act has run (release 1 installed): the happy path (current on the new release, the previous one kept file for file, quillfront, its link, the quillmd vhost and every file and link under /etc/nginx unchanged, the same nginx workers: no reload, the new bytes and the same CSP over HTTPS, the old paths still a 301, the browser check), a rerun refused, a fault after the swap swapped back and then a rerun that moves the earlier attempt aside, a real content fault, a page whose CSP moved refused in PRE, a third party's `current` left alone (exit 5), an operator's TERM during POST, TERM/HUP/INT while the swap back runs (ignored), a TERM during STAGE (exit 3), the door's ceiling during POST (the fast rollback inside 15 s), the dry-run |
-| `dry-run.sh` | on this host: the first act's dry-run refuses (quillfront is installed); the update act's dry-run exits 0 (the live hosts serve the previous release as declared); for each, no docker run (a shim on PATH records any), nothing under HOME, and the quillmd vhost, /etc/nginx's directories, quillfront, `/var/www`, `/var/www/quillmd-front` and the nginx processes unchanged |
+| `e2e-update.sh` | the update act through a copy of the door against throwaway hosts on which the first act has run (release 1 installed): the happy path (current on the new release, the previous one kept file for file, quillfront, its link, the quillmd vhost and every file and link under /etc/nginx unchanged, the same nginx workers: no reload, the new bytes and the same CSP over HTTPS, the old paths still a 301, the browser check), a rerun refused, a fault after the swap swapped back and then a rerun that moves the earlier attempt aside, a real content fault, a page whose CSP moved refused in PRE, a third party's `current` left alone (exit 5), an operator's TERM during POST, TERM/HUP/INT while the swap back runs (ignored), a TERM during STAGE (exit 3), the door's ceiling during POST (the fast rollback inside 15 s), the dry-run; release 1 named as the previous release in its checkouts; a declaration naming another previous release refused (nothing changed); a file of release 1 removed after the swap (exit 5, MANUAL); the checkout rewritten once PRE checked it (the declared bytes served, none of the writer's lines run) |
+| `dry-run.sh` | on this host: the first act's dry-run refuses (quillfront is installed); the update act's dry-run exits 0 (current is the declared previous release, by name and site-tree; the live hosts serve it as declared); for each, no docker run (a shim on PATH records any), nothing under HOME, and the quillmd vhost, /etc/nginx's directories, quillfront, `/var/www`, `/var/www/quillmd-front` and the nginx processes unchanged |
 
 The harness drives the act with `ACT_MODE=test` and `ACT_TEST_*` variables (the test host, its ports, its CA, fault,
 hook, delay and slow-step points, and `ACT_TEST_IGNORE_BUDGET` for the ceiling tests). The act refuses those

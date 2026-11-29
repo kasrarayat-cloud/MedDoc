@@ -21,9 +21,11 @@
 # The release is named by its content: releases/<the first 12 hex digits of the site-tree sha256>, a
 # row of the declaration's manifest, so a declaration committed in the same PR names it before the act.
 # Every step is bounded and logged, run as a background job the act waits for (steps.sh):
-#   (a) PRE    the declaration's manifest equals this checkout; the quillmd vhost is QUILLMD_VHOST_AFTER;
+#   (a) PRE    a private copy of HEAD's files (git archive) is what the act reads from here on; the
+#              declaration's manifest equals it; the quillmd vhost is QUILLMD_VHOST_AFTER;
 #              the installed quillfront file is the checkout's, its link the declared one; current links
-#              to a release (the previous one), complete and root-owned; the new release is not current;
+#              to a release (the previous one), complete and root-owned, and it is the one the declaration
+#              names, by name and site-tree; the new release is not current;
 #              /etc/nginx listed (as this user) and the nginx workers read; the previous release served on
 #              both hosts (IPv4, IPv6) with its bytes and headers, recorded; every co-tenant recorded;
 #              check-cotenants.sh green
@@ -40,9 +42,18 @@
 #              the rollback is ignored: it runs to its end (its steps keep their bounds)
 #
 # Exit: 0 done | 1 refused, nothing changed | 3 stopped in STAGE: current unchanged (the staged release
-#       is inert) | 4 failed after (c) began, SWAPPED BACK | 5 the swap back did NOT complete: MANUAL
-#       ACTION (printed) | 64 usage
+#       is inert) | 4 failed after (c) began, SWAPPED BACK | 5 the swap back did NOT complete, or the previous
+#       release is not confirmed served with its own bytes after it: MANUAL ACTION (printed) | 64 usage
+#
+# A signal reaches the act only when it is sent to the act: the door runs it in timeout's own process group,
+# so a Ctrl-C or a hangup of the door's terminal ends the door alone and the act runs on to its own end (done,
+# or its own rollback). Run the door inside tmux; to stop the act, `kill -TERM <its pid>` (the pid in its
+# receipts directory's name). Never signal timeout or its group: timeout then KILLs the act 15 s later.
 # ============================================================================
+# The whole act is one { } group: bash reads all of it before it runs any of it, so a write to this file
+# during the act changes nothing that runs (bash otherwise reads a script as it goes).
+{
+SELF_SHA="$(sha256sum < "${BASH_SOURCE[0]}" 2>/dev/null | cut -d' ' -f1)"
 set -uo pipefail
 umask 022
 export LC_ALL=C
@@ -61,12 +72,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P)"
+STEPS_SHA="$(sha256sum < "$SELF_DIR/steps.sh" 2>/dev/null | cut -d' ' -f1)"
 . "$SELF_DIR/steps.sh" || { echo "🔴 cannot read $SELF_DIR/steps.sh"; exit 64; }
+# the bytes sourced are the bytes hashed (PRE compares both hashes with HEAD's files, which the manifest pins)
+[ "$STEPS_SHA" = "$(sha256sum < "$SELF_DIR/steps.sh" 2>/dev/null | cut -d' ' -f1)" ] || STEPS_SHA=changed-while-sourced
 
 # ── this act's budget (the same mechanism as steps.sh's, its own table) ──────
 # "<label>:<count>" per phase, in the order the act runs them; BOUND and step_worst are steps.sh's.
 BOUND[fast-swap]=5
-STEPS_u_pre="image:1 git:7 helper:5 ro:4 probe-pre:1 cotenants:1"
+STEPS_u_pre="image:1 git:8 helper:5 ro:4 probe-pre:1 cotenants:1"
 STEPS_u_stage="tar:1 root-stage:1 helper:2 ro:1"
 STEPS_u_swap="root-swap:1"
 STEPS_u_post="probe-post:1 cotenants:1 ro:4 helper:2"
@@ -104,6 +118,7 @@ fi
 
 DEPLOY="$REPO/front/quillmd/deploy"
 SITE="$REPO/front/quillmd/site"
+RUN="$REPO"       # what the helper's --repo reads: the checkout in a dry-run, the act's own copy of HEAD in a live run
 HELPER="$DEPLOY/frontdeploy.py"
 QF_FILE=/etc/nginx/sites-available/quillfront
 QF_LINK=/etc/nginx/sites-enabled/quillfront
@@ -143,7 +158,7 @@ meaning() {
     1) echo "REFUSED before any change: nothing has been changed" ;;
     3) echo "STOPPED before the swap: current still serves releases/${PREV:-?} (a staged release is inert)" ;;
     4) echo "FAILED after the swap began; SWAPPED BACK: current serves releases/${PREV:-?} again" ;;
-    5) echo "FAILED and the swap back did NOT complete: MANUAL ACTION below" ;;
+    5) echo "FAILED and the rollback did NOT complete (the swap back, or the previous release confirmed served with its own bytes): MANUAL ACTION below" ;;
     *) echo "exit $1" ;;
   esac
 }
@@ -172,8 +187,9 @@ finish() {
     say "════ DRY-RUN END: $DRY_PROBLEMS check(s) would have stopped the act; exit $rc. Nothing was written, no docker was run."
     exit "$rc"
   fi
-  [ -n "$RECEIPTS" ] && printf 'exit=%s\nmeaning=%s\nfailed_at=%s\nlast_step=%s\nhead=%s\nelapsed=%ss\nrelease_new=%s\nrelease_prev=%s\nswapped=%s\n' \
-    "$rc" "$(meaning "$rc")" "$FAILED_AT" "$PHASE / $STEP" "${HEAD_SHA:-}" "$(elapsed)" "$NEW" "$PREV" "$SWAPPED" > "$RECEIPTS/result.txt"
+  [ -n "$RECEIPTS" ] && printf 'exit=%s\nmeaning=%s\nfailed_at=%s\nlast_step=%s\nhead=%s\ndeclaration=%s\ndeclaration_commit=%s\nelapsed=%ss\nrelease_new=%s\nrelease_prev=%s\nswapped=%s\n' \
+    "$rc" "$(meaning "$rc")" "$FAILED_AT" "$PHASE / $STEP" "${HEAD_SHA:-}" "${RULED_MUTATION_DECLARATION:-}" "${RULED_MUTATION_DECL_COMMIT:-}" \
+    "$(elapsed)" "$NEW" "$PREV" "$SWAPPED" > "$RECEIPTS/result.txt"
   say "════ RESULT: exit $rc: $(meaning "$rc")  (after $(elapsed)s; receipts: ${RECEIPTS:-none})"
   [ "$rc" -eq 0 ] || say "   the step that failed: ${FAILED_AT:-a signal or an unexpected stop in $PHASE / $STEP}"
   echo "__RULED_ACT_COMPLETE__"
@@ -181,13 +197,15 @@ finish() {
 }
 
 manual() {
-  say "🔴🔴 MANUAL ACTION: the swap back did not complete ($*)."
+  say "🔴🔴 MANUAL ACTION: the rollback did not complete ($*)."
   say "   The page is /var/www/quillmd-front/current, a symlink. The previous release is $WEB/releases/${PREV:-<prev>},"
   say "   kept untouched; the new one is $WEB/releases/${NEW:-<new>}. nginx needs no change and no reload."
   say "   Through the documented root route (docker run --rm --pid=host --security-opt apparmor=unconfined"
   say "   -v /:/host alpine:3 chroot /host /bin/sh -c '...'), first read it:"
   say "     readlink $WEB/current; ls -l $WEB/releases"
-  say "   then, only if current -> releases/${NEW:-<new>} (anything else is somebody else's state: stop and ask):"
+  say "   If it reads releases/${PREV:-<prev>} already, the swap back was done and what failed is the check after it"
+  say "   (above: a file of releases/${PREV:-<prev>} not served as PRE found it): stop and ask."
+  say "   Then, only if current -> releases/${NEW:-<new>} (anything else is somebody else's state: stop and ask):"
   say "     ln -s releases/${PREV:-<prev>} $WEB/.current-manual-$TS && mv -T $WEB/.current-manual-$TS $WEB/current"
   say "   and confirm: https://quillmd.com/ answers releases/${PREV:-<prev>}'s index.html (its sha256 in the receipts'"
   say "   prev-listing.txt); bash scripts/check-cotenants.sh exits 0."
@@ -309,7 +327,7 @@ git_q() {  # git_q <args...> -> CAP_OUT (its stdout and stderr), CAP_RC
 probe() {  # probe <phase> <bound label> [extra args] -> CAP_OUT, CAP_RC
   local ph="$1" lab="$2"; shift 2
   local secs; secs="$(bound_of "$lab")"
-  run_bg "$lab" /dev/null "${PY[@]}" probe --repo "$REPO" --phase "$ph" --conf-dir "$CONF_DIR" --deadline-secs "$((secs - 30))" "$@"
+  run_bg "$lab" /dev/null "${PY[@]}" probe --repo "$RUN" --phase "$ph" --conf-dir "$CONF_DIR" --deadline-secs "$((secs - 30))" "$@"
   CAP_OUT="$BG_OUT"; CAP_RC=$BG_RC
   show "$CAP_OUT"
   return 0
@@ -355,8 +373,8 @@ rollback() {
   probe update-rollback probe-rollback --pre "$RECEIPTS/pre.json" --prev-listing "$RECEIPTS/prev-listing.txt" --out "$RECEIPTS/rollback.json"
   case "$CAP_RC" in
     0) finish 4 ;;
-    3) say "⚠️  the previous release is back on /, but a row above differs from PRE: THE FINDING, read it"; finish 4 ;;
-    *) manual "the previous release is not confirmed served again after the swap back" ;;
+    3) say "⚠️  every file of the previous release is served again with its own bytes on both hosts, but a row above differs from PRE: THE FINDING, read it"; finish 4 ;;
+    *) manual "a file of the previous release is not served with its own bytes after the swap back, or that could not be checked (above)" ;;
   esac
 }
 
@@ -418,6 +436,33 @@ if [ -f "$DECL_PATH" ]; then
 else
   bad "no declaration at $DECL_REL"
 fi
+say "   declaration $DECL_REL, committed in ${RULED_MUTATION_DECL_COMMIT:-(a dry-run: not inside the door)}"
+
+# The act reads the checkout ONCE. In a live run, from here on it reads its own copy of the commit it runs from,
+# taken from git's objects (not the working tree) into its private receipts: check-decl below judges that copy, and
+# every later read (the helper, the root steps' scripts, the tar of the site, the bytes the listings and the probes
+# expect, the co-tenant check, the declaration's previous release) is of the bytes it judged. A write to the
+# checkout during the act (another session, an editor) changes nothing the act reads or ships. The dry-run writes
+# nothing, so it reads the checkout itself.
+if [ "$DRY" = 0 ]; then
+  step snapshot "a private copy of HEAD's files the act reads (git archive of the commit, not the working tree)"
+  RUN="$RECEIPTS/checkout"; DECL_IN="${DECL_PATH#"$REPO"/}"
+  case "$DECL_IN" in /*) bad "the declaration $DECL_REL is not inside the checkout $REPO" ;; esac
+  mkdir -m 700 "$RUN" || bad "cannot create $RUN"
+  run_bg git /dev/null bash -o pipefail -c 'git -C "$1" archive --format=tar "$2" -- front/quillmd/deploy/act-update.sh front/quillmd/deploy/steps.sh front/quillmd/deploy/frontdeploy.py front/quillmd/deploy/root front/quillmd/deploy/nginx front/quillmd/site scripts/check-cotenants.sh cpt-studio/ops/install.py "$3" | tar -x -C "$4"' \
+    qf-snapshot "$REPO" "$HEAD_SHA" "$DECL_IN" "$RUN"
+  [ "$BG_RC" -eq 0 ] || bad "cannot copy $HEAD_SHA into $RUN: $(printf '%s' "$BG_OUT" | tail -n 2 | tr '\n' ' ')"
+  DEPLOY="$RUN/front/quillmd/deploy"; SITE="$RUN/front/quillmd/site"; HELPER="$DEPLOY/frontdeploy.py"; PY=(python3 -I -B "$HELPER")
+  DECL_PATH="$RUN/$DECL_IN"
+  [ -f "$DECL_PATH" ] && [ -f "$HELPER" ] && [ -d "$SITE" ] || bad "the copy of $HEAD_SHA in $RUN is incomplete"
+  say "   from here the act reads only its copy of $HEAD_SHA ($RUN), never the checkout"
+fi
+# the act-update.sh that runs (one { } group, read whole as it started) and the steps.sh it sourced are HEAD's files,
+# which check-decl below compares with the manifest's program rows
+[ "$SELF_SHA" = "$(sha256sum < "$DEPLOY/act-update.sh" 2>/dev/null | cut -d' ' -f1)" ] \
+  || bad "the act-update.sh that runs (sha256 ${SELF_SHA:-unread}) is not the one in $DEPLOY: the checkout changed as the act started"
+[ "$STEPS_SHA" = "$(sha256sum < "$DEPLOY/steps.sh" 2>/dev/null | cut -d' ' -f1)" ] \
+  || bad "the steps.sh this act sourced (sha256 $STEPS_SHA) is not the one in $DEPLOY: the checkout changed as the act started"
 
 step budget "the door's ceiling covers the act's worst case (act-update.sh's table)"
 say "   RULED_ACT_MAX_SECS=$CEILING; the act needs $NEED (every step's bound, a full rollback, the margin); (c) needs $NEED_C left"
@@ -427,11 +472,11 @@ if [ "$DRY" = 0 ] && [ "$CEILING" -lt "$NEED" ]; then
 fi
 
 step manifest "the declaration's update manifest equals this checkout; the site, its CSP and quillfront agree"
-py check-site --repo "$REPO"
+py check-site --repo "$RUN"
 [ "$CAP_RC" -eq 0 ] || bad "check-site refuses this site (above)"
-py check-decl --repo "$REPO" --kind update --declaration "$DECL_PATH"
+py check-decl --repo "$RUN" --kind update --declaration "$DECL_PATH"
 [ "$CAP_RC" -eq 0 ] || bad "the declaration's update manifest is not this checkout (above)"
-run_bg helper /dev/null "${PY[@]}" manifest --repo "$REPO" --kind update; MANIFEST_OUT="$BG_OUT"
+run_bg helper /dev/null "${PY[@]}" manifest --repo "$RUN" --kind update; MANIFEST_OUT="$BG_OUT"
 receipt manifest.txt "$MANIFEST_OUT"
 mrow() { printf '%s\n' "$MANIFEST_OUT" | awk -v k="$1" '$1==k {sub("sha256=","",$2); print $2; exit}'; }
 QM_SHA="$(mrow quillmd-vhost)"; QF_SHA="$(mrow quillfront)"; TREE="$(mrow site-tree)"; REL_PATH="$(mrow release)"
@@ -445,7 +490,7 @@ say "   the new release: $WEB/releases/$NEW (site-tree $TREE)"
 say "   must stay: the quillmd vhost $QM_SHA; quillfront $QF_SHA and its link"
 
 step cpt-pin "CPT Studio's installer pins the quillmd vhost: it must be its QUILLMD_VHOST_AFTER"
-py cpt-pin --repo "$REPO"
+py cpt-pin --repo "$RUN"
 CPT_AFTER="$(printf '%s\n' "$CAP_OUT" | sed -n 's/^QUILLMD_VHOST_AFTER //p')"
 [ "$CAP_RC" -eq 0 ] && [ "$CPT_AFTER" = "$QM_SHA" ] || bad "cpt-studio/ops/install.py's QUILLMD_VHOST_AFTER (${CPT_AFTER:-unread}) is not the manifest's quillmd-vhost ($QM_SHA)"
 
@@ -481,6 +526,17 @@ receipt prev-listing.txt "$PREV_LISTING"
 [ "$CAP_RC" -eq 0 ] && has '^LIST-DONE$' || bad "cannot list releases/$PREV"
 py_on "$PREV_LISTING" release-check --listing @IN@
 [ "$CAP_RC" -eq 0 ] || bad "releases/$PREV is not a complete release (above): a rollback could not swap back to it"
+# ... and it is the release the declaration names in its Baseline: the same name, and the same site-tree (every
+# file name and every byte). Anything else (current moved since the declaration was written: a rollback by hand,
+# another update) is a host this declaration does not describe: its rollback target and its manual rollback would
+# both be wrong.
+PREV_TREE="$(printf '%s\n' "$CAP_OUT" | sed -n 's/.*; site-tree sha256 \([0-9a-f]\{64\}\).*/\1/p' | head -n 1)"
+DECL_PREV="$(sed -n 's|^<!-- quillmd-front-previous: releases/\([0-9a-f]\{12\}\) site-tree=\([0-9a-f]\{64\}\) -->$|\1 \2|p' "$DECL_PATH")"
+[ "$(printf '%s\n' "$DECL_PREV" | grep -c .)" -eq 1 ] \
+  || bad "the declaration does not name the previous release exactly once (a line <!-- quillmd-front-previous: releases/<12 hex> site-tree=<sha256> -->)"
+[ "$DECL_PREV" = "$PREV $PREV_TREE" ] \
+  || bad "current -> releases/$PREV (site-tree ${PREV_TREE:-unread}), but the declaration's Baseline is releases/${DECL_PREV% *} (site-tree ${DECL_PREV#* }): not the declared host"
+say "   releases/$PREV is the declared previous release (site-tree $PREV_TREE)"
 
 step etc "every entry under /etc/nginx as it is now (as this user: types, modes, owners, sizes, times)"
 host_ro etc-pre etc-state.sh nosha
@@ -501,7 +557,7 @@ say "   master $PRE_MASTER, $(printf '%s\n' "$CAP_OUT" | grep -c '^WORKER [0-9]*
 step http "the previous release served on both hosts (its bytes and headers, recorded); every co-tenant recorded"
 if [ "$DRY" = 1 ]; then
   count_step probe-pre
-  CAP_OUT="$(timeout -k 5 "$(bound_of probe-pre)" "${PY[@]}" probe --repo "$REPO" --phase update-pre --conf-dir "$CONF_DIR" \
+  CAP_OUT="$(timeout -k 5 "$(bound_of probe-pre)" "${PY[@]}" probe --repo "$RUN" --phase update-pre --conf-dir "$CONF_DIR" \
     --deadline-secs "$(( $(bound_of probe-pre) - 30 ))" --prev-listing /dev/stdin <<<"$PREV_LISTING" 2>&1)"; CAP_RC=$?
   show "$CAP_OUT"
 else
@@ -511,7 +567,7 @@ fi
 
 step co-tenants "scripts/check-cotenants.sh (the public names, through DNS)"
 if [ "$MODE" = prod ] && [ "$DRY" = 0 ]; then
-  run_bg cotenants /dev/null bash "$REPO/scripts/check-cotenants.sh"; CAP_OUT="$BG_OUT"; CAP_RC=$BG_RC; show "$CAP_OUT"
+  run_bg cotenants /dev/null bash "$RUN/scripts/check-cotenants.sh"; CAP_OUT="$BG_OUT"; CAP_RC=$BG_RC; show "$CAP_OUT"
   [ "$CAP_RC" -eq 0 ] || bad "check-cotenants.sh exits $CAP_RC before anything changed"
 elif [ "$DRY" = 1 ]; then
   count_step cotenants; say "   [dry-run] not run (it writes a temporary file); the probe above asked the same hosts through this nginx"
@@ -534,12 +590,12 @@ root_exec stage root-stage stage-update.sh "$NEW" "$PREV" "$TS"
 if [ "$DRY" = 0 ]; then
   { [ "$CAP_RC" -eq 0 ] && has '^STAGE-LISTED$'; } || bad "the stage step did not complete"
   printf '%s\n' "$CAP_OUT" > "$RECEIPTS/stage-listing.txt"
-  py verify-listing --repo "$REPO" --listing "$RECEIPTS/stage-listing.txt" --root-line
+  py verify-listing --repo "$RUN" --listing "$RECEIPTS/stage-listing.txt" --root-line
   [ "$CAP_RC" -eq 0 ] || bad "the release directory is not the checkout's site, file for file"
   step verify "every file again, read back as this user (what the nginx workers will read)"
   host_ro list-new list.sh "$NEW"
   printf '%s\n' "$CAP_OUT" > "$RECEIPTS/new-listing.txt"
-  py verify-listing --repo "$REPO" --listing "$RECEIPTS/new-listing.txt" --root-line
+  py verify-listing --repo "$RUN" --listing "$RECEIPTS/new-listing.txt" --root-line
   [ "$CAP_RC" -eq 0 ] || bad "the read-back of releases/$NEW is not the checkout's site"
 else count_step helper; count_step helper; count_step ro; fi
 test_hook AFTER_STAGE
@@ -574,7 +630,7 @@ else
 fi
 step co-tenants "scripts/check-cotenants.sh again"
 if [ "$MODE" = prod ] && [ "$DRY" = 0 ]; then
-  run_bg cotenants /dev/null bash "$REPO/scripts/check-cotenants.sh"; CAP_OUT="$BG_OUT"; CAP_RC=$BG_RC; show "$CAP_OUT"
+  run_bg cotenants /dev/null bash "$RUN/scripts/check-cotenants.sh"; CAP_OUT="$BG_OUT"; CAP_RC=$BG_RC; show "$CAP_OUT"
   [ "$CAP_RC" -eq 0 ] || bad "check-cotenants.sh exits $CAP_RC after the change"
 else
   count_step cotenants; say "   $( [ "$DRY" = 1 ] && echo '[dry-run] not run' || echo '[test] skipped')"
@@ -614,3 +670,4 @@ if [ "$DRY" = 0 ]; then
 else count_step ro; count_step helper; say "   [dry-run] not run"; fi
 PHASE=done
 finish 0
+}   # the end of the { } group that holds the whole act (see its top)

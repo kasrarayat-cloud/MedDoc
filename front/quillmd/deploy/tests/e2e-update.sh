@@ -16,9 +16,16 @@
 #   real-content a file of the staged release altered after STAGE: POST catches the bytes, swapped back (exit 4)
 #   header-moved somebody else adds a header to every answer right after the swap (an edit of quillfront and a reload):
 #                POST's comparison with PRE's headers names it, swapped back (exit 4)
+#   prev-changed somebody else removes a file of release 1 after the swap: POST's listing of it fails, the swap back
+#                runs, and its own HTTP check finds that file not served: exit 5, MANUAL (not "swapped back")
 #   drift        a checkout whose inline script changed (so its CSP and its quillfront): refused in PRE (exit 1),
 #                nothing changed: that page needs a vhost act
+#   another-prev a checkout whose declaration names another previous release (the live host's) than the one current
+#                serves here: refused in PRE (exit 1), nothing changed
 #   third-state  somebody else moves current after the swap: the swap back refuses to touch it (exit 5, MANUAL)
+#   written      somebody else writes the checkout (site.js, index.html, root/lib.sh) once PRE has checked it: the
+#                act ships and runs only its own copy of HEAD (exit 0, the declared bytes served, no line of the
+#                writer's run)
 #   operator-term  a TERM during the POST probe: the full rollback (exit 4), the previous release served again
 #   rollback-term  TERM, HUP and INT while the swap back runs (slowed to 11 s, inside its 15 s bound): ignored,
 #                the rollback completes
@@ -33,14 +40,18 @@ SITE1="$RUN/site-r1"; cp -a "$SITE_SRC" "$SITE1" || { no "copy the site"; exit 1
 printf '<!-- release 1 of the update test -->\n' >> "$SITE1/index.html"; printf '/* release 1 of the update test */\n' >> "$SITE1/site.css"
 CO1="$RUN/checkout-r1"; CO2="$RUN/checkout-r2"
 SITE_SRC="$SITE1" make_checkout "$CO1" || { no "make the first act's checkout (release 1)"; summary e2e-update; exit 1; }
-make_update_checkout "$CO2" || { no "make the update act's checkout (the repository's site)"; summary e2e-update; exit 1; }
-PREV="$(git -C "$CO1" rev-parse --verify HEAD | cut -c1-12)"; NEW="$(release_of "$CO2")"
+# release 1 is named by the first act after its commit; the update's declaration must name it (PRE holds current to it)
+PREV="$(git -C "$CO1" rev-parse --verify HEAD | cut -c1-12)"; TREE1="$(tree_of "$CO1")"
+make_update_checkout "$CO2" "$SITE_SRC" "$PREV" "$TREE1" || { no "make the update act's checkout (the repository's site)"; summary e2e-update; exit 1; }
+NEW="$(release_of "$CO2")"
 QM="$(fsha "$DEPLOY_DIR/nginx/quillmd.baseline")"; QF="$(fsha "$CO2/front/quillmd/deploy/nginx/quillfront")"
 INDEX1="$(fsha "$SITE1/index.html")"; INDEX2="$(fsha "$CO2/front/quillmd/site/index.html")"
 CSP="$(sed -n "s/^csp  *//p" "$CO2/$UPDATE_DECL_REL" | head -n 1)"
 echo "  release 1 releases/$PREV (index $INDEX1); the update releases/$NEW (index $INDEX2); quillfront $QF; RULED_ACT_MAX_SECS=$(update_budget_secs)"
 expect "setup: the two releases differ, and both checkouts render the same quillfront" \
   test -n "$NEW" -a "$INDEX1" != "$INDEX2" -a "$QF" = "$(fsha "$CO1/front/quillmd/deploy/nginx/quillfront")"
+expect "setup: the update's declaration names release 1 (releases/$PREV, site-tree ${TREE1:0:12}) as the previous release" \
+  grep -qx "<!-- quillmd-front-previous: releases/$PREV site-tree=$TREE1 -->" "$CO2/$UPDATE_DECL_REL"
 CONTAINERS=()
 cleanup() { local c; for c in "${CONTAINERS[@]}"; do stop_host "$c"; done; }
 trap cleanup EXIT
@@ -67,15 +78,17 @@ answer_of() {  # answer_of <container> <host> <path>: "<status> <location or -> 
 }
 index_of() { curl_host "$1" "$2" / -o "$S/b-index.html" && fsha "$S/b-index.html"; }
 secs_of() { local t; t="$(grep -m1 -- "$2" "$1" | sed -n 's/^\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\)Z .*/\1 \2 \3/p')"; [ -n "$t" ] || { echo -1; return; }; set -- $t; echo $(( 10#$1 * 3600 + 10#$2 * 60 + 10#$3 )); }
-no_process_of() {  # no process still runs with this checkout's helper on its command line (read from /proc)
+no_process_of() {  # no process still runs with this checkout's helper, or the act's own copy of it, on its command line (/proc)
   local d c
   for d in /proc/[0-9]*; do
     c="$( { tr '\000' ' ' < "$d/cmdline"; } 2>/dev/null)" || continue
-    case "$c" in *"$CO2/front/quillmd/deploy/frontdeploy.py"*) echo "      still running: ${d#/proc/} ${c:0:120}"; return 1 ;; esac
+    case "$c" in *"$CO2/front/quillmd/deploy/frontdeploy.py"*|*"$S/receipts/"*"/checkout/front/quillmd/deploy/frontdeploy.py"*)
+      echo "      still running: ${d#/proc/} ${c:0:120}"; return 1 ;; esac
   done
   return 0
 }
-# want <group>: QF_UPDATE_SCENARIOS (space-separated: happy fault-swap real-content drift signals) narrows the run
+# want <group>: QF_UPDATE_SCENARIOS (space-separated: happy fault-swap real-content written prev-changed drift signals)
+# narrows the run
 want() { [ -z "${QF_UPDATE_SCENARIOS:-}" ] || [[ " $QF_UPDATE_SCENARIOS " == *" $1 "* ]]; }
 # install_first <tag>: a new host (C, S) with the first act run on it (release 1), as the live host is
 install_first() {
@@ -125,6 +138,11 @@ if want happy && install_first happy; then
     expect "happy: https://$h/privacy is still a 301 to / from nginx" test "$(answer_of "$C" "$h" /privacy)" = "301 / via=0"
   done
   expect "happy: PRE found release 1 served on both hosts" log_has "$S/act.log" 'UPDATE-PRE: [0-9]* of [0-9]* checks pass'
+  expect "happy: PRE found current on the declared previous release (its name and site-tree)" log_has "$S/act.log" "releases/$PREV is the declared previous release (site-tree $TREE1)"
+  expect "happy: from the snapshot on, the act read only its own copy of HEAD (git archive), never the checkout" \
+    log_has "$S/act.log" 'from here the act reads only its copy of [0-9a-f]\{40\}'
+  expect "happy: the result names the declaration and the commit that carries it" \
+    bash -c "grep -qx 'declaration=$UPDATE_DECL_REL' '$S/receipts'/*-update/result.txt && grep -qx 'declaration_commit=$(git -C "$CO2" log -1 --format=%H -- "$UPDATE_DECL_REL")' '$S/receipts'/*-update/result.txt"
   expect "happy: POST passed every check" log_has "$S/act.log" 'UPDATE-POST: [0-9]* of [0-9]* checks pass'
   expect "happy: POST compared every answer's headers with PRE's" grep -q "🟢 every answer's headers as PRE recorded them" "$S/act.log"
   expect "happy: the act read the same workers (no reload) and /etc/nginx exactly as PRE" \
@@ -188,6 +206,43 @@ if want real-content && install_first real-content; then
   expect "header-moved: current -> releases/$PREV" test "$(current_of "$C")" = "releases/$PREV"
 fi
 
+# ── somebody else writes the checkout while the act runs ───────────────────
+echo "  · written: site.js, index.html and root/lib.sh rewritten in the checkout once PRE has checked the manifest"
+if want written && install_first written; then
+  CO5="$RUN/checkout-r5"; make_update_checkout "$CO5" "$SITE_SRC" "$PREV" "$TREE1" || no "written: make its checkout"
+  JS_DECLARED="$(fsha "$CO5/front/quillmd/site/site.js")"
+  ( for i in $(seq 1 1200); do grep -q -- '── pre / cpt-pin' "$S/act-written.log" 2>/dev/null && break; sleep 0.1; done
+    printf '\nwindow.__qfUndeclared = "written after PRE checked the manifest";\n' >> "$CO5/front/quillmd/site/site.js"
+    sed -i 's|<title>[^<]*</title>|<title>UNDECLARED TITLE</title>|' "$CO5/front/quillmd/site/index.html"
+    printf '%s\n' 'touch /tmp/qf-undeclared-lib-line-ran 2>/dev/null' >> "$CO5/front/quillmd/deploy/root/lib.sh"
+    echo "written at $(date -u +%H:%M:%SZ)" ) > "$S/writer.log" 2>&1 &
+  WPID=$!
+  run_update_act "$C" "$CO5" "$S" "$S/act-written.log"
+  wait "$WPID"
+  expect "written: the writer did rewrite the checkout (after PRE's manifest check)" \
+    bash -c "grep -q '^written at' '$S/writer.log' && grep -q __qfUndeclared '$CO5/front/quillmd/site/site.js' && grep -q 'UNDECLARED TITLE' '$CO5/front/quillmd/site/index.html'"
+  expect "written: the act still exits 0" exit_is 0 "$S/act-written.log"
+  expect "written: https://quillmd.com/ is the declared index.html, not the rewritten one" test "$(index_of "$C" quillmd.com)" = "$INDEX2"
+  curl_host "$C" www.quillmd.com /site.js -o "$S/b-js-written.js"
+  expect "written: https://www.quillmd.com/site.js is the declared site.js, not the rewritten one" test "$(fsha "$S/b-js-written.js")" = "$JS_DECLARED"
+  expect "written: no root or read-only step ran the line appended to root/lib.sh" in_host "$C" 'test ! -e /tmp/qf-undeclared-lib-line-ran'
+  expect "written: check-decl now refuses that checkout (so the bytes served are the declared ones, not the checkout's)" \
+    not bash -c "cd '$CO5' && python3 -I -B front/quillmd/deploy/frontdeploy.py check-decl --repo . --kind update --declaration '$UPDATE_DECL_REL' >/dev/null"
+fi
+
+# ── the previous release changed under the act: the swap back cannot be confirmed ──
+echo "  · prev-changed: somebody else removes release 1's site.js right after the swap"
+if want prev-changed && install_first prev-changed; then
+  run_update_act "$C" "$CO2" "$S" "$S/act-prev.log" \
+    ACT_TEST_HOOK_AFTER_SWAP="docker exec $C sh -c 'rm /var/www/quillmd-front/releases/$PREV/site.js'"
+  expect "prev-changed: POST found release 1 changed (listed again)" log_has "$S/act-prev.log" "releases/$PREV changed during the act"
+  expect "prev-changed: the swap back's own HTTP check found site.js not served: exit 5 (MANUAL), not 4" exit_is 5 "$S/act-prev.log"
+  expect "prev-changed: the manual commands were printed" log_has "$S/act-prev.log" 'MANUAL ACTION'
+  expect "prev-changed: the rollback's check named the missing file on both hosts" \
+    bash -c "grep -q '🔴 https://quillmd.com/site.js' '$S/act-prev.log' && grep -q '🔴 https://www.quillmd.com/site.js' '$S/act-prev.log'"
+  expect "prev-changed: current was swapped back (releases/$PREV), the state the manual text reads first" test "$(current_of "$C")" = "releases/$PREV"
+fi
+
 # ── drift: a page whose CSP moved; then a third party during the rollback ───
 echo "  · drift"
 if want drift && install_first drift; then
@@ -199,13 +254,21 @@ a = "  if (intro) setTimeout(function () { d.classList.remove('is-intro'); }, 70
 assert t.count(a) == 1, 'the inline script anchor'
 open(p, 'w', encoding='utf-8').write(t.replace(a, a + "  /* a changed inline script: a new CSP hash */\n", 1))
 PY
-  CO3="$RUN/checkout-r3"; make_update_checkout "$CO3" "$SITE3" || no "drift: make its checkout"
+  CO3="$RUN/checkout-r3"; make_update_checkout "$CO3" "$SITE3" "$PREV" "$TREE1" || no "drift: make its checkout"
   expect "drift: that checkout's quillfront (a new CSP) is not the installed one" test "$(fsha "$CO3/front/quillmd/deploy/nginx/quillfront")" != "$QF"
   etc_listing "$C" > "$S/etc-before.txt"; T_BEFORE="$(in_host "$C" 'ls -la /var/www/quillmd-front /var/www/quillmd-front/releases')"
   run_update_act "$C" "$CO3" "$S" "$S/act-drift.log"
   expect "drift: refused in PRE (exit 1)" exit_is 1 "$S/act-drift.log"
   expect "drift: refused because the installed quillfront is not the checkout's (a vhost act)" log_has "$S/act-drift.log" "is not the checkout's quillfront"
   expect "drift: nothing changed (/etc/nginx, /var/www/quillmd-front)" \
+    test "$(etc_listing "$C")" = "$(cat "$S/etc-before.txt")" -a "$(in_host "$C" 'ls -la /var/www/quillmd-front /var/www/quillmd-front/releases')" = "$T_BEFORE"
+  echo "  · another-prev: a declaration naming another previous release (the live host's) than the one current serves here"
+  CO4="$RUN/checkout-r4"; make_update_checkout "$CO4" || no "another-prev: make its checkout"
+  expect "another-prev: that declaration does not name release 1" not grep -q "releases/$PREV site-tree=" "$CO4/$UPDATE_DECL_REL"
+  run_update_act "$C" "$CO4" "$S" "$S/act-another.log"
+  expect "another-prev: refused in PRE (exit 1)" exit_is 1 "$S/act-another.log"
+  expect "another-prev: refused because current is not the declared previous release" log_has "$S/act-another.log" 'not the declared host'
+  expect "another-prev: nothing changed (/etc/nginx, /var/www/quillmd-front: no new release staged, current as it was)" \
     test "$(etc_listing "$C")" = "$(cat "$S/etc-before.txt")" -a "$(in_host "$C" 'ls -la /var/www/quillmd-front /var/www/quillmd-front/releases')" = "$T_BEFORE"
   echo "  · third-state"
   run_update_act "$C" "$CO2" "$S" "$S/act-third.log" ACT_TEST_FAULT=post \
@@ -230,6 +293,8 @@ if want signals && install_first signals; then
   expect "operator-term: far from the ceiling: the full rollback, not the fast one" not log_has "$S/act-term.log" 'the fast rollback'
   expect "operator-term: the rollback's HTTP checks passed" log_has "$S/act-term.log" 'UPDATE-ROLLBACK: [0-9]* of [0-9]* checks pass'
   expect "operator-term: current -> releases/$PREV, release 1 served" test "$(current_of "$C")" = "releases/$PREV" -a "$(index_of "$C" quillmd.com)" = "$INDEX1"
+  expect "operator-term: the act ran its helper from its own copy of HEAD (so the check below looks at the right command line)" \
+    log_has "$S/act-term.log" "from here the act reads only its copy of [0-9a-f]\{40\} ($S/receipts/"
   expect "operator-term: no process of the stopped step is left" no_process_of
   echo "  · rollback-term: TERM, HUP and INT while the swap back runs (slowed to 11 s, inside its 15 s bound)"
   start_direct "$S/act-rbterm.log" ACT_TEST_FAULT=post ACT_TEST_SLOW_STEP=swap-back ACT_TEST_SLOW_SECS=11

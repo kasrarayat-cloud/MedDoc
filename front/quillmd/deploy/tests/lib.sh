@@ -50,17 +50,32 @@ make_checkout() {
   gitc "$dest" commit -q -m "test checkout of the QuillMD front page act" || return 1
 }
 
-# make_update_checkout <dest> [<site dir>]: a clean git checkout like the UPDATE act's - the deploy folder,
-# the site (the repository's, or the one given), the door and its libraries, check-cotenants.sh, CPT Studio's
-# installer, and the update declaration with its two fill steps applied (render-vhost, manifest --kind update).
+# make_update_checkout <dest> [<site dir> [<previous release> <its site-tree>]]: a clean git checkout like the UPDATE
+# act's - the deploy folder, the site (the repository's, or the one given), the door and its libraries,
+# check-cotenants.sh, CPT Studio's installer, and the update declaration with its two fill steps applied (render-vhost,
+# manifest --kind update). The declaration names the live host's previous release, which PRE holds current to; on a
+# test host the first act installed another one, so a test that ships to it names that release (and its site-tree).
 make_update_checkout() {
-  local dest="$1" site="${2:-$SITE_SRC}" p
+  local dest="$1" site="${2:-$SITE_SRC}" prev="${3:-}" prev_tree="${4:-}" p
   mkdir -p "$dest/front/quillmd" "$dest/scripts/lib" "$dest/docs/foundation/mutations" "$dest/cpt-studio/ops" || return 1
   cp -a "$DEPLOY_DIR" "$dest/front/quillmd/deploy" && cp -a "$site" "$dest/front/quillmd/site" || return 1
   for p in scripts/run-ruled-mutation.sh scripts/lib/declaration.sh scripts/lib/run-watched.sh scripts/check-cotenants.sh \
            cpt-studio/ops/install.py "$UPDATE_DECL_REL"; do
     cp -p "$SRC_ROOT/$p" "$dest/$p" || return 1
   done
+  if [ -n "$prev" ]; then
+    python3 -I - "$dest/$UPDATE_DECL_REL" "$prev" "$prev_tree" <<'PY' || return 1
+import re, sys
+p, name, tree = sys.argv[1:4]
+assert re.fullmatch(r'[0-9a-f]{12}', name) and re.fullmatch(r'[0-9a-f]{64}', tree), 'a release name and a site-tree'
+line = re.compile(r'^<!-- quillmd-front-previous: releases/[0-9a-f]{12} site-tree=[0-9a-f]{64} -->$', re.M)
+t = open(p, encoding='utf-8').read()
+assert len(line.findall(t)) == 1, 'the declaration\'s previous-release line, once'
+want = '<!-- quillmd-front-previous: releases/%s site-tree=%s -->' % (name, tree)
+open(p, 'w', encoding='utf-8').write(line.sub(lambda m: want, t))
+assert open(p, encoding='utf-8').read().count(want) == 1, 'the previous-release line was not written'
+PY
+  fi
   (cd "$dest" && python3 -I -B front/quillmd/deploy/frontdeploy.py render-vhost --repo . --write >/dev/null \
     && python3 -I -B front/quillmd/deploy/frontdeploy.py manifest --repo . --kind update --write-declaration "$UPDATE_DECL_REL" >/dev/null) || return 1
   git -C "$dest" init -q || return 1
@@ -70,6 +85,8 @@ make_update_checkout() {
 update_budget_secs() { bash "$DEPLOY_DIR/act-update.sh" --budget | sed -n 's/^RULED_ACT_MAX_SECS=//p'; }
 # release_of <checkout>: the release the update act names for that checkout's site (its manifest's release row)
 release_of() { (cd "$1" && python3 -I -B front/quillmd/deploy/frontdeploy.py manifest --repo . --kind update | sed -n 's|^release  *.*/releases/\([0-9a-f]\{12\}\) .*|\1|p'); }
+# tree_of <checkout>: the site-tree sha256 of that checkout's site (its update manifest's site-tree row)
+tree_of() { (cd "$1" && python3 -I -B front/quillmd/deploy/frontdeploy.py manifest --repo . --kind update | sed -n 's/^site-tree  *sha256=\([0-9a-f]\{64\}\)$/\1/p'); }
 
 # make_certs <dir>: a throwaway CA and a leaf for every test name (2 days)
 make_certs() {
