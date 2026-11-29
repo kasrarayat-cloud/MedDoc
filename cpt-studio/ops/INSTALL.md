@@ -1319,9 +1319,12 @@ that of a failure from B2 on, the step that starts the earlier web (a refusal
 before it started nothing and records none).
 
 **Every category, and a narrower scope.** Release 3 installs the scope `all`
-(D-X-92): neurosurgery and orthopedic surgery have both features from the
-install, as gastroenterology does, and so does a category added later, with no
-change of the scope. Accuracy is measured on gastroenterology's documents; the
+(D-X-92): neurosurgery and orthopedic surgery have ICD-10 from the install, as
+gastroenterology does, and so does a category added later, with no change of
+the scope. No category has the answer step: release 3 installs `AUTO_ANSWER`
+`off` (D-X-140 (3)), so it starts in none of them until a reviewed change turns
+it on (**By setting**, above), and then in every category the scope holds.
+Accuracy is measured on gastroenterology's documents; the
 other specialties are checked to run, not scored (D-X-92's paid program). To
 narrow the scope, the same reviewed change - `FEATURE_SPECIALTIES` a tuple of
 slugs, and `DECLARED` the comma-separated value

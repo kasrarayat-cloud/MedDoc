@@ -131,6 +131,34 @@ class DeclaredValuesTests(unittest.TestCase):
         self.assertNotIn(every, install.SPECIALTY_NAMES)
 
 
+class GuideTests(unittest.TestCase):
+    """ops/INSTALL.md's section on release 3's features says what the constants install in every category (INT-PREP's
+    refutation of 2ba08eb7e, finding 1: once AUTO_ANSWER was declared 'off', D-X-140 (3), the section's paragraph on
+    the scope still said neurosurgery and orthopedic surgery had both features from the install, while its paragraph
+    under the table said no answer step starts in any workspace). The section is read with its lines joined, so a
+    sentence wrapped across lines is read whole."""
+
+    @staticmethod
+    def section() -> str:
+        text = (APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8')
+        start = text.index("## Release 3's features: on, off, and a specialty added")
+        return ' '.join(text[start:text.index('\n## ', start)].split())
+
+    def test_the_scope_paragraph_says_what_every_category_has_from_the_install(self):
+        # what the constants install: ICD-10 in every category, present and future, and the answer step in none
+        self.assertEqual((install.ICD10, install.AUTO_ANSWER, install.FEATURE_SPECIALTIES), ('on', 'off', ('all',)))
+        section = self.section()
+        head = '**Every category, and a narrower scope.**'
+        self.assertEqual(section.count(head), 1)
+        paragraph = section[section.index(head):]  # the section's last paragraph
+        self.assertIn('neurosurgery and orthopedic surgery have ICD-10 from the install, as gastroenterology does, and '
+                      'so does a category added later', paragraph)
+        self.assertIn(f'No category has the answer step: release 3 installs `AUTO_ANSWER` `{install.AUTO_ANSWER}`',
+                      paragraph)
+        self.assertNotIn('both features', paragraph)
+        self.assertNotIn('both features from the install', section)
+
+
 class EveryContainerTests(unittest.TestCase):
     """The four, at their declared values, in every kind of container the installer starts, each named once."""
 
