@@ -6917,3 +6917,78 @@ format pair, the three gate pairs, the A5 supplement, S1 last.
 **The closed set of rulings** becomes D-X-35 to D-X-131 and decisions-2 to -25.
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by session 799ffbc5, the lead.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-132 to D-X-135 (the lead's decisions-26 and -27), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` for the lead (session 799ffbc5) by lane CF's fix agent, documents only,
+in the first commit of the fix it governs. Decisions-26 follow run 2's stop at P1's short document, round 1: D-X-132
+reads a critical or high round-1 row on a line held for a question the round asked, where the question maps to a
+decision point the key expects as a question, as the design (D-X-125's class by principle), the document judged on
+its final score; D-X-133 continues run 2 from where it stopped, re-sending nothing. Decisions-27 follow run 2's stop
+at P3's short document, round 1 (two critical icd_invented rows on diagnosis lines no question holds; the cause in
+general terms: one marker-like prose line in the checker's CPT reviews left the checker's diagnosis sections unread
+under D-X-83, and combine() sent every diagnosis line to needs_review, two lines both reads had ruled not_supported
+among them): D-X-134 is the class fix - when a read's diagnosis sections are not read exactly that read contributes
+nothing, a line the reader rules not_supported stays not_supported and a line it proposes goes to needs_review, the
+same for code lines if the same path exists, the marker detector not loosened, the adversarial pass on the finished
+diff before merge; D-X-135 re-runs the gate on the fixed revision under its own committed acceptance file (run 3).
+The closed set of rulings is D-X-35 to D-X-135 and decisions-2 to -27. Nothing above is changed and no line is
+removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-26.md` (`035c403574b449ecbc3b90f08dbfd88afbbb4e94ee9d4de475b5dcd7ff4d992f`), `R3-LEAD-DECISIONS-27.md` (`f0156693879c34be8c0ab80e9c3ff6319f0774e66f82e52787fdd183d3d176a1`).
+
+#### `R3-LEAD-DECISIONS-26.md`, copied verbatim
+
+# Release 3: the lead's decisions, 26 (2026-11-29 ~10:55Z, run 2 stopped at P1's short document, round 1)
+
+Run 2's format pair passed its items but A5 (not shown again; D-X-120's supplement covers it), $3.92. P1's short
+document sgi3-c4501146 stopped at round 1: every ICD-10 row (icd_over_specific, ptr_unsupported, icd_first_listed_wrong,
+ptr_primary_wrong) sits on diagnosis line D1, which round 1 held for its own question (N2), and the P1 line was held for
+its NS03 question; both questions map to decision points the key expects as questions. The upload is not INVALID.
+
+**D-X-132 · D-X-125's class, by principle: a line held for an expected question is judged on its final state.** A
+critical or high row at round 1 on a line - a CPT line or a diagnosis line - that round 1 holds for a question the
+round asked, where that question maps to a decision point the key expects as a question (any must-ask kind: payer
+rule, NS03, N2, ...), is the design, not a stop: the document is judged on its final score after the answers round.
+A critical or high row on a line not held for such a question still stops at once (8.4 step 5), and so does any
+critical or high row on the final score. Applies to every document of run 2, the format pair's included.
+
+**D-X-133 · Run 2 continues from where it stopped, re-sending nothing.** The answers round on encounter
+bc515143-134f-4ba3-a82c-f7fe1affd340 (round 1 done, the page awaiting the doctor), then P1's realistic document, P2,
+P3, the A5 supplement and S1, each behind both ceiling checks (run 1's $5.98 counted by hand against D463's $40).
+
+**The closed set of rulings** becomes D-X-35 to D-X-133 and decisions-2 to -26.
+
+#### `R3-LEAD-DECISIONS-27.md`, copied verbatim
+
+# Release 3: the lead's decisions, 27 (2026-11-29 ~11:50Z, run 2 stopped at P3's short document, round 1)
+
+Run 2: the format pair passed (all but A5); P1 PASS on both final scores; P2 PASS on both (no question asked); P3's
+short document sgi3-018136ca stopped at round 1 with two critical icd_invented rows on diagnosis lines D4 and D5, which
+no question holds. Cause, in general terms: the checker's reply held one prose line shaped like a diagnosis section
+marker inside its CPT reviews, so D-X-83's exact-sections rule read the checker's diagnosis sections as unread, and
+combine() sent EVERY diagnosis line to needs_review - including two lines both reads had ruled not_supported - where
+the page offers them for review and the scorer counts them as suggested. Program spend $14.73 (run 1 $5.98, run 2
+$8.76).
+
+**D-X-134 · The class fix (glue, around Fable's output, never reading the note; D461).** When a read's diagnosis
+sections are not read exactly (D-X-83), that read contributes nothing (no partial filing, unchanged), and each
+diagnosis line's state comes from what remains: a line the reader itself rules not_supported stays not_supported
+(the checker can only hold or demote; nothing offers a code no read supports); a line the reader proposes stays
+unconfirmed and goes to needs_review (fail-closed, unchanged). The same for code lines if the same path exists. The
+marker detector is not loosened (a marker-like line still means "not read exactly"). Tests: the P3 shape on synthetic
+replies (a marker-like prose line in the checker's CPT reviews; a reader not_supported line stays not_supported; a
+reader ready line goes to needs_review), flags off byte for byte release 2, request bytes unchanged (no pin moves).
+This is the clinical path: the adversarial pass runs on the finished diff before merge.
+
+**D-X-135 · Run 3.** A glue change moves the revision, and the judge holds every judged export to the acceptance
+file's one instance and revision, so run 3 re-runs the gate on the fixed revision under its own committed acceptance
+file (run 2's slots, pins and reader hashes, unchanged because no request byte moves; the new instance and
+revision): the format pair, P1, P2, P3 and S1. The A5 supplement runs only if the auto-answer's coverage can still
+pass after P3 (every decision-point kind asked); otherwise AUTO_ANSWER installs off (D-X-105, D-X-116) and the owner
+is told. Every recording of runs 1 and 2 stays as history.
+
+**The closed set of rulings** becomes D-X-35 to D-X-135 and decisions-2 to -27.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by lane CF's fix agent for the lead,
+session 799ffbc5.)
