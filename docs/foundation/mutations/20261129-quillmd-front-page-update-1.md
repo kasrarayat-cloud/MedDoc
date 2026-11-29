@@ -308,8 +308,65 @@ as PRE listed it, every field and time included.
 
 ## Measured before this declaration
 
-(The builder's runs on the committed tree; the test record and the browser matrix are filled in below once they
-have run.)
+The act's tests (front/quillmd/deploy/tests/, `bash front/quillmd/deploy/tests/run-all.sh`), none of which changes
+the live host, on the committed tree: branch fix/quillmd-front-mobile-20261129 at
+`264e4435b231aae091f01ca3af9763c0f75ac4ec`, the full run 2026-11-29T18:47:28Z to 18:59:23Z, **ALL PASSED** (the
+commit that adds this section changes nothing but this file's prose; the manifest block is untouched, and
+`check-decl --kind update` passes on it):
+
+- **Unit** (`test_frontdeploy.py`): 61 of 61, the first act's 48 and the update act's 13: its manifest (the release
+  named by the site-tree's first 12 digits, act-update.sh and the root steps among the program rows, no nginx -t
+  rows, the two kinds kept apart, a changed byte of the site, of the act, of a root step or of the locations
+  template refused, a changed site byte moving the release name, a changed inline script refused), the release
+  listings (a complete one, its site-tree equal to the manifest's; an incomplete, failed, wrongly owned or moded,
+  linked or index-less one refused; two listings compared), /etc/nginx compared field for field (a ctime alone, a
+  size, a link and a new entry caught; an incomplete or mixed pair cannot be judged), a served file and the header
+  comparison on made-up answers, the budget this file names (2100), the staged declaration equal to the tree.
+- **The staged update declaration's manifest equals the tree**: 57 lines.
+- **nginx routing**: the fixture set 49 of 49; **the live set 52 of 52**: the live quillfront is the repository's
+  file and link; without it the live set routes as before the first act, with it exactly the 4 (name, socket) pairs
+  move to it and no default server does; the quillmd vhost is QUILLMD_VHOST_AFTER before and after.
+- **End to end, the first act** (`e2e.sh`, on the new site): 103 of 103.
+- **End to end, the update act** (`e2e-update.sh`): 81 of 81, each scenario on a throwaway host the first act has
+  installed first (release 1: the repository's site with a comment more in index.html and site.css, the same
+  quillfront): the happy path (exit 0 through the door; current on the release the manifest names; the previous
+  release kept file for file; quillfront, its link, the quillmd vhost and every file and link under /etc/nginx
+  unchanged; the same nginx workers; the new bytes on both hosts and the same CSP; the old paths still a 301;
+  UPDATE-PRE 86 of 86, UPDATE-POST 102 of 102 with 77 answers' headers compared and 0 different; Chromium under the
+  CSP with no refusal, no failed request, its fonts from /fonts/; the whole act 5 s), a rerun refused, a fault after
+  the swap swapped back and served again then a rerun that moves the earlier attempt's directory aside, a real
+  content fault caught by POST, a header added by somebody else after the swap caught by the comparison with PRE, a
+  checkout whose inline script changed refused in PRE (nothing changed), a third party's `current` left alone
+  (exit 5, MANUAL), an operator's TERM during POST (the full rollback), TERM, HUP and INT while the swap back runs
+  (ignored; exit 4, no MANUAL), a TERM during STAGE (exit 3, current untouched, the step's container gone), the
+  door's own ceiling during POST (the fast rollback, RESULT 1 s after the signal), the dry-run.
+- **Signals, the first act** (`signals.sh`): 47 of 47.
+- **The production root route against a scratch root** (`route-chroot.sh`): 27 of 27, 13 of them the update's root
+  steps (a release staged while current stays; the swap, "unchanged" when asked again, the swap back; a third state
+  refused and left alone; a wrong previous release, a new release that is the current one and a host without
+  quillfront refused; an earlier attempt's release moved aside into the attic; every container gone).
+- **The dry-runs on this host** (`dry-run.sh`): 14 of 14: the first act's dry-run refuses (quillfront is installed);
+  **the update act's dry-run exits 0**: the installed quillfront is the checkout's, `releases/747e0b86cd89` is a
+  complete root-owned release (its site-tree the first declaration's), UPDATE-PRE 92 of 92 on the live hosts, every
+  step printed; no docker call, nothing under HOME, the quillmd vhost, /etc/nginx, quillfront, /var/www,
+  /var/www/quillmd-front and the nginx processes unchanged.
+- **Mutation proofs** (each on a copy of the tree, the edit asserting it applied once before the test ran; the
+  worktree never edited): the comparison of /etc/nginx made to ignore times: the unit suite fails; swap-from.sh's
+  third-state refusal removed: route-chroot fails; stage-update.sh's check of `current` removed: route-chroot fails;
+  the header comparison with PRE disabled: e2e-update's header-moved fails; the check that the installed quillfront
+  is the checkout's removed: the drift scenario is **still refused in PRE, by the PRE probe** (the CSP served is not
+  the checkout's), and the suite fails on the row naming the removed guard: a second guard stands behind the first.
+- **The page, in browsers** (the builder's matrix: /home/claude/quillmd-front-mobile-20261129/build/MATRIX.md, with
+  every screenshot's path; the new site served with this vhost's headers): Chromium 1440x900, Pixel 7 and the
+  iPhone 13 shape, Chromium forced dark on Pixel 7 and the iPhone shape, WebKit iPhone 13 light and dark: 0 CSP
+  violations, 0 page or console errors (Chromium's only console lines are SwiftShader's "GPU stall due to ReadPixels"
+  performance notices, the same before and after), 0 failed requests, 0 requests to another origin, the three font
+  families loaded; the intro on the first load and on a reload in both engines, `is-intro` off at about 3.1 s (3.6 s
+  on WebKit's first load) and the glide done about 0.9 s later (before: about 1.4 s, and none on a reload); the 3D
+  field drawn on phones in both engines at 12, 25, 40 and 85 % of the page; forced dark: still frames 0 pixels apart
+  from a light browser's (before: 96 to 98 % of the screen); with a frozen clock, the desktop frames of this release
+  and of the live one are identical to the pixel at all seven positions, and the phone frames differ where the hero
+  and the stage were placed anew.
 
 ## What is not claimed
 
