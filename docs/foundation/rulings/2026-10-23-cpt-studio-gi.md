@@ -6768,3 +6768,67 @@ test udget dont hesiste but as soon as you get the pass stop testing extra".
 **The closed set of rulings** becomes D-X-35 to D-X-121 and decisions-2 to -22.
 
 (Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by session 799ffbc5, the lead.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-122 to D-X-126 (the lead's decisions-23), recorded at the integration
+
+Recorded on `feat/cpt-r3-integration-20261128` for the lead (session 799ffbc5) by lane DX's fix agent, documents only,
+in the first commit of the fix it governs. Decisions-23 follow P1's stop at round 1 (8.4 step 5) and its blind class
+diagnosis (lead/P1-CLASSES.md, general terms only): D-X-122 adds the follow-up arm to both DX texts (class A); D-X-123
+gives both DX reads the codes the release in force added, from the installed official lists and the date alone,
+widening D435's exception to that one block (class B); D-X-124 limits a line to four diagnosis pointers, the primary
+first (class D); D-X-125 reads a round-1 hold for a payer question the round asked as the design, not a stop (class C);
+D-X-126 says what follows (new pins and reader hashes on the fixed head, a new committed acceptance file and ledger, R1
+in place of P1). The closed set of rulings is D-X-35 to D-X-126 and decisions-2 to -23. Nothing above is changed and
+no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-23.md` (`18fa9b074f0ac3012f23aa68bdd0afa5f41f0abaf7484eb3da68170ebe5142c8`).
+
+#### `R3-LEAD-DECISIONS-23.md`, copied verbatim
+
+# Release 3: the lead's decisions, 23 (2026-11-29 ~03:45Z, after P1's stop and its blind class diagnosis)
+
+P1's realistic document stopped the paid program at round 1 with critical and high ICD-10 rows (D464). The blind
+diagnosis (lead/P1-CLASSES.md, lead/P1-CLASSES-RESULT.json; general terms only) names two coder classes, one
+instrument class and one low. Every fix goes through Fable's own request (D358, D461): no rule reads the note, no code
+list or word list in the instructions, nothing from the sealed document.
+
+**D-X-122 · Class A, the follow-up arm (instructions).** READER_SYSTEM_DX's first-listed sentence gains the follow-up
+arm before the screening arm (ICD-10-CM Guidelines I.C.21.c.8: an exam that looks again for a condition whose
+treatment is complete and which no longer exists is a follow-up: the follow-up code first, then the history code; a
+status, family history or other risk is an additional code; the condition's own code if it has returned), and the
+visit's category follows from the facts the provider states, never from the word the note uses for the visit or a
+practice's or payer's preference. CHECKER_SYSTEM_DX gains the same arm and the sentence that placing stated facts in
+the Guidelines' category is coding, not inference; its disagree reason reads "a condition treated before that no
+longer exists, coded as current". The screening and symptom arms, the history rule and "code only what the provider
+states" stay whole.
+
+**D-X-123 · Class B, the release in force (an input, widening D435's exception).** Both DX reads (reader and checker,
+ICD10 on and checker) get, after the practice's information, the codes the release in force for the round's date of
+service added against the release before it, each with its official title, under a heading that names the release
+and frames them as facts, not advice; computed from the installed official lists and the date alone (it never reads
+the note). READER_SYSTEM_DX and CHECKER_SYSTEM_DX gain: code from the release in force, which can hold codes newer than
+Fable knows; the most specific code that release has for what the provider documents, an "other" or "unspecified"
+code only when it has none, even when an older code is still valid; an added code only when the documentation
+supports it; and the checker's reason to disagree "less specific than the document when the release in force has a
+code for the documented detail". D435's exception (facts about written codes, checker only) is widened to this one
+block for both reads: the lead's ruling. Its cost (about 3,200 input tokens a read) is measured in the paid pairs.
+
+**D-X-124 · Class D, the claim's pointer limit (instructions).** Both texts: at most four diagnosis pointers per line,
+the claim's limit, the primary first, then those most relevant to the service.
+
+**D-X-125 · Class C, the instrument: a round-1 hold for a payer question.** A cpt_unnecessary_hold at round 1 on a line
+held for a payer-rule point the round asked and the key expects as a question is the design, not a stop: the line is
+judged after the answers round, on the final score. Any other critical or high row stops (8.4 step 5).
+
+**D-X-126 · What follows (8.4 step 5).** A request change: new pins and new reader hashes on the fixed head; the paid
+program continues under a NEW committed acceptance file (status final, before its own first send), in a NEW ledger
+(the spend so far, $5.98, counted with it against D463's working ceiling): the format pair again on the fixed request
+(its evidence was on the old one; its A5 document is a true screening, a check that the new arm does not move
+screenings), then R1 in place of P1 (P1's two documents retire to DEV: the stop's diagnosis exposed them), P2, P3, the
+A5 supplement, S1 last. The clinical-path adversarial pass runs on the finished diff before its merge; the full suite
+after. The old program's records stay as history; the judge is given the new program's bundle.
+
+**The closed set of rulings** becomes D-X-35 to D-X-126 and decisions-2 to -23.
+
+(Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's fix agent for the lead,
+session 799ffbc5.)
