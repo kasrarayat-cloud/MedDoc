@@ -270,6 +270,14 @@ release3_pins=(
   tests.test_r3_switch_back.ReleaseTwoReadsNoDxSectionTests.test_release_2s_reader_files_a_stored_dx_answers_diagnosis_passages_under_the_last_cpt_line
   tests.test_r3_switch_back.TheNextPairsReadingTests.test_this_designs_image_says_it_reads_a_rounds_icd10_mode
   tests.test_r3_switch_back.TheNextPairsReadingTests.test_stage_kinds_of_hands_the_close_the_flag_and_fails_closed
+  # the lead's D-X-108 (1) and (5): the close fails those rounds whatever kinds it is given (stage_kinds_of's fallback,
+  # rollback-app with no parked pair); a round it would cancel is decided in its coding loop, counted once; a member's
+  # Stop keeps its time; no job of a failed round says "Resume"; INSTALL.md (a) and (b) say the exception
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_the_fallback_kinds_fail_a_stopped_and_a_close_cancelled_icd10_round
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_round_the_close_would_cancel_is_failed_in_its_coding_loop_with_the_icd10_note_counted_once
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_round_a_member_stopped_keeps_its_finish_time_and_its_job_never_says_resume
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_job_retired_after_an_earlier_close_failed_its_round_keeps_its_own_words
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_install_md_a_and_b_state_the_d_x_102_exception
   # the switch forward (the lead's D-X-103; records-1): a typed answer release 2's web recorded takes the found
   # answers it answers out of force before release 3 snapshots a round's context again, at every place one is made
   tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_a_his_answer_on_release_2_to_the_same_question_takes_the_found_answer_out_of_force

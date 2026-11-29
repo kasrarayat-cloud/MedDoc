@@ -250,6 +250,115 @@ class TheNextPairsReadingTests(TestCase):
         self.assertIs(sent[0].get('icd10_rounds_read'), False)  # a plain list: never read as a pair of this design
 
 
+IMAGE = 'sha256:' + 'c' * 64
+
+
+def closed_as_the_installer_closes(kinds, since):
+    """close_undone_stages' own params for ``kinds`` (its notes, its icd10_rounds_read), then CLOSE_STAGES run with them
+    here, on the test database: (params, answer)."""
+    sent = []
+    with mock.patch.object(INSTALL, 'app_script',
+                           side_effect=lambda image_id, env, body, params, **kw: sent.append((body, params)) or {}):
+        INSTALL.close_undone_stages(IMAGE, b'', since, 'a' * 40, 'revision aaaa was switched back (switch-back)', kinds)
+    (body, params), = sent
+    return params, run_in_image(body, params)
+
+
+def kinds_when_the_image_cannot_be_asked():
+    """stage_kinds_of when the next pair's image gives no answer: its fallback, COMMON_STAGE_KINDS."""
+    with mock.patch.object(INSTALL, 'app_script', side_effect=RuntimeError('no answer from the image')):
+        return INSTALL.stage_kinds_of(IMAGE, b'')
+
+
+@INSTALLED
+class FailsClosedWhateverTheNextImageAnswersTests(SwitchBackCase):
+    """The lead's D-X-108 (1) and (5) (the checker of lane INT's repair round 1, its new findings 1 and 5). An undo
+    whose next image cannot be asked gets stage_kinds_of's fallback (COMMON_STAGE_KINDS: no 'code'), and rollback-app
+    with no parked pair the same list - and "could not be asked" never means "runs no coding jobs": release 2 runs
+    them. So the close fails these rounds whatever kinds it is given. And its record agrees with itself: a round it
+    would leave stopped is decided in its coding loop (failed, the ICD-10 note, counted once as icd10_failed, never as
+    stopped), a round a member stopped keeps the time it finished, and a cancelled job retired for a worker with no
+    coding stage takes the ICD-10 note too."""
+
+    def test_the_fallback_kinds_fail_a_stopped_and_a_close_cancelled_icd10_round(self):
+        for name, kinds in (('stage_kinds_of could not ask the image', kinds_when_the_image_cannot_be_asked()),
+                            ('rollback-app with no parked pair', list(INSTALL.COMMON_STAGE_KINDS))):
+            self.assertNotIn(jobs.CODE, kinds)
+            for shape in (self.stopped, self.died):
+                with self.subTest(kinds=name, shape=shape.__name__):
+                    enc, round_ = shape()
+                    params, answer = closed_as_the_installer_closes(kinds, timezone.now() - dt.timedelta(minutes=30))
+                    self.assertIs(params['icd10_rounds_read'], False)
+                    self.assert_release_2_offers_retry_never_resume(enc, round_)
+                    self.assertEqual(answer.get('icd10_failed'), 1)
+
+    def test_a_round_the_close_would_cancel_is_failed_in_its_coding_loop_with_the_icd10_note_counted_once(self):
+        enc, round_ = self.died()  # 9.7/X4: the worker died between the DX reader's send and the checker's
+        params, answer = closed_as_the_installer_closes(INSTALL.StageKinds(['code'], False),
+                                                        timezone.now() - dt.timedelta(minutes=30))
+        round_.refresh_from_db()
+        job = Job.objects.get(encounter=enc)
+        self.assertEqual((round_.state, job.state), (Round.FAILED, Job.FAILED))
+        self.assertNotEqual(job.error, params['code_note'])  # never "a Resume continues it"
+        self.assertEqual(job.error, params.get('icd10_note'))
+        self.assertEqual((answer['stopped'], answer['code_failed'], answer['unknown'], answer.get('icd10_failed')),
+                         (0, 0, 0, 1))
+        self.assertEqual(answer['rounds'], {'cancelled': 0, 'failed': 1})
+
+    def test_a_round_a_member_stopped_keeps_its_finish_time_and_its_job_never_says_resume(self):
+        def stop_not_yet_read():  # his Stop committed while the worker still held the job (it reads it at its next check)
+            enc, round_ = self.stopped()
+            Job.objects.filter(encounter=enc).update(state=Job.RUNNING, finished_at=None)
+            return enc, round_
+        # one database for the three: the close with no coding stage first, since it retires every cancelled coding job
+        # that is its revision's latest stage - a later case's own, not the earlier ones'
+        for name, kinds, shape in (('no coding stage', list(INSTALL.COMMON_STAGE_KINDS), self.stopped),
+                                   ('release 2', INSTALL.StageKinds(['code'], False), self.stopped),
+                                   ('release 2, the Stop not yet read', INSTALL.StageKinds(['code'], False),
+                                    stop_not_yet_read)):
+            with self.subTest(kinds=name):
+                enc, round_ = shape()
+                stopped_at = round_.finished_at
+                self.assertIsNotNone(stopped_at)
+                params, answer = closed_as_the_installer_closes(kinds, timezone.now() - dt.timedelta(minutes=30))
+                round_.refresh_from_db()
+                job = Job.objects.get(encounter=enc)
+                self.assertEqual((round_.state, round_.finished_at), (Round.FAILED, stopped_at))
+                self.assertEqual((answer.get('icd10_failed'), answer['retired'], answer['stopped']), (1, 0, 0))
+                self.assertEqual(answer['rounds'], {'cancelled': 0, 'failed': 0})  # the member had closed it
+                if name == 'release 2':
+                    self.assertEqual(job.state, Job.CANCELLED)  # release 2 runs coding jobs: his Stop, as it was
+                else:
+                    self.assertEqual((job.state, job.error), (Job.FAILED, params.get('icd10_note')))
+
+    def test_a_job_retired_after_an_earlier_close_failed_its_round_keeps_its_own_words(self):
+        # a switch-back to release 2 failed his stopped round and kept his Stop's job (release 2 runs coding jobs); a
+        # later undo to a worker with no coding stage retires that job: its round reads failed, so no "Resume" note
+        enc, round_ = self.stopped()
+        stop_words = Job.objects.get(encounter=enc).error
+        closed_as_the_installer_closes(INSTALL.StageKinds(['code'], False), timezone.now() - dt.timedelta(minutes=30))
+        round_.refresh_from_db()
+        self.assertEqual((round_.state, Job.objects.get(encounter=enc).state), (Round.FAILED, Job.CANCELLED))
+        params, answer = closed_as_the_installer_closes(list(INSTALL.COMMON_STAGE_KINDS),
+                                                        timezone.now() - dt.timedelta(minutes=30))
+        job = Job.objects.get(encounter=enc)
+        self.assertEqual(job.state, Job.FAILED)
+        self.assertNotEqual(job.error, params['code_note'])
+        self.assertEqual(job.error, stop_words)
+        self.assertEqual((answer.get('icd10_failed'), answer['retired']), (0, 1))
+
+    def test_install_md_a_and_b_state_the_d_x_102_exception(self):
+        guide = ' '.join((Path(INSTALL.__file__).resolve().parent / 'INSTALL.md').read_text(encoding='utf-8').split())
+        a = guide[guide.index('- **(a) Coding jobs are closed'):guide.index('- **(b) No row of the four new tables')]
+        b = guide[guide.index('- **(b) No row of the four new tables'):guide.index('- **(c) The earlier pair')]
+        for name, text in (('(a)', a), ('(b)', b)):
+            with self.subTest(paragraph=name):
+                self.assertIn('D-X-102', text)
+                self.assertIn('`icd10_failed`', text)
+        self.assertIn('could not be asked', a)
+        self.assertIn('keeping the finish time a stopped round already had', b)
+
+
 # --- the switch forward: what release 2's web recorded is judged before release 3 codes again (D-X-103) ---------------
 
 Answer, Action = models.CodingAnswer, models.FoundAnswerAction

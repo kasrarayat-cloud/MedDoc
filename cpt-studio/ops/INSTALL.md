@@ -1498,7 +1498,14 @@ undo does about each, in this revision's image unless said otherwise:
   `studio.jobs.abandoned_outcome`): for one with nothing it sent unsettled the
   job is **failed** with the installer's note and its round **cancelled**, so
   the round reads stopped and a Resume continues it (reusing every read it
-  already paid for) whenever this revision serves again; one whose send was in
+  already paid for) whenever this revision serves again - **except** (the
+  lead's D-X-102 and D-X-108) a round coded with an ICD-10 mode that is its
+  document's latest, whenever the next pair's image did not say it reads that
+  mode (release 2, a pair that runs no coding job, or one whose image could
+  not be asked): that round is **failed** instead, its job failed with the
+  installer's ICD-10 note, counted once as `icd10_failed` and never as
+  stopped, so no Resume continues it on either revision and a Retry codes the
+  document again; one whose send was in
   flight has that request recorded **unknown** (sent, when it called a vendor;
   never sent again), the job unknown and its round failed as unknown, and so
   does one with a send left unknown earlier that no operator reconciled (its
@@ -1509,7 +1516,9 @@ undo does about each, in this revision's image unless said otherwise:
   left). No coding job is left cancelled as its revision's latest stage (a
   member's Stop): the earlier revision counts such a job as a stage it cannot
   run, and its installer's `app` refuses on one, so it is failed with the note
-  too, its round left stopped. The rollback rehearsal below found exactly that
+  too, its round left stopped (under the D-X-102 exception its round is failed
+  and the job takes the ICD-10 note). The rollback rehearsal below found
+  exactly that
   one on e426c747c7b7's own code. A stage of another
   kind the next worker does not run (only when the next worker cannot be asked:
   every kind but `COMMON_STAGE_KINDS`) is failed with the installer's note, as
@@ -1527,7 +1536,12 @@ undo does about each, in this revision's image unless said otherwise:
   send is unknown is marked failed, its outcome unknown, and one whose send
   failed is marked failed with that send's kind, as (a) says and as this
   revision's own stale sweep marks it - together with the jobs and provider
-  runs that were still open. Answers, code
+  runs that were still open. The D-X-102 exception of (a) writes one more
+  kind of round: a round coded with an ICD-10 mode that is its document's
+  latest and stands stopped or queued (a member's Stop, the stale sweep's
+  cancel, a queue left) is marked failed too, keeping the finish time a
+  stopped round already had, and a round the close would cancel is marked
+  failed instead (`icd10_failed` counts them). Answers, code
   decisions, exports and every finished round are not written. The receipt's
   `not_carried_back` note says the same, and its close answer counts the rounds
   closed (`rounds`: cancelled, failed).
