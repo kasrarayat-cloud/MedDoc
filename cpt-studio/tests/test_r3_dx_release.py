@@ -6,10 +6,16 @@ member corrected when there is one (studio.jobs._lists_date) - and never from th
 before the one in force is installed or it added no code; and with ICD-10 off nothing is read and both reads are sent
 release 2's texts.
 
+A later pass of a round that reuses its paid reader - a Resume, a requeue - tells its checker the block that reader was
+told, from the reader's own stored request, never the lists read again, so a release installed between two passes never
+gives the checker another release in force than its reader; a stored reader text that is not the round's fails the
+round before its checker is sent (lane DX repair, request-0: AcrossAnInstallTests).
+
 The shipped job path with studio.reference.icd10cm itself (no seam replaced, as tests/test_r3_dx_lists.py runs it), over
 three synthetic releases written into lane R's tables in the windows of the three pinned ones - FY2026-April adds K57.30
-to FY2026-October, FY2027 adds K31.B and K6A.01 to FY2026-April. Synthetic data only; the codes are test values, never
-coding advice; no archive is read and nothing reaches the network."""
+to FY2026-October, FY2027 adds K31.B and K6A.01 to FY2026-April (and a synthetic FY2027-April, installed between two
+passes, adds K59.81 to FY2027). Synthetic data only; the codes are test values, never coding advice; no archive is read
+and nothing reaches the network."""
 import tempfile
 from datetime import date, datetime
 from datetime import timezone as dt_timezone
@@ -319,3 +325,159 @@ class ResumeTests(ReleaseInForceCase):
         self.assertEqual(resumed.sha256, built['checker'].sha256)
         for line in FY27_LINES:
             self.assertIn(f'\n{line}', resumed.params['messages'][0]['content'][1]['text'])
+
+
+# a synthetic FY2027-April installed between two passes of one round, as an April update is: the release in force from
+# 2027-04-01 (it adds K59.81 to FY2027), and beside it FY2027 is named FY2027-October (R-r1-read-4)
+APRIL_UPDATE_CODES = RELEASES[2][3] + (('K59.81', True),)
+APRIL_UPDATE_LINE = 'K59.81 Synthetic title of K59.81'
+APRIL_UPDATE_DAY = '2027-04-05'
+
+
+def install_april_update():
+    release = models.DiagnosisRelease.objects.create(
+        version='FY2027-April', fiscal_year=2027, effective_start=date(2027, 4, 1), fiscal_year_end=date(2027, 9, 30),
+        archive_url='https://www.cms.gov/files/zip/synthetic-lane-dx-fy2027-april.zip',
+        archive_name='synthetic-lane-dx-fy2027-april.zip', archive_size=1, archive_sha256='6' * 64,
+        codes_member='codes.txt', codes_sha256='7' * 64, order_member='order.txt', order_sha256='8' * 64,
+        valid_count=sum(1 for _, valid in APRIL_UPDATE_CODES if valid),
+        header_count=sum(1 for _, valid in APRIL_UPDATE_CODES if not valid),
+        retrieved_at=datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc), source_note='Synthetic, for lane DX.')
+    models.DiagnosisCode.objects.bulk_create([
+        models.DiagnosisCode(release=release, code=code, valid=valid, order_number=number,
+                             short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
+        for number, (code, valid) in enumerate(APRIL_UPDATE_CODES, start=1)])
+
+
+class AcrossAnInstallTests(ReleaseInForceCase):
+    """Lane DX repair, request-0: a later pass of a round that reuses its paid reader - a Resume after the worker died, a
+    requeue when every provider slot was in use - tells its checker the block that reader was told, from the reader's
+    own stored request: a release installed between the two passes never gives the checker another release in force
+    than its reader, and the checker sent is the request first built (R3-6; D-X-54). A stored reader text that is not
+    this round's fails the round before its checker is sent."""
+
+    def interrupted(self, mode, day, interrupt):
+        """Pass one of a round coded on ``day``: the reader sent and paid, then the checker's send interrupted - 'crash'
+        (the worker dies at the send: the stale sweep, then a member's Resume) or 'requeue' (no provider slot free: the
+        job queued again) - and the checker request that pass built."""
+        reader_fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX)))
+        real_send, real_take, built, taken = jobs._send, jobs._take_slot, {}, []
+
+        def send(job_, round_arg, purpose, request, coder, **kwargs):
+            if purpose == jobs.CHECKER:
+                built['checker'] = request
+                if interrupt == 'crash':
+                    raise _Crash()
+            return real_send(job_, round_arg, purpose, request, coder, **kwargs)
+
+        def take():
+            taken.append(True)
+            if interrupt == 'requeue' and len(taken) > 1:  # the checker's turn: every provider slot in use
+                raise jobs.Requeue('every provider slot is in use')
+            return real_take()
+        with mode:  # the round's mode is fixed when it is made (D-X-54)
+            enc, rev = self.document(service_date=day)
+            round_ = jobs.start_round(enc, rev, Round.UPLOAD, self.user)
+            job = jobs.claim_next()
+            with mock.patch.object(fable_client, 'coder', return_value=reader_fake), \
+                    mock.patch.object(jobs, '_send', side_effect=send), mock.patch.object(jobs, '_take_slot', take), \
+                    mock.patch.object(jobs, 'REQUEUE_SECONDS', 0):
+                if interrupt == 'crash':
+                    with self.assertRaises(_Crash):
+                        jobs.run_job(job)
+                    jobs.mark_stale(startup=True)
+                    jobs.resume(enc, self.user)
+                else:
+                    jobs.run_job(job)
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, Round.QUEUED)
+        self.assertEqual([role for role, _ in reader_fake.calls], ['reader'])
+        self.assertIn('checker', built)
+        return enc, round_, built['checker']
+
+    def second_pass(self, mode, round_):
+        fake = f.FakeCoder(checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)))
+        with mode, mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        return fake
+
+    def stored_reader_text(self, round_):
+        run = models.ProviderRun.objects.get(pk=round_.reader_run_id)
+        return run.request_body['messages'][0]['content'][1]['text']
+
+    def assert_told_as_its_reader(self, mode, day, interrupt):
+        install()
+        told = self.block(day)  # what the reader is told on pass one
+        self.assertTrue(told)
+        enc, round_, first_built = self.interrupted(mode, day, interrupt)
+        install_april_update()  # between the two passes
+        self.assertNotEqual(self.block(day), told)  # the control: the lists read again now tell another block
+        fake = self.second_pass(mode, round_)
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual([role for role, _ in fake.calls], ['checker'])  # the paid reader reused, never sent again
+        resumed = fake.calls[0][1]
+        self.assertEqual(resumed.sha256, first_built.sha256)  # the request first built (R3-6)
+        facts = self.checker_facts(round_) if mode.options['ICD10'] == 'checker' else ''
+        reader, checker = self.expected(round_, told, facts=facts)
+        self.assertEqual(self.stored_reader_text(round_), reader)
+        self.assertEqual(resumed.params['messages'][0]['content'][1]['text'], checker)
+        self.assertNotIn(APRIL_UPDATE_LINE, checker)
+
+    def test_a_resumed_checker_is_told_its_reader_s_block_after_an_april_update_with_icd10_on(self):
+        self.assert_told_as_its_reader(ON, APRIL_UPDATE_DAY, 'crash')
+
+    def test_a_resumed_checker_is_told_its_reader_s_block_after_an_april_update_with_icd10_checker(self):
+        self.assert_told_as_its_reader(CHECKER, APRIL_UPDATE_DAY, 'crash')
+
+    def test_a_requeued_checker_is_told_its_reader_s_block_after_an_april_update(self):
+        self.assert_told_as_its_reader(ON, APRIL_UPDATE_DAY, 'requeue')
+
+    def test_a_resumed_checker_keeps_its_reader_s_name_of_the_release_the_april_update_renames(self):
+        # the release in force is FY2027 on both passes, but the April update names it FY2027-October in a block read
+        # again: the checker keeps the heading its reader was told
+        self.assert_told_as_its_reader(ON, FY27_DAY, 'crash')
+
+    def test_a_reader_told_no_block_gives_its_checker_none_after_a_release_before_it_is_installed(self):
+        install('FY2027')
+        self.assertEqual(self.block(FY27_DAY), '')  # no release before FY2027: the reader is told nothing
+        enc, round_, first_built = self.interrupted(ON, FY27_DAY, 'crash')
+        install('FY2026-October', 'FY2026-April')  # between the two passes
+        self.assertTrue(self.block(FY27_DAY))  # the control: the lists read again now tell FY2027's additions
+        fake = self.second_pass(ON, round_)
+        self.assertEqual(round_.state, Round.DONE)
+        self.assertEqual([role for role, _ in fake.calls], ['checker'])
+        resumed = fake.calls[0][1]
+        self.assertEqual(resumed.sha256, first_built.sha256)
+        self.assertEqual((self.stored_reader_text(round_), resumed.params['messages'][0]['content'][1]['text']),
+                         self.expected(round_, ''))
+
+    def test_a_reused_reader_whose_stored_text_is_not_this_round_s_fails_the_round_before_its_checker(self):
+        # fail closed: a stored reader text that is neither the round's reader text alone nor that text and a release
+        # block - another context's text, or the round's with a passage that is no block after it (a shorter practice
+        # context's text read against a longer one) - fails the round, and no checker is sent
+        install()
+        others = {'another reader text': lambda base: prompts.reader_instruction({'service_date': '2026-10-06'}),
+                  'no block after it': lambda base: f'{base}\n\nThe practice answered earlier questions:\nQ: A?\nA: B.'}
+        for name, stored in others.items():
+            with self.subTest(stored=name):
+                enc, round_, _built = self.interrupted(ON, FY27_DAY, 'crash')
+                real_reused = jobs._reused
+
+                def reused(round_arg, purpose):
+                    run = real_reused(round_arg, purpose)
+                    if run is not None and purpose == jobs.READER:  # the stored request, changed in memory only
+                        body = run.request_body
+                        body['messages'][0]['content'][1]['text'] = stored(
+                            prompts.reader_instruction(round_arg.context))
+                        run.request_body = body
+                    return run
+                fake = f.FakeCoder(checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)))
+                with ON, mock.patch.object(fable_client, 'coder', return_value=fake), \
+                        mock.patch.object(jobs, '_reused', side_effect=reused), self.assertLogs('studio.jobs', 'ERROR'):
+                    jobs.run_job(jobs.claim_next())
+                round_.refresh_from_db()
+                self.assertEqual(round_.state, Round.FAILED)
+                self.assertEqual(fake.calls, [])  # no checker sent
+                self.assertFalse(models.ProviderRun.objects.filter(scope__round=str(round_.pk),
+                                                                   purpose=jobs.CHECKER).exists())

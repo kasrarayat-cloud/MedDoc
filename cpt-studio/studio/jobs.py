@@ -45,6 +45,7 @@ import hashlib
 import json
 import logging
 import re
+import string
 import threading
 import time
 import uuid
@@ -776,14 +777,24 @@ def _code(job, round_):
     _keep_view(round_, document, encounter)
     context = round_.context or {}
     icd10 = round_icd10(round_)  # release 3 (D-X-54): the round's own mode, never the live setting; None: release 2's
-    # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read once a pass,
-    # from the lists and the round's date alone; never read with ICD-10 off, whose requests stay release 2's
-    release = _icd10_release(_lists_date(round_)) if icd10 else ''
+    # the lead's D-X-123: with ICD-10 on, both reads are told the codes the release in force added - read from the lists
+    # and the round's date alone on the pass that sends the reader; never read with ICD-10 off, whose requests stay
+    # release 2's. A later pass that reuses this round's paid reader (a Resume, a requeue) tells its checker the block
+    # that reader was told, taken from the reader's own stored request, never the lists read again: a release installed
+    # between two passes never gives the checker another release in force than its reader (lane DX repair, request-0;
+    # R3-6, D-X-54)
+    kept_reader = _reused(round_, READER)
+    if not icd10:
+        release = ''
+    elif kept_reader is not None:
+        release = _told_release(kept_reader, context)
+    else:
+        release = _icd10_release(_lists_date(round_))
     reader_request = fable_client.build_request(
         system=prompts.READER_SYSTEM_DX if icd10 else prompts.READER_SYSTEM, document=document,
         instruction=prompts.reader_instruction_dx(context, release) if icd10 else prompts.reader_instruction(context),
         effort=settings.CODING_EFFORT)
-    reader_run = _reused(round_, READER) or _send(job, round_, READER, reader_request, coder)
+    reader_run = kept_reader or _send(job, round_, READER, reader_request, coder)
     _update_round(round_, reader_run=reader_run)
     reader_message = _settled(round_, reader_run, document)
     try:
@@ -1325,6 +1336,38 @@ def _icd10_release(service_date) -> str:
     before the send it would have joined, so no read is ever sent without the block its round should carry."""
     from .reference import icd10cm
     return icd10cm.release_added(service_date)
+
+
+def _told_release(run, context) -> str:
+    """The release block (D-X-123) this round's paid reader ``run`` was told, read from that reader's own stored request
+    (lane DX repair, request-0): its user text after release 2's reader text for the round's context and the blank line
+    before the block; '' when it was told none. A later pass of the round - a Resume, a requeue - that reuses the read
+    gives its checker exactly this block, so the checker is never told another release in force than its reader, and
+    the request rebuilt is the one first built (R3-6; D-X-54: inputs from the round, never the live state).
+
+    A stored text that is not this round's reader text - neither release 2's reader text for the context alone, nor
+    that text, a blank line and a block whose first line is release_added's heading (RELEASE_HEADING's words) with at
+    least one code after it - raises ValueError: the coding stage's unexpected error fails the round before its checker
+    is sent, so no checker is ever told a block its reader was not (fail closed; a Retry codes a new round)."""
+    from .reference import icd10cm
+
+    try:
+        text = run.request_body['messages'][0]['content'][1]['text']
+    except (KeyError, IndexError, TypeError):
+        text = None
+    base = prompts.reader_instruction(context)
+    if isinstance(text, str) and text == base:
+        return ''
+    if not isinstance(text, str) or not text.startswith(f'{base}\n\n'):
+        raise ValueError("the paid reader of this round was sent another reader text than the round's")
+    block = text[len(base) + 2:]
+    heading = re.compile(''.join(re.escape(literal) + (r'\S+' if field is not None else '')
+                                 for literal, field, _spec, _conversion
+                                 in string.Formatter().parse(icd10cm.RELEASE_HEADING)))
+    lines = block.split('\n')
+    if len(lines) < 2 or heading.fullmatch(lines[0]) is None:
+        raise ValueError("the paid reader of this round was told a block that is not the release in force's")
+    return block
 
 
 def _lists_date(round_) -> Optional[date]:
