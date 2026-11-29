@@ -5048,6 +5048,98 @@ Recorded before the second B measurement starts, so that its commit time precede
 
 (Copied from /home/claude/cpt-r2-20261125/design/RELEASE-2-SPEC.md section 10 on 2026-11-27 by session 799ffbc5.)
 
+### Session record, 2026-11-28 (799ffbc5) — release 2: B's third session and its post-hoc acceptance, text-only work during B, and the switch-back checks (D-R2-58 to D-R2-60)
+
+- **D-R2-60** (2026-11-28 ~04:55Z, the lead; B's third session `laneM/b3`, revision a680d837b; WRITTEN AFTER THE VALUES,
+  labelled as such). B is valid (no INVALID round, A within tolerance) and the frozen judge says FAIL on 7 of 186 rows.
+  Five are inside D-R2-54's written bounds and accepted as declared: opaque-P1 200.15 ms (bound <= 240 and <= 0.40 A =
+  245.3), server-list-100 16.8 ms (<= 30, <= A 22.6), session-18000 12.4 ms (<= 20, <= A 22.0), detail-10-p95 105.9 ms
+  (<= 150, <= A 202.8), plans.no_seq_scan (both flagged statements are the whole-list COUNT, nothing else Seq Scans). The
+  cold row is accepted in the open as D-R2-50 declared (34 lifetimes, max 112.0 ms, medians 90 and 84 ms; release 1
+  median 1,949 ms). TWO FAILS ARE OUTSIDE D-R2-54's LIST, and under D-R2-54 they stop the release: documents-usable-100-P1
+  (B 209.1 ms against 0.6 A = 207.42; release 2 is 39.5% faster than release 1 there, the target was 40%; b2 had B 213
+  passing against a drifted A) and memory-list (B 139.5 MiB against A + 23.88 = 138.78, 0.72 MiB over the allowance for
+  the waiting worker and the kept copies; b2 had 137.1 passing). The lead does NOT re-judge them: they stay FAIL. The
+  lead's post-hoc decision, made with the values in hand and therefore put to the owner: release 2 proceeds with both
+  accepted in the open as measured, because each is a sub-1% miss of an improvement target or a design allowance, not a
+  regression a user meets, and a fix-and-remeasure cycle (about a day, with the same chance of a new marginal row) buys
+  nothing measurable. The owner is told with these numbers before anything else happens, and may say stop: then both are
+  fixed (the list's usable time at P1; the kept-copy budget) and B is measured again in full.
+- **D-R2-59** (2026-11-27 ~23:40Z, the lead; owner D455; recorded BEFORE B's third session starts, no B value exists).
+  D-R2-54 (1)'s "no other work on the host" is read as: no test, suite, build, browser, bench, docker or image process
+  other than B's driver and the lead's own one-off reads. Agents that only read and write files may run during B:
+  reading code and documents with read-only commands, writing markdown, and writing source code and tests in their own
+  worktrees (created with scripts/setup-worktree.sh), running no program but single-file syntax checks (python -m
+  py_compile, node --check, bash -n) and git. Reason: the owner puts release 3 first and asks for speed (D455, and at
+  ~23:45Z "accelerate ... run multiple jobs"); its preparation and first code are written while B runs, and tested after.
+  (Amended ~23:47Z, still before B's third session starts.) B's driver keeps its own gates (a round starts at 1-minute load <= 5; any sample above 8 makes
+  it INVALID), and `b3/mem.log` records the load every 15 s as the evidence.
+- **D-R2-58** (2026-11-27, the lead; I1-8's one-off switch-back checks, `lead/i1-8/RESULT.json`, run before B so that a
+  migration defect could not void B (D-R2-53)). (a) Release 1's Django suite on a database release 2's migrations built:
+  1,438 tests OK (1 skipped), the same as on its own schema in the same session; release 1's migrate there applies
+  nothing. (b) EXPLAIN (ANALYZE) of release 1's list, queue, search and counts statements at 18,000 documents: FAIL under
+  the criterion declared before the run, on its Seq Scan clause only. Release 1's whole-practice list statement (its
+  queue page too: release 1 ignores `?list=`) and its queue COUNT Seq Scan, and they do so identically on release 1's
+  own schema measured in the same session, so the clause measured release 1's design, not the switch-back: the criterion
+  was mis-specified, and its FAIL is recorded as it stands, not re-judged. Every statement ran at or below the control's
+  time (list 111 against 123 ms; queue COUNT 8.7 against 15.0 ms); release 1 has no server search (404 on both). The
+  switch-back claim rests on those comparisons. Section 6's "its queries keep the plans they have" is corrected:
+  release 1's statements keep their plans or take release 2's indexes for a faster one (the queue COUNT, and the worker
+  and console reads, e.g. `round_runs` 0.42 against 32.2 ms).
+
+(Copied from /home/claude/cpt-r2-20261125/design/RELEASE-2-SPEC.md section 10 on 2026-11-28 by session 799ffbc5.)
+
+### Session record, 2026-11-28 (799ffbc5) — release 2: D-R2-55 completed with the package rulings the declaration cites, and the rehearsal's decisions (D-R2-61)
+
+Recorded as the first commit of the install declaration's documents branch, before the declaration's commit (D-R2-61 (4)).
+
+- **D-R2-55, completed** (2026-11-28, by D-R2-61; the text ANSWERS-R3.md proposed for D-R2-55, recorded as written; D-R2-55's first entry above stays as written). The install package's three review rounds:
+/home/claude/cpt-r2-20261125/release/PKG-ROUND1-DECISIONS.md - Q2, Q3, Q9, Q11, Q12 and the class-c ruling owner-9; D-R2-53
+holds that file's Q5-Q8, Q10, G1 and its two log rulings -, PKG-ROUND2-DECISIONS.md (R2P-1 to R2P-7) and
+PKG-ROUND3-DECISIONS.md (R3P-1 to R3P-6), the last governing where they differ; D-R2-54 is the B measurement's
+dispositions). Q2 with R3P-2: the owner is told, not asked (D428, C10), in ONE message carrying exactly three items - the
+install hour, the class-b Word notice (its words say that some files release 1 coded completely, and some files Word 2007
+itself writes, are now refused with the save-as-PDF sentence) and D-R2-54 (3)'s one sentence on B's rows accepted in the
+open; nothing that asks goes in it (the Dictation owner batch goes separately when ready); if he objects to any of the
+three when told, the act does not start. Q3: the HIPAA line stays verbatim (9.3); the ePHI evaluation names D429's
+documents as known and unchanged by this act. Q9 with R3P-5: the walk document is checked at the baseline, read-only, and
+must be the walk's own - one of its recorded synthetic documents (D361) made by its agent member - never only a document
+that exists. Q11: the window is placed away from the maintenance due times, read before the hour is told. Q12: the
+rehearsal's three hand steps are the lead's; until run, the declaration says 'not rehearsed'. owner-9: the class-c question
+asks him to open the first document again; its 304 evidence comes from the access log of his window, by route and status
+only. R2P-1 with R3P-1: 9.8's 5xx reading is a COUNT, stricter than 9.8's rate - every 5xx release 2's web answers to any
+request other than /health/ in its first hour from S3 is listed (time, method, route template, status) and any one is STOP
+AND JUDGE, an incident in which the lead decides switch-back or not, recorded; the hour before is context only; every
+request to /health/ is set aside by the path nginx logged and counted beside it. R2P-2: the web's switch-back reads count
+only what no client text can produce: the container and memory.events from Docker and the kernel; its processes from the
+kernel are a stop until judged; gunicorn's lines on its stderr are printed. R2P-3: every text names the decision files,
+never the refused variables. R2P-4: app's install counts are judged against the reading pre_app_r2.sh kept. R2P-5 with
+R3P-3: a continuation after a PRE-APP STOP under a new declaration runs image again under it, then converter; app is
+refused until both ran under it; the post-check binds every receipt to the declaration by path and sha256. R2P-6: a job
+queued or running, or a send in flight, at the moment of the read is a wait whatever the declared baseline held. R3P-4:
+after a WAIT at pre_app, a preflight runs again before pre_app and app; app refuses a preflight older than a pre-app reading
+made before the one it runs on. R2P-7 with R3P-6: the class-c question is asked only after the post-check and the
+hour-after reading, and only while release 2 serves (after a switch-back he is told the switch-back in one line instead);
+it ends the lead's turn; only a genuine message from the owner that answers it is his answer (a task notification never
+is); no answer within 24 hours is recorded as 'no answer', which judges nothing; an objection after app does not stop the
+post-install readings but opens an incident in which the lead decides switch-back, recorded; a continuation that moves the
+hour tells him the new hour in one line, and the declaration records both hours.
+- **D-R2-61** (2026-11-28 ~08:45Z, the lead; the rehearsal's decisions `release/PKG-REHEARSAL-DECISIONS.md` RH-1 to RH-7, and
+  the finalization's check `release/FINALIZE-RESULT.json`). (1) The rehearsal's tooling repairs RH-1, RH-2, RH-6 and the
+  runbook order RH-7 are recorded as made. (2) Section 9.1 item 3 is narrowed, each with its replacement: the suites
+  against the image are not run (RH-3: the image ships no dev dependency and no ops/ by design; the suite gate is the
+  quiet host's full suite on the merge commit); the bench's open, lists and office browser flows are "not rehearsed" (RH-4:
+  no browser container; the office model's request mix is replayed through the rehearsal nginx instead, and its gates -
+  0 answers 429, the 304s counted, memory.peak <= 768 MiB - are met: 300.4 MiB); the pause with a held document is "not
+  rehearsed" (RH-5: no tooling; the pause without one is recorded, 4.4 s harness time). (3) B's revision for D-R2-53's
+  documents-only check (the lead's ruling Q10) is a680d837b, B's third session, no longer ccb350d0b. (4) Item 4's order is
+  amended: the rulings recorded after #1537 merges (this one, and D-R2-55's entry completed with the package rulings the
+  declaration cites: round 1's Q2, Q3, Q9, Q11, Q12 and owner-9, round 2's R2P-1 to R2P-7, round 3's R3P-1 to R3P-6, from
+  ANSWERS-R3.md) land as the first commit of the declaration's own documents branch, before the declaration's commit,
+  instead of on the merged integration branch.
+
+(Copied from /home/claude/cpt-r2-20261125/design/RELEASE-2-SPEC.md section 10 on 2026-11-28 by session 799ffbc5.)
+
 ### Owner direction, 2026-11-27 (799ffbc5) — release 3's ICD-10 and the auto-answer agent are high priority, as soon as possible — DECISIONS D455
 
 D455 — 2026-11-27 ~23:39Z — OWNER DIRECTION: release 3's ICD-10 and the auto-answer agent are high priority, as soon as possible (session 799ffbc5), verbatim
