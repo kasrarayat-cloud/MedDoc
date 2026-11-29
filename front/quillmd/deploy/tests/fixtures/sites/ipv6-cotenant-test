@@ -1,0 +1,10 @@
+# TEST ONLY - a co-tenant that loads before quillfront and is the first server on [::]:443, as
+# leathererp is on the host, so the tests can show quillfront does not take that default.
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl;
+    server_name v6.cotenant.test;
+    ssl_certificate     /etc/letsencrypt/live/quillmd.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/quillmd.com/privkey.pem;
+    location / { default_type text/plain; return 200 "an IPv6 co-tenant\n"; }
+}

@@ -1,0 +1,21 @@
+# TEST ONLY - stands in for CPT Studio's vhost (cpt.quillmd.com, admin.quillmd.com)
+# so the act's rows for those hosts answer as they do live.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name cpt.quillmd.com;
+    return 301 https://cpt.quillmd.com$request_uri;
+}
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl;
+    server_name cpt.quillmd.com admin.quillmd.com;
+    ssl_certificate     /etc/letsencrypt/live/quillmd.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/quillmd.com/privkey.pem;
+    absolute_redirect off;
+    location = / {
+        if ($host = admin.quillmd.com) { return 302 /login/; }
+        return 302 /login/?next=/;
+    }
+    location / { return 404; }
+}
