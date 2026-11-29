@@ -1,7 +1,8 @@
 """Release 3 in every workspace category (the owner's D459, 2026-11-28: ICD-10 and the answer agent work for every
 medical category the app has or adds, not for gastroenterology alone; the lead's D-X-92).
 
-With ICD10 'on', AUTO_ANSWER 'show' and the scope ('all',) - the values ops/install.py installs (D-X-90, D-X-92) - a
+With ICD10 'on' and the scope ('all',) - as ops/install.py installs them (D-X-90, D-X-92) - and AUTO_ANSWER 'show' -
+the answer step on, as a reviewed change would turn it on (FEATURES-SPEC 9.9; release 3 installs it 'off', D-X-140) - a
 document of a neurosurgery practice, of an orthopedic-surgery practice, and of a practice whose category was added
 later (its slug in no list: settings.SPECIALTY_SLUGS, provision.SPECIALTIES) is coded through the shipped job path
 (jobs.start_round, then jobs.run_job of the claimed job) with lane C's fake coder (tests.support.coding.FakeCoder,
@@ -31,7 +32,9 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 Round, Found = models.CodingRound, models.FoundAnswer
-# What release 3 installs (ops/install.py; D-X-90, D-X-92), and the gate's own control: gastroenterology alone
+# Both features on in every category: ICD-10 and the scope as release 3 installs them (ops/install.py; D-X-90, D-X-92),
+# the answer step showing as a reviewed change would turn it on (release 3 installs it 'off', D-X-140); and the gate's
+# own control: gastroenterology alone
 EVERY = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
 GI_ONLY = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology',))
 ADDED = 'cardiology'  # a category added later: no specialty of today's, in no list

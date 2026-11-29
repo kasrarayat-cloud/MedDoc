@@ -265,7 +265,8 @@ release3_pins=(
   # lane INT's refutation round 1, falsegreen-3: the encounter-row lock the withdrawal takes, for an act with no hold lock
   tests.test_answer_step.TypedAnswerRaceTests.test_a_corrected_date_alone_in_flight_takes_no_hold_lock_and_the_encounters_row_serializes_it
   # every category (the owner's D459; the lead's D-X-92): the scope 'all' - what release 3 installs - is every workspace
-  # category, present and future, and nothing else; under it a neurosurgery, an orthopedic-surgery and a later
+  # category, present and future, and nothing else; under it, with both features on (the answer step as a reviewed
+  # change would turn it on: release 3 installs it off, D-X-140), a neurosurgery, an orthopedic-surgery and a later
   # category's practice are coded with ICD-10 and the answer step and shown both; a scope of gastroenterology alone
   # still leaves the others release 2's (the gate itself)
   tests.test_r3_every_category.EveryCategoryTests.test_a_neurosurgery_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both

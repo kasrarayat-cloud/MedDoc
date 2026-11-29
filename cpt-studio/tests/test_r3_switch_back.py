@@ -1,5 +1,7 @@
-"""Release 3, lane INT's repair round 1: a switch-back to release 2 and the switch forward again, as release 3 installs
-(ICD10 on, AUTO_ANSWER show, the scope 'all': the lead's D-X-90 and D-X-92).
+"""Release 3, lane INT's repair round 1: a switch-back to release 2 and the switch forward again, with both features on
+(ICD10 on and the scope 'all', as release 3 installs them: the lead's D-X-90 and D-X-92; AUTO_ANSWER show, as a
+reviewed change would turn it on - release 3 installs it off, D-X-140 - since D-X-103's found answers exist only with
+the answer step on).
 
 The lead's D-X-102 (refutation round 1, records-0): the switch-back's close (ops/install.py CLOSE_STAGES, run here as
 `manage shell -c` runs it, with release 2's worker kinds) never hands release 2 a resumable round coded with an ICD-10
@@ -43,7 +45,9 @@ from tests.support import release2
 from tests.support import rounds as r
 
 Round, Run, Job = models.CodingRound, models.ProviderRun, models.Job
-INSTALLED = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
+# ICD-10 and the scope as release 3 installs them; the answer step on, as a reviewed change would turn it on (release 3
+# installs AUTO_ANSWER off, D-X-140): D-X-103's found answers exist only with it on
+BOTH_ON = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
 RELEASE_2_KINDS = ['code']  # release 2's studio.jobs.STAGES: the kinds a switch-back's next worker runs
 
 
@@ -154,7 +158,7 @@ class SwitchBackCase(TestCase):
         self.assertEqual(jobs.latest_round(enc), round_)
 
 
-@INSTALLED
+@BOTH_ON
 class CloseFailsIcd10RoundsForReleaseTwoTests(SwitchBackCase):
     def test_a_stopped_round_coded_with_icd10_is_failed_so_release_2_offers_retry(self):
         enc, round_ = self.stopped()
@@ -271,7 +275,7 @@ def kinds_when_the_image_cannot_be_asked():
         return INSTALL.stage_kinds_of(IMAGE, b'')
 
 
-@INSTALLED
+@BOTH_ON
 class FailsClosedWhateverTheNextImageAnswersTests(SwitchBackCase):
     """The lead's D-X-108 (1) and (5) (the checker of lane INT's repair round 1, its new findings 1 and 5). An undo
     whose next image cannot be asked gets stage_kinds_of's fallback (COMMON_STAGE_KINDS: no 'code'), and rollback-app
@@ -363,7 +367,7 @@ class FailsClosedWhateverTheNextImageAnswersTests(SwitchBackCase):
 NOTHING_PUT_BACK = {'asked': False, 'problem': None, 'sentence': ''}  # reapply_reverted: this revision sets nothing back
 
 
-@INSTALLED
+@BOTH_ON
 class TheCloseNamesTheRoundsItFailedTests(SwitchBackCase):
     """The lead's D-X-108 (4) (the checker of lane INT's repair round 1, its new finding 4): the D-X-102 close names the
     rounds it failed (icd10_failed_ids), and every undo that hands the rows back to this revision's pair - B4's close
@@ -469,7 +473,7 @@ def finish(enc, round_, *, questions=(), codes=()):
     return round_
 
 
-@INSTALLED
+@BOTH_ON
 class SwitchForwardJudgesReleaseTwosAnswersTests(fa.FoundAnswersMixin, r.CustomerCase, TestCase):
     def use_f(self):
         """Release 3: round 1 asks q1, its found answer F is accepted, and he clicks Use: round 2 carries F."""
@@ -582,7 +586,7 @@ class SwitchForwardJudgesReleaseTwosAnswersTests(fa.FoundAnswersMixin, r.Custome
         self.assertEqual(([item.pk for item in replaced], listed), ([row.pk], []))
 
 
-@INSTALLED
+@BOTH_ON
 class AnAgentsUnjudgedAnswerIsRecordedTests(fa.FoundAnswersMixin, r.CustomerCase, TestCase):
     """The lead's D-X-108 (3) (the checker of repair round 1, its new finding 3): D-X-94's "listed" is made real. On
     real documents (SYNTHETIC_ONLY off) an agent's release-2 answer replaces no found answer (a person replaces one

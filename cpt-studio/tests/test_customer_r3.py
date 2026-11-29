@@ -1138,7 +1138,8 @@ class LaneCWriterTests(TestCase):
 # where they are routine. A synthetic release that holds J11.00 and C92.90 as valid, as the official FY2027 lists do
 # (titles synthetic); J3301 reads as no code of it, the control.
 HCPCS_SHAPED = (('J11.00', True), ('C92.90', True), ('M17.11', True))
-EVERY = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))  # as release 3 installs
+# as release 3 installs: ICD-10 on, the answer step off, every category (the lead's D-X-90, D-X-92 and D-X-140)
+EVERY = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',))
 NEVER_SAID = 'not a CPT or HCPCS'
 
 
