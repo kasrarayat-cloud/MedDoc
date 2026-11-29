@@ -469,7 +469,11 @@ RELEASE_3_BLOBS = {
     # (lane CF, 2026-11-29: the lead's D-X-134 - in a round whose diagnosis sections cannot be read exactly, a D line
     # the reader ruled not_supported stays not_supported and every other D and E line goes to needs_review as before,
     # _unread_status; the marker-like reading unchanged; the reader's and the checker's requests are built before the
-    # combination and never read it, so no request's bytes move and no pin moves; it was dce028d5d144b5f7)
+    # combination and never read it, so no coder request's bytes move and no pin moves; the answer step's finder and
+    # answer checker are given each affected line's status (answers._lines), so their requests move, by design, in such
+    # a round whose askable question names a D line the reader ruled not_supported (not_supported where it was
+    # needs_review) - no pinned request is such a round, and the paid judge's template pins read only those requests'
+    # system text and parameters; it was dce028d5d144b5f7)
     'studio/fable/result.py': '4767e21bbbd4f1cc4dd05d7acb8a768256976df1',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
