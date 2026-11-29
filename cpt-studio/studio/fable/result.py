@@ -159,8 +159,13 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   its diagnosis sections, each in its list's order; the checker's reviews (one per listed line, in any order), missed
   codes, then diagnosis reviews (likewise) and missed diagnoses -, none repeated, END once and last, and END after a
   last section that is a diagnosis section (diagnosis_sections_read). When either answer's are not, the WHOLE round is
-  unusable for its diagnoses: no citation of it is filed under a D or E line, and combine (given sections_read=False)
-  sends every D and E line to needs_review with SECTIONS_UNREAD - no partial filing, ever. A marker-like line that is
+  unusable for its diagnoses: no citation of it is filed under a D or E line - no partial filing, ever - and combine
+  (given sections_read=False) reads each D and E line's state from what remains (the lead's D-X-134: the read that
+  cannot be read exactly contributes nothing): a D line the reader itself ruled not_supported stays not_supported - the
+  checker can only hold or demote a line, and nothing offers a code no read supports -, and every other line, one the
+  reader proposes and every one the checker added, is unconfirmed and goes to needs_review; each carries
+  SECTIONS_UNREAD (_unread_status). Code lines have no such path: their combination is release 2's whatever the
+  diagnosis sections read, and D-X-134 loosens no part of the marker-like reading. A marker-like line that is
   not a marker ends the section it is in, as END does, so the quote after it goes to the document and never to the line
   before it, a code line's above all; a line led by no such word ("Diagnosis: polyp", "The diagnosis is K63.5.") ends
   nothing, and an answer whose only marker-like lines are its own exact markers reads as release 2 reads it.
@@ -282,7 +287,9 @@ _SECTION_ORDER = {'reader': (READER_MARK, DX_MARK, END_MARK),
 _SECTIONS_IN_ANY_ORDER = (CHECKER_MARK, DX_REVIEW_MARK)
 _SECTIONS_NEEDING_END = (DX_MARK, DX_REVIEW_MARK, DX_MISSED_MARK)
 # CPT Studio's own reason, under 'studio_reason' on each D and E line of a round whose diagnosis sections could not be
-# read exactly (D-X-83: the decision's words, as a sentence)
+# read exactly (D-X-83: the decision's words, as a sentence) - a D line the reader ruled not_supported, which keeps that
+# status there (the lead's D-X-134, _unread_status), included: the sentence says what could not be read, never that the
+# line needs a person
 SECTIONS_UNREAD = "The reply's diagnosis sections could not be read exactly."
 
 
@@ -510,9 +517,11 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     review never reaches a code line, nor a code review a diagnosis line (D-X-52).
 
     ``sections_read`` (D-X-83): whether the round's diagnosis sections could be read exactly - studio.jobs passes
-    diagnosis_sections_read of the round's two messages. When they could not, every D and E row is needs_review, with
-    CPT Studio's reason under 'studio_reason' (SECTIONS_UNREAD) beside the reader's reason and the second check, which
-    are kept as read; codes, questions and problems are those the round reads either way."""
+    diagnosis_sections_read of the round's two messages. When they could not, each D and E row's status is
+    _unread_status's (the lead's D-X-134: a D line the reader ruled not_supported stays not_supported; every other D
+    and E row is needs_review), with CPT Studio's reason under 'studio_reason' (SECTIONS_UNREAD) beside the reader's
+    reason and the second check, which are kept as read; codes, questions and problems are those the round reads either
+    way."""
     lines, missed = _reader_lines(reader), _missed_lines(checker)
     by_label = {line['line']: line for line in lines}
     every = lines + missed
@@ -564,9 +573,9 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
             row['second_check']['question'] = _question_text(questions.texts(review['asked'], review['named']))
     out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
     if diagnoses:
-        if not sections_read:  # D-X-83: no partial filing - every diagnosis line of the round goes to a person
+        if not sections_read:  # D-X-83 as D-X-134 refines it: what no exact read confirms goes to a person
             for row in found_dx.rows:
-                row.update(status=NEEDS_REVIEW, studio_reason=SECTIONS_UNREAD)
+                row.update(status=_unread_status(row), studio_reason=SECTIONS_UNREAD)
         out['diagnoses'] = found_dx.rows
     return out
 
@@ -876,6 +885,21 @@ def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
         shown.append(None)
     return _CombinedDiagnoses(rows, lines + missed, shown, about, matched,
                               problems + review_problems + missed_problems)
+
+
+def _unread_status(row: dict) -> str:
+    """A D or E row's status in a round whose diagnosis sections could not be read exactly (D-X-83, as the lead's
+    D-X-134 refines it; combine with sections_read=False). The read that could not be read contributes nothing - no
+    partial filing - and the row's state comes from what remains: a D line the reader itself ruled not_supported, the
+    status exactly as the instructions give it, stays not_supported, whatever the second check says (the checker can
+    only hold or demote a line, and nothing offers a code no read supports); every other row - a D line the reader
+    proposes (ready, needs_answer), one whose status is not exactly one the instructions allow, and every E line the
+    checker added - stays unconfirmed and goes to a person, needs_review (fail-closed, as D-X-83 had it). Which of the
+    two answers could not be read changes nothing here, so the round's one answer (diagnosis_sections_read) is enough.
+    Plumbing only: it reads the statuses Fable wrote, never the note, and decides no code (D358, D461)."""
+    if row.get('listed_by') == 'reader' and row.get('listed_status') == NOT_SUPPORTED:
+        return NOT_SUPPORTED
+    return NEEDS_REVIEW
 
 
 def reader_diagnoses(reader: dict) -> list[dict]:
@@ -1361,9 +1385,10 @@ def _problems(value: object) -> list[str]:
 def diagnosis_sections_read(reader_message: object, checker_message: object) -> bool:
     """Whether a round's diagnosis sections can be read exactly (D-X-83; module docstring: Diagnoses): the reader's
     answer and the checker's each read exactly (_sections_read). When either does not, the whole round is unusable for
-    its diagnoses - citations files nothing under a D or E line, and combine, given ``sections_read=False``, sends every
-    D and E line to needs_review with SECTIONS_UNREAD: no partial filing, ever. Read only for a round coded with
-    ICD-10 on (studio.jobs: the round's own mode); release 2's reading never asks it."""
+    its diagnoses - citations files nothing under a D or E line (no partial filing, ever), and combine, given
+    ``sections_read=False``, keeps a D line the reader ruled not_supported not_supported and sends every other D and E
+    line to needs_review, each with SECTIONS_UNREAD (_unread_status, the lead's D-X-134). Read only for a round coded
+    with ICD-10 on (studio.jobs: the round's own mode); release 2's reading never asks it."""
     reader_codes = _line_codes(reader_message, 'reader', True)
     return _round_read(reader_message, checker_message, reader_codes,
                        {**reader_codes, **_line_codes(checker_message, 'checker', True)})

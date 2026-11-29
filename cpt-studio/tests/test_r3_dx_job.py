@@ -19,7 +19,7 @@ from unittest import mock
 from django.db import DatabaseError, connection
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from studio import jobs, models
+from studio import customer, decisions, jobs, models
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result as fable_result
@@ -716,6 +716,104 @@ class SectionsFailClosedJobTests(DiagnosisJobCase):
         self.assertEqual([item['text'] for item in round_.citations['D2']], [f.DX_QUOTE, 'the polyp'])
         self.assertEqual([item['text'] for item in round_.citations['E1']], ['the diverticula'])
         self.assertEqual([item['text'] for item in round_.citations['L1']], ['removed by cold snare', 'first code'])
+
+
+class UnreadSectionsKeepARuledOutLineJobTests(DiagnosisJobCase):
+    """The lead's D-X-134 through the shipped job path, the page and the scorer's reading of it (decisions-27: run 2's
+    stop at P3's short document, round 1, in general terms only, on synthetic replies). The checker's reply holds one
+    prose line inside its CPT reviews led by the diagnosis section's word and a D label - marker-like, no exact marker -
+    so the round's diagnosis sections are unread (D-X-83, the detector unchanged). The round's D line the reader
+    proposed and its E line go to a person with SECTIONS_UNREAD; its two D lines both reads ruled not_supported stay
+    not_supported - the page shows them "Not supported" with no decision offered, and the scorer (ops/eval/score.py,
+    reading the page as the export carries it, and the stored round) counts them as not suggested. Before, all four were
+    needs_review: offered for review, and counted as suggested. The mutants are in laneCF/PROOFS.md."""
+
+    READER = f.reader_result(
+        [f.code('45385'), f.code('43251', 'not_supported', reason='No snare was used in the upper tract.')],
+        diagnoses=[f.diagnosis('K63.5', reason='A polyp of the colon is stated.'),
+                   f.diagnosis('K57.30', 'not_supported', reason='No diverticula are described.'),
+                   f.diagnosis('Z86.010', 'not_supported', reason='No earlier polyp is stated.')])
+    CHECKER = f.checker_result(
+        [r.review('L1', '45385'), r.review('L2', '43251', status='not_supported')],
+        diagnosis_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30', status='not_supported'),
+                           f.dx_review('D3', 'Z86.010', status='not_supported')],
+        missed_diagnoses=[f.diagnosis('K21.9', reason='Reflux is stated in the history.')])
+
+    def checker_message(self, prose=None):
+        """CHECKER's reply: REVIEW L1 (``prose`` inside it), REVIEW L2, DXREVIEW D1 to D3, DXMISSED E1 and END."""
+        blocks = [f.text_block('\nREVIEW L1 45385\n'), f.text_block('A.', [f.page_cite('cold snare', 2)])]
+        if prose is not None:
+            blocks += [f.text_block(f'\n{prose}\n'), f.text_block('B.', [f.page_cite('a ruled-out finding', 2)])]
+        blocks += [f.text_block('\nREVIEW L2 43251\n'), f.text_block('C.', [f.page_cite('no snare', 2)])]
+        for line, code in (('D1', 'K63.5'), ('D2', 'K57.30'), ('D3', 'Z86.010')):
+            blocks += [f.text_block(f'\nDXREVIEW {line} {code}\n'), f.text_block('D.', [f.page_cite(f.DX_QUOTE, 2)])]
+        blocks += [f.text_block('\nDXMISSED E1 K21.9\n'), f.text_block('E.', [f.page_cite('reflux symptoms', 2)]),
+                   f.text_block('\nEND\n')]
+        return r.dx_checker_message(self.CHECKER, sections=blocks)
+
+    def page_and_round(self, prose):
+        """Round 1 of a new GI document coded with ICD-10 on through the job, and the page's JSON of it as the export
+        carries it to the scorer (studio.customer.encounter_json, opened by the practice's reviewer)."""
+        with ON:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, self.READER, self.CHECKER,
+                                      reader_msg=r.dx_reader_message(self.READER),
+                                      checker_msg=self.checker_message(prose))
+            membership = models.Membership.objects.get(user=self.user, workspace=self.ws)
+            lists_double = SimpleNamespace(check_codes=mock.Mock(return_value={}))
+            with mock.patch.object(customer, '_icd10cm', lists_double):
+                page = customer.encounter_json(enc, membership)
+        self.assertEqual(round_.state, Round.DONE)
+        return enc, round_, page
+
+    def test_the_stop_s_shape_through_the_job_the_page_and_the_scorer(self):
+        # the control: the same replies without such a line read exactly and are combined as before
+        _enc, exact, _page = self.page_and_round(None)
+        self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in exact.diagnoses],
+                         [('D1', 'ready', None), ('D2', 'not_supported', None), ('D3', 'not_supported', None),
+                          ('E1', 'needs_review', None)])
+        enc, round_, page = self.page_and_round('Diagnosis D2 is not documented as a current condition.')
+        unread = fable_result.SECTIONS_UNREAD
+        # each part is read apart (a subtest each), so a failure of one never hides the others
+        with self.subTest(part='the round as stored'):
+            # the proposed line and the checker's addition go to a person, the two lines both reads ruled out stay
+            # so, each with CPT Studio's reason; nothing is filed under a D or E line; the code lines as before
+            self.assertEqual([(row['line'], row['status'], row.get('studio_reason')) for row in round_.diagnoses],
+                             [('D1', 'needs_review', unread), ('D2', 'not_supported', unread),
+                              ('D3', 'not_supported', unread), ('E1', 'needs_review', unread)])
+            self.assertEqual([key for key in round_.citations if key[0] in 'DE'], [])
+            self.assertEqual([(row['line'], row['status']) for row in round_.codes],
+                             [('L1', 'ready'), ('L2', 'not_supported')])
+            self.assertEqual(round_.codes, exact.codes)
+            self.assertEqual(round_.questions, exact.questions)
+        with self.subTest(part='the page'):
+            # a line ruled out is shown "Not supported" with no decision offered; the others are offered for review
+            offered = [decisions.APPROVE, decisions.REJECT]
+            self.assertEqual([(row['line'], row['status'], row['status_label'], row['allowed_actions'])
+                              for row in page['diagnoses']],
+                             [('D1', 'needs_review', 'Needs your review', offered),
+                              ('D2', 'not_supported', 'Not supported', []),
+                              ('D3', 'not_supported', 'Not supported', []),
+                              ('E1', 'needs_review', 'Needs your review', offered)])
+        with self.subTest(part="the scorer's reading (ops/eval/score.py)"):
+            try:
+                from ops.eval import score
+            except ImportError:  # the image does not carry ops/ (deploy/.dockerignore)
+                self.skipTest("no ops/ here: the page's statuses the export carries to the scorer are checked above")
+            export = {'schema': score.EXPORT_SCHEMA, 'encounters': [{
+                'id': str(enc.pk), 'customer': page,
+                'rounds': [{'id': str(round_.pk), 'number': round_.number, 'state': round_.state,
+                            'codes': round_.codes, 'diagnoses': round_.diagnoses, 'context': round_.context,
+                            'questions': round_.questions}]}]}
+            for name, carried in (('the page, as the export carries it', export),
+                                  ('the stored round, read where the export holds no page',
+                                   {**export, 'encounters': [{**export['encounters'][0], 'customer': None}]})):
+                final = score.normalize(carried, str(enc.pk))['final']
+                self.assertEqual([(row['line'], row['status']) for row in final['diagnoses']],
+                                 [('D1', 'needs_review'), ('D2', 'not_supported'), ('D3', 'not_supported'),
+                                  ('E1', 'needs_review')], name)
+                self.assertEqual([row['line'] for row in final['diagnoses'] if row['status'] in score.SUGGESTED],
+                                 ['D1', 'E1'], name)
 
 
 class ListsDateTests(DiagnosisJobCase):

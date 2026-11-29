@@ -466,7 +466,11 @@ RELEASE_3_BLOBS = {
     # request's bytes move, the F2 pins unchanged; it was de78256e742906b7 after refutation round 2's fail-closed
     # reader, 6257018c6577cd12 before it, and d72d014b4eed5070 before refutation round 1's emphasis and dotted-code
     # reading and the console's lists with a round's diagnoses)
-    'studio/fable/result.py': 'dce028d5d144b5f7fdf8f7fc1bcb113076c94b2b',
+    # (lane CF, 2026-11-29: the lead's D-X-134 - in a round whose diagnosis sections cannot be read exactly, a D line
+    # the reader ruled not_supported stays not_supported and every other D and E line goes to needs_review as before,
+    # _unread_status; the marker-like reading unchanged; the reader's and the checker's requests are built before the
+    # combination and never read it, so no request's bytes move and no pin moves; it was dce028d5d144b5f7)
+    'studio/fable/result.py': '4767e21bbbd4f1cc4dd05d7acb8a768256976df1',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

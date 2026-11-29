@@ -822,7 +822,8 @@ def _code(job, round_):
     except fable_result.Unreadable as exc:
         log.info('round %s: the checker answer was not readable (%s)', round_.pk, exc)
         _fail(round_, UNREADABLE)
-    # release 3 (D-X-83): a round whose diagnosis sections cannot be read exactly sends every D and E line to a person
+    # release 3 (D-X-83, as the lead's D-X-134 refines it): a round whose diagnosis sections cannot be read exactly
+    # sends every D and E line to a person but a D line the reader itself ruled not_supported (fable_result.combine)
     sections_read = fable_result.diagnosis_sections_read(reader_message, checker_message) if icd10 else True
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read)
     found = _diagnosis_fields(round_, first, combined) if icd10 else {}  # release 3 (R3-8): the second lookup
