@@ -1,0 +1,14 @@
+# TEST ONLY - a co-tenant that is not QuillMD's, so the act's before/after
+# comparison of every co-tenant has a foreign row to compare.
+server {
+    listen 80;
+    server_name cotenant.test www.cotenant.test;
+    return 301 https://cotenant.test$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name cotenant.test www.cotenant.test;
+    ssl_certificate     /etc/letsencrypt/live/quillmd.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/quillmd.com/privkey.pem;
+    location / { default_type text/plain; return 200 "a co-tenant\n"; }
+}
