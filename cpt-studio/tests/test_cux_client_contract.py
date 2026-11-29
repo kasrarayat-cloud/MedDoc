@@ -13,7 +13,11 @@ only some of them OneValueTests failed, naming the copy that differed, until bot
 told to reload instead of meeting the new API. Release 2 (RELEASE-2-SPEC R2-24 and section 7, D-R2-3) makes it
 customer-2026-11-26, every copy in one commit: release 1's page would read a page of a list as the whole list, so it is
 told to reload on every list call, and release 1's build is named nowhere in this tree but here, where it is refused
-(the old value left in one copy fails that test)."""
+(the old value left in one copy fails that test). Release 3 (FEATURES-SPEC section 7 and R3-1, D-X-43) makes it
+customer-2026-11-28, every copy in one commit by lane F (the copy list is git grep -l of release 2's value at the branch
+point, 22 files: section 7's table missed ARCHITECTURE.md and tests/frontend/session_news_browser.cjs, which join
+VERSION_COPIES): a page of release 2 left open across release 3's install is told to reload, and release 2's build, the
+build before this one, is now the one named nowhere but here, where it is refused, beside release 1's."""
 from __future__ import annotations
 
 import importlib.util
@@ -27,19 +31,26 @@ from django.conf import settings
 from django.db import connection
 from django.test import Client, RequestFactory, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
+from django.urls import Resolver404, resolve
 
 from studio import client_contract, jobs, models, request_meta
 from tests.support import coding as f
 from tests.support import rounds as r
 
 ROOT = Path(__file__).resolve().parents[1]
-# release 2 (RELEASE-2-SPEC R2-24, D-R2-3): the build every copy names
-CURRENT_BUILD = 'customer-2026-11-26'
-# release 1's build (RELEASE-1-SPEC 3.6): what a page left open across release 2's switch sends. This module is the only
-# file of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's
-# test or tool that must name it (a search refused to release 1's page, a bench of release 1) imports RELEASE_1_BUILD
+# release 3 (FEATURES-SPEC section 7 and R3-1, D-X-43; lane F's build date): the build every copy names
+CURRENT_BUILD = 'customer-2026-11-28'
+# The build before this one: release 2's (RELEASE-2-SPEC R2-24, D-R2-3), the installed build, what a page left open
+# across release 3's switch sends. The name is release 2's, when the build before was release 1's, and is kept so that
+# its importers (tests/test_lists.py, and any lane's test written against release 2's tree) keep working: it names the
+# build before this one, whichever release made it, never one not yet installed (D-X-43). This module is the only file
+# of the tree that names it (OneValueTests.test_the_build_before_this_one_is_named_nowhere_else): another lane's test or
+# tool that must name it (a search refused to an earlier page, a bench of an earlier release) imports RELEASE_1_BUILD
 # from here, or reads the measured tree's own client_contract.VERSION.
-RELEASE_1_BUILD = 'customer-2026-11-24'
+RELEASE_1_BUILD = 'customer-2026-11-26'
+# Every build before this one that the tree once named and must name nowhere now: release 1's (RELEASE-1-SPEC 3.6) and
+# release 2's, the build before this one
+BUILDS_BEFORE = ('customer-2026-11-24', RELEASE_1_BUILD)
 # A later page's cursor as a list's `next` gives it (RELEASE-2-SPEC R2-19: the console's format, a UTC time to the
 # microsecond and an id, studio.console.CURSOR_RE)
 LATER_PAGE_CURSOR = '20261126T101500.123456Z~0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17'
@@ -52,18 +63,168 @@ SEALED_FOLDERS = {'acceptance-a1'}
 # the working log, which names release 1's build where it was decided (refutation round 1, compat[1]); as release 1's
 # install declaration, outside this tree, is left as written.
 RECORDS = {'docs/gemini-migration/DECISIONS.md'}
-# RELEASE-2-SPEC section 7: every file that holds a copy of the value
+# Every file that holds a copy of the value: RELEASE-2-SPEC section 7's table, and the two copies release 2 added
+# outside it (ARCHITECTURE.md's client-version paragraph; the session-news browser test's own header), which release 3
+# lists (FEATURES-SPEC section 7, D-X-43): with this module, the 22 files git grep -l named at release 3's branch point
 VERSION_COPIES = (
     'studio/client_contract.py', 'studio/static/studio/app.js', 'ops/verify_login.py', 'ops/walk.cjs',
     'ops/scan_customer.py', 'ops/verification/customer-contract.json', 'tests/test_frontend.py',
     'tests/test_api_customer.py', 'tests/test_stale_actions.py', 'tests/frontend/app.test.cjs',
     'ops/test_verify_login.py', 'ops/test_walk.cjs', 'ops/verification/test_contract_v2.py', 'API.md',
-    'CORE-UX-DESIGN.md', 'ops/INSTALL.md', 'studio/api.py', 'studio/customer.py', 'ops/dev_preview_server.cjs')
+    'CORE-UX-DESIGN.md', 'ops/INSTALL.md', 'studio/api.py', 'studio/customer.py', 'ops/dev_preview_server.cjs',
+    'ARCHITECTURE.md', 'tests/frontend/session_news_browser.cjs')
+# The customer API's downloads, each a browser navigation that sends no header of the page's and so outside the contract
+# (studio.client_contract): a report's download and the in-page view of the original (api_view(contract=False)), and the
+# record bundle (studio.bundle_api, release 1's D2). ContractTests proves the server serves each without the header
+# (the view's own 404 for an id that is not there, never the 409), so OneValueTests lets the walk fetch these, and only
+# these, without CLIENT_HEADERS, as the browser does (the page's own download, which the walk's export clicks, is the
+# browser's). One request the walk writes does, by design: fetchView, its in-page read of the original's view
+# (/api/encounters/{id}/original?view=1, the view_url the server gives), which documentReading runs in the page with
+# the member's session and which ops/test_walk.cjs holds self-contained, so it never names CLIENT_HEADERS.
+# WALK_READS_WITHOUT_THE_HEADER lists it, and every other request the walk writes with an /api/ path names the build,
+# its bundle request too since lane M's 5c045eb21: OneValueTests holds the walk to both, reading each request it writes
+# with fetch() or XMLHttpRequest in the page, a request context's method or .goto (walk_requests). {id} is the path's
+# id.
+DOWNLOADS = ('/api/reports/{id}/download', '/api/encounters/{id}/original', '/api/encounters/{id}/bundle')
+# The walk's reads that go without CLIENT_HEADERS to one of DOWNLOADS, each named in DOWNLOADS' paragraph above
+# (lane F's refutation repair round 3: the paragraph had said no call of the walk's went without it, and fetchView
+# does). OneValueTests.test_the_walk_goes_without_the_header_only_in_the_reads_downloads_names holds the walk to exactly
+# these, both ways.
+WALK_READS_WITHOUT_THE_HEADER = ('fetchView',)
+# The keywords after which a '/' opens a regular expression, as after a punctuator (walk_code_marks)
+JS_KEYWORDS_BEFORE_AN_EXPRESSION = frozenset({'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void',
+                                              'throw', 'case', 'do', 'else', 'yield', 'await'})
 
 
 def without_contract(client):
     client.defaults.pop(client_contract.WSGI_KEY, None)
     return client
+
+
+def walk_code_marks(source):
+    """One mark per character of ``source``, JavaScript read as text and never run: 'c' for code (a template literal's
+    ${...} parts included), 's' inside a string, a template literal's own text or a regular expression, ' ' inside a
+    comment (a first line's #! included). A '/' opens a regular expression where an expression may begin (after a
+    punctuator or one of JS_KEYWORDS_BEFORE_AN_EXPRESSION) and divides after a name, a number, a string or a closing
+    bracket. Lane F measured these marks equal to acorn's own tokens, character by character, on ops/walk.cjs, app.js
+    and the node tests (refutation repair round 3)."""
+    marks = bytearray(b'c' * len(source))
+    n = len(source)
+    i = source.find('\n') % (n + 1) if source.startswith('#!') else 0
+    marks[:i] = b' ' * i
+    braces = []  # each ${...} open: the braces opened inside it and not yet closed
+    last = '('  # the last token of code: a word, or a punctuator
+    while i < n:
+        ch = source[i]
+        if source.startswith(('//', '/*'), i):
+            end = source.find('\n', i) if source[i + 1] == '/' else source.find('*/', i + 2) + 2
+            end = n if end < i + 2 else end
+            marks[i:end] = b' ' * (end - i)
+            i = end
+        elif ch in '\'"':
+            end = i + 1
+            while end < n and source[end] not in (ch, '\n'):
+                end += 2 if source[end] == '\\' else 1
+            end = min(end + 1, n)
+            marks[i:end] = b's' * (end - i)
+            i, last = end, '"'
+        elif ch == '`' or (ch == '}' and braces and braces[-1] == 0):
+            # a template literal's text, from its ` or the } closing a ${...}, to its closing ` or its next ${
+            if ch == '}':
+                braces.pop()
+            end = i + 1
+            while end < n and source[end] != '`' and not source.startswith('${', end):
+                end += 2 if source[end] == '\\' else 1
+            opened = source.startswith('${', end)
+            end = min(end + (2 if opened else 1), n)
+            marks[i:end] = b's' * (end - i)
+            if opened:
+                braces.append(0)
+            i, last = end, '(' if opened else '"'
+        elif ch == '/' and (last in JS_KEYWORDS_BEFORE_AN_EXPRESSION
+                            or not (last[-1].isalnum() or last[-1] in '_$)]"')):
+            end, in_class = i + 1, False
+            while end < n and source[end] != '\n' and (in_class or source[end] != '/'):
+                if source[end] in '[]':
+                    in_class = source[end] == '['
+                end += 2 if source[end] == '\\' else 1
+            if end < n and source[end] == '/':  # a regular expression, with its flags
+                end += 1
+                while end < n and source[end].isalpha():
+                    end += 1
+                marks[i:end] = b's' * (end - i)
+                i, last = end, '"'
+            else:  # no closing / on its line: a division after all
+                i, last = i + 1, '/'
+        elif ch.isalnum() or ch in '_$':
+            end = i
+            while end < n and (source[end].isalnum() or source[end] in '_$'):
+                end += 1
+            i, last = end, source[i:end]
+        else:
+            if braces and ch in '{}':
+                braces[-1] += 1 if ch == '{' else -1
+            if not ch.isspace():
+                last = ch
+            i += 1
+    return marks.decode('ascii')
+
+
+def walk_requests(source):
+    """Every request ``source`` (ops/walk.cjs) writes: in the page ('page': fetch(), new XMLHttpRequest), through a
+    request context ('context': .get, .post, .put, .patch, .delete, .head or .fetch on a receiver ending in `request`,
+    on a context the walk makes with .newContext(), given more than one argument, or with an /api/ path written in its
+    first, whatever its receiver - a Map's or a Headers' get takes one argument, and no such path), and its navigations
+    ('navigation': .goto). Each a dict: 'kind'; 'function', the nearest named function holding it ('' for none);
+    'line'; 'header', whether its arguments name CLIENT_HEADERS as code, never in a comment or a string; 'path', its
+    first argument's /api/ path, each ${...} read as {id}, without a query ('' for none)."""
+    marks = walk_code_marks(source)
+    code = ''.join(ch if mark == 'c' or ch == '\n' else ' ' for ch, mark in zip(source, marks))
+    text = ''.join(ch if mark != ' ' or ch == '\n' else ' ' for ch, mark in zip(source, marks))
+
+    def closing(at):  # the bracket that closes the one at ``at``, in code
+        depth = 0
+        for end in range(at, len(code)):
+            depth += (code[end] in '([{') - (code[end] in ')]}')
+            if depth == 0:
+                return end
+        raise AssertionError(f'{code[at]} at offset {at} is never closed')
+
+    functions = []
+    for match in re.finditer(r'\bfunction\b\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(', code):
+        body = code.index('{', closing(match.end() - 1))
+        functions.append((match.start(), closing(body), match.group(1)))
+    contexts = {'request'} | set(re.findall(
+        r'\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?[\w$.]+\.newContext\(', code))
+    requests = []
+    for match in re.finditer(
+            r'(?<![\w$.])(?P<page>(?:(?:window|globalThis|self)\s*\.\s*)?fetch|new\s+XMLHttpRequest)\s*\('
+            r'|(?P<receiver>[A-Za-z_$][\w$]*(?:\s*\(\s*\))?(?:\s*\.\s*[A-Za-z_$][\w$]*(?:\s*\(\s*\))?)*)'
+            r'\s*\.\s*(?P<method>get|post|put|patch|delete|head|fetch|goto)\s*\(', code):
+        opened = match.end() - 1
+        shut = closing(opened)
+        depth, cuts = 0, [opened]
+        for at in range(opened + 1, shut):
+            depth += (code[at] in '([{') - (code[at] in ')]}')
+            if depth == 0 and code[at] == ',':
+                cuts.append(at)
+        arguments = [text[a + 1:b].strip() for a, b in zip(cuts, cuts[1:] + [shut]) if text[a + 1:b].strip()]
+        path = re.search(r'/api/[^`\'"\s?#]*', re.sub(r'\$\{[^}]*\}', '{id}', arguments[0] if arguments else ''))
+        if match.group('page'):
+            kind = 'page'
+        elif match.group('method') == 'goto':
+            kind = 'navigation'
+        else:
+            names = re.findall(r'[A-Za-z_$][\w$]*', match.group('receiver'))
+            if names[-1] != 'request' and names[0] not in contexts and len(arguments) < 2 and not path:
+                continue  # a Map's or a Headers' get: one argument, and no /api/ path written in it
+            kind = 'context'
+        holding = [function for function in functions if function[0] <= match.start() <= function[1]]
+        requests.append({'kind': kind, 'function': max(holding)[2] if holding else '',
+                         'line': source.count('\n', 0, match.start()) + 1,
+                         'header': re.search(r'\bCLIENT_HEADERS\b', code[opened:shut]) is not None,
+                         'path': path.group(0) if path else ''})
+    return requests
 
 
 class ContractTests(TestCase):
@@ -105,9 +266,20 @@ class ContractTests(TestCase):
 
     def test_a_download_is_a_navigation_and_outside_the_contract(self):
         client = without_contract(self.signed_in())
-        # the views run (and answer their own 404 for a report or document that is not there), never 409
-        self.assertEqual(client.get(f'/api/reports/{uuid.uuid4()}/download').status_code, 404)
-        self.assertEqual(client.get(f'/api/encounters/{uuid.uuid4()}/original').status_code, 404)
+        # the views run (and answer their own 404 for a report or document that is not there), never 409: every download
+        # the walk may fetch without the header (DOWNLOADS) is one the server serves without it. Each is first held to a
+        # route the server has: a path that names none is answered the router's 404 too, so the status alone would let
+        # a mistyped or removed download pass (lane F's refutation repair round 1: proof FX-3 survived once lane M's
+        # walk named the build on its bundle request too, 5c045eb21, and no other check read the list's entries)
+        self.assertEqual(len(DOWNLOADS), 3)
+        for path in DOWNLOADS:
+            with self.subTest(path=path):
+                url = path.format(id=uuid.uuid4())
+                try:
+                    resolve(url)
+                except Resolver404:
+                    self.fail(f'{path} names no route the server has')
+                self.assertEqual(client.get(url).status_code, 404)
 
     def test_the_operator_console_is_outside_the_contract(self):
         # a member who is no operator is answered the operator gate's 404, never the contract's 409
@@ -232,15 +404,77 @@ class OneValueTests(SimpleTestCase):
         contract = (ROOT / 'ops' / 'verification' / 'customer-contract.json').read_text(encoding='utf-8')
         self.assertIn(client_contract.VERSION, contract)  # the contract the scanner and the walk read names its build
         # every direct customer API call the walk makes names it: its JSON reader (getJson, which every polled read goes
-        # through) and each call written with an /api/ path (downloads and the page's own assets excepted)
+        # through) and each call written with an /api/ path (downloads and the page's own assets excepted: a call to one
+        # of DOWNLOADS, its ${...} parts read as {id}, may go without the header, as the browser's navigation does)
         reader = re.search(r'async function getJson\(page, ctx, where\) \{\n[^\n]*request\.get\([^\n]*', walk)
         self.assertIsNotNone(reader)
         self.assertIn('...CLIENT_HEADERS', reader.group(0))
         direct = list(re.finditer(r'request\.(?:get|post)\(`[^`]*(/api/[^`]*)`[^\n]*', walk))
-        self.assertTrue(direct)
+        checked = 0
         for match in direct:
+            if re.sub(r'\$\{[^}]*\}', '{id}', match.group(1)) in DOWNLOADS:
+                continue
+            checked += 1
             with self.subTest(match.group(1)):
                 self.assertIn('CLIENT_HEADERS', match.group(0))
+        self.assertTrue(checked)  # at least one call of the walk's own was held to the rule
+
+    def test_the_walk_goes_without_the_header_only_in_the_reads_downloads_names(self):
+        # Lane F's refutation repair round 3 (F-r2-repairs-2's residue): DOWNLOADS' paragraph said no call of the walk's
+        # went without CLIENT_HEADERS, while fetchView, its in-page read of the original's view, does by design, and the
+        # check above reads request.get and request.post with a backtick /api/ path only, never fetch(. Here every
+        # request the walk writes is read (walk_requests). Each that names no CLIENT_HEADERS and may read the customer
+        # API - one in the page, which cannot name it whatever it reads, or one written with an /api/ path - reads one
+        # of DOWNLOADS where its path is written; the functions holding them are WALK_READS_WITHOUT_THE_HEADER, no more
+        # and no fewer; and DOWNLOADS' paragraph names each. A walk read of one of DOWNLOADS that drops the header, a
+        # new read in the page, or a listed read that names the header again fails here until the list and the
+        # paragraph say so; a walk read of any other /api/ path that drops the header fails here whatever they say.
+        requests = walk_requests((ROOT / 'ops' / 'walk.cjs').read_text(encoding='utf-8'))
+        # the scan reads the walk's direct API calls at all: its session and bundle requests name the header
+        self.assertTrue([call for call in requests if call['kind'] == 'context' and call['header'] and call['path']])
+        without = {}
+        for call in requests:
+            if call['header'] or not (call['kind'] == 'page' or call['path']):
+                continue
+            if call['path']:
+                with self.subTest(function=call['function'], line=call['line']):
+                    self.assertIn(call['path'], DOWNLOADS)
+            without.setdefault(call['function'], []).append(call['line'])
+        self.assertEqual(sorted(without), sorted(WALK_READS_WITHOUT_THE_HEADER), without)
+        lines = Path(__file__).read_text(encoding='utf-8').splitlines()
+        end = next(at for at, line in enumerate(lines) if line.startswith('DOWNLOADS = ('))
+        start = end
+        while lines[start - 1].startswith('#'):
+            start -= 1
+        paragraph = ' '.join(line.lstrip('#').strip() for line in lines[start:end])
+        for name in WALK_READS_WITHOUT_THE_HEADER:
+            self.assertRegex(paragraph, rf'(?<![\w$]){re.escape(name)}(?![\w$])')
+
+    def test_the_walk_scan_reads_requests_in_code_never_in_a_comment_or_a_string(self):
+        # walk_requests' own control, on a made-up source: a request written in a comment, a string or a regular
+        # expression is none, and a header named only there is none; a request inside a template literal's ${...}, and
+        # one whose header is on its next line, are read, each in the function holding it; and a one-argument call
+        # through a context the scan cannot name (an alias) is read when an /api/ path is written in it, while a Map's
+        # one-argument get is none (lane F's refutation repair round 3, its continuation: the alias went unread before)
+        source = '\n'.join((
+            '#!/usr/bin/env node',
+            "const QUOTED = / fetch(x) '/;  // fetch(address) in a comment is no request",
+            'function inPage(address) {',
+            "  return fetch(address, { credentials: 'same-origin' /* CLIENT_HEADERS */ });",
+            '}',
+            'async function direct(page, ctx, id) {',
+            "  const text = 'page.request.get(`${ctx.base}/api/session`)';",
+            '  await page.request.get(`${ctx.base}/api/encounters/${encodeURIComponent(id)}/bundle`, {',
+            '    headers: { ...CLIENT_HEADERS } });',
+            '  const api = page.request, kept = byId.get(`${id}`);',
+            '  await api.get(`${ctx.base}/api/session`);',
+            "  return `${await page.request.post(`${ctx.base}/api/encounters?q=1`, { data: 'CLIENT_HEADERS' })}`;",
+            '}'))
+        self.assertEqual([(call['kind'], call['function'], call['header'], call['path'])
+                          for call in walk_requests(source)],
+                         [('page', 'inPage', False, ''), ('context', 'direct', True, '/api/encounters/{id}/bundle'),
+                          ('context', 'direct', False, '/api/session'),
+                          ('context', 'direct', False, '/api/encounters')])
 
     def test_every_copy_the_release_lists_names_this_build(self):
         # RELEASE-2-SPEC section 7's table, file by file: the server, the page, the tools, the tests and the documents
@@ -253,10 +487,13 @@ class OneValueTests(SimpleTestCase):
                 self.assertIn(client_contract.VERSION, (ROOT / name).read_text(encoding='utf-8'))
 
     def test_the_build_before_this_one_is_named_nowhere_else(self):
-        # one value everywhere (R2-24): a copy left at release 1's value - in code, a test or a document - fails here;
-        # a sentence about release 1 names its build by date ("the build of 2026-11-24"), as release 1 did for its own
+        # one value everywhere (R2-24; release 3, D-X-43): a copy left at an earlier build's value - release 2's, the
+        # build before this one, or release 1's - in code, a test or a document fails here; a sentence about an earlier
+        # release names its build by date ("the build of 2026-11-26"), as releases 1 and 2 did for their own
+        self.assertEqual(BUILDS_BEFORE[-1], RELEASE_1_BUILD)
+        self.assertNotIn(CURRENT_BUILD, BUILDS_BEFORE)
         here = Path(__file__).resolve()
-        needle = RELEASE_1_BUILD.encode('ascii')
+        needles = [build.encode('ascii') for build in BUILDS_BEFORE]
         found, seen = [], set()
         for folder, dirs, files in os.walk(ROOT):
             dirs[:] = sorted(name for name in dirs if name not in NOT_THE_TREES_OWN_FILES | SEALED_FOLDERS)
@@ -264,8 +501,10 @@ class OneValueTests(SimpleTestCase):
                 path = Path(folder) / name
                 relative = path.relative_to(ROOT).as_posix()
                 seen.add(relative)
-                if relative not in RECORDS and path.resolve() != here and needle in path.read_bytes():
-                    found.append(relative)
+                if relative in RECORDS or path.resolve() == here:
+                    continue
+                data = path.read_bytes()
+                found += [f'{relative}: {needle.decode()}' for needle in needles if needle in data]
         # the walk read the tree (the page and the server among it), so an empty list is the tree's
         self.assertLessEqual({'studio/static/studio/app.js', 'studio/client_contract.py', 'API.md'}, seen)
         self.assertEqual(found, [])

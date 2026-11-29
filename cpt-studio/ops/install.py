@@ -78,16 +78,21 @@ SERVICES = {'web': 'cpt-studio-web', 'worker': 'cpt-studio-worker'}
 # inside a send. The Fable coding build's one stage (studio.jobs.stage_code, DECISIONS D351-D353) prepares the document
 # - a Word file is converted in a bounded child of at most 70 s (studio.fable.document.CONVERT_SECONDS) - then makes two
 # streamed sends one after the other, the reader's and the checker's, each of up to 96,000 output tokens (max_tokens):
-# about 1,000 s each at the slowest rate measured, whatever the effort - the bound is max_tokens at that rate
-# (studio.jobs.CODE_STALE_SECONDS' own reckoning) - so one round can run
-# past 2,000 s and the 1,800 s of the pipeline before it would cut the checker's send into an UNKNOWN outcome. The stage
-# must be recorded before Docker kills the worker, or a request that reached the vendor is left 'sending' (HARNESS.md 8,
-# 11.2). So 3,600 s outlasts the stage, and it is studio.jobs.CODE_STALE_SECONDS, the age at which the stale-stage sweep
-# takes a running code job for a dead worker's: a stage still running when the stop timeout passes is one that sweep
-# would settle as cut short anyway, so waiting longer buys nothing. A deploy may so wait up to 60 minutes for a worker
+# about 1,000 s each at the slowest rate measured, whatever the effort - the bound is max_tokens at that rate - so one
+# round can run past 2,000 s and the 1,800 s of the pipeline before it would cut the checker's send into an UNKNOWN
+# outcome. The stage must be recorded before Docker kills the worker, or a request that reached the vendor is left
+# 'sending' (HARNESS.md 8, 11.2). Release 3 (ruling D-X-57; FEATURES-SPEC R3-11, D-F-20) adds the document search to the
+# same stage, two more streamed sends after the coder's - the finder's and its checker's - but a worker asked to stop
+# starts neither: it reads its stopping flag before each answer send and skips the step, the round ending done with its
+# questions, so what a parked worker can still run is the preparation and the coder's two sends. So 3,600 s outlasts
+# that stage. The stale-stage sweep's threshold for a running code job, studio.jobs.CODE_STALE_SECONDS, is never below
+# the stop timeout (release 3's answer step raises it to cover a round's four sends, D-F-20), so the sweep never takes
+# a stage a parked worker could still be finishing for a dead worker's; and a stage still running when the stop timeout
+# passes has outrun the bound of its own sends, so it is settled as cut short (a send in flight recorded unknown, never
+# sent again) anyway, so waiting longer buys nothing. A deploy may so wait up to 60 minutes for a worker
 # to stop (before the Fable coding build 1,800 s: round r3's question stage, DECISIONS D322 (4)); a worker of the
 # earlier pipeline, parked by this installer on the way in or started again by a switch-back, stops as soon as its own
-# stage (1,588 s at the longest) ends.
+# stage (1,588 s at the longest) ends. ops/test_install_coding.py StopBoundTests holds the rule, not one value.
 STOP_SECONDS = {'web': 30, 'worker': 3600}
 # The incoming web of a blue/green install, renamed to SERVICES['web'] once the old web is drained and stopped.
 INCOMING_WEB = SERVICES['web'] + '-next'
@@ -221,6 +226,11 @@ CODER = {'name': 'anthropic', 'source': f'{PROVIDER_SOURCES}/anthropic.env',
          'effort_env': 'CPT_STUDIO_CODING_EFFORT', 'module': 'studio.fable.credentials',
          'loader': 'load_anthropic_credentials', 'setting': 'ANTHROPIC_CREDENTIALS_FILE',
          'required': ('ANTHROPIC_API_KEY',), 'optional': ('ANTHROPIC_WORKSPACE_ID',)}
+# Release 3 (FEATURES-SPEC R3-1): the environment names of its four settings, which runtime_env writes into every
+# container beside the coder's effort (CODER['effort_env']), from the constants that follow CODING_EFFORT.
+FEATURE_SETTINGS_ENV = {'icd10': 'CPT_STUDIO_ICD10', 'auto_answer': 'CPT_STUDIO_AUTO_ANSWER',
+                        'answer_effort': 'CPT_STUDIO_ANSWER_EFFORT',
+                        'feature_specialties': 'CPT_STUDIO_FEATURE_SPECIALTIES'}
 CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts a pair replaying
 # The coder's effort, the owner's setting (the build specification, section 4.1): 'high' since release 2 (R2-33), 'max'
 # in release 1. The owner approved a paid test of five synthetic documents at both efforts (D433); at 'high' every
@@ -230,6 +240,25 @@ CODING_MODES = ('disabled', 'live')  # --coding-mode: the installer never starts
 # (the migrate, dispose and manage runs); never to the converter (converter_args), the database (db_args) or a root
 # helper, which run no coder.
 CODING_EFFORT = 'high'
+# Release 3's four settings (FEATURES-SPEC R3-1; D430, D-F-8, D-F-21, D-F-55; cptstudio/settings.py says what each value
+# means), which runtime_env gives, as FEATURE_SETTINGS_ENV names them, to every container it gives CODING_EFFORT: the
+# web and the worker, the incoming web and a switch-back's earlier pair (service_args), and every one-shot of the app
+# image (oneshot, migrate_bounded, the dispose step). Release 3 installs ICD10 'on' (diagnoses read, stored and shown;
+# never 'checker' before I9's report, D-F-4) and AUTO_ANSWER 'off' (no answer step: its paid coverage cannot pass, the
+# lead's D-X-140 (3), on D-X-131 and D-X-137; 'show' - answers found in the document shown, and used only when a
+# member clicks - comes only by a reviewed change once its gates pass, D-F-47, and 'auto' waits 14 days with no
+# switch-back, D-F-43), the answer sends at 'high' (inert while the answer step is off), in every workspace category:
+# FEATURE_SPECIALTIES ('all',), the three specialties and any category added later (the lead's D-X-90, D-X-92 and
+# D-X-140, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a list of slugs,
+# only by a reviewed change of its constant here and an app phase under its own small declaration (FEATURES-SPEC
+# 9.9); ops/test_install_release3.py pins these values, so that change carries its test. FEATURE_SPECIALTIES is
+# written comma-separated, so ('all',) is written 'all'; cptstudio/settings.py's defaults stay off, off, high and
+# gastroenterology whatever these say (D-X-41). Release 2's settings read named keys only, so a switch-back's release-2
+# pair ignores all four.
+ICD10 = 'on'
+AUTO_ANSWER = 'off'
+ANSWER_EFFORT = 'high'
+FEATURE_SPECIALTIES = ('all',)
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
@@ -314,6 +343,85 @@ REFERENCE_FILES = {
                              'url': 'https://www.cms.gov/files/zip/'
                                     'medicare-ncci-2026-q4-practitioner-services-mue-table.zip'},
 }
+# Release 3 (RELEASE-3 R3-4; D-F-2, D-F-3, D-F-30; D-X-46 to D-X-49): the three official ICD-10-CM code-descriptions
+# archives the icd10cm phase imports, in the order it imports them - each release before the one after it, so a later
+# release's delta is read against the release in force before it. Each URL is a literal, never derived (CMS changed a
+# URL's shape between years). The archive hashes and the codes-member hashes equal QuillMD's committed records
+# (docs/coding-reference-guide.md, which ops/test_install_icd10cm.py reads: D-F-30); the order-member hashes and the two
+# FY2026 archive sizes rest on the release-3 design session's own measurements alone (QuillMD never pinned an order
+# file, D-X-47). Both FY2026-April members are pinned: CMS's copies are byte-identical to CDC's FY2026 members. 'valid'
+# and 'headers' count the order file's lines by their flag; 'delta' is the release's own addenda counts - added, removed
+# and titles revised against the release before it - which the importer holds its delta to (D-X-48); FY2026-October has
+# none, since no release before it is installed. Every count reaches the importer by argument (icd10cm_command), so
+# none sits in a product module (D-X-46).
+ICD10CM_FILES = {
+    'FY2026-October': {
+        'fiscal_year': 2026, 'effective_start': '2025-10-01', 'size': 2198159,
+        'url': 'https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2026/'
+               'icd10cm-Code%20Descriptions-2026.zip',
+        'sha256': 'a852eb91b3344ae38476e63816976ee1eeb94dcced7151118324f060e8499f88',
+        'codes_member': 'icd10cm-codes-2026.txt',
+        'codes_sha256': 'a7e2a77e4627ed55c8afe2b8a7ae22efcbab6b6b162d96cf145213772c1246ba',
+        'order_member': 'icd10cm-order-2026.txt',
+        'order_sha256': '6dc95c9c7e96c734806e1682f4bf9df76251d60e99199bba0d375ba3dd11026b',
+        'valid': 74719, 'headers': 23467, 'delta': None},
+    'FY2026-April': {
+        'fiscal_year': 2026, 'effective_start': '2026-04-01', 'size': 2242530,
+        'url': 'https://www.cms.gov/files/zip/april-1-2026-code-descriptions-tabular-order.zip',
+        'sha256': '4fd9d8b37f02ab42827c7e7be30595c005b0cc3a6bae7a515e3f4c86b6918688',
+        'codes_member': 'Code Descriptions/icd10cm_codes_2026.txt',
+        'codes_sha256': 'a7e2a77e4627ed55c8afe2b8a7ae22efcbab6b6b162d96cf145213772c1246ba',
+        'order_member': 'Code Descriptions/icd10cm_order_2026.txt',
+        'order_sha256': '6dc95c9c7e96c734806e1682f4bf9df76251d60e99199bba0d375ba3dd11026b',
+        'valid': 74719, 'headers': 23467, 'delta': {'added': 0, 'removed': 0, 'revised': 0}},
+    'FY2027': {
+        'fiscal_year': 2027, 'effective_start': '2026-10-01', 'size': 2192779,
+        'url': 'https://ftp.cdc.gov/pub/Health_Statistics/NCHS/Publications/ICD10CM/2027/'
+               'icd10cm-code-descriptions-2027.zip',
+        'sha256': '93e3ad6004badf470c55bfe679b748ae88fd9b2b421851e409eec382c7713b9a',
+        'codes_member': 'icd10cm-code-descriptions-2027/icd10cm-codes-2027.txt',
+        'codes_sha256': '3c0583a38ee0e848f7dc0ac8ce88e8f001bbba8c6385ed825d44d46f6e5297c9',
+        'order_member': 'icd10cm-code-descriptions-2027/icd10cm-order-2027.txt',
+        'order_sha256': '38981fb2c1226e2b92393cef7d921d2293494dd184b5ad039dde08e4b364265f',
+        'valid': 74879, 'headers': 23524, 'delta': {'added': 190, 'removed': 30, 'revised': 4}},
+}
+# What the icd10cm phase's read-back must find once the three are installed (D-X-49; 9.4 row 8): the release each date
+# selects, QuillMD's own boundary table (D-F-3).
+ICD10CM_READ_BACK = {'2025-09-30': None, '2025-10-01': 'FY2026-October', '2026-04-01': 'FY2026-April',
+                     '2026-10-01': 'FY2027', '2027-10-01': None}
+# The importer's answer lines (studio/management/commands/import_icd10cm.py ANSWER and READ_BACK)
+ICD10CM_ANSWER = 'icd10cm-answer '
+ICD10CM_READ_BACK_ANSWER = 'icd10cm-read-back '
+# What every stop of the icd10cm phase after it starts importing adds (refutation round 1, R-r1-phase-0): each release
+# is committed by its own one-shot, so until a rerun's read-back passes the lists may be partial, and a round coded with
+# ICD-10 on meanwhile keeps the facts they gave (only some stored states are checked again when read). Every stop from
+# the first copy on carries it (round 2, R-r2-repairs-1): the phase's own (Icd10cmStop), a helper's or a one-shot's
+# (a copy that failed or timed out, a one-shot that timed out) and an unexpected error's, each as an InstallError whose
+# details name each release whose import answered as pinned before the stop; an interrupt (a SIGTERM, SIGHUP or Ctrl-C)
+# carries it, with them, in its details, which main writes beside it. A release whose import the stop names (its
+# 'stopped_at' or 'failed') may be committed too - its one-shot can commit and then time out, exit with an error or
+# give an answer the pins refuse, or the phase can be interrupted or meet an unexpected error before it has read that
+# answer - so its outcome is unknown until a rerun verifies it, or imports it if its import did not commit (repair
+# round 3). The phase does not read what was installed before it runs, so a stop that wrote nothing says it too.
+# ops/INSTALL.md's ICD-10-CM section says when the lists can be partial.
+# The lead's D-X-93 and D-X-104 (lane INT's refutation round 1, coding-1, records-2, falsegreen-1): true whatever
+# ICD10's value - the stop is answered by its continuation at once, ICD10 is never switched in an incident (that
+# is a reviewed change and an app phase), and the rounds coded with ICD-10 on meanwhile are listed by id; release 3
+# installs ICD10 on, so app's pair codes with it before this phase runs (it said "keep ICD10 off until then").
+ICD10CM_PARTIAL_STOP = ("Until a rerun's read-back passes the lists may be partial, and a round coded with ICD-10 on "
+                        'meanwhile keeps the facts they gave: rerun the phase at once, ICD10 left as it is (never '
+                        'switched in an incident: that is a reviewed change and an app phase), and list by id every '
+                        'round coded with ICD-10 on until its read-back passes (ops/INSTALL.md, The ICD-10-CM lists).')
+
+
+def icd10cm_arguments(version) -> tuple:
+    """The icd10cm phase's two arguments for one release of ICD10CM_FILES, by destination: its archive
+    (--icd10cm-<release>-zip) and when it was downloaded (--icd10cm-<release>-retrieved-at), e.g.
+    ('icd10cm_fy2026_april_zip', 'icd10cm_fy2026_april_retrieved_at')."""
+    slug = version.lower().replace('-', '_')
+    return f'icd10cm_{slug}_zip', f'icd10cm_{slug}_retrieved_at'
+
+
 # CPT Studio's own note on every CMS reference source it imports (ReferenceSource.license_note, written from
 # studio.reference.importers.LICENSE_NOTE). The owner, 2026-11-01 (HARNESS.md 11.6): CPT Studio's own wording must not
 # imply a licensing exemption, so the note states a fact, never a permission. The license-note phase replaces exactly
@@ -632,6 +740,8 @@ def check_tree(revision, declaration_commit) -> dict:
 PHASE_ARGUMENTS = {
     'pfs_zip': {'reference'}, 'mue_zip': {'reference'},
     'pfs_retrieved_at': {'reference'}, 'mue_retrieved_at': {'reference'},
+    # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
+    **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
     'coding_mode': {'app', 'switch-back'}, 'authorization_ref': {'app', 'switch-back'},
     # an earlier revision's modes, which only a switch-back to its pair is given (the Fable coding build has none)
     'provider_mode': {'switch-back'}, 'astra_mode': {'switch-back'}, 'fable_mode': {'switch-back'},
@@ -662,6 +772,11 @@ def parse_args(argv=None):
     parser.add_argument('--mue-zip')
     parser.add_argument('--pfs-retrieved-at', help='when the operator downloaded the PFS zip, ISO-8601 with offset')
     parser.add_argument('--mue-retrieved-at', help='when the operator downloaded the MUE zip, ISO-8601 with offset')
+    for version in ICD10CM_FILES:  # release 3 (D-X-49): each pinned archive, and when it was downloaded (9.1 step 4)
+        parser.add_argument(f'--icd10cm-{version.lower()}-zip',
+                            help=f'icd10cm: the pinned {version} ICD-10-CM archive, an absolute path')
+        parser.add_argument(f'--icd10cm-{version.lower()}-retrieved-at',
+                            help=f'icd10cm: when the {version} archive was downloaded, ISO-8601 with offset')
     parser.add_argument('--coding-mode', choices=CODING_MODES,
                         help='the Fable coder (DECISIONS D351-D353; CPT_STUDIO_CODING_MODE): required by app - live on '
                              'the live install, sending under --authorization-ref with the Anthropic credentials file '
@@ -778,6 +893,15 @@ def argument_problem(args) -> str:
             return '--phase reference needs --pfs-zip, --mue-zip, --pfs-retrieved-at and --mue-retrieved-at.'
         for value in (args.pfs_retrieved_at, args.mue_retrieved_at):
             problem = retrieved_at_problem(value)
+            if problem:
+                return problem
+    if args.phase == 'icd10cm':  # release 3 (D-X-49): every archive, and when each was downloaded
+        for version in ICD10CM_FILES:
+            archive, retrieved = icd10cm_arguments(version)
+            if not (getattr(args, archive) and getattr(args, retrieved)):
+                return (f'--phase icd10cm needs each release\'s archive and the time it was downloaded: '
+                        f'--icd10cm-{version.lower()}-zip and --icd10cm-{version.lower()}-retrieved-at.')
+            problem = retrieved_at_problem(getattr(args, retrieved))
             if problem:
                 return problem
     if args.phase == 'manage':
@@ -3077,6 +3201,18 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
     return figures
 
 
+def feature_settings_env() -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
+    the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
+    its receipt as 'features' (FEATURES-SPEC 9.6 and 9.9), so the receipt names exactly what its pair was started with
+    (a switch-back's receipt alike, for the earlier pair it starts). ICD10, AUTO_ANSWER and ANSWER_EFFORT as the
+    constants hold them; FEATURE_SPECIALTIES comma-separated, as cptstudio/settings.py splits it - ('all',) as 'all',
+    never spelled out as today's slugs, so a category added later is inside the scope too (D-X-92)."""
+    return {FEATURE_SETTINGS_ENV['icd10']: ICD10, FEATURE_SETTINGS_ENV['auto_answer']: AUTO_ANSWER,
+            FEATURE_SETTINGS_ENV['answer_effort']: ANSWER_EFFORT,
+            FEATURE_SETTINGS_ENV['feature_specialties']: ','.join(FEATURE_SPECIALTIES)}
+
+
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
                 interpreter_file=False, coding=None, coding_file=False):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
@@ -3086,8 +3222,9 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     image ships no Fable recording, so a replayed interpreter fails every reading unsent). Those are an earlier
     revision's modes, which only a switch-back gives anything but disabled. The Fable coder is named with its mode
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
-    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT) and the two owner figures
-    (CODING_FIGURES, at the revision's settings values)."""
+    (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
+    (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
+    figures (CODING_FIGURES, at the revision's settings values)."""
     values = {'CPT_STUDIO_DB_HOST': DB_CONTAINER, 'CPT_STUDIO_DB_PORT': '5432', 'CPT_STUDIO_DB_NAME': DB_NAME,
               'CPT_STUDIO_DB_USER': DB_USER, 'CPT_STUDIO_HTTPS': '1', 'CPT_STUDIO_TRUST_PROXY': '1',
               'CPT_STUDIO_PROVIDER_MODE': provider_mode, 'CPT_STUDIO_AUTHORIZATION_REF': authorization_ref}
@@ -3111,6 +3248,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
         raise InstallError(f'The coding mode must be one of {", ".join(CODING_MODES)}, not {coder!r}.')
     values[CODER['mode_env']] = coder
     values[CODER['effort_env']] = CODING_EFFORT
+    values.update(feature_settings_env())  # release 3's four settings, given wherever the effort is (R3-1)
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
@@ -3474,6 +3612,21 @@ print(ANSWER + json.dumps({'reads': reads}))
 #     member's Stop) is failed with the note too, its round left stopped, since an earlier revision counts such a job as
 #     a stage it cannot run (its UNRUNNABLE_STAGES), and its installer's app refuses on one (the rollback rehearsal on
 #     e426c747c7b7's own code, ops/INSTALL.md);
+#   - the lead's D-X-102 (lane INT's refutation round 1, records-0): whatever kinds the next worker runs, unless its
+#     image said its studio.jobs reads a round's ICD-10 mode (P['icd10_rounds_read'] true; not true: release 2, a pair
+#     that runs no coding job, or any pair whose image could not be asked - fail closed, the lead's D-X-108 (1): "could
+#     not be asked" never means "runs no coding jobs"), every round coded with an ICD-10 mode (context 'icd10' 'on' or
+#     'checker') that is its encounter's latest and stands cancelled or queued - a member's Stop, the stale sweep's or
+#     this close's own cancel, a queue left - is failed ('failed', or the kind its own stage would have given it), and
+#     a coding job still open on it closed with P['icd10_note'] (P['failed_note'] when a send of it failed or is
+#     unknown): such a pair offers Retry, a fresh round in its own shape, never a Resume that reuses the round's
+#     diagnosis reads, which its reader files under the last CPT line (its result.py reads no DX section). A round the
+#     coding loop above would leave stopped is decided there (D-X-108 (5)): failed, its job closed with the ICD-10 note,
+#     never counted as stopped; a round a member stopped keeps the time it finished; a cancelled job retired for an
+#     earlier worker takes the ICD-10 note too. Each counted once, as 'icd10_failed', and named in 'icd10_failed_ids'
+#     (D-X-108 (4): every undo that hands the rows back to this pair names them, icd10_failed_said, since this
+#     revision cannot resume them either - they keep Retry, a recorded limit of an incident path). A pair whose image
+#     reads the mode (this design or later) resumes them as this revision would;
 #   - every coding run still reserved or sending whose round has no open job (an orphan its stage left) is settled the
 #     same way, so the next pair never meets a coding run in flight;
 #   - every stage of another kind the next worker does not run that is queued, running, or cancelled as its encounter's
@@ -3502,6 +3655,15 @@ since, now = datetime.datetime.fromisoformat(P['since']), timezone.now()
 kept = set(P.get('kinds') or COMMON_STAGE_KINDS)
 code_note = P.get('code_note') or P['note']
 failed_note = P.get('failed_note') or code_note  # a coding job whose round the close fails rather than cancels
+icd10_note = P.get('icd10_note') or failed_note  # a coding job whose round D-X-102 fails (nothing it sent unsettled)
+# the lead's D-X-102, failing closed whatever the next worker runs (D-X-108 (1)): only an image that said it reads a
+# round's ICD-10 mode keeps such rounds resumable - "could not be asked" never means "runs no coding jobs"
+dx102 = P.get('icd10_rounds_read') is not True
+
+
+def fails_by_dx102(round_):  # a round coded with an ICD-10 mode that is its encounter's latest (what a Resume continues)
+    return (dx102 and round_ is not None and jobs.round_icd10(round_) is not None
+            and jobs.latest_round(round_.encounter) == round_)
 
 
 def job_round(job):  # the round a coding job names ('code:<round>' and an optional ':resume:<uuid>')
@@ -3531,6 +3693,7 @@ def latest_stage(job):  # its revision's newest stage, of its encounter's curren
 closed, kinds, encounters, counted = 0, set(), set(), {'unknown': 0, 'not_sent': 0}
 stopped, failed, unknown_jobs, retired, rounds = 0, 0, 0, 0, {'cancelled': 0, 'failed': 0}
 code_failed = 0  # coding jobs whose round a send of it failed: the round failed with that send's kind
+icd10_failed, icd10_failed_ids = 0, []  # the rounds D-X-102 failed, each counted once (D-X-108 (4), (5))
 with transaction.atomic():
     coding = Job.objects.select_for_update().filter(kind=CODE, state__in=(Job.QUEUED, Job.RUNNING))
     if CODE in kept:  # the next worker runs coding jobs: only this pair's own are closed
@@ -3550,6 +3713,11 @@ with transaction.atomic():
         # operator's reconcile - in flight now, or left unknown before; failed with a send's own kind when a send of it
         # failed; cancelled, for a Resume that reuses its paid reads, only when nothing it sent is unsettled
         kind = jobs.abandoned_outcome(round_) if round_ is not None else (jobs.UNKNOWN if sent else '')
+        # the lead's D-X-102, decided here (D-X-108 (5)): a round this close would leave stopped for a Resume - queued,
+        # running, or stopped by a member while its job was still open - that the next pair cannot resume in this
+        # revision's shape is failed instead, its job with the ICD-10 note, counted once, as icd10_failed
+        dx = (not kind and round_ is not None and (str(round_.pk) in icd10_failed_ids or (
+            round_.state in (Round.QUEUED, Round.RUNNING, Round.CANCELLED) and fails_by_dx102(round_))))
         if kind == jobs.UNKNOWN:
             job.state, job.error = Job.UNKNOWN, failed_note + (' A request was in flight; its outcome is unknown.'
                                                                if sent else '')
@@ -3557,24 +3725,63 @@ with transaction.atomic():
         elif kind:
             job.state, job.error = Job.FAILED, failed_note
             code_failed += 1
+        elif dx:
+            job.state, job.error = Job.FAILED, icd10_note
         else:
             job.state, job.error = Job.FAILED, code_note
             stopped += 1
         if round_ is not None and round_.state in (Round.QUEUED, Round.RUNNING):
-            Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, kind), 'finished_at': now})
-            rounds['failed' if kind else 'cancelled'] += 1
+            Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, jobs.FAILED if dx else kind),
+                                                          'finished_at': now})
+            rounds['failed' if kind or dx else 'cancelled'] += 1
+        elif dx and round_.state == Round.CANCELLED:  # a member's Stop: failed, keeping the time it finished
+            Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, jobs.FAILED),
+                                                          'finished_at': round_.finished_at or now})
+        if dx and str(round_.pk) not in icd10_failed_ids:
+            icd10_failed, icd10_failed_ids = icd10_failed + 1, icd10_failed_ids + [str(round_.pk)]
         job.finished_at = now
         job.save(update_fields=['state', 'error', 'finished_at'])
         closed, encounters = closed + 1, encounters | {str(job.encounter_id)}
         kinds.add(job.kind)
+    if dx102:  # D-X-102 for the rounds no open job of this close named: whatever kinds the next worker runs (D-X-108 (1))
+        resumable = (Round.objects.select_for_update().filter(state__in=(Round.CANCELLED, Round.QUEUED))
+                     .filter(**{f'context__{jobs.ICD10_KEY}__in': list(jobs.ICD10_MODES)}).order_by('created_at', 'pk'))
+        for round_ in resumable:
+            if jobs.latest_round(round_.encounter) != round_:
+                continue  # a Resume continues the latest round only
+            sent, unsent = settle(Run.objects.filter(purpose__in=list(jobs.PURPOSES), scope__round=str(round_.pk)))
+            counted['unknown'] += sent
+            counted['not_sent'] += unsent
+            own = jobs.abandoned_outcome(round_)  # a send of it unknown or failed decides how it fails, as above
+            kind = own or jobs.FAILED
+            # a round a member stopped keeps the time it finished; one left queued finishes now (D-X-108 (5))
+            Round.objects.filter(pk=round_.pk).update(**{**jobs._abandoned_fields(round_, kind),
+                                                          'finished_at': round_.finished_at or now})
+            for job in Job.objects.select_for_update().filter(kind=CODE, encounter_id=round_.encounter_id,
+                                                              state__in=(Job.QUEUED, Job.RUNNING)):
+                named = job_round(job)
+                if named is not None and named.pk == round_.pk:
+                    job.state = Job.UNKNOWN if kind == jobs.UNKNOWN else Job.FAILED
+                    job.error, job.finished_at = failed_note if own else icd10_note, now
+                    job.save(update_fields=['state', 'error', 'finished_at'])
+                    closed, kinds = closed + 1, kinds | {job.kind}
+            icd10_failed, icd10_failed_ids = icd10_failed + 1, icd10_failed_ids + [str(round_.pk)]
+            encounters.add(str(round_.encounter_id))
     if CODE not in kept:
         # a coding job a member stopped (cancelled) that is its revision's latest stage is one an earlier revision counts
-        # as a stage it cannot run (its UNRUNNABLE_STAGES), and its installer's app refuses on one: failed too, with the
-        # note; its round is left as it is (stopped, and resumable whenever this revision serves again)
+        # as a stage it cannot run (its UNRUNNABLE_STAGES), and its installer's app refuses on one: failed too; its round
+        # is left as it is. Its note says how that round reads (D-X-108 (5)): stopped, and resumable whenever this
+        # revision serves again (P['code_note']) only when it stands stopped; failed by D-X-102 above, the ICD-10 note,
+        # the job counted once, as icd10_failed; any other round's job keeps the words it was closed with
         for job in Job.objects.select_for_update().filter(kind=CODE, state=Job.CANCELLED).order_by('created_at', 'pk'):
             if latest_stage(job):
-                Job.objects.filter(pk=job.pk).update(state=Job.FAILED, error=code_note)
-                retired, encounters = retired + 1, encounters | {str(job.encounter_id)}
+                named = job_round(job)
+                failed_here = named is not None and str(named.pk) in icd10_failed_ids
+                error = (icd10_note if failed_here else code_note if named is None or named.state == Round.CANCELLED
+                         else job.error)
+                Job.objects.filter(pk=job.pk).update(state=Job.FAILED, error=error)
+                closed, retired = closed + (1 if failed_here else 0), retired + (0 if failed_here else 1)
+                encounters.add(str(job.encounter_id))
                 kinds.add(job.kind)
         closed += retired
     unrunnable, in_flight = [], Q(pk__in=())
@@ -3619,7 +3826,8 @@ print(ANSWER + json.dumps({'closed': closed, 'kinds': sorted(kinds), 'encounters
                            'runs_unknown': counted['unknown'], 'runs_not_sent': counted['not_sent'],
                            'stopped': stopped, 'unknown': unknown_jobs, 'code_failed': code_failed,
                            'retired': retired, 'failed': failed,
-                           'rounds': rounds,
+                           'rounds': rounds, 'icd10_failed': icd10_failed,
+                           'icd10_failed_ids': sorted(icd10_failed_ids),
                            'hazards': dict(sorted(hazards.items())), 'relabel': sorted(coded | swept)}))
 '''
 # The stages this image's worker cannot run (a kind its STAGES does not know) that are queued, running, or cancelled
@@ -3627,7 +3835,9 @@ print(ANSWER + json.dumps({'closed': closed, 'kinds': sorted(kinds), 'encounters
 # kind, ends on one (migrate-3): stage_kinds_of reads its kinds from its own image with this. This revision's own app
 # phase reads it before the switch and refuses nothing for it (phase_app): its worker claims only the kinds of its own
 # STAGES (studio.jobs.claim_next), its startup sweep settles every running stage of any kind, and a member's Review
-# again retires a stage of the earlier pipeline left queued (studio.decisions.retry).
+# again retires a stage of the earlier pipeline left queued (studio.decisions.retry). Release 3 (the lead's D-X-102):
+# and 'icd10_rounds', whether that image's studio.jobs reads a round's ICD-10 mode (its round_icd10: this design or
+# later) - what stage_kinds_of hands an undo's close, which otherwise fails every resumable round coded with one.
 UNRUNNABLE_STAGES = '''
 from studio import jobs, models
 Job, known, stuck = models.Job, sorted(jobs.STAGES), []
@@ -3640,7 +3850,8 @@ for pk, kind, state, revision_id, encounter_id in rows:
             or not models.Encounter.objects.filter(pk=encounter_id, current_revision_id=revision_id).exists()):
         continue
     stuck.append(kind)
-print(ANSWER + json.dumps({'known': known, 'stuck': len(stuck), 'kinds': sorted(set(stuck))}))
+print(ANSWER + json.dumps({'known': known, 'stuck': len(stuck), 'kinds': sorted(set(stuck)),
+                           'icd10_rounds': hasattr(jobs, 'round_icd10')}))
 '''
 # The stored state of every encounter this revision codes, recomputed with its own derivation (studio.state.refresh)
 # once its pair has replaced the one before (phase_app; refutation p1, migrate-2: no action recomputes it until one
@@ -3700,17 +3911,20 @@ print(ANSWER + json.dumps({'encounters': rows.count(), 'changed': changed, 'deri
 # 'decisions' (rows by action), 'approved' (codes whose current decision on their encounter's latest round is an
 # approval) and 'exports' (by kind). Nothing is written or sent.
 CODING_MADE = '''
-from studio import models, state
+from studio import jobs, models, state
 Round = models.CodingRound
 coded = sorted({str(pk) for pk in Round.objects.values_list('encounter_id', flat=True)})
 earlier = ({str(pk) for pk in models.Job.objects.exclude(kind='code').values_list('encounter_id', flat=True)}
            | {str(pk) for pk in models.EncounterContext.objects.values_list('encounter_id', flat=True)}
            | {str(pk) for pk in models.Assessment.objects.values_list('encounter_id', flat=True)})
 approved = 0
+resting = []
 for encounter in models.Encounter.objects.filter(pk__in=coded):
     latest = state.latest_round(encounter)
     approved += sum(1 for decision in state.current_decisions(latest).values()
                     if decision.action == models.CodeDecision.APPROVE)
+    if latest is not None and jobs.found_named(latest):
+        resting.append(str(encounter.pk))
 decisions = {action: models.CodeDecision.objects.filter(action=action).count()
              for action, _ in models.CodeDecision.ACTIONS}
 exports = {kind: models.ExportArtifact.objects.filter(kind=kind).count()
@@ -3718,7 +3932,7 @@ exports = {kind: models.ExportArtifact.objects.filter(kind=kind).count()
 print(ANSWER + json.dumps({'coding': {
     'encounters': coded, 'created': sorted(set(coded) - earlier), 'rounds': Round.objects.count(),
     'answers': models.CodingAnswer.objects.count(), 'decisions': decisions, 'approved': approved,
-    'exports': exports}}))
+    'exports': exports}, 'found_resting': sorted(resting)}))
 '''
 # Design v2 (FINAL-V2 6.2 [R:MO-1]; step 6b): the app phase asserts on the target, before the switch, that NO DESIGN V1
 # ROW exists - no Assessment whose engine_version is V1_ENGINE_VERSION and no EventInventory row whose
@@ -4264,7 +4478,10 @@ def close_undone_stages(image_id, env_bytes, since, revision, reason, kinds) -> 
     (an earlier revision's installer refuses on one) - and every open stage of another kind the next worker does not
     run is closed as failed with the revision named; the provider runs they left unsettled are settled. The answer's
     'hazards' name what the next pair would still act on wrongly (UNDO_HAZARDS), and its 'relabel' the encounters whose
-    stored state that pair is to derive (put_back_states)."""
+    stored state that pair is to derive (put_back_states). Release 3 (the lead's D-X-102): ``kinds`` as stage_kinds_of
+    gives them (StageKinds) say whether the next pair reads a round's ICD-10 mode; when it does not, or that was not
+    read - whatever kinds it runs (D-X-108 (1)) -, every resumable round coded with one is failed for that pair's Retry,
+    its job with the ICD-10 note, counted once ('icd10_failed'; D-X-108 (5))."""
     note = (f'Closed by the installer: {reason} (revision {revision[:12]}), so this stage will not run. Upload the '
             'document again to process it.')
     code_note = (f'Stopped by the installer: {reason} (revision {revision[:12]}). Its round reads stopped; a Resume '
@@ -4272,22 +4489,45 @@ def close_undone_stages(image_id, env_bytes, since, revision, reason, kinds) -> 
     failed_note = (f'Stopped by the installer: {reason} (revision {revision[:12]}). Its round is closed as failed, as '
                    'the worker would have closed it: a request of it had failed, or may have reached the vendor with '
                    'its outcome unknown - an operator reconciles that one before anyone sends the round again.')
+    # the lead's D-X-102 (D-X-108 (5)): a round coded with an ICD-10 mode that the next pair cannot resume in this
+    # revision's shape, nothing it sent unsettled - failed for a Retry on either revision, never resumed
+    icd10_note = (f'Stopped by the installer: {reason} (revision {revision[:12]}). Its round was coded with ICD-10-CM, '
+                  'which the revision the rows go to cannot resume, or whose image could not be asked, so it is closed '
+                  'as failed: no Resume continues it on either revision, and a Retry codes the document again.')
     return app_script(image_id, env_bytes, CLOSE_STAGES, {'since': since.isoformat(), 'note': note,
                                                           'code_note': code_note, 'failed_note': failed_note,
-                                                          'kinds': sorted(kinds)},
+                                                          'icd10_note': icd10_note, 'kinds': sorted(kinds),
+                                                          'icd10_rounds_read': getattr(kinds, 'icd10_rounds_read',
+                                                                                       False) is True},
                       what=f'Closing the stages revision {revision[:12]} left open')
+
+
+class StageKinds(list):
+    """The stage kinds a next worker runs (a list, as stage_kinds_of has always given them), and whether its image's
+    studio.jobs reads a round's ICD-10 mode (``icd10_rounds_read``: UNRUNNABLE_STAGES' 'icd10_rounds', true only when
+    that image said so - the lead's D-X-102, fail closed). close_undone_stages reads the flag from the kinds it is
+    given; any other list - the fewest kinds an undo assumes, a stand-in's - reads as False, so the close then fails
+    every resumable round coded with an ICD-10 mode rather than hand it to a pair that would resume it in its own
+    shape."""
+
+    def __init__(self, kinds=(), icd10_rounds_read=False):
+        super().__init__(kinds)
+        self.icd10_rounds_read = icd10_rounds_read is True
 
 
 def stage_kinds_of(image_id, env_bytes) -> list:
     """The stage kinds the worker of ``image_id`` runs - its own jobs.STAGES, read by UNRUNNABLE_STAGES in that image -
-    or COMMON_STAGE_KINDS when it cannot be asked (no image id, or no answer): an undo then closes more, never less."""
+    or COMMON_STAGE_KINDS when it cannot be asked (no image id, or no answer): an undo then closes more, never less.
+    Release 3 (the lead's D-X-102): a StageKinds, which also says whether that image reads a round's ICD-10 mode
+    (False when it cannot be asked)."""
     if isinstance(image_id, str) and re.fullmatch(r'sha256:[0-9a-f]{64}', image_id):
         try:
-            return sorted(app_script(image_id, env_bytes, UNRUNNABLE_STAGES, {},
-                                     what='Reading the stage kinds the next worker runs')['known'])
+            answer = app_script(image_id, env_bytes, UNRUNNABLE_STAGES, {},
+                                what='Reading the stage kinds the next worker runs')
+            return StageKinds(sorted(answer['known']), answer.get('icd10_rounds') is True)
         except Exception:  # noqa: BLE001 — an undo never stops on this read; it assumes the fewest kinds instead
             pass
-    return list(COMMON_STAGE_KINDS)
+    return StageKinds(COMMON_STAGE_KINDS)
 
 
 def undo_hazards(image_id, env_bytes, revision) -> dict:
@@ -4301,7 +4541,9 @@ def undo_hazards(image_id, env_bytes, revision) -> dict:
 # (CLOSE_STAGES) removes no row and writes only the rounds it closes.
 FOUR_TABLES_KEPT = ('no row of the four new tables is deleted; closed rounds are marked cancelled (a round whose '
                     'request was in flight, or whose send is unknown or failed, is marked failed, as the worker\'s own '
-                    'stale sweep marks it); answers, code decisions, exports and finished rounds are not written')
+                    'stale sweep marks it, and a stopped or queued round coded with ICD-10 is marked failed for an '
+                    'earlier revision that reads no ICD-10 mode, or one whose image could not be asked, so it offers '
+                    'Retry and never resumes it); answers, code decisions, exports and finished rounds are not written')
 
 
 def coding_note(image_id, env_bytes, revision) -> dict:
@@ -4312,14 +4554,23 @@ def coding_note(image_id, env_bytes, revision) -> dict:
     them (FOUR_TABLES_KEPT: no row is deleted; the close marks the rounds it closes) and are not carried back - the
     accepted loss of a rollback, declared before the act. {'encounters',
     'created', 'rounds', 'answers', 'decisions', 'approved', 'exports', 'note'}. It never stops an undo: a read that
-    fails, or an answer that does not say what it read, is recorded as not counted (an interrupt is never swallowed)."""
+    fails, or an answer that does not say what it read, is recorded as not counted (an interrupt is never swallowed).
+
+    Release 3 (FEATURES-SPEC 9.7 and R3-19's X7; D-F-43; lane A): and 'found_resting', the encounters whose latest
+    round rests on a found answer - its context names one (studio.jobs.found_named), as the holds list reads it - ids
+    only, their count said in the note: release 2 shows no found answer and its approved report lists none, so a
+    switch-back's declaration names them, and a switch forward shows them again (one the practice answered on the
+    earlier revision's web leaves force before this revision codes its document again: the lead's D-X-103,
+    studio.decisions.replace_unjudged). None when the read could not say;
+    CODING_MADE always lists them, so an answer without the key is a stand-in's (the installer's own tests), and the
+    record then carries no 'found_resting' - an absence a reader sees, never a count of 0."""
     def uncounted(why):
         return {'encounters': None, 'created': None, 'rounds': None, 'answers': None, 'decisions': None,
-                'approved': None, 'exports': None,
+                'approved': None, 'exports': None, 'found_resting': None,
                 'note': f'what this revision coded was not counted ({why}): its coding rounds, answers, code decisions '
                         'and exports are in tables no earlier revision reads, so none of them is carried back - an '
                         'accepted loss of a rollback - and the earlier revision shows its own records only; '
-                        f'{FOUR_TABLES_KEPT}'}
+                        f'{FOUR_TABLES_KEPT}; {FOUND_RESTING_UNREAD}'}
     try:
         answer = app_script(image_id, env_bytes, CODING_MADE, {},
                             what=f'Counting what revision {revision[:12]} coded, which is not carried back')
@@ -4357,8 +4608,33 @@ def coding_note(image_id, env_bytes, revision) -> dict:
                      f'{"holds" if created == 1 else "hold"} no reading the earlier revision made: it shows each by its '
                      'own derivation (states_put_back) and processes none of them unless the document is uploaded again '
                      'there')
-    return {key: made[key] for key in ('encounters', 'created', 'rounds', 'answers', 'decisions', 'approved',
-                                       'exports')} | {'note': note}
+    out = {key: made[key] for key in ('encounters', 'created', 'rounds', 'answers', 'decisions', 'approved',
+                                      'exports')}
+    if 'found_resting' in answer:  # release 3 (X7): every answer of this revision's CODING_MADE carries it
+        resting = answer['found_resting']
+        if _is_ids(resting) and set(resting) <= set(made['encounters']):
+            out['found_resting'] = resting
+            note += f'; {found_resting_sentence(len(resting))}'
+        else:
+            out['found_resting'] = None
+            note += f'; {FOUND_RESTING_UNREAD}'
+    return out | {'note': note}
+
+
+# Release 3 (9.7, X7; D-F-43): what an undo's note says of the encounters whose latest round rests on a found answer
+FOUND_RESTING_UNREAD = ('the encounters whose latest round rests on a found answer were not listed: the earlier revision '
+                        'shows no found answer, and its approved report lists none')
+
+
+def found_resting_sentence(count: int) -> str:
+    """The note's sentence of the ``count`` encounters whose latest round rests on a found answer (X7)."""
+    if not count:
+        return 'no encounter\'s latest round rests on a found answer'
+    return (f'{count} {"encounter" if count == 1 else "encounters"} ("found_resting") '
+            f'{"rests" if count == 1 else "rest"} on a found answer in {"its" if count == 1 else "their"} latest round: '
+            'the earlier revision shows none of those found answers and its approved report lists none (a switch '
+            'forward shows them again; one the practice answered on the earlier revision\'s web leaves force before '
+            'this revision codes its document again: the lead\'s D-X-103)')
 
 
 def _is_ids(value) -> bool:
@@ -4590,6 +4866,23 @@ def interrupted_put_back(closes, error) -> dict:
             'sentence': may_not_have_been_put_back(reverted, problem, 'whichever web serves next') if reverted else ''}
 
 
+def icd10_failed_said(closes) -> str:
+    """The lead's D-X-108 (4): the coding rounds the closes failed under D-X-102 (CLOSE_STAGES' 'icd10_failed_ids'),
+    named in the message of every undo that hands the rows back to this revision's pair (kept_serving, not_put_back,
+    the switch-back undone before its switch) - ' ...', or '' when no close failed one. They keep Retry, not Resume,
+    on this revision too: a recorded limit of an incident path (ops/INSTALL.md, the switch-back)."""
+    named = [closed.get('icd10_failed_ids') for closed in closes if isinstance(closed, dict)]
+    ids = sorted({str(pk) for listed in named if isinstance(listed, list) for pk in listed})
+    if not ids:
+        return ''
+    one = len(ids) == 1
+    it, they = ('it', 'it stays') if one else ('them', 'they stay')
+    return (f' The close failed {len(ids)} {"coding round" if one else "coding rounds"} coded with ICD-10-CM '
+            f'({named_ids(ids)}; icd10_failed_ids) for the revision it closed for, which could not resume {it} in '
+            f'this revision\'s shape (the lead\'s D-X-102): {they} failed here too, so no Resume continues {it} and a '
+            f'Retry codes {"its document" if one else "each document"} again.')
+
+
 def kept_serving(image_id, env_bytes, closes, details) -> str:
     """reapply_reverted for an undo whose close set pending saves back and that then leaves this revision's pair to
     serve again - its web keeps serving, neither pair runs for the operator to choose, or rollback-app stopped with this
@@ -4608,26 +4901,29 @@ def kept_serving(image_id, env_bytes, closes, details) -> str:
         done = interrupted_put_back(closes, error)
     if done['asked'] or done['problem']:
         details['reapplied'] = done
-    return f' {done["sentence"][:1].upper()}{done["sentence"][1:]}.' if done['sentence'] else ''
+    said = f' {done["sentence"][:1].upper()}{done["sentence"][1:]}.' if done['sentence'] else ''
+    return said + icd10_failed_said(closes)  # the lead's D-X-108 (4)
 
 
 def not_put_back(closes, why, where='stages_closed.reverted') -> str:
     """The sentence for an undo's message that may leave this revision's pair to serve again when the put-back could
     not run (refutation 6b-r2 F1, DECISIONS D247) - an interrupt, or an undo left half way, which puts nothing back while
     the earlier web may serve (F3): it names the encounters whose saves the close set back (context.rollback_reverted;
-    ``where`` names the receipt's field) and says they were not put back ' ...', or '' when nothing was set back."""
+    ``where`` names the receipt's field) and says they were not put back ' ...', or '' when nothing was set back. The
+    lead's D-X-108 (4): and the coding rounds the closes failed under D-X-102 (icd10_failed_said)."""
     parts = _undo_parts(closes)
     if parts is None:
         return (' A close did not say which unapplied details it set back to their context\'s values, and nothing was '
                 f'put back ({why}): read each close in this receipt, and ask the members of the encounters it names to '
-                'check their details.')
+                'check their details.' + icd10_failed_said(closes))
     reverted = parts[1]
     if not reverted:
-        return ''
+        return icd10_failed_said(closes)
     return (f' The unapplied details the close set back on {len(reverted)} '
             f'{"encounter" if len(reverted) == 1 else "encounters"} ({named_ids(reverted)}; context.rollback_reverted, '
             f'each field\'s saved and restored value in {where}) were not put back '
-            f'({why}): whichever web serves next, ask each of those members to save the change again there.')
+            f'({why}): whichever web serves next, ask each of those members to save the change again there.'
+            + icd10_failed_said(closes))
 
 
 def possibly_set_back(started_at) -> str:
@@ -5935,7 +6231,12 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         raise InstallError(f'The blue/green switch cannot start, so nothing was started or stopped: {error}',
                            details={'plan': plan}) from error
     steps, parked, started, progress, sessions = {}, {}, {}, {}, {}
-    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-4, F-Q1): the four settings this switch starts
+    # the incoming pair with - S1's web and S4's worker, each given feature_settings_env by service_args - in the
+    # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
+    # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
+    record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps,
+              'features': feature_settings_env()}
     reached = [None]
 
     def step(name):
@@ -6065,10 +6366,15 @@ def undo_switch(ctx, failure, reached, *, image_id, env_bytes, plan, preflight, 
 # own stage would have ended it (studio.jobs.abandoned_outcome, the stale sweep's rule), so the sentence says each way
 # (install-2): only a round with nothing it sent unsettled reads stopped for a Resume; one whose request was in flight
 # or whose send's outcome is unknown is failed as unknown and waits for an operator's reconcile; one whose send failed is
-# failed with that send's kind.
+# failed with that send's kind; and (the lead's D-X-102, D-X-108 (4)) one coded with ICD-10-CM that the pair closed for
+# could not resume, or whose image could not be asked, is failed with the ICD-10 note, never left stopped.
 CLOSED_STAGES_SAID = ('a coding job it closed ends as its own stage would have ended it, with the installer\'s note: with '
                       'nothing it sent unsettled, the job reads failed and its round stopped, and a Resume continues '
-                      'that round whenever this revision serves again; with a request in flight or a send whose unknown '
+                      'that round whenever this revision serves again - except a round coded with ICD-10-CM that the '
+                      'revision closed for could not resume in this revision\'s shape, or whose image could not be '
+                      'asked (the lead\'s D-X-102): its job reads failed with the ICD-10 note and the round failed, so '
+                      'no Resume continues it on either revision and a Retry codes its document again (the close names '
+                      'those rounds: icd10_failed_ids); with a request in flight or a send whose unknown '
                       'outcome no operator has reconciled, the job reads unknown and its round failed as unknown, so no '
                       'Resume continues it and a retry waits for an operator\'s reconcile; with a send that failed, the '
                       'job reads failed and its round failed with that send\'s kind, so no Resume continues it and a '
@@ -7396,6 +7702,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
               'figures': coding_figures()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.6 and 9.9): the four settings the new pair was started with, by environment name,
+    # from the one mapping runtime_env wrote (feature_settings_env), in the receipt of either outcome below, beside the
+    # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
+    # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
+    features = feature_settings_env()
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
     # it derived. Blue/green (I-state): only once the drained old web has stopped too (switch_services' S5). Nothing is
@@ -7416,10 +7727,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     except BaseException as error:  # noqa: BLE001 — the pair is installed: the receipt says what is left to do
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
-                           details={**services, 'states_recomputed': states, 'coding': coding}) from error
+                           details={**services, 'states_recomputed': states, 'coding': coding,
+                                    'features': features}) from error
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts,
+            'install_counts': counts, 'features': features,
             'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)})'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}
@@ -7713,6 +8025,11 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     counted = {}  # design v2 (refutation 6b-r1 P2): B4's note as counted, before the update's clauses were added
     record = {'mode': 'switch-back', 'ports': {'from': live, 'to': idle}, 'steps': steps, 'closes': closes,
               'states_put_back': put_back, 'since': since.isoformat(), 'touched_since': touched_since.isoformat()}
+    # Release 3 (R3-1; FEATURES-SPEC 9.9; the release-3 lead's decisions-3, F-Q1): the four settings this switch-back
+    # starts the earlier pair with - B2's web and B8's worker, each given feature_settings_env by service_args - in its
+    # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
+    # before B2 started nothing and records none
+    record['features'] = feature_settings_env()
     reached = [None]
 
     def step(name):
@@ -7918,9 +8235,10 @@ def undo_switch_back(ctx, failure, reached, *, image_id, env_bytes, plan, parked
                        f'{possibly_set_back(closed["first_started_at"])}.')
         else:
             closing = '. Nothing was closed.'
+        # the lead's D-X-108 (4): this revision's pair resumes, so the rounds B4's close failed under D-X-102 are named
         return (f'{cause}; nothing was switched: {web} kept serving on {live}, this revision\'s worker was '
                 f'{worker_note} and the previous revision\'s web ({INCOMING_WEB}) {removed}'
-                + (f'; {"; ".join(notes)}' if notes else '') + closing)
+                + (f'; {"; ".join(notes)}' if notes else '') + closing + icd10_failed_said([closed.get('first')]))
     if reached == 'B8':
         log_tail(ctx, worker, 'worker', 'worker-failed')
         stop_service_container(worker, 'worker')
@@ -7963,6 +8281,177 @@ def phase_reference(ctx) -> dict:
         results[kind] = {**pinned, 'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy['copied'],
                          'log': log}
     return {'sources': results, 'summary': 'imported ' + ', '.join(results)}
+
+
+def icd10cm_command(version, path, retrieved_at) -> list:
+    """The importer's command for one release of ICD10CM_FILES (studio/management/commands/import_icd10cm.py): every pin
+    by argument (D-X-46), then the delta it must find against the release before it, or that there is none (D-X-48)."""
+    pinned = ICD10CM_FILES[version]
+    delta = pinned['delta']
+    return ['manage', 'import_icd10cm', '--zip', path, '--release', version,
+            '--fiscal-year', str(pinned['fiscal_year']), '--effective-start', pinned['effective_start'],
+            '--url', pinned['url'], '--archive-size', str(pinned['size']), '--archive-sha256', pinned['sha256'],
+            '--codes-member', pinned['codes_member'], '--codes-sha256', pinned['codes_sha256'],
+            '--order-member', pinned['order_member'], '--order-sha256', pinned['order_sha256'],
+            '--valid-count', str(pinned['valid']), '--header-count', str(pinned['headers']),
+            '--retrieved-at', retrieved_at,
+            *(['--no-earlier-release'] if delta is None
+              else ['--expected-delta', f"{delta['added']},{delta['removed']},{delta['revised']}"])]
+
+
+def icd10cm_answer(output, marker):
+    """The JSON a one-shot of the importer printed after ``marker``, on the last line that starts with it, or None."""
+    found = None
+    for line in output.decode('utf-8', 'replace').splitlines():
+        if line.startswith(marker):
+            try:
+                found = json.loads(line[len(marker):])
+            except ValueError:
+                found = None
+    return found
+
+
+def icd10cm_answer_problem(version, answer) -> str:
+    """'' when the importer's answer for ``version`` is the pinned release - its version, counts and hashes; every row
+    written, or none because it was installed already; the delta ICD10CM_FILES expects - else what is not. The importer
+    checks all of this itself; the phase does not take its word for it (9.8: an import whose counts or hashes differ
+    from the pins stops the install)."""
+    pinned = ICD10CM_FILES[version]
+    if not isinstance(answer, dict):
+        return 'its answer is not the counts this phase reads'
+    expected = {'release': version, 'valid': pinned['valid'], 'headers': pinned['headers'],
+                'rows': pinned['valid'] + pinned['headers'], 'archive_sha256': pinned['sha256'],
+                'codes_sha256': pinned['codes_sha256'], 'order_sha256': pinned['order_sha256'], 'checked': False}
+    differs = sorted(name for name, value in expected.items() if answer.get(name) != value)
+    if differs:
+        return f'its answer differs from the pins in {", ".join(differs)}'
+    written, loaded = answer.get('written'), answer.get('already_loaded')
+    if type(loaded) is not bool or type(written) is not int or written != (0 if loaded else expected['rows']):
+        return 'it wrote neither every row of a new release nor none of an installed one'
+    delta, found = pinned['delta'], answer.get('delta')
+    if delta is None:
+        if found is not None:
+            return 'it read a delta where no release before it is installed'
+    elif not isinstance(found, dict) or any(found.get(name) != delta[name] for name in delta):
+        return 'its delta is not the expected one'
+    return ''
+
+
+class Icd10cmStop(InstallError):
+    """A stop phase_icd10cm makes once it has started importing - its own, or a helper's, a one-shot's or an unexpected
+    error's that it stops with: ``message`` (what stopped it, and what stays imported), then ICD10CM_PARTIAL_STOP,
+    which is added here alone; its details name each release whose import answered as pinned before it (refutation
+    round 2, R-r2-repairs-1), and the release whose import it stops at may be committed as well, its outcome unknown
+    until a rerun verifies it, or imports it if its import did not commit (repair round 3)."""
+
+    def __init__(self, message, *, output=b'', details=None):
+        super().__init__(f'{message} {ICD10CM_PARTIAL_STOP}', output=output, details=details)
+
+
+def phase_icd10cm(ctx) -> dict:
+    """After app (RELEASE-3 R3-4; D-X-49; 9.4 row 6): the three pinned ICD-10-CM releases (ICD10CM_FILES) imported by
+    the application's own importer, then read back.
+
+    Before anything is copied or run, each release's archive (--icd10cm-<release>-zip) must be an absolute path to a
+    regular file, not a link, of its pinned size and sha256, with the time it was downloaded
+    (--icd10cm-<release>-retrieved-at, from 9.1 step 4's receipt); then this revision's migrations - 0022, the ICD
+    tables', among them - must all be applied (manage migrate --check, as passages requires). Release by release, in
+    ICD10CM_FILES' order, the archive is copied into the files volume as reference/<sha256>.zip (files_volume_helper, as
+    reference copies) and imported in a one-shot of this revision's image with that volume read-only; its answer is held
+    to the pins (icd10cm_answer_problem). Last, a one-shot reads back the release each date of ICD10CM_READ_BACK
+    selects (manage import_icd10cm --read-back, writing nothing): its lines land in this receipt for the post-check (9.4
+    row 8), and a date that selects another release stops the phase. Idempotent: a release installed already with these
+    pins is verified row by row and nothing is written, and the receipt says so (written 0).
+
+    Every stop from the first copy on says the lists may be partial (ICD10CM_PARTIAL_STOP), names the step it stopped
+    at and, in its details ('imported'), each release whose import answered as pinned before it: the phase's own
+    stops, a helper's or a one-shot's error (a copy that failed or timed out, a one-shot that timed out) and an
+    unexpected error, each as an Icd10cmStop; an interrupt (a SIGTERM, SIGHUP or Ctrl-C) carries the same in its
+    details, which main writes beside it (refutation round 1, R-r1-phase-0; round 2, R-r2-repairs-1). A release whose
+    import the stop names ('stopped_at', or 'failed') may be committed although 'imported' does not name it - its
+    one-shot can commit and then time out, exit with an error or give an answer the pins refuse, or the phase can be
+    interrupted or meet an unexpected error before it has read that answer - so its outcome is unknown until a rerun
+    verifies it, or imports it if its import did not commit (repair round 3). The phase does not read what was
+    installed before it runs, so a stop that wrote nothing says it too."""
+    image_id = installed_image(ctx)
+    require_db()
+    given = {}
+    for version, pinned in ICD10CM_FILES.items():
+        archive, retrieved = icd10cm_arguments(version)
+        text, retrieved_at = getattr(ctx.args, archive, None), getattr(ctx.args, retrieved, None)
+        problem = retrieved_at_problem(retrieved_at) if retrieved_at else 'no time was given for its download'
+        if problem:
+            raise InstallError(f'{version}: {problem}; nothing was copied or imported.')
+        path = Path(text or '')
+        if not text or not path.is_absolute() or path.is_symlink() or not path.is_file():
+            raise InstallError(f'{version}: give an absolute path to a regular file, not a link; nothing was copied or '
+                               'imported.')
+        if path.stat().st_size != pinned['size'] or sha256(path.read_bytes()) != pinned['sha256']:
+            raise InstallError(f'{version}: the file is not the pinned archive (size/sha256 differ); nothing was copied '
+                               'or imported.')
+        given[version] = (path, retrieved_at)
+    env = read_protected_env(APP_ENV, APP_ENV_KEYS)
+    # The ICD tables are this revision's (migration 0022): every migration it has must be applied first.
+    pending = oneshot(image_id, ['manage', 'migrate', '--check'], env, timeout=120)
+    if pending.returncode:
+        raise InstallError(f'This revision\'s migrations are not all applied (manage migrate --check exited '
+                           f'{pending.returncode}): run --phase app first. Nothing was copied or imported.')
+    releases, step = {}, None
+    try:
+        for version, (path, retrieved_at) in given.items():
+            pinned = ICD10CM_FILES[version]
+            step = f"{version}'s copy into the files volume"
+            copy = files_volume_helper({'sha256': pinned['sha256']},
+                                       [f'type=bind,src={path},dst=/in/source.zip,readonly'])
+            in_volume = f'{STATE_DIR}/reference/{pinned["sha256"]}.zip'
+            step = f'import_icd10cm {version}'
+            imported = oneshot(image_id, icd10cm_command(version, in_volume, retrieved_at), env,
+                               mounts=[f'type=volume,src={FILES_VOLUME},dst={STATE_DIR},readonly'])
+            log = ctx.log(f'icd10cm-{version.lower()}', imported.stdout + imported.stderr)
+            if imported.returncode:
+                raise Icd10cmStop(f'import_icd10cm {version} failed (exit {imported.returncode}); see {log}. The '
+                                  'releases imported before it stay imported (a rerun verifies them and writes '
+                                  'nothing).', details={'imported': releases, 'failed': version})
+            answer = icd10cm_answer(imported.stdout, ICD10CM_ANSWER)
+            problem = icd10cm_answer_problem(version, answer)
+            if problem:
+                raise Icd10cmStop(f'import_icd10cm {version} answered, but {problem}; see {log}.',
+                                  details={'imported': releases, 'failed': version, 'answer': answer})
+            releases[version] = {'url': pinned['url'], 'size': pinned['size'], 'sha256': pinned['sha256'],
+                                 'retrieved_at': retrieved_at, 'volume_path': in_volume, 'copied': copy.get('copied'),
+                                 'rows': answer['rows'], 'valid': answer['valid'], 'headers': answer['headers'],
+                                 'written': answer['written'], 'already_loaded': answer['already_loaded'],
+                                 'delta': answer['delta'], 'log': log}
+        step = 'The read-back'
+        command = ['manage', 'import_icd10cm', '--read-back',
+                   *(part for day in ICD10CM_READ_BACK for part in ('--date', day))]
+        read = oneshot(image_id, command, env, timeout=120)
+        log = ctx.log('icd10cm-read-back', read.stdout + read.stderr)
+        found = icd10cm_answer(read.stdout, ICD10CM_READ_BACK_ANSWER)
+        lines = [line for line in read.stdout.decode('utf-8', 'replace').splitlines()
+                 if line and not line.startswith(ICD10CM_READ_BACK_ANSWER)]
+        if read.returncode or found != ICD10CM_READ_BACK:
+            raise Icd10cmStop(f'The read-back (exit {read.returncode}) does not select the pinned release for every '
+                              f'date of ICD10CM_READ_BACK; see {log}. The releases imported stay imported.',
+                              details={'imported': releases, 'read_back': found, 'read_back_lines': lines})
+    except Icd10cmStop:
+        raise
+    except InstallError as error:  # a helper's or a one-shot's own: a copy that failed or timed out, a one-shot timeout
+        raise Icd10cmStop(f'{step} stopped the phase: {error} The releases imported before it stay imported (a rerun '
+                          'verifies them and writes nothing).', output=error.output,
+                          details={'imported': releases, 'stopped_at': step, 'stopped_by': error.details}) from error
+    except Exception as error:  # noqa: BLE001 - recorded with the warning, its traceback in the failure log
+        raise Icd10cmStop(f'{step} stopped the phase: unexpected {type(error).__name__}; see the failure log. The '
+                          'releases imported before it stay imported (a rerun verifies them and writes nothing).',
+                          output=traceback.format_exc().encode(),
+                          details={'imported': releases, 'stopped_at': step}) from error
+    except (Interrupted, KeyboardInterrupt) as error:  # main writes these details beside the interrupt
+        error.details = {'imported': releases, 'stopped_at': step, 'partial': ICD10CM_PARTIAL_STOP}
+        raise
+    written = sum(release['written'] for release in releases.values())
+    return {'releases': releases, 'read_back': found, 'read_back_lines': lines, 'read_back_log': log,
+            'summary': f'icd10cm: {len(releases)} releases imported ({written} rows written now); the read-back '
+                       f'selects the pinned release for each of its {len(found)} dates'}
 
 
 def passage_files(revision) -> dict:
@@ -10976,7 +11465,8 @@ def phase_rollback_vhost(ctx) -> dict:
 
 PHASES = {
     'preflight': phase_preflight, 'secrets': phase_secrets, 'image': phase_image, 'db': phase_db,
-    'converter': phase_converter, 'app': phase_app, 'reference': phase_reference, 'passages': phase_passages, 'license-note': phase_license_note,
+    'converter': phase_converter, 'app': phase_app, 'reference': phase_reference, 'icd10cm': phase_icd10cm,
+    'passages': phase_passages, 'license-note': phase_license_note,
     'provision': phase_provision, 'operators': phase_operators, 'manage': phase_manage,
     'http-vhost': phase_http_vhost, 'cert': phase_cert, 'https-vhost': phase_https_vhost, 'ingress': phase_ingress,
     'verify': phase_verify, 'switch-back': phase_switch_back, 'rollback-app': phase_rollback_app,

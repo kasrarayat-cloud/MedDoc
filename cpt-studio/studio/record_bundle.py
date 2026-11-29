@@ -22,6 +22,20 @@
 Every query is scoped to the one document it reads (encounter_id), or to the one practice: nothing of another document
 or practice can enter a bundle or an export. Delivery of a practice's export - encrypted, through a time-limited link,
 logged - is the termination runbook's step, not code (OWNER DECISION D14).
+
+Release 3 (R3-17). Each round of record.json carries, beside release 2's keys and always present ([] or null where
+nothing applies, as the document block's own keys are, D-X-74): its code rows as the page shows them (their pointers,
+the second check's where they differ, and the CPT-line fact - the latest round's equal the page's, key for key), its
+diagnoses with their official-list notes computed as the page computes them (a stored not_checked, not_installed or
+no_release_for_date state checked again, R3-5, D-F-40) and their decisions (the decisions list holds every decision on
+the round, its diagnosis lines' included: one table), its answers found in the document - each one the page could show,
+its passages and its reading apart, and its acts with who and when -, each answer's kind (the practice's, or a passage
+chosen between passages that say different things, with that passage) and the found answer it was chosen from or
+replaces, whether the round was started by itself (automatic), and the corrected date of service it was coded with.
+Diagnoses are shown, and their allowed actions given, by the round's own ICD-10 mode (the lead's U-Q1, decisions-3),
+so a round coded with ICD-10 off - release 2's, or any round outside the features' scope - carries none. The practice
+export adds diagnoses.csv and found_answers.csv (header only when there is none), and its manifest the same rows;
+release 2's five tables keep their columns.
 """
 from __future__ import annotations
 
@@ -54,12 +68,44 @@ class TooLarge(Exception):
 
 # --- record.json -------------------------------------------------------------------------------------------------------
 
-def _answers(round_) -> list:
-    """The answers given to ``round_``'s questions, in customer.answers_json's own shape."""
+def _answers(round_, found=customer.NO_FOUND) -> list:
+    """The answers given to ``round_``'s questions: release 2's {question, answer, by, at}, and (release 3) the answer's
+    kind - the practice's, or a passage chosen between passages that say different things (customer.CHOSEN) -, the
+    found answer it was chosen from or replaces (ids, or null), and the passage it chose ([] for any other)."""
     rows = Answer.objects.filter(encounter_id=round_.encounter_id, round_id=round_.pk).select_related(
         'answered_by').order_by('answered_at', 'pk')
-    return [{'question': customer.shown(row.question), 'answer': row.answer, 'by': row.answered_by.label(),
-             'at': customer.iso(row.answered_at)} for row in rows]
+    out = []
+    for row in rows:
+        chosen_from, replaces = getattr(row, 'chosen_from_id', None), getattr(row, 'replaces_found_id', None)
+        chosen = found.rows.get(chosen_from) if chosen_from is not None else None
+        passage = ([quote for quote in customer.found_quotes(chosen)
+                    if customer.is_chosen_passage(quote, row.answer)][:1] if chosen is not None else [])
+        out.append({'question': customer.shown(row.question), 'answer': row.answer, 'by': row.answered_by.label(),
+                    'at': customer.iso(row.answered_at),
+                    'kind': customer.CHOSEN if chosen_from is not None else customer.PRACTICE,
+                    'chosen_from': str(chosen_from) if chosen_from is not None else None,
+                    'replaces_found': str(replaces) if replaces is not None else None, 'quotes': passage})
+    return out
+
+
+def _found_answers(round_, found, members) -> list:
+    """The answers found in the document for ``round_``'s questions that the page could show (customer.found_shown_state:
+    an accepted answer, a conflict with its located passages, a question not found in it - never an unconfirmed proposal
+    or a question for the practice or the doctor), oldest first: its question, its state, its passages (the document's
+    own words), the coding review's reading apart (an accepted answer's only), and every act on it with who and when."""
+    out = []
+    for key, row in found.rows.items():
+        if row.round_id != round_.pk:
+            continue
+        state_ = customer.found_shown_state(row)
+        if state_ is None:
+            continue
+        out.append({'id': str(key), 'question': customer.shown(row.question), 'state': state_,
+                    'quotes': customer.found_quotes(row) if state_ != customer.NOT_FOUND else [],
+                    'reading': customer.found_reading(row),
+                    'acts': [{'action': act.action, 'by': customer.act_by(act, members), 'at': customer.iso(act.created_at)}
+                             for act in found.actions.get(key) or ()]})
+    return out
 
 
 def _decisions(round_) -> list:
@@ -70,26 +116,42 @@ def _decisions(round_) -> list:
     return [{'line': row.line, 'code': row.code, **customer.decision_json(row)} for row in rows]
 
 
-def round_record(round_, can_review: bool) -> dict:
+def round_record(round_, can_review: bool, *, found=customer.NO_FOUND, members=frozenset(), user=None,
+                 withdrawn=None) -> dict:
+    """One round of record.json (module docstring); its diagnoses' allowed actions are the page's - by the round's own
+    ICD-10 mode, for a member who may review (U-Q1). ``found`` and ``members``: the encounter's found answers and its
+    workspace's members, read once for every round (record_json). ``user`` and ``withdrawn``: the page's
+    (customer.acting), so no line or diagnosis offers an agent an approval on a round carrying a found answer CPT Studio
+    withdrew, as on the page (the lead's decisions-5 L-12, decisions-6 U-FIX)."""
     context = round_.context if isinstance(round_.context, dict) else {}
     current = state.current_decisions(round_) if round_.state == Round.DONE else {}
+    # the page's own rows: each code row with its pointers and CPT-line fact, each note computed as the page computes it
+    view = customer.coded_round(round_, current, can_review, savepoint=True, user=user, withdrawn=withdrawn)
+    named = {item['line']: item['code'] for item in view.diagnoses}
     return {'number': round_.number, 'trigger': round_.trigger, 'state': round_.state,
             'created_at': customer.iso(round_.created_at), 'started_at': customer.iso(round_.started_at),
             'finished_at': customer.iso(round_.finished_at),
-            'context': {'service_date': context.get('service_date'), 'insurance': context.get('insurance')},
-            'error': round_.error or None,
-            'codes': customer.round_rows(round_, current, can_review), 'questions': customer.questions_json(round_),
-            'notes': customer.notes_json(round_), 'answers': _answers(round_), 'decisions': _decisions(round_)}
+            'context': {'service_date': context.get('service_date'), 'insurance': context.get('insurance'),
+                        'service_date_corrected': (customer.context_corrected_date(context)
+                                                   if customer.round_icd10_mode(round_) is not None else None)},
+            'error': round_.error or None, 'automatic': getattr(round_, 'automatic_from_id', None) is not None,
+            'codes': view.codes, 'diagnoses': view.diagnoses, 'questions': customer.questions_json(round_, named or None),
+            'notes': customer.notes_json(round_), 'answers': _answers(round_, found), 'decisions': _decisions(round_),
+            'found_answers': _found_answers(round_, found, members)}
 
 
 def record_json(encounter, membership, *, now=None) -> dict:
     """record.json of ``encounter`` for ``membership`` (anything with ``can_review``) - see the module."""
     now = now or timezone.now()
     can_review = bool(membership.can_review)
+    found = customer.found_records(encounter)
+    members = customer.workspace_members(encounter) if found.rows else frozenset()
+    user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
     rounds = Round.objects.filter(encounter_id=encounter.pk).order_by('number')
     return {'format': FORMAT, 'generated_at': customer.iso(now),
-            'document': customer.encounter_json(encounter, membership, now=now),
-            'rounds': [round_record(round_, can_review) for round_ in rounds]}
+            'document': customer.encounter_json(encounter, membership, now=now, user=user),
+            'rounds': [round_record(round_, can_review, found=found, members=members, user=user, withdrawn=withdrawn)
+                       for round_ in rounds]}
 
 
 # --- the files of a document --------------------------------------------------------------------------------------------
@@ -214,7 +276,7 @@ def _audit_trail(workspace) -> list:
 def export_practice(workspace, folder, *, now=None) -> dict:
     """Write ``workspace``'s export into ``folder`` (module docstring), which must not exist yet (its parent must):
     {'documents', 'files', 'bytes', 'manifest_sha256', 'encounter_ids', 'destroyed', 'reports', 'decisions', 'answers',
-    'audit_rows'}. ExportRefused when the folder cannot be made."""
+    'audit_rows', 'diagnoses', 'found_answers'}. ExportRefused when the folder cannot be made."""
     now = now or timezone.now()
     root = Path(folder)
     if not root.is_absolute():
@@ -265,6 +327,7 @@ def discard_export(root) -> None:
 def _export_into(workspace, root: Path, now) -> dict:
     reader = SimpleNamespace(can_review=False)  # the practice's records, read as a viewer reads them
     every_file, codes, decisions, answers, documents = {}, [], [], [], []
+    diagnoses, found_answers = [], []  # release 3 (R3-17)
     encounters = models.Encounter.objects.filter(workspace_id=workspace.pk).select_related(
         'current_revision').order_by('created_at', 'pk')
     (root / 'documents').mkdir(mode=0o700)
@@ -294,19 +357,33 @@ def _export_into(workspace, root: Path, now) -> dict:
                           'created_at': customer.iso(encounter.created_at), 'state': document['state'],
                           'service_date': document['context']['service_date'],
                           'insurance': document['context']['insurance'],
+                          'service_date_corrected': document['service_date_corrected'],  # release 3: the manifest's
                           'files': [{'path': f'documents/{encounter.pk}/{item["path"]}', 'bytes': item['bytes'],
                                      'sha256': item['sha256']} for item in written]})
         for round_ in record['rounds']:
             for row in round_['codes']:
+                # release 3: the pointers and the CPT-line fact go to the manifest; codes.csv keeps release 2's columns
                 codes.append({'document': str(encounter.pk), 'round': round_['number'], 'line': row['line'],
                               'code': row['code'], 'units': row['units'], 'modifiers': row['modifiers'],
                               'status': row['status'], 'decision': (row['decision'] or {}).get('action'),
                               'decided_by': (row['decision'] or {}).get('by'),
-                              'decided_at': (row['decision'] or {}).get('at')})
+                              'decided_at': (row['decision'] or {}).get('at'), 'diagnoses': row['diagnoses'],
+                              'second_check_diagnoses': row['second_check_diagnoses'],
+                              'fact': (row['reference'] or {}).get('text')})
             for row in round_['decisions']:
                 decisions.append({'document': str(encounter.pk), 'round': round_['number'], **row})
             for row in round_['answers']:
                 answers.append({'document': str(encounter.pk), 'round': round_['number'], **row})
+            for row in round_['diagnoses']:
+                diagnoses.append({'document': str(encounter.pk), 'round': round_['number'], 'line': row['line'],
+                                  'letter': row['letter'], 'code': row['code'], 'title': row['title'],
+                                  'status': row['status'], 'note': row['reference']['text'],
+                                  'checked_on_read': row['reference']['checked_on_read'],
+                                  'decision': (row['decision'] or {}).get('action'),
+                                  'decided_by': (row['decision'] or {}).get('by'),
+                                  'decided_at': (row['decision'] or {}).get('at')})
+            for row in round_['found_answers']:
+                found_answers.append({'document': str(encounter.pk), 'round': round_['number'], **row})
     trail = _audit_trail(workspace)
     tables = {
         'documents.csv': (documents, ['id', 'folder', 'title', 'created_at', 'state', 'service_date', 'insurance']),
@@ -315,13 +392,18 @@ def _export_into(workspace, root: Path, now) -> dict:
         'decisions.csv': (decisions, ['document', 'round', 'line', 'code', 'id', 'action', 'by', 'at', 'note']),
         'answers.csv': (answers, ['document', 'round', 'question', 'answer', 'by', 'at']),
         'audit.csv': (trail, ['at', 'event', 'document', 'by', 'data']),
+        # release 3 (R3-17): header only when the practice has none
+        'diagnoses.csv': (diagnoses, ['document', 'round', 'line', 'letter', 'code', 'title', 'status', 'note',
+                                      'checked_on_read', 'decision', 'decided_by', 'decided_at']),
+        'found_answers.csv': (found_answers, ['document', 'round', 'id', 'question', 'state', 'quotes', 'reading',
+                                              'acts']),
     }
     for name, (rows, fields) in tables.items():
         every_file[name] = {'path': name, **_write(root / name, _csv(rows, fields))}
     manifest = {'format': PRACTICE_FORMAT, 'generated_at': customer.iso(now),
                 'workspace': {'id': str(workspace.pk), 'name': workspace.name},
                 'documents': documents, 'destroyed_documents': destroyed, 'codes': codes, 'decisions': decisions,
-                'answers': answers, 'audit_trail': trail,
+                'answers': answers, 'audit_trail': trail, 'diagnoses': diagnoses, 'found_answers': found_answers,
                 'files': [{'path': path, 'bytes': item['bytes'], 'sha256': item['sha256']}
                           for path, item in sorted(every_file.items())]}
     manifest_bytes = _json_bytes(manifest)
@@ -332,4 +414,5 @@ def _export_into(workspace, root: Path, now) -> dict:
             'files': len(every_file) + 1, 'bytes': sum(item['bytes'] for item in every_file.values()) + len(sums),
             'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
             'reports': sum(1 for path in every_file if '/reports/' in path), 'decisions': len(decisions),
-            'answers': len(answers), 'audit_rows': len(trail)}
+            'answers': len(answers), 'audit_rows': len(trail), 'diagnoses': len(diagnoses),
+            'found_answers': len(found_answers)}

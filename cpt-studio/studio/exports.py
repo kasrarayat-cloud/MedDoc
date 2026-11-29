@@ -1,5 +1,5 @@
-"""Customer exports (BUILD-SPEC 8): the physician PDF report, cpt-studio-customer-export@3, made from the encounter's
-latest coding round.
+"""Customer exports (BUILD-SPEC 8): the physician PDF report, cpt-studio-customer-export@3 - @4 when it carries release
+3's content (below) - made from the encounter's latest coding round.
 
 - draft: every code line of the round with its status, units, modifiers, reason, the second check's verdict, its
   question and its quotes with their pages, and any current decision; then the round's questions and documentation
@@ -21,7 +21,8 @@ Release 1, C5: a request for a report that is still current by the page's own ru
 the latest round, no decision on that round after it) returns the stored copy instead of rendering another - one
 export.reused audit row records it - so clicks stop piling up copies of PHI; a new decision makes the next request render
 a fresh one. The lock is the document's row alone (select_for_update(of=('self',))), so a report being made blocks no
-other work in its practice. How many reports a member and a practice may ask for is studio.api's limit.
+other work in its practice; what it does not order - an operator's withdrawal, an ICD-10-CM install - the state a report
+carries does (release 3, below). How many reports a member and a practice may ask for is studio.api's limit.
 
 Release 1b, not built here (D402): F1's reports half - sealing ExportArtifact.content with studio.file_crypto.
 
@@ -30,6 +31,32 @@ rule the page shows). A request names the round the page shows (FIX-SPEC-2 secti
 refused as changed, so a page left open never downloads a round its member did not see. An export made from an earlier
 round stays listed and downloadable, marked earlier (customer.report_json). The text the coding review wrote passes
 through the same display hygiene as the page (customer.shown).
+
+Release 3 (R3-17; the lead's U-Q1 and U-Q4). The snapshot also carries, under 'release_3' (release_3_snapshot), what
+the round adds when it was coded with ICD-10 on or rests on answers found in the document: its diagnoses (the draft all
+of them, the approved report the approved ones only, lettered A.. among themselves in the coding review's order), each
+listed code line's pointers as letters - the second check's beside them where they differ, "not approved" in the
+approved report for a pointer to a diagnosis not approved - and its CPT-line fact; the answers found in the document
+(the draft: what the page shows of them, and who used, changed, rejected or withdrew which) or the answers the round
+was coded with (the approved report: found, typed and chosen, with the lines a chosen one affects); and the corrected
+date of service it was coded with. Every note is computed as the page computes it (customer.coded_round), the stored
+not_checked, not_installed and no_release_for_date states checked again in a savepoint of their own, since the snapshot
+is read inside the export's transaction (D-F-40). What is shown follows the round's own ICD-10 mode, never the live
+setting (U-Q1). A round with none of it - no diagnosis and no answer found in the document, as for a document coded
+only with both flags off - gives release 2's report exactly, cpt-studio-customer-export@3 and its bytes;
+FORMAT_VERSION_R3 (@4) only with it (U-Q4). Turning the flags off later does not make an earlier document's report
+release 2's: a round coded with ICD-10 on keeps its diagnoses, and the answers found stay listed (refutation round 1,
+bytes-3). The draft lists what the latest round offers of the answers found only with the answer step on for the
+workspace, as the page shows it; and the approved report whose answers were all typed by the practice names the kinds
+of answer the step gives - found in the document, typed or chosen - only with the step on, and with it off the
+practice's typed answers alone (INT-PREP's refutation of 2ba08eb7e, finding 2). A stored report is current
+(customer.export_current) while nothing it prints changed: no decision since, and - release 3 - the state it carries is
+the state now (the lead's D-X-84; refutation round 2, repairs-0 to -2): each report records what it was made from on
+its export.created row (customer.report_state, read under the document's lock BEFORE the snapshot, so nothing it prints
+is older: the acts on the document's found answers, the installed ICD-10-CM releases, and for a draft whether it listed
+what its round offers of the answers found, for such an approved report whether it named the step's kinds), and is
+answered again only while that is still so - an operator's withdrawal or an install that was in flight while it was
+made marks it earlier the moment it commits, whatever its rows' times say (customer.changed_since).
 """
 from __future__ import annotations
 
@@ -40,14 +67,15 @@ from datetime import timezone as dt_timezone
 from django.db import transaction
 from django.utils import timezone
 
-from . import audit, customer, decisions, models, physician_report, state
+from . import audit, customer, decisions, jobs, models, physician_report, state
 
 Round, Export = models.CodingRound, models.ExportArtifact
 DRAFT, APPROVED = Export.DRAFT, Export.APPROVED
 KINDS = (DRAFT, APPROVED)
 PDF = 'pdf'
 FORMATS = (PDF,)  # what a new export may be made as (owner direction 2026-11-21: the PDF is the only report)
-FORMAT_VERSION = 'cpt-studio-customer-export@3'
+FORMAT_VERSION = 'cpt-studio-customer-export@3'  # release 2's: a report with no release-3 content keeps it (U-Q4)
+FORMAT_VERSION_R3 = 'cpt-studio-customer-export@4'  # a report that carries release 3's content (R3-17)
 AGENT_LINE = 'Agent-executed synthetic review — not clinical approval'
 # the stored formats served: the PDF, and the TXT and CSV exports made before 2026-11-21's direction, kept as records
 CONTENT_TYPES = {PDF: 'application/pdf', Export.TXT: 'text/plain; charset=utf-8', Export.CSV: 'text/csv; charset=utf-8'}
@@ -87,7 +115,8 @@ def _ts(value) -> str:
 # --- the snapshot ---------------------------------------------------------------------------------------------------------
 
 def snapshot(encounter, round_, current, kind, user, now) -> dict:
-    """Everything an export of ``round_`` shows, read from its stored rows (each line with its own decision)."""
+    """Everything an export of ``round_`` shows, read from its stored rows (each line with its own decision). Release 2's
+    keys are read exactly as release 2 reads them; 'release_3' holds what release 3 adds (release_3_snapshot)."""
     index = customer.citation_index(round_)
     approved = set(customer.approved_lines(round_, current))
     items = []
@@ -105,7 +134,230 @@ def snapshot(encounter, round_, current, kind, user, now) -> dict:
             'insurance': INSURANCE_WORDS.get(context.get('insurance'), 'Not given'),
             'generated_at': _ts(now), 'generated_by': user.label(), 'items': items,
             'questions': [item['text'] for item in customer.questions_json(round_)] if kind == DRAFT else [],
-            'notes': customer.notes_json(round_) if kind == DRAFT else []}
+            'notes': customer.notes_json(round_) if kind == DRAFT else [],
+            'release_3': release_3_snapshot(encounter, round_, current, kind, items)}
+
+
+# --- release 3 (R3-17): what a report adds ---------------------------------------------------------------------------------
+
+DIAGNOSIS_APPROVED = models.CodeDecision.APPROVE
+CORRECTED_EVENT = 'encounter.service_date_corrected'
+
+
+def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
+    """What a report of ``round_`` adds in release 3 (module docstring), from stored rows only:
+
+        diagnoses   the page's diagnoses (customer.coded_round: letter, code, title, status, reason, second check,
+                    question, quotes, the official-list note as the page computes it), each with its release in force,
+                    its current decision ('decided') and whether a decision can hold it ('decidable'); the approved
+                    report keeps the approved ones only, lettered A.. among themselves in the coding review's order
+        lines       {line: {pointers, second, fact, chosen}} of each listed code line: its pointers and the second
+                    check's where they differ, each {line, code, letter, approved} - approved false, in the approved
+                    report, for a pointer to a diagnosis not approved, which prints "not approved"; code null for a
+                    pointer that names no diagnosis -, its CPT-line fact, and (the approved report) whether an answer
+                    chosen between passages affects it
+        found       the draft: the answers found in the document as the page shows them, and who acted on which
+        used        the approved report: the answers the round was coded with - found, typed and chosen
+        corrected   the corrected date of service the round was coded with ({date, typed, by, at}), or None
+        shown       whether any of it is printed: false, and the report is release 2's byte for byte (U-Q4)
+        offers      whether what the report prints follows the answer step, and which way: the draft, whether it lists
+                    what the round offers of the answers found (True; False with the answer step off), None when the
+                    round offers none either way; the approved report, when its answers section lists answers typed
+                    by the practice alone, whether it names the kinds the step gives (True: "Found in the document,
+                    typed or chosen" and the whole addendum sentence; False with the step off: "Typed by the
+                    practice" and the sentence without the choice - INT-PREP's refutation of 2ba08eb7e, finding 2),
+                    None when the step changes nothing it prints (no answers section, or an answer found in the
+                    document or chosen listed). The state a report carries (customer.report_state, D-X-84), so the
+                    step's switch makes it again
+
+    What is shown follows the round's own ICD-10 mode (U-Q1). Ids and counts are never read from an audit row's data:
+    the corrected date's who and when are its audit row's actor and time."""
+    view = customer.coded_round(round_, current, False, savepoint=True)
+    diagnoses = [{**item, 'release': view.releases.get(item['line']), 'decided': current.get(item['line']),
+                  'decidable': bool(decisions.decidable_code(item))} for item in view.diagnoses]
+    approved = [item['line'] for item in diagnoses if item['decidable'] and item['status'] in decisions.DECIDABLE
+                and item['decided'] is not None and item['decided'].action == DIAGNOSIS_APPROVED]
+    approved_set, approved_letters = set(approved), dict(zip(approved, customer.DIAGNOSIS_LETTERS))
+    if kind == APPROVED:
+        diagnoses = [{**item, 'letter': approved_letters.get(item['line'])} for item in diagnoses
+                     if item['line'] in approved_set]
+
+    def pointer(value):
+        if kind == APPROVED and value.get('code') is not None:
+            listed = value['line'] in approved_set
+            return {'line': value['line'], 'code': value['code'], 'approved': listed,
+                    'letter': approved_letters.get(value['line']) if listed else None}
+        return {'line': value['line'], 'code': value.get('code'), 'letter': value.get('letter'), 'approved': None}
+
+    by_line = {code['line']: code for code in view.codes}
+    lines = {}
+    for item in items:
+        page_row = by_line.get(item['line']) or {}
+        second = page_row.get('second_check_diagnoses')
+        lines[item['line']] = {'pointers': [pointer(value) for value in page_row.get('diagnoses') or ()],
+                               'second': [pointer(value) for value in second] if second else [],
+                               'fact': (page_row.get('reference') or {}).get('text'), 'chosen': False}
+    corrected = _corrected(encounter, round_)
+    base_shown = bool(diagnoses or corrected or any(line['pointers'] or line['second'] or line['fact']
+                                                    for line in lines.values()))
+    found = customer.found_records(encounter)
+    answers = _answers_before(encounter, round_) if (found.rows or base_shown) else []
+    members = customer.workspace_members(encounter) if found.rows else set()
+    entries, used, offers = [], [], None
+    if kind == APPROVED:
+        used = _used(round_, found, answers, members)
+        chosen = _chosen_codes(found, answers)
+        for item in items:
+            lines[item['line']]['chosen'] = item['code'] in chosen
+    else:
+        # what this round offers is the page's only with the answer step on for the workspace (customer.page_questions;
+        # refutation round 1, truth-4); the features are read only when there is a found answer at all
+        offered = bool(found.rows) and customer.feature_modes(encounter.workspace)[1] != customer.OFF
+        entries = _found_entries(round_, found, answers, members, offered=offered)
+        if any(_offered_now(row, round_, found) for row in found.rows.values()):
+            offers = offered  # what it prints follows the step: its state says which way (round 2, repairs-1)
+    shown = bool(base_shown or entries or any(entry['kind'] != 'typed' for entry in used)
+                 or any(line['chosen'] for line in lines.values()))
+    if kind == APPROVED and shown and used and all(entry['kind'] == 'typed' for entry in used):
+        # what its answers section says of them follows the answer step (INT-PREP's refutation of 2ba08eb7e, finding
+        # 2): with the step on, the kinds it can give - found in the document, typed or chosen -; with it off, none of
+        # which can be, the practice's typed answers alone. Read as the draft reads it, from the workspace loaded with
+        # the document; its state says which way, so the step's switch makes it again (D-X-84)
+        offers = customer.answer_step(encounter.workspace)
+    return {'diagnoses': diagnoses, 'lines': lines, 'found': entries, 'used': used, 'corrected': corrected,
+            'shown': shown, 'offers': offers}
+
+
+def _offered_now(row, round_, found) -> bool:
+    """Whether the found answer ``row`` is one ``round_`` offers (the page's question_found, of the round's own): the
+    draft lists it as offered with the answer step on, and not at all with it off (_found_entries)."""
+    return row.round_id == round_.pk and customer.question_found(row, found.actions) is not None
+
+
+def _answers_before(encounter, round_) -> list:
+    """The practice's answers the round was coded with: every answer given to an earlier round's questions (a round's
+    context holds every answer so far, BUILD-SPEC 2), oldest first."""
+    return list(models.CodingAnswer.objects.filter(encounter_id=encounter.pk, round__number__lt=round_.number)
+                .select_related('answered_by').order_by('answered_at', 'pk'))
+
+
+def _corrected(encounter, round_):
+    """The corrected date of service the round was coded with ({date, typed, by, at}) - its context's (lane A's, only
+    with ICD-10 on, D-X-65), shown by the round's own mode (U-Q1) - or None. Who and when: the newest
+    encounter.service_date_corrected audit row at or before the round was made (its actor and time; never its data)."""
+    context = round_.context if isinstance(round_.context, dict) else {}
+    date = customer.context_corrected_date(context) if customer.round_icd10_mode(round_) is not None else None
+    if date is None:
+        return None
+    event = (encounter.audit_events.filter(event=CORRECTED_EVENT, created_at__lte=round_.created_at)
+             .select_related('actor').order_by('-created_at', '-pk').first())
+    members = customer.workspace_members(encounter) if event is not None else set()
+    typed = context.get('service_date')
+    return {'date': date, 'typed': typed if isinstance(typed, str) and typed.strip() else None,
+            'by': customer.act_by(event, members) if event is not None else customer.OPERATOR,
+            'at': event.created_at if event is not None else None}
+
+
+def _acts(history, members) -> list:
+    return [{'action': act.action, 'by': customer.act_by(act, members), 'at': act.created_at} for act in history]
+
+
+def _chosen(answer, found) -> dict:
+    """An answer chosen between passages that say different things: its passage (the one its fixed rendering names), the
+    pages of every passage it was chosen among, who chose it and when."""
+    conflict = found.rows.get(getattr(answer, 'chosen_from_id', None))
+    passages = customer.found_quotes(conflict) if conflict is not None else []
+    quote = next((item for item in passages if customer.is_chosen_passage(item, answer.answer)), None)
+    return {'kind': 'chosen', 'question': answer.question, 'answer': answer.answer, 'quote': quote,
+            'pages': sorted({item['page'] for item in passages if item['page']}), 'by': answer.answered_by.label(),
+            'at': answer.answered_at}
+
+
+def _found_entries(round_, found, answers, members, offered=True) -> list:
+    """The draft's answers found in the document, oldest first, as the page shows them: what this round offers (found,
+    conflicting or not found: its passages and, apart, the coding review's reading of an accepted one) - only when
+    ``offered``, the answer step on for the workspace, as the page shows it (customer.page_questions) -; each earlier
+    found answer in force or withdrawn, with its passages, its reading and its acts; each answer chosen between passages,
+    with the passage chosen; and each other found answer acted on - marked not right or changed - by its question and its
+    acts only (the page shows its passages no longer). Nothing a page never shows: no unconfirmed proposal, no question
+    for the practice or the doctor."""
+    chosen_from: dict = {}
+    for answer in answers:
+        if getattr(answer, 'chosen_from_id', None) is not None:
+            chosen_from.setdefault(answer.chosen_from_id, []).append(answer)
+    out = []
+    for key, row in found.rows.items():
+        history = found.actions.get(key) or []
+        state_ = customer.found_shown_state(row)
+        if _offered_now(row, round_, found):
+            if offered:  # withheld, it falls through to nothing below: nobody acted on it
+                out.append({'kind': 'offered', 'question': row.question, 'state': state_,
+                            'quotes': customer.found_quotes(row) if state_ != customer.NOT_FOUND else [],
+                            'reading': customer.found_reading(row), 'acts': []})
+        elif (state_ == customer.FOUND and history and history[-1].action in customer.KEPT_ACTS
+              and any(act.action in customer.USES for act in history)):
+            out.append({'kind': 'found', 'question': row.question, 'state': state_,
+                        'quotes': customer.found_quotes(row), 'reading': customer.found_reading(row),
+                        'acts': _acts(history, members)})
+        elif chosen_from.get(key):
+            out += [_chosen(answer, found) for answer in chosen_from[key]]
+        elif history:
+            out.append({'kind': 'acted', 'question': row.question, 'state': state_, 'quotes': [], 'reading': None,
+                        'acts': _acts(history, members)})
+    return out
+
+
+def _used(round_, found, answers, members) -> list:
+    """The approved report's "Answers this coding review used", oldest first: each found answer the round's own context
+    carried (jobs.found_named, the reader the page's found_used counts - the lead's D-X-108 (2): a round release 2
+    coded carries none, so it lists none, whatever acts were recorded after it) and in force when the round was made
+    (customer.found_in_force as of its creation) - its passages, its reading, who used it and when, and a later
+    withdrawal -, each answer the practice typed, and each passage chosen between passages that say different things."""
+    out = []
+    for answer in answers:
+        if getattr(answer, 'chosen_from_id', None) is not None:
+            out.append(_chosen(answer, found))
+        else:
+            out.append({'kind': 'typed', 'question': answer.question, 'answer': answer.answer,
+                        'by': answer.answered_by.label(), 'at': answer.answered_at})
+    carried = jobs.found_named(round_)
+    for key, row in found.rows.items():
+        history = found.actions.get(key) or []
+        if str(key) not in carried:  # its coder never had it (D-X-108 (2))
+            continue
+        if row.round_id == round_.pk or customer.found_shown_state(row) != customer.FOUND:
+            continue
+        if not customer.found_in_force(history, until=round_.created_at):
+            continue
+        use = [act for act in history if act.created_at <= round_.created_at][-1]
+        later = next((act for act in history if act.action == customer.WITHDRAWN and act.created_at > round_.created_at),
+                     None)
+        out.append({'kind': 'found', 'question': row.question, 'quotes': customer.found_quotes(row),
+                    'reading': customer.found_reading(row), 'by': customer.act_by(use, members), 'at': use.created_at,
+                    'withdrawn': later.created_at if later is not None else None})
+    return sorted(out, key=lambda entry: entry['at'])
+
+
+def _chosen_codes(found, answers) -> set:
+    """The codes of the lines a chosen answer affects ("add the chosen reading to the record", R3-17): the codes on the
+    lines its question named in the round that asked it. A later round labels its lines afresh, so the report's lines are
+    matched by their code - the line's own text, compared exactly, never read for meaning."""
+    keys = {getattr(answer, 'chosen_from_id', None) for answer in answers} - {None}
+    rows = [found.rows[key] for key in keys if key in found.rows]
+    if not rows:
+        return set()
+    asked = {round_.pk: round_ for round_ in models.CodingRound.objects.filter(pk__in={row.round_id for row in rows})}
+    codes = set()
+    for row in rows:
+        round_ = asked.get(row.round_id)
+        if round_ is None:
+            continue
+        on_lines = {item['line']: item['code'] for item in customer.line_rows(round_)}
+        for _, question in decisions.round_questions(round_):
+            if str(question.get('id')) == row.question_key:
+                named = question.get('lines') if isinstance(question.get('lines'), list) else []
+                codes.update(on_lines[line] for line in named if isinstance(line, str) and line in on_lines)
+    return codes
 
 
 # --- PDF ----------------------------------------------------------------------------------------------------------------
@@ -132,13 +384,32 @@ def render_pdf(snap, encounter, round_) -> bytes:
 # --- making and serving an export ------------------------------------------------------------------------------------------
 
 def current_export(encounter, round_, kind, fmt):
-    """The latest stored export of ``round_`` of this kind and format when it is still current
-    (customer.export_current), or None. Its bytes are not read: the caller lists it."""
-    latest = (Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt)
-              .defer('content').order_by('-created_at', '-pk').first())
-    if latest is None or not customer.export_current(latest, round_.pk, customer.last_decision_at(round_.pk)):
+    """The newest stored export of ``round_`` of this kind and format that is still current (customer.export_current:
+    release 3's marks - customer.with_changed_after, the state it was made from and the state now, D-X-84 - read in the
+    same statement; the answer step read only when a stored copy's state needs it, from the workspace loaded with the
+    document), or None. Its bytes are not read: the caller lists it.
+
+    Every stored copy of that round, kind and format is judged, newest first - not the newest alone: the answer step is
+    the one part of a report's state that can switch back (customer.changed_since: a draft that listed what its round
+    offers of the answers found is current again once the step is on again, and one that withheld them once it is off
+    again; an approved report whose answers were all typed, likewise by whether it named the step's kinds), so a copy
+    older than the newest can be the one the page lists as current, and a request for that report
+    answers it rather than storing one more copy of the same report (release 1, C5; refutation round 3). Every other
+    part of the state only moves forward - decisions, acts and installed releases are only ever added -, so where the
+    step decides nothing the newest copy is current or none is, as before. The copy answered carries the step it was
+    judged with (``step_now``), so the request's answer says current as the page lists it (customer.report_json)."""
+    stored = list(customer.with_changed_after(
+        Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt).defer('content'),
+        round_).order_by('-created_at', '-pk'))
+    if not stored:
         return None
-    return latest
+    step = customer.answer_step(encounter.workspace) if any(customer.wants_step(item) for item in stored) else None
+    decided = customer.last_decision_at(round_.pk)
+    for item in stored:
+        if customer.export_current(item, round_.pk, decided, step):
+            item.step_now = step
+            return item
+    return None
 
 
 def _checked(encounter, kind, round_number):
@@ -176,7 +447,9 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
     counter is never held under the document's lock. It counts the request or raises, and then nothing is made. A
     report still current is answered first, read without a lock, so it is never counted. A refusal (409) is never
     counted either. The made path re-checks everything under the document's lock: a copy that another request made
-    meanwhile is answered as the stored copy, and this request has then been counted once."""
+    meanwhile is answered as the stored copy, and this request has then been counted once. A report made records on its
+    export.created row the state it was made from, read before its snapshot (customer.report_state, D-X-84), which every
+    later listing and request checks against the state then."""
     if kind not in KINDS or fmt not in FORMATS:
         raise ValueError(FORMAT_REQUIRED)
     if charge is not None:
@@ -186,22 +459,28 @@ def create(encounter, user, kind, fmt, *, round_number, charge=None) -> models.E
             return _reused(encounter, round_, stored, user, kind, fmt)
         charge()
     with transaction.atomic():
-        # the document's row alone: never its practice's, so a report being made blocks no other work there (UP-4)
-        locked = models.Encounter.objects.select_for_update(of=('self',)).select_related('workspace').get(
+        # the document's row alone: never its practice's, so a report being made blocks no other work there (UP-4); the
+        # workspace's category comes with it, which the reports' answer step reads (release_3_snapshot)
+        locked = models.Encounter.objects.select_for_update(of=('self',)).select_related('workspace__category').get(
             pk=encounter.pk)
         round_, current = _checked(locked, kind, round_number)
         stored = current_export(locked, round_, kind, fmt)
         if stored is not None:
             return _reused(locked, round_, stored, user, kind, fmt)
+        # the state this report is made from (D-X-84), read BEFORE the snapshot: what the report prints is then never
+        # older than what it records, and anything committed later - a withdrawal or an install in flight now - makes
+        # the next request make it again (customer.changed_since)
+        made_from = customer.report_state(locked.pk)
         now = timezone.now()
         snap = snapshot(locked, round_, current, kind, user, now)
+        made_from['offers'] = snap['release_3']['offers']
         content = render_pdf(snap, locked, round_)
         stamp = now.astimezone(dt_timezone.utc).strftime('%Y%m%dT%H%M%S')
         export = Export.objects.create(
             encounter=locked, round=round_, kind=kind, fmt=fmt, filename=f'CPT-Studio-{kind}-r{round_.number}-{stamp}.{fmt}',
             content=content, sha256=hashlib.sha256(content).hexdigest(), created_by=user)
-        audit.record(locked.workspace, 'export.created', encounter=locked, actor=user, export=str(export.pk),
-                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt)
+        audit.record(locked.workspace, customer.EXPORT_MADE, encounter=locked, actor=user, export=str(export.pk),
+                     round=str(round_.pk), number=round_.number, kind=kind, fmt=fmt, **{customer.MADE_FROM: made_from})
     export.reused = False
     return export
 

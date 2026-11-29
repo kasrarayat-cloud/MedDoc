@@ -41,10 +41,14 @@ the requests are unchanged, so this module holds them to release 1's - at the co
    round 2, pins[0] to pins[2]). The SDK's x-stainless-* telemetry is not pinned. Nothing leaves the process: the base
    URL is a closed local port as a second guard, the key is synthetic, and the credentials loader is replaced, so no
    credentials file is read.
-3. The blob gate (specification 2.1). The seven files that are what the coder is asked and how its answer is read and
-   priced keep the git blob ids they had at 9ee0c85be: each file on disk hashed as git hashes a blob (so an edit that
-   was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image has no
-   .git: there the second check says so and is skipped, and the first still runs.
+3. The blob gate (specification 2.1). The files that are what the coder is asked and how its answer is read and priced
+   keep the git blob ids the blob table names (RELEASE_3_BLOBS): each file on disk hashed as git hashes a blob (so an
+   edit that was never committed fails too), and - in a git checkout - git's own HEAD naming the same blobs. The image
+   has no .git: there the second check says so and is skipped, and the first still runs. Release 2's table held seven
+   files at the blobs they had at 9ee0c85be. Release 3 renamed it (FEATURES-SPEC 2.1 and R3-1) and, under the owner's
+   decision D430, changes a row, or adds one (studio/fable/answers.py, studio/reference/icd10cm.py), only in the
+   commit that changes that file, with the file's own pins: the table is the list, so no count is written here, and
+   every row release 3 has not changed still names release 2's blob.
 
 A failure here is the alarm working (R2-3's risk: a new SDK version - seen on the wire - or a changed document rebuild
 breaks the equality), never a value to re-pin: what the coder is sent may change only through the coding-path gate
@@ -54,14 +58,33 @@ efforts, and leave to change the effort if the quality held); the lead set the c
 after the paid test's result (D434: at "high" every code, unit and modifier matched "max", at 84% less cost), and these
 pins were re-measured on release 1's tree at "high" rather than taken from release 2's. Synthetic data only; nothing
 reaches the network.
+
+Release 3 (FEATURES-SPEC 2.1 and R3-1; D430, D-X-41). With both of its features off - ICD10 and AUTO_ANSWER 'off',
+the defaults, and in every workspace outside FEATURE_SPECIALTIES (D-F-55) - the coder is sent release 2's requests,
+byte for byte, so this module is the flags-off expectation, beside release 2's clean-Word pin (tests/test_r2_word.py)
+and the instructions fixture (tests/test_question_ids.py): its 22 request and 22 wire values and its two tests stay as
+they are, and no release-3 lane re-pins them. The module grows: the settings test also holds release 3's four
+settings at their defaults; two more tests hold the same 22 and 22 values in a practice inside FEATURE_SPECIALTIES
+(gastroenterology, the category live's practices have), with the switches at their defaults - the two tests code in
+f.workspace()'s category, which is outside the scope, where for_workspace answers 'off' and 'off' whatever the
+switches say, so they alone cannot see a flags-off request that changes only in scope (release 3's refutation round
+1, F-r1-flagsoff-0); and a third holds release 2's clean-Word pin there too (D-X-41's pin 2: tests/test_r2_word.py's
+PIN_SHAPES and RELEASE_1_WORD_REQUESTS, its values untouched), since that pin's own test codes in the same category
+outside the scope (refutation round 2, F-r2-repairs-0); the blob table is release 3's (RELEASE_3_BLOBS), whose rows
+change on purpose under D430, each in the commit that changes its file, with that file's own pins (lanes R, C and A).
+CI runs release 2's five tests by id, with release 3's pin tests (scripts/ci/verify-cpt-studio.sh), so none of them is
+renamed.
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import subprocess
 import tempfile
 import unicodedata
+from datetime import date, datetime
+from datetime import timezone as dt_timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -69,10 +92,12 @@ from unittest import mock
 import anthropic
 import httpx2
 from django.conf import settings
+from django.db import transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from studio import jobs, models
+from studio import features, jobs, models
 from studio.fable import client as fable_client
+from studio.fable import prompts
 from tests.support import coding as f
 from tests.support import rounds as r
 
@@ -396,15 +421,154 @@ WORKSPACE_CREDENTIALS = SimpleNamespace(api_key=SYNTHETIC_CREDENTIALS.api_key, w
 
 # Specification 2.1: the files of the coding path that keep the blob ids they have at 9ee0c85be (the request's prompts,
 # its pricing, the reading of its answer, the credentials it is sent with, the package's kinds, the client, and the
-# decision rules).
-RELEASE_1_BLOBS = {
-    'studio/fable/prompts.py': 'b353b913e8fdd0c2bb84e76fa70bd13238de5155',
+# decision rules). Release 3 (FEATURES-SPEC 2.1; the owner's decision D430, which changes what the coder is sent and how
+# its answers are read): this is release 3's table, renamed from release 2's with its seven values as they were. A row
+# changes, or is added (studio/fable/answers.py, studio/reference/icd10cm.py), on purpose under D430 and only in the
+# commit that changes its file, with that file's pins; every row not changed keeps release 2's blob.
+# Release 3 changes three of them on purpose, under the owner's D430 (release 3 specification 2.1),
+# each row in the commit that changes its file: studio/fable/prompts.py (R3-6: the ICD-10-CM texts, release 2's texts
+# kept byte for byte - tests/test_r3_dx_prompts.py compares them with release 2's pinned copy), studio/fable/result.py
+# (R3-7) and studio/decisions.py (R3-9). Release 2's blob ids: prompts b353b913, result fc0ad228, decisions adf92a6c.
+RELEASE_3_BLOBS = {
+    # (lane A, refutation round 1, A-r1-idempotent-1: practice_context's corrected-date sentence, D-X-65 - pinned with
+    # TheCoderIsToldTheCorrectedDateTests; every request of a round with no correction keeps its pin; it was 4837f763)
+    # (lane A, phase A2: practice_context's found block, R3-12 and D-X-66 - pinned with TheDocumentSearchIsPinnedTests;
+    # every request of a round with no found answer in force keeps its pin; it was f470d99a)
+    # (lane A2, refutation round 1, guess-3 and compliance-1: the found block's question, passages and reading each on
+    # one line, every run of white space one space - a value already on one line is written as it was, so no pinned
+    # request's bytes move; it was 7727f555)
+    # (lane DX fix, 2026-11-29: the lead's decisions-23 - the follow-up arm and its category sentence, D-X-122; the
+    # release in force and the checker's reason for a less specific code, D-X-123's instruction half; the claim's
+    # limit of four pointers, D-X-124; reader_instruction_dx and checker_instruction_dx's release block, D-X-123's
+    # input half - every ICD-10-on request moves, re-measured twice with these pins; release 2's texts and every
+    # flags-off request are as they were; it was 09469aa8)
+    # (lane DX repair, 2026-11-29: the adversarial pass over decisions-23's fix - the follow-up arm bounded by the
+    # Guidelines (not an exam done for a symptom; a current condition that is the reason for the exam first; no
+    # personal history code for a malignancy found again at its former site), the category sentence the diagnoses'
+    # and never the procedure codes', the checker's pointer differences that are a reason to disagree - every
+    # ICD-10-on request moves again, re-measured twice with these pins; release 2's texts and every flags-off
+    # request are as they were; it was 98a98283)
+    # (lane DX principle fix, 2026-11-29: the lead's D-X-127 - the first-listed rule by principle, not by arms: the
+    # reader's first-listed sentence, its arms and bounds, and its category sentence one principle, the checker's
+    # pointer rule the same principle with D-X-122's coding sentence after it; the procedure-codes sentence, the
+    # later rules, the checker's reason and its pointer latitude kept - every ICD-10-on request moves again,
+    # re-measured twice with these pins; release 2's texts and every flags-off request are as they were; it was
+    # f0ed31ea)
+    # (lane DX principle repair, 2026-11-29: the focused pass over D-X-127, D-X-129 - gi-0, the procedure clause yields
+    # to IV.A's precedence; other-0, the facts say whether what was treated is still under care while it heals or
+    # recovers; other-1, the integral-sign rule yields where the classification or the Guidelines direct it, in both DX
+    # texts and in principle wording only - every ICD-10-on request moves again, re-measured twice with these pins after
+    # each part; release 2's texts and every flags-off request are as they were; it was 711e986a before this repair)
+    'studio/fable/prompts.py': '408828d7585c46640d94b1e84acbfb0df5e04031',
     'studio/fable/pricing.py': 'bbb4d81e4fabec01d592d5859a403677e49b417f',
-    'studio/fable/result.py': 'fc0ad228732cfb77459056836110fea4f0db88a3',
+    # (lane C, refutation round 3, 2026-11-28: D-X-83's normalizations built out - the line read as written and
+    # folded, its parts after another line break, the list lead, the review order, END after a diagnosis section - no
+    # request's bytes move, the F2 pins unchanged; it was de78256e742906b7 after refutation round 2's fail-closed
+    # reader, 6257018c6577cd12 before it, and d72d014b4eed5070 before refutation round 1's emphasis and dotted-code
+    # reading and the console's lists with a round's diagnoses)
+    # (lane CF, 2026-11-29: the lead's D-X-134 - in a round whose diagnosis sections cannot be read exactly, a D line
+    # the reader ruled not_supported stays not_supported and every other D and E line goes to needs_review as before,
+    # _unread_status; the marker-like reading unchanged; the reader's and the checker's requests are built before the
+    # combination and never read it, so no coder request's bytes move and no pin moves; the answer step's finder and
+    # answer checker are given each affected line's status (answers._lines), so their requests move, by design, in such
+    # a round whose askable question names a D line the reader ruled not_supported (not_supported where it was
+    # needs_review) - no pinned request is such a round, and the paid judge's template pins read only those requests'
+    # system text and parameters; it was dce028d5d144b5f7)
+    # (lane CF repair, 2026-11-29: the adversarial pass over D-X-134, clinical-0 - that keep holds only where the
+    # reader's own reply read exactly (reader_sections_read); where the reader's is the reply that cannot be read, its
+    # line is what an exact read makes it, not_supported only where an exact agreement holds it; still no coder
+    # request's bytes move and no pin moves; the finder's and the answer checker's requests of the shape above move
+    # only where the line ends not_supported - a reader-unread round's line an exact read sends to a person is
+    # listed needs_review again, as at dce028d5d144b5f7; it was 4767e21bbbd4f1cc)
+    # (lane CF repair, 2026-11-29: two docstrings of that repair made exact - diagnosis_sections_read's and
+    # _unread_status's -, the code unchanged: its syntax tree without docstrings is 4f68eb72's; it was
+    # 4f68eb726f85b844)
+    'studio/fable/result.py': 'ee723c060ca860c7aa04a1c25d88a85c4ae33a70',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
-    'studio/decisions.py': 'adf92a6c91a788abb7b5145fd106bb9edb606c2f',
+    # release 3 (FEATURES-SPEC R3-14; lane A): the decision rules move on purpose - the answers endpoint's found answers,
+    # changes, chosen passages and corrected date, the agent's refusal on a round carrying a withdrawn found answer, and
+    # Retry of a round the withdrawal cancelled - and are pinned at lane A's commit; lane C's diagnosis decisions move
+    # them again, and the merge pins the merged file's blob (release 1's was adf92a6c91a788abb7b5145fd106bb9edb606c2f)
+    # (the integration's merge of lane A, 2026-11-28: lane C's d072c5a7 and lane A's c95cff7d merged into one file)
+    # (lane A, the lead's decisions-5 of 2026-11-28: the action list withholds an agent's approval record refuses;
+    # A-12's one constant for the two same-word refusals)
+    # (lane A, refutation round 1: a send of the answers endpoint waits for an unknown outcome's reconcile,
+    # A-r1-idempotent-0, and the correction in force sent again alone is a page left open, A-r1-idempotent-3; it was
+    # cbb89bbe)
+    # (lane A, repair round 2, 2026-11-28: that refusal only when the latest round was coded with the correction - the
+    # round the send would start reads exactly what it read -, A-r2-clinical-3; no request's bytes move; it was 65ab3f41)
+    # (lane A2, refutation round 1, guess-0 - a change to lane A1's file, for the lead's merge: a typed answer to the
+    # question of a found answer in force replaces it, replaces_found and a CHANGED act, typed_replaces; no request of a
+    # round with no found answer in force moves; it was f5a4f6b6)
+    # (lane A2, repair round 2 - lane A1's file again, for the lead's merge: the lead's D-X-95, a found answer leaves
+    # force too when he answers a later round's question naming its lines or codes, or any question of a round whose
+    # context carried it, fail closed; D-X-94, an agent's such answer refused 403 on real documents; no request of a
+    # round with no found answer in force moves, and no pinned request moves; it was 66a46060)
+    # (lane A2, repair round 3 - lane A1's file again, for the lead's merge: the lead's D-X-99, his change of a found
+    # answer takes out of force every other found answer in force that its answer answers by D-X-95's three conditions,
+    # in the changed one's own round (changes_replace), fail closed, before any write; no request of a round with no
+    # found answer in force moves, and no pinned request moves; it was c2179558)
+    # (lane A2, repair round 4 - lane A1's file again, for the lead's merge: the lead's D-X-100, his change also takes
+    # out of force every found answer in force of the changed one's own round or a later round whose question names a
+    # line or a code its question names, fail closed, before any write (changes_replace, _names_in_common); no request
+    # of a round with no found answer in force moves, and no pinned request moves; it was dbee523b)
+    # (lane INT, repair round 1, 2026-11-28: the lead's D-X-103, replace_unjudged - a typed answer release 2's web
+    # recorded after a switch-back takes the found answers it answers by D-X-95 out of force, by CHANGED acts, before
+    # release 3 snapshots a round's context again; with no found answer in force it reads one statement and writes
+    # nothing, so no request of a round with no found answer in force moves, and no pinned request moves; it was
+    # 33e217a9)
+    # (lane INT, repair round 1, 2026-11-28: records-3, the lead's D-X-104 - a passage he chose in a conflict stored on
+    # one line, chosen_answer, so release 2's answers block after a switch-back holds no document line of its own; the
+    # page sends the option exactly, as before; release 3's context already wrote it on one line, so no request's bytes
+    # move; it was b681b92f)
+    # (lane INT, repair round 2, 2026-11-29: the lead's D-X-108 (3) - replace_unjudged records an agent's release-2
+    # answer on real documents that it lists, once, as an answers.found_unjudged audit row (ids and counts only); with
+    # no found answer in force it still reads one statement and writes nothing, so no request's bytes move; it was
+    # 22e4ea28)
+    'studio/decisions.py': '6145ac02f3857fb0d7547257479eb7a3071289c3',
+    # release 3 (D430; D-F-42, lane R): the official ICD-10-CM facts, whose rendering can join the checker's request
+    # (lane R, test wave 1, 2026-11-28: re-pinned with _lookup's OFFSET 0 - the statement's plan, F12 - which renders
+    # no fact differently, so no request's bytes move; it was 189189774f7fced9292ad2a1e24028f617a78434)
+    # (lane R, refutation round 1, 2026-11-28, R-r1-read-4: re-pinned with _label naming a release whose version is its
+    # year's name alone 'FY<year>-<its first month>' where its year's releases read a code apart - never the case over
+    # the three pinned releases, so no fact over them, and no request's bytes, move; it was
+    # 14ad7f49b0e63d9582887752363998d6d17bb738)
+    # (lane DX fix, 2026-11-29: the lead's D-X-123 - release_added, the codes the release in force added against the
+    # installed release before it, from the lists and the date alone, told to both reads of a round coded with
+    # ICD-10 on; pinned with TheCoderIsToldTheReleaseInForceTests - the facts' rendering is unchanged, so no
+    # request of a round whose lists hold one release or none moves for it; it was e0bf0302)
+    # (lane DX fix, 2026-11-29: the heading names a release whose version is its year's name alone with the month it
+    # starts beside another installed release of its year - R-r1-read-4's rule, _named; never the case over the
+    # three pinned releases or the pins' synthetic ones, so no request's bytes move; it was 468718af)
+    # (lane DX repair, 2026-11-29, request-3: _on_one_line escapes each unprintable character of a title and keeps
+    # every other one, so a title the importer accepts with a no-break space, a soft hyphen or a zero-width space
+    # keeps its letters - every title of the three pinned releases and of the pins' synthetic ones is printable,
+    # so no request's bytes move; it was f2af1ec8)
+    'studio/reference/icd10cm.py': 'b80f85dc8a204819e1521b249c7e751cbfb1e522',
+    # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
+    # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
+    # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,
+    # A-r1-support-1; options told apart by the page's key, A-r1-support-2 - nothing either request carries moves; it
+    # was 43af6ef4)
+    # (lane A, repair round 2, 2026-11-28: the lead's D-X-83 - the replies' sections read exactly or not at all, a
+    # malformed reply filing nothing and recorded as MALFORMED; A-r2-repairs-0 and -1, A-r2-clinical-0 and -2 - the
+    # replies are read, never sent, so nothing either request carries moves; it was 631d97f8)
+    # (lane A, repair round 2, 2026-11-28: a hyphen read as punctuation in D-X-83's first word, so "END-OF-SECTIONS"
+    # is marker-like - nothing either request carries moves; it was 3a5d69bb)
+    # (lane A, repair round 3, 2026-11-28: a reply whose last section no END line or fence closes before its final
+    # answer is malformed (MALFORMED_OPEN) - the replies are read, never sent, so nothing either request carries moves;
+    # it was 3223226f)
+    # (lane A, repair round 3, 2026-11-28: D-X-83's diagnosis words DX, DXREVIEW and DXMISSED are section words of
+    # both replies' reading too - the replies are read, never sent, so nothing either request carries moves; it was
+    # 9a5e11f9)
+    # (lane A, repair round 3, 2026-11-28: D-X-83's reading of a line derived from its normalizations, every line
+    # boundary a line's end, and a line inside a section naming another question by its id refusing the reply - the
+    # replies are read, never sent, so nothing either request carries moves; it was a8805d05)
+    # (lane A, repair round 3, 2026-11-28: the docstring's and a comment's lines wrapped - no code moves; it was
+    # 0a4bf65d)
+    'studio/fable/answers.py': '9ee65ce64fa2c1dac9a0b8828d72078b082531f6',
 }
 
 
@@ -499,6 +663,12 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
         # every pin here was measured at; a run under another one is sent another request, so say it first
         self.assertEqual(settings.CODING_EFFORT, 'high')
         self.assertEqual(hashlib.sha256(PDF).hexdigest(), PDF_SHA256)
+        # release 3 (R3-1; D-F-8, D-F-55): both features off by default and scoped to gastroenterology, the answer sends
+        # at 'high' - the settings under which the pins below are release 2's requests; a default that is not 'off'
+        # changes every request at the install, so say it here too
+        self.assertEqual((settings.ICD10, settings.AUTO_ANSWER), ('off', 'off'))
+        self.assertEqual(settings.ANSWER_EFFORT, 'high')
+        self.assertEqual(settings.FEATURE_SPECIALTIES, ('gastroenterology',))
 
     def test_each_request_is_release_1_s(self):
         ws = f.workspace('Requests')
@@ -537,10 +707,75 @@ class TheCoderIsSentWhatRelease1SentTests(TestCase):
                         self.assertEqual(again, plain[0])
                 self.assertEqual(tuple(sent), RELEASE_1_WIRE[case])
 
+    # Release 3 (R3-1, D-F-55; refutation round 1, F-r1-flagsoff-0): the two tests above code in f.workspace(), whose
+    # category is outside FEATURE_SPECIALTIES - for_workspace answers 'off' and 'off' there whatever the switches say,
+    # so they cannot see a flags-off request that changes only in scope. Live's practices are gastroenterology, inside
+    # it: these two hold the same 11 cases to the same 22 and 22 values there, with the switches at their defaults, and
+    # the third holds release 2's clean-Word pin there, whose own test codes in f.workspace() too (refutation round 2).
+    def in_scope_practice(self):
+        """A gastroenterology practice: inside the features' scope, so 'off' and 'off' come from the switches."""
+        ws = f.workspace('Requests in the features scope', slug=f.GI)
+        loaded = models.Workspace.objects.select_related('category').get(pk=ws.pk)
+        self.assertIn(loaded.category.slug, settings.FEATURE_SPECIALTIES)  # in scope, or this tests the branch above
+        self.assertEqual(features.for_workspace(loaded), ('off', 'off'))
+        return ws
+
+    def test_each_request_in_the_features_scope_is_release_1_s(self):
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        for case in CASES:
+            with self.subTest(case=case):
+                sent, final = requests_sent(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE)
+                self.assertEqual([role for role, *_ in sent], ['reader', 'checker'])
+                self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+        # release 2's round context: no ICD-10 mode stored (studio.jobs.context_snapshot), as out of scope (F1)
+        self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10').exists())
+
+    def test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s(self):
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        for case in CASES:
+            with self.subTest(case=case):
+                calls, final = coded(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE)
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), RELEASE_1_WIRE[case])
+
+    def test_each_clean_word_file_in_the_features_scope_is_sent_as_release_1_sent_it(self):
+        # D-X-41's second flags-off pin, release 2's clean-Word requests (refutation round 2, F-r2-repairs-0): its own
+        # test, tests.test_r2_word.CleanWordRequestTests, codes in f.workspace()'s category, outside the scope, and
+        # R2-3's 11 cases above hold no Word file - so a change keyed on a gastroenterology practice in code only a Word
+        # upload reaches (prepare's Word branch, a checker text built for Word files) passed every gate. Its shapes and
+        # values are read from that module, untouched (D-X-41). The module is imported here, never at the top: it
+        # imports this one (git_blob_id) at its own top; and it is the module, never its TestCase, which would then run
+        # here too.
+        from tests import test_r2_word as word
+        self.assertEqual(sorted(word.PIN_SHAPES), sorted(word.RELEASE_1_WORD_REQUESTS))
+        ws = self.in_scope_practice()
+        user = f.member(ws)
+        with override_settings(CONVERTER_SOCKET='', CONVERTER_REQUIRED=False):  # as CleanWordRequestTests sets them
+            for label, data in word.PIN_SHAPES.items():
+                with self.subTest(label):
+                    docx_sha256, package_sha256, requests = word.RELEASE_1_WORD_REQUESTS[label]
+                    self.assertEqual(hashlib.sha256(data).hexdigest(), docx_sha256)  # the upload measured on release 1
+                    package, state, sent = word.pin_requests(ws, user, data)
+                    self.assertEqual(state, models.CodingRound.DONE)
+                    self.assertEqual([role for role, *_ in sent], ['reader', 'checker'])
+                    self.assertEqual((package, sent), (package_sha256, requests))
+        # release 2's round context for a Word file too: no ICD-10 mode stored (studio.jobs.context_snapshot)
+        self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10').exists())
+
 
 class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
     def test_each_file_on_disk_is_release_1_s_blob(self):
-        for path, blob in RELEASE_1_BLOBS.items():
+        for path, blob in RELEASE_3_BLOBS.items():
             with self.subTest(path=path):
                 self.assertEqual(git_blob_id((ROOT / path).read_bytes()), blob)
 
@@ -553,10 +788,1095 @@ class TheCodingFilesKeepTheirBlobsTests(SimpleTestCase):
         if prefix.returncode != 0 or prefix.stdout.decode().strip() != 'cpt-studio/':
             self.skipTest('not a git checkout of the repository (the image has no .git); the files on disk are checked '
                           'above')
-        listed = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--full-name', 'HEAD', '--', *RELEASE_1_BLOBS],
+        listed = subprocess.run(['git', '-C', str(ROOT), 'ls-tree', '--full-name', 'HEAD', '--', *RELEASE_3_BLOBS],
                                 capture_output=True, check=True).stdout.decode()
         found = {}
         for line in listed.splitlines():
             meta, path = line.split('\t', 1)
             found[path.removeprefix('cpt-studio/')] = meta.split()[2]
-        self.assertEqual(found, RELEASE_1_BLOBS)
+        self.assertEqual(found, RELEASE_3_BLOBS)
+
+
+# --- release 3, lane C: the requests of a round coded with ICD-10 (R3-6; D430, D-X-41, D-X-42, D-F-42, D-F-55) ---
+# F1: a workspace outside the features' scope (neurosurgery, orthopedic surgery) is sent release 1's requests above byte
+# for byte with ICD10=checker and AUTO_ANSWER=auto - its rounds carry no ICD-10 mode (studio.jobs.context_snapshot).
+# F2: the requests of a round coded with ICD10=on and with ICD10=checker, over R2-3's cases, pinned three ways as above
+# (request.sha256, the parameters' sha256, the attempts; and the wire). The reader's request is the same in both modes
+# (READER_SYSTEM_DX and release 2's user text); the checker's carries the reader's diagnoses and pointers, and with
+# 'checker' the official facts lane R's studio/reference/icd10cm.py renders (D-F-42: a change to that rendering is a
+# request change, and these pins are its gate). Both run on lane R's real module, the 'checker' pins over a synthetic
+# release copied here as literals (R3_SYNTHETIC_RELEASE, install_pinned_release: the one tests/test_r3_dx_lists.py
+# installs, its times fixed - copied, as RELEASE_1_READER is, so an edit to that module's fixture never moves these
+# pins: refutation gates[5], and lane C's refutation round 1, C-r1-falsegreen-4), so they need lane R's head on the
+# branch (D-F-42: every ICD-on replay that judges a fix runs where the lists are installed). With ICD10=checker and no
+# release installed the
+# checker is told no facts at all (decisions-2 C-Q8): each request is then ICD10=on's, byte for byte, on lane R's real
+# module with nothing installed (test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s).
+#
+# MEASURED AFTER THE HOLD (lane C's AFTER-HOLD.md): the four tables below were written during release 2's B hold, when
+# nothing could run, and filled on 2026-11-28, in the commit that records them, from two independent measurements on
+# lane C's merge of release 3's integration head (2a76b8ebc): two fresh processes on two test databases (r3lanec and
+# r3lanecb), equal value for value (44 of 44). Each ran these four tests unchanged with each table replaced by a
+# recorder that keeps the value the test compares (a failing assertion prints it shortened past 80 characters).
+# An empty table makes every one of these tests FAIL - none passes on an empty table.
+# RE-MEASURED 2026-11-29 (lane DX fix; the lead's decisions-23, D-X-122 to D-X-124): READER_SYSTEM_DX and
+# CHECKER_SYSTEM_DX gained the follow-up arm, the release in force and the claim's pointer limit, so all 88 values
+# of the four tables below moved - each value of each table, the reader's and the checker's, none kept - and were
+# measured twice with tests/test_request_identity.py's own helpers, in two fresh processes each on a fresh test
+# database (r3dxfix), equal value for value. These rounds' lists hold one release (R3_SYNTHETIC_RELEASE) or none,
+# so D-X-123's block tells them nothing (TheCoderIsToldTheReleaseInForceTests pins the requests that carry it).
+# RE-MEASURED AGAIN 2026-11-29 (lane DX repair: the adversarial pass over that fix bounds the follow-up arm, scopes
+# the category sentence to the diagnoses and tells the checker which pointer differences are a reason to disagree):
+# all 88 values moved again, none kept; measured twice in two fresh processes on two test databases (r3dxrep and
+# r3dxrepb), equal value for value.
+# RE-MEASURED 2026-11-29 (lane DX principle fix: the lead's D-X-127 - the first-listed rule by principle, not by
+# arms, in both DX texts): all 88 values moved again, none kept; measured twice in two fresh processes on two test
+# databases (r3dxpr and r3dxprb), equal value for value.
+# RE-MEASURED 2026-11-29 (lane DX principle repair: the focused pass over D-X-127, D-X-129 - gi-0, the procedure clause
+# yields to IV.A's precedence; other-0, the facts say whether what was treated is still under care while it heals or
+# recovers; other-1, the integral-sign rule yields where the classification or the Guidelines direct it), re-measured
+# after each part: all 88 values moved each time, none kept; each time measured twice in two fresh processes on two test
+# databases (r3dxpr2 and r3dxpr2b), equal value for value.
+RELEASE_3_DX_READER = {'document_kind': 'synthetic colonoscopy report',
+                       'services_found': ['colonoscopy with polypectomy'],
+                       'codes': [{'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
+                                  'reason': 'A 6 mm sigmoid polyp was removed by cold snare.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': [], 'diagnosis_pointers': ['D1', 'D2']},
+                                 {'code': '45380', 'units': 1, 'modifiers': [], 'status': 'needs_answer',
+                                  'reason': 'A biopsy may have been taken.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': ['Q1'], 'diagnosis_pointers': ['D2']},
+                                 {'code': 'Z1211', 'units': 1, 'modifiers': [], 'status': 'ready',
+                                  'reason': 'A screening is documented.',
+                                  'evidence': [{'quote': 'removed by cold snare', 'page': 1}],
+                                  'question_ids': [], 'diagnosis_pointers': ['D1']}],
+                       'diagnoses': [{'code': 'Z12.11', 'status': 'ready',
+                                      'reason': 'The visit is a screening colonoscopy.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}], 'question_ids': []},
+                                     {'code': 'K63.5', 'status': 'needs_answer',
+                                      'reason': 'A polyp of the colon is stated; its pathology is awaited.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}],
+                                      'question_ids': ['Q2']},
+                                     {'code': 'K21.0', 'status': 'ready', 'reason': 'Reflux is stated in the history.',
+                                      'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}], 'question_ids': []}],
+                       'documentation_problems': ['The note is not signed.'],
+                       'questions': [{'id': 'Q1', 'question': 'Was a biopsy taken from a separate site?',
+                                      'affects': ['L2']},
+                                     {'id': 'Q2', 'question': 'Does the pathology report confirm the polyp?',
+                                      'affects': ['D2']}]}
+# its checker answer decides only the round's final state; it enters no request
+RELEASE_3_DX_CHECKER = {'reviews': [{'line': f'L{number}', 'code': code, 'verdict': 'agree', 'correct_code': code,
+                                     'correct_units': 1, 'correct_modifiers': [], 'correct_status': status,
+                                     'reason': 'Supported as listed.', 'evidence': [{'quote': 'cold snare', 'page': 1}],
+                                     'question_ids': []}
+                                    for number, (code, status) in enumerate(
+                                        (('45385', 'ready'), ('45380', 'needs_answer'), ('Z1211', 'ready')), start=1)],
+                        'missed_codes': [], 'questions': [],
+                        'diagnosis_reviews': [{'line': f'D{number}', 'code': code, 'verdict': 'agree',
+                                               'correct_code': code, 'correct_status': status,
+                                               'reason': 'The provider states it.',
+                                               'evidence': [{'quote': 'a 6 mm sessile polyp', 'page': 1}],
+                                               'question_ids': []}
+                                              for number, (code, status) in enumerate(
+                                                  (('Z12.11', 'ready'), ('K63.5', 'needs_answer'), ('K21.0', 'ready')),
+                                                  start=1)],
+                        'missed_diagnoses': []}
+# The synthetic ICD-10-CM release the 'checker' pins are measured over, copied as literals from tests/test_r3_dx_lists.py
+# (install_synthetic_release, as it stood when they were measured): its release fields and its codes, (code, valid for
+# submission) - K21.0 a category, the others valid. The checker's facts render from these rows (lane R's icd10cm: a
+# title, the valid codes under a category), so an edit to that module's fixture would otherwise move the pins with no
+# change to what the coder is sent (refutation gates[5]; lane C's refutation round 1, C-r1-falsegreen-4). Synthetic: no
+# archive is read, and the codes are test values, never coding advice.
+R3_SYNTHETIC_RELEASE = {
+    'version': 'FY2027', 'fiscal_year': 2027, 'effective_start': date(2026, 10, 1), 'fiscal_year_end': date(2027, 9, 30),
+    'archive_url': 'https://ftp.cdc.gov/pub/synthetic-lane-c.zip', 'archive_name': 'synthetic-lane-c.zip',
+    'archive_size': 1, 'archive_sha256': '0' * 64, 'codes_member': 'codes.txt', 'codes_sha256': '1' * 64,
+    'order_member': 'order.txt', 'order_sha256': '2' * 64, 'valid_count': 4, 'header_count': 1,
+    'retrieved_at': datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc), 'source_note': 'Synthetic, for lane C tests.'}
+R3_SYNTHETIC_CODES = (('Z12.11', True), ('K63.5', True), ('K21.0', False), ('K21.00', True), ('K57.30', True))
+
+
+class _Undone(Exception):
+    """Raised to undo a savepoint's work on purpose (ImmutableModel rows cannot be deleted)."""
+
+
+def install_pinned_release():
+    """R3_SYNTHETIC_RELEASE and its codes in lane R's tables (R3-2's fields), as the importer would leave them - every
+    field the facts can carry fixed, never now - and nothing read from another test module."""
+    release = models.DiagnosisRelease.objects.create(**R3_SYNTHETIC_RELEASE)
+    models.DiagnosisCode.objects.bulk_create([
+        models.DiagnosisCode(release=release, code=code, valid=valid, order_number=number,
+                             short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
+        for number, (code, valid) in enumerate(R3_SYNTHETIC_CODES, start=1)])
+    return release
+
+
+# label -> each request the coder was sent, as RELEASE_1_REQUESTS (measured after the hold, AFTER-HOLD.md)
+R3_ICD10_ON_REQUESTS = {
+    'paste': (
+        ('reader', '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc',
+         '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc', 2),
+        ('checker', '152cbe896eda4e9cce4d4bf10ca7c30c22fbafca4344706c2638c6891aae350c',
+         '152cbe896eda4e9cce4d4bf10ca7c30c22fbafca4344706c2638c6891aae350c', 2),
+    ),
+    'paste-crlf': (
+        ('reader', '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc',
+         '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc', 2),
+        ('checker', '152cbe896eda4e9cce4d4bf10ca7c30c22fbafca4344706c2638c6891aae350c',
+         '152cbe896eda4e9cce4d4bf10ca7c30c22fbafca4344706c2638c6891aae350c', 2),
+    ),
+    'pdf': (
+        ('reader', '004a3491b4cc62094ce74547c1213ec71b705ee0fe50cd43c7a9d40f5903ab20',
+         'bcad1ac0bf91a34fab53910a9ad851fb848829afd023503d698ff48d9523b1df', 2),
+        ('checker', '5cf089cc9570aff5b3b6580769cd36b7483a28fea794b01c6a861d433d0e1e2e',
+         '474f71fede017f55886b019f09c4b98f38927672cb0c907296091e2153c1b21e', 2),
+    ),
+    'txt': (
+        ('reader', 'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c',
+         'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c', 2),
+        ('checker', '01dcd8af4ffb383d2b0f710d463be3ab167204133ba6d81d49cc0f045da13d25',
+         '01dcd8af4ffb383d2b0f710d463be3ab167204133ba6d81d49cc0f045da13d25', 2),
+    ),
+    'txt-bom': (
+        ('reader', 'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c',
+         'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c', 2),
+        ('checker', '01dcd8af4ffb383d2b0f710d463be3ab167204133ba6d81d49cc0f045da13d25',
+         '01dcd8af4ffb383d2b0f710d463be3ab167204133ba6d81d49cc0f045da13d25', 2),
+    ),
+    'txt-cr': (
+        ('reader', '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34',
+         '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34', 2),
+        ('checker', '4c644aa57c09061825f8d4bef69e4feac0252d9554c917ff499f0f085dc8128f',
+         '4c644aa57c09061825f8d4bef69e4feac0252d9554c917ff499f0f085dc8128f', 2),
+    ),
+    'txt-crlf': (
+        ('reader', '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34',
+         '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34', 2),
+        ('checker', '4c644aa57c09061825f8d4bef69e4feac0252d9554c917ff499f0f085dc8128f',
+         '4c644aa57c09061825f8d4bef69e4feac0252d9554c917ff499f0f085dc8128f', 2),
+    ),
+    'txt-kept': (
+        ('reader', '54f0d6eeaa1ecae7d8dd9bfd604d23819a27abcdb30716c1a95eb1235c12d89b',
+         '54f0d6eeaa1ecae7d8dd9bfd604d23819a27abcdb30716c1a95eb1235c12d89b', 2),
+        ('checker', '5c8327020429881d691be918aa1e305f362a8767b9b41565937e89e35d60df60',
+         '5c8327020429881d691be918aa1e305f362a8767b9b41565937e89e35d60df60', 2),
+    ),
+    'txt-lf': (
+        ('reader', '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34',
+         '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34', 2),
+        ('checker', '4c644aa57c09061825f8d4bef69e4feac0252d9554c917ff499f0f085dc8128f',
+         '4c644aa57c09061825f8d4bef69e4feac0252d9554c917ff499f0f085dc8128f', 2),
+    ),
+    'txt-nfc': (
+        ('reader', '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56',
+         '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56', 2),
+        ('checker', 'e73bca2c4c5e831facaf33ac0d7fbe1587803683ad79fae411c5bcd660712a43',
+         'e73bca2c4c5e831facaf33ac0d7fbe1587803683ad79fae411c5bcd660712a43', 2),
+    ),
+    'txt-nfd': (
+        ('reader', '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56',
+         '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56', 2),
+        ('checker', 'e73bca2c4c5e831facaf33ac0d7fbe1587803683ad79fae411c5bcd660712a43',
+         'e73bca2c4c5e831facaf33ac0d7fbe1587803683ad79fae411c5bcd660712a43', 2),
+    ),
+}
+R3_ICD10_CHECKER_REQUESTS = {
+    'paste': (
+        ('reader', '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc',
+         '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc', 2),
+        ('checker', '76fea70299e34671b025f2db9f249a14fba79fddba8091a87179ac03f6068a6d',
+         '76fea70299e34671b025f2db9f249a14fba79fddba8091a87179ac03f6068a6d', 2),
+    ),
+    'paste-crlf': (
+        ('reader', '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc',
+         '0d1fb85df638266bb38661b7da3d775ed3e529c4459d568e188b340e6cfd6ccc', 2),
+        ('checker', '76fea70299e34671b025f2db9f249a14fba79fddba8091a87179ac03f6068a6d',
+         '76fea70299e34671b025f2db9f249a14fba79fddba8091a87179ac03f6068a6d', 2),
+    ),
+    'pdf': (
+        ('reader', '004a3491b4cc62094ce74547c1213ec71b705ee0fe50cd43c7a9d40f5903ab20',
+         'bcad1ac0bf91a34fab53910a9ad851fb848829afd023503d698ff48d9523b1df', 2),
+        ('checker', 'c61738a7476a957333dceb158bac593f16993733cc165bd1b14e109a7a7f6700',
+         '73549d3316b7bb1a50c330453bb23be45e3912463c0dfe6cd33a3f1812f831ae', 2),
+    ),
+    'txt': (
+        ('reader', 'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c',
+         'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c', 2),
+        ('checker', 'e0f1e78e0dd5faffa04c0c39da2a8dcae6b4793aa941920b1cf4970f06c0b627',
+         'e0f1e78e0dd5faffa04c0c39da2a8dcae6b4793aa941920b1cf4970f06c0b627', 2),
+    ),
+    'txt-bom': (
+        ('reader', 'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c',
+         'ea460ed58c3c81841718ee71ace50be683d09bde9038ec2a93d2e0e65293259c', 2),
+        ('checker', 'e0f1e78e0dd5faffa04c0c39da2a8dcae6b4793aa941920b1cf4970f06c0b627',
+         'e0f1e78e0dd5faffa04c0c39da2a8dcae6b4793aa941920b1cf4970f06c0b627', 2),
+    ),
+    'txt-cr': (
+        ('reader', '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34',
+         '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34', 2),
+        ('checker', '0b0f959de63f45bb7431c2edac03d818366735f737df4599bc140d911abb80fc',
+         '0b0f959de63f45bb7431c2edac03d818366735f737df4599bc140d911abb80fc', 2),
+    ),
+    'txt-crlf': (
+        ('reader', '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34',
+         '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34', 2),
+        ('checker', '0b0f959de63f45bb7431c2edac03d818366735f737df4599bc140d911abb80fc',
+         '0b0f959de63f45bb7431c2edac03d818366735f737df4599bc140d911abb80fc', 2),
+    ),
+    'txt-kept': (
+        ('reader', '54f0d6eeaa1ecae7d8dd9bfd604d23819a27abcdb30716c1a95eb1235c12d89b',
+         '54f0d6eeaa1ecae7d8dd9bfd604d23819a27abcdb30716c1a95eb1235c12d89b', 2),
+        ('checker', '71ecfeced7560be1d778ee8a4952fa51cdd82d4cbdd429241e39cda0664f425c',
+         '71ecfeced7560be1d778ee8a4952fa51cdd82d4cbdd429241e39cda0664f425c', 2),
+    ),
+    'txt-lf': (
+        ('reader', '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34',
+         '493fa93f1dd38cef2f3231047bf11d19c11dcbba334601c5f0f8da473a66dc34', 2),
+        ('checker', '0b0f959de63f45bb7431c2edac03d818366735f737df4599bc140d911abb80fc',
+         '0b0f959de63f45bb7431c2edac03d818366735f737df4599bc140d911abb80fc', 2),
+    ),
+    'txt-nfc': (
+        ('reader', '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56',
+         '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56', 2),
+        ('checker', '24869aa8a7a8aedcfc205c831c8724a1ed2e5c15818dd5eacf73f4b5e507e11d',
+         '24869aa8a7a8aedcfc205c831c8724a1ed2e5c15818dd5eacf73f4b5e507e11d', 2),
+    ),
+    'txt-nfd': (
+        ('reader', '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56',
+         '4f7a35b4eed89c5889f795d3e9e144a621f7dc56d35076abe29d178d5a369c56', 2),
+        ('checker', '24869aa8a7a8aedcfc205c831c8724a1ed2e5c15818dd5eacf73f4b5e507e11d',
+         '24869aa8a7a8aedcfc205c831c8724a1ed2e5c15818dd5eacf73f4b5e507e11d', 2),
+    ),
+}
+# label -> (role, sha256 of the count's body, sha256 of the send's body), as RELEASE_1_WIRE (measured after the hold)
+R3_ICD10_ON_WIRE = {
+    'paste': (
+        ('reader', '3d3dfa60bc107467a2e5aa90523bade5c9c1c4f3f8fe8ab6a279f0873ebbbbeb',
+         '68f44dce2389bf954dbce6ae24c3f68c9607c947d69f5e61bc5ee3ecf6d6fc4a'),
+        ('checker', '74c4cb5a5e648544237ecb16b3207061355e3e06a3862234c7c835cf0c5c0237',
+         '56695fd37826f405121c8a3d3fc4030b7cc8a9f44043552a1159b7f54c92b318'),
+    ),
+    'paste-crlf': (
+        ('reader', '3d3dfa60bc107467a2e5aa90523bade5c9c1c4f3f8fe8ab6a279f0873ebbbbeb',
+         '68f44dce2389bf954dbce6ae24c3f68c9607c947d69f5e61bc5ee3ecf6d6fc4a'),
+        ('checker', '74c4cb5a5e648544237ecb16b3207061355e3e06a3862234c7c835cf0c5c0237',
+         '56695fd37826f405121c8a3d3fc4030b7cc8a9f44043552a1159b7f54c92b318'),
+    ),
+    'pdf': (
+        ('reader', '5251cfc19c447758b0e458eb60ec365cfc20ca65d22460e1b8aea8dd8b8eb14b',
+         'afbd5704bdd3c7041a1e47c59cf8584825c8ddb9338a519de48fb8a9c97efa4d'),
+        ('checker', '68f99a6e4186c8babd10f1ca7371353b15a61ac825d5af81c38a7d45e8bd565a',
+         '3e26a749a808b8a94d4f70f04d373d9af2a57cd2514a7070197d6f870630aa62'),
+    ),
+    'txt': (
+        ('reader', 'cd984b08a0264bb76f9485b35a0eece87caee98f654e4fe9e2756711588b6391',
+         '269cfa2161ea032a16ca19b2b5032c214d840a016dd6b466f11784f6db4a1b4a'),
+        ('checker', 'f1b61e497aed0f66e82b5e514ea8c52427f41c982d99618028fbf81737bacce0',
+         '62bef5ab7ec32b7b3d6fd9054639934fbcefb27b37ab736edfdc1a60ae3c8d44'),
+    ),
+    'txt-bom': (
+        ('reader', 'cd984b08a0264bb76f9485b35a0eece87caee98f654e4fe9e2756711588b6391',
+         '269cfa2161ea032a16ca19b2b5032c214d840a016dd6b466f11784f6db4a1b4a'),
+        ('checker', 'f1b61e497aed0f66e82b5e514ea8c52427f41c982d99618028fbf81737bacce0',
+         '62bef5ab7ec32b7b3d6fd9054639934fbcefb27b37ab736edfdc1a60ae3c8d44'),
+    ),
+    'txt-cr': (
+        ('reader', '7ebfb6e1b607cdbd28c520f18d3fe3510382582eedba36144efec4bb6941a647',
+         '2e1b96271c284ad7ef7109d5db9ababcb458d54eddee384421664d8316c08211'),
+        ('checker', '1d201de6f125cd0f9dc5c8a241d8bd6b44f6e78be449535bd87912713904ba42',
+         'd1a6375c8773f42f02f9b92d3b040b54bdd4d457c77de05e01253f14749c4f34'),
+    ),
+    'txt-crlf': (
+        ('reader', '7ebfb6e1b607cdbd28c520f18d3fe3510382582eedba36144efec4bb6941a647',
+         '2e1b96271c284ad7ef7109d5db9ababcb458d54eddee384421664d8316c08211'),
+        ('checker', '1d201de6f125cd0f9dc5c8a241d8bd6b44f6e78be449535bd87912713904ba42',
+         'd1a6375c8773f42f02f9b92d3b040b54bdd4d457c77de05e01253f14749c4f34'),
+    ),
+    'txt-kept': (
+        ('reader', 'a85e07d9290a28be995dafa51391afdc4f6122960ff365b3211b4cff2ee40a87',
+         '78c3890a6b88a5dc8bd2adc83114811428c200869b084cf108e059859b975c22'),
+        ('checker', '33a5f33815d34ad136c03d483ee46ab956042e47c94cd54cf5a3d0edda8e33bf',
+         '5dfe379459a5ac87d1d3786a6274cb37e875bde93b7dfa2d1ba921652d77fc87'),
+    ),
+    'txt-lf': (
+        ('reader', '7ebfb6e1b607cdbd28c520f18d3fe3510382582eedba36144efec4bb6941a647',
+         '2e1b96271c284ad7ef7109d5db9ababcb458d54eddee384421664d8316c08211'),
+        ('checker', '1d201de6f125cd0f9dc5c8a241d8bd6b44f6e78be449535bd87912713904ba42',
+         'd1a6375c8773f42f02f9b92d3b040b54bdd4d457c77de05e01253f14749c4f34'),
+    ),
+    'txt-nfc': (
+        ('reader', '8034c1e156f6c926059abbfb58c500c61c987c4229b978bd3e6d2eb149445281',
+         '436631aeb66b4321177afc5b3372d9d6e684db13c57f9cb63e097399089e4f32'),
+        ('checker', '3546bd484e6b5f3414badde2d3a74c08d9ffb7464222923006840841e0322419',
+         '3b1a24d4765e794cac14656df47188a9614fb5e27d37d0e8f45d03a9f49ae2d1'),
+    ),
+    'txt-nfd': (
+        ('reader', '8034c1e156f6c926059abbfb58c500c61c987c4229b978bd3e6d2eb149445281',
+         '436631aeb66b4321177afc5b3372d9d6e684db13c57f9cb63e097399089e4f32'),
+        ('checker', '3546bd484e6b5f3414badde2d3a74c08d9ffb7464222923006840841e0322419',
+         '3b1a24d4765e794cac14656df47188a9614fb5e27d37d0e8f45d03a9f49ae2d1'),
+    ),
+}
+R3_ICD10_CHECKER_WIRE = {
+    'paste': (
+        ('reader', '3d3dfa60bc107467a2e5aa90523bade5c9c1c4f3f8fe8ab6a279f0873ebbbbeb',
+         '68f44dce2389bf954dbce6ae24c3f68c9607c947d69f5e61bc5ee3ecf6d6fc4a'),
+        ('checker', '5814a74a6ca80d4653d3aa4b1b2739a87abb134cf5064acfd5d62ac1b3ff95e6',
+         '89d3bdff6f56682b7e0099b217cf6b8377baac497529f4a94866cadba943114a'),
+    ),
+    'paste-crlf': (
+        ('reader', '3d3dfa60bc107467a2e5aa90523bade5c9c1c4f3f8fe8ab6a279f0873ebbbbeb',
+         '68f44dce2389bf954dbce6ae24c3f68c9607c947d69f5e61bc5ee3ecf6d6fc4a'),
+        ('checker', '5814a74a6ca80d4653d3aa4b1b2739a87abb134cf5064acfd5d62ac1b3ff95e6',
+         '89d3bdff6f56682b7e0099b217cf6b8377baac497529f4a94866cadba943114a'),
+    ),
+    'pdf': (
+        ('reader', '5251cfc19c447758b0e458eb60ec365cfc20ca65d22460e1b8aea8dd8b8eb14b',
+         'afbd5704bdd3c7041a1e47c59cf8584825c8ddb9338a519de48fb8a9c97efa4d'),
+        ('checker', 'f0eca1a450e59ebb884d71a078b6dcb4019ae2de10f59b88baf17b0603a2ddc9',
+         'efc5317e9b34b66cf4b3f6f330eb672e610fd0cc3e6a7cd8151c4be73df13e35'),
+    ),
+    'txt': (
+        ('reader', 'cd984b08a0264bb76f9485b35a0eece87caee98f654e4fe9e2756711588b6391',
+         '269cfa2161ea032a16ca19b2b5032c214d840a016dd6b466f11784f6db4a1b4a'),
+        ('checker', 'c4bbaf7eb44129be67dfe16babdaae8b4b3ad96b9c50a80ecdd6cd0f6cb617cf',
+         '13dc5c5562ead0d0daefc5363bd48bd6708c3bdafdfd88195ce1d639e60139d1'),
+    ),
+    'txt-bom': (
+        ('reader', 'cd984b08a0264bb76f9485b35a0eece87caee98f654e4fe9e2756711588b6391',
+         '269cfa2161ea032a16ca19b2b5032c214d840a016dd6b466f11784f6db4a1b4a'),
+        ('checker', 'c4bbaf7eb44129be67dfe16babdaae8b4b3ad96b9c50a80ecdd6cd0f6cb617cf',
+         '13dc5c5562ead0d0daefc5363bd48bd6708c3bdafdfd88195ce1d639e60139d1'),
+    ),
+    'txt-cr': (
+        ('reader', '7ebfb6e1b607cdbd28c520f18d3fe3510382582eedba36144efec4bb6941a647',
+         '2e1b96271c284ad7ef7109d5db9ababcb458d54eddee384421664d8316c08211'),
+        ('checker', '9f8345a20c848f67a8ca9926d96d6c6103003337cf88e75b75fa4ec6faec4bb3',
+         'ed6cd2c012ad5e57095c5630d05ad86cffe20c00df8a6560f7d4deac83c2a31e'),
+    ),
+    'txt-crlf': (
+        ('reader', '7ebfb6e1b607cdbd28c520f18d3fe3510382582eedba36144efec4bb6941a647',
+         '2e1b96271c284ad7ef7109d5db9ababcb458d54eddee384421664d8316c08211'),
+        ('checker', '9f8345a20c848f67a8ca9926d96d6c6103003337cf88e75b75fa4ec6faec4bb3',
+         'ed6cd2c012ad5e57095c5630d05ad86cffe20c00df8a6560f7d4deac83c2a31e'),
+    ),
+    'txt-kept': (
+        ('reader', 'a85e07d9290a28be995dafa51391afdc4f6122960ff365b3211b4cff2ee40a87',
+         '78c3890a6b88a5dc8bd2adc83114811428c200869b084cf108e059859b975c22'),
+        ('checker', 'ec79eca9bde849a94ac796a84b64a360f518d09be0e8f5c2125c4bd680a2859a',
+         '346f2b18e3f8d046ae12e73355f5fc4a546459c0c61cb9fbec1bb44d83fea372'),
+    ),
+    'txt-lf': (
+        ('reader', '7ebfb6e1b607cdbd28c520f18d3fe3510382582eedba36144efec4bb6941a647',
+         '2e1b96271c284ad7ef7109d5db9ababcb458d54eddee384421664d8316c08211'),
+        ('checker', '9f8345a20c848f67a8ca9926d96d6c6103003337cf88e75b75fa4ec6faec4bb3',
+         'ed6cd2c012ad5e57095c5630d05ad86cffe20c00df8a6560f7d4deac83c2a31e'),
+    ),
+    'txt-nfc': (
+        ('reader', '8034c1e156f6c926059abbfb58c500c61c987c4229b978bd3e6d2eb149445281',
+         '436631aeb66b4321177afc5b3372d9d6e684db13c57f9cb63e097399089e4f32'),
+        ('checker', '5c5102ee3915bfef75cf8bc65e36ccca670c2adf2c3bd71aad97e7e038c877af',
+         '73ee0b3b06d3496510a558593bb4daed87ca4ff4d1a7f1a7b172249d96d97a6b'),
+    ),
+    'txt-nfd': (
+        ('reader', '8034c1e156f6c926059abbfb58c500c61c987c4229b978bd3e6d2eb149445281',
+         '436631aeb66b4321177afc5b3372d9d6e684db13c57f9cb63e097399089e4f32'),
+        ('checker', '5c5102ee3915bfef75cf8bc65e36ccca670c2adf2c3bd71aad97e7e038c877af',
+         '73ee0b3b06d3496510a558593bb4daed87ca4ff4d1a7f1a7b172249d96d97a6b'),
+    ),
+}
+R3_ON = {'ICD10': 'on', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+R3_CHECKER = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+
+
+def coded_dx(ws, user, case) -> tuple:
+    """coded() for a round of ``ws`` coded with ICD-10 on: the shipped job path answered by RELEASE_3_DX_READER and
+    RELEASE_3_DX_CHECKER (each section under its marker, tests.support.rounds' DX builders). The (role, Request) pairs
+    the coder was sent, in order, and the round's final state."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    return list(fake.calls), models.CodingRound.objects.get(encounter=enc).state
+
+
+class TheCoderIsSentRelease3sDiagnosisRequestsTests(TestCase):
+    """Release 3, lane C: F1 (out of scope, flags on: release 1's requests) and F2 (ICD10=on and ICD10=checker, pinned).
+    A failure here is the alarm working - a pin moves only through the coding-path gate, re-measured on purpose."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def test_the_out_of_scope_workspaces_are_sent_release_1_s_requests(self):
+        # F1 (D-F-55): both features on, a neurosurgery and an orthopedic practice - release 1's requests, byte for byte
+        with override_settings(ICD10='checker', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS):
+                ws = f.workspace(f'Out of scope: {slug}', slug=slug)
+                user = f.member(ws)
+                for case in CASES:
+                    with self.subTest(slug=slug, case=case):
+                        sent, final = requests_sent(ws, user, case)
+                        self.assertEqual(final, models.CodingRound.DONE)
+                        self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+                self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws, context__has_key='icd10')
+                                 .exists())
+
+    def dx_requests(self, settings_):
+        ws = f.workspace('Requests with ICD-10', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**settings_):
+            for case in CASES:
+                calls, final = coded_dx(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                out[case] = calls
+        return out
+
+    def assert_pinned(self, measured, pinned):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = tuple((role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                              request.attempts) for role, request in calls)
+                self.assertEqual(sent, pinned.get(case))  # an empty table shows the measured value here
+
+    def assert_wire_pinned(self, measured, pinned):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), pinned.get(case))
+
+    def test_each_request_with_icd10_on_is_pinned(self):
+        self.assert_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_REQUESTS)
+
+    def test_each_request_with_icd10_on_goes_on_the_wire_as_pinned(self):
+        self.assert_wire_pinned(self.dx_requests(R3_ON), R3_ICD10_ON_WIRE)
+
+    def test_each_request_with_icd10_checker_is_pinned(self):
+        install_pinned_release()
+        measured = self.dx_requests(R3_CHECKER)
+        self.assert_pinned(measured, R3_ICD10_CHECKER_REQUESTS)
+        # the reader's request is the same in both modes: the facts reach only the checker (D-F-4)
+        on = self.dx_requests(R3_ON)
+        self.assertEqual([calls[0][1].sha256 for calls in measured.values()],
+                         [calls[0][1].sha256 for calls in on.values()])
+        self.assertNotEqual([calls[1][1].sha256 for calls in measured.values()],
+                            [calls[1][1].sha256 for calls in on.values()])
+
+    def test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned(self):
+        install_pinned_release()
+        self.assert_wire_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_WIRE)
+
+    def test_the_checker_pins_never_move_with_another_test_module_s_fixture(self):
+        # refutation round 1, C-r1-falsegreen-4: a test-only edit to tests/test_r3_dx_lists.py's synthetic codes - one
+        # more valid code under the K21.0 category, which changes the checker's facts rendered from it ("Valid codes
+        # under it") - moves no pin: these pins install their own copy (R3_SYNTHETIC_RELEASE), and the sibling's own
+        # installer does see the edit (the control), so the edit reached what a shared fixture would have rendered
+        from tests import test_r3_dx_lists
+        edited = test_r3_dx_lists.SYNTHETIC_CODES + (('K21.01', True),)
+        with mock.patch.object(test_r3_dx_lists, 'SYNTHETIC_CODES', edited):
+            with self.assertRaises(_Undone), transaction.atomic():  # the control, in a savepoint undone at once
+                test_r3_dx_lists.install_synthetic_release()
+                self.assertIn('K21.01', models.DiagnosisCode.objects.values_list('code', flat=True))
+                raise _Undone()
+            self.assertFalse(models.DiagnosisRelease.objects.exists())
+            install_pinned_release()
+            self.assert_pinned(self.dx_requests(R3_CHECKER), R3_ICD10_CHECKER_REQUESTS)
+
+    def test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s(self):
+        # decisions-2 C-Q8: no ICD-10-CM release installed - the checker is told no facts at all, so every request of a
+        # round coded with ICD10=checker is the one a round coded with ICD10=on is sent (pinned above), reader and
+        # checker alike, three ways; the lists' staleness warning tells the operator
+        self.assertFalse(models.DiagnosisRelease.objects.exists())
+        measured, on = self.dx_requests(R3_CHECKER), self.dx_requests(R3_ON)
+
+        def identities(calls):
+            return [(role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                     request.attempts) for role, request in calls]
+        self.assertEqual({case: identities(calls) for case, calls in measured.items()},
+                         {case: identities(calls) for case, calls in on.items()})
+
+
+# --- release 3, lane A: a round made after a member corrected the date of service (R3-14, D-F-31; ruling D-X-65;
+# refutation round 1, A-r1-idempotent-1) ----------------------------------------------------------------------------------
+# With ICD-10 on, a round started after a correction carries it in its context (studio.jobs.context_snapshot's
+# service_date_corrected), and both of its requests tell the coder in D-X-65's own sentence, after the upload sentence:
+# "The practice corrected the date of service after upload (not part of the document): <date>." A round with no
+# correction is sent the requests pinned above (F2), byte for byte. Pinned three ways and on the wire, as F2 is, over a
+# pasted text and a PDF; measured twice, in two fresh processes on two test databases (r3a2 and r3a3, lane A's repair
+# round 1), equal value for value. A failure here is the alarm working: these move only through the coding-path gate.
+# Re-measured 2026-11-29 with decisions-23's DX texts (lane DX fix): all 8 values moved; twice, equal value for value.
+# Re-measured again 2026-11-29 with the repaired DX texts (lane DX repair): all 8 moved; twice (r3dxrep, r3dxrepb),
+# equal value for value. Re-measured 2026-11-29 with D-X-127's DX texts (lane DX principle fix): all 8 moved; twice
+# (r3dxpr, r3dxprb), equal value for value.
+# Re-measured 2026-11-29 with the focused pass's repair (lane DX principle repair, gi-0, the procedure clause yields to
+# IV.A's precedence; other-0, the facts say whether what was treated is still under care while it heals or recovers;
+# other-1, the integral-sign rule yields where the classification or the Guidelines direct it): all 8 moved each time;
+# twice (r3dxpr2, r3dxpr2b), equal value for value.
+R3_CORRECTED_DATE = '2026-10-30'
+R3_CORRECTED_CASES = ('paste', 'pdf')
+R3_CORRECTED_DATE_SENTENCE = ('The practice corrected the date of service after upload (not part of the document): '
+                              f'{R3_CORRECTED_DATE}.')
+R3_CORRECTED_DATE_REQUESTS = {
+    'paste': (
+        ('reader', 'ba57e531fd1f628475f94c5d9c58a99187c274e16c7c01149072ed0166047c7b',
+         'ba57e531fd1f628475f94c5d9c58a99187c274e16c7c01149072ed0166047c7b', 2),
+        ('checker', 'fec01b6b506d75f7e92261aea8fcc637cb691ded51777ec151730d4584e1cf6b',
+         'fec01b6b506d75f7e92261aea8fcc637cb691ded51777ec151730d4584e1cf6b', 2),
+    ),
+    'pdf': (
+        ('reader', 'eaeb6d0276788875b961794f063e55dd8039120638c02f779e23b40224aab2ca',
+         'bfb191aad539014e6d7e5bd970660ffcd3477063a05e767323d03cb9caa0c9c5', 2),
+        ('checker', 'cc03c0820361a30ff38e807600637604f319eef2da2058370e02c26cd2d4f0f3',
+         '7a551f0e34c3a4381a26677dda9bd84c1591398f1f14144aeace5dd2b24e2398', 2),
+    ),
+}
+R3_CORRECTED_DATE_WIRE = {
+    'paste': (
+        ('reader', 'cb2e63060da3db29abc44cc39b00f2ab88b62a0f6283ea85a6d18eb97e22b26c',
+         '017ac2de30b561d04fd82464739021c80956a75a9e2990d884e2b9dcf3ad4cae'),
+        ('checker', '3a2153512dae409d012df819a678f136fbd114c21cffeea83efce83e653ba8c3',
+         '8f2a05f61b4af02bf48e53bc5aa979ab7fc4151720108bc3ec4abe395131c38d'),
+    ),
+    'pdf': (
+        ('reader', 'd74fbee758aa582dafc52ade1e6e91875840b7e3ebb360b37533a73474fe348d',
+         '926779ab4c9fa1836d48804f4d9fe3f65995a74a1c15ced25b8a518adca9e000'),
+        ('checker', 'acace9f96e7a6f81c98f93761ed5ab6584da300c20b20cdc7745fa85e7cc64fa',
+         'd582ebfdb230d2cda80c4cc2a22543094df923db0ca14ae937fa125f45d7e108'),
+    ),
+}
+
+
+def coded_with_corrected_date(ws, user, case) -> tuple:
+    """coded_dx() for a round made after a member corrected the date of service to R3_CORRECTED_DATE (the answers
+    endpoint's user_values.service_date_corrected, beside the date entered at upload): the (role, Request) pairs the coder
+    was sent, in order, the round's final state and its context."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    models.Encounter.objects.filter(pk=enc.pk).update(user_values={
+        'service_date': '2026-11-02', 'insurance': 'medicare', 'service_date_corrected': R3_CORRECTED_DATE})
+    enc.refresh_from_db()
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(RELEASE_3_DX_READER)),
+                       checker=f.succeeded(r.dx_checker_message(RELEASE_3_DX_CHECKER)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+    round_ = models.CodingRound.objects.get(encounter=enc)
+    return list(fake.calls), round_.state, round_.context
+
+
+class TheCoderIsToldTheCorrectedDateTests(TestCase):
+    """Release 3, lane A (D-X-65): the requests of a round coded with ICD-10 on after a correction of the date of
+    service, pinned; each is F2's request with the correction's sentence added, and nothing else moves."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def corrected(self):
+        ws = f.workspace('Requests with a corrected date', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**R3_ON):
+            for case in R3_CORRECTED_CASES:
+                calls, final, context = coded_with_corrected_date(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual(context.get('service_date_corrected'), R3_CORRECTED_DATE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                out[case] = calls
+        return out
+
+    def test_each_request_tells_the_coder_the_corrected_date_and_is_pinned(self):
+        measured = self.corrected()
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = tuple((role, request.sha256,
+                              hashlib.sha256(fable_client.canonical(request.params)).hexdigest(), request.attempts)
+                             for role, request in calls)
+                self.assertEqual(sent, R3_CORRECTED_DATE_REQUESTS.get(case))  # an empty table shows the value here
+                for (role, request), uncorrected in zip(calls, R3_ICD10_ON_REQUESTS[case]):
+                    self.assertIn(R3_CORRECTED_DATE_SENTENCE, json.dumps(request.params), role)
+                    self.assertNotEqual(request.sha256, uncorrected[1], role)  # F2's round has no correction
+
+    def test_each_request_goes_on_the_wire_as_pinned(self):
+        for case, calls in self.corrected().items():
+            with self.subTest(case=case):
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), R3_CORRECTED_DATE_WIRE.get(case))
+
+
+# --- release 3, lane A, phase A2: the document search's two requests, and the coder's requests carrying a found block
+# (FEATURES-SPEC R3-10, R3-12, F2; D-X-41, D-X-42, D-X-65, D-X-66, D-X-67) ------------------------------------------------
+# With AUTO_ANSWER on in a practice inside FEATURE_SPECIALTIES, round 1 of a document is read by the reader and the
+# checker - sent release 2's requests (ICD-10 off) or F2's (ICD-10 on), byte for byte, since no found answer is in force
+# yet - and then searched: the finder is sent the askable questions with their lines and the practice context, and
+# the answer checker the proposals with their passages (studio.fable.answers). Every question found and accepted, the
+# automatic round 2 (AUTO_ANSWER=auto) is coded with the found block in its context: its reader's and checker's
+# requests carry it after the practice's answers (prompts.practice_context: each passage as the document's own words,
+# apart from the coding review's reading). Pinned three ways and on the wire, as F2 is, over a pasted text (a passage
+# with no page, D-X-66) and a PDF, with ICD-10 off and - with a corrected date of service, which every one of these
+# requests then carries in D-X-65's sentence - with ICD-10 on. Measured twice, in two fresh processes on two test
+# databases (lane A phase A2, r3a2 and r3a2b), equal value for value. A failure here is the alarm working: these move
+# only through the coding-path gate. Re-measured 2026-11-29 with decisions-23's DX texts (lane DX fix), twice, equal
+# value for value: with ICD-10 off nothing moved (R3_SEARCH_*); with ICD-10 on round 2's reader and checker moved (8
+# of R3_SEARCH_CORRECTED_*'s 16 values) and the finder's and the answer checker's requests did not (they carry no DX
+# text and no release block). Re-measured again 2026-11-29 with the repaired DX texts (lane DX repair; r3dxrep and
+# r3dxrepb), equal value for value: the same 8 moved, and nothing else. Re-measured 2026-11-29 with D-X-127's DX
+# texts (lane DX principle fix; r3dxpr and r3dxprb), equal value for value: the same 8 moved, and nothing else.
+# Re-measured 2026-11-29 with the focused pass's repair (lane DX principle repair, gi-0, the procedure clause yields to
+# IV.A's precedence; other-0, the facts say whether what was treated is still under care while it heals or recovers;
+# other-1, the integral-sign rule yields where the classification or the Guidelines direct it; r3dxpr2 and r3dxpr2b),
+# each time equal value for value: the same 8 moved, and nothing else.
+R3_SEARCH = {'ICD10': 'off', 'AUTO_ANSWER': 'auto', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+R3_SEARCH_CORRECTED = {'ICD10': 'on', 'AUTO_ANSWER': 'auto', 'FEATURE_SPECIALTIES': ('gastroenterology',)}
+R3_SEARCH_CASES = ('paste', 'pdf')
+R3_SEARCH_ROLES = ['reader', 'checker', 'answer_finder', 'answer_checker', 'reader', 'checker']
+R3_FOUND_PASSAGE = 'removed by cold snare'  # in PASTED, and cited on page 1 of the PDF
+R3_FOUND_READINGS = ('Yes: a biopsy was taken from a separate site.', 'Yes: the document answers it.')
+# case -> the four requests the search adds: round 1's finder and answer checker, round 2's reader and checker - each
+# (role, request.sha256, sha256 of the exact parameters, attempts); and their wire: (role, the count's body sha256, the
+# send's body sha256)
+R3_SEARCH_REQUESTS = {
+    'paste': (
+        ('answer_finder', '8f7e7175b93dbcc011404453b0d664ba907d33edd63d267463e025d29a91a2b3',
+         '8f7e7175b93dbcc011404453b0d664ba907d33edd63d267463e025d29a91a2b3', 2),
+        ('answer_checker', '84ac9c9df39dcf9949f5cb07b61afeaaa46d8ac2460f0477e7ae1890be6eefa1',
+         '84ac9c9df39dcf9949f5cb07b61afeaaa46d8ac2460f0477e7ae1890be6eefa1', 2),
+        ('reader', '7360eec2bc7765a7df4793d59fae9726710e2bfdeb2f0857afb4e94a74690d7b',
+         '7360eec2bc7765a7df4793d59fae9726710e2bfdeb2f0857afb4e94a74690d7b', 2),
+        ('checker', 'f333c87107dd3509839dda4e0b336e8783eb1523c9a9a4712453e1c1fe1c9807',
+         'f333c87107dd3509839dda4e0b336e8783eb1523c9a9a4712453e1c1fe1c9807', 2),
+    ),
+    'pdf': (
+        ('answer_finder', 'd45a01d7c893d357c39f9fdf2d736603dccc6f19ca1fe50297ae87de238cea28',
+         '41c78844cbf296d208b5f76e54523c97507380f77de69274683d9358978ea730', 2),
+        ('answer_checker', '75ffb04f71f1f50ee8749c5dbb1b72799b78db566e72d5dc5240d479a4c76723',
+         '02c671da5f876d49c8cd8af23fc6c85174b0e4808abd6df3f07b349d173f4ff9', 2),
+        ('reader', '4521ee9ea32d3b6862242aab0dc74cf07fbef77d28755b2c208b30a0a7632f3e',
+         '698e07a39467597d46c19ae7356d18ccf894095a9f3bec03ba5fb0e039659707', 2),
+        ('checker', '94624725549ec206a5fd1f665287109f487766f735ab1ea3e2225ae059d67616',
+         'f51265736fde1328602ad2a650da1b171b2c801ace0e28b4ce6b41d072ba8d19', 2),
+    ),
+}
+R3_SEARCH_WIRE = {
+    'paste': (
+        ('answer_finder', '661e1af42615c9745b1f2bac75ccd740ac274d4f5dcd05e4756e5fdb45d04074',
+         '01fd0cfd44a4d11c4fedf66b433b25357df002951cf10837d12260530ca8e127'),
+        ('answer_checker', '1b99d282a27592b42422c5ea2f0788928ca892ebc86fabe23d13461b4d779745',
+         'ad0b320f88a036140176203dc1523dc86aa0ad28fed416c1904c7ac3d1cc0620'),
+        ('reader', '5c5093bd7dc31bd1c4173fe3ef0b0096e19f376dc345502d7232de4952d7e14e',
+         'e51127a47224776a500de2c0e97da5363f24751893ee16cd0de1f67bb5d3c3de'),
+        ('checker', '972a164354bb8a85e1353038ee40afc1510b9feb17c092770bef06224f6fd258',
+         '7fcf3eaa3170df51df535fbdbd016905e0472564e607829e4f3eda2e2f287f6c'),
+    ),
+    'pdf': (
+        ('answer_finder', '6362da983a245975a6e489c2cde15c9a3e3c8dede47e728fbb65bebe85d5e7e3',
+         '35d5fa70ea905bde6d4849b95b7d6a4b420ea31ac34870cf0bfad1e8c57bc594'),
+        ('answer_checker', '723a687b741d42c7ea4a99a9d5f165a6300ff82420358b65f96a23e262c12485',
+         '6211a109905d3df73218b49e8ce8352d5b37866cda9f794bb93da3178d228022'),
+        ('reader', 'dd68eff781af8f79f5039dc01ca536ae94723d985b4c28683601a15b73ea6ca9',
+         'b956d2ca1e3002e0c10996f2e77fd9b49b90a80bed9692e116dfdf8882bd82e9'),
+        ('checker', '7001b10b8664e3b78e6d34e100f0e1c6b762a3b214e822031f555000ae15ff68',
+         '5ed6b4232108e1dd32dd8415518d888d50fef9f3bbcaf689514e21a672fe0a8a'),
+    ),
+}
+R3_SEARCH_CORRECTED_REQUESTS = {
+    'paste': (
+        ('answer_finder', 'c781446298a84f392e24cba8114c480c0f33a74eeba788fb54e54628f32678ae',
+         'c781446298a84f392e24cba8114c480c0f33a74eeba788fb54e54628f32678ae', 2),
+        ('answer_checker', 'bfb3c6dc2dfc730c447df63ea72c262a05c1513b7efa59c461735d440fb92e75',
+         'bfb3c6dc2dfc730c447df63ea72c262a05c1513b7efa59c461735d440fb92e75', 2),
+        ('reader', '7095e76433ef75109046188491d123e5bb91ddadd3bca469307865b774325793',
+         '7095e76433ef75109046188491d123e5bb91ddadd3bca469307865b774325793', 2),
+        ('checker', 'dd3b3ccc13e7aaffe4a55348a2889389ce8b27c3cbdde66d69054169fac2da60',
+         'dd3b3ccc13e7aaffe4a55348a2889389ce8b27c3cbdde66d69054169fac2da60', 2),
+    ),
+    'pdf': (
+        ('answer_finder', 'ca2b8119ebf64622c7df22e5371b4817dce61deb083ec99b31195a803ffe6da7',
+         'b831a370981aa475485f081191f4c5914d54ec299bb3492c11c24492b47ba651', 2),
+        ('answer_checker', 'd7f3fa265345cb10315df712788928f2980d120a824462a3df64b94c40d85de8',
+         '6bec81a4c3f680c02e0e0f8686d77ab389af9917ad15425dd649ef6281a47ffd', 2),
+        ('reader', '37ee8e4d0d371b68b8b4a9d8c6bc5ab940750712a347ad7437ffb0645a120db5',
+         '2c330acead19ad4cd3296cf2e6174084b2adc9102ddd4202e8b030a74aa52ec2', 2),
+        ('checker', 'a2fe76342f6b9a6653c65abfa3d0e2c1559fdceb3c49d97f051d813049f45fb9',
+         '03df58fb0ac121be2e5998296e0fa8ea4f298aadf1d9f9aa87e9d26620d6750d', 2),
+    ),
+}
+R3_SEARCH_CORRECTED_WIRE = {
+    'paste': (
+        ('answer_finder', 'e736fba76343e985c44dc0212df6e7edab44b8a16a60538ee818890360836e42',
+         '905c15ebd5d75ca10f66d7fc847d75a1850043127327cc96879e2c8b03313f75'),
+        ('answer_checker', '872aac8920a862e6dd2986748bd30dde56ef600a541e77b895794934c7fcb8db',
+         'd223b00a558d9317bf7a1845416ee1c7d598a33c57ad254a7df67691b5232bbc'),
+        ('reader', '801eb688efb5926bc03586fcafe78587a075869414e1880712015badd5c45a03',
+         '885b5f923d9bc96ff57b7c60ea9945759e6b61102e9b328a0d47937ad60d3537'),
+        ('checker', '8a9bb0d7aab747ab9b07e7702acc113803860328e898d9d3967dcd297d9b9445',
+         '42653dc6e1b950c35abd559c63c631a53fe1c8a72ee134c8df7790f155317fdd'),
+    ),
+    'pdf': (
+        ('answer_finder', 'a85e9531e154e6195a0a176ef2723e98b2b6ab0e81038e6d74393692745eddf1',
+         '813132f3d36c19775348050e5c48dd22ff9024e1c55face253fe1450a1693d04'),
+        ('answer_checker', 'de7480a43b13e5bd0acc7f70e206744d6f506e6e24fdd9e600b678ed4d004271',
+         '65432d6243c1f5895c7af529e9deaa0c5db8a8e96d525b563830f6faefd88157'),
+        ('reader', 'c20921d49e0e006f650d1e7bb0929c7fac02166bd5dc0f58117e205421210568',
+         'bcada94f079e93940b3fdf8cbc463bbc9ff8678e26de211bcbd848861ca48a72'),
+        ('checker', 'd8b2445db336f574d4091d2722a0f11fdee7d83f08d95cdce34b45c39df3d12d',
+         '268af8f2cc48e5d01c9c58176f1da7d7a3db768a4f5b752a58636966e0791860'),
+    ),
+}
+
+
+def r3_found_cite(case) -> dict:
+    """The API's citation of R3_FOUND_PASSAGE in ``case``'s document: character indices into the pasted text, or page 1
+    of the PDF, titled as the document block is."""
+    if case == 'paste':
+        return f.char_cite(R3_FOUND_PASSAGE, PASTED.index(R3_FOUND_PASSAGE))
+    return {**f.page_cite(R3_FOUND_PASSAGE, 1), 'document_title': CASES[case]['filename']}
+
+
+def searched_requests(ws, user, case, *, corrected=False) -> tuple:
+    """The shipped job path with the document search on, in practice ``ws``: round 1 of ``case``'s document (the reader,
+    the checker, then the finder - every askable question answered and cited - and the answer checker, agreeing), then
+    the automatic round 2 it starts (the reader and the checker). With ``corrected``, the encounter's date of service
+    corrected to R3_CORRECTED_DATE beforehand, and the reader and checker answers ICD-10's. (the (role, Request) pairs
+    of both rounds, in order; the rounds' states; round 2's context)."""
+    enc = f.encounter(ws, user, service_date='2026-11-02', insurance='medicare', title='Request identity case')
+    if corrected:
+        models.Encounter.objects.filter(pk=enc.pk).update(user_values={
+            'service_date': '2026-11-02', 'insurance': 'medicare', 'service_date_corrected': R3_CORRECTED_DATE})
+        enc.refresh_from_db()
+    made = CASES[case]
+    revision = f.paste(enc, user, text=made['paste']) if 'paste' in made else f.upload(enc, user, **made)
+    jobs.start_round(enc, revision, models.CodingRound.UPLOAD, user)
+    if corrected:
+        reader, checker = r.dx_reader_message(RELEASE_3_DX_READER), r.dx_checker_message(RELEASE_3_DX_CHECKER)
+    else:
+        reader, checker = r.reader_message(RELEASE_1_READER), r.checker_message(RELEASE_1_CHECKER)
+    cite = r3_found_cite(case)
+    # every value that reaches a request or the next round's context is written here, not left to the shared builders'
+    # defaults (only the replies' prose comes from them, and no request carries it)
+    found = [r.found('q1', 'answered', answer=R3_FOUND_READINGS[0], value='yes', read='page 1'),
+             r.found('q2', 'answered', answer=R3_FOUND_READINGS[1], value='yes', read='page 1')]
+    verdicts = [r.verdict('q1', 'agree', alone=True), r.verdict('q2', 'agree', alone=True)]
+    fake = f.FakeCoder(reader=f.succeeded(reader), checker=f.succeeded(checker),
+                       answer_finder=f.succeeded(r.finder_message(found, cites={'q1': [cite], 'q2': [cite]})),
+                       answer_checker=f.succeeded(r.answer_checker_message(verdicts)))
+    with mock.patch.object(fable_client, 'coder', return_value=fake):
+        jobs.run_job(jobs.claim_next())
+        jobs.run_job(jobs.claim_next())  # the automatic round
+    rounds = list(models.CodingRound.objects.filter(encounter=enc).order_by('number'))
+    return list(fake.calls), [round_.state for round_ in rounds], rounds[-1].context
+
+
+def r3_identities(calls) -> tuple:
+    return tuple((role, request.sha256, hashlib.sha256(fable_client.canonical(request.params)).hexdigest(),
+                  request.attempts) for role, request in calls)
+
+
+class TheDocumentSearchIsPinnedTests(TestCase):
+    """Release 3, lane A, phase A2 (F2): the finder's and the answer checker's requests, and the automatic round's coder
+    requests carrying the found block, pinned - with ICD-10 off, and with ICD-10 on after a corrected date - and F1: a
+    practice outside FEATURE_SPECIALTIES is never searched, whatever AUTO_ANSWER says. Round 1's coder requests are the
+    ones pinned above (release 2's; F2's with the correction), byte for byte: the search changes nothing they carry."""
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def measured(self, settings_, *, corrected):
+        ws = f.workspace('Requests with the document search', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**settings_):
+            for case in R3_SEARCH_CASES:
+                calls, states, context = searched_requests(ws, user, case, corrected=corrected)
+                self.assertEqual(states, [models.CodingRound.DONE, models.CodingRound.DONE], case)
+                self.assertEqual([role for role, _ in calls], R3_SEARCH_ROLES, case)
+                self.assertEqual([entry['reading'] for entry in context['found']], list(R3_FOUND_READINGS), case)
+                out[case] = calls
+        return out
+
+    def assert_carried(self, calls, *, corrected):
+        """Each request the search adds carries what it must: the finder and the answer checker the practice context
+        (and the correction), round 2's coder requests the found block, each passage as the document's own words."""
+        for role, request in calls[2:]:
+            text = request.params['messages'][0]['content'][1]['text']
+            self.assertIn('Information from the practice, entered at upload (not part of the document)', text, role)
+            self.assertEqual(R3_CORRECTED_DATE_SENTENCE in text, corrected, role)
+        for role, request in calls[4:]:
+            text = request.params['messages'][0]['content'][1]['text']
+            self.assertIn(prompts.FOUND_HEADING, text, role)
+            self.assertIn(f"the document's own words: \"{R3_FOUND_PASSAGE}\"", text, role)
+            self.assertIn(f'{prompts.FOUND_READING}{R3_FOUND_READINGS[0]}', text, role)
+
+    def test_the_document_searchs_requests_are_pinned(self):
+        for case, calls in self.measured(R3_SEARCH, corrected=False).items():
+            with self.subTest(case=case):
+                sent = r3_identities(calls)
+                self.assertEqual(sent[:2], RELEASE_1_REQUESTS[case])  # no found answer in force: release 2's
+                self.assertEqual(sent[2:], R3_SEARCH_REQUESTS.get(case))  # an empty table shows the value here
+                self.assert_carried(calls, corrected=False)
+
+    def test_the_document_searchs_requests_go_on_the_wire_as_pinned(self):
+        for case, calls in self.measured(R3_SEARCH, corrected=False).items():
+            with self.subTest(case=case):
+                self.assertEqual(self.wire(calls[2:]), R3_SEARCH_WIRE.get(case))
+
+    def test_with_a_corrected_date_each_request_is_pinned(self):
+        for case, calls in self.measured(R3_SEARCH_CORRECTED, corrected=True).items():
+            with self.subTest(case=case):
+                sent = r3_identities(calls)
+                self.assertEqual(sent[:2], R3_CORRECTED_DATE_REQUESTS[case])  # F2's with the correction, byte for byte
+                self.assertEqual(sent[2:], R3_SEARCH_CORRECTED_REQUESTS.get(case))
+                self.assert_carried(calls, corrected=True)
+
+    def test_with_a_corrected_date_each_request_goes_on_the_wire_as_pinned(self):
+        for case, calls in self.measured(R3_SEARCH_CORRECTED, corrected=True).items():
+            with self.subTest(case=case):
+                self.assertEqual(self.wire(calls[2:]), R3_SEARCH_CORRECTED_WIRE.get(case))
+
+    def wire(self, calls) -> tuple:
+        sent = []
+        for role, request in calls:
+            wire, status, counted = on_the_wire(request)
+            self.assertEqual((status, counted), (400, None))
+            self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                             [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+            sent.append((role, wire[0][1], wire[1][1]))
+        return tuple(sent)
+
+    def test_a_practice_outside_the_features_scope_is_never_searched(self):
+        # F1 (D-F-55): AUTO_ANSWER=auto, a neurosurgery and an orthopedic practice - release 1's requests, no search
+        with override_settings(ICD10='off', AUTO_ANSWER='auto', FEATURE_SPECIALTIES=('gastroenterology',)):
+            for slug in (f.NEUROSURGERY, f.ORTHOPEDICS):
+                ws = f.workspace(f'Out of scope: {slug}', slug=slug)
+                user = f.member(ws)
+                for case in CASES:
+                    with self.subTest(slug=slug, case=case):
+                        sent, final = requests_sent(ws, user, case)
+                        self.assertEqual(final, models.CodingRound.DONE)
+                        self.assertEqual(sent, RELEASE_1_REQUESTS[case])
+                self.assertFalse(models.FoundAnswer.objects.filter(round__encounter__workspace=ws).exists())
+                self.assertFalse(models.CodingRound.objects.filter(encounter__workspace=ws,
+                                                                   answer_result__isnull=False).exists())
+                self.assertFalse(models.AuditEvent.objects.filter(workspace=ws, event='answers.searched').exists())
+                self.assertEqual(models.CodingRound.objects.filter(encounter__workspace=ws).count(), len(CASES))
+
+
+# --- the lead's D-X-123 (decisions-23, after P1's stop): both reads told what the release in force added -------------------
+# With ICD-10 on, both requests of a round end the practice's information with the codes the release in force for its
+# date of service added against the installed release before it, each with its official title
+# (studio.reference.icd10cm.release_added, from the installed lists and the round's date alone; widening D435's
+# exception to this one block, the lead's ruling). F2's rounds install one release or none, so they are told nothing:
+# their pins above move with decisions-23's instruction texts alone. Here a second synthetic release is installed before
+# R3_SYNTHETIC_RELEASE (R3_SYNTHETIC_EARLIER, FY2026-April, which lacks K57.30: FY2027 added it), so both requests of a
+# round coded on 2026-11-02 with ICD10=on and with ICD10=checker carry the block - pinned three ways and on the wire, as
+# F2 is, over a pasted text and a PDF; the reader's request is the same in both modes (the facts reach only the checker,
+# D-F-4). Copied here as literals, so an edit to another module's fixture never moves these pins (refutation gates[5]).
+# Measured twice, in two fresh processes on two test databases (lane DX's r3dxfix and r3dxfixb), equal value for value.
+# Re-measured 2026-11-29 with the repaired DX texts (lane DX repair; r3dxrep and r3dxrepb): all 16 moved, twice
+# equal value for value. Re-measured 2026-11-29 with D-X-127's DX texts (lane DX principle fix; r3dxpr and r3dxprb):
+# all 16 moved, twice equal value for value; each request's user text, the block with it, is the one before.
+# Re-measured 2026-11-29 with the focused pass's repair (lane DX principle repair, gi-0, the procedure clause yields to
+# IV.A's precedence; other-0, the facts say whether what was treated is still under care while it heals or recovers;
+# other-1, the integral-sign rule yields where the classification or the Guidelines direct it; r3dxpr2 and r3dxpr2b):
+# all 16 moved each time, twice equal value for value; each request's user text, the block with it, is the one before.
+# An empty table makes every one of these tests FAIL. A failure here is the alarm working: these move only through the
+# coding-path gate.
+R3_SYNTHETIC_EARLIER = {
+    'version': 'FY2026-April', 'fiscal_year': 2026, 'effective_start': date(2026, 4, 1),
+    'fiscal_year_end': date(2026, 9, 30), 'archive_url': 'https://www.cms.gov/files/zip/synthetic-lane-dx.zip',
+    'archive_name': 'synthetic-lane-dx.zip', 'archive_size': 1, 'archive_sha256': '3' * 64, 'codes_member': 'codes.txt',
+    'codes_sha256': '4' * 64, 'order_member': 'order.txt', 'order_sha256': '5' * 64, 'valid_count': 3,
+    'header_count': 1, 'retrieved_at': datetime(2026, 11, 1, 12, 0, tzinfo=dt_timezone.utc),
+    'source_note': 'Synthetic, for lane DX tests.'}
+R3_SYNTHETIC_EARLIER_CODES = (('Z12.11', True), ('K63.5', True), ('K21.0', False), ('K21.00', True))
+R3_RELEASE_LINE = 'K57.30 Synthetic title of K57.30'  # the one code R3_SYNTHETIC_RELEASE added, with its title
+R3_RELEASE_CASES = ('paste', 'pdf')
+R3_RELEASE_ON_REQUESTS = {
+    'paste': (
+        ('reader', '96fa32a13a2c78edc2ac7298f682d01928a5d073d3c86db6497d284b707c4099',
+         '96fa32a13a2c78edc2ac7298f682d01928a5d073d3c86db6497d284b707c4099', 2),
+        ('checker', '2352f09cd374144a25045148c985c10f522eb99506488e9d046535259df360a9',
+         '2352f09cd374144a25045148c985c10f522eb99506488e9d046535259df360a9', 2),
+    ),
+    'pdf': (
+        ('reader', '4ea1f73e861b018085b59db9f1f05b61d9cbd686365343599cc1eb229aa1b430',
+         '3609c01f0f66ef9d1608a4fcc6e89d6b816f5f677d3f2aee2c2d8814c6729811', 2),
+        ('checker', '02d4c9c180e311a6541326db5fab12a08bb0c34620058252d848a27202a5d4bc',
+         '9b9bbb945cba92fcd53a58dfe4aeb5957d596dc3faff1b7d5108689e2a9ebeaf', 2),
+    ),
+}
+R3_RELEASE_ON_WIRE = {
+    'paste': (
+        ('reader', '70298fad29204ddd0193f6128bf8bb9f53e8ec14ad9995fa2a98a2a2b6d70f8c',
+         '8dca8fb078049a7f64a553872d88e61b95848406bd35c4e4b02a8dd1f300b3bf'),
+        ('checker', 'b07df8171cf7c8b8da7caaba397a98ebbeb135ddeea65636323bc3b560b44758',
+         '113dc1eca4a7d88cc894aad8739cb971ef752cefbdfd0199ef422a605294152b'),
+    ),
+    'pdf': (
+        ('reader', '31dd1f1fc9bf58efd539c0071fc03f2f7fe364ae1d3a82259ac52130c2ff8982',
+         '894ff1edbfd95ecc6d3c0eb32ed2695ed47ec84c65127d727528ed3568371c07'),
+        ('checker', 'd94317b4ed74ac3ba7905ee057d4bbb881bc41707aea739cf4db330322f2aa27',
+         'b930efb8a1c8eb071e0f03e5a273eb2eab792cb8e9896f0161ec5c1dc9e3f79f'),
+    ),
+}
+R3_RELEASE_CHECKER_REQUESTS = {
+    'paste': (
+        ('reader', '96fa32a13a2c78edc2ac7298f682d01928a5d073d3c86db6497d284b707c4099',
+         '96fa32a13a2c78edc2ac7298f682d01928a5d073d3c86db6497d284b707c4099', 2),
+        ('checker', 'd29cb0322b9ddab0814e2bc1fcaa4413e0557756cb07481b66201fb113bc3b22',
+         'd29cb0322b9ddab0814e2bc1fcaa4413e0557756cb07481b66201fb113bc3b22', 2),
+    ),
+    'pdf': (
+        ('reader', '4ea1f73e861b018085b59db9f1f05b61d9cbd686365343599cc1eb229aa1b430',
+         '3609c01f0f66ef9d1608a4fcc6e89d6b816f5f677d3f2aee2c2d8814c6729811', 2),
+        ('checker', 'dc319acb06bc01d580cace82b5e178d026d25967cae5036de488d54a1324a1d8',
+         '45e565777d1f32287c0cc9551001e7c6074cbb8f476fbada31ff03595ebcf52f', 2),
+    ),
+}
+R3_RELEASE_CHECKER_WIRE = {
+    'paste': (
+        ('reader', '70298fad29204ddd0193f6128bf8bb9f53e8ec14ad9995fa2a98a2a2b6d70f8c',
+         '8dca8fb078049a7f64a553872d88e61b95848406bd35c4e4b02a8dd1f300b3bf'),
+        ('checker', '0d6f04aa9c1c9e21139a14a5fc15d304398c8dcdf061d080bb02351c265a4eb0',
+         '5e80e831db0f1761bf195920b1581e20461fdff5c0e3771b790bcafa9bcff23a'),
+    ),
+    'pdf': (
+        ('reader', '31dd1f1fc9bf58efd539c0071fc03f2f7fe364ae1d3a82259ac52130c2ff8982',
+         '894ff1edbfd95ecc6d3c0eb32ed2695ed47ec84c65127d727528ed3568371c07'),
+        ('checker', '8c2d7cac19b19cb591334853907e0a7aa35954cbcd9c880f733d7e31b8e17e13',
+         'c23ffcc12c53ea3b6822591b40adbed3d82ccd278a3efc94e14207074db24357'),
+    ),
+}
+
+
+def install_pinned_releases_with_a_delta():
+    """R3_SYNTHETIC_EARLIER and its codes, then R3_SYNTHETIC_RELEASE (install_pinned_release): FY2026-April, then
+    FY2027, which added K57.30 to it."""
+    earlier = models.DiagnosisRelease.objects.create(**R3_SYNTHETIC_EARLIER)
+    models.DiagnosisCode.objects.bulk_create([
+        models.DiagnosisCode(release=earlier, code=code, valid=valid, order_number=number,
+                             short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
+        for number, (code, valid) in enumerate(R3_SYNTHETIC_EARLIER_CODES, start=1)])
+    return install_pinned_release()
+
+
+class TheCoderIsToldTheReleaseInForceTests(TestCase):
+    """The lead's D-X-123: the requests of a round coded with ICD-10 on whose release in force added a code to the
+    installed release before it, pinned; each carries the block once, after the practice's information."""
+    maxDiff = None
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def measured(self, settings_):
+        install_pinned_releases_with_a_delta()
+        ws = f.workspace('Requests told the release in force', slug=f.GI)
+        user = f.member(ws)
+        out = {}
+        with override_settings(**settings_):
+            for case in R3_RELEASE_CASES:
+                calls, final = coded_dx(ws, user, case)
+                self.assertEqual(final, models.CodingRound.DONE, case)
+                self.assertEqual([role for role, _ in calls], ['reader', 'checker'], case)
+                for role, request in calls:  # the block once, after the practice's information
+                    text = request.params['messages'][0]['content'][1]['text']
+                    self.assertEqual(text.count(f'\n{R3_RELEASE_LINE}'), 1, (case, role))
+                    self.assertGreater(text.index(R3_RELEASE_LINE),
+                                       text.index('Information from the practice, entered at upload'), (case, role))
+                out[case] = calls
+        return out
+
+    def assert_pinned(self, measured, pinned, untold):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                self.assertEqual(r3_identities(calls), pinned.get(case))  # an empty table shows the value here
+                for (role, request), told_nothing in zip(calls, untold[case]):
+                    self.assertNotEqual(request.sha256, told_nothing[1], role)  # F2's request carried no block
+
+    def assert_wire_pinned(self, measured, pinned):
+        for case, calls in measured.items():
+            with self.subTest(case=case):
+                sent = []
+                for role, request in calls:
+                    wire, status, counted = on_the_wire(request)
+                    self.assertEqual((status, counted), (400, None))
+                    self.assertEqual([(where, beta, version) for where, _, beta, version, _ in wire],
+                                     [COUNT_ON_THE_WIRE, SEND_ON_THE_WIRE])
+                    sent.append((role, wire[0][1], wire[1][1]))
+                self.assertEqual(tuple(sent), pinned.get(case))
+
+    def test_with_icd10_on_each_request_is_told_the_release_in_force_and_is_pinned(self):
+        self.assert_pinned(self.measured(R3_ON), R3_RELEASE_ON_REQUESTS, R3_ICD10_ON_REQUESTS)
+
+    def test_with_icd10_on_each_request_goes_on_the_wire_as_pinned(self):
+        self.assert_wire_pinned(self.measured(R3_ON), R3_RELEASE_ON_WIRE)
+
+    def test_with_icd10_checker_each_request_is_told_the_release_in_force_and_is_pinned(self):
+        measured = self.measured(R3_CHECKER)
+        self.assert_pinned(measured, R3_RELEASE_CHECKER_REQUESTS, R3_ICD10_CHECKER_REQUESTS)
+        # the reader's request is the one a round coded with ICD10=on is sent: the block reaches both reads, the facts
+        # only the checker (D-F-4)
+        self.assertEqual([calls[0][1].sha256 for calls in measured.values()],
+                         [R3_RELEASE_ON_REQUESTS.get(case, ((None, None),))[0][1] for case in measured])
+
+    def test_with_icd10_checker_each_request_goes_on_the_wire_as_pinned(self):
+        self.assert_wire_pinned(self.measured(R3_CHECKER), R3_RELEASE_CHECKER_WIRE)

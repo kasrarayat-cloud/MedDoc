@@ -1,6 +1,6 @@
 # CPT Studio customer API
 
-Client contract `customer-2026-11-26` (`studio/client_contract.py`; the fix passes' line identity, the id of each
+Client contract `customer-2026-11-28` (`studio/client_contract.py`; the fix passes' line identity, the id of each
 decision shown, which an undo names, and the round an export names). Handlers:
 `studio/api.py`; every payload is built by `studio/customer.py` from stored rows on each request.
 `ops/verification/customer-contract.json` lists the keys and `ops/verification/customer-denylist.json` what a customer
@@ -14,7 +14,7 @@ reload by the client header (below) before any of these is read, so it never rea
 ## Conventions
 
 - **Session authentication** (`/login/`). A call without a session answers `401 {"error": "Sign in to continue."}`.
-- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-11-26` on every API call. A call without it,
+- **The client header.** The page sends `X-CPT-Studio-Client: customer-2026-11-28` on every API call. A call without it,
   or naming another build (a tab left open across an install), answers `409 {"error": "CPT Studio was updated. Reload
   this page to continue.", "error_code": "client_outdated"}` before the view runs. Downloads and the in-page view of the
   original are browser navigations and are outside the contract.
@@ -73,14 +73,24 @@ reload by the client header (below) before any of these is read, so it never rea
   `awaiting_answer` (Questions for you), `needs_review` (Needs your review), `ready` (Ready for approval), `reviewed`
   (Reviewed), `no_codes` (No codes found), and `earlier` (Earlier review: a record of the earlier system, with no
   coding round; Review again codes it).
-- `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `done`, `failed`, `stopped`,
-  `earlier`.
+- `progress.phase`: `queued`, `reading` (the coding review), `checking` (the second check), `answering` (release 3:
+  the codes and the second check are in, and the coding review looks for the answers to its questions in the
+  document), `done`, `failed`, `stopped`, `earlier`.
 - Code `status` (with `status_label`): `ready` (Ready for approval), `needs_answer` (Needs your answer), `needs_review`
   (Needs your review), `not_supported` (Not supported).
 - `insurance`: `medicare`, `medicaid`, `commercial` (commercial or other), `unknown` (not sure).
 - Round `trigger`: `upload`, `answers`, `retry`.
 - Code `line`: `L1`..`Ln` for the coding review's codes in the order it listed them, then `M1`..`Mk` for the codes the
   second check added. A line, not a code, is what is decided, quoted and exported: two lines may hold one code.
+- Release 3: a diagnosis's `line` is `D1`..`Dn` (the coding review's ICD-10-CM diagnoses, in its order), then `E1`..`Ek`
+  (the second check's additions); it is decided, quoted and exported as a code line is. Its `letter` is `A`..`L` by
+  list order (none from the 13th): a label of this page and its reports, never the claim's - the biller sets the
+  claim's order and pointers.
+- Release 3: a diagnosis's `reference.state` (the official-list check, R3-5): `valid`, `header` (a category, not valid
+  for submission), `not_in_release`, `not_icd10cm`, `not_a_shape`, `no_release_for_date`, `date_unknown`,
+  `not_installed`, `not_checked`; `reference.text` is the sentence the page shows.
+- Release 3: a question's `found.state`: `found`, `conflicting` (the document says different things), `not_found`; an
+  answer's `kind`: `practice`, `found` (found in the document), `chosen` (a passage he picked in a conflict).
 
 ## Endpoints
 
@@ -91,8 +101,12 @@ reload by the client header (below) before any of these is read, so it never rea
  "workspace": {"id": "...", "name": "...", "specialty": "Gastroenterology|Neurosurgery|Orthopedic Surgery"},
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
+ "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",
  "counts": {"documents": 3, "queue": 1}}
 ```
+
+Release 3 (R3-9, R3-15): `diagnosis_acknowledgement` is the attestation a diagnosis's approval carries (a person's or
+an agent's, as the CPT one), always present.
 
 `can_manage_team` is true for an owner with access (release 1, C4; owner decision D15): the page then offers the Team
 panel (`/api/members`).
@@ -173,25 +187,81 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
- round: {number, trigger, finished_at} | null,
+ round: {number, trigger, finished_at, automatic, found_used} | null,
  codes: [{line, code, units | null, modifiers[] | null, status, status_label, reason,
           second_check: {agrees: true|false|null, reason},
           question | null, quotes: [{text, page}],
-          decision: {id, action, by, at, note} | null, allowed_actions[]}],
- questions: [{id, text, codes[], lines[]}],
- answers: [{question, answer, by, at}],
+          decision: {id, action, by, at, note} | null, allowed_actions[],
+          diagnoses: [{letter | null, line, code | null}], second_check_diagnoses: [...] | null,
+          reference: {text} | null}],
+ diagnoses: [{line, letter | null, code, title | null, status, status_label, reason,
+              second_check: {agrees, reason}, question | null, quotes: [{text, page}],
+              reference: {state, text, checked_on_read}, decision | null, allowed_actions[]}],
+ questions: [{id, text, codes[], lines[],
+              found: {id, state, reading | null, quotes: [{text, page}], options: [{text, page, choice}]} | null}],
+ answers: [{question, answer, by, at, kind, id, quotes: [{text, page}], reading | null, withdrawn | null, can_change}],
  notes: [string],
  readiness: {draft, approved, blockers[]},
  reports: [{id, kind, fmt, filename, generated_at, download_url, current}],
- activity: [{at, text}]}
+ activity: [{at, text}],
+ service_date_corrected: {date, by, at | null} | null,
+ can_correct_date}
 ```
+
+Release 3 (R3-15; rulings D-X-64, D-X-66, D-X-74). Every new key is present on every encounter and row, `[]` or `null`
+where it does not apply: for a round coded with ICD-10 off, with the answer step off, or in a workspace outside the
+features' scope (none at release 3's install, whose scope is every category: `FEATURE_SPECIALTIES=all`, D-X-92; a
+workspace whose category a scope of slugs leaves out), the encounter is release 2's with those keys empty.
+The diagnoses, the code rows' pointers and CPT-line facts, and the corrected date are shown by the latest round's own
+ICD-10 mode, fixed when the round was made (D-X-54; the lead's U-Q1 as decisions-3 revised it): a round coded with
+ICD-10 on keeps showing them after the setting is turned off, and its diagnoses keep their allowed actions, so a
+document coded with ICD-10 on can always be finished. The setting in force now governs only the rounds made from now
+on: with it off no new round lists diagnoses, and `can_correct_date` is false (the corrected date goes into the next
+round).
+- `diagnoses` (ICD-10-CM, a done round only): each with its `letter`, the official `title` when the code is in the
+  lists, its status, reason, second check, question and quotes as a code row's, its `reference` - the official-list
+  note: `text` is the sentence shown, `checked_on_read` true when a stored state (`not_checked`, `not_installed`,
+  `no_release_for_date`) was checked again when the page was opened, the sentence then ending "Checked when this page
+  was opened." (the stored row is never rewritten) - and its own decision, recorded as a code line's (POST decisions,
+  naming its line, with `diagnosis_acknowledgement`). A diagnosis whose code no decision can hold (more than 8
+  characters, or a line of more than 4) has no allowed action: the page says "This code cannot be approved here.".
+  The order and the pointers are the coding review's suggestion; the biller sets the claim's.
+- `codes[].diagnoses` are a line's pointers in their written order, the primary first (the coding review's for an `L`
+  line, the second check's for an `M` line); `second_check_diagnoses` are the second check's for an `L` line where they
+  differ, else null; a pointer that names no diagnosis is `{letter: null, line, code: null}`. Nothing is capped: more
+  than 12 diagnoses or 4 pointers are all served. `codes[].reference.text` says that a line's code, read with its dot,
+  is an ICD-10-CM code ("Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.":
+  a HCPCS code can have this shape, so it never says the code is not one - the lead's D-X-101); its status is
+  unchanged.
+- `questions[].found`: null when the question was not searched, needs the practice or the doctor, or no proposed answer
+  was confirmed; else `found` (an answer found in the document: `quotes` are the document's own words - `page` null for
+  a text or pasted document - and `reading` how the coding review read them, never the document's words; nothing is
+  used for the member by default), `conflicting` (the document says different things: `options` lists every located
+  passage with its `choice`, the exact text an answer chosen from it sends with `chosen_from`, only when there are at
+  least two and every one fits an answer; otherwise `options` is empty and the passages are help) or `not_found`.
+- `answers[]`: `kind` `practice` (typed), `found` (in force or withdrawn: its `answer` is empty, its `quotes` the
+  document's words, its `reading` the coding review's; `by` the member who used it, or CPT Studio for the automatic
+  round; `withdrawn` when CPT Studio withdrew it) or `chosen` (a passage picked in a conflict, `quotes` that passage);
+  `id` is the answer's own (a found answer's id for a found one); `can_change` is true for a found answer, in force or
+  withdrawn, while no job of the document runs.
+- `service_date_corrected`: the date of service a member corrected with ICD-10 on (`context.service_date` stays the
+  date entered at upload), who and when - shown while ICD-10 is on, or while the round shown was coded with it on;
+  `can_correct_date`: an owner or reviewer, ICD-10 on now, a coding round to code again (never an earlier review: the
+  correction goes into the next round, which codes the latest round's revision, D-X-64), no job running.
+- `round.automatic`: the coding review started by itself because every question of the round before it was answered
+  from the document (the automatic mode); `round.found_used`: how many answers found in the document the round was
+  coded with - those its context names, a withdrawn one included (a withdrawal changes no round) -, which the
+  automatic round's banner says; 0 for a round coded with none.
 
 - Only the latest round is shown; while it is queued, running, failed or stopped it has no codes, questions or notes.
 - `progress.error.text` is a failed round's sentence. Release 2 (R2-31; lane D) adds two for a Word file refused before
   coding, each with `can_retry` true: "This Word file has another document inserted in it, which cannot be read here.
   Open it in Word, save it as a PDF and upload the PDF." and "This Word file has an embedded object that cannot be shown
   here. Open it in Word, save it as a PDF and upload the PDF."; any other refusal of a Word file keeps "The Word file
-  could not be opened.".
+  could not be opened.". Release 3 (the lead's decisions-4 A-Q3): a latest round stopped with an answer found in the
+  document that CPT Studio withdrew is never resumed, so it is served as a failed round - `phase` `failed`, the
+  sentence "Stopped: an answer it used was withdrawn.", `can_resume` false and `can_retry` as release 2 offers a
+  retry; the document's `state` stays `stopped`.
 - `document`: `original_url` is an upload's download (null for a paste); `view_url` is the in-page view (`?view=1`);
   for a Word document the view is the PDF the coding review read (`converted: true`, once a round has converted it).
   `size` is the upload's exact number of bytes, or for a paste the bytes of its text in UTF-8, so for a text it is the
@@ -234,21 +304,46 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
 - `allowed_actions`: `approve` and `reject` for a `ready` or `needs_review` code; none for `needs_answer` (answer first)
   or `not_supported`; `revoke` while a decision stands; none at all for a viewer.
 - `notes` are the coding review's documentation notes, then one note for each review of the second check that could
-  not be tied to one line: "The second check made a comment that could not be tied to one line: <its reason>".
+  not be tied to one line - a code review, and (a round shown by its ICD-10 mode) a diagnosis review no D line holds:
+  "The second check made a comment that could not be tied to one line: <its reason>". A diagnosis such a review reaches
+  says how (D-X-52: it sends every D and E line to review): it names this line or this code but not both; it names
+  another of these lines ("The second check made a comment that could not be tied to one line, so this code needs your
+  review."); or it names none of them.
+- `codes[].diagnoses` read each pointer as the console does (white space and letter case aside; a single value is one
+  pointer), so a pointer is "names no diagnosis" only where it names none; `second_check_diagnoses` differ by what they
+  name, not by how they are written.
 - Reasons, questions and notes are the coding review's own words, with any vendor or model name replaced by "the
   system"; codes, modifiers, statuses and quotes are never changed.
 - `readiness`: a draft once the latest round is done; the approved export once a code of it is approved; `blockers`
   say why not.
-- `reports[].current` is false for an export made from an earlier round, or before a later decision.
+- `reports[].current` is false for an export made from an earlier round, or before a later decision - or (release 3)
+  once what it prints changed with no decision. Each report records the state it was made from (the lead's D-X-84):
+  the acts on the document's found answers, the installed ICD-10-CM releases and, for a draft, whether it listed what
+  its round offers of the answers found - for an approved report whose answers were all typed, whether it named the
+  kinds of answer the answer step gives; it is current only while that is still the state - so an act on a found answer
+  since (CPT Studio's withdrawal, which starts no round), another release installed for a round whose notes are checked
+  again on reading, or the answer step switched on or off for a draft whose round offers answers found, or for such an
+  approved report, makes it earlier. States are compared by what was committed, never by time: a withdrawal or an
+  install in flight while the report was made marks it earlier once it commits.
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 
 ### `POST /api/encounters/<id>/answers` (owner or reviewer)
 
 `{"answers": [{"question_id": "...", "text": "..."}]}` - ids from the latest done round's `questions`, each answer 1 to
-2,000 characters, at most 50 at once. Answers `201 {"round": {number, trigger: "answers", finished_at}}`: the answers
+2,000 characters, at most 50 at once. Answers `201 {"round": {number, trigger: "answers", finished_at, automatic,
+found_used}}` (release 3: the encounter's `round` block; `automatic` is false for a round a member's send started): the
+answers
 are stored and a new round is queued with every answer so far in its context. A question id of an earlier round is
 refused (reload).
+
+Release 3 (R3-14, D-X-64): beside `answers` the body may carry `found: [{found_answer, use: true|false}]` ("Use", "Use
+all found answers" - each named - or "Not right"), `changes: [{found_answer, text}]` (a found answer in force or
+withdrawn, whenever no job runs), an answer's `chosen_from: <found answer id>` with the text exactly its option's
+`choice`, and `service_date: "YYYY-MM-DD"` (the corrected date of service, ICD-10 on only). A send needs at least one
+typed answer, used, rejected or changed found answer, or corrected date; `answers` may then be empty or left out. A
+"Use" while answers found in the document are paused answers `409` "Answers found in the document are paused; answer
+the question yourself.".
 
 ### `POST /api/encounters/<id>/decisions` (owner or reviewer)
 
@@ -278,9 +373,13 @@ latest."); the line already has a decision (409: revoke it first); a `needs_answ
 
 `{"kind": "draft|approved", "fmt": "pdf", "round": 2}` - `round` is the round number the page shows ->
 `201 {id, kind, fmt, filename, generated_at, download_url, current}`, or `200` with the same shape when a report of that
-round, kind and format is still current (made from the latest round, no decision on it since): the stored copy is
-returned, not made again, and an `export.reused` audit row records the request (release 1, C5). The stored copy
-counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
+round, kind and format is still current (made from the latest round, no decision on it since, and nothing it prints
+changed since - `reports[].current`'s rule): the stored copy is
+returned, not made again, and an `export.reused` audit row records the request (release 1, C5). Every stored copy of
+that round, kind and format is judged, newest first, and the newest current one is answered, with `current` true, as
+`reports[]` lists it: the answer step can be switched off and back on, which makes an older copy of a draft (or of an
+approved report whose answers were all typed) the current one again (refutation round 3).
+The stored copy counts toward no limit. The PDF itself is recorded as a read when it is downloaded (`member.report_download`). The file
 is named
 `CPT-Studio-<kind>-r<round>-<UTC time>.pdf`. The PDF is the only report made (owner direction 2026-11-21). Refused: a
 kind that is not one, or any format but `pdf` (400 "Choose a draft or an approved PDF report."); no round named (400); `round` is not the latest round's number (409 "This coding
@@ -291,7 +390,12 @@ row is written, so the same request can be sent again.
 
 The report is made from the saved rows - the latest round, each line with its own current decision - and is stored
 once, as made: an immutable export and its `export.created` audit row. Making one reads saved rows only: it changes no
-decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`:
+decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`, or `@4` for a
+report that carries release 3's content (below); a report with none of it - no diagnosis and no answer found in the
+document, as for every document coded only with both features off (no round coded with ICD-10 on, no answer found) - is
+release 2's, byte for byte (the lead's U-Q4); turning the features off later does not make an earlier document's
+report release 2's (a round coded with ICD-10 on keeps its diagnoses; answers found stay listed). The draft lists what
+the latest round offers of the answers found only with the answer step on for the workspace, as the page shows it:
 
 - **PDF** (`application/pdf`; the doctor-facing report, owner directions 2026-11-21): a searchable US Letter document
   with its fonts embedded, whose every page shows its status (DRAFT · REVIEW REQUIRED, or APPROVED CODES), the
@@ -306,6 +410,25 @@ decision, round or state and sends nothing to the coding service. Format `cpt-st
   is printed (the record has none). No vendor or model name, provider, run, usage or log field reaches it: text the
   coding review wrote passes the same filter as the page. Two PDFs of the same saved state read the same but for their
   Prepared line (when, and by whom, each was made) and the PDF's own date.
+- Release 3 (R3-17), `@4`: a Diagnoses (ICD-10-CM) section - each diagnosis's letter (A.. in the coding review's
+  order, labels of the report, never the claim's), code, official title, line and release, its status and decision, its
+  evidence, and the official list's note in the page's own sentence, a stored state that could not be checked checked
+  again as the page does it -, each code line's letters with the second check's where they differ and its CPT-line fact,
+  and "The order of the diagnoses and each line's pointers are the coding review's suggestion. The biller sets the
+  claim's order and pointers." The approved PDF lists the approved diagnoses only, lettered A.. among themselves, and
+  prints "not approved" for a pointer to a diagnosis that is not. The draft lists the answers found in the document as
+  the page shows them - each passage the document's own words, each reading under "The coding review read this as:" -
+  and who used, changed, marked not right or withdrew which; the approved PDF lists the answers this coding review used
+  (found in the document, with the passage's page; typed, with who answered and when; chosen between passages that say
+  different things, with who, when and the passages' pages), the lines a chosen answer affects ("Add the chosen reading
+  to the record."), and "An answer given by the practice outside the document, or a choice between passages that say
+  different things, is not part of the medical record. Where a code depends on one, add it to the record (an
+  addendum)." With the answer step off for the workspace and every answer it lists typed, the approved PDF names no
+  kind of answer the step gives: beside its answers it says "Typed by the practice", and the sentence is "An answer
+  given by the practice outside the document is not part of the medical record. Where a code depends on one, add it to
+  the record (an addendum)." A corrected date of service is the date printed, with who corrected it and when in the
+  review scope.
+  What is printed follows the round's own ICD-10 mode, never the setting in force now.
 - TXT and CSV exports made before 2026-11-21's direction (no more TXT or CSV) are records: they stay listed, with
   their format, and download exactly as stored (`text/plain` or `text/csv`); none is made again.
 

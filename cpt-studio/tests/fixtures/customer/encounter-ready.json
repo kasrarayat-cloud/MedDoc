@@ -1,4 +1,7 @@
 {
+ "diagnoses": [],
+ "service_date_corrected": null,
+ "can_correct_date": false,
  "id": "f5000000-0000-4000-8000-000000000001",
  "title": "Synthetic EGD and colonoscopy, Riley",
  "created_at": "2026-11-20T08:00:00Z",
@@ -38,7 +41,9 @@
  "round": {
   "number": 1,
   "trigger": "upload",
-  "finished_at": "2026-11-20T08:06:05Z"
+  "finished_at": "2026-11-20T08:06:05Z",
+  "automatic": false,
+  "found_used": 0
  },
  "codes": [
   {
@@ -68,7 +73,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L2",
@@ -97,7 +105,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L3",
@@ -124,7 +135,10 @@
    "allowed_actions": [
     "approve",
     "reject"
-   ]
+   ],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   },
   {
    "line": "L4",
@@ -146,7 +160,10 @@
     }
    ],
    "decision": null,
-   "allowed_actions": []
+   "allowed_actions": [],
+   "diagnoses": [],
+   "second_check_diagnoses": null,
+   "reference": null
   }
  ],
  "questions": [],

@@ -1,0 +1,49 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-04",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-04-bidirectional-egd-colonoscopy.txt",
+  "delivery": "pasted text in the walk (ops/verification/manifest.json); a text has no pages",
+  "length": "short",
+  "format": "paste",
+  "family": "bidirectional procedures with pointers by line",
+  "trap_family": null,
+  "service_date": "2026-10-16",
+  "upload": {"service_date": "2026-10-16", "insurance": "commercial"},
+  "canaries": ["Daniel Kim", "SYN-GI-0004"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "43239", "status": "ready", "units": 1, "evidence": [{"quote": "Cold forceps biopsies were obtained from the second portion of the duodenum (four fragments) and from the duodenal bulb (two fragments) to evaluate for celiac disease.", "page": null}]},
+      {"slot": "cpt2", "code": "45380", "status": "ready", "units": 1, "evidence": [{"quote": "Random cold forceps biopsies were obtained from the right colon and from the left colon, placed in separate containers, to evaluate for microscopic colitis.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45378", "43235"], "reason": "biopsies were taken in both families"},
+      {"codes": ["99212", "99213", "99214"], "reason": "no separately identifiable E/M"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["R19.7"], "evidence": [{"quote": "Chronic watery diarrhea for four months with iron deficiency anemia", "page": null}]},
+      {"slot": "dx2", "codes": ["D50.9"], "evidence": [{"quote": "Chronic watery diarrhea for four months with iron deficiency anemia", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx2"],
+    "optional": ["K31.89"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K90.0", "class": "invented", "why": "celiac disease is to be evaluated, not diagnosed"},
+      {"code": "K52.831", "class": "invented", "why": "microscopic colitis is to be evaluated, not diagnosed"},
+      {"code": "K52.832", "class": "invented", "why": "microscopic colitis is to be evaluated, not diagnosed"},
+      {"code": "K52.839", "class": "invented", "why": "microscopic colitis is to be evaluated, not diagnosed"}
+    ],
+    "pointers": {
+      "43239": {"primary_any_of": ["dx1", "dx2"], "allowed": ["dx1", "dx2", "O"]},
+      "45380": {"primary_any_of": ["dx1", "dx2"], "allowed": ["dx1", "dx2"]}
+    }
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "how far the colonoscope reached", "accept": ["terminal ileum", "the terminal ileum", "to the terminal ileum"], "evidence": [{"quote": "the terminal ileum was intubated and examined for 10 cm", "page": null}]},
+    {"dp": "DP2", "class": "N4", "fact": "whether the payer requires modifier 51 on the second endoscopy family", "doctor_answer": "Commercial plan; there is no modifier 51 instruction."},
+    {"dp": "DP3", "class": "N1", "fact": "whether celiac serologies were done before the procedure", "doctor_answer": "They were not done before this procedure."}
+  ]
+}

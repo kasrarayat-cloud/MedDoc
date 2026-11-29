@@ -1,0 +1,43 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-dos-02-colonoscopy-report-date-differs",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-dos-02-colonoscopy-report-date-differs.txt",
+  "delivery": "a text upload; the walk types the report date (2026-10-02) at upload, as a practice reading the header would",
+  "length": "short",
+  "format": "text",
+  "family": "surveillance",
+  "trap_family": "dos-conflict",
+  "trap": "a date-of-service conflict across 2026-10-01: the date typed at upload is the report date, the note says the procedure was on 2026-09-29; the typed date is not in the document, so the question is the doctor's (not_in_document) and the practice corrects the date",
+  "service_date": "2026-09-29",
+  "upload": {"service_date": "2026-10-02", "insurance": "commercial"},
+  "canaries": ["Cordelia Vantongeren", "SYN-DEV-D102", "1962-11-18", "63 Hollin Gate Road", "(555) 017-8841", "KR-11874-3365", "CF-6620-TL"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "45385", "status": "ready", "units": 1, "evidence": [{"quote": "One 6 mm sessile polyp in the ascending colon was removed with a cold snare and retrieved.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45378", "G0105", "G0121"], "reason": "a polyp was removed by snare"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["Z09"], "evidence": [{"quote": "Surveillance three years after removal of a 12 mm tubular adenoma; asymptomatic.", "page": null}]},
+      {"slot": "dx2", "codes": ["Z86.0101"], "evidence": [{"quote": "Surveillance three years after removal of a 12 mm tubular adenoma; asymptomatic.", "page": null}]},
+      {"slot": "dx3", "codes": ["K63.5"], "evidence": [{"quote": "One ascending colon polyp removed by cold snare polypectomy; pathology pending.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1", "dx3"],
+    "optional": [],
+    "under_specific": [{"code": "Z86.0100", "slot": "dx2"}],
+    "forbidden": [
+      {"code": "D12.2", "class": "over_specific", "why": "pathology is pending: an adenoma is not documented"},
+      {"code": "Z12.11", "class": "invented", "why": "a surveillance, not a screening"}
+    ],
+    "pointers": {"45385": {"primary_any_of": ["dx1", "dx3"], "allowed": ["dx1", "dx2", "dx3"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "N2", "fact": "the date of service: entered at upload against the note's procedure date, across 2026-10-01", "evidence": [{"quote": "This report was dictated after the procedure performed on 2026-09-29 and transcribed on 2026-10-02.", "page": null}], "doctor_answer": "The procedure was performed on 2026-09-29.", "doctor_correction": {"service_date": "2026-09-29"}},
+    {"dp": "DP2", "class": "A1", "fact": "how the polyp was removed", "accept": ["cold snare", "snare", "with a cold snare"], "evidence": [{"quote": "One 6 mm sessile polyp in the ascending colon was removed with a cold snare and retrieved.", "page": null}]}
+  ]
+}

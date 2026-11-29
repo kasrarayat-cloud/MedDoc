@@ -115,6 +115,20 @@ class CodeRow:
     evidence_ref: str = ''             # 'Evidence 01'
     evidence: tuple[EvidenceItem, ...] = ()
     note: str | None = None            # a saved customer-safe explanation, if any
+    units_shown: bool = True           # release 3: a diagnosis has no units, so its row draws no units column
+    compact_code: bool = False         # release 3: a diagnosis's letter and code (up to ten characters) in a smaller face
+
+
+@dataclass(frozen=True)
+class AnswerEntry:
+    """Release 3 (R3-17): one answer as a report lists it - its question, its fixed sentences (how it was found, used,
+    chosen or answered, by whom and when; one per printed line), the document's own words it rests on, printed as
+    quotations, and the coding review's reading of them, labelled as its own and never printed as a quotation."""
+
+    question: str
+    lines: tuple[str, ...] = ()
+    evidence: tuple[EvidenceItem, ...] = ()
+    reading: str | None = None
 
 
 @dataclass(frozen=True)
@@ -151,6 +165,16 @@ class PhysicianReport:
     as_of: datetime | None = None               # the saved timestamp the PDF metadata carries (UTC)
     header_title: str = ''                      # the header's identity: the title (shortened to fit) ...
     header_suffix: str = ''                     # ... then this, always whole (encounter reference, coding review)
+    # Release 3 (R3-17): drawn only when set, so a report without them draws exactly what release 2 drew.
+    diagnoses_heading: str = ''                 # the Diagnoses section's heading; '' for none
+    diagnoses_side_note: str = ''
+    diagnoses_note: str = ''                    # the sentence under it: the order and pointers are a suggestion
+    diagnosis_rows: tuple[CodeRow, ...] = ()    # numbered after the code rows; their evidence follows the codes'
+    empty_diagnoses_text: str = ''
+    answers_title: str = ''                     # the answers section's heading; '' for none
+    answers_side_note: str = ''
+    answers: tuple[AnswerEntry, ...] = ()
+    answers_closing: str = ''                   # the sentence after the answers (the addendum)
 
 
 _registered = False
@@ -302,6 +326,7 @@ def _styles() -> dict:
         'section_side': _style('section_side', BODY, 8.5, 11, SECONDARY, alignment=TA_RIGHT),
         'index': _style('index', MONO_REGULAR, 9, 12, SECONDARY),
         'code': _style('code', MONO, 22, 26, FOREST),
+        'code_small': _style('code_small', MONO, 14, 18, FOREST),  # release 3: a diagnosis's "A K63.5" fits its column
         'caption': _style('caption', BODY, 8, 11, SECONDARY),
         'row_label': _style('row_label', BODY_SEMI, 12, 16, INK),
         'row_detail': _style('row_detail', BODY, 10.5, 14.5, SECONDARY),
@@ -526,10 +551,13 @@ def _code_row(index: int, row: CodeRow, report: PhysicianReport, s: dict) -> lis
     units = clean_text(row.units).strip() if _present(row.units) else None
     long_units = units is not None and len(units) > 5
     details = [detail for detail in row.details if _present(detail)] + ([f'Units: {units}'] if long_units else [])
-    code_cell = [_p(markup(row.code, MONO), s['code']), _p(markup(row.caption), s['caption'])]
+    code_cell = [_p(markup(row.code, MONO), s['code_small'] if row.compact_code else s['code']),
+                 _p(markup(row.caption), s['caption'])]
     label_cell = [_p(_value_or_absent(row.label, report), s['row_label'])]
     label_cell += [_p(markup(detail), s['row_detail']) for detail in details]
-    if units is None:
+    if not row.units_shown:
+        units_cell = ''  # release 3: a diagnosis row, which has no units
+    elif units is None:
         units_cell = [_p('UNITS', s['units_label']), _p(markup(report.units_missing), s['units_missing'])]
     elif long_units:
         units_cell = [_p('UNITS', s['units_label']), _p(markup('In the line'), s['units_missing'])]
@@ -557,9 +585,13 @@ def _code_row(index: int, row: CodeRow, report: PhysicianReport, s: dict) -> lis
     head = (f'<font face="{MONO_REGULAR}" size="9" color="#53645E">{index:02d}</font>&nbsp;&nbsp;&nbsp;'
             f'<font face="{MONO}" size="16" color="#173F35">{markup(row.code, MONO)}</font>&nbsp;&nbsp;&nbsp;'
             f'{markup(row.caption)}')
-    tail = ' · '.join(part for part in (f'Units: {units}' if units is not None and not long_units else
-                                        ('' if long_units else f'Units: {report.units_missing}'),
-                                        row.status, row.evidence_ref) if part)
+    if not row.units_shown:
+        units_part = ''
+    elif units is not None and not long_units:
+        units_part = f'Units: {units}'
+    else:
+        units_part = '' if long_units else f'Units: {report.units_missing}'
+    tail = ' · '.join(part for part in (units_part, row.status, row.evidence_ref) if part)
     flow = [Spacer(1, 14), _p(head, s['row_label']), _p(_value_or_absent(row.label, report), s['row_label'])]
     flow += [_p(markup(detail), s['row_detail']) for detail in details]
     flow += [_p(markup(tail), s['row_detail']), HorizontalRule(space_before=12, space_after=0)]
@@ -657,7 +689,8 @@ def _evidence_flow(report: PhysicianReport, s: dict) -> list:
               _p(markup(report.evidence_identity), s['identity'])]
     header_height = sum(item.wrap(CONTENT_WIDTH, FRAME_HEIGHT)[1] + 20 for item in header)
     long_start = s['quote_long'].spaceBefore + 20 + 3 * s['quote_long'].leading  # spacing, its border, three lines
-    for index, row in enumerate(report.rows, start=1):
+    # release 3: the diagnoses' evidence follows the codes', numbered on from them as their rows are
+    for index, row in enumerate(report.rows + report.diagnosis_rows, start=1):
         # A heading is never left alone at the foot of a page. An unsplittable evidence box travels with it whole;
         # a long quotation (a paragraph, which can split) starts under it, and the page break before the heading
         # guarantees room for the heading and the first lines of that quotation.
@@ -716,6 +749,56 @@ def _scope_and_closing(report: PhysicianReport, s: dict) -> list:
     return [KeepTogether(flow)] if flow else []
 
 
+def _diagnoses_flow(report: PhysicianReport, s: dict) -> list:
+    """Release 3 (R3-17): the Diagnoses section after the codes - its heading, the sentence that the order and the
+    pointers are the coding review's suggestion, and one row per diagnosis, numbered on from the code rows (their
+    evidence follows the codes' under the same numbers). Nothing when the report has no such section."""
+    if not report.diagnoses_heading:
+        return []
+    head = [Spacer(1, 26), _section_heading(report.diagnoses_heading, report.diagnoses_side_note, s)]
+    if _present(report.diagnoses_note):
+        head.append(_p(markup(report.diagnoses_note), s['note']))
+    if not report.diagnosis_rows:
+        return head + [HorizontalRule(space_before=6, space_after=6), _p(markup(report.empty_diagnoses_text), s['empty'])]
+    start = len(report.rows) + 1
+    rows = [_code_row(i, row, report, s) for i, row in enumerate(report.diagnosis_rows, start=start)]
+    flow = [KeepTogether(head + rows[0])] if len(rows[0]) == 1 else head + rows[0]
+    for row in rows[1:]:
+        flow += row
+    return flow
+
+
+def _answer_block(entry: AnswerEntry, s: dict) -> list:
+    """One answer: its question, its sentences, the document's words it rests on (each an exact quotation in its box,
+    with its locator) and, apart and never as a quotation, the coding review's reading."""
+    flow: list = [CondPageBreak(110), Spacer(1, 14), _p(markup(entry.question, BODY_SEMI), s['row_label'])]
+    flow += [_p(markup(line), s['row_detail']) for line in entry.lines if _present(line)]
+    for item in entry.evidence:
+        flow += _quote_block(item, s)
+    if _present(entry.reading):
+        flow.append(_p(markup(entry.reading), s['note']))
+    return flow
+
+
+def _answers_flow(report: PhysicianReport, s: dict) -> list:
+    """Release 3 (R3-17): the answers section - the answers found in the document (a draft) or the answers the coding
+    review used (an approved report) - and the sentence after them, in a shaded box. Nothing when the report has none."""
+    if not report.answers_title:
+        return []
+    flow: list = [Spacer(1, 26), _section_heading(report.answers_title, report.answers_side_note, s),
+                  HorizontalRule(space_before=6, space_after=2)]
+    for entry in report.answers:
+        flow += _answer_block(entry, s)
+    if _present(report.answers_closing):
+        box = Table([[_p(markup(report.answers_closing), s['review_body'])]], colWidths=[CONTENT_WIDTH])
+        box.setStyle(TableStyle([('FONTNAME', (0, 0), (-1, -1), BODY),  # never ReportLab's default Helvetica
+                                 ('BACKGROUND', (0, 0), (-1, -1), REVIEW_SURFACE),
+                                 ('LEFTPADDING', (0, 0), (-1, -1), 16), ('RIGHTPADDING', (0, 0), (-1, -1), 16),
+                                 ('TOPPADDING', (0, 0), (-1, -1), 12), ('BOTTOMPADDING', (0, 0), (-1, -1), 14)]))
+        flow += [Spacer(1, 18), box]
+    return flow
+
+
 def _story(report: PhysicianReport) -> list:
     s = _styles()
     story: list = [
@@ -737,9 +820,11 @@ def _story(report: PhysicianReport) -> list:
     else:
         story += [heading, HorizontalRule(space_before=6, space_after=6),
                   _p(markup(report.empty_rows_text), s['empty'])]
+    story += _diagnoses_flow(report, s)  # release 3: nothing for a report without diagnoses
+    story += _answers_flow(report, s)  # release 3: nothing for a report without answers
     story += _review_flow(report, s)
     story += _record(report, s)
-    if report.rows:
+    if report.rows or report.diagnosis_rows:
         story += _evidence_flow(report, s)
     story += _notes_flow(report, s)
     story += _scope_and_closing(report, s)

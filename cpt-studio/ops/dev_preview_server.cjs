@@ -4,7 +4,7 @@
 // Serves studio/templates/studio/*.html rendered as plain HTML (only the template tags those files use are supported;
 // anything else fails loudly), the files in studio/static/studio/ (the PDF library's as its manifest lists them, with
 // exactly the headers the site sends for them, its own policy included), and a
-// mock of the customer JSON API (client contract customer-2026-11-26) backed by the hand-made customer fixtures in
+// mock of the customer JSON API (client contract customer-2026-11-28) backed by the hand-made customer fixtures in
 // tests/fixtures/customer/. Binds 127.0.0.1 on the port given as --port=N, else on the first free port in 9170-9179.
 // A decision names the coding review the page shows and a line of it, as the server takes it ({round, line, code,
 // action, acknowledgement, note}, and for an Undo the decision it undoes: {..., decision}): a round that is not the
@@ -57,6 +57,23 @@
 // never '*') is answered 304 with no body, as studio.api answers the copy a page holds. A converted Word view's 200 and
 // 304 name the stored conversion served at that read (X-CPT-View-Conversion, document.view_conversion's value), as
 // studio.api names it (integrated refutation round 2, I2-1).
+// Release 3 (ruling D-X-72; FEATURES-SPEC R3-11 to R3-16): the answers POST takes, beside answers, found ([{found_answer,
+// use}]: "Use" or "Not right"), changes ([{found_answer, text}]: an earlier found answer changed in his own words), an
+// answer's chosen_from (a passage chosen in a conflict, its text exactly the option's choice) and service_date (the
+// corrected date, where the document offers it), a send with no typed answer included, as studio.api takes them;
+// anything else is refused as the server refuses it (answersAnswer). POST /__preview__/release3 plays every upload from
+// then on, until the next reset, through the answer step: reading, checking, answering (the answers looked for in the
+// document), then a document with a found answer, a conflict offered as two options and a question not found, two
+// diagnoses with their official-list notes and a line's pointers, and the date of service correctable; the send plays a
+// second round whose earlier answers carry what he used, chose or changed. POST /__preview__/automatic begins, on that
+// upload, the automatic round instead (round.automatic, the answers it used, one of them withdrawn by CPT Studio). POST
+// /__preview__/hold makes a "Use" answer 409 with the hold's sentence until the next reset. Every other document, and
+// every upload before /__preview__/release3, plays as release 2's (the walk's and the speed gate's documents unchanged).
+// A decision may name a diagnosis line of the round shown (R3-9), decided as a code line is: its approval carries the
+// session's diagnosis_acknowledgement, a code line's the acknowledgement, never the other (decisionAnswer). Every send a
+// played document accepts plays one more coding review, numbered one higher than the one the page showed, as the send's
+// 201 answer says - and so does the automatic round - so a second send is round 3, never round 2 again (decisions-3,
+// M-Q5).
 
 const http = require('node:http');
 const fs = require('node:fs');
@@ -384,7 +401,7 @@ const uploads = new Map();  // '<session> <client_key>' -> encounter id
 // converted}: an uploaded or retried document, played forward
 const plays = new Map();
 const reports = new Map();
-const flags = { outdated: false, offline: false, unrecorded: false };
+const flags = { outdated: false, offline: false, unrecorded: false, release3: false, hold: false };
 const NOT_RECORDED = 'This could not be recorded, so nothing was shown.';  // studio/read_audit.py's, word for word
 
 function escapeHtml(value) {
@@ -534,6 +551,9 @@ function reconvert(again = true) {
   });
 }
 
+// The number of the coding review a play shows: its round, or the next one once a send or the automatic round began it.
+const shownRound = play => play.round + (play.answered || play.automatic ? 1 : 0);
+
 // An uploaded or retried document, one stage further on each read of it (advance), with its times taken from the upload
 // or the retry.
 function played(id, advance) {
@@ -542,9 +562,13 @@ function played(id, advance) {
   const now = Date.now();
   const { reading, checking, asking, results } = fixtures;
   const stages = play.reconverted ? [[1, reading], [2, checking], [Infinity, play.again ? reconvertedResults(play.reconverted) : play.reconverted]]
-    : play.answered ? [[2, reading], [4, checking], [Infinity, results]] : [[2, reading], [5, checking], [Infinity, asking]];
+    : play.automatic ? [[2, reading], [4, checking], [Infinity, results]]
+      : play.answered ? [[2, reading], [4, checking], [Infinity, results]]
+        : play.release3 ? [[2, reading], [5, checking], [7, answeringStage()], [Infinity, releaseThreeAsking()]]
+          : [[2, reading], [5, checking], [Infinity, asking]];
   const base = clone(stages.find(([limit]) => play.reads <= limit)[1]);
   const done = !base.progress.busy;
+  const next = play.answered || play.automatic;
   return {
     ...base, id, title: play.title, created_at: iso(play.at), updated_at: iso(now), context: play.context,
     document: {
@@ -552,13 +576,337 @@ function played(id, advance) {
       original_url: play.kind === 'paste' ? null : `/api/encounters/${id}/original`, ...playedView(id, play),
     },
     progress: { ...base.progress, started_at: iso(play.started), server_time: iso(now), finished_at: done ? iso(now - 1000) : null },
-    round: { number: play.round + (play.answered ? 1 : 0), trigger: play.answered ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null },
-    answers: play.answers,
+    round: { number: shownRound(play), trigger: next ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null,
+      automatic: Boolean(play.automatic), found_used: foundUsed(play) },
+    answers: play.automatic ? automaticAnswers(play) : play.answers,
+    // release 3: the corrected date once sent; the date correctable while nothing runs
+    ...(play.release3 ? { service_date_corrected: play.corrected || null, can_correct_date: done } : {}),
   };
+}
+
+// --- release 3 (D-X-72): the answer step's documents and the answers POST, as the server serves and takes them -------
+
+const R3_FOUND = 'f9900000-0000-4000-8000-000000000001';
+const R3_CONFLICT = 'f9900000-0000-4000-8000-000000000002';
+const R3_NOT_FOUND = 'f9900000-0000-4000-8000-000000000003';
+const R3_AUTO_USED = 'f9900000-0000-4000-8000-000000000004';
+const R3_AUTO_WITHDRAWN = 'f9900000-0000-4000-8000-000000000005';
+const HOLD = 'Answers found in the document are paused; answer the question yourself.';  // the server's, word for word
+// the server's sentences for a malformed send, word for word (studio.decisions FOUND_ITEM and FOUND_TWICE, studio.api
+// CORRECTED_DATE_FORM); a stale page's is CHANGED, studio.decisions.ROUND_CHANGED (the lead's decisions-3 A-Q2;
+// refutation round 1, contract-3)
+const FOUND_ITEM = 'Each found answer is named by its id, with use true or false.';
+const FOUND_TWICE = 'Name each found answer once.';
+const DATE_FORM = 'Service date must be a date in YYYY-MM-DD form.';
+// an answer's or a change's text, and a send with nothing in it, as studio.decisions.answer_items and change_send read
+// them before anything is read (refutation round 2, repairs-5): the server's words, word for word
+const NOT_TEXT = 'An answer must be text.';
+const EMPTY = 'An answer cannot be empty. Write it, or leave that question out.';
+const TOO_LONG = 'An answer can be at most 2,000 characters. Shorten it, then send.';
+const CHANGE_ITEM = 'Each change names the found answer it replaces and gives your answer.';
+const NOTHING = 'Write an answer to at least one question, then send.';
+// refutation round 3 (repairs-5's leftovers): the rest of the server's words for an answers POST, word for word -
+// studio.decisions answer_items, _text, _items_of, _named, record_answers and record_changes, studio.jobs.BUSY_MESSAGE
+// and studio.api.api_view's 404 - each read in the server's own order (answersAnswer)
+const NAMES_QUESTION = 'Each answer names the question it answers.';
+const ANSWER_ONCE = 'Answer each question once.';
+const CHOSEN_ITEM = 'Each chosen passage names the found answer it was chosen from.';
+const MAX_ANSWERS = 50;  // studio.decisions.MAX_ANSWERS
+const AT_MOST = `Send at most ${MAX_ANSWERS} answers at once.`;
+const UNSTORABLE = 'An answer contains a NUL character or an invalid Unicode code point; remove it and try again.';
+const TOO_LONG_TO_READ = 'An answer can be at most 20,000 characters.';  // _text's own limit, 10 * Answer.MAX_CHARS
+const NO_QUESTIONS = 'There are no questions to answer now.';
+const STALE_QUESTIONS = 'These questions are no longer asked. Reload the page to see the current questions.';
+const BUSY = 'Wait for processing to finish (or stop it) first.';
+const NOT_FOUND = 'Not found.';  // a found answer named by an id that is no UUID: _found_of's 404, answered with no details
+// Python's white space (str.strip), which is not String.prototype.trim's: it takes U+001C to U+001F and U+0085, and leaves
+// U+FEFF - so a text of a byte-order mark alone is an answer there, and one of a unit separator alone is empty
+const PY_SPACE = '\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const PY_STRIP = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, 'g');
+// studio.decisions.UNSTORABLE ('[\x00\ud800-\udfff]' over code points): a NUL, or a surrogate standing alone
+const UNSTORABLE_TEXT = /\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+const UUID_FORM = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// a date as studio.api._service_date takes one: YYYY-MM-DD and a day of the calendar, year 1 on (date.fromisoformat)
+// (Date.parse is NaN for a month 13 or a day 32, where toISOString would throw; V8 rolls 2026-02-30 over to March)
+const calendarDate = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-01') return false;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+};
+// the answers found in the document a played round was coded with (customer.round_json's found_used): those in force
+// when it started - the automatic round's two among them, the second withdrawn by CPT Studio only since
+const foundUsed = play => (play.answers || []).filter(item => item.kind === 'found' && !item.withdrawn).length + (play.automatic ? 2 : 0);
+// the passages the release-3 documents quote: the colonoscopy note's own lines (SYNTHETIC_DOCUMENTS), so the page can mark them
+const NOTE_LINES = () => SYNTHETIC_DOCUMENTS['synthetic-colonoscopy-note.txt'].pages[0];
+const choiceOf = quote => (quote.page ? `The document says: «${quote.text}» (page ${quote.page})` : `The document says: «${quote.text}»`);
+
+function diagnosisRow(line, letter, code, title) {
+  return { line, letter, code, title, status: 'ready', status_label: 'Ready for approval', reason: 'The provider states it for this encounter.',
+    second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: NOTE_LINES()[4], page: null }],
+    reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-11-05).', checked_on_read: false },
+    decision: null, allowed_actions: ['approve', 'reject'] };
+}
+
+// The round while the answers are looked for in the document: the codes and the second check are in, nothing shown yet.
+function answeringStage() {
+  fixtures = fixtures || loadFixtures();
+  const doc = clone(fixtures.checking);
+  doc.progress = { ...doc.progress, phase: 'answering' };
+  return doc;
+}
+
+// The asking document of release 3: a found answer, a conflict offered as two options, a question not found; two
+// diagnoses and a line's pointers; the date of service correctable.
+function releaseThreeAsking() {
+  fixtures = fixtures || loadFixtures();
+  const doc = clone(fixtures.asking);
+  const lines = NOTE_LINES();
+  const [first, second] = doc.questions;
+  first.found = { id: R3_FOUND, state: 'found', reading: 'The polyp was removed; the note does not say with what.', quotes: [{ text: lines[4], page: null }], options: [] };
+  const passages = [{ text: lines[6], page: null }, { text: lines[3], page: null }];
+  second.found = { id: R3_CONFLICT, state: 'conflicting', reading: null, quotes: passages, options: passages.map(passage => ({ ...passage, choice: choiceOf(passage) })) };
+  doc.questions.push({ id: 'f3100000-0000-4000-8000-000000000009', text: 'Was the bowel preparation adequate?', codes: [], lines: [],
+    found: { id: R3_NOT_FOUND, state: 'not_found', reading: null, quotes: [], options: [] } });
+  doc.diagnoses = [diagnosisRow('D1', 'A', 'K63.5', 'Polyp of colon'), diagnosisRow('D2', 'B', 'Z12.11', 'Encounter for screening for malignant neoplasm of colon')];
+  doc.codes[0].diagnoses = [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D2', code: 'Z12.11' }];
+  doc.can_correct_date = true;
+  return doc;
+}
+
+// The automatic round's earlier answers: the two it used, used by CPT Studio, the second withdrawn by CPT Studio since.
+function automaticAnswers(play) {
+  const lines = NOTE_LINES();
+  const used = (id, question, line, withdrawn) => ({ question, answer: '', by: 'CPT Studio', at: iso(play.started - 60000), kind: 'found', id,
+    quotes: [{ text: lines[line], page: null }], reading: 'The note states it.', withdrawn, can_change: true });
+  return [...(play.answers || []), used(R3_AUTO_USED, 'How was the 12 mm descending colon polyp removed?', 4, null),
+    used(R3_AUTO_WITHDRAWN, 'Was the upper endoscopy performed?', 6, iso(play.started))];
+}
+
+// A send the server refuses: its status and answer ({error, details}; a 404 is {error} alone, as studio.api answers it).
+class SendRefused extends Error {
+  constructor(status, error, details = {}) {
+    super(error);
+    this.status = status;
+    this.answer = details === null ? { error } : { error, details };
+  }
+}
+const refuse = (status, error, details = {}) => { throw new SendRefused(status, error, details); };
+const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);  // a JSON object: a dict
+const pyLength = value => [...value].length;  // len() over code points (a surrogate alone is refused before any length)
+const present = value => value !== undefined && value !== null;  // what data.get(name) is not None reads
+
+// An answer's or a change's text as studio.decisions._text and its callers read it: absent or null is empty; else text,
+// storable and at most 20,000 characters as sent; then stripped of Python's white space - empty, or over 2,000
+// characters, is refused.
+function answerText(value) {
+  const raw = present(value) ? value : '';
+  if (typeof raw !== 'string') refuse(400, NOT_TEXT);
+  if (UNSTORABLE_TEXT.test(raw)) refuse(400, UNSTORABLE);
+  if (pyLength(raw) > 10 * MAX_ANSWER_CHARS) refuse(400, TOO_LONG_TO_READ);
+  const text = raw.replace(PY_STRIP, '');
+  if (!text) refuse(400, EMPTY);
+  if (pyLength(text) > MAX_ANSWER_CHARS) refuse(400, TOO_LONG);
+  return text;
+}
+
+// studio.decisions.answer_items: a list of 1 to 50 answers, each an object naming its question by a text id, then its
+// text, then each question answered once - item by item, in that order.
+function answerItems(value) {
+  if (!Array.isArray(value) || !value.length) refuse(400, NOTHING);
+  if (value.length > MAX_ANSWERS) refuse(400, AT_MOST);
+  const seen = new Set();
+  return value.map(item => {
+    if (!isObject(item) || typeof item.question_id !== 'string') refuse(400, NAMES_QUESTION);
+    const text = answerText(item.text);
+    if (seen.has(item.question_id)) refuse(400, ANSWER_ONCE);
+    seen.add(item.question_id);
+    return { question: item.question_id, text, item };
+  });
+}
+
+// A found answer's id as studio.decisions._canonical reads it, str(uuid.UUID(ident)): the spellings Python's uuid reads
+// in ASCII - letter case, braces, urn:uuid:, hyphens anywhere, white space around, a + sign or a 0x prefix, single
+// underscores between digits - in the canonical form; anything else as written (studio.decisions._found_of then answers
+// 404). Python's int() also reads a digit of another script (U+0661, U+FF10, ...), which no page or tool writes: the
+// preview keeps such an id as written, and answers it 404 where the server reads it.
+function canonicalId(ident) {
+  const hex = ident.split('urn:').join('').split('uuid:').join('').replace(/^[{}]+|[{}]+$/g, '').split('-').join('');
+  const digits = pyLength(hex) === 32
+    ? new RegExp(`^[${PY_SPACE}]*\\+?(?:0[xX]_?)?([0-9a-fA-F](?:_?[0-9a-fA-F])*)[${PY_SPACE}]*$`).exec(hex) : null;
+  if (!digits) return ident;
+  const value = digits[1].split('_').join('').toLowerCase().padStart(32, '0');
+  return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
+}
+
+// studio.decisions._named and _items_of: a found answer named by a non-empty text (canonical), and a send's found or
+// changes - none when absent or null, else a list of at most 50.
+const namedId = (value, message) => (typeof value === 'string' && value ? canonicalId(value) : refuse(400, message));
+function itemsOf(value, message) {
+  if (!present(value)) return [];
+  if (!Array.isArray(value)) refuse(400, message);
+  if (value.length > MAX_ANSWERS) refuse(400, AT_MOST);
+  return value;
+}
+
+// studio.decisions.release_3_send: a service_date that is not null, a found or changes that is not [], or an answer
+// with a chosen_from. Any other send is release 2's, answered exactly as release 2 answers it (record_answers).
+const releaseThreeSend = body => present(body.service_date)
+  || ['found', 'changes'].some(name => present(body[name]) && !(Array.isArray(body[name]) && body[name].length === 0))
+  || (Array.isArray(body.answers) && body.answers.some(item => isObject(item) && present(item.chosen_from)));
+
+// studio.decisions.change_send: the typed answers (when there are any) read as release 2 reads them, then each one's
+// chosen_from, then found, then changes; every found answer named once across the three; something to record.
+function changeSend(body, date) {
+  const raw = body.answers;
+  const typed = present(raw) && !(Array.isArray(raw) && raw.length === 0) ? answerItems(raw) : [];
+  const items = typed.map(entry => ({ ...entry, chosen: present(entry.item.chosen_from) ? namedId(entry.item.chosen_from, CHOSEN_ITEM) : null }));
+  const found = itemsOf(body.found, FOUND_ITEM).map(item => {
+    if (!isObject(item) || typeof item.use !== 'boolean') refuse(400, FOUND_ITEM);
+    return { id: namedId(item.found_answer, FOUND_ITEM), use: item.use };
+  });
+  const changes = itemsOf(body.changes, CHANGE_ITEM).map(item => {
+    if (!isObject(item)) refuse(400, CHANGE_ITEM);
+    return { id: namedId(item.found_answer, CHANGE_ITEM), text: answerText(item.text) };
+  });
+  const named = [...found.map(item => item.id), ...changes.map(item => item.id), ...items.map(item => item.chosen).filter(Boolean)];
+  if (new Set(named).size !== named.length) refuse(400, FOUND_TWICE);
+  if (!items.length && !found.length && !changes.length && !date) refuse(400, NOTHING);
+  return { items, found, changes, date };
+}
+
+// Typed answers need the latest round done and asking them (studio.decisions.record_answers and record_changes):
+// {question id: question} of what it asks.
+function askedBy(doc, items) {
+  const asked = doc.round && doc.progress?.phase === 'done' ? new Map((doc.questions || []).map(question => [question.id, question])) : new Map();
+  if (!asked.size) refuse(409, NO_QUESTIONS);
+  if (items.some(item => !asked.has(item.question))) refuse(409, STALE_QUESTIONS);
+  return asked;
+}
+
+// Whether ICD-10 is on for the document, as far as what it serves says: it offers the correction (an owner or reviewer,
+// ICD-10 on, nothing running), or it is one of this preview's release-3 plays (ICD-10 on) while a job runs.
+const icd10On = doc => doc.can_correct_date === true || (doc.progress?.busy === true && plays.get(doc.id)?.release3 === true);
+
+// POST answers, as studio.api takes it (R3-14), its checks in the server's order and words: [status, answer]; a send the
+// document accepts is played forward.
+function answersAnswer(doc, body, session) {
+  let send;
+  try {
+    send = checkedSend(doc, body);
+  } catch (error) {
+    if (error instanceof SendRefused) return [error.status, error.answer];
+    throw error;
+  }
+  const { items, found, changes, date, offered, earlier } = send;
+  // the round this send starts is coded with every found answer in force after it (customer.round_json's found_used,
+  // which the server reads from the round's context 'found': lane A's phase A2, R3-12 - a server without it answers 0)
+  const gone = new Set([...found.filter(item => !item.use).map(item => item.id), ...changes.map(item => item.id)]);
+  const used = [...earlier.values()].filter(item => !item.withdrawn && !gone.has(item.id)).length + found.filter(item => item.use).length;
+  const play = plays.get(doc.id);
+  if (play) {
+    const at = iso(Date.now());
+    const by = session.user.label;
+    const questions = new Map((doc.questions || []).map(question => [question.id, question]));
+    const row = (question, answer, extra = {}) => ({ question, answer, by, at, kind: 'practice', id: crypto.randomUUID(), quotes: [], reading: null, withdrawn: null, can_change: false, ...extra });
+    // a send of release 2's shape plays as release 2's did (its answers alone); a release-3 send keeps the answers in force
+    const kept = found.length || changes.length || date ? (play.answers || []).filter(item => !gone.has(item.id)) : [];
+    play.answers = [...kept,
+      ...items.map(item => {
+        const option = item.chosen === null ? null : offered.get(item.chosen).found.options.find(entry => entry.choice === item.text);
+        return row(questions.get(item.question).text, item.text, option ? { kind: 'chosen', quotes: [{ text: option.text, page: option.page ?? null }] } : {});
+      }),
+      ...found.filter(item => item.use).map(item => {
+        const question = offered.get(item.id);
+        return row(question.text, '', { kind: 'found', id: item.id, quotes: question.found.quotes, reading: question.found.reading, can_change: true });
+      }),
+      ...changes.map(item => row(earlier.get(item.id).question, item.text))];
+    if (date) play.corrected = { date, by, at };
+    // the round this send starts is one more than the round the page showed, so every later send moves it again
+    play.round = shownRound(play);
+    play.answered = true;
+    play.automatic = false;
+    play.reads = 0;
+    play.started = Date.now() + 1000;
+  }
+  return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false, found_used: used } }];
+}
+
+// An answers POST checked as the server checks it, in its order (studio.api.answers, then studio.decisions:
+// release 2's send through answer_items and record_answers; any other through the date, change_send and
+// record_changes): the send, with what it names of the document - or SendRefused.
+function checkedSend(doc, body) {
+  const offered = new Map((doc.questions || []).filter(question => question.found).map(question => [question.found.id, question]));
+  const earlier = new Map((doc.answers || []).filter(item => item.kind === 'found').map(item => [item.id, item]));
+  const busy = doc.progress?.busy === true;  // studio.jobs.busy: a job of the document queued or running
+  if (!releaseThreeSend(body)) {
+    const items = answerItems(body.answers);
+    askedBy(doc, items);
+    if (busy) refuse(409, BUSY);
+    return { items: items.map(item => ({ ...item, chosen: null })), found: [], changes: [], date: '', offered, earlier };
+  }
+  const date = present(body.service_date) ? body.service_date : '';
+  if (present(body.service_date) && !calendarDate(date)) refuse(400, DATE_FORM);  // an empty one too (D-X-64)
+  const send = changeSend(body, date);
+  const { items, found, changes } = send;
+  if (date && !icd10On(doc)) refuse(409, CHANGED);  // the page offered a correction this practice no longer allows (A-Q2)
+  // every found answer named must be the document's: an id that is no UUID names none (_found_of: 404, no details). A
+  // UUID naming no found answer of the document is 404 there too, but the preview knows only the found answers the
+  // page lists, so it answers such an id as a found answer it no longer offers: 409 CHANGED, as below
+  const ids = [...found.map(item => item.id), ...changes.map(item => item.id), ...items.map(item => item.chosen).filter(Boolean)];
+  if (ids.some(id => !UUID_FORM.test(id))) refuse(404, NOT_FOUND, null);
+  if (items.length) askedBy(doc, items);
+  if (busy) refuse(409, BUSY);
+  if (!doc.round) refuse(409, CHANGED);
+  // the correction in force sent again alone: a page left open (refutation round 1, A-r1-idempotent-3)
+  if (date && date === doc.service_date_corrected?.date && !items.length && !found.length && !changes.length) refuse(409, CHANGED);
+  for (const item of items) {
+    // a chosen passage: one of the options the latest round offers that very question (studio.fable.answers.options)
+    const own = item.chosen === null ? null : offered.get(item.chosen);
+    if (item.chosen !== null && !(own && own.id === item.question && own.found.state === 'conflicting'
+                                  && own.found.options.some(option => option.choice === item.text))) refuse(409, CHANGED);
+  }
+  if (found.some(item => item.use) && flags.hold) refuse(409, HOLD);
+  for (const item of found) {
+    // "Use" names a found answer of this round nobody acted on; "Not right" such a one, or an earlier one in force
+    const fresh = offered.get(item.id)?.found.state === 'found';
+    const inForce = earlier.has(item.id) && !earlier.get(item.id).withdrawn;
+    if (!(fresh || (!item.use && inForce))) refuse(409, CHANGED);
+  }
+  for (const item of changes) {
+    if (earlier.get(item.id)?.can_change !== true) refuse(409, CHANGED);  // in force or withdrawn
+  }
+  // a question used and answered in one send (studio.decisions.ANSWER_ONCE)
+  const typedQuestions = new Set(items.map(item => item.question));
+  if (found.some(item => item.use && typedQuestions.has(offered.get(item.id).id))) refuse(400, ANSWER_ONCE);
+  return { ...send, offered, earlier };
+}
+
+// POST retry, as studio.api takes it: [status, answer] - the act answers customer.round_json, every key of the contract's
+// round with it (refutation round 1, contract-4); a document that offers Retry is played forward from here, as an upload
+// is: a new coding review of it (an earlier review's first), coded with the found answers in force (none withdrawn)
+function retryAnswer(doc) {
+  if (!doc.progress?.can_retry) return [409, { error: 'This document cannot be retried right now.', details: {} }];
+  const number = (doc.round?.number || 0) + 1;
+  const answers = doc.answers || [];
+  startPlay(doc.id, {
+    at: Date.parse(doc.created_at), answers, round: number, trigger: 'retry', title: doc.title,
+    name: doc.document.name, kind: doc.document.kind, mediaType: doc.document.media_type, size: doc.document.size, context: doc.context,
+  });
+  return [201, { round: { number, trigger: 'retry', finished_at: null, automatic: false, found_used: foundUsed({ answers }) } }];
+}
+
+// POST /__preview__/automatic: the played upload's next coding review is the automatic one (R3-12), numbered one higher
+// than the one it shows, as a send's is; false when no upload was played through the answer step.
+function beginAutomatic(id) {
+  const play = plays.get(id);
+  if (!play?.release3) return false;
+  Object.assign(play, { round: shownRound(play), automatic: true, answered: false, reads: 0, started: Date.now() + 1000 });
+  return true;
 }
 
 // A document by id: a played one (only a read of the document itself moves it on), else a fixture.
 function encounterFor(id, advance = false) {
+  fixtures = fixtures || loadFixtures();
   if (plays.has(id)) return played(id, advance);
   return fixtures.byId.get(id) || null;
 }
@@ -609,7 +957,7 @@ async function handleApi(req, res, url) {
     const shown = documentFor({ document: { name: file, kind: file ? 'upload' : 'paste', media_type: mediaType } });
     uploads.set(`${agent ? 'agent' : 'human'} ${key}`, id);
     startPlay(id, {
-      at: Date.now(), answers: [], round: 1, trigger: 'upload',
+      at: Date.now(), answers: [], round: 1, trigger: 'upload', release3: flags.release3,
       title: file ? file.replace(/\.(pdf|docx|txt)$/i, '') : 'Pasted clinical text', name: file || null, kind: file ? 'upload' : 'paste',
       mediaType, size: documentBytes(shown).bytes.length,
       context: { service_date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null, insurance },
@@ -677,17 +1025,20 @@ function latestFinished(doc, round) {
 }
 
 // [status, payload] of POST decisions on `doc`, as the server answers it: 409 CHANGED unless `round` is the number of the
-// document's latest coding review, that review has finished, `line` is one of its lines and `code` is that line's code;
-// then the line's own allowed actions, the exact approval statement, and for an Undo the id of the line's current
-// decision (an Undo naming another one is 409 CHANGED: it would undo a decision the member never saw). Nothing here
-// changes a fixture.
+// document's latest coding review, that review has finished, `line` is one of its lines - a code line, or (release 3,
+// R3-9) a diagnosis line - and `code` is that line's code; then the line's own allowed actions, the exact approval
+// statement of its kind (a diagnosis's diagnosis_acknowledgement, a code's acknowledgement, never the other), and for
+// an Undo the id of the line's current decision (an Undo naming another one is 409 CHANGED: it would undo a decision
+// the member never saw). Nothing here changes a fixture.
 function decisionAnswer(doc, body, session) {
-  const line = latestFinished(doc, body.round) ? (doc.codes || []).find(item => item.line === body.line) : null;
+  const diagnoses = doc.diagnoses || [];
+  const line = latestFinished(doc, body.round) ? [...(doc.codes || []), ...diagnoses].find(item => item.line === body.line) : null;
   if (!line || line.code !== body.code) return [409, { error: CHANGED, details: {} }];
   if (!ACTIONS.has(body.action)) return [400, { error: 'Choose approve, reject or undo.', details: {} }];
   if (!line.allowed_actions.includes(body.action)) return [409, { error: 'This action is not available for this line right now.', details: {} }];
   if (body.action === 'revoke' && (typeof body.decision !== 'string' || body.decision !== line.decision?.id)) return [409, { error: CHANGED, details: {} }];
-  if (body.action === 'approve' && body.acknowledgement !== session.acknowledgement) return [400, { error: 'An approval needs the exact confirmation statement.', details: {} }];
+  const attestation = diagnoses.includes(line) ? session.diagnosis_acknowledgement : session.acknowledgement;
+  if (body.action === 'approve' && body.acknowledgement !== attestation) return [400, { error: 'An approval needs the exact confirmation statement.', details: {} }];
   return [201, { line: line.line, code: line.code, id: crypto.randomUUID(), action: body.action, by: session.user.label, at: iso(Date.now()), note: typeof body.note === 'string' ? body.note : '' }];
 }
 
@@ -721,22 +1072,8 @@ function reportFile(id) {
 
 function handleChange(res, doc, action, body, session) {
   if (action === 'answers') {
-    const answers = Array.isArray(body.answers) ? body.answers : [];
-    if (!answers.length) return apiError(res, 400, 'Write an answer to at least one question.');
-    const questions = new Map((doc.questions || []).map(question => [question.id, question]));
-    for (const answer of answers) {
-      if (!questions.has(answer?.question_id)) return apiError(res, 409, 'A question is no longer asked. Reload the page.');
-      const value = typeof answer.text === 'string' ? answer.text.trim() : '';
-      if (!value || [...value].length > MAX_ANSWER_CHARS) return apiError(res, 400, 'Each answer needs text, up to 2,000 characters.');
-    }
-    const play = plays.get(doc.id);
-    if (play) {
-      play.answered = true;
-      play.reads = 0;
-      play.started = Date.now() + 1000;
-      play.answers = answers.map(answer => ({ question: questions.get(answer.question_id).text, answer: answer.text.trim(), by: session.user.label, at: iso(Date.now()) }));
-    }
-    return json(res, 201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null } });
+    const [status, payload] = answersAnswer(doc, body, session);
+    return json(res, status, payload);
   }
   if (action === 'decisions') {
     const [status, payload] = decisionAnswer(doc, body, session);
@@ -745,14 +1082,8 @@ function handleChange(res, doc, action, body, session) {
   if (action === 'stop') return doc.progress?.can_stop ? json(res, 200, { stopped: true }) : apiError(res, 409, 'Nothing is running for this document.');
   if (action === 'resume') return doc.progress?.can_resume ? json(res, 201, { resumed: true }) : apiError(res, 409, 'There is nothing to resume for this document.');
   if (action === 'retry') {
-    if (!doc.progress?.can_retry) return apiError(res, 409, 'This document cannot be retried right now.');
-    // a new coding review of the document (an earlier review's first): played forward from here, as an upload is
-    const number = (doc.round?.number || 0) + 1;
-    startPlay(doc.id, {
-      at: Date.parse(doc.created_at), answers: doc.answers || [], round: number, trigger: 'retry', title: doc.title,
-      name: doc.document.name, kind: doc.document.kind, mediaType: doc.document.media_type, size: doc.document.size, context: doc.context,
-    });
-    return json(res, 201, { round: { number, trigger: 'retry', finished_at: null } });
+    const [status, payload] = retryAnswer(doc);
+    return json(res, status, payload);
   }
   const [status, payload] = reportAnswer(doc, body);
   return json(res, status, payload);
@@ -772,6 +1103,21 @@ async function handle(req, res) {
     flags.outdated = false;
     flags.offline = false;
     flags.unrecorded = false;
+    flags.release3 = false;
+    flags.hold = false;
+    return send(res, 204, '');
+  }
+  // release 3 (D-X-72): uploads played through the answer step; the automatic round on the played upload; the hold
+  if (req.method === 'POST' && url.pathname === '/__preview__/release3') {
+    flags.release3 = true;
+    return send(res, 204, '');
+  }
+  if (req.method === 'POST' && url.pathname === '/__preview__/hold') {
+    flags.hold = true;
+    return send(res, 204, '');
+  }
+  if (req.method === 'POST' && url.pathname === '/__preview__/automatic') {
+    if (!beginAutomatic(fixtures.reading.id)) return send(res, 409, 'Upload a document after POST /__preview__/release3 first.');
     return send(res, 204, '');
   }
   if (req.method === 'POST' && url.pathname === '/__preview__/outdated') {
@@ -856,4 +1202,6 @@ if (require.main === module) {
 }
 
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
-  viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE };
+  viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
+  answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays,
+  retryAnswer };

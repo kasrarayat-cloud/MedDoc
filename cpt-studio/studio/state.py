@@ -9,6 +9,12 @@ Read from the latest coding round only:
   needs_review when a needs_review line has no current approve or reject; else ready when a ready line has none; else
   reviewed when the reviewer decided every ready and needs_review line; else no_codes.
 An encounter with no coding round (one recorded before this path) keeps the state it has.
+
+Release 3 (R3-9; D430, D-F-51): a round coded with ICD-10 on also has diagnosis lines (CodingRound.diagnoses: D1..Dn,
+E1..Ek), and they count as code lines do - one statement of derive reads them (diagnosis_lines) - except a diagnosis
+whose code no CodeDecision can hold (decidable_code), which counts as not_supported, so it never keeps a document in
+the queue. A round without diagnoses derives exactly as release 2's (tests/test_state.py keeps release 1's oracle).
+The decision limits live here, where studio.decisions (which imports this module) and derive both read them.
 """
 from __future__ import annotations
 
@@ -19,6 +25,8 @@ from django.utils import timezone
 
 from . import models
 
+CODE_CHARS = 8  # CodeDecision.code holds at most this many characters
+LINE_CHARS = 4  # and CodeDecision.line this many (L1..L999, M1..M999, and from release 3 D1..D999, E1..E999)
 PROCESSING, STOPPED, FAILED = 'processing', 'stopped', 'failed'
 AWAITING_ANSWER, NEEDS_REVIEW, READY, REVIEWED, NO_CODES = (
     'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes')
@@ -60,6 +68,25 @@ def current_decisions(round_) -> dict[str, models.CodeDecision]:
     return current_of(decisions_of(round_))
 
 
+def decidable_code(row) -> str:
+    """The code a decision on ``row`` (a round's code or diagnosis row) is recorded under, or '' when none can be: its
+    code and its line must both fit a CodeDecision (studio.decisions reads it here: one rule for the decisions, the
+    state and the page)."""
+    code = row.get('code') if isinstance(row, dict) else None
+    line = row.get('line') if isinstance(row, dict) else None
+    if not (isinstance(line, str) and line.strip() and len(line) <= LINE_CHARS):
+        return ''
+    return code if isinstance(code, str) and code.strip() and len(code) <= CODE_CHARS else ''
+
+
+def diagnosis_lines(round_) -> list:
+    """The diagnosis rows of ``round_`` (release 3, R3-9) as the state counts them: as code lines, except one whose code
+    no CodeDecision can hold (decidable_code), which counts as not_supported (D-F-51) - a copy, the stored row is never
+    changed. An empty list for a round without diagnoses (coded with ICD-10 off, or before release 3)."""
+    rows = round_.diagnoses if isinstance(round_.diagnoses, list) else []
+    return [row if decidable_code(row) else {**row, 'status': 'not_supported'} for row in rows if isinstance(row, dict)]
+
+
 def compute(encounter) -> Optional[str]:
     """The state ``encounter`` reads now, or None when it has no coding round."""
     return derive(latest_round(encounter))
@@ -77,7 +104,7 @@ def derive(round_, current=None) -> Optional[str]:
         return STOPPED
     if round_.state != Round.DONE:
         return FAILED
-    codes = [code for code in round_.codes or () if isinstance(code, dict)]
+    codes = [code for code in round_.codes or () if isinstance(code, dict)] + diagnosis_lines(round_)
     if any(code.get('status') == 'needs_answer' for code in codes):
         return AWAITING_ANSWER
     decided = {line for line, decision in (current if current is not None else current_decisions(round_)).items()

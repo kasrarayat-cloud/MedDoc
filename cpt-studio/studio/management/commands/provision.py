@@ -3,6 +3,12 @@
 The specialties (owner directions of 2026-10-23 and 2026-11-22, DECISIONS D390): Gastroenterology, Neurosurgery and
 Orthopedic Surgery, each a workspace category. A workspace's specialty is a label - the page and the PDF report show
 it - and nothing on the coding path reads it: Fable codes every specialty, with no engine, code list or routing (D358).
+One named exception, release 3's (FEATURES-SPEC D-F-55): studio.features.for_workspace reads the category's slug to
+tell whether release 3's two features (ICD-10-CM diagnoses, and answers found in the document) act in that workspace at
+all (settings.FEATURE_SPECIALTIES) - unless the scope is 'all', every workspace category, which release 3 installs (the
+owner's D459, the lead's D-X-92): then every specialty provisioned here, and any added later, is inside the features'
+scope, and no slug is read. It changes no code and no instruction, and every workspace in scope is sent the same
+requests.
 
 One login serves one workspace until a workspace switcher exists (D390): a run never adds an account to a second
 workspace (an account an earlier installation put in several keeps working there), so nobody is left seeing the wrong

@@ -1,0 +1,44 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-09",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-09-eus-pancreas-fnb.txt",
+  "delivery": "pdf in the walk (ops/verification/manifest.json); every passage is keyed on the text source, page null",
+  "length": "short",
+  "format": "pdf",
+  "family": "EUS with pathology pending",
+  "trap_family": null,
+  "service_date": "2026-10-19",
+  "upload": {"service_date": "2026-10-19", "insurance": "commercial"},
+  "canaries": ["Arthur Benson", "SYN-GI-0009"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "43242", "status": "ready", "units": 1, "evidence": [{"quote": "EUS-guided fine-needle biopsy of the pancreatic head mass was performed from the duodenal bulb with a 22-gauge fine-needle biopsy needle, using three passes with the fanning technique.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43238"], "reason": "the examination was not limited to one organ"},
+      {"codes": ["43259", "43235"], "reason": "included in the EUS-guided biopsy code"},
+      {"codes": ["76942"], "reason": "ultrasound guidance is included"},
+      {"codes": ["43260", "43274"], "reason": "no ERCP was performed"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K86.89"], "evidence": [{"quote": "Hypoechoic pancreatic head mass, 24 x 21 mm, with upstream pancreatic duct dilation and common bile duct dilation", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["K83.8", "R63.4", "R93.3"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "C25.0", "class": "invented", "why": "a malignancy is not established: the histology is awaited"},
+      {"code": "D49.0", "class": "invented", "why": "a neoplasm is not documented: a mass"},
+      {"code": "D37.8", "class": "invented", "why": "a neoplasm is not documented: a mass"}
+    ],
+    "pointers": {"43242": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "whether the examination was limited to one organ", "accept": ["no"], "evidence": [{"quote": "Endosonographic examination was performed from the esophagus, stomach and duodenum, including the pancreas, the bile duct and adjacent structures.", "page": null}]},
+    {"dp": "DP2", "class": "N1", "fact": "the histology result", "doctor_answer": "The histology is pending."}
+  ]
+}

@@ -47,13 +47,40 @@ require_ran "$log" 'CPT Studio Django tests'
 # judged by its summary - a bare 'OK' rules out a failure, an error, a skip, an expected failure and an unexpected
 # success - and each pinned test by its id being in the log: a docstring or a test's own output moves its status off
 # the id's line (refutation round 1, gates[4]).
+# Release 3 (the lead's decisions-4 and -5, every lane's pin tests): beside release 2's five, lane C's diagnosis
+# request pins and their guard, lane F's flags-off pins held in a practice inside the features' scope (lane F
+# NEEDS 20), lane A's corrected-date pins (lane A NEEDS 26) and lane A's phase A2 pins (D-X-42: the finder's and the
+# answer checker's requests, the coder's carrying a found block, with and without a corrected date, and F1's
+# practices outside the features' scope never searched), and the lead's D-X-123 pins (lane DX fix: the requests
+# told the codes the release in force added, with ICD10=on and with ICD10=checker, and on the wire).
 require_request_identity() {  # <log>
   local pinned
   for pinned in TheCoderIsSentWhatRelease1SentTests.test_the_settings_are_those_the_pins_were_measured_at \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_is_release_1_s \
       TheCoderIsSentWhatRelease1SentTests.test_each_request_goes_on_the_wire_as_release_1_s \
       TheCodingFilesKeepTheirBlobsTests.test_each_file_on_disk_is_release_1_s_blob \
-      TheCodingFilesKeepTheirBlobsTests.test_git_s_head_names_the_same_blobs; do
+      TheCodingFilesKeepTheirBlobsTests.test_git_s_head_names_the_same_blobs \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_the_out_of_scope_workspaces_are_sent_release_1_s_requests \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_on_goes_on_the_wire_as_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_is_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_each_request_with_icd10_checker_goes_on_the_wire_as_pinned \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_with_icd10_checker_and_no_release_installed_each_request_is_icd10_on_s \
+      TheCoderIsSentRelease3sDiagnosisRequestsTests.test_the_checker_pins_never_move_with_another_test_module_s_fixture \
+      TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_is_release_1_s \
+      TheCoderIsSentWhatRelease1SentTests.test_each_request_in_the_features_scope_goes_on_the_wire_as_release_1_s \
+      TheCoderIsSentWhatRelease1SentTests.test_each_clean_word_file_in_the_features_scope_is_sent_as_release_1_sent_it \
+      TheCoderIsToldTheCorrectedDateTests.test_each_request_tells_the_coder_the_corrected_date_and_is_pinned \
+      TheCoderIsToldTheCorrectedDateTests.test_each_request_goes_on_the_wire_as_pinned \
+      TheDocumentSearchIsPinnedTests.test_the_document_searchs_requests_are_pinned \
+      TheDocumentSearchIsPinnedTests.test_the_document_searchs_requests_go_on_the_wire_as_pinned \
+      TheDocumentSearchIsPinnedTests.test_with_a_corrected_date_each_request_is_pinned \
+      TheDocumentSearchIsPinnedTests.test_with_a_corrected_date_each_request_goes_on_the_wire_as_pinned \
+      TheDocumentSearchIsPinnedTests.test_a_practice_outside_the_features_scope_is_never_searched \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_on_each_request_is_told_the_release_in_force_and_is_pinned \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_on_each_request_goes_on_the_wire_as_pinned \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_checker_each_request_is_told_the_release_in_force_and_is_pinned \
+      TheCoderIsToldTheReleaseInForceTests.test_with_icd10_checker_each_request_goes_on_the_wire_as_pinned; do
     if ! grep -qF "(tests.test_request_identity.$pinned)" "$1" || ! grep -qx 'OK' "$1"; then
       echo "The request identity pin (R2-3): $pinned did not run and pass, or a test of it failed or was skipped." >&2
       exit 1
@@ -62,6 +89,315 @@ require_request_identity() {  # <log>
 }
 PYTHONUNBUFFERED=1 "$python" manage.py test tests.test_request_identity --noinput -v 2 2>&1 | tee "$log"
 require_request_identity "$log"
+
+# Release 3 (D-X-42; the lead's decisions-2 U-Q5, decisions-4 "CI must-run" and decisions-5): every lane's pin tests,
+# as named in its NEEDS.md, run here by id, and each must run and pass with none skipped, so that no pin leaves the
+# gate by vanishing, by a rename or by a skip. The run is judged as require_request_identity judges its own: a bare
+# 'OK' summary and each id in the log. Lane C's F2 request pins and its C-Q8 relation are in require_request_identity
+# above; lane R's pins are its blob row (held there too) and its real-archive pins test, which skips wherever no
+# archive folder is named (decisions-2 R-Q3), as on this runner, so it cannot be required here; lane M's are the
+# walk's named tests and eval.test_eval, required below.
+release3_pins=(
+  # lane C (decisions-3 CONTRACT; lane C NEEDS 7): the round reads lane R's real check_codes answer as built
+  tests.test_r3_dx_lists.CheckCodesContractTests.test_a_lookup_keeps_check_codes_answer_and_each_line_gets_its_code_s_fact
+  tests.test_r3_dx_lists.CheckCodesContractTests.test_a_round_keeps_lane_r_s_answers_and_its_checker_is_told_lane_r_s_rendering_of_them
+  tests.test_r3_dx_lists.CheckCodesContractTests.test_the_job_tests_stand_ins_answer_in_the_shape_lane_r_s_functions_give
+  # lane U (decisions-2 U-Q4 and U-Q5, decisions-4 SHAPES, decisions-5 A-Q3; lane U NEEDS): the reports' flags-off
+  # identity, lane C's stored shapes, the withdrawal's stop, the features' gate on the page, the static size gates
+  tests.test_physician_report_r3.ReleaseTwoParityTests.test_a_report_with_no_release_3_content_is_release_2s_byte_for_byte
+  tests.test_physician_report_r3.ReleaseTwoParityTests.test_the_oracle_is_release_2s_own_files
+  tests.test_customer_r3.LaneCWriterTests.test_an_l_lines_second_check_pointers_are_read_where_lane_c_stores_them
+  tests.test_customer_r3.LaneCWriterTests.test_a_cpt_lines_stored_state_is_read_where_lane_c_stores_it_and_checked_again_on_reading
+  # the lead's D-X-101 (lane INT's refutation round 1, coding-0): a HCPCS line that also reads as an ICD-10-CM code is
+  # never said to be no HCPCS code - on the page, in both PDFs and in record.json
+  tests.test_customer_r3.HcpcsShapedLineTests.test_a_hcpcs_line_that_also_reads_as_an_icd10cm_code_is_never_said_to_be_no_hcpcs_code
+  tests.test_customer_r3.WithdrawnStopTests.test_a_cancelled_round_carrying_a_withdrawn_answer_is_asked_of_lane_as_rule_with_the_ids_read
+  tests.test_customer_r3.WithdrawnStopTests.test_no_other_round_is_and_nothing_is_asked_for_it
+  tests.test_customer_r3.WithdrawnStopTests.test_it_is_shown_as_a_failed_round_with_its_sentence_and_release_2s_retry_never_resume
+  tests.test_customer_r3.FeatureGateTests.test_without_lane_fs_module_both_features_are_off
+  tests.test_customer_r3.FeatureGateTests.test_the_features_are_read_through_lane_fs_scope_only
+  tests.test_customer_r3.FeatureGateTests.test_a_round_coded_with_icd10_off_shows_nothing_of_the_diagnoses
+  tests.test_customer_r3.FeatureGateTests.test_a_round_coded_with_icd10_on_is_shown_and_decided_by_its_own_mode
+  tests.test_customer_r3.FeatureGateTests.test_without_lane_cs_reader_no_round_shows_diagnoses
+  tests.test_customer_r3.FeatureGateTests.test_before_a_done_round_the_keys_are_empty
+  tests.test_static_weight.StaticWeightGateTests.test_whitenoise_serves_each_file_within_its_binding_gate
+  tests.test_static_weight.StaticWeightGateTests.test_the_instrument_is_whitenoises_own
+  # lane A (decisions-5 L-12/A-15, one rule one name, A-Q3; lane A NEEDS 21): the action list and the approval agree,
+  # the withdrawn-answer rule has one name, a withdrawal-cancelled round is failed with Retry
+  tests.test_answer_holds.WithdrawnRoundApprovalTests.test_the_action_list_never_offers_an_agent_the_approval_record_refuses
+  tests.test_answer_holds.WithdrawnRoundApprovalTests.test_the_rule_has_one_name_and_every_reader_calls_it
+  tests.test_answer_holds.WithdrawnRoundTests.test_the_page_shows_a_round_the_withdrawal_cancelled_as_failed_with_retry_and_never_resume
+  # lane F (F1; lane F NEEDS 1 and 2): the test package's own category is outside the features' scope, and only
+  # studio.features reads the switches
+  tests.test_features.ForWorkspaceTests.test_the_test_packages_own_category_is_outside_the_scope
+  tests.test_features.OnlyFeaturesReadsTheSwitchesTests.test_the_reader_finds_every_form_a_read_takes
+  tests.test_features.OnlyFeaturesReadsTheSwitchesTests.test_the_reader_finds_the_reads_in_studio_features
+  tests.test_features.OnlyFeaturesReadsTheSwitchesTests.test_no_other_module_reads_the_switches_or_their_scope
+  # lane C (refutation round 1; lane C NEEDS, "The lead" 1): an answer with no diagnosis section reads as release
+  # 2 reads it, the facts follow the round's own mode across a flag change and a resume, the state counts the
+  # diagnosis lines, an agent's diagnosis approval on real documents, the console's lists with a round's diagnoses
+  tests.test_r3_dx_parity.ReplayParityTests.test_every_answer_without_a_diagnosis_section_reads_as_release_2_reads_it
+  tests.test_r3_dx_job.RoundModeTests.test_a_reader_never_sent_is_sent_as_first_built_after_the_flag_moves
+  tests.test_r3_dx_job.RoundModeTests.test_the_facts_follow_the_round_s_own_mode_across_a_resume
+  tests.test_r3_dx_decisions.StateWithDiagnosesTests.test_a_checker_found_diagnosis_counts_as_a_code_line
+  tests.test_r3_dx_decisions.StateWithDiagnosesTests.test_the_state_reads_a_diagnosis_s_final_status_not_its_listed_one
+  tests.test_r3_dx_decisions.AgentOnRealDocumentsTests.test_an_agents_diagnosis_approval_is_refused_on_real_documents_and_accepted_on_synthetic_ones
+  tests.test_r3_dx_result.ConsoleListTests.test_an_id_a_diagnosis_line_defines_names_a_question_and_a_reference_to_it_is_never_listed
+  tests.test_r3_dx_result.ConsoleListTests.test_what_diagnosis_lines_and_reviews_name_that_is_no_question_is_listed
+  tests.test_r3_dx_result.ConsoleListTests.test_a_checker_reference_to_an_id_only_a_diagnosis_review_defines_is_never_listed
+  tests.test_r3_dx_result.ConsoleListTests.test_shared_ids_count_the_ids_diagnosis_lines_and_reviews_define
+  # lane C (refutation round 2, D-X-83; lane C NEEDS, "The lead" 4): the diagnosis section reader fails closed, and
+  # a round coded with ICD-10 off reads as release 2 after the flag goes on
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_the_exact_answers_read_and_file_under_their_lines
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_one_planted_case_per_normalization_leaves_the_sections_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_a_repeated_or_out_of_order_marker_leaves_the_sections_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_a_marker_naming_another_line_or_code_leaves_the_sections_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_the_checker_s_unread_sections_leave_the_whole_round_unread
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_prose_led_by_no_section_s_word_keeps_the_sections_read
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_every_line_before_the_final_answer_is_read_and_none_after_its_start
+  tests.test_r3_dx_result.SectionsFailClosedTests.test_combine_sends_every_diagnosis_line_to_review_when_the_sections_are_unread
+  tests.test_r3_dx_job.SectionsFailClosedJobTests.test_the_exact_reply_is_read_and_filed
+  tests.test_r3_dx_job.SectionsFailClosedJobTests.test_one_planted_case_per_normalization_sends_every_diagnosis_line_to_review
+  tests.test_r3_dx_job.SectionsFailClosedJobTests.test_the_checker_s_malformed_reply_does_the_same
+  tests.test_r3_dx_job.RoundModeTests.test_a_round_made_with_icd10_off_reads_its_answers_as_release_2_after_the_flag_goes_on
+  tests.test_r3_dx_job.RoundModeTests.test_the_round_s_own_mode_reads_its_diagnosis_sections_across_a_resume
+  # the lead's D-X-134 (decisions-27, lane CF): in a round whose diagnosis sections are unread, a D line the reader
+  # ruled not_supported stays not_supported (the reader's own reply read exactly) and every other D and E line goes
+  # to a person - in the combination, through the job, on the page and in the scorer's reading of it
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_the_stop_s_shape_keeps_the_lines_both_reads_ruled_out_not_supported
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_a_line_the_reader_ruled_not_supported_stays_so_whatever_the_unread_check_says
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_every_other_line_of_an_unread_round_goes_to_a_person
+  tests.test_r3_dx_job.UnreadSectionsKeepARuledOutLineJobTests.test_the_stop_s_shape_through_the_job_the_page_and_the_scorer
+  # the adversarial pass over D-X-134 (lane CF repair, clinical-0): the reader's ruling out stands only where the
+  # reader's own reply read exactly - when it is the reply that cannot be read, the line is what an exact read makes
+  # it - in the combination, through the job, on the page and in the scorer's reading of it
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_a_ruling_out_in_the_reader_s_own_unread_reply_never_gives_less_review_than_an_exact_read
+  tests.test_r3_dx_job.UnreadSectionsKeepARuledOutLineJobTests.test_a_ruling_out_in_the_reader_s_own_unread_reply_is_offered_where_an_exact_read_offers_it
+  # lane A (refutation round 1; lane A NEEDS 26): the answers endpoint waits for a reconcile, a withdrawal's races
+  # with a resume, and no round marked for a person is ever cut from the holds list
+  tests.test_answers_api.ReconcileFirstTests.test_a_corrected_date_waits_for_the_reconcile_as_retry_and_resume_do
+  tests.test_answers_api.ReconcileFirstTests.test_not_right_and_a_change_wait_for_the_reconcile
+  tests.test_answer_holds.WithdrawalRaceTests.test_a_resume_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued
+  tests.test_answer_holds.WithdrawalRaceTests.test_a_resume_after_the_withdrawal_read_its_queue_waits_for_it_and_reads_it
+  tests.test_answer_holds.WithdrawnRoundApprovalTests.test_no_round_marked_for_a_person_is_ever_cut_from_the_list
+  # lane A (refutation round 2, D-X-83; lane A NEEDS 34): the replies' sections are read exactly or not at all, a
+  # release's races with a withdrawal owed, the round card's corrected date, the correction in force reaching a
+  # round coded without it
+  tests.test_answers.SectionGrammarTests.test_prose_naming_a_line_and_a_code_ends_no_section
+  tests.test_answers.SectionGrammarTests.test_a_marker_in_the_wrong_case_or_shape_is_no_section_and_the_reply_files_nothing
+  tests.test_answers.SectionGrammarTests.test_the_control_two_exact_sections_in_order_file_each_question_its_own_passage
+  tests.test_answers.SectionGrammarTests.test_d_x_83_one_planted_case_per_normalization_and_the_reply_files_nothing
+  tests.test_answers.SectionGrammarTests.test_d_x_83_a_repeated_marker_and_markers_out_of_order_file_nothing
+  tests.test_answers.SectionGrammarTests.test_a_repeat_gives_no_question_the_labels_after_it
+  tests.test_answers.SectionGrammarTests.test_every_marker_form_the_refutation_found_makes_the_reply_unusable
+  tests.test_answers.SectionGrammarTests.test_end_written_as_a_model_may_write_it_makes_the_reply_unusable
+  tests.test_answers.SectionGrammarTests.test_a_label_no_line_rule_sees_leaves_its_question_no_section_and_the_reply_files_nothing
+  tests.test_answers.SectionGrammarTests.test_a_shifted_numbering_or_a_question_left_out_files_nothing
+  tests.test_answers.SectionGrammarTests.test_prose_whose_first_word_is_no_section_word_reads_as_prose
+  tests.test_answers.SectionGrammarTests.test_the_cost_is_a_false_refusal_never_a_false_acceptance
+  tests.test_answers.SectionGrammarTests.test_a_heading_a_rule_or_bold_text_inside_a_section_ends_nothing
+  tests.test_answers.SectionGrammarTests.test_end_and_a_fence_end_a_section
+  tests.test_answers.SectionGrammarTests.test_nothing_after_the_final_answer_is_read_as_a_section
+  tests.test_answers.SectionGrammarTests.test_the_checkers_sections_are_its_verify_markers_read_exactly
+  tests.test_answer_holds.ReleaseRaceTests.test_withdraw_them_now_reads_the_hold_again_under_its_lock
+  tests.test_answer_holds.ReleaseRaceTests.test_a_holds_first_withdrawal_reads_the_hold_again_under_its_lock
+  tests.test_answer_holds.HoldLockTests.test_a_release_refuses_while_a_holds_withdrawal_is_owed_and_releases_once_it_has_run
+  tests.test_answer_holds.RoundCardDateTests.test_the_card_names_the_corrected_date_its_round_was_coded_with
+  tests.test_answers_api.CorrectedDateTests.test_the_correction_in_force_reaches_a_latest_round_coded_without_it
+  # lane U (refutation round 1; lane U NEEDS, "The lead" 2): the member's view of diagnoses and pointers, Retry as
+  # retry_offered, a stored report's currency, release 2's bytes for stored rows, the draft's found answers
+  tests.test_customer_r3.MemberViewTests.test_a_pointer_in_another_letter_case_or_with_white_space_names_its_diagnosis_everywhere
+  tests.test_customer_r3.MemberViewTests.test_a_single_pointer_is_one_and_the_second_check_differs_only_by_what_it_names
+  tests.test_customer_r3.MemberViewTests.test_a_diagnosis_review_no_line_holds_is_a_note_everywhere_and_each_line_says_how_it_was_reached
+  tests.test_customer_r3.MemberViewTests.test_an_earlier_review_offers_no_correction_of_the_date_which_its_endpoint_refuses_there
+  tests.test_customer_r3.RetryNowTests.test_retry_is_retry_offered_in_every_state
+  tests.test_customer_r3.RetryNowTests.test_the_a_q3_page_a_stopped_round_and_a_failed_round_read_within_their_statement_gates
+  tests.test_customer_r3.RetryNowTests.test_the_round_says_how_many_found_answers_it_was_coded_with_a_withdrawn_one_included
+  tests.test_physician_report_r3.StoredReportCurrencyTests.test_a_withdrawal_after_a_report_marks_it_earlier_and_the_next_request_prints_it
+  tests.test_physician_report_r3.StoredReportCurrencyTests.test_a_release_installed_after_a_report_whose_note_is_checked_again_marks_it_earlier
+  tests.test_physician_report_r3.ReleaseTwoParityStoredRowsTests.test_a_typed_answer_beside_found_answers_never_shown_is_release_2s_byte_for_byte
+  tests.test_physician_report_r3.ReleaseTwoParityStoredRowsTests.test_the_control_a_found_answer_in_force_is_release_3s
+  tests.test_physician_report_r3.DraftFoundAnswersTests.test_the_draft_lists_what_the_round_offers_only_where_the_page_shows_it
+  # lane U (refutation round 2, D-X-84; lane U NEEDS, "The lead" 6): every report carries the state it was made
+  # from, and a withdrawal or an install in flight never leaves a stale report current
+  tests.test_physician_report_r3.ReportStateTests.test_each_report_records_the_state_it_was_made_from
+  tests.test_physician_report_r3.ReportStateTests.test_a_report_stored_before_its_state_was_recorded_is_judged_by_its_time
+  tests.test_physician_report_r3.ReportStateTests.test_a_state_that_cannot_be_read_makes_the_report_again
+  tests.test_physician_report_r3.DraftAnswerStepTests.test_a_draft_made_before_the_answer_step_is_switched_is_made_again
+  tests.test_physician_report_r3.DraftAnswerStepTests.test_a_switch_that_changes_nothing_a_draft_prints_leaves_it_current
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_a_shape_reports_made_while_the_withdrawal_is_held_after_its_act
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_b_shape_an_untouched_withdrawal_while_the_approved_report_draws
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_b_shape_an_untouched_withdrawal_while_the_draft_draws
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_c_shape_a_withdrawal_committed_between_the_snapshot_and_the_report
+  tests.test_physician_report_r3.InFlightWithdrawalTests.test_e_shape_an_act_inserted_before_another_and_committed_after_it
+  tests.test_physician_report_r3.InFlightInstallTests.test_a_shape_a_draft_made_inside_an_open_install
+  tests.test_physician_report_r3.InFlightInstallTests.test_d_shape_an_install_committed_while_the_draft_draws
+  # lane A, phase A2 (R3-11, R3-12; D-X-57, D-X-58, D-X-60, D-X-62): the answer step's guards its mutation proofs read -
+  # a skipped round written as release 2 writes it, rule 4, every early end leaving the round done, the hold read
+  # again before the acceptance, never a paid answer read sent twice, policy P1 never vacuous and its order, the
+  # context's found key, and the purposes split's indexes and plans
+  tests.test_answer_step.RuleTests.test_with_auto_answer_off_the_round_is_written_once_as_release_2_writes_it
+  tests.test_answer_step.RuleTests.test_a_typed_answer_on_the_revision_skips_the_step
+  tests.test_answer_step.RuleTests.test_a_rejection_or_a_change_on_the_revision_skips_the_step
+  tests.test_answer_step.EndsEarlyTests.test_a_failed_count_never_fails_the_round
+  tests.test_answer_step.EndsEarlyTests.test_no_free_slot_ends_the_step_and_never_queues_the_round_again
+  tests.test_answer_step.EndsEarlyTests.test_a_stop_during_the_finders_send_sends_no_checker
+  tests.test_answer_step.EndsEarlyTests.test_a_sigterm_during_the_finders_send_sends_no_answer_checker
+  tests.test_answer_step.EndsEarlyTests.test_a_write_the_guard_cannot_make_either_is_left_to_the_sweep_never_failed
+  tests.test_answer_step.HoldBetweenTests.test_a_hold_set_between_the_checkers_reply_and_the_acceptance_leaves_nothing_accepted
+  tests.test_answer_step.NeverResendTests.test_the_finder_succeeded_then_the_worker_died_resume_never_sends_it_again
+  tests.test_answer_step.NeverResendTests.test_both_succeeded_then_it_died_before_done_resume_sends_nothing_and_writes_one_row_per_question
+  tests.test_answer_step.NeverResendTests.test_an_answer_run_that_did_not_succeed_skips_the_step_on_resume
+  tests.test_answer_step.NeverResendTests.test_abandoned_outcome_and_awaiting_reconcile_read_the_deciding_sends_only
+  tests.test_answer_step.NeverResendTests.test_spend_the_sweep_and_the_console_count_the_answer_runs
+  tests.test_answer_step.AutomaticRoundTests.test_every_question_found_starts_exactly_one_automatic_round
+  tests.test_answer_step.AutomaticRoundTests.test_a_cpt_studio_question_open_and_every_askable_question_found_starts_none
+  tests.test_answer_step.AutomaticRoundTests.test_the_rule_is_never_vacuous
+  tests.test_answer_step.AutomaticRoundTests.test_the_automatic_rounds_acts_are_written_before_it_is_made
+  tests.test_answer_step.ContextTests.test_found_is_in_the_context_only_while_a_found_answer_is_in_force
+  tests.test_models.R3RunIndexTests.test_the_index_is_declared_over_the_four_coding_purposes
+  tests.test_models.R3RunPlanTests.test_every_lookup_of_a_rounds_runs_reads_a_round_index
+  tests.test_answer_step.RuleTests.test_rules_that_cannot_be_read_skip_the_step_and_never_fail_the_round
+  tests.test_answer_step.AutomaticRoundTests.test_an_automatic_round_that_cannot_be_queued_keeps_the_rows_and_starts_none
+  tests.test_answer_step.AutomaticRoundTests.test_the_console_labels_the_automatic_round
+  tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_in_flight_commits_first_and_the_withdrawal_cancels_the_round_it_queued_with_f
+  tests.test_answer_step.TypedAnswerRaceTests.test_an_answer_after_the_withdrawal_waits_for_it_and_its_round_reads_f_withdrawn
+  # lane INT's refutation round 1, falsegreen-3: the encounter-row lock the withdrawal takes, for an act with no hold lock
+  tests.test_answer_step.TypedAnswerRaceTests.test_a_corrected_date_alone_in_flight_takes_no_hold_lock_and_the_encounters_row_serializes_it
+  # every category (the owner's D459; the lead's D-X-92): the scope 'all' - what release 3 installs - is every workspace
+  # category, present and future, and nothing else; under it, with both features on (the answer step as a reviewed
+  # change would turn it on: release 3 installs it off, D-X-140), a neurosurgery, an orthopedic-surgery and a later
+  # category's practice are coded with ICD-10 and the answer step and shown both; a scope of gastroenterology alone
+  # still leaves the others release 2's (the gate itself)
+  tests.test_r3_every_category.EveryCategoryTests.test_a_neurosurgery_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both
+  tests.test_r3_every_category.EveryCategoryTests.test_an_orthopedic_surgery_practice_is_coded_with_icd10_and_the_answer_step_and_shown_both
+  tests.test_r3_every_category.EveryCategoryTests.test_a_practice_of_a_category_added_later_gets_both
+  tests.test_r3_every_category.EveryCategoryTests.test_the_control_a_scope_of_gastroenterology_alone_leaves_the_others_release_2s
+  tests.test_features.ForWorkspaceTests.test_the_scope_all_is_every_category_present_and_future
+  tests.test_features.ForWorkspaceTests.test_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member_is_refused
+  tests.test_features.SettingsTests.test_the_scope_takes_all_alone_as_every_category
+  tests.test_features.SettingsTests.test_the_scope_refuses_all_beside_a_slug_in_another_case_spaced_or_beside_an_empty_member
+  tests.test_features.SpecialtyParityTests.test_all_is_no_specialtys_slug
+  # the switch-back (the lead's D-X-102; lane INT's refutation round 1, records-0): the close never hands release 2 a
+  # resumable round coded with an ICD-10 mode - failed, so release 2 offers Retry, never a Resume reusing its
+  # diagnosis reads, which release 2's reader files under the last CPT line; a pair of this design keeps them
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_a_stopped_round_coded_with_icd10_is_failed_so_release_2_offers_retry
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_a_round_the_close_itself_cancels_is_failed_too
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_a_close_for_a_pair_that_reads_the_icd10_mode_keeps_both_resumable
+  tests.test_r3_switch_back.CloseFailsIcd10RoundsForReleaseTwoTests.test_only_the_latest_resumable_round_coded_with_icd10_is_failed
+  tests.test_r3_switch_back.ReleaseTwoReadsNoDxSectionTests.test_release_2s_reader_files_a_stored_dx_answers_diagnosis_passages_under_the_last_cpt_line
+  tests.test_r3_switch_back.TheNextPairsReadingTests.test_this_designs_image_says_it_reads_a_rounds_icd10_mode
+  tests.test_r3_switch_back.TheNextPairsReadingTests.test_stage_kinds_of_hands_the_close_the_flag_and_fails_closed
+  # the lead's D-X-108 (1) and (5): the close fails those rounds whatever kinds it is given (stage_kinds_of's fallback,
+  # rollback-app with no parked pair); a round it would cancel is decided in its coding loop, counted once; a member's
+  # Stop keeps its time; no job of a failed round says "Resume"; INSTALL.md (a) and (b) say the exception
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_the_fallback_kinds_fail_a_stopped_and_a_close_cancelled_icd10_round
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_round_the_close_would_cancel_is_failed_in_its_coding_loop_with_the_icd10_note_counted_once
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_round_a_member_stopped_keeps_its_finish_time_and_its_job_never_says_resume
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_a_job_retired_after_an_earlier_close_failed_its_round_keeps_its_own_words
+  tests.test_r3_switch_back.FailsClosedWhateverTheNextImageAnswersTests.test_install_md_a_and_b_state_the_d_x_102_exception
+  # the lead's D-X-108 (4): the close names the rounds it failed (icd10_failed_ids), and every undo that hands the rows
+  # back to this revision's pair names them in its message (they keep Retry, not Resume)
+  tests.test_r3_switch_back.TheCloseNamesTheRoundsItFailedTests.test_the_close_names_each_round_it_failed_and_none_it_kept_resumable
+  tests.test_r3_switch_back.TheCloseNamesTheRoundsItFailedTests.test_every_undo_that_hands_the_rows_back_names_them
+  # the switch forward (the lead's D-X-103; records-1): a typed answer release 2's web recorded takes the found
+  # answers it answers out of force before release 3 snapshots a round's context again, at every place one is made
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_a_his_answer_on_release_2_to_the_same_question_takes_the_found_answer_out_of_force
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_b_the_x4_resume_then_any_round_release_3_starts
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_release_3s_own_answers_are_judged_once_and_never_again
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_on_real_documents_an_agents_answer_on_release_2_replaces_nothing_and_is_listed
+  tests.test_r3_switch_back.EveryNewRoundIsJudgedFirstTests.test_every_round_made_with_a_new_context_judges_release_2s_answers_before_its_snapshot
+  # the lead's D-X-108 (2): the approved report lists a found answer as used only when the round's own context carried
+  # it (jobs.found_named) - a round release 2 coded lists none, before and after the switch forward's judge; lane U's
+  # reader and its release-2 parity over stored rows
+  tests.test_r3_switch_back.SwitchForwardJudgesReleaseTwosAnswersTests.test_a_the_approved_report_of_a_round_release_2_coded_lists_no_found_answer_as_used
+  tests.test_physician_report_r3.ReportContentTests.test_a_found_answer_its_round_was_not_coded_with_is_not_listed_as_used
+  tests.test_physician_report_r3.ReleaseTwoParityStoredRowsTests.test_the_approved_report_of_a_round_release_2_coded_beside_a_found_answer_in_force_is_release_2s
+  # the lead's D-X-108 (3): on real documents an agent's release-2 answer that replaces nothing is recorded where a
+  # person sees it (answers.found_unjudged on the encounter, ids and counts only, once); synthetic-only, it replaces
+  tests.test_r3_switch_back.AnAgentsUnjudgedAnswerIsRecordedTests.test_on_real_documents_the_round_start_records_the_agents_unjudged_answer_once
+  tests.test_r3_switch_back.AnAgentsUnjudgedAnswerIsRecordedTests.test_the_control_on_a_synthetic_only_site_it_replaces_and_records_no_unjudged_row
+  # lane A, phase A2 (refutation round 1): the guards the round's repairs and proofs read - the found block's values,
+  # and a chosen passage, each on its own line (guess-3, compliance-1); the search's count claiming only a result it
+  # reached (compliance-0, guess-4, stop-1); rule 5 never searching a question again - in force, already read on the
+  # revision, withdrawn
+  # (falsegreen-1, money-0, guess-2); his typed answer replacing the found answer it answers (guess-0); nothing written
+  # over a round settled meanwhile (stop-0, falsegreen-0); the savepoint, the ceiling with spent deciding, a worst case
+  # that cannot be read, the lock order, the hold read under its lock, the log, the stale seconds' rule and the sweep's
+  # plan (falsegreen-2, money-1, money-2, falsegreen-3, -4, -5, stop-4, falsegreen-6); and the guards already proven
+  # that no id named (stop-3): rules 2, 3 and 4 since the revision, the guard's write, a kept run made for another
+  # request, the automatic round never started stopped, closed, destroyed, held or over the ceiling, jobs.work and
+  # jobs.drain holding their should_stop, the found block's order and words
+  tests.test_answer_step.ContextTests.test_no_value_of_the_found_block_starts_a_line_of_its_own
+  tests.test_answer_step.AutomaticRoundTests.test_the_automatic_rounds_found_block_keeps_each_value_on_its_own_line
+  tests.test_answer_step.ChosenPassageTests.test_a_chosen_passage_reaches_the_next_coder_on_one_line
+  tests.test_answer_step.ChosenPassageTests.test_every_structure_line_a_chosen_passage_holds_stays_inside_its_answer
+  # lane INT's refutation round 1, records-3: a chosen passage stored on one line, for release 2's answers block
+  tests.test_answer_step.ChosenPassageTests.test_a_chosen_passage_is_stored_on_one_line_for_release_2_and_still_shown_everywhere
+  tests.test_answer_step.SearchedCountTests.test_a_search_that_reached_no_result_claims_none
+  tests.test_answer_step.SearchedCountTests.test_a_search_that_reached_its_result_says_so
+  tests.test_answer_step.SearchedCountTests.test_a_question_its_replies_gave_no_outcome_or_no_verdict_is_never_counted
+  tests.test_answer_step.RuleTests.test_a_question_whose_found_answer_is_in_force_is_never_searched_again
+  tests.test_answer_step.RuleTests.test_a_question_this_revisions_search_already_read_is_never_searched_again
+  tests.test_answer_step.RuleTests.test_in_mode_auto_no_automatic_round_comes_of_a_second_search
+  tests.test_answer_step.RuleTests.test_a_question_whose_found_answer_was_withdrawn_is_never_searched_again
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_answer_to_the_question_the_automatic_round_asked_again_replaces_the_found_answer
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_answer_after_his_use_and_a_round_that_asks_again_replaces_the_found_answer
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_release_3s_send_replaces_it_too_and_keeps_the_answer_it_uses
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_answer_to_a_re_worded_re_ask_replaces_the_found_answer
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_a_later_rounds_question_naming_its_line_or_code_replaces_it_and_one_naming_neither_does_not
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_any_question_of_a_round_whose_context_carried_it_replaces_it
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_on_real_documents_an_agents_answer_that_would_replace_a_found_answer_is_refused_before_any_write
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_replacing_answer_takes_the_holds_lock_before_the_encounters_row
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_a_found_answer_his_send_acts_on_itself_is_not_replaced_too
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_of_a_found_answer_takes_every_found_answer_it_answers_out_of_force
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_takes_out_what_its_question_answers_in_its_round_and_never_what_it_does_not
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_a_found_answer_two_of_his_answers_in_one_send_answer_leaves_force_once
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_of_a_found_answer_takes_a_later_rounds_found_answer_on_its_line_or_code_out_of_force
+  tests.test_answer_step.TypedAnswerReplacesFoundTests.test_his_change_of_a_found_answer_takes_its_rounds_other_found_answer_on_its_line_or_code_out_of_force
+  tests.test_answer_step.EndsEarlyTests.test_a_round_settled_while_the_answer_checker_sends_gets_nothing_of_the_step
+  tests.test_answer_step.AutomaticRoundTests.test_a_round_settled_while_the_answer_checker_sends_starts_no_automatic_round
+  tests.test_answer_step.AutomaticRoundTests.test_a_worst_case_that_cannot_be_read_starts_none
+  tests.test_answer_step.HoldBetweenTests.test_the_hold_lock_is_taken_before_the_encounters_row_and_the_rows_are_written
+  tests.test_answer_step.HoldBetweenTests.test_a_hold_committed_while_the_step_waits_for_the_lock_leaves_nothing_accepted
+  tests.test_answer_step.EndsEarlyTests.test_a_guard_that_cannot_write_logs_no_error_message
+  tests.test_answer_step.StopSignalTests.test_the_stale_seconds_cover_a_rounds_four_sends
+  tests.test_models.R3RunPlanTests.test_the_sweep_settles_an_open_rounds_runs_on_an_index
+  tests.test_answer_step.RuleTests.test_a_standing_answer_hold_skips_the_step
+  tests.test_answer_step.RuleTests.test_an_automatic_round_never_searches
+  tests.test_answer_step.RuleTests.test_an_act_on_an_earlier_revisions_found_answer_made_since_this_revision_skips_the_step
+  tests.test_answer_step.PathTests.test_a_nul_in_a_reply_never_fails_the_round
+  tests.test_answer_step.EndsEarlyTests.test_an_exception_inside_the_step_never_fails_the_round
+  tests.test_answer_step.NeverResendTests.test_a_kept_run_made_for_another_request_is_never_read_nor_sent_again
+  tests.test_answer_step.AutomaticRoundTests.test_stopped_closed_destroyed_held_or_at_the_ceiling_starts_none
+  tests.test_answer_step.AutomaticRoundTests.test_the_automatic_round_searches_nothing_and_carries_the_found_block
+  tests.test_answer_step.ContextTests.test_found_answers_are_listed_oldest_first_by_round_then_question
+  tests.test_answer_step.ContextTests.test_the_found_block_puts_the_passages_apart_from_the_readings
+  tests.test_answer_step.StopSignalTests.test_work_and_drain_hold_their_should_stop_as_the_stop_signal
+  # the lead's D-X-123 (lane DX repair, request-0 and falsegreen-0): a later pass that reuses a round's paid reader tells
+  # its checker the block that reader was told, across a release install, and fails closed on a stored text that is not
+  # the round's; every round after the first - an answers round, a Retry, a corrected date - is told its own date's block
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_resumed_checker_is_told_its_reader_s_block_after_an_april_update_with_icd10_on
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_resumed_checker_is_told_its_reader_s_block_after_an_april_update_with_icd10_checker
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_requeued_checker_is_told_its_reader_s_block_after_an_april_update
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_resumed_checker_keeps_its_reader_s_name_of_the_release_the_april_update_renames
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_reader_told_no_block_gives_its_checker_none_after_a_release_before_it_is_installed
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_reused_reader_whose_stored_text_is_not_this_round_s_fails_the_round_before_its_checker
+  tests.test_r3_dx_release.LaterRoundsAreToldTests.test_an_answers_round_is_told_the_release_in_force
+  tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_retry_is_told_the_release_in_force
+  tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_date_corrected_with_the_answers_chooses_the_next_round_s_release
+)
+require_release3_pins() {  # <log>
+  local pinned
+  for pinned in "${release3_pins[@]}"; do
+    if ! grep -qF "($pinned)" "$1" || ! grep -qx 'OK' "$1"; then
+      echo "Release 3's pin (D-X-42): $pinned did not run and pass, or a test of the run failed or was skipped." >&2
+      exit 1
+    fi
+  done
+}
+PYTHONUNBUFFERED=1 "$python" manage.py test "${release3_pins[@]}" --noinput -v 2 2>&1 | tee "$log"
+require_release3_pins "$log"
 
 # Installer, sign-in verifier, customer-scanner, verification and browser-walk unit
 # tests: no Docker or sudo. Every suite must show that it ran: a count floor per
@@ -77,7 +413,15 @@ require_module_passed() {  # <log> <module> <label>
 }
 "$python" -B -m unittest discover -s ops -p 'test_*.py' -v 2>&1 | tee "$log"
 require_ran "$log" 'ops unit tests'
-for module in test_install test_install_coding test_verify_login test_verify_scan_customer; do
+# Release 3 (R3-1, D-X-44): test_install_release3 holds the installer's four release-3 settings in every container.
+# Release 3 (the lead's decision 5): each new ops test module joins this list in the commit that creates it - lane R's
+# test_install_icd10cm (the icd10cm phase, its pins and 0022's verdict).
+# Release 3 (decisions item 5, F15): ops/eval is a package (its __init__.py), so the same discovery reaches the
+# evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
+# and that module must show a passing test like the others.
+# Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
+for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
+    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"
@@ -92,7 +436,16 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # Playwright is not installed, as on this runner, and a skip for any other reason fails here, so no test leaves the
 # gate by being skipped. Nor by failing as TODO: '# todo 0' is required and no line may carry a TODO directive
 # (refutation round 1, gates[0]). Where Playwright is installed the same file is the local browser gate (at least 104
-# tests, none failed, none skipped: a release gate, run on the host).
+# tests, none failed, none skipped: a release gate, run on the host). Release 3 (D-X-76): the non-browser floor rises
+# with every non-browser test the walk gains - 60 with the shared quote-match vectors, which hold the walk's copy of
+# the viewer's rule to the file the evaluation scorer is held to (FEATURES-SPEC R3-18), and which is named here so it
+# cannot leave the gate by vanishing; 77 with phase M2's seventeen (the release-3 JSON and page, the answer step, the
+# diagnosis approval, the answers file, the change of a found answer, record.json from the bundle, the practice
+# export, I7 and A5, the reports' diagnoses, the scorer's PDF reading), two of which are named here; 78 with the bundle
+# never downloaded on live (decisions-3 M-Q2); 80 at release 3's test wave 1, which counted 79 on the integrated tree
+# and added the view read as it draws the round served (an automatic round the page did not start); the browser gate's
+# floor (F14) is at least 105 plus every new walk test: 128 with lane M's twenty-three (one in M1, seventeen and three
+# browser tests in M2, one after decisions-3, one in test wave 1).
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -100,9 +453,12 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 59 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 80 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
+      || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 3 on the page \(R3-16; D-X-74, D-X-76\): the diagnoses outside the codes list, the pointers, found answers with nothing picked, the earlier answers, the date and the banner$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 3 \(D-X-76; decisions-2 Q9\): the answers file goes in one send - every found answer used, the file's answers typed, the corrected date - and its round lists them$" "$1" \
       || ! grep -qE "^ok [0-9]+ - every /ops/ path is 404 to the customer and never 200 to nobody, its POSTs with the session's CSRF token$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2

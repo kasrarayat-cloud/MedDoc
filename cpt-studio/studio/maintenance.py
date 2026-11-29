@@ -18,7 +18,9 @@
                                        run); the other rows go in one transaction with the record, and the files once
                                        it has committed, so a record that cannot be written leaves every record in
                                        place (refutation round 2); one more, maintenance.daily_files_removed, then
-                                       holds what the files' removal did.
+                                       holds what the files' removal did. Release 3 (R3-4, D-X-50): the record also
+                                       counts the ICD-10-CM lists' staleness (icd10cm_staleness), which the operator
+                                       console's front page shows from it.
     verify_originals()                 the integrity check (164.312(c)(1)): a sample of stored originals and converted
                                        PDFs read again and their sha256 checked; each mismatch, missing or unreadable
                                        file writes a SecurityEvent storage.original_mismatch (ids only), and the run one
@@ -44,7 +46,7 @@ from types import SimpleNamespace
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.db import connection, transaction
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Count, Exists, F, Max, OuterRef
 from django.utils import timezone
 
 from . import jobs, models, rate, security_events, session_store, storage
@@ -72,6 +74,9 @@ MISMATCH_EVENT = 'storage.original_mismatch'
 SWEPT_EVENT = 'maintenance.orphans_swept'
 SWEEP_REMOVED_EVENT = 'maintenance.orphans_removed'  # what the sweep command removed once its record committed
 MISMATCH, MISSING, UNREADABLE = 'mismatch', 'missing', 'unreadable'
+# Release 3 (R3-4): the ICD-10-CM lists are stale from this many days before the newest release's fiscal year ends
+ICD10CM_STALE_DAYS = 60
+ICD10CM_STEP = 'icd10cm_lists'  # its step in the daily run, named in the record's failed when it fails
 
 
 # --- the orphan sweep -----------------------------------------------------------------------------------------------------
@@ -213,6 +218,21 @@ def prune_login_attempts(now=None) -> int:
     return models.LoginAttempt.objects.filter(created_at__lt=(now or timezone.now()) - LOGIN_ATTEMPT_RETENTION).delete()[0]
 
 
+def icd10cm_staleness(now=None) -> dict:
+    """The ICD-10-CM lists' line of the daily record (release 3, R3-4; D-X-50), in one statement: how many releases are
+    installed (icd10cm_releases), the days from today until the newest of them ends - its fiscal_year_end, a negative
+    number once it has ended - (icd10cm_days_left), and icd10cm_stale: 1 when that end is ICD10CM_STALE_DAYS days away
+    or nearer, else 0. A successor installed would itself be the newest, so a stale count of 1 means none is. With no
+    release installed: 0 releases, no days, and 0 (the console says none are installed). Counts only."""
+    today = timezone.localdate(now or timezone.now())
+    found = models.DiagnosisRelease.objects.aggregate(releases=Count('id'), newest=Max('fiscal_year_end'))
+    if not found['releases']:
+        return {'icd10cm_releases': 0, 'icd10cm_days_left': None, 'icd10cm_stale': 0}
+    days_left = (found['newest'] - today).days
+    return {'icd10cm_releases': found['releases'], 'icd10cm_days_left': days_left,
+            'icd10cm_stale': 1 if days_left <= ICD10CM_STALE_DAYS else 0}
+
+
 def clear_expired_sessions(now=None) -> int:
     """Django's clearsessions; the number of expired sessions it found."""
     expired = Session.objects.filter(expire_date__lt=now or timezone.now()).count()
@@ -260,7 +280,8 @@ def run_daily(now=None) -> dict:
         counts[name] = result  # once its transaction committed
     steps = (('signin_names_hashed', lambda: hash_unmatched_signin_names(now)),
              ('login_attempts_pruned', lambda: prune_login_attempts(now)),
-             ('orphan_sweep', lambda: scan_orphan_files(now=now)))
+             ('orphan_sweep', lambda: scan_orphan_files(now=now)),
+             (ICD10CM_STEP, lambda: icd10cm_staleness(now)))
     with transaction.atomic():
         for name, step in steps:
             try:
@@ -274,6 +295,8 @@ def run_daily(now=None) -> dict:
                 scanned, orphans = result
                 counts.update({f'sweep_{key}': value for key, value in scanned.items()
                                if key not in ('deleted', 'failed')})
+            elif name == ICD10CM_STEP:  # release 3 (R3-4): its three counts, which the console's front page reads
+                counts.update(result)
             else:
                 counts[name] = result
         daily = security_events.record(DAILY_EVENT, **counts, failed=list(failed))

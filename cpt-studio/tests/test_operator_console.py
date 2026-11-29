@@ -102,7 +102,9 @@ class PageTests(ConsoleCase):
         source = self.enc.files.get()
         reader = Run.objects.get(encounter=self.enc, purpose=jobs.READER)
         for text in (f'<title>Encounter {str(self.enc.pk)[:8]} · CPT Studio</title>', f'sha256 {source.sha256}',
-                     'claude-fable-5-2', 'reader', 'checker', 'req_synthetic', reader.response_id, 'input 12000',
+                     # release 3 (D-X-68): each run is named by its purpose's label, jobs.PURPOSE_LABELS
+                     'claude-fable-5-2', '<strong>Coding review</strong>', '<strong>Second check</strong>',
+                     'req_synthetic', reader.response_id, 'input 12000',
                      'output 3000', 'Record the reconciliation', 'coding.round_done', 'provider.sending',
                      'Open the content', 'No patient details.'):
             with self.subTest(text=text):

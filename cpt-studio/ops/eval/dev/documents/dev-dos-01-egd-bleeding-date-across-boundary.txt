@@ -1,0 +1,54 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Saint Aldric Regional Hospital (fictional) - Endoscopy Unit
+Procedure report - urgent upper endoscopy
+
+Patient: Thaddeus Penhallow (fictional)
+Synthetic record: SYN-DEV-D101
+Date of birth: 1958-04-27
+Address: 1120 Bramblecourt Drive, Wexmoor, ZZ 00346 (fictional)
+Phone: (555) 013-5507
+Member ID: 8WHT-VQ3-PL20
+Date of procedure: 2026-09-30
+Place of service: Hospital inpatient, endoscopy unit
+Endoscopist: Dr. Ingrid Solberg-Mayne, MD, Gastroenterology (fictional)
+Referring service: Hospital medicine (fictional)
+
+Procedure
+Esophagogastroduodenoscopy (EGD) with control of bleeding by injection and thermal coagulation.
+
+Indication
+Melena and a hemoglobin drop from 11.8 to 8.9 g/dL over 12 hours in a patient taking ibuprofen for back pain.
+
+Procedure log
+Consent signed 2026-09-30 23:41. Sedation started 2026-10-01 00:12. Scope inserted 2026-10-01 00:20. Scope withdrawn 2026-10-01 00:47.
+
+Sedation
+Monitored anesthesia care by the anesthesia service (fictional). The endoscopist did not administer sedation.
+
+Technique
+The gastroscope (serial GIF-8834-RA, fictional) was introduced through the mouth under direct visualization and advanced to the second portion of the duodenum. The stomach contained a small amount of old blood, which was suctioned. Retroflexion was performed.
+
+Findings
+Esophagus: normal.
+Stomach: a 12 mm clean-based ulcer on the lesser curvature of the antrum, without a visible vessel.
+Duodenum: a 9 mm ulcer on the anterior wall of the duodenal bulb with a non-bleeding visible vessel (Forrest IIa). Four milliliters of dilute epinephrine (1:10,000) were injected around the vessel in four quadrants, followed by bipolar thermal coagulation of the vessel until it was flattened. No bleeding at the end of the procedure.
+
+Complications
+None.
+
+Impression
+1. Duodenal bulb ulcer with a non-bleeding visible vessel, the source of the melena, treated with injection and thermal coagulation.
+2. Clean-based gastric antral ulcer.
+3. Suspected NSAID-induced peptic ulcer disease; Helicobacter pylori testing sent.
+
+Nutrition
+The dietitian recorded a body mass index of 19.4 kg/m2. Assessment by the endoscopist: moderate protein-calorie malnutrition related to poor oral intake over two months.
+
+Plan
+1. Intravenous proton pump inhibitor infusion for 72 hours, then oral twice daily.
+2. Stop ibuprofen.
+3. Clear liquids in 6 hours if stable.
+4. Repeat EGD in 8 to 12 weeks to confirm healing of the gastric ulcer.
+
+Electronically signed: Dr. Ingrid Solberg-Mayne, MD (fictional), 2026-10-01 01:15

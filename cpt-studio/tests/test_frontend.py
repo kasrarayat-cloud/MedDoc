@@ -1,5 +1,5 @@
 """Frontend shell: templates render under the CSP, the approved stylesheet is intact, the customer page's synthetic
-fixtures carry the customer contract (client contract customer-2026-11-26, the build specification's section 6 with the
+fixtures carry the customer contract (client contract customer-2026-11-28, the build specification's section 6 with the
 fix passes' line identity, decision ids and download rounds, as ops/verification/customer-contract.json holds it), and
 the browser logic's own tests pass (node)."""
 import hashlib
@@ -21,7 +21,7 @@ from django.core.management import call_command
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
-from studio import customer, views
+from studio import customer, decisions, views
 from studio.access import SecurityHeadersMiddleware
 
 ROOT = Path(settings.BASE_DIR)
@@ -305,7 +305,7 @@ class StaticAssetTests(SimpleTestCase):
 
     def test_the_page_sends_the_client_version_of_this_contract(self):
         script = (STATIC / 'app.js').read_text(encoding='utf-8')
-        self.assertIn("const CLIENT_VERSION = 'customer-2026-11-26';", script)
+        self.assertIn("const CLIENT_VERSION = 'customer-2026-11-28';", script)
         self.assertRegex(script, r'\[CLIENT_HEADER\]: CLIENT_VERSION')
 
 
@@ -396,9 +396,16 @@ class CustomerFixtureTests(SimpleTestCase):
                           if code['code'] == '45380'], [('L3', '45380', [], 1), ('M1', '45380', ['XS'], None)])
 
     def test_the_fixtures_name_no_vendor_model_or_machinery(self):
+        # release 3 (R3-9): a session's diagnosis_acknowledgement is the server's exact attestation, which names "the
+        # treating provider" - the clinician, wording the customer denylist keeps soft (provider_word), not a vendor or
+        # machinery - so it alone is spared, and only while it is the server's own sentence for the fixture's kind
         for path in sorted(CUSTOMER_FIXTURES.glob('*.json')):
             with self.subTest(path.name):
-                found = [value for value in _strings(_customer(path.name)) if FORBIDDEN.search(value)]
+                fixture = _customer(path.name)
+                spared = fixture.get('diagnosis_acknowledgement') if path.name.startswith('session') else None
+                if spared is not None:
+                    self.assertEqual(spared, decisions.DIAGNOSIS_ACKNOWLEDGEMENTS[fixture['user']['actor_kind']])
+                found = [value for value in _strings(fixture) if FORBIDDEN.search(value) and value != spared]
                 self.assertEqual(found, [])
 
 

@@ -291,13 +291,66 @@ CODING_MODE = _env('CODING_MODE', 'disabled')
 if CODING_MODE not in {'disabled', 'replay', 'live'}:
     raise RuntimeError('CPT_STUDIO_CODING_MODE must be disabled, replay or live.')
 CODING_REPLAY_DIR = _env('CODING_REPLAY_DIR', '')
+# The efforts a coding send may run at (output_config.effort), one set for the coder's and the answer sends' (release 3,
+# ANSWER_EFFORT below: "any value CODING_EFFORT allows", R3-1), so the two cannot drift apart.
+CODING_EFFORTS = frozenset({'low', 'medium', 'high', 'xhigh', 'max'})
 CODING_EFFORT = _env('CODING_EFFORT', 'high')
-if CODING_EFFORT not in {'low', 'medium', 'high', 'xhigh', 'max'}:
+if CODING_EFFORT not in CODING_EFFORTS:
     raise RuntimeError('CPT_STUDIO_CODING_EFFORT must be low, medium, high, xhigh or max.')
 _read_timeout = _env('CODING_READ_TIMEOUT_SECONDS', '900')
 if not (_read_timeout.isascii() and _read_timeout.isdigit()) or int(_read_timeout) < 1:
     raise RuntimeError('CPT_STUDIO_CODING_READ_TIMEOUT_SECONDS must be a whole number of seconds, at least 1.')
 CODING_READ_TIMEOUT_SECONDS = int(_read_timeout)
+# Release 3 (FEATURES-SPEC R3-1; D430, D-F-8, D-F-55, D-X-45, D-X-92): the switches of its two features, the answer
+# sends' effort and the features' scope. The installer writes each into every container from its own constant
+# (ops/install.py ICD10, AUTO_ANSWER, ANSWER_EFFORT, FEATURE_SPECIALTIES): release 3 installs ICD-10 'on' and the answer
+# step 'off' (its paid coverage cannot pass: the lead's D-X-140 (3)), at 'high', in every workspace category, 'all' (the
+# lead's D-X-90 and D-X-92, on the owner's D458 and D459). A value is changed by a reviewed change of its constant and
+# an app phase (9.9). The defaults here never move with the installer's values: they stay release 2's behaviour - off,
+# off, high and gastroenterology - so the flags-off pins hold on every head (D-X-41).
+# - ICD10: 'off' (the default; the coder is sent release 2's requests, byte for byte), 'on' (ICD-10-CM diagnoses read,
+#   stored and shown) or 'checker' ('on', and the official list's facts in the checker's request, D-F-4).
+# - AUTO_ANSWER: 'off' (the default), 'show' (answers found in the document are shown, and used only when a member
+#   clicks) or 'auto' (also the automatic round, R3-12).
+# - ANSWER_EFFORT: the answer sends' output_config.effort, any of CODING_EFFORTS, 'high' by default (D-F-21).
+# - FEATURE_SPECIALTIES: the workspace categories in which the two features act. Either FEATURE_SCOPE_ALL, 'all',
+#   alone: every workspace category, those there are and any added later (D459, D-X-92). Or slugs, comma-separated,
+#   'gastroenterology' by default: a workspace of any other category is then coded and shown with both features off,
+#   whatever ICD10 and AUTO_ANSWER say (D-F-55); each slug must be one of SPECIALTY_SLUGS, each named once. No spaces
+#   and no empty member, and 'all' in no other case and never beside a slug; an empty list is refused. The value is a
+#   tuple, in the order given - ('all',) for 'all'.
+# Nothing but studio.features reads ICD10, AUTO_ANSWER or FEATURE_SPECIALTIES: every reader of a feature asks
+# features.for_workspace for the values in force in a workspace (tests/test_features.py holds this by reading the
+# source). A value outside its set is refused here, at import, so neither the web nor the worker starts with it; the two
+# switches' sets are named (ICD10_MODES, AUTO_ANSWER_MODES) so that for_workspace refuses, from the same one copy, a
+# value only an override in a test could give.
+ICD10_MODES = frozenset({'off', 'on', 'checker'})
+ICD10 = _env('ICD10', 'off')
+if ICD10 not in ICD10_MODES:
+    raise RuntimeError('CPT_STUDIO_ICD10 must be off, on or checker.')
+AUTO_ANSWER_MODES = frozenset({'off', 'show', 'auto'})
+AUTO_ANSWER = _env('AUTO_ANSWER', 'off')
+if AUTO_ANSWER not in AUTO_ANSWER_MODES:
+    raise RuntimeError('CPT_STUDIO_AUTO_ANSWER must be off, show or auto.')
+ANSWER_EFFORT = _env('ANSWER_EFFORT', 'high')
+if ANSWER_EFFORT not in CODING_EFFORTS:
+    raise RuntimeError('CPT_STUDIO_ANSWER_EFFORT must be low, medium, high, xhigh or max.')
+# The category slugs a workspace may be provisioned for, as a literal: provision.SPECIALTIES
+# (studio/management/commands/provision.py) loads the models at import, so settings cannot read it (D-X-45).
+# tests/test_features.py holds this set equal to provision.SPECIALTIES and to the installer's SPECIALTY_NAMES, and the
+# installer's FEATURE_SPECIALTIES inside it or FEATURE_SCOPE_ALL alone.
+SPECIALTY_SLUGS = {'gastroenterology', 'neurosurgery', 'orthopedic-surgery'}
+# The scope's one value that is no slug (D-X-92): every workspace category, present and future, read as ('all',) - one
+# copy, which for_workspace reads too. No specialty's slug is it (tests/test_features.py), so a list of slugs never
+# means it.
+FEATURE_SCOPE_ALL = 'all'
+_feature_specialties = _env('FEATURE_SPECIALTIES', 'gastroenterology').split(',')
+if _feature_specialties != [FEATURE_SCOPE_ALL] and (
+        any(slug not in SPECIALTY_SLUGS for slug in _feature_specialties)
+        or len(set(_feature_specialties)) != len(_feature_specialties)):
+    raise RuntimeError('CPT_STUDIO_FEATURE_SPECIALTIES must name one or more of gastroenterology, neurosurgery and '
+                       'orthopedic-surgery, comma-separated with no spaces, each once, or be all, alone.')
+FEATURE_SPECIALTIES = tuple(_feature_specialties)
 # The owner's two figures (class d), one default each here, which the installer gives every container: the most one
 # document's revision may cost - every coding run already on it, priced from its usage (a run whose cost is not known
 # counts at its reserved worst case), plus the next send's worst case (jobs.spent_usd, fable.pricing.worst_case_usd) -

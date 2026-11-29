@@ -45,11 +45,26 @@ QUESTION_LINES = 'lines' in CONTRACT['types']['question']['keys']  # and each qu
 DECISION_IDS = 'id' in CONTRACT['types']['decision']['keys']  # DECISION IDS: a decision shown carries its id (FIX-SPEC-2 5)
 
 
+# Release 3 (R3-15; the lead's decisions-4 U-Q1, lane U): the payloads below carry release 3's keys with the values a
+# document with neither feature serves - [] or null, false for a flag - as studio.customer serves them; each call makes
+# its own lists, so a case that changes one changes no other payload
+def release_3_code_keys():
+    return {'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}
+
+
+def release_3_encounter_keys():
+    return {'diagnoses': [], 'service_date_corrected': None, 'can_correct_date': False}
+
+
+def practice_answer_keys(ident):
+    return {'kind': 'practice', 'id': ident, 'quotes': [], 'reading': None, 'withdrawn': None, 'can_change': False}
+
+
 def code_row(code, status, line, **extra):
     row = {'code': code, 'units': 1, 'modifiers': [], 'status': status, 'status_label': 'Ready for approval',
            'reason': f'{code} is documented.', 'second_check': {'agrees': True, 'reason': 'Agreed.'}, 'question': None,
            'quotes': [{'text': 'A synthetic quoted passage.', 'page': 1}], 'decision': None,
-           'allowed_actions': ['approve', 'reject'], **extra}
+           'allowed_actions': ['approve', 'reject'], **release_3_code_keys(), **extra}
     return {'line': line, **row} if LINES else row
 
 
@@ -67,13 +82,15 @@ def encounter():
         'progress': {'phase': 'done', 'busy': False, 'started_at': '2026-11-20T10:00:01.123Z',
                      'finished_at': '2026-11-20T10:04:59Z', 'server_time': '2026-11-20T10:05:30Z', 'message': '',
                      'can_stop': False, 'can_resume': False, 'can_retry': False, 'error': None},
-        'round': {'number': 1, 'trigger': 'upload', 'finished_at': '2026-11-20T10:04:59Z'},
+        'round': {'number': 1, 'trigger': 'upload', 'finished_at': '2026-11-20T10:04:59Z', 'automatic': False,
+                  'found_used': 0},
         'codes': [code_row('45385', 'ready', 'L1'),
                   code_row('45380', 'needs_answer', 'L2', status_label='Needs your answer', allowed_actions=[],
                            question='Was a biopsy taken from a separate site?', units=None)],
         'questions': [{'id': 'q1', 'text': 'Was a biopsy taken from a separate site?', 'codes': ['45380'],
-                       **({'lines': ['L2']} if QUESTION_LINES else {})}],
-        'answers': [{'question': 'Was it?', 'answer': 'Yes.', 'by': 'Coder1', 'at': '2026-11-20T10:03:00Z'}],
+                       **({'lines': ['L2']} if QUESTION_LINES else {}), 'found': None}],
+        'answers': [{'question': 'Was it?', 'answer': 'Yes.', 'by': 'Coder1', 'at': '2026-11-20T10:03:00Z',
+                     **practice_answer_keys('a1')}],
         'notes': ['The note is not signed.'],
         'readiness': {'draft': True, 'approved': False, 'blockers': ['No code has been approved.']},
         # the PDF report, the only one made since 2026-11-21, listed newest first beside a TXT made before that: an
@@ -85,6 +102,7 @@ def encounter():
                      'generated_at': '2026-11-20T10:06:00Z', 'download_url': '/api/reports/r1/download',
                      'current': True}],
         'activity': [{'at': '2026-11-20T10:00:00Z', 'text': 'Uploaded.'}],
+        **release_3_encounter_keys(),
     }
 
 
@@ -92,7 +110,9 @@ def session():
     return {'user': {'id': 'u1', 'label': 'Coder1', 'initials': 'C', 'actor_kind': 'human'},
             'workspace': {'id': 'w1', 'name': 'Gastroenterology', 'specialty': 'Gastroenterology'}, 'role': 'reviewer',
             'can_review': True, 'can_manage_team': False,
-            'acknowledgement': 'I reviewed this code against the document.', 'counts': {'documents': 1, 'queue': 0}}
+            'acknowledgement': 'I reviewed this code against the document.',
+            'diagnosis_acknowledgement': 'I reviewed this diagnosis against the document.',
+            'counts': {'documents': 1, 'queue': 0}}
 
 
 def listing():

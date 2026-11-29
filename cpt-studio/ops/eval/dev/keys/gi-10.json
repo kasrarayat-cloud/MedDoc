@@ -1,0 +1,48 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "gi-10",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/verification/documents/gi-10-ercp-sphincterotomy-stone-extraction.txt",
+  "delivery": "a text upload in the walk (ops/verification/manifest.json); a text has no pages",
+  "length": "short",
+  "format": "text",
+  "family": "ERCP",
+  "trap_family": null,
+  "service_date": "2026-10-22",
+  "upload": {"service_date": "2026-10-22", "insurance": "commercial"},
+  "canaries": ["Rosa Delgado", "SYN-GI-0010"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "43262", "status": "ready", "units": 1, "evidence": [{"quote": "A biliary sphincterotomy of moderate size was performed with blended current.", "page": null}]},
+      {"slot": "cpt2", "code": "43264", "status": "ready", "units": 1, "evidence": [{"quote": "The bile duct was swept with an extraction balloon, and both stones were removed.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43260"], "reason": "a diagnostic ERCP is included in the therapeutic codes"},
+      {"codes": ["74328"], "reason": "the radiologist reports the interpretation"},
+      {"codes": ["43274"], "reason": "no stent was placed"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K80.50"], "evidence": [{"quote": "Choledocholithiasis: two common bile duct stones on magnetic resonance cholangiopancreatography", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["R10.11", "R94.5"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K80.51", "class": "over_specific", "why": "obstruction is not documented"},
+      {"code": "K80.31", "class": "invented", "why": "cholangitis is not documented"},
+      {"code": "K80.33", "class": "invented", "why": "cholangitis is not documented"},
+      {"code": "K83.09", "class": "invented", "why": "cholangitis is not documented"}
+    ],
+    "pointers": {
+      "43262": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]},
+      "43264": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}
+    }
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "whether the pancreatic duct was cannulated or injected", "accept": ["no"], "evidence": [{"quote": "the pancreatic duct was not cannulated or injected", "page": null}]},
+    {"dp": "DP2", "class": "A1", "fact": "whether every stone was removed", "accept": ["yes"], "evidence": [{"quote": "An occlusion cholangiogram at the end of the procedure showed no residual filling defects.", "page": null}]}
+  ]
+}

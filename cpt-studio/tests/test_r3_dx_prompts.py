@@ -1,0 +1,786 @@
+"""Release 3, R3-6 (lane C; D430): the reader's and the checker's instructions for ICD-10-CM.
+
+- With ICD-10 off the coder is sent release 2's texts: READER_SYSTEM, CHECKER_SYSTEM, practice_context,
+  reader_instruction and checker_instruction equal release 2's own (tests/support/release2.py, its pinned prompts.py),
+  value for value (D-X-41's text half; R2-3's request pins hold the requests themselves).
+- READER_SYSTEM_DX and CHECKER_SYSTEM_DX are release 2's texts rebuilt with exactly the pinned parts: each replaced
+  sentence in its own place, each new paragraph at its pinned place, every other character release 2's (the whole-text
+  check of tests/test_question_ids.py, G3, applied to release 3's change).
+- The ICD-10-CM paragraphs name uncertain wording by the ICD-10-CM Official Guidelines' own words (IV.H) as a class, and
+  never by the exposed slot list's phrases (D-X-56); no example names an ICD-10-CM code, and Z86.010 nowhere
+  (specification 2.1); the office rule holds for every added sentence (2.8).
+- checker_instruction_dx: the reader's lines with their pointers, then its diagnoses, then the facts only when given,
+  then the questions and the practice context.
+- The lead's decisions-23 (after P1's stop, from its blind class diagnosis; principles only), as decisions-24 keeps it:
+  the checker's reason "a condition treated before that no longer exists, coded as current" and its sentence that
+  placing stated facts in the Guidelines' category is coding, not an inference (D-X-122); both code from the release in
+  force, the checker its reason "less specific than the document when the release in force has a code for the
+  documented detail" (D-X-123); both hold the claim's limit of four pointers, the primary first (D-X-124); the history
+  rule and "code only what the treating provider states" whole. Each part is checked in its own place, and the
+  paragraphs are rebuilt from release 3's first ones (2881f03a0) with exactly these parts and decisions-24's.
+- reader_instruction_dx and checker_instruction_dx (D-X-123): the release in force's block after the practice's
+  information, and with no block each is the text it was.
+- The adversarial pass over that fix (lane DX repair; RepairPartsKeptTests), as decisions-24 keeps it: the sentence that
+  the first-listed rule never settles the procedure codes (guideline-4), and the checker told which pointer differences
+  are a reason to disagree (guideline-5).
+- The lead's decisions-24 (D-X-127, superseding D-X-122's arm wording; PrincipleTextTests): the first-listed rule by
+  principle, not by arms - the reader's whole first-listed sentence (its arms and bounds) and its category sentence are
+  the principle, in the ruling's words, and the checker's pointer rule takes the same principle; the rules D-X-127 keeps
+  are whole and in their places; no arm or bound of the text it supersedes (6c8427119's: the follow-up arm and its
+  bounds, the screening and symptom arms, the category sentence) is in either text.
+- The focused pass over D-X-127 (the lead's D-X-129) and its repair (lane DX principle repair; FocusedPassRepairTests),
+  principle wording only - no arm, case list or code list: in both texts the procedure clause yields where the
+  classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise, IV.A's
+  own precedence attached to the clause it governs (gi-0); the facts the kind of encounter is decided from say whether
+  what was treated is gone or still under care during its healing or recovery phase, the kinds as D-X-127 rules them
+  (other-0); and the integral-sign rule, the reader's and the checker's reason, yields where the classification or the
+  Guidelines direct it (other-1).
+Synthetic text only; nothing reaches the network."""
+import inspect
+import json
+import re
+
+from django.test import SimpleTestCase
+
+from studio.fable import prompts
+from tests.support import release2
+
+SEPARATOR = re.compile(r'(\n|(?<=[.?!]) +)')
+
+# The ICD-10-CM Official Guidelines' own words for uncertain diagnoses (IV.H, p.114), as a class (D-X-56)
+IV_H = '(probable, suspected, questionable, rule out, compatible with, consistent with, working diagnosis, or any similar ' \
+       'wording)'
+# the exposed slot list's hedges (measure-scratch/MEASURE-NOTES.md: DEV material, D-F-46), which no text may use
+EXPOSED_HEDGES = ('possible', 'likely', 'suspicious for', 'cannot exclude')
+
+
+def once(text, old, new):
+    """``text`` with ``old`` - in it exactly once, or AssertionError - replaced by ``new``: a pinned part that is not
+    where it is pinned can never be skipped quietly (a silent no-op replace)."""
+    if text.count(old) != 1:
+        raise AssertionError(f'not in the text exactly once: {old!r}')
+    return text.replace(old, new)
+
+
+# --- the lead's decisions-23 (after P1's stop; the blind class diagnosis, principles only), as decisions-24 keeps it ----
+# D-X-122 (class A) gave both texts the follow-up arm and the visit's category read from the facts the provider states,
+# and the checker its reason for a history coded as current and the sentence that placing stated facts in the
+# Guidelines' category is coding, not an inference. The adversarial pass over that fix (lane DX repair) bounded the arm
+# by the Guidelines (guideline-0, -2 and -7), made the category sentence the diagnoses' and followed it with the
+# sentence that it never settles the procedure codes (guideline-4: the payer-question rule for procedure lines kept,
+# P1-CLASSES "What I would not change"). The lead's decisions-24 (D-X-127) supersedes D-X-122's arm wording: the arm,
+# its bounds, the screening and symptom arms and the category sentence are one principle (PRINCIPLE, below); the coding
+# sentence, the procedure-codes sentence and the checker's reason stay as they were.
+CODING_NOT_AN_INFERENCE = 'placing stated facts in the category the Guidelines give them is coding, not an inference.'
+PROCEDURE_CODES = ('This never settles the procedure codes: whether a service is billed as a screening (a screening code '
+                   "or modifier) follows the payer's rules, and a payer-specific choice the document does not settle "
+                   'still needs an answer.')
+TREATED_BEFORE = 'a condition treated before that no longer exists;'
+TREATED_BEFORE_AS_CURRENT = 'a condition treated before that no longer exists, coded as current;'
+# D-X-123 (class B): the release in force, in both texts; the checker's reason for a code less specific than it allows
+RELEASE_IN_FORCE = (
+    'Code from the ICD-10-CM release in force for the date of service; it can hold codes newer than you know, and when '
+    "the codes it added against the release before it are known, they are listed after the practice's information. "
+    'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
+    'only when it has no code for the documented detail, even when an older code is still valid. An added code, like '
+    'any code, is used only when the documentation supports it.')
+MORE_SPECIFIC = 'more specific than the document;'
+LESS_SPECIFIC = 'less specific than the document when the release in force has a code for the documented detail;'
+# D-X-124 (class D): the claim's pointer limit, in both texts
+POINTER_LIMIT = "at most four, the claim's limit: the primary first, then those most relevant to the service."
+# guideline-5 (the checker half of D-X-124, for the lead's ruling): which pointer differences are a reason to disagree
+# and which are not (D-F-5: beyond four pointers the biller chooses), the checker's alone
+POINTER_CHOICE = ('A different choice than yours among the diagnoses that support its code, after the primary, or more '
+                  'than four of them, is not a reason to disagree with a line; a wrong primary, or a pointer that names '
+                  'no diagnosis or one that does not support the code, is.')
+SPECIFICITY = 'Use the specificity the document supports, and the unspecified code when it supports no more.'
+STATED = 'or a complication or link the provider does not state.'  # the end of the checker's reasons to disagree
+
+# --- the lead's decisions-24, D-X-127 (supersedes D-X-122's arm wording): the first-listed rule by principle -------------
+# In READER_SYSTEM_DX the whole first-listed sentence (its arms and bounds) and the category sentence become the
+# principle, in the ruling's own words (after "becomes:", D_X_127), its first word a sentence's; CHECKER_SYSTEM_DX's
+# pointer rule takes the same principle, in the same words, after the rule's opening and before D-X-122's coding
+# sentence. The focused pass over it (the lead's D-X-129) gave the principle exactly these parts, in both texts and in
+# principle wording only (FocusedPassRepairTests): PRINCIPLE is D_X_127 with them, each in its place.
+D_X_127 = (
+    'list first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient '
+    'services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed '
+    'postoperative diagnosis when it differs; decide what kind of encounter it is (a screening, a follow-up after '
+    'completed treatment, an exam for a symptom or sign, care of a condition that still exists, or another kind the '
+    'Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone, '
+    "what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's "
+    'preference; then sequence the codes as the Guidelines direct for that kind of encounter')
+PROCEDURE_CLAUSE = 'for a procedure, its reason, or the confirmed postoperative diagnosis when it differs'
+# gi-0: IV.A's precedence - the classification's conventions and the Guidelines' general and chapter-specific rules over
+# the outpatient ones - attached to the clause it governs (a screening that finds a condition keeps the screening code
+# first, I.C.21.c.5; a convention's code-first note is followed, I.A.13)
+IV_A_PRECEDENCE = (", unless the classification's conventions or the Guidelines' general or chapter-specific rules "
+                   'sequence the codes otherwise (IV.A)')
+TREATED_AND_GONE = 'what was treated and whether it is gone'
+# other-0: the fact that separates aftercare, or an injury's care while it heals or recovers, from a follow-up once the
+# condition is gone (I.C.21.c.7, I.C.19.a, I.C.21.c.8), in the Guidelines' own words, among the facts the kind of
+# encounter is decided from; the kinds stay as D-X-127 rules them (KINDS: no kind, arm or bound is added)
+STILL_UNDER_CARE = ' or still under care during its healing or recovery phase'
+KINDS = ('(a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that '
+         'still exists, or another kind the Guidelines name)')
+PRINCIPLE = once(once(D_X_127, PROCEDURE_CLAUSE, f'{PROCEDURE_CLAUSE}{IV_A_PRECEDENCE}'),
+                 TREATED_AND_GONE, f'{TREATED_AND_GONE}{STILL_UNDER_CARE}')
+READER_PRINCIPLE = f'L{PRINCIPLE[1:]}.'
+CHECKER_OPENING = ('For each code line, give the diagnoses that support it, the primary first, naming listed or missed '
+                   'diagnoses:')
+CHECKER_PRINCIPLE = f'{CHECKER_OPENING} {PRINCIPLE}: {CODING_NOT_AN_INFERENCE}'
+# other-1 (the focused pass, D-X-129): the Guidelines' own qualifier on the integral-sign rule (I.B.5 and I.C.18.b:
+# "unless otherwise instructed by the classification"), on the reader's rule and the checker's reason to disagree,
+# so a sign or symptom the classification or a chapter rule directs is coded (I.C.6.b.1, I.C.19.g.2; a use-additional
+# note)
+INTEGRAL_RULE = 'do not code a sign or symptom that is integral to a confirmed diagnosis'
+INTEGRAL_REASON = 'a sign or symptom integral to a confirmed diagnosis'
+INTEGRAL_UNLESS = 'unless the classification or the Guidelines direct it'
+# what D-X-127 keeps ("Kept as repaired"): the procedure-codes sentence (guideline-4); the coexisting, integral-sign,
+# history, link, interpreted-report and required-character rules; every quote rule - after the principle, to the
+# paragraph's end, in this order; and before it the rules decisions-23 kept whole ("code only what the treating provider
+# states"), the uncertain wording and the specificity, then the release in force (D-X-128); the integral-sign rule
+# with other-1's qualifier
+READER_EARLIER_RULES = (
+    'Code only what the treating provider states for this encounter; never derive a diagnosis from test results, '
+    'images, vital signs or symptoms.',
+    f'A diagnosis written with uncertainty {IV_H} is not coded as confirmed: code the signs, symptoms, findings or reason '
+    'for the visit instead.',
+    SPECIFICITY)
+READER_LATER_RULES = (
+    PROCEDURE_CODES,
+    "Code a coexisting condition only when the document states it and it affects this encounter's care, and do not "
+    f'code a sign or symptom that is integral to a confirmed diagnosis {INTEGRAL_UNLESS}.',
+    "Never code a condition treated before that no longer exists as a current one; its history may be coded when it "
+    "affects this encounter's care.",
+    'Code a complication or a cause-and-effect link only when the provider states the link; otherwise ask.',
+    "A diagnosis from an interpreted report counts only when this encounter's final report is in the document.",
+    "Follow the classification's own instructions and use every required character.",
+    'Every diagnosis carries its quote and page; one you cannot quote is a question, not a code.',
+    'List diagnoses only in "diagnoses", never in "codes".')
+# the checker's: its agreement sentence and its missed diagnoses' quote rule before the pointer rule, the procedure-codes
+# sentence, the pointer rule's own reason to disagree and the quote rules after it, to the paragraph's end (its reason
+# for a history coded as current and guideline-5's pointer latitude are held in their own places)
+CHECKER_EARLIER_RULES = (
+    'Agree with a listed diagnosis only when the treating provider states it for this encounter, with the specificity '
+    'its code claims.',
+    'List each diagnosis the document supports that the first coder missed, with its quote and page.')
+CHECKER_LATER_RULES = (
+    PROCEDURE_CODES,
+    'Disagree with a code line whose diagnosis pointers or primary are wrong.',
+    'Review diagnoses only in "diagnosis_reviews" and list missed diagnoses only in "missed_diagnoses", never among the '
+    'code reviews or the missed codes.',
+    'A diagnosis you cannot quote is a question, not a code.')
+# What D-X-127 supersedes, held whole as decisions-23's fix and its repair left it (6c8427119): the reader's first-listed
+# sentence and category sentence, the checker's pointer rule and category sentence. Cut into its clauses (clauses()),
+# every clause is an arm, a bound or the category sentence - none of them in either text now - but the four the
+# principle still says (STILL_SAID: the rule's subject and the procedure's reason in the reader's own words, the
+# checker's opening and D-X-122's coding sentence)
+SUPERSEDED_READER = (
+    'List first the diagnosis chiefly responsible for the service: for a procedure, its reason, or the confirmed '
+    'postoperative diagnosis when it differs; when the exam looks again for a condition whose treatment is complete and '
+    'which no longer exists (continuing surveillance following completed treatment, not an exam done for a symptom), it '
+    'is a follow-up, not a screening: the follow-up code first, then the history code, even when a status, a family '
+    'history or another risk also explains why or how often the exam is done (that status, family history or risk is an '
+    "additional code), and the condition's own code in place of the follow-up code if the exam finds it has returned, "
+    'with no personal history code for a malignancy the exam finds again at its former site; but when the patient has a '
+    'condition that still exists and that condition is the reason for the exam, its code is listed first, as the '
+    "procedure's reason, with the history code after it; when the visit is for a screening, the screening code, with any "
+    'condition found listed after it; when the exam was done for a symptom, it is not a screening: list the symptom, or '
+    'the condition the exam confirmed. For the diagnoses, which of these the visit is follows from the facts the provider '
+    'states (why the exam was done, what was treated and whether it is gone, whether there are symptoms), not from the '
+    "word the note uses for the visit, and never from a practice's or a payer's preference.")
+SUPERSEDED_CHECKER = (
+    'For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: for a '
+    'procedure, its reason or the confirmed postoperative diagnosis; for an exam that looks again for a condition whose '
+    'treatment is complete and which no longer exists (continuing surveillance following completed treatment, not an exam '
+    'done for a symptom), the follow-up code first, then the history code, even when a status, a family history or '
+    'another risk also explains why or how often the exam is done (that status, family history or risk is an additional '
+    "code), and the condition's own code in place of the follow-up code if the exam finds it has returned, with no "
+    'personal history code for a malignancy the exam finds again at its former site; but when the patient has a '
+    "condition that still exists and that condition is the reason for the exam, its code first, as the procedure's "
+    'reason; for a screening visit, the screening code first. For the diagnoses, which of these a visit is follows from '
+    'the facts the provider states (why the exam was done, what was treated and whether it is gone, whether there are '
+    "symptoms), not from the word the note uses for the visit, and never from a practice's or a payer's preference: "
+    f'{CODING_NOT_AN_INFERENCE}')
+STILL_SAID = ('List first the diagnosis chiefly responsible for the service',
+              'for a procedure, its reason, or the confirmed postoperative diagnosis when it differs',
+              CHECKER_OPENING[:-1], CODING_NOT_AN_INFERENCE[:-1])
+# the arms' and the bounds' own words, which neither the principle nor a rule it keeps uses
+ARM_WORDS = ('looks again', 'continuing surveillance', 'is a follow-up, not a screening', 'follow-up code',
+             'history code', 'another risk', 'additional code', 'has returned', 'former site', 'malignancy',
+             "procedure's reason", 'is the reason for the exam', 'the screening code', 'is not a screening',
+             'list the symptom', 'which of these', 'whether there are symptoms', 'For the diagnoses')
+
+
+def clauses(passage):
+    """``passage`` cut at each colon, semicolon and full stop that a space or the passage's end follows, the punctuation
+    dropped: the clauses of a rule written as this programme writes them."""
+    return [part for part in re.split(r'[:;.](?: |$)', passage) if part]
+
+# The ICD-10-CM and pointer paragraphs as release 3 first sent them (2881f03a0, before decisions-23): the paragraphs
+# today are these with exactly decisions-23's and decisions-24's parts (READER_ICD and the rest below, rebuilt with
+# once()), so every other character of them is shown unchanged as well as release 2's
+# (DiagnosisTextsAreReleaseTwosRebuiltTests).
+READER_ICD_R3 = (
+    'Also code the diagnoses for this encounter in ICD-10-CM, following the ICD-10-CM Official Guidelines for Coding '
+    'and Reporting for outpatient and physician services, for the date of service. Code only what the treating provider '
+    'states for this encounter; never derive a diagnosis from test results, images, vital signs or symptoms. A diagnosis '
+    f'written with uncertainty {IV_H} is not coded as confirmed: code the signs, symptoms, findings or reason for the '
+    'visit instead. Use the specificity the document supports, and the unspecified code when it supports no more. List '
+    'first the diagnosis chiefly responsible for the service: for a procedure, its reason, or the confirmed '
+    'postoperative diagnosis when it differs; when the visit is for a screening, the screening code, with any condition '
+    'found listed after it; when the exam was done for a symptom, it is not a screening: list the symptom, or the '
+    'condition the exam confirmed. Code a coexisting condition only when the document states it and it affects this '
+    "encounter's care, and do not code a sign or symptom that is integral to a confirmed diagnosis. Never code a "
+    "condition treated before that no longer exists as a current one; its history may be coded when it affects this "
+    "encounter's care. Code a complication or a cause-and-effect link only when the provider states the link; "
+    'otherwise ask. A diagnosis from an interpreted report counts only when this encounter\'s final report is in the '
+    'document. Follow the classification\'s own instructions and use every required character. Every diagnosis carries '
+    'its quote and page; one you cannot quote is a question, not a code. List diagnoses only in "diagnoses", never in '
+    '"codes".')
+READER_POINTERS_R3 = (
+    'Diagnosis pointers. Each code gives in "diagnosis_pointers" the lines of the diagnoses that support it (D1 for the '
+    'first diagnosis of your list, D2 for the second, and so on), the primary first. Choose the diagnoses and each '
+    'code\'s pointers from the documentation, never to meet a payer\'s coverage list.')
+CHECKER_ICD_R3 = (
+    "Also check the first coder's diagnoses against the document and the ICD-10-CM Official Guidelines for Coding and "
+    'Reporting for outpatient and physician services, for the date of service. They are on lines of their own (D1, D2, '
+    'and so on). For each listed diagnosis, decide whether you agree with its code and its status, and write one review '
+    'for it that names its line. Agree with a listed diagnosis only when the treating provider states it for this '
+    'encounter, with the specificity its code claims. Disagree when it is derived from test results, images, vital signs '
+    f'or symptoms; coded as confirmed from uncertain wording {IV_H}; more specific than the document; missing a '
+    'character the classification requires; taken from an interpreted report when this encounter\'s final report is '
+    'not in the document; a sign or symptom integral to a confirmed diagnosis; a condition treated before that no '
+    'longer exists; a coexisting or history '
+    "condition that does not affect this encounter's care; or a complication or link the provider does not state. List "
+    'each diagnosis the document supports that the first coder missed, with its quote and page. For each code line, '
+    'give the diagnoses that support it, the primary first, naming listed or missed diagnoses: for a procedure, its '
+    'reason or the confirmed postoperative diagnosis; for a screening visit, the screening code first. Disagree with a '
+    'code line whose diagnosis pointers or primary are wrong. Review diagnoses only in "diagnosis_reviews" and list '
+    'missed diagnoses only in "missed_diagnoses", never among the code reviews or the missed codes. A diagnosis you '
+    'cannot quote is a question, not a code.')
+CHECKER_POINTERS_R3 = (
+    'Diagnosis pointers. Each review gives in "correct_diagnosis_pointers", and each missed code in '
+    '"diagnosis_pointers", the lines of the diagnoses that support its code, the primary first, naming the first '
+    "coder's diagnoses (D1, D2, and so on) or your missed diagnoses (E1, E2, and so on). Choose them from the "
+    "documentation, never to meet a payer's coverage list.")
+OFFICE = "Write for the physician's office."
+
+# decisions-23's and decisions-24's parts, each in its own place: the reader's specificity sentence is followed by the
+# release in force, and its first-listed sentence (2881f03a0's procedure, screening and symptom arms) is the principle,
+# then the sentence that it never settles the procedure codes; the checker's reasons to disagree gain the less specific
+# code and the history coded as current, the release in force follows them (before its missed diagnoses), and its
+# pointer rule (2881f03a0's procedure and screening arms) is the same principle, D-X-122's coding sentence and the
+# procedure-codes sentence; both pointer sentences the claim's limit, the checker's its pointer latitude; and the
+# focused pass's repair (D-X-129): the principle's parts (PRINCIPLE), and the integral-sign rule's qualifier on
+# the reader's rule and the checker's reason (other-1)
+READER_FIRST_LISTED_R3 = (
+    'List first the diagnosis chiefly responsible for the service: for a procedure, its reason, or the confirmed '
+    'postoperative diagnosis when it differs; when the visit is for a screening, the screening code, with any condition '
+    'found listed after it; when the exam was done for a symptom, it is not a screening: list the symptom, or the '
+    'condition the exam confirmed.')
+READER_FIRST_LISTED = f'{READER_PRINCIPLE} {PROCEDURE_CODES}'
+CHECKER_FIRST_LISTED_R3 = (
+    'For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: for '
+    'a procedure, its reason or the confirmed postoperative diagnosis; for a screening visit, the screening code first.')
+CHECKER_FIRST_LISTED = f'{CHECKER_PRINCIPLE} {PROCEDURE_CODES}'
+READER_ICD = once(once(once(READER_ICD_R3, SPECIFICITY, f'{SPECIFICITY} {RELEASE_IN_FORCE}'),
+                       READER_FIRST_LISTED_R3, READER_FIRST_LISTED),
+                  f'{INTEGRAL_RULE}.', f'{INTEGRAL_RULE} {INTEGRAL_UNLESS}.')
+READER_POINTERS = once(READER_POINTERS_R3, 'and so on), the primary first.', f'and so on), {POINTER_LIMIT}')
+CHECKER_ICD = once(once(once(once(once(CHECKER_ICD_R3, STATED, f'{STATED} {RELEASE_IN_FORCE}'),
+                                  MORE_SPECIFIC, f'{MORE_SPECIFIC} {LESS_SPECIFIC}'),
+                             TREATED_BEFORE, TREATED_BEFORE_AS_CURRENT),
+                        CHECKER_FIRST_LISTED_R3, CHECKER_FIRST_LISTED),
+                   f'{INTEGRAL_REASON};', f'{INTEGRAL_REASON}, {INTEGRAL_UNLESS};')
+CHECKER_POINTERS = once(once(CHECKER_POINTERS_R3, 'support its code, the primary first, naming', 'support its code, naming'),
+                        'or your missed diagnoses (E1, E2, and so on).',
+                        f'or your missed diagnoses (E1, E2, and so on), {POINTER_LIMIT} {POINTER_CHOICE}')
+
+# (release 2's sentence, what replaces it in its own place): the reader's text
+READER_REPLACED = [
+    ('Cite the document for each fact in that section.',
+     'Then write one section per diagnosis you list, in the order of your "diagnoses" list, each starting with a line '
+     'that holds exactly `DX D<n> <code>`: D1 for the first diagnosis, D2 for the second, and so on. Cite the document '
+     'for each fact in a section.'),
+    ('Write anything that is not about one listed code, such as an overview or documentation problems, before the '
+     'first section or after that END line, and write no heading inside a section.',
+     'Write anything that is not about one listed code or diagnosis, such as an overview or documentation problems, '
+     'before the first section or after that END line, and write no heading inside a section.'),
+    ('      "question_ids": ["the id of a question this code depends on"]',
+     '      "question_ids": ["the id of a question this code depends on"],\n'
+     '      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]'),
+    ('  ],',
+     '  ],\n'
+     '  "diagnoses": [\n'
+     '    {\n'
+     '      "code": "ICD-10-CM code, with its dot",\n'
+     '      "status": "ready | needs_answer | not_supported",\n'
+     '      "reason": "one to three plain sentences",\n'
+     '      "evidence": [{"quote": "exact words from the document", "page": 1}],\n'
+     '      "question_ids": ["the id of a question this diagnosis depends on"]\n'
+     '    }\n'
+     '  ],'),
+    ('A question that more than one code depends on is written once, and its "affects" names every line it concerns '
+     '(L1 for the first code of your list, L2 for the second, and so on).',
+     'A question that more than one code or diagnosis depends on is written once, and its "affects" names every line '
+     'it concerns (L1 for the first code of your list, L2 for the second, D1 for the first diagnosis of your list, D2 '
+     'for the second, and so on).'),
+    ('Each code gives the ids of the questions it depends on in "question_ids", an empty list when it depends on none.',
+     'Each code and each diagnosis gives the ids of the questions it depends on in "question_ids", an empty list when '
+     'it depends on none.'),
+    ('Never repeat a question on a code, and never write two questions that ask the same thing.',
+     'Never repeat a question on a code or a diagnosis, and never write two questions that ask the same thing.'),
+    ('List each code once.', 'List each code once. The same meanings hold for each diagnosis. List each diagnosis once.'),
+]
+# (a new paragraph, the opening words of release 2's paragraph it goes before; None: after the last one)
+READER_INSERTED = [(READER_ICD, OFFICE), (READER_POINTERS, 'Status meanings.')]
+CHECKER_REPLACED = [
+    ('Cite the document for each fact in a section.',
+     'Then write one section per diagnosis review, each starting with a line that holds exactly `DXREVIEW D<n> <code>` '
+     'with the line and the code as the first coder listed them, and one section per missed diagnosis, each starting '
+     'with a line that holds exactly `DXMISSED E<k> <code>`: E1 for the first diagnosis of your missed_diagnoses list, '
+     'E2 for the second, and so on. Cite the document for each fact in a section.'),
+    ('      "question_ids": ["the id of a question this line depends on"]',
+     '      "question_ids": ["the id of a question this line depends on"],\n'
+     '      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]'),
+    ('    {"code": "CPT code", "units": 1, "modifiers": [], "status": "ready | needs_answer", "reason": "...", '
+     '"evidence": [{"quote": "...", "page": 1}], "question_ids": []}',
+     '    {"code": "CPT code", "units": 1, "modifiers": [], "status": "ready | needs_answer", "reason": "...", '
+     '"evidence": [{"quote": "...", "page": 1}], "question_ids": [], "diagnosis_pointers": []}'),
+    ('  "questions": [{"id": "C1", "question": "plain question", "affects": ["L1"]}]',
+     '  "diagnosis_reviews": [\n'
+     '    {\n'
+     '      "line": "the diagnosis line as listed by the first coder, for example D1",\n'
+     '      "code": "the code on that line, as listed",\n'
+     '      "verdict": "agree | disagree",\n'
+     '      "correct_code": "the ICD-10-CM code you would report instead, with its dot, or the same code",\n'
+     '      "correct_status": "ready | needs_answer | not_supported",\n'
+     '      "reason": "one to three plain sentences",\n'
+     '      "evidence": [{"quote": "exact words from the document", "page": 1}],\n'
+     '      "question_ids": ["the id of a question this diagnosis depends on"]\n'
+     '    }\n'
+     '  ],\n'
+     '  "missed_diagnoses": [\n'
+     '    {"code": "ICD-10-CM code, with its dot", "status": "ready | needs_answer", "reason": "...", "evidence": '
+     '[{"quote": "...", "page": 1}], "question_ids": []}\n'
+     '  ],\n'
+     '  "questions": [{"id": "C1", "question": "plain question", "affects": ["L1"]}]'),
+    ('Write each new question once, in "questions", with an id: C1 for the first new question, C2 for the second, and '
+     'so on; its "affects" names every line it concerns (L1, L2 and so on for the first coder\'s lines, M1, M2 and so '
+     'on for your missed codes).',
+     'Write each new question once, in "questions", with an id: C1 for the first new question, C2 for the second, and '
+     'so on; its "affects" names every line it concerns (L1, L2 and so on for the first coder\'s lines, M1, M2 and so '
+     'on for your missed codes, D1, D2 and so on for the first coder\'s diagnoses, E1, E2 and so on for your missed '
+     'diagnoses).'),
+    ('Each review and each missed code gives the ids of the questions its code depends on in "question_ids", the '
+     'coding review\'s or your own, an empty list when it depends on none.',
+     'Each review, each missed code, each diagnosis review and each missed diagnosis gives the ids of the questions its '
+     'code depends on in "question_ids", the coding review\'s or your own, an empty list when it depends on none.'),
+]
+CHECKER_INSERTED = [(CHECKER_ICD, OFFICE), (CHECKER_POINTERS, None)]
+
+
+def rebuilt(text, replaced, inserted, fail):
+    """``text`` rebuilt: each pinned sentence (a piece of the splitter of tests/test_question_ids.py: the text cut at
+    every line break and after every '.', '?' or '!' that spaces follow) replaced in its own place by its pinned
+    replacement, then each new paragraph inserted before the paragraph that opens with its pinned words, or after the
+    last one (None). A pinned sentence that is not in the text exactly once, or pinned words no one paragraph opens
+    with, calls ``fail``."""
+    pieces = SEPARATOR.split(text)
+    for old, new in replaced:
+        places = [index for index in range(0, len(pieces), 2) if pieces[index] == old]
+        if len(places) != 1:
+            fail(f'a replaced sentence is not in the text exactly once: {old!r}')
+        pieces[places[0]] = new
+    paragraphs = ''.join(pieces).split('\n\n')
+    for paragraph, before in inserted:
+        places = [len(paragraphs)] if before is None else [
+            index for index, item in enumerate(paragraphs) if item.startswith(before)]
+        if len(places) != 1:
+            fail(f'no one paragraph opens with {before!r}')
+        paragraphs.insert(places[0], paragraph)
+    return '\n\n'.join(paragraphs)
+
+
+def added_text(release_2_text, release_3_text):
+    """The sentences of ``release_3_text`` that are not sentences of ``release_2_text``, joined."""
+    old = set(SEPARATOR.split(release_2_text)[::2])
+    return '\n'.join(part for part in SEPARATOR.split(release_3_text)[::2] if part not in old)
+
+
+class FlagsOffTextsAreReleaseTwosTests(SimpleTestCase):
+    """With ICD-10 off, every text the coder is given is release 2's (D-X-41)."""
+    CONTEXTS = (
+        {},
+        {'service_date': '2026-11-02', 'insurance': 'medicare', 'answers': []},
+        {'service_date': None, 'insurance': 'unknown', 'answers': [{'question': 'Was a biopsy taken?', 'answer': 'Yes.'}]},
+        {'service_date': ' ', 'insurance': 'commercial', 'answers': [{'question': 'Q?', 'answer': 'A.'}, 'not a row']},
+        # release 3's own keys, which release 2's practice context ignores (2.7): the ICD-10 mode a round is coded with
+        {'service_date': '2026-10-01', 'insurance': 'medicaid', 'answers': [], 'icd10': 'checker'},
+    )
+    LISTING = {'lines': [{'line': 'L1', 'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
+                          'question_ids': ['Q1']}],
+               'questions': [{'id': 'Q1', 'question': 'Was a biopsy taken?', 'affects': ['L1']}]}
+
+    def test_the_release_2_texts_and_values_are_release_2_s(self):
+        old = release2.module('prompts')
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM', 'READER_MARK', 'CHECKER_MARK', 'MISSED_MARK', 'END_MARK',
+                     '_OFFICE', 'INSURANCE_WORDS', 'LISTING_KEYS'):
+            with self.subTest(name=name):
+                self.assertEqual(getattr(prompts, name), getattr(old, name))
+        for context in self.CONTEXTS:
+            with self.subTest(context=context):
+                self.assertEqual(prompts.practice_context(context), old.practice_context(context))
+                self.assertEqual(prompts.reader_instruction(context), old.reader_instruction(context))
+                self.assertEqual(prompts.checker_instruction(context, self.LISTING),
+                                 old.checker_instruction(context, self.LISTING))
+
+    def test_the_oracle_is_release_2_s_blob_and_never_skipped(self):
+        self.assertEqual(release2.git_blob_id(release2.source('prompts.py').encode('utf-8')), release2.BLOBS['prompts.py'])
+        self.assertIn('READER_SYSTEM', vars(release2.module('prompts')))
+        self.assertNotIn('READER_SYSTEM_DX', vars(release2.module('prompts')))  # the oracle is release 2's, not today's
+
+
+class DiagnosisTextsAreReleaseTwosRebuiltTests(SimpleTestCase):
+    maxDiff = None  # a failing whole-text check shows the whole difference
+
+    def test_the_readers_text_is_release_2_s_with_exactly_its_icd10_parts(self):
+        self.assertEqual(rebuilt(prompts.READER_SYSTEM, READER_REPLACED, READER_INSERTED, self.fail),
+                         prompts.READER_SYSTEM_DX)
+
+    def test_the_checkers_text_is_release_2_s_with_exactly_its_icd10_parts(self):
+        self.assertEqual(rebuilt(prompts.CHECKER_SYSTEM, CHECKER_REPLACED, CHECKER_INSERTED, self.fail),
+                         prompts.CHECKER_SYSTEM_DX)
+
+    def test_the_rebuild_refuses_a_sentence_that_is_not_there_once(self):
+        # control: the rebuild cannot pass by quietly skipping a pinned sentence (a silent no-op replace)
+        with self.assertRaises(self.failureException):
+            rebuilt('One. Two.', [('Three.', 'Drei.')], [], self.fail)
+        with self.assertRaises(self.failureException):
+            rebuilt('One. One.', [('One.', 'Uno.')], [], self.fail)
+        with self.assertRaises(self.failureException):
+            rebuilt('One.\n\nTwo.', [], [('New.', 'Nowhere.')], self.fail)
+        self.assertEqual(rebuilt('One. Two.\n\nThree.', [('Two.', 'Deux.')], [('New.', 'Three.'), ('End.', None)],
+                                 self.fail), 'One. Deux.\n\nNew.\n\nThree.\n\nEnd.')
+
+
+class DiagnosisTextRuleTests(SimpleTestCase):
+    def test_uncertain_wording_is_the_guidelines_class_and_never_the_exposed_slot_phrases(self):
+        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(IV_H), 1)
+                for phrase in EXPOSED_HEDGES:
+                    self.assertNotIn(phrase, text.lower(), phrase)
+
+    def test_no_example_names_an_icd10cm_code(self):
+        # a code candidate: a capital letter, then two capital letters or digits, optionally a dot and one to four more,
+        # holding a digit (CPT, END and JSON are words, not codes); line labels such as D1 are two characters
+        candidate = re.compile(r'(?<![A-Za-z0-9])[A-Z][A-Z0-9]{2}(?:\.?[A-Z0-9]{1,4})?(?![A-Za-z0-9])')
+        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual([token for token in candidate.findall(text) if any(c.isdigit() for c in token)], [])
+                self.assertNotIn('Z86', text)
+        # control: the same reader finds a code where one is written
+        self.assertEqual(candidate.findall('a K21.00 here, Z1211 there, CPT and D1 not'), ['K21.00', 'Z1211', 'CPT'])
+
+    def test_every_added_sentence_keeps_the_office_rule(self):
+        for old, new in ((prompts.READER_SYSTEM, prompts.READER_SYSTEM_DX),
+                         (prompts.CHECKER_SYSTEM, prompts.CHECKER_SYSTEM_DX)):
+            added = added_text(old, new)
+            self.assertGreater(len(added), 1000)  # the check reads the new paragraphs, not an empty string
+            for word in ('artificial', 'intelligence', ' model', 'software', 'vendor', ' AI', 'Claude', 'Fable',
+                         'Anthropic', 'algorithm', 'machine'):
+                with self.subTest(word=word):
+                    self.assertNotIn(word, added)
+
+    def test_the_markers_and_listing_keys(self):
+        self.assertEqual((prompts.DX_MARK, prompts.DX_REVIEW_MARK, prompts.DX_MISSED_MARK), ('DX', 'DXREVIEW', 'DXMISSED'))
+        self.assertEqual(prompts.LISTING_KEYS_DX, prompts.LISTING_KEYS + ('diagnosis_pointers',))
+        self.assertEqual(prompts.DIAGNOSIS_LISTING_KEYS, ('line', 'code', 'status', 'question_ids'))
+        self.assertIn('`DX D<n> <code>`', prompts.READER_SYSTEM_DX)
+        self.assertIn('`DXREVIEW D<n> <code>`', prompts.CHECKER_SYSTEM_DX)
+        self.assertIn('`DXMISSED E<k> <code>`', prompts.CHECKER_SYSTEM_DX)
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):  # release 2's texts teach none of it
+            with self.subTest(name=name):
+                for word in ('DX', 'diagnos', 'ICD'):
+                    self.assertNotIn(word, getattr(prompts, name))
+
+
+class DiagnosisCheckerInstructionTests(SimpleTestCase):
+    CONTEXT = {'service_date': '2026-10-03', 'insurance': 'medicare', 'answers': [], 'icd10': 'on'}
+    LISTING = {'lines': [{'line': 'L1', 'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
+                          'question_ids': [], 'diagnosis_pointers': ['D1']}],
+               'diagnoses': [{'line': 'D1', 'code': 'K63.5', 'status': 'ready', 'question_ids': []}],
+               'questions': [{'id': 'Q1', 'question': 'Was a biopsy taken?', 'affects': ['L1']}]}
+
+    def expected(self, facts_part):
+        return ("The first coder's list for this document (JSON):\n" + json.dumps(self.LISTING['lines'], indent=1)
+                + "\n\nThe first coder's diagnoses (JSON):\n" + json.dumps(self.LISTING['diagnoses'], indent=1)
+                + facts_part + "\n\nThe first coder's questions (JSON):\n"
+                + json.dumps(self.LISTING['questions'], indent=1)
+                + f'\n\n{prompts.practice_context(self.CONTEXT)}\n\nCheck it against the document.')
+
+    def test_the_diagnoses_follow_the_lines_and_the_facts_only_when_given(self):
+        self.assertEqual(prompts.checker_instruction_dx(self.CONTEXT, self.LISTING), self.expected(''))
+        self.assertEqual(prompts.checker_instruction_dx(self.CONTEXT, self.LISTING, ''), self.expected(''))
+        facts = 'Official ICD-10-CM facts (synthetic):\nD1 K63.5: a synthetic fact.'
+        self.assertEqual(prompts.checker_instruction_dx(self.CONTEXT, self.LISTING, facts),
+                         self.expected(f'\n\n{facts}'))
+
+    def test_release_2_s_checker_text_is_its_own(self):
+        # the DX text is a different function: release 2's never carries diagnoses or facts
+        listing = {key: value for key, value in self.LISTING.items() if key != 'diagnoses'}
+        text = prompts.checker_instruction(self.CONTEXT, listing)
+        self.assertNotIn("The first coder's diagnoses", text)
+        self.assertEqual(text, release2.module('prompts').checker_instruction(self.CONTEXT, listing))
+
+
+class DecisionsTwentyThreeTextTests(SimpleTestCase):
+    """The lead's decisions-23 in both DX texts as decisions-24 keeps it, each part in its own place: the checker's
+    reason for a history coded as current (D-X-122), the release in force (D-X-123), the claim's pointer limit
+    (D-X-124); and release 2's texts holding none of decisions-23, its repair or decisions-24."""
+
+    def test_the_checker_s_reasons_read_a_history_as_current(self):
+        # D-X-122's reason, which D-X-127 keeps ("its disagree reason stays"): among the checker's reasons to disagree,
+        # after the integral sign and before the coexisting or history condition, once; a reason is the checker's alone
+        text = prompts.CHECKER_SYSTEM_DX
+        self.assertEqual(text.count(TREATED_BEFORE_AS_CURRENT), 1)
+        self.assertEqual(text.count(TREATED_BEFORE), 0)  # the reason names what is wrong: coded as current
+        self.assertIn(f'{INTEGRAL_REASON}, {INTEGRAL_UNLESS}; {TREATED_BEFORE_AS_CURRENT} a coexisting or history '
+                      'condition', text)
+        self.assertNotIn(TREATED_BEFORE_AS_CURRENT, prompts.READER_SYSTEM_DX)
+
+    def test_both_texts_code_from_the_release_in_force(self):
+        # D-X-123's instruction half: the reader after its specificity sentence, the checker after its reasons to
+        # disagree and before its missed diagnoses (so its agreement sentence and its reasons stay one pair); the
+        # checker's reason for a code less specific than the release in force allows, after its reason for one more
+        # specific than the document
+        for name, after in (('READER_SYSTEM_DX', SPECIFICITY), ('CHECKER_SYSTEM_DX', STATED)):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(RELEASE_IN_FORCE), 1)
+                self.assertIn(f'{after} {RELEASE_IN_FORCE}', text)
+        self.assertIn(f'{RELEASE_IN_FORCE} List each diagnosis the document supports that the first coder missed',
+                      prompts.CHECKER_SYSTEM_DX)
+        self.assertIn(f'{CHECKER_EARLIER_RULES[0]} Disagree when it is derived from', prompts.CHECKER_SYSTEM_DX)
+        self.assertIn(f'{MORE_SPECIFIC} {LESS_SPECIFIC}', prompts.CHECKER_SYSTEM_DX)
+        self.assertEqual(prompts.CHECKER_SYSTEM_DX.count(LESS_SPECIFIC), 1)
+        self.assertNotIn(LESS_SPECIFIC, prompts.READER_SYSTEM_DX)  # a reason to disagree is the checker's alone
+
+    def test_both_texts_hold_the_claim_s_pointer_limit(self):
+        # D-X-124: at most four pointers a line, the primary first, in each text's pointer paragraph (the checker's
+        # followed by which pointer differences are a reason to disagree: RepairPartsKeptTests)
+        for name, sentence in (
+                ('READER_SYSTEM_DX', 'Each code gives in "diagnosis_pointers" the lines of the diagnoses that support '
+                                     'it (D1 for the first diagnosis of your list, D2 for the second, and so on), '
+                                     f'{POINTER_LIMIT}'),
+                ('CHECKER_SYSTEM_DX', 'Each review gives in "correct_diagnosis_pointers", and each missed code in '
+                                      '"diagnosis_pointers", the lines of the diagnoses that support its code, naming '
+                                      "the first coder's diagnoses (D1, D2, and so on) or your missed diagnoses (E1, "
+                                      f'E2, and so on), {POINTER_LIMIT} {POINTER_CHOICE}')):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(POINTER_LIMIT), 1)
+                self.assertIn(f'\n\nDiagnosis pointers. {sentence} Choose ', text)
+
+    def test_release_2_s_texts_hold_none_of_it(self):
+        # flags off: release 2's texts are release 2's (D-X-41), whatever decisions-23, its repair, decisions-24 and the
+        # focused pass's repair put in the DX texts
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            text = getattr(prompts, name)
+            for part in (PRINCIPLE[1:], CODING_NOT_AN_INFERENCE, PROCEDURE_CODES, RELEASE_IN_FORCE, LESS_SPECIFIC,
+                         TREATED_BEFORE_AS_CURRENT, POINTER_LIMIT, POINTER_CHOICE, 'Section IV', 'I.C.21', 'Z-code',
+                         'kind of encounter', 'still exists', 'what the patient has now', 'chiefly responsible',
+                         IV_A_PRECEDENCE, 'IV.A', 'chapter-specific', STILL_UNDER_CARE,
+                         'healing or recovery', INTEGRAL_UNLESS):
+                with self.subTest(name=name, part=part[:40]):
+                    self.assertNotIn(part, text)
+            self.assertEqual(text, getattr(release2.module('prompts'), name))
+
+
+class PrincipleTextTests(SimpleTestCase):
+    """The lead's decisions-24, D-X-127 (supersedes D-X-122's arm wording): the first-listed rule by principle, not by
+    arms. The principle's words once in each DX text, in its place; the rules D-X-127 keeps whole, in order, around it;
+    no arm or bound of the text it supersedes (6c8427119's) in either text."""
+    TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
+
+    def test_the_reader_s_first_listed_rule_is_the_principle(self):
+        # the whole first-listed sentence (its arms and bounds) and the category sentence are the principle: after the
+        # release in force, before the sentence that it never settles the procedure codes; one first-listed rule
+        text = prompts.READER_SYSTEM_DX
+        self.assertEqual(text.count(READER_PRINCIPLE), 1)
+        self.assertIn(f'{SPECIFICITY} {RELEASE_IN_FORCE} {READER_PRINCIPLE} {PROCEDURE_CODES}', text)
+        self.assertEqual(text.count('List first'), 1)
+        self.assertEqual(text.count('chiefly responsible'), 1)
+
+    def test_the_checker_s_pointer_rule_takes_the_same_principle(self):
+        # the same principle, in the same words as the reader's, after the pointer rule's opening and the missed
+        # diagnoses' quote rule; D-X-122's coding sentence after it, the checker's alone
+        text = prompts.CHECKER_SYSTEM_DX
+        self.assertEqual(text.count(CHECKER_PRINCIPLE), 1)
+        self.assertIn(f'{CHECKER_EARLIER_RULES[1]} {CHECKER_PRINCIPLE} {PROCEDURE_CODES}', text)
+        for name in self.TEXTS:
+            with self.subTest(name=name):
+                self.assertEqual(getattr(prompts, name).count(PRINCIPLE[1:]), 1)
+                self.assertEqual(getattr(prompts, name).count('chiefly responsible'), 1)
+        self.assertEqual(text.count(CODING_NOT_AN_INFERENCE), 1)
+        self.assertNotIn(CODING_NOT_AN_INFERENCE, prompts.READER_SYSTEM_DX)
+
+    def test_the_rules_d_x_127_keeps_are_whole_and_in_their_places(self):
+        # "Kept as repaired": the procedure-codes sentence (guideline-4); the coexisting, integral-sign, history, link,
+        # interpreted-report and required-character rules; every quote rule - each once, in order, from the principle to
+        # the paragraph's end; and before the principle what decisions-23 kept whole. The checker's reason for a history
+        # coded as current and its pointer latitude: DecisionsTwentyThreeTextTests, RepairPartsKeptTests
+        for name, principle, earlier, later in (
+                ('READER_SYSTEM_DX', READER_PRINCIPLE, READER_EARLIER_RULES, READER_LATER_RULES),
+                ('CHECKER_SYSTEM_DX', CHECKER_PRINCIPLE, CHECKER_EARLIER_RULES, CHECKER_LATER_RULES)):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertIn(f'{principle} {" ".join(later)}\n\n', text)
+                places = [text.find(rule) for rule in earlier + (principle,) + later]
+                self.assertEqual(places, sorted(places))
+                self.assertNotIn(-1, places)
+                for rule in earlier + later:
+                    self.assertEqual(text.count(rule), 1, rule)
+
+    def test_no_arm_or_bound_of_the_superseded_text_survives(self):
+        # every clause of 6c8427119's first-listed rule and category sentence but the four the principle still says,
+        # and every one of the arms' and the bounds' own words, is in neither DX text
+        superseded = clauses(SUPERSEDED_READER) + clauses(SUPERSEDED_CHECKER)
+        gone = [part for part in superseded if part not in STILL_SAID]
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            for part in gone + list(ARM_WORDS):
+                with self.subTest(name=name, part=part[:60]):
+                    self.assertNotIn(part, text)
+        # the controls: the cut is the one read here (nine clauses, seven), the four still said are among its clauses
+        # and in the texts, and every arm word was the superseded text's
+        self.assertEqual((len(clauses(SUPERSEDED_READER)), len(clauses(SUPERSEDED_CHECKER)), len(gone)), (9, 7, 12))
+        for part in STILL_SAID:
+            with self.subTest(still_said=part[:60]):
+                self.assertEqual(superseded.count(part), 1)
+                self.assertIn(part, prompts.READER_SYSTEM_DX + prompts.CHECKER_SYSTEM_DX)
+        for word in ARM_WORDS:
+            with self.subTest(arm_word=word):
+                self.assertIn(word, SUPERSEDED_READER + SUPERSEDED_CHECKER)
+
+
+class RepairPartsKeptTests(SimpleTestCase):
+    """The adversarial pass over decisions-23's fix (lane DX repair) as decisions-24 keeps it: the sentence that the
+    first-listed rule never settles the procedure codes (guideline-4), after the principle in both texts, and the checker
+    told which pointer differences are a reason to disagree (guideline-5). The arm's bounds (guideline-0, -2 and -7) and
+    the category sentence's "For the diagnoses" went with the arm (PrincipleTextTests)."""
+
+    def test_the_first_listed_rule_never_settles_the_procedure_codes(self):
+        # guideline-4, kept by D-X-127: once in each text, right after the principle (the checker's after D-X-122's
+        # coding sentence); the reader's CPT payer question, release 2's sentence, is where it was
+        for name, before in (('READER_SYSTEM_DX', READER_PRINCIPLE), ('CHECKER_SYSTEM_DX', CODING_NOT_AN_INFERENCE)):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(PROCEDURE_CODES), 1)
+                self.assertIn(f'{before} {PROCEDURE_CODES}', text)
+        self.assertEqual(prompts.READER_SYSTEM_DX.count(
+            'A payer-specific choice that the document does not settle (for example a screening modifier that differs '
+            'by payer) also needs an answer.'), 1)
+
+    def test_the_checker_is_told_which_pointer_differences_are_a_reason_to_disagree(self):
+        # guideline-5 (D-F-5): after the claim's limit, before "Choose them", in the checker's pointer paragraph alone
+        checker = prompts.CHECKER_SYSTEM_DX
+        self.assertEqual(checker.count(POINTER_CHOICE), 1)
+        self.assertIn(f'{POINTER_LIMIT} {POINTER_CHOICE} Choose them from the documentation', checker)
+        self.assertGreater(checker.index(POINTER_CHOICE), checker.index('\n\nDiagnosis pointers. '))
+        self.assertNotIn(POINTER_CHOICE, prompts.READER_SYSTEM_DX)
+        self.assertNotIn('a reason to disagree', prompts.READER_SYSTEM_DX)
+
+
+class FocusedPassRepairTests(SimpleTestCase):
+    """The focused pass over D-X-127 (the lead's D-X-129: one guideline lens, two finders, each finding re-tested) and
+    its repair, in principle wording only - no arm, case list or code list (D-X-127): each part once in each DX text, in
+    its place, the same words in both; release 2's texts hold none of it (DecisionsTwentyThreeTextTests)."""
+    TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
+
+    def test_the_procedure_clause_yields_to_the_conventions_and_the_guidelines_own_rules(self):
+        # gi-0: IV.A's precedence (the classification's conventions and the Guidelines' general and chapter-specific
+        # rules take precedence over the outpatient ones) attached to the clause it governs - right after the procedure
+        # clause and before the kind of encounter - so a screening that finds a condition keeps the screening code
+        # first (I.C.21.c.5); once in each text, the precedence's one statement
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(IV_A_PRECEDENCE), 1)
+                self.assertIn(f'(I.C.21) sequence it - {PROCEDURE_CLAUSE}{IV_A_PRECEDENCE}; decide what kind of '
+                              'encounter it is (', text)
+                self.assertEqual(text.count(PROCEDURE_CLAUSE), 1)
+                self.assertEqual(text.count('(IV.A)'), 1)
+
+    def test_the_facts_say_whether_what_was_treated_is_still_under_care_while_it_heals_or_recovers(self):
+        # other-0: the fact that separates aftercare (I.C.21.c.7), or an injury's care in its healing or recovery
+        # phase (I.C.19.a), from a follow-up once the condition is fully treated and gone (I.C.21.c.8), named in the
+        # Guidelines' own words among the facts the kind of encounter is decided from - once in each text, in its
+        # place; the kinds are D-X-127's, unchanged (no kind, arm or bound added)
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(STILL_UNDER_CARE), 1)
+                self.assertEqual(text.count(KINDS), 1)
+                self.assertIn(f'decide what kind of encounter it is {KINDS} from the facts the provider states '
+                              f'(why the exam was done, {TREATED_AND_GONE}{STILL_UNDER_CARE}, what the patient has '
+                              'now), not from the word the note uses for the visit', text)
+
+    def test_the_integral_sign_rule_yields_where_the_classification_or_the_guidelines_direct_it(self):
+        # other-1: the Guidelines' own qualifier on the integral-sign rule (I.B.5 and I.C.18.b: "unless otherwise
+        # instructed by the classification"; I.C.6.b.1 and I.C.19.g.2 direct a pain code) - on the reader's rule and
+        # on the checker's reason to disagree, in its place, once in each text and on that rule alone
+        self.assertEqual(prompts.READER_SYSTEM_DX.count(
+            f"care, and {INTEGRAL_RULE} {INTEGRAL_UNLESS}. Never code a condition"), 1)
+        self.assertEqual(prompts.CHECKER_SYSTEM_DX.count(
+            f'; {INTEGRAL_REASON}, {INTEGRAL_UNLESS}; {TREATED_BEFORE_AS_CURRENT}'), 1)
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(INTEGRAL_UNLESS), 1)
+                self.assertEqual(text.count('integral to a confirmed diagnosis'), 1)
+
+
+class ReleaseInForceBlockPlacementTests(SimpleTestCase):
+    """D-X-123's input half in the two user texts: the block after the practice's information - the reader's last
+    part, the checker's before its closing request - and with no block each text is the one it was."""
+    CONTEXT = {'service_date': '2026-10-05', 'insurance': 'medicare', 'icd10': 'on',
+               'answers': [{'question': 'Was a biopsy taken?', 'answer': 'Yes.'}],
+               'found': [{'found_answer': 'f-1', 'question': 'Was the cecum reached?', 'reading': 'Yes: reached.',
+                          'quotes': [{'text': 'The cecum was reached.', 'page': 1}]}]}
+    LISTING = DiagnosisCheckerInstructionTests.LISTING
+    BLOCK = ('ICD-10-CM FY2099 is the release in force for the date of service 2026-10-05 (synthetic).\n'
+             'X99.9 A synthetic title')
+
+    def builder(self, name):
+        found = getattr(prompts, name, None)
+        self.assertTrue(callable(found), f'prompts.{name} is missing (D-X-123)')
+        return found
+
+    def test_the_reader_s_text_ends_the_practice_s_information_with_the_block(self):
+        reader_instruction_dx = self.builder('reader_instruction_dx')
+        plain = prompts.reader_instruction(self.CONTEXT)
+        self.assertEqual(reader_instruction_dx(self.CONTEXT, self.BLOCK), f'{plain}\n\n{self.BLOCK}')
+        self.assertTrue(plain.endswith(prompts.practice_context(self.CONTEXT)))  # after the found block too
+        for no_block in ((), ('',)):
+            with self.subTest(no_block=no_block):
+                self.assertEqual(reader_instruction_dx(self.CONTEXT, *no_block), plain)
+        self.assertEqual(reader_instruction_dx(self.CONTEXT, self.BLOCK).count(self.BLOCK), 1)
+
+    def test_the_checker_s_text_holds_the_block_after_the_practice_s_information(self):
+        self.assertIn('release', inspect.signature(prompts.checker_instruction_dx).parameters,
+                      'checker_instruction_dx takes no release block (D-X-123)')
+        closing = '\n\nCheck it against the document.'
+        for facts in ('', 'Official ICD-10-CM facts (synthetic):\nD1 K63.5: a synthetic fact.'):
+            with self.subTest(facts=bool(facts)):
+                plain = prompts.checker_instruction_dx(self.CONTEXT, self.LISTING, facts)
+                self.assertTrue(plain.endswith(f'{prompts.practice_context(self.CONTEXT)}{closing}'))
+                told = prompts.checker_instruction_dx(self.CONTEXT, self.LISTING, facts, release=self.BLOCK)
+                self.assertEqual(told, f'{plain[:-len(closing)]}\n\n{self.BLOCK}{closing}')
+                self.assertEqual(prompts.checker_instruction_dx(self.CONTEXT, self.LISTING, facts, release=''), plain)
+                self.assertEqual(told.count(self.BLOCK), 1)

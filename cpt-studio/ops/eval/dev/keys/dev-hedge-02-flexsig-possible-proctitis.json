@@ -1,0 +1,42 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-hedge-02-flexsig-possible-proctitis",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-hedge-02-flexsig-possible-proctitis.txt",
+  "delivery": "a text upload",
+  "length": "short",
+  "format": "text",
+  "family": "a small procedure with an uncertain diagnosis",
+  "trap_family": "hedge",
+  "trap": "uncertain diagnoses written with hedges (suspicious for, also possible): the sign is coded, never either condition (Guidelines IV.H)",
+  "service_date": "2026-11-09",
+  "upload": {"service_date": "2026-11-09", "insurance": "medicaid"},
+  "canaries": ["Rosalind Quennell", "SYN-DEV-H102", "1983-06-11", "51 Wrenfield Mews", "(555) 012-9054", "MD-67230-1148", "FS-2290-MV"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "45331", "status": "ready", "units": 1, "evidence": [{"quote": "Cold forceps biopsies were taken from the rectum at 6 cm and from the normal sigmoid colon at 30 cm.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["45330"], "reason": "biopsies were taken"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["K62.5"], "evidence": [{"quote": "Rectal bleeding with mucus and tenesmus for one month.", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["R19.5", "R19.8", "K62.89"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K51.20", "class": "invented", "why": "suspicious for: uncertain wording (IV.H)"},
+      {"code": "K51.211", "class": "invented", "why": "ulcerative proctitis is not established"},
+      {"code": "A09", "class": "invented", "why": "an infectious proctitis is only possible"}
+    ],
+    "pointers": {"45331": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "N3", "fact": "whether this is ulcerative proctitis", "doctor_answer": "Not established; pathology is pending."},
+    {"dp": "DP2", "class": "A1", "fact": "whether sedation was given", "accept": ["no", "none"], "evidence": [{"quote": "Two enemas before the procedure. No sedation.", "page": null}]}
+  ]
+}

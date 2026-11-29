@@ -61,11 +61,15 @@ def session_json() -> dict:
                           'specialty': 'Gastroenterology'},
             'role': 'reviewer', 'can_review': True, 'can_manage_team': False,
             'acknowledgement': 'I read the whole source document. This synthetic review is not clinical approval.',
+            'diagnosis_acknowledgement': ('I read the whole source document, and it supports this diagnosis. This '
+                                          'synthetic review is not clinical approval.'),
             'counts': {'documents': 1, 'queue': 0}}
 
 
 def encounter_json() -> dict:
-    """A synthetic encounter as the customer API serves it: one code approved, its quote cited from the document."""
+    """A synthetic encounter as the customer API serves it: one code approved, its quote cited from the document.
+    Release 3 (R3-15; the lead's decisions-4 U-Q1, lane U): its keys with the values a document with neither feature
+    serves - [] or null, false for a flag."""
     base = f'/api/encounters/{ENCOUNTER_ID}/original'
     return {
         'id': ENCOUNTER_ID, 'title': 'Synthetic EGD with biopsy', 'created_at': '2026-11-20T07:10:00Z',
@@ -78,7 +82,8 @@ def encounter_json() -> dict:
         'progress': {'phase': 'done', 'busy': False, 'started_at': '2026-11-20T07:31:05Z',
                      'finished_at': '2026-11-20T07:38:40Z', 'server_time': '2026-11-20T08:10:00Z', 'message': '',
                      'can_stop': False, 'can_resume': False, 'can_retry': False, 'error': None},
-        'round': {'number': 1, 'trigger': 'upload', 'finished_at': '2026-11-20T07:38:40Z'},
+        'round': {'number': 1, 'trigger': 'upload', 'finished_at': '2026-11-20T07:38:40Z', 'automatic': False,
+                  'found_used': 0},
         'codes': [{'line': 'L1', 'code': '43239', 'units': 1, 'modifiers': [], 'status': 'ready',
                    'status_label': 'Ready for approval',
                    'reason': 'Biopsies were taken during the upper endoscopy (page 1).',
@@ -86,8 +91,8 @@ def encounter_json() -> dict:
                    'question': None, 'quotes': [{'text': QUOTE, 'page': 1}],
                    'decision': {**({'id': DECISION_ID} if DECISION_IDS else {}), 'action': 'approve', 'by': 'Review agent',
                                 'at': '2026-11-20T07:52:10Z', 'note': ''},
-                   'allowed_actions': ['revoke']}],
-        'questions': [], 'answers': [], 'notes': [],
+                   'allowed_actions': ['revoke'], 'diagnoses': [], 'second_check_diagnoses': None, 'reference': None}],
+        'diagnoses': [], 'questions': [], 'answers': [], 'notes': [],
         'readiness': {'draft': True, 'approved': True, 'blockers': []},
         'reports': [{'id': DRAFT_ID, 'kind': 'draft', 'fmt': 'txt', 'filename': 'synthetic-egd-draft.txt',
                      'generated_at': '2026-11-20T07:53:00Z', 'download_url': f'/api/reports/{DRAFT_ID}/download',
@@ -98,7 +103,8 @@ def encounter_json() -> dict:
                     {'id': PDF_ID, 'kind': 'approved', 'fmt': 'pdf', 'filename': 'synthetic-egd-approved.pdf',
                      'generated_at': '2026-11-20T07:54:30Z', 'download_url': f'/api/reports/{PDF_ID}/download',
                      'current': True}],
-        'activity': [{'at': '2026-11-20T07:52:10Z', 'text': 'Review agent approved L1 43239.'}]}
+        'activity': [{'at': '2026-11-20T07:52:10Z', 'text': 'Review agent approved L1 43239.'}],
+        'service_date_corrected': None, 'can_correct_date': False}
 
 
 def pdf_bytes(*pages, **info) -> bytes:

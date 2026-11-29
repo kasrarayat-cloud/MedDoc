@@ -154,6 +154,10 @@ def compute(encounter) -> Optional[str]:
 # the one change R2-25 makes to a rule line (RELEASE-2-SPEC R2-25, "derive")
 R2_25_CHANGED_FROM = 'current_decisions(round_).items()'
 R2_25_CHANGED_TO = '(current if current is not None else current_decisions(round_)).items()'
+# and the one change release 3 makes to a rule line (R3-9, D430, on purpose): a round's diagnosis lines join the code
+# lines derive reads (state.diagnosis_lines: none for a round without diagnoses, so every oracle comparison above holds)
+R3_9_CHANGED_FROM = 'codes = [code for code in round_.codes or () if isinstance(code, dict)]\n'
+R3_9_CHANGED_TO = 'codes = [code for code in round_.codes or () if isinstance(code, dict)] + diagnosis_lines(round_)\n'
 
 
 def r2_25_release_1():
@@ -257,7 +261,9 @@ class R2DeriveTests(TestCase):
         current_body = r2_25_body(inspect.getsource(state.current_decisions), 'current_decisions')
         self.assertEqual([ast.unparse(item) for item in current_body], ['return current_of(decisions_of(round_))'])
         self.assertEqual(R2_25_RELEASE_1_STATE_SOURCE.count(R2_25_CHANGED_FROM), 1)
-        moved = R2_25_RELEASE_1_STATE_SOURCE.replace(R2_25_CHANGED_FROM, R2_25_CHANGED_TO)
+        self.assertEqual(R2_25_RELEASE_1_STATE_SOURCE.count(R3_9_CHANGED_FROM), 1)
+        moved = R2_25_RELEASE_1_STATE_SOURCE.replace(R2_25_CHANGED_FROM, R2_25_CHANGED_TO).replace(
+            R3_9_CHANGED_FROM, R3_9_CHANGED_TO)
         release_1_rules = r2_25_body(moved, 'compute')[1:]  # after `round_ = latest_round(encounter)`
         self.assertEqual(ast.unparse(r2_25_body(R2_25_RELEASE_1_STATE_SOURCE, 'compute')[0]),
                          'round_ = latest_round(encounter)')

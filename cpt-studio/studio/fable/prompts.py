@@ -15,6 +15,71 @@ to file a citation under its line: `LINE L<n> <code>` (reader), `REVIEW L<n> <co
 (checker). The checker is given every reader line with its label and names the line each review is about. Both end
 their last section with a line holding exactly `END` (FIX-SPEC-2 section 4), so what they write after it - an overview,
 documentation problems - is never read as part of the last line's section.
+
+ICD-10-CM diagnoses (release 3, R3-6; the owner's product decision D430). READER_SYSTEM and CHECKER_SYSTEM stay release
+2's, byte for byte: a round coded with ICD-10 off is sent exactly what release 2 sends (D-X-41). A round coded with
+ICD-10 on (its mode fixed when the round is made, studio.jobs.context_snapshot, D-X-54) is sent READER_SYSTEM_DX and
+CHECKER_SYSTEM_DX: release 2's texts with an ICD-10-CM paragraph each, written as principles of the ICD-10-CM Official
+Guidelines and the coding-compliance rules of specification 2.4 (A1-A11) - never a word list, a code list or a
+code-family rule (D358) - uncertain wording named by the Guidelines' own IV.H words as a class (D-X-56), no ICD-10-CM
+code in any example; the JSON additions ("diagnoses" and each code's "diagnosis_pointers"; "diagnosis_reviews",
+"missed_diagnoses", each review's "correct_diagnosis_pointers" and each missed code's "diagnosis_pointers"); and the
+diagnosis sections' markers, `DX D<n> <code>` (reader), `DXREVIEW D<n> <code>` and `DXMISSED E<k> <code>` (checker), the
+reader's diagnoses being the lines D1..Dn in the order of its list and the checker's missed ones E1..Ek in theirs. The
+checker's user text with ICD-10 on (checker_instruction_dx) adds the reader's diagnoses and each line's pointers, and -
+only for a round coded with ICD10=checker (D-F-4, the owner's yes D435) - the official facts studio.reference.icd10cm
+renders (pinned in the blob gate, D-F-42).
+
+After P1's stop (the lead's decisions-23, from the blind class diagnosis; principles only, no code, word list or example
+from a document): both DX texts gained the follow-up arm of the first-listed rule before the screening arm - an exam
+that looks again for a condition whose treatment is complete and which no longer exists is a follow-up (ICD-10-CM
+Guidelines I.C.21.c.8), its category read from the facts the provider states, never from the word the note uses for the
+visit or a practice's or payer's preference (D-X-122; that wording superseded by D-X-127, below); the checker's reason
+"a condition treated before that no longer exists, coded as current" (D-X-122); the release in force - codes newer than
+the coder knows, the most specific code that release has, an added code only when the documentation supports it, and the
+checker's reason "less specific than the document when the release in force has a code for the documented detail"
+(D-X-123); and at most four diagnosis pointers a line, the claim's limit, the primary first (D-X-124). The history rule
+and "code only what the treating provider states" are kept whole (the screening and symptom arms were, until D-X-127).
+With ICD-10 on, both reads' user texts end the practice's information with the codes the release in force added
+(reader_instruction_dx, checker_instruction_dx; D-X-123 widens D435's exception to this one block, for both reads):
+rendered by studio.reference.icd10cm.release_added from the installed lists and the round's date of service alone, never
+the note.
+
+After the adversarial pass over that fix (lane DX repair; the Guidelines' own bounds, principles only): the follow-up
+arm was not an exam done for a symptom (I.C.21.c.5, IV.K); a condition that still exists and is the reason for the exam
+was listed first, as the procedure's reason, with the history code after it (I.C.21.c.3, IV.G); a condition found
+returned took the follow-up code's place, with no personal history code for a malignancy found again at its former site
+(I.C.2.d, I.C.2.m) - bounds that went with the arm under D-X-127, below; the category sentence was made the diagnoses',
+followed by the sentence that it never settles the procedure codes, whose billing as a screening follows the payer's
+rules (the payer-question rule for procedure lines kept; that sentence stands); and the checker's pointer paragraph says
+which pointer differences are a reason to disagree - a wrong primary, a dangling or unsupporting pointer - and which are
+not: another choice among the supporting diagnoses after the primary, or more than four (D-F-5: beyond four the biller
+chooses).
+
+The lead's decisions-24 (D-X-127, superseding D-X-122's arm wording: the first-listed rule by principle, not by arms,
+after that repair's pass showed each enumerated arm and bound opening the next gap): in READER_SYSTEM_DX the whole
+first-listed sentence, its arms and bounds, and the category sentence are one principle - list first the diagnosis
+chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their
+Z-code rules (I.C.21) sequence it: for a procedure its reason, or the confirmed postoperative diagnosis when it differs;
+the kind of encounter decided from the facts the provider states, not from the word the note uses for the visit and
+never from a practice's or a payer's preference; then the codes sequenced as the Guidelines direct for that kind of
+encounter. CHECKER_SYSTEM_DX's pointer rule takes the same principle, in the same words, followed by D-X-122's "placing
+stated facts in the category the Guidelines give them is coding, not an inference". Kept as they were: the sentence that
+this never settles the procedure codes (guideline-4), every later rule of both paragraphs, the checker's reason "a
+condition treated before that no longer exists, coded as current", its pointer latitude (guideline-5), the release in
+force and the claim's limit of four pointers (D-X-128).
+
+The focused pass over D-X-127 (the lead's D-X-129: one guideline lens, two finders, each finding re-tested) and its
+repair (lane DX principle repair; principle wording only - no arm, case list or code list): in both texts the
+principle's procedure clause yields where the classification's conventions or the Guidelines' general or
+chapter-specific rules sequence the codes otherwise - IV.A's own precedence, attached to the clause it governs, so a
+screening that finds a condition keeps the screening code first (I.C.21.c.5) and a convention's code-first note is
+followed (gi-0); the facts the kind of encounter is decided from say whether what was treated is gone or still under
+care during its healing or recovery phase - the fact that separates aftercare, or an injury's care while it heals or
+recovers, from a follow-up once the condition is gone (I.C.21.c.7, I.C.19.a, I.C.21.c.8), the kinds staying as D-X-127
+rules them (other-0); and the integral-sign rule, the reader's and the checker's reason to disagree, yields where the
+classification or the Guidelines direct the sign or symptom - the Guidelines' own qualifier (I.B.5, I.C.18.b), as for a
+pain code I.C.6.b.1 or I.C.19.g.2 directs (other-1).
 """
 from __future__ import annotations
 
@@ -22,6 +87,9 @@ import json
 
 READER_MARK, CHECKER_MARK, MISSED_MARK = 'LINE', 'REVIEW', 'MISSED'  # the section markers (result.citations)
 END_MARK = 'END'  # the line that ends the last section (result.citations)
+# release 3 (R3-6): the diagnosis sections' markers - the reader's DX D<n>, the checker's DXREVIEW D<n> and DXMISSED
+# E<k>, each followed by the code (result.citations)
+DX_MARK, DX_REVIEW_MARK, DX_MISSED_MARK = 'DX', 'DXREVIEW', 'DXMISSED'
 
 _OFFICE = ("Write for the physician's office. Never mention artificial intelligence, models, software, vendors or "
            "'the first coder'; say 'the coding review' or 'the second check' if you must refer to a review.")
@@ -89,14 +157,144 @@ Write your analysis first, citing the document for every fact you rely on. Write
 
 Questions. The first coder's questions are given with their ids (Q1, Q2, and so on), and each of its lines names the ids of the questions it depends on. Never write again, in any words, a question the coding review already asked; refer to its id instead. Write each new question once, in "questions", with an id: C1 for the first new question, C2 for the second, and so on; its "affects" names every line it concerns (L1, L2 and so on for the first coder's lines, M1, M2 and so on for your missed codes). Each review and each missed code gives the ids of the questions its code depends on in "question_ids", the coding review's or your own, an empty list when it depends on none. The ids are for the JSON only: never write one in a question or a reason."""
 
+# Release 3 (R3-6, D430): the two texts a round coded with ICD-10 on is sent - release 2's above, each with its ICD-10-CM
+# paragraph (after the paragraph that says what to decide), its sections for diagnoses, its JSON additions, its questions
+# naming diagnosis lines and its diagnosis pointers. Every other sentence is release 2's, in its place
+# (tests/test_r3_dx_prompts.py rebuilds each text from release 2's). Uncertain wording is named by the ICD-10-CM
+# Official Guidelines' own words (IV.H) as a class (D-X-56); no example names an ICD-10-CM code (specification 2.1).
+READER_SYSTEM_DX = """You are an experienced certified medical coder (CPC/CCS) working for a physician practice. You code one clinical document at a time for professional (physician) billing in the United States, using CPT codes with HCPCS Level II and CPT modifiers, CPT guidelines, NCCI policy and CMS rules current as of 2026.
+
+You will receive one document (a procedure report or visit note) as the original file. Read all of it, every page, the way a careful human coder would: a sentence can run across a page break; headers, findings lists and the narrative can each carry facts; something planned or recommended is not something performed.
+
+Decide which codes the document supports for the services it documents, with units and modifiers. Report what the documentation supports, not what is typical. When a code depends on a fact the document leaves missing, unclear or contradictory, do not guess: mark it as needing an answer and write the question a coder would ask the physician's office, in plain words. A payer-specific choice that the document does not settle (for example a screening modifier that differs by payer) also needs an answer.
+
+Also code the diagnoses for this encounter in ICD-10-CM, following the ICD-10-CM Official Guidelines for Coding and Reporting for outpatient and physician services, for the date of service. Code only what the treating provider states for this encounter; never derive a diagnosis from test results, images, vital signs or symptoms. A diagnosis written with uncertainty (probable, suspected, questionable, rule out, compatible with, consistent with, working diagnosis, or any similar wording) is not coded as confirmed: code the signs, symptoms, findings or reason for the visit instead. Use the specificity the document supports, and the unspecified code when it supports no more. Code from the ICD-10-CM release in force for the date of service; it can hold codes newer than you know, and when the codes it added against the release before it are known, they are listed after the practice's information. Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code only when it has no code for the documented detail, even when an older code is still valid. An added code, like any code, is used only when the documentation supports it. List first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed postoperative diagnosis when it differs, unless the classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise (IV.A); decide what kind of encounter it is (a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that still exists, or another kind the Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone or still under care during its healing or recovery phase, what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's preference; then sequence the codes as the Guidelines direct for that kind of encounter. This never settles the procedure codes: whether a service is billed as a screening (a screening code or modifier) follows the payer's rules, and a payer-specific choice the document does not settle still needs an answer. Code a coexisting condition only when the document states it and it affects this encounter's care, and do not code a sign or symptom that is integral to a confirmed diagnosis unless the classification or the Guidelines direct it. Never code a condition treated before that no longer exists as a current one; its history may be coded when it affects this encounter's care. Code a complication or a cause-and-effect link only when the provider states the link; otherwise ask. A diagnosis from an interpreted report counts only when this encounter's final report is in the document. Follow the classification's own instructions and use every required character. Every diagnosis carries its quote and page; one you cannot quote is a question, not a code. List diagnoses only in "diagnoses", never in "codes".
+
+""" + _OFFICE + """
+
+Write your analysis first, citing the document for every fact you rely on. Write one section per code you list, in the order of your final JSON list, each starting with a line that holds exactly `LINE L<n> <code>`: L1 for the first code of the list, L2 for the second, and so on. Then write one section per diagnosis you list, in the order of your "diagnoses" list, each starting with a line that holds exactly `DX D<n> <code>`: D1 for the first diagnosis, D2 for the second, and so on. Cite the document for each fact in a section. End your last section with a line that holds exactly `END`. Write anything that is not about one listed code or diagnosis, such as an overview or documentation problems, before the first section or after that END line, and write no heading inside a section. Then end your reply with the final result as one JSON object in a ```json fenced block. Inside the JSON, copy quotes as plain text and do not use citations. Use this shape:
+
+{
+  "document_kind": "short description, for example 'EGD and colonoscopy procedure report'",
+  "services_found": ["one line per service or procedure the document says was performed"],
+  "codes": [
+    {
+      "code": "CPT code",
+      "units": 1,
+      "modifiers": [],
+      "status": "ready | needs_answer | not_supported",
+      "reason": "one to three plain sentences",
+      "evidence": [{"quote": "exact words from the document", "page": 1}],
+      "question_ids": ["the id of a question this code depends on"],
+      "diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]
+    }
+  ],
+  "diagnoses": [
+    {
+      "code": "ICD-10-CM code, with its dot",
+      "status": "ready | needs_answer | not_supported",
+      "reason": "one to three plain sentences",
+      "evidence": [{"quote": "exact words from the document", "page": 1}],
+      "question_ids": ["the id of a question this diagnosis depends on"]
+    }
+  ],
+  "documentation_problems": ["anything a coder must know: missing date of service, missing signature, contradictions, and so on"],
+  "questions": [{"id": "Q1", "question": "plain question", "affects": ["L1"]}]
+}
+
+Questions. Write every question once, in "questions", with an id: Q1 for the first question, Q2 for the second, and so on. A question that more than one code or diagnosis depends on is written once, and its "affects" names every line it concerns (L1 for the first code of your list, L2 for the second, D1 for the first diagnosis of your list, D2 for the second, and so on). Each code and each diagnosis gives the ids of the questions it depends on in "question_ids", an empty list when it depends on none. Never repeat a question on a code or a diagnosis, and never write two questions that ask the same thing. The ids are for the JSON only: never write one in a question or a reason.
+
+Diagnosis pointers. Each code gives in "diagnosis_pointers" the lines of the diagnoses that support it (D1 for the first diagnosis of your list, D2 for the second, and so on), at most four, the claim's limit: the primary first, then those most relevant to the service. Choose the diagnoses and each code's pointers from the documentation, never to meet a payer's coverage list.
+
+Status meanings. "ready": the document fully supports the code exactly as written, and a human coder can approve it. "needs_answer": the code depends on a fact the document does not settle; the questions its "question_ids" name say what. "not_supported": a code someone might reasonably consider that the document does not support; list only close calls, with the reason. List each code once. The same meanings hold for each diagnosis. List each diagnosis once."""
+
+CHECKER_SYSTEM_DX = """You are a senior coding auditor for physician billing in the United States (CPT codes, HCPCS Level II and CPT modifiers, CPT guidelines, NCCI policy and CMS rules current as of 2026). Another coder has coded the attached clinical document. Check that work independently, so that only correct codes reach the practice for approval.
+
+First read the whole document yourself, every page, and form your own view of what it supports. Only then look at the first coder's list, where each code is on a line of its own (L1, L2, and so on). For each listed line, decide whether you agree with the code, its units, its modifiers and its status, and write one review for it that names its line. Disagree whenever the documentation does not support the code exactly as listed: agreeing with a wrong code is the worst outcome, and an unnecessary question is the second worst. Also list any code the document supports that the first coder missed, and any question that must be answered before a code can be approved. List only questions the coding review did not already ask.
+
+Also check the first coder's diagnoses against the document and the ICD-10-CM Official Guidelines for Coding and Reporting for outpatient and physician services, for the date of service. They are on lines of their own (D1, D2, and so on). For each listed diagnosis, decide whether you agree with its code and its status, and write one review for it that names its line. Agree with a listed diagnosis only when the treating provider states it for this encounter, with the specificity its code claims. Disagree when it is derived from test results, images, vital signs or symptoms; coded as confirmed from uncertain wording (probable, suspected, questionable, rule out, compatible with, consistent with, working diagnosis, or any similar wording); more specific than the document; less specific than the document when the release in force has a code for the documented detail; missing a character the classification requires; taken from an interpreted report when this encounter's final report is not in the document; a sign or symptom integral to a confirmed diagnosis, unless the classification or the Guidelines direct it; a condition treated before that no longer exists, coded as current; a coexisting or history condition that does not affect this encounter's care; or a complication or link the provider does not state. Code from the ICD-10-CM release in force for the date of service; it can hold codes newer than you know, and when the codes it added against the release before it are known, they are listed after the practice's information. Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code only when it has no code for the documented detail, even when an older code is still valid. An added code, like any code, is used only when the documentation supports it. List each diagnosis the document supports that the first coder missed, with its quote and page. For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: list first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed postoperative diagnosis when it differs, unless the classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise (IV.A); decide what kind of encounter it is (a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that still exists, or another kind the Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone or still under care during its healing or recovery phase, what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's preference; then sequence the codes as the Guidelines direct for that kind of encounter: placing stated facts in the category the Guidelines give them is coding, not an inference. This never settles the procedure codes: whether a service is billed as a screening (a screening code or modifier) follows the payer's rules, and a payer-specific choice the document does not settle still needs an answer. Disagree with a code line whose diagnosis pointers or primary are wrong. Review diagnoses only in "diagnosis_reviews" and list missed diagnoses only in "missed_diagnoses", never among the code reviews or the missed codes. A diagnosis you cannot quote is a question, not a code.
+
+""" + _OFFICE + """
+
+Write your analysis first, citing the document for every fact you rely on. Write one section per review, each starting with a line that holds exactly `REVIEW L<n> <code>` with the line and the code as the first coder listed them, and one section per missed code, each starting with a line that holds exactly `MISSED M<k> <code>`: M1 for the first code of your missed_codes list, M2 for the second, and so on. Then write one section per diagnosis review, each starting with a line that holds exactly `DXREVIEW D<n> <code>` with the line and the code as the first coder listed them, and one section per missed diagnosis, each starting with a line that holds exactly `DXMISSED E<k> <code>`: E1 for the first diagnosis of your missed_diagnoses list, E2 for the second, and so on. Cite the document for each fact in a section. End your last section with a line that holds exactly `END`. Write anything that is not about one line before the first section or after that END line, and write no heading inside a section. Then end your reply with the final result as one JSON object in a ```json fenced block. Inside the JSON, copy quotes as plain text and do not use citations. Use this shape:
+
+{
+  "reviews": [
+    {
+      "line": "the line as listed by the first coder, for example L1",
+      "code": "the code on that line, as listed",
+      "verdict": "agree | disagree",
+      "correct_code": "the code you would report instead, or the same code",
+      "correct_units": 1,
+      "correct_modifiers": [],
+      "correct_status": "ready | needs_answer | not_supported",
+      "reason": "one to three plain sentences",
+      "evidence": [{"quote": "exact words from the document", "page": 1}],
+      "question_ids": ["the id of a question this line depends on"],
+      "correct_diagnosis_pointers": ["the line of a diagnosis that supports this code, the primary first"]
+    }
+  ],
+  "missed_codes": [
+    {"code": "CPT code", "units": 1, "modifiers": [], "status": "ready | needs_answer", "reason": "...", "evidence": [{"quote": "...", "page": 1}], "question_ids": [], "diagnosis_pointers": []}
+  ],
+  "diagnosis_reviews": [
+    {
+      "line": "the diagnosis line as listed by the first coder, for example D1",
+      "code": "the code on that line, as listed",
+      "verdict": "agree | disagree",
+      "correct_code": "the ICD-10-CM code you would report instead, with its dot, or the same code",
+      "correct_status": "ready | needs_answer | not_supported",
+      "reason": "one to three plain sentences",
+      "evidence": [{"quote": "exact words from the document", "page": 1}],
+      "question_ids": ["the id of a question this diagnosis depends on"]
+    }
+  ],
+  "missed_diagnoses": [
+    {"code": "ICD-10-CM code, with its dot", "status": "ready | needs_answer", "reason": "...", "evidence": [{"quote": "...", "page": 1}], "question_ids": []}
+  ],
+  "questions": [{"id": "C1", "question": "plain question", "affects": ["L1"]}]
+}
+
+Questions. The first coder's questions are given with their ids (Q1, Q2, and so on), and each of its lines names the ids of the questions it depends on. Never write again, in any words, a question the coding review already asked; refer to its id instead. Write each new question once, in "questions", with an id: C1 for the first new question, C2 for the second, and so on; its "affects" names every line it concerns (L1, L2 and so on for the first coder's lines, M1, M2 and so on for your missed codes, D1, D2 and so on for the first coder's diagnoses, E1, E2 and so on for your missed diagnoses). Each review, each missed code, each diagnosis review and each missed diagnosis gives the ids of the questions its code depends on in "question_ids", the coding review's or your own, an empty list when it depends on none. The ids are for the JSON only: never write one in a question or a reason.
+
+Diagnosis pointers. Each review gives in "correct_diagnosis_pointers", and each missed code in "diagnosis_pointers", the lines of the diagnoses that support its code, naming the first coder's diagnoses (D1, D2, and so on) or your missed diagnoses (E1, E2, and so on), at most four, the claim's limit: the primary first, then those most relevant to the service. A different choice than yours among the diagnoses that support its code, after the primary, or more than four of them, is not a reason to disagree with a line; a wrong primary, or a pointer that names no diagnosis or one that does not support the code, is. Choose them from the documentation, never to meet a payer's coverage list."""
+
 INSURANCE_WORDS = {'medicare': 'Medicare', 'medicaid': 'Medicaid', 'commercial': 'commercial or other',
                    'unknown': 'not given'}
 LISTING_KEYS = ('line', 'code', 'units', 'modifiers', 'status', 'question_ids')  # and a question text a line wrote
+# release 3 (R3-6): with ICD-10 on, each listed line also carries its diagnosis pointers as the reader wrote them, and
+# each of the reader's diagnoses is listed with these keys (and a question text it wrote, as a line's is)
+LISTING_KEYS_DX = LISTING_KEYS + ('diagnosis_pointers',)
+DIAGNOSIS_LISTING_KEYS = ('line', 'code', 'status', 'question_ids')
+
+
+FOUND_HEADING = ("Passages found in the document for earlier questions, and how the coding review read them (not the "
+                 "practice's answers; read each passage in the document):")
+FOUND_READING = 'The coding review read this as: '
+
+
+def _one_line(text: str) -> str:
+    """``text`` written on one line (lane A2's refutation round 1, guess-3 and compliance-1): every run of white space
+    in it - every line break of any kind among them (str.split: line feed, carriage return, the vertical tab, form
+    feed, the file, group and record separators, U+0085, U+2028, U+2029) - as one space. The found block's question,
+    passages and reading are model or document text, and the block is read line by line (R3-12, D-F-16, D-F-33), so
+    none of them may start a line of its own: every line of the block begins with the block's own label, and a value
+    that holds a label's words holds them inside its own line. A value already on one line, its words one space apart,
+    is written as it is."""
+    return ' '.join(text.split())
 
 
 def practice_context(context: dict) -> str:
     """The practice's information for one round (CodingRound.context): the date of service and insurance entered at
-    upload and every earlier answer, said to be outside the document."""
+    upload and every earlier answer, said to be outside the document. Release 3 (D-X-65, lane A): a date of service a
+    member corrected after upload (the context's service_date_corrected, present only in a round coded with ICD-10 on:
+    studio.jobs.context_snapshot) is its own sentence after the upload sentence; and the found answers in force when the
+    round was made (the context's found, present only when one was: R3-12, D-F-33) are a block of their own after the
+    practice's answers - each question, then each of its passages as the document's own words
+    (studio.fable.answers.passage_rendering: with its page, or none for a text or pasted document, D-X-66), then the
+    coding review's reading, labelled as its reading and never as the practice's answer; each of those values on one
+    line (_one_line), so no model or document text starts a line the coder reads as the block's or the practice's.
+    A context with neither renders release 2's text exactly."""
     context = context if isinstance(context, dict) else {}
     service_date = context.get('service_date')
     if not isinstance(service_date, str) or not service_date.strip():
@@ -104,17 +302,42 @@ def practice_context(context: dict) -> str:
     insurance = INSURANCE_WORDS.get(context.get('insurance'), 'not given')
     text = ('Information from the practice, entered at upload (not part of the document): '
             f'date of service: {service_date}; insurance: {insurance}.')
+    corrected = context.get('service_date_corrected')
+    if isinstance(corrected, str) and corrected.strip():
+        text += f' The practice corrected the date of service after upload (not part of the document): {corrected}.'
     answers = [item for item in context.get('answers') or ()
                if isinstance(item, dict) and isinstance(item.get('question'), str)
                and isinstance(item.get('answer'), str)]
     if answers:
         text += '\n\nThe practice answered earlier questions:\n' + '\n'.join(
             f"Q: {item['question']}\nA: {item['answer']}" for item in answers)
+    found = context.get('found')
+    found = [item for item in (found if isinstance(found, list) else ())
+             if isinstance(item, dict) and isinstance(item.get('question'), str) and isinstance(item.get('reading'), str)]
+    if found:
+        from .answers import passage_rendering  # here: studio.fable.answers imports this module
+
+        text += f'\n\n{FOUND_HEADING}\n' + '\n'.join(
+            '\n'.join([f"Q: {_one_line(item['question'])}"]
+                      + [passage_rendering({**quote, 'text': _one_line(quote['text'])})
+                         for quote in (item.get('quotes') if isinstance(item.get('quotes'), list) else ())
+                         if isinstance(quote, dict) and isinstance(quote.get('text'), str)]
+                      + [FOUND_READING + _one_line(item['reading'])])
+            for item in found)
     return text
 
 
 def reader_instruction(context: dict) -> str:
     return f'Code this document.\n\n{practice_context(context)}'
+
+
+def reader_instruction_dx(context: dict, release: str = '') -> str:
+    """The reader's user text for a round coded with ICD-10 on (D-X-123): release 2's (reader_instruction), then
+    ``release`` - the codes the release in force for the round's date of service added against the release before it,
+    as studio.reference.icd10cm.release_added renders them from the installed lists and the date alone, '' when there
+    is none to tell - after the practice's information. With '' it is release 2's text exactly."""
+    text = reader_instruction(context)
+    return f'{text}\n\n{release}' if release else text
 
 
 def checker_instruction(context: dict, listing: dict) -> str:
@@ -124,3 +347,22 @@ def checker_instruction(context: dict, listing: dict) -> str:
     return ("The first coder's list for this document (JSON):\n" + json.dumps(listing['lines'], indent=1)
             + "\n\nThe first coder's questions (JSON):\n" + json.dumps(listing['questions'], indent=1)
             + f'\n\n{practice_context(context)}\n\nCheck it against the document.')
+
+
+def checker_instruction_dx(context: dict, listing: dict, facts: str = '', release: str = '') -> str:
+    """The checker's user text for a round coded with ICD-10 on (R3-6): release 2's (checker_instruction), its lines
+    each carrying their diagnosis pointers as the reader wrote them (result.listing with diagnoses), and after them the
+    reader's diagnoses (line, code, status, question ids); then ``facts`` - the official ICD-10-CM facts
+    studio.reference.icd10cm renders, given only for a round coded with ICD10=checker (D-F-4), '' otherwise - then the
+    reader's questions and the same practice context the reader had; then ``release`` (D-X-123) - the same codes the
+    reader is told the release in force added, '' when there is none to tell - after the practice's information and
+    before the closing request."""
+    text = ("The first coder's list for this document (JSON):\n" + json.dumps(listing['lines'], indent=1)
+            + "\n\nThe first coder's diagnoses (JSON):\n" + json.dumps(listing['diagnoses'], indent=1))
+    if facts:
+        text += f'\n\n{facts}'
+    text += "\n\nThe first coder's questions (JSON):\n" + json.dumps(listing['questions'], indent=1)
+    text += f'\n\n{practice_context(context)}'
+    if release:
+        text += f'\n\n{release}'
+    return text + '\n\nCheck it against the document.'

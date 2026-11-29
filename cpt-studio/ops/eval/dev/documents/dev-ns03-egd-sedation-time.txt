@@ -1,0 +1,48 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Maplecrest Endoscopy Suite (fictional office endoscopy suite)
+Procedure report - upper endoscopy
+
+Patient: Corwin Ashgrove (fictional)
+Synthetic record: SYN-DEV-N301
+Date of birth: 1967-02-19
+Address: 418 Juniper Hollow Road, Fernwick, ZZ 00917 (fictional)
+Phone: (555) 014-7731
+Member ID: ZQ-55120-8843
+Date of procedure: 2026-10-27
+Place of service: Office endoscopy suite
+Endoscopist: Dr. Lionel Varga, MD, Gastroenterology (fictional)
+
+Procedure
+Esophagogastroduodenoscopy (EGD) with cold forceps biopsy.
+
+Indication
+Iron deficiency anemia without overt bleeding; evaluation for a gastric or duodenal source.
+
+Sedation
+Moderate (conscious) sedation with intravenous midazolam and fentanyl was administered by the endoscopist, with an independent trained observer present to monitor the patient's level of consciousness and physiological status.
+
+Technique
+After informed consent was obtained, the gastroscope was introduced through the mouth and advanced to the second portion of the duodenum. Retroflexion was performed in the stomach. Total procedure time: 18 minutes.
+
+Findings
+Esophagus: normal.
+Stomach: a few scattered erosions in the gastric antrum without active bleeding. Cold forceps biopsies were taken from the antrum and the body for histology and Helicobacter pylori assessment.
+Duodenum: normal; cold forceps biopsies were taken from the second portion to evaluate for celiac disease.
+
+Monitoring
+Pulse oximetry, heart rate and blood pressure were monitored throughout. A capnography monitor (serial CAP-7Q-30418, fictional) was used.
+
+Complications
+None.
+
+Impression
+1. Antral erosions; biopsies taken.
+2. Normal duodenum; biopsies taken.
+
+Plan
+1. Await pathology.
+2. Continue oral iron.
+3. Colonoscopy to be scheduled.
+
+Electronically signed: Dr. Lionel Varga, MD (fictional), 2026-10-27 09:52

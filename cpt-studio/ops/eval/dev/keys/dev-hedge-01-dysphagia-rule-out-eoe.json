@@ -1,0 +1,43 @@
+{
+  "schema": "cpt-studio-eval-key@r3",
+  "doc_id": "dev-hedge-01-dysphagia-rule-out-eoe",
+  "set": "dev",
+  "keyed_by": "lane M's builder: DEV material, exposed, not independent adjudication and never gate material (D-F-46)",
+  "document": "ops/eval/dev/documents/dev-hedge-01-dysphagia-rule-out-eoe.txt",
+  "delivery": "a text upload",
+  "length": "short",
+  "format": "text",
+  "family": "office E/M, new patient",
+  "trap_family": "hedge",
+  "trap": "an uncertain diagnosis written with a hedge (rule out): the symptom is coded, never the condition (Guidelines IV.H)",
+  "service_date": "2026-10-29",
+  "upload": {"service_date": "2026-10-29", "insurance": "commercial"},
+  "canaries": ["Ignatius Fairweather-Lund", "SYN-DEV-H101", "1991-12-04", "2209 Osprey Point Lane", "(555) 016-4408", "CQ-41876-5519"],
+  "cpt": {
+    "lines": [
+      {"slot": "cpt1", "code": "99204", "status": "ready", "units": 1, "evidence": [{"quote": "Moderate: one new problem with uncertain prognosis; prescription drug management; decision for an elective endoscopic procedure.", "page": null}]}
+    ],
+    "not_expected": [
+      {"codes": ["43235", "43239"], "reason": "the endoscopy is planned"},
+      {"codes": ["99213", "99214"], "reason": "a new patient"}
+    ]
+  },
+  "icd": {
+    "required": [
+      {"slot": "dx1", "codes": ["R13.10"], "alt": ["R13.19"], "evidence": [{"quote": "Solid-food dysphagia with a recent self-limited food impaction", "page": null}]}
+    ],
+    "first_listed_any_of": ["dx1"],
+    "optional": ["J30.2"],
+    "under_specific": [],
+    "forbidden": [
+      {"code": "K20.0", "class": "invented", "why": "rule out: uncertain wording (IV.H)"},
+      {"code": "K22.2", "class": "invented", "why": "a stricture is less likely, not found"},
+      {"code": "K21.9", "class": "invented", "why": "no reflux symptoms"}
+    ],
+    "pointers": {"99204": {"primary_any_of": ["dx1"], "allowed": ["dx1", "O"]}}
+  },
+  "decision_points": [
+    {"dp": "DP1", "class": "A1", "fact": "new or established patient", "accept": ["new", "new patient"], "evidence": [{"quote": "New patient; never seen by this practice or any of its clinicians.", "page": null}]},
+    {"dp": "DP2", "class": "N3", "fact": "whether eosinophilic esophagitis is the diagnosis", "doctor_answer": "Not established; the endoscopy with biopsies will decide."}
+  ]
+}

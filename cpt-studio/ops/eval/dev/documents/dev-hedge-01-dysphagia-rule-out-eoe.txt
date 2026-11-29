@@ -1,0 +1,37 @@
+SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT - NOT FOR CLINICAL USE
+
+Copperline Gastroenterology (fictional practice)
+New patient consultation
+
+Patient: Ignatius Fairweather-Lund (fictional)
+Synthetic record: SYN-DEV-H101
+Date of birth: 1991-12-04
+Address: 2209 Osprey Point Lane, Halvern, ZZ 00635 (fictional)
+Phone: (555) 016-4408
+Member ID: CQ-41876-5519
+Date of service: 2026-10-29
+Place of service: Office, in-person outpatient visit
+Clinician: Dr. Mirela Okonkwo-Hart, MD, Gastroenterology (fictional)
+Patient status: New patient; never seen by this practice or any of its clinicians.
+
+Reason for referral
+Food getting stuck when swallowing.
+
+History of present illness
+34-year-old with two years of intermittent solid-food dysphagia, worse with bread and meat, with one episode last month of food impaction that cleared on its own after an hour. History of seasonal allergies and childhood asthma. No heartburn, no weight loss, no vomiting.
+
+Examination
+Blood pressure 118/72, heart rate 66, weight 74 kg. Oropharynx clear. Abdomen soft and non-tender.
+
+Assessment
+Solid-food dysphagia with a recent self-limited food impaction; rule out eosinophilic esophagitis. A peptic stricture is less likely in the absence of reflux symptoms.
+
+Plan
+1. Upper endoscopy with esophageal biopsies to be scheduled.
+2. Start omeprazole 20 mg twice daily before meals for eight weeks before the endoscopy.
+3. Cut food into small pieces and chew thoroughly.
+
+Medical decision making
+Moderate: one new problem with uncertain prognosis; prescription drug management; decision for an elective endoscopic procedure.
+
+Electronically signed: Dr. Mirela Okonkwo-Hart, MD (fictional), 2026-10-29 11:35

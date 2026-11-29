@@ -150,7 +150,8 @@ class R2IndexDeclarationTests(TestCase):
         self.assertEqual(r2_23_condition(queue), {'destroyed_at__isnull': True, 'state__in': list(customer.QUEUE_STATES)})
         by_round = r2_23_index(models.ProviderRun, 'studio_run_round')
         self.assertEqual([str(expression) for expression in by_round.expressions], ["F(scope__round)"])
-        self.assertEqual(r2_23_condition(by_round), {'purpose__in': list(jobs.PURPOSES)})
+        # release 3 (R3-11, R3-13): release 2's index serves the lookups of the two sends that decide how a round ends
+        self.assertEqual(r2_23_condition(by_round), {'purpose__in': list(jobs.DECIDING_PURPOSES)})
         in_flight = r2_23_index(models.ProviderRun, 'studio_run_in_flight')
         self.assertEqual((in_flight.fields, r2_23_condition(in_flight)),
                          (['created_at'], {'state__in': [models.ProviderRun.SENDING, models.ProviderRun.RESERVED]}))
@@ -259,3 +260,134 @@ class R2RunPlanTests(TestCase):
                 plan = self.plan(sweeps[name][0])
                 self.assertIn(index, plan)
                 self.assertNotIn(f'Seq Scan on {table}', plan)
+
+
+# --- release 3, R3-13: a round's runs of the four coding purposes (migration 0028) -------------------------------------
+
+class R3RunIndexTests(TestCase):
+    """studio_run_round3 (FEATURES-SPEC R3-13; D-F-14): Django's own non-unique index on scope -> 'round', partial over the
+    four coding purposes - the reader's and the checker's first, then the document search's two - declared once in the
+    model and held by the database as declared; release 2's studio_run_round stays over its two (the installer's gate
+    refuses removing an index). The answer step's purposes split (phase A2) holds both conditions to studio.jobs'
+    PURPOSES and DECIDING_PURPOSES, so a purpose added to the code without its index fails here, and the plan test
+    (R3RunPlanTests) reads every lookup of a round's runs at 20,000 rounds."""
+    FOUR = ['coding_reader', 'coding_checker', 'answer_finder', 'answer_checker']
+
+    def test_the_index_is_declared_over_the_four_coding_purposes(self):
+        index = r2_23_index(models.ProviderRun, 'studio_run_round3')
+        self.assertIs(type(index), django_models.Index)
+        self.assertEqual([str(expression) for expression in index.expressions], ["F(scope__round)"])
+        self.assertEqual(r2_23_condition(index), {'purpose__in': self.FOUR})
+        self.assertEqual(self.FOUR[:2], [jobs.READER, jobs.CHECKER])  # the coder's own two, READER first
+        self.assertEqual(r2_23_condition(r2_23_index(models.ProviderRun, 'studio_run_round')),
+                         {'purpose__in': self.FOUR[:2]})
+        # the purposes split (R3-11): every coding send, the reader's first (ops/bench reads PURPOSES[0] as the
+        # reader's), and the two that decide how a round ends
+        self.assertEqual(list(jobs.PURPOSES), self.FOUR)
+        self.assertEqual(list(jobs.DECIDING_PURPOSES), self.FOUR[:2])
+        self.assertEqual(list(jobs.ANSWER_PURPOSES), self.FOUR[2:])
+        self.assertEqual(r2_23_condition(index), {'purpose__in': list(jobs.PURPOSES)})
+        width = models.ProviderRun._meta.get_field('purpose').max_length
+        self.assertEqual([len(purpose) <= width for purpose in self.FOUR], [True] * 4)  # 13 and 14 of 16
+
+    def test_the_database_holds_it_as_declared(self):
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT tablename, indexdef FROM pg_indexes WHERE indexname = %s', ['studio_run_round3'])
+            [(table, definition)] = cursor.fetchall()
+        self.assertEqual(table, 'studio_providerrun')
+        self.assertTrue(definition.startswith('CREATE INDEX '), definition)  # never UNIQUE
+        self.assertIn("((scope -> 'round'::text))", definition)
+        for purpose in self.FOUR:
+            with self.subTest(purpose=purpose):
+                self.assertIn(f"'{purpose}'", definition)
+
+
+ROUND_KEY_SQL = '"scope" -> \'round\''  # how a lookup of a round's runs names its key in SQL
+
+
+class R3RunPlanTests(TestCase):
+    """At 20,000 rounds and 20,000 runs of all four coding purposes (FEATURES-SPEC R3-13, R3-19's plans; F12): every
+    lookup of a round's runs reads studio_run_round or studio_run_round3 - the deciding lookups (awaiting_reconcile,
+    abandoned_outcome), the reuse of a paid read (_reused, the reader's and the checker's), the answer step's own
+    (answer_runs: its reuse of a paid read too), the console's round card (operator.round_runs) and the stale sweep's
+    settling of an open round's runs (mark_stale: its read and its update of the runs in flight on studio_run_in_flight,
+    its abandoned_outcome on studio_run_round) - never a sequential scan of studio_providerrun (lane A2's refutation
+    round 1, falsegreen-6: the claims as the plans read)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        ws = f.workspace('Synthetic plan practice, release 3')
+        by = f.member(ws)
+        now = timezone.now()
+        encounters = models.Encounter.objects.bulk_create(
+            [models.Encounter(workspace=ws, title=f'Synthetic plan note {n}', created_by=by) for n in range(200)])
+        revisions = models.SourceRevision.objects.bulk_create(
+            [models.SourceRevision(encounter=enc, number=1, kind=models.SourceRevision.PASTE, pasted_text='Synthetic.',
+                                   synthetic_attested_by=by, synthetic_attested_at=now, created_by=by)
+             for enc in encounters])
+        per = R2_23_PLAN_ROWS // len(encounters)
+        rounds = models.CodingRound.objects.bulk_create(
+            [models.CodingRound(encounter=enc, revision=rev, number=number, trigger=models.CodingRound.UPLOAD,
+                                context={}, state=models.CodingRound.DONE)
+             for enc, rev in zip(encounters, revisions) for number in range(1, per + 1)], batch_size=5000)
+        purposes = (*jobs.PURPOSES, models.ProviderRun.PRIMARY)
+        runs = []
+        for index, round_ in enumerate(rounds):
+            purpose = purposes[index % len(purposes)]
+            runs.append(models.ProviderRun(
+                encounter_id=round_.encounter_id, revision_id=round_.revision_id, provider='fable',
+                adapter_version='synthetic@1', request_sha256='0' * 64, request_body={}, contexts={},
+                state=models.ProviderRun.SUCCEEDED, purpose=purpose,
+                scope={'round': str(round_.pk)} if purpose != models.ProviderRun.PRIMARY else {}))
+        models.ProviderRun.objects.bulk_create(runs, batch_size=5000)
+        with connection.cursor() as cursor:
+            cursor.execute('ANALYZE studio_providerrun')
+            cursor.execute('ANALYZE studio_codinground')
+        cls.round = rounds[len(rounds) // 2]
+
+    def plan(self, sql):
+        with connection.cursor() as cursor:
+            cursor.execute('EXPLAIN ' + sql)
+            return '\n'.join(row[0] for row in cursor.fetchall())
+
+    def reads(self, call):
+        with CaptureQueriesContext(connection) as seen:
+            call()
+        return [item['sql'] for item in seen.captured_queries
+                if ('FROM "studio_providerrun"' in item['sql'] or item['sql'].startswith('UPDATE "studio_providerrun"'))
+                and ROUND_KEY_SQL in item['sql']]
+
+    def assert_on_a_round_index(self, name, sql, index=None):
+        plan = self.plan(sql)
+        self.assertNotIn('Seq Scan on studio_providerrun', plan, name)
+        # a round's index - or, for the sweep's read of the sends still in flight, release 2's narrower studio_run_in_flight
+        self.assertTrue('studio_run_round' in plan or 'studio_run_in_flight' in plan, (name, plan))
+        if index is not None:
+            self.assertIn(index, plan, name)
+
+    def test_every_lookup_of_a_rounds_runs_reads_a_round_index(self):
+        self.assertEqual(models.ProviderRun.objects.count(), R2_23_PLAN_ROWS)
+        round_ = self.round
+        for name, call, index in (
+                ('awaiting_reconcile', lambda: jobs.awaiting_reconcile(round_), None),
+                ('abandoned_outcome', lambda: jobs.abandoned_outcome(round_), None),
+                ('_reused (reader)', lambda: jobs._reused(round_, jobs.READER), None),
+                ('_reused (checker)', lambda: jobs._reused(round_, jobs.CHECKER), None),
+                ('answer_runs', lambda: jobs.answer_runs(round_), 'studio_run_round3'),
+                ('operator.round_runs', lambda: operator.round_runs(round_), 'studio_run_round3')):
+            with self.subTest(lookup=name):
+                found = self.reads(call)
+                self.assertEqual(len(found), 1, found)
+                self.assert_on_a_round_index(name, found[0], index)
+
+    def test_the_sweep_settles_an_open_rounds_runs_on_an_index(self):
+        from datetime import timedelta
+        round_ = self.round
+        models.CodingRound.objects.filter(pk=round_.pk).update(
+            state=models.CodingRound.RUNNING, created_at=timezone.now() - timedelta(days=1))
+        found = self.reads(jobs.mark_stale)
+        # the settle's read and update of the runs in flight, and abandoned_outcome's read: none lost from the watch
+        self.assertEqual(sorted(sql.split(None, 1)[0] for sql in found), ['SELECT', 'SELECT', 'UPDATE'], found)
+        for sql in found:
+            with self.subTest(sql=sql[:120]):
+                self.assert_on_a_round_index('mark_stale', sql)
