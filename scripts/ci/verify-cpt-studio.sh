@@ -361,6 +361,18 @@ release3_pins=(
   tests.test_answer_step.ContextTests.test_found_answers_are_listed_oldest_first_by_round_then_question
   tests.test_answer_step.ContextTests.test_the_found_block_puts_the_passages_apart_from_the_readings
   tests.test_answer_step.StopSignalTests.test_work_and_drain_hold_their_should_stop_as_the_stop_signal
+  # the lead's D-X-123 (lane DX repair, request-0 and falsegreen-0): a later pass that reuses a round's paid reader tells
+  # its checker the block that reader was told, across a release install, and fails closed on a stored text that is not
+  # the round's; every round after the first - an answers round, a Retry, a corrected date - is told its own date's block
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_resumed_checker_is_told_its_reader_s_block_after_an_april_update_with_icd10_on
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_resumed_checker_is_told_its_reader_s_block_after_an_april_update_with_icd10_checker
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_requeued_checker_is_told_its_reader_s_block_after_an_april_update
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_resumed_checker_keeps_its_reader_s_name_of_the_release_the_april_update_renames
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_reader_told_no_block_gives_its_checker_none_after_a_release_before_it_is_installed
+  tests.test_r3_dx_release.AcrossAnInstallTests.test_a_reused_reader_whose_stored_text_is_not_this_round_s_fails_the_round_before_its_checker
+  tests.test_r3_dx_release.LaterRoundsAreToldTests.test_an_answers_round_is_told_the_release_in_force
+  tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_retry_is_told_the_release_in_force
+  tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_date_corrected_with_the_answers_chooses_the_next_round_s_release
 )
 require_release3_pins() {  # <log>
   local pinned

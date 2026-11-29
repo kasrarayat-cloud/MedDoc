@@ -25,7 +25,7 @@ from unittest import mock
 from django.db import DatabaseError
 from django.test import TestCase, override_settings
 
-from studio import jobs, models
+from studio import decisions, jobs, models
 from studio.fable import client as fable_client
 from studio.fable import prompts
 from studio.fable import result as fable_result
@@ -269,6 +269,75 @@ class NothingToTellTests(ReleaseInForceCase):
                                  short_title=f'Synthetic {code}', title=f'Synthetic title of {code}')
             for number, (code, valid) in enumerate(BASE, start=1)])
         self.assert_untold(APRIL_DAY)
+
+
+class LaterRoundsAreToldTests(ReleaseInForceCase):
+    """Lane DX repair, falsegreen-0: D-X-123 holds for every round coded with ICD-10 on, not the first alone - an answers
+    round (the one D-X-125 judges the line on), a Retry, and a round after a date corrected with the answers (a
+    corrected date exists only after a round: decisions.record_changes refuses one with none) - each read from that
+    round's own date."""
+
+    def next_round(self, round_):
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(r.READER_DX)),
+                           checker=f.succeeded(r.dx_checker_message(r.CHECKER_DX)))
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, Round.DONE)
+        return self.texts(fake)
+
+    def test_an_answers_round_is_told_the_release_in_force(self):
+        install()
+        for mode in (ON, CHECKER):
+            with self.subTest(icd10=mode.options['ICD10']), mode:
+                enc, rev = self.document()
+                first, _ = self.code(enc, rev)
+                second = decisions.record_answers(enc, self.user, [(decisions.round_questions(first)[0][0], 'No.')])
+                self.assertEqual((second.number, second.trigger), (2, Round.ANSWERS))
+                texts = self.next_round(second)
+                facts = self.checker_facts(second) if mode.options['ICD10'] == 'checker' else ''
+                self.assertEqual((texts['reader'], texts['checker']),
+                                 self.expected(second, self.block(FY27_DAY), facts=facts))
+                for text in texts.values():
+                    for line in FY27_LINES:
+                        self.assertIn(f'\n{line}', text)
+
+    def test_a_retry_is_told_the_release_in_force(self):
+        install()
+        with ON:
+            enc, rev = self.document()
+            first = jobs.start_round(enc, rev, Round.UPLOAD, self.user)
+            unreadable = f.FakeCoder(reader=f.succeeded(f.message([f.text_block('No result.')])))
+            with mock.patch.object(fable_client, 'coder', return_value=unreadable):
+                jobs.run_job(jobs.claim_next())
+            first.refresh_from_db()
+            self.assertEqual(first.state, Round.FAILED)
+            second = decisions.retry(enc, self.user)
+            self.assertEqual((second.number, second.trigger), (2, Round.RETRY))
+            texts = self.next_round(second)
+        self.assertEqual((texts['reader'], texts['checker']), self.expected(second, self.block(FY27_DAY)))
+        for text in texts.values():
+            for line in FY27_LINES:
+                self.assertIn(f'\n{line}', text)
+
+    def test_a_date_corrected_with_the_answers_chooses_the_next_round_s_release(self):
+        # round 1 is told what FY2026-April added, for its typed date; round 2 what FY2027 added, for its corrected one
+        install()
+        corrected = '2026-10-30'
+        with ON:
+            enc, rev = self.document(service_date=APRIL_DAY)
+            first, fake = self.code(enc, rev)
+            told = self.texts(fake)
+            self.assertEqual((told['reader'], told['checker']), self.expected(first, self.block(APRIL_DAY)))
+            second = decisions.record_changes(enc, self.user,
+                                              decisions.change_send({'service_date': corrected}, service_date=corrected))
+            self.assertEqual((second.trigger, second.context.get('service_date_corrected')), (Round.ANSWERS, corrected))
+            texts = self.next_round(second)
+        self.assertEqual((texts['reader'], texts['checker']), self.expected(second, self.block(corrected)))
+        for text in texts.values():
+            self.assertNotIn(APRIL_LINE, text)
+            for line in FY27_LINES:
+                self.assertIn(f'\n{line}', text)
 
 
 class ListsUnreadableTests(ReleaseInForceCase):

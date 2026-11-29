@@ -639,7 +639,8 @@ class ReleaseAddedTests(SyntheticReleases, TestCase):
                 if text:  # the heading names the release release_for chooses, the latest before it, and the date
                     self.assertTrue(text.startswith(f'ICD-10-CM {release.version} is the release in force for the '
                                                     f'date of service {day}. '))
-        # the same codes the importer counted as its delta's 'added' against the release before (D-X-48)
+        # the count the importer gave its delta's 'added' against the release before (D-X-48) - a count only: the
+        # codes themselves are held to the importer's in test_a_header_made_valid_is_told_as_the_importer_counts_it_added
         self.assertEqual(outcomes[FY27].delta['added'], len(FY27_ADDED))
         self.assertEqual(outcomes[FY26_APR].delta['added'], 1)
 
@@ -689,16 +690,25 @@ class ReleaseAddedTests(SyntheticReleases, TestCase):
             self.assertEqual(found('2025-10-01'), '')
 
     def test_a_title_that_is_not_printable_stays_on_its_line(self):
-        # the importer refuses such a title; a row made any other way still cannot break the block's lines
+        # the importer refuses such a title; a row made any other way still cannot break the block's lines - every
+        # boundary str.splitlines reads, each in its own code's title, and how its line shows it, written as literals
+        # (lane DX repair, falsegreen-3: a line feed alone let an escape of '\n' alone pass)
         release_row(version='FY2026-April', fiscal_year=2026, effective_start=date(2026, 4, 1),
                     fiscal_year_end=date(2026, 9, 30)).save()
         later = release_row()
         later.save()
-        models.DiagnosisCode.objects.create(release=later, code='K31.B', valid=True, order_number=1,
-                                            short_title='Synthetic', title='Synthetic\nK99.9 a planted line')
+        planted = {'\n': '\\n', '\r': '\\r', '\x0b': '\\x0b', '\x0c': '\\x0c', '\x1c': '\\x1c', '\x1d': '\\x1d',
+                   '\x1e': '\\x1e', '\x85': '\\x85', '\u2028': '\\u2028', '\u2029': '\\u2029'}
+        for boundary in planted:  # the control: each plant is a line boundary of its own
+            self.assertEqual(f'a{boundary}b'.splitlines(), ['a', 'b'])
+        codes = FY27_ADDED[:len(planted)]
+        for number, (code, boundary) in enumerate(zip(codes, planted), start=1):
+            models.DiagnosisCode.objects.create(release=later, code=code, valid=True, order_number=number,
+                                                short_title='Synthetic', title=f'Synthetic{boundary}K99.9 a planted line')
         text = self.added('2026-10-01')
         self.assertEqual(text.splitlines(), [added_block('FY2027', '2026-10-01', 'FY2026-April', []),
-                                             'K31.B Synthetic\\nK99.9 a planted line'])
+                                             *(f'{code} Synthetic{shown}K99.9 a planted line'
+                                               for code, shown in zip(codes, planted.values()))])
 
     def test_a_title_the_importer_accepts_keeps_its_letters_and_escapes_only_its_unprintable_characters(self):
         # lane DX repair, request-3: the importer refuses only what can break a line (Cc, Zl, Zp), so a no-break space,
@@ -724,6 +734,43 @@ class ReleaseAddedTests(SyntheticReleases, TestCase):
                 expected[index] = f'{code} {planted[code][1]}'
         self.assertEqual(self.added('2026-10-01').splitlines(), expected)
         self.assertEqual(len(expected), 1 + len(FY27_ADDED))  # one line per code, the heading first
+
+    def test_a_header_made_valid_is_told_as_the_importer_counts_it_added(self):
+        # R3-3 step 7's "header to valid" (lane DX repair, falsegreen-1): X99's only child deleted and X99 made valid -
+        # added, though X99 had a row in the release before (a header then); the block's codes are the importer's added
+        # codes, compared as codes and not as a count
+        self.install(FY26_OCT)
+        rows = synthetic_rows(FY26_APR)
+        del rows['X99.1']
+        rows['X99'] = (True, 'Synthetic title of X99')
+        path, pins, _ = self.archive(FY26_APR, rows)
+        outcome = icd10cm_import.import_release(path, pins, expected_delta=(2, 1, 0))
+        self.assertEqual(outcome.delta['headers_now_valid'], 1)
+        october = synthetic_rows(FY26_OCT)
+        self.assertEqual(october['X99'][0], False)  # a header in the release before
+        added = [code for code, (valid, _title) in rows.items() if valid and not october.get(code, (False,))[0]]
+        self.assertEqual(added, ['U09.9', 'X99'])
+        self.assertEqual(len(added), outcome.delta['added'])
+        self.assertEqual(self.added('2026-05-01'), added_block(FY26_APR, '2026-05-01', FY26_OCT, added))
+
+    def test_the_lines_keep_the_order_file_s_order_where_it_is_not_the_code_s_sort(self):
+        # lane DX repair, falsegreen-2 and request-4: the tabular list places C4A before C44 (FY2027's numbers 1605 and
+        # 1608) and C7A and C7B after C75 and before C76, so its order is not the codes' sort; the rows are written in
+        # neither order, so a block read in code order, or in the order the rows were written, fails here (FY27_ADDED's
+        # rows are written sorted by code, so their block is in both orders at once)
+        release_row(version='FY2026-April', fiscal_year=2026, effective_start=date(2026, 4, 1),
+                    fiscal_year_end=date(2026, 9, 30)).save()
+        later = release_row(valid_count=5)
+        later.save()
+        numbers = {'C4A.9': 1605, 'C44.00': 1608, 'C7A.00': 2110, 'C7B.00': 2120, 'C76.1': 2150}
+        written = ('C7B.00', 'C44.00', 'C76.1', 'C4A.9', 'C7A.00')
+        for code in written:
+            models.DiagnosisCode.objects.create(release=later, code=code, valid=True, order_number=numbers[code],
+                                                short_title='Synthetic', title=f'Synthetic title of {code}')
+        in_order = sorted(numbers, key=numbers.get)
+        by_code = list(later.codes.order_by('code').values_list('code', flat=True))
+        self.assertEqual(len({tuple(in_order), tuple(by_code), written}), 3)  # the control: three orders, all apart
+        self.assertEqual(self.added('2026-10-01'), added_block('FY2027', '2026-10-01', 'FY2026-April', in_order))
 
 
 class ReleaseAddedNamesTests(SyntheticReleases, TestCase):
