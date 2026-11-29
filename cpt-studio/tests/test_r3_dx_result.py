@@ -8,8 +8,10 @@ review reaching every D and E line and never a code line, a code review never a 
 exactly as written (D-F-32); questions naming D and E lines; the diagnosis sections' citations - and D-X-83, the
 reader failing closed: one planted case per normalization, each leaving the round's diagnosis sections unread
 (SectionsFailClosedTests) - and the lead's D-X-134 on such a round: a D line the reader ruled not_supported stays
-not_supported, every other D and E line goes to a person (UnreadSectionsKeepTheReadersRulingTests). Each class names
-the mutant it exists to catch (PROOFS.md). Synthetic answers only; the codes are test values, never coding advice."""
+not_supported where the reader's own reply read exactly and is what an exact read makes it where it did not (its
+repair, refutation clinical-0), every other D and E line goes to a person (UnreadSectionsKeepTheReadersRulingTests).
+Each class names the mutant it exists to catch (PROOFS.md). Synthetic answers only; the codes are test values, never
+coding advice."""
 import json
 
 from django.test import SimpleTestCase
@@ -602,8 +604,10 @@ class SectionsFailClosedTests(SimpleTestCase):
     A's "missing q"), surrounding punctuation, a word jammed to its label, a repeated marker and one out of order -
     each leaves the round's diagnosis sections unread (diagnosis_sections_read): nothing is filed under a D or E line,
     its exact sections' quotes included (no partial filing), and combine, told so, sends every D and E line to
-    needs_review with SECTIONS_UNREAD. The mutants that restore partial filing, and one per normalization, are in
-    PROOFS.md (round 2)."""
+    needs_review with SECTIONS_UNREAD but a D line the reader ruled not_supported, which, with that reason, keeps its
+    status where the reader's own reply read exactly and is what an exact read makes it where it did not (the lead's
+    D-X-134 and its repair, clinical-0: no fixture here lists one; UnreadSectionsKeepTheReadersRulingTests pins it).
+    The mutants that restore partial filing, and one per normalization, are in PROOFS.md (round 2)."""
 
     READER = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K63.5'), f.diagnosis('Z12.11')])
     CHECKER = f.checker_result([r.review('L1', '45385')],

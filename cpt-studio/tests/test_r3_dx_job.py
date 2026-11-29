@@ -528,8 +528,9 @@ class RoundModeTests(DiagnosisJobCase):
 
     def test_the_round_s_own_mode_reads_its_diagnosis_sections_across_a_resume(self):
         # D-X-83 with D-X-54: a round made with ICD-10 on whose reader wrote a marker-like line is read failing closed
-        # when the flag has gone off by its Resume - every D and E line needs a person, nothing is filed under one
-        # (C-83j: the reading asked by the live setting)
+        # when the flag has gone off by its Resume - every D and E line needs a person (READER_DX rules none
+        # not_supported; one it did would be what an exact read makes it, the reader's reply being the one unread:
+        # D-X-134's repair, clinical-0), nothing is filed under one (C-83j: the reading asked by the live setting)
         reader_msg = r.dx_reader_message(r.READER_DX, sections=[
             f.text_block('\nLINE L1 45385\n'), f.text_block('A.', [f.page_cite('removed by cold snare', 1)]),
             f.text_block('\nDX D1 Z12.11\n'), f.text_block('B.', [f.page_cite(f.DX_QUOTE, 1)]),
@@ -570,7 +571,10 @@ class RoundModeTests(DiagnosisJobCase):
 class SectionsFailClosedJobTests(DiagnosisJobCase):
     """D-X-83 through the job (the lead's decisions-7; refutation round 2): a round whose reader or checker wrote a
     marker-like line that is no marker, or a marker repeated or out of order, sends every D and E line to needs_review
-    with CPT Studio's reason (fable_result.SECTIONS_UNREAD) and files no quote under one - one planted case per
+    with CPT Studio's reason (fable_result.SECTIONS_UNREAD) - but a D line the reader ruled not_supported, which, with
+    that reason, keeps its status where the reader's own reply read exactly and is what an exact read makes it where
+    it did not (the lead's D-X-134 and its repair, clinical-0: READER_DX lists none, and
+    UnreadSectionsKeepARuledOutLineJobTests pins it) - and files no quote under a D or E line: one planted case per
     normalization; the code lines, the lookups and the reader's own reasons are what the round reads either way. The
     mutants that restore partial filing (C-83a, C-83b, C-83c) are in PROOFS.md (round 2)."""
 
