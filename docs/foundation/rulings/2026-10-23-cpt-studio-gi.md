@@ -7283,3 +7283,95 @@ repaired diff and closed every finding with none new: that is the re-run pass th
 **The closed set of rulings** becomes D-X-35 to D-X-143 and decisions-2 to -31.
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by the lead, session 799ffbc5.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-144 to D-X-147 (the lead's decisions-32 and -33), recorded on the declaration's branch
+
+Recorded on `docs/cpt-r3-install-declaration-20261130` by the lead (session 799ffbc5), documents only, as the first
+commit of the install declaration's branch, which starts at the integration's merge commit 04cce3303c02 (runbook item
+4: a decision recorded after the merge lands in a documents-only commit holding the merge commit). Decisions-32
+record the judge's final run ("format pair FAIL; ICD-10 FAIL; auto-answer FAIL; invalid documents 0", exit 1,
+owner_told ok) and D-X-140 (2)'s reading holding on it, bind the rehearsal and the suite to the merge by its tree
+(D-X-144) and say what the declaration carries from the judge (D-X-145). Decisions-33 answer package repair round 6's
+twelve questions (D-X-146) and judge the rehearsal's findings (D-X-147). The closed set of rulings is D-X-35 to
+D-X-147 and decisions-2 to -33. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-32.md` (`5e64ff005427976685453a90c9ee56a86e05918e5f02a90e51f48602d4d10bf6`), `R3-LEAD-DECISIONS-33.md` (`70c7ebc795abcdc6b511cab54bdd2dfdf604babd4365113758c5b5a7581301c4`).
+
+#### `R3-LEAD-DECISIONS-32.md`, copied verbatim
+
+# Release 3: the lead's decisions, 32 (2026-11-29 ~20:55Z, the integration PR open)
+
+PR 1542 opened at 90c4a1b2ab1a0acedde66727caea006faa301d7e (the integration branch, main merged in). The judge's final
+run, with D474 and D475 filled (judge-r3/JUDGE_INPUT.json, VERDICT.json sha256 ba55376623ac5e31...): "format pair FAIL;
+ICD-10 FAIL; auto-answer FAIL; invalid documents 0", exit 1; owner_told I8, I9 and A8 all ok. DX140-CHECK-final.json:
+ICD-10's causes exactly I5 "sgi3-018136ca: cpt_unnecessary_hold at P1" (the D-X-138 row), the format pair's exactly A5
+not shown, invalid documents 0, within the ceiling ($12.39 of $20): D-X-140 (2)'s reading holds, so ICD10 `on` stands
+and AUTO_ANSWER is `off`.
+
+**D-X-144 · The rehearsal and the suite run on the PR's head, bound to the merge by its tree.** To keep the install from
+waiting on CI, the rehearsal (runbook item 2) runs now on 90c4a1b2a, R2_REV 2008ffddc946be142e8b856b4003e4c4959b1dd7.
+It stands for the merge commit only when `git diff --quiet 90c4a1b2a <merge commit> -- cpt-studio scripts` exits 0 (the
+merge commit carries exactly the rehearsed code; a front-page change merged in between touches neither); otherwise it
+runs again on the merge commit. The final full suite (SUITE_RESULT) and the speed gate run on the merge commit itself,
+on a quiet host, after the rehearsal's teardown.
+
+**D-X-145 · What the declaration carries from the judge.** PAID_VERDICTS: the judge's summary line and exit code
+verbatim, its I1 to I9 and A1 to A8 by name, the VERDICT.json sha256, and beside them DX140-CHECK-final.json's two
+readings by name (D-X-120 (1), D-X-138), the excluded row listed apart. The declaration's stop on a feature named on
+reads the summary line through those two readings (D-X-140 (1)-(2)) and through nothing else.
+
+**The closed set of rulings** becomes D-X-35 to D-X-145 and decisions-2 to -32.
+
+#### `R3-LEAD-DECISIONS-33.md`, copied verbatim
+
+# Release 3: the lead's decisions, 33 (2026-11-29 ~23:10Z, after package repair round 6 and the rehearsal)
+
+Package repair round 6 (wf_f992889d-124; pkg-r6/PKG-REPAIR-R6.md, FILL-SHEET.md) passed every test in TESTS.md and left
+twelve questions. The rehearsal on 90c4a1b2a (rehearsal-r3-1/RESULT.md) passed every automated step and gate, teardown
+clean, with findings F1 to F12. The blind re-measure (D-X-143 (4)) found four families no gate document carries.
+
+**D-X-146 · The package's open questions (PKG-REPAIR-R6.md Q1 to Q12).**
+1. OWNER_TOLD_SIZING: no told row carries the sizing sentence before the format pair. The declaration says so plainly:
+   the sizing was not told as one sentence before the first send; the owner was told each pair's cost and the running
+   total (D462, D464, D470, D471, D473, D474) and set the working ceiling at $40 (D463).
+2. Excel: release 3 ships no Excel download (D437's lane never merged; D-X-36's "rides with release 3" is not met).
+   EXCEL_SPENDING_PRS reads none, EXCEL_ICD10_NOTICE reads "no Excel download in this release", and the owner's install
+   message says it in one line: the Excel export is still to come, as its own small release.
+3. D-X-130's three limits of the DX texts are told in the install message (item 5) in one line, as D-X-130 said.
+4. QUESTIONS_DELAY_FOUND: "not measured: no document in the program had a found answer (D475); the search is off at
+   this install".
+5. The D358 paragraph says it truthfully: Fable's instructions changed where the owner approved them (R3-6, R3-8,
+   R3-10) and, by D358's own route for a fix ("change the prompt" rather than a rule) and D461, where the lead ruled a
+   class repair (D-X-122; D-X-123, which widened D435's official-list facts from the second check to both reads;
+   D-X-124; D-X-127). None is a code-side rule: none reads the note, holds or changes a code. This is not a class (a)
+   question: D358 and D461 are the precedent.
+6. CANNOT_SHOW_REMEASURED, measured blind at this decision: the six scored gate documents carry neither "a normal
+   screening", "FY2027 version traps", "a date-of-service conflict across 2026-10-01" nor "EUS with pathology pending"
+   (0 of 6 each). D-X-110's two remain; P1's retirement (D-X-126) added two. Recorded in What is not claimed, and told
+   in the install message in one line.
+7. The rehearsal ran a copy of rehearsal_r3.sh that differs from the package's 7c3ad9b5 only as RESULT.md records (R2_REV
+   filled with the same value, the comment); RESULT.md names it. Decisions-32 and -33 are recorded by a commit that
+   touches documents only, so D-X-144's tree check stands.
+8. D-X-144 to D-X-146 and decisions-32 and -33 are recorded in the tracked archive by the declaration branch's first,
+   documents-only commit; revision_check_r3.py rulings is run after it, on the commit that holds it.
+9. The read-only `git -C <the integration worktree> diff` is accepted; it is not the shared tree.
+10. The judge's final exit code is on file (judge-r3/judge-final.exit: 1). A4's "1 unread" is carried as the judge
+    printed it, with the separate read beside it (0 found); A4 belongs to the auto-answer, which is off.
+11. RELEASE2_WINDOW_MINUTES "about 14 minutes" (release 2's act report, 16:26:09Z to 16:40:27Z), WALK_ENCOUNTER gi-01
+    until walk_check_r3.sh confirms it, and FEATURES_NOTICE's words are confirmed at the fill, read whole.
+12. The package round's scratch (pkg-r6/tmp, 6.4 GB of synthetic stub data) is reaped at the session's close-out.
+
+**D-X-147 · The rehearsal's findings.**
+1. F1: the package's own rehearsal reads release/icd10cm/, which only runbook item 8 creates. This run read the pinned
+   archives (icd10cm-archives/, each equal to its ICD10CM_FILES size and sha256); item 8 still downloads its own copies
+   before the commit and act_r3.sh reads those. The order is recorded for the next release's package.
+2. F2: the rehearsal database peaked at 510,070,784 of 536,870,912 bytes (95%), with its data on a 384m tmpfs, whose
+   pages cannot be reclaimed. The live database keeps its data on a volume, whose cache the kernel reclaims before any
+   kill, and act_r3.sh's post-check reads its memory.peak, memory.events oom_kill and swap: accepted, with the live
+   reading as the gate.
+3. F3 to F5 (release 2's G1, G2, G3: 409s to a stale client during the forward, the converter's replacement not
+   rehearsed, the coding pause timed by the harness) stand as release 2 recorded them. F6 to F12 are records.
+
+**The closed set of rulings** becomes D-X-35 to D-X-147 and decisions-2 to -33.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by the lead, session 799ffbc5.)
