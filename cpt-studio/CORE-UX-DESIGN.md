@@ -32,7 +32,8 @@ answer its questions (a new round) -> approve or reject each code -> download th
 
 Release 3 (FEATURES-SPEC R3-15 to R3-17), in every workspace category as release 3 installs it (`all`, D-X-92;
 a narrower scope is a list of specialties): the coding review also lists the
-diagnoses (ICD-10-CM), each decided as a code is, with the official list's note; and it may find the answers to its own
+diagnoses (ICD-10-CM), each decided as a code is, with the official list's note; and, once the answer step is on
+(`AUTO_ANSWER`, which release 3 installs `off`: D-X-140), it may find the answers to its own
 questions in the document, which the member uses, rejects, changes or chooses between - nothing is used for him by
 default. An owner or a reviewer may correct the date of service. Outside the features' scope, and with both features
 off, the page and the reports are release 2's.

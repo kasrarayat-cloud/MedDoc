@@ -1196,17 +1196,20 @@ the worker starts with one.
 | constant | environment | release 3 installs | allowed |
 |---|---|---|---|
 | `ICD10` | `CPT_STUDIO_ICD10` | `on` | `off`; `on` (diagnoses read, stored and shown); `checker` (`on`, and the official list's facts in the checker's request) |
-| `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `show` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
+| `AUTO_ANSWER` | `CPT_STUDIO_AUTO_ANSWER` | `off` | `off`; `show` (answers found in the document shown, used only when a member clicks); `auto` (also the automatic round) |
 | `ANSWER_EFFORT` | `CPT_STUDIO_ANSWER_EFFORT` | `high` | any effort `CODING_EFFORT` allows: `low`, `medium`, `high`, `xhigh`, `max` |
 | `FEATURE_SPECIALTIES` | `CPT_STUDIO_FEATURE_SPECIALTIES` | `all` | `all` alone (every workspace category, those there are and any added later); or one or more of `gastroenterology`, `neurosurgery` and `orthopedic-surgery`, comma-separated with no spaces, each once |
 
-Release 3 installs `ICD10` `on` and `AUTO_ANSWER` `show` in every workspace
-category (the lead's D-X-90 and D-X-92, on the owner's D458 and D459: every
-medical category, not gastroenterology alone). With `FEATURE_SPECIALTIES` `all`
-the two features act in every workspace that has a category, whatever its
-slug - one added later too - and no slug is read
-(`studio.features.for_workspace`). With a list of slugs they
-act only in a workspace whose specialty is listed: in every other workspace
+Release 3 installs `ICD10` `on` in every workspace category (the lead's D-X-90
+and D-X-92, on the owner's D458 and D459: every medical category, not
+gastroenterology alone) and `AUTO_ANSWER` `off`: the auto-answer's paid
+coverage cannot pass (the lead's D-X-140 (3), on D-X-131 and D-X-137), so no
+answer step starts in any workspace and `ANSWER_EFFORT` `high` is inert until
+a reviewed change turns it on (**By setting**, below). With
+`FEATURE_SPECIALTIES` `all` a feature that is on acts in every workspace that
+has a category, whatever its slug - one added later too - and no slug is read
+(`studio.features.for_workspace`). With a list of slugs it
+acts only in a workspace whose specialty is listed: in every other workspace
 both are off, whatever `ICD10` and `AUTO_ANSWER` say (D-F-55). With both off,
 and outside a scope of slugs, the coder is sent release 2's requests, byte for
 byte, for every document with no found answer in force (F1; pinned by

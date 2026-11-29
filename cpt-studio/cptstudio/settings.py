@@ -304,10 +304,10 @@ CODING_READ_TIMEOUT_SECONDS = int(_read_timeout)
 # Release 3 (FEATURES-SPEC R3-1; D430, D-F-8, D-F-55, D-X-45, D-X-92): the switches of its two features, the answer
 # sends' effort and the features' scope. The installer writes each into every container from its own constant
 # (ops/install.py ICD10, AUTO_ANSWER, ANSWER_EFFORT, FEATURE_SPECIALTIES): release 3 installs ICD-10 'on' and the answer
-# step 'show', at 'high', in every workspace category, 'all' (the lead's D-X-90 and D-X-92, on the owner's D458 and
-# D459). A value is changed by a reviewed change of its constant and an app phase (9.9). The defaults here never move
-# with the installer's values: they stay release 2's behaviour - off, off, high and gastroenterology - so the flags-off
-# pins hold on every head (D-X-41).
+# step 'off' (its paid coverage cannot pass: the lead's D-X-140 (3)), at 'high', in every workspace category, 'all' (the
+# lead's D-X-90 and D-X-92, on the owner's D458 and D459). A value is changed by a reviewed change of its constant and
+# an app phase (9.9). The defaults here never move with the installer's values: they stay release 2's behaviour - off,
+# off, high and gastroenterology - so the flags-off pins hold on every head (D-X-41).
 # - ICD10: 'off' (the default; the coder is sent release 2's requests, byte for byte), 'on' (ICD-10-CM diagnoses read,
 #   stored and shown) or 'checker' ('on', and the official list's facts in the checker's request, D-F-4).
 # - AUTO_ANSWER: 'off' (the default), 'show' (answers found in the document are shown, and used only when a member
