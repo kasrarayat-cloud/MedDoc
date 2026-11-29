@@ -514,7 +514,11 @@ RELEASE_3_BLOBS = {
     # (lane DX fix, 2026-11-29: the heading names a release whose version is its year's name alone with the month it
     # starts beside another installed release of its year - R-r1-read-4's rule, _named; never the case over the
     # three pinned releases or the pins' synthetic ones, so no request's bytes move; it was 468718af)
-    'studio/reference/icd10cm.py': 'f2af1ec80f6a82d352c95ddd448f34be34c0bba5',
+    # (lane DX repair, 2026-11-29, request-3: _on_one_line escapes each unprintable character of a title and keeps
+    # every other one, so a title the importer accepts with a no-break space, a soft hyphen or a zero-width space
+    # keeps its letters - every title of the three pinned releases and of the pins' synthetic ones is printable,
+    # so no request's bytes move; it was f2af1ec8)
+    'studio/reference/icd10cm.py': 'b80f85dc8a204819e1521b249c7e751cbfb1e522',
     # release 3 (FEATURES-SPEC 2.1 and R3-10; the owner's D430): the document search's module - what the finder and the
     # answer checker are asked and how their replies are read - new, and pinned from the commit that adds it (lane A)
     # (lane A, refutation round 1: the marker-like line read wider, A-r1-support-0; a repeated marker keeps no passage,

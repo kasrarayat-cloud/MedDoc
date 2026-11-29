@@ -700,6 +700,31 @@ class ReleaseAddedTests(SyntheticReleases, TestCase):
         self.assertEqual(text.splitlines(), [added_block('FY2027', '2026-10-01', 'FY2026-April', []),
                                              'K31.B Synthetic\\nK99.9 a planted line'])
 
+    def test_a_title_the_importer_accepts_keeps_its_letters_and_escapes_only_its_unprintable_characters(self):
+        # lane DX repair, request-3: the importer refuses only what can break a line (Cc, Zl, Zp), so a no-break space,
+        # a soft hyphen or a zero-width space reaches the block through the real importer; only that character is
+        # escaped - never the title's accented letters, nor a backslash it holds
+        self.install(FY26_OCT)
+        self.install(FY26_APR)
+        rows = synthetic_rows(FY27)
+        planted = {'K31.B': ('Ménière disease of right ear', 'Ménière\\xa0disease of right ear'),
+                   'K6A.01': ('Synthetic Zürich­type title', 'Synthetic Zürich\\xadtype title'),
+                   'K6A.09': ('Synthetic zero​width \\ title', 'Synthetic zero\\u200bwidth \\ title')}
+        for code, (title, _shown) in planted.items():
+            rows[code] = (True, title)
+        path, pins, _ = self.archive(FY27, rows)
+        icd10cm_import.import_release(path, pins, expected_delta=(14, 4, 1))
+        for code, (title, _shown) in planted.items():  # stored exactly as the order file holds it
+            self.assertEqual(models.DiagnosisCode.objects.get(release__version=FY27, code=code).title, title)
+            self.assertFalse(title.isprintable())
+        expected = added_block(FY27, '2026-10-01', FY26_APR, FY27_ADDED).splitlines()
+        for index, line in enumerate(expected):
+            code = line.split(' ', 1)[0]
+            if code in planted:
+                expected[index] = f'{code} {planted[code][1]}'
+        self.assertEqual(self.added('2026-10-01').splitlines(), expected)
+        self.assertEqual(len(expected), 1 + len(FY27_ADDED))  # one line per code, the heading first
+
 
 class ReleaseAddedNamesTests(SyntheticReleases, TestCase):
     """D-X-123's heading names each release as R-r1-read-4 names it: FY2027's version is its year's name alone, so once

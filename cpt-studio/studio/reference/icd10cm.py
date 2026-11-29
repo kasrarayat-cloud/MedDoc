@@ -263,10 +263,15 @@ def _shown(written) -> str:
 
 
 def _on_one_line(title) -> str:
-    """An official title as release_added's line repeats it: as stored when it is printable - every title the importer
-    writes is (it refuses a control character and a line or paragraph separator) - else with its unprintable characters
-    escaped, so no title can break its line or start a line of its own. The stored title is never changed."""
-    return title if title.isprintable() else title.encode('unicode_escape').decode('ascii')
+    """An official title as release_added's line repeats it: as stored when it is printable, else with each of its
+    unprintable characters escaped and every other character as stored (lane DX repair, request-3). The importer
+    refuses every character that can break a line (a control character, a line or paragraph separator:
+    icd10cm_import.UNPRINTED), but not a no-break or zero-width space, a soft hyphen or another format, private-use or
+    unassigned character, which str.isprintable also calls unprintable: so no title can break its line or start a line
+    of its own, and such a title keeps its letters. The stored title is never changed."""
+    return title if title.isprintable() else ''.join(
+        character if character.isprintable() else character.encode('unicode_escape').decode('ascii')
+        for character in title)
 
 
 def _fact(**values) -> dict:
