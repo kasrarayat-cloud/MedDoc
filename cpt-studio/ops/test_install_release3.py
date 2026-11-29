@@ -7,8 +7,9 @@ and runtime_env writes them, as FEATURE_SETTINGS_ENV names them, into every cont
   switch-back passes them (no coding mode for a revision before the coder);
 - every one-shot of the app image: oneshot's own default environment, migrate_bounded's and the dispose step's, each
   built from runtime_env.
-Release 3 installs ICD-10 on and the answer step showing ('on', 'show'), the answer sends at 'high', and the features
-in every workspace category, ('all',), written 'all' (the lead's D-X-90 and D-X-92, on the owner's D458 and D459). These
+Release 3 installs ICD-10 on and the answer step off ('on', 'off'), the answer sends at 'high' (inert while the step
+is off), and the features in every workspace category, ('all',), written 'all' (the lead's D-X-90 and D-X-92, on the
+owner's D458 and D459; the answer step off by the lead's D-X-140 (3): its coverage cannot pass, D-X-131). These
 are declared values: a feature is turned on or off, or the scope narrowed to a list of slugs, only by a reviewed change
 of its constant and an app phase (9.9), so a change to any of them fails here until this test changes with it, in that
 same reviewed commit. The names are the variables cptstudio/settings.py reads, and the installer's specialties are the
@@ -49,9 +50,9 @@ EARLIER = 'b' * 40  # a switch-back's earlier revision
 IMAGE = 'sha256:' + 'c' * 64
 EARLIER_IMAGE = 'sha256:' + 'd' * 64
 RULING = 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md'
-# What every container is given at release 3's install: ICD-10 on, the answer step showing, the answer sends at 'high',
-# the features in every workspace category - 'all', never spelled out as today's slugs (R3-1; D-X-90, D-X-92)
-DECLARED = {'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'high',
+# What every container is given at release 3's install: ICD-10 on, the answer step off, the answer sends at 'high', the
+# features in every workspace category - 'all', never spelled out as today's slugs (R3-1; D-X-90, D-X-92, D-X-140)
+DECLARED = {'CPT_STUDIO_ICD10': 'on', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'high',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'all'}
 # The names cptstudio/settings.py reads them by (its _env('<name>', default) calls)
 SETTING_NAMES = {'icd10': 'ICD10', 'auto_answer': 'AUTO_ANSWER', 'answer_effort': 'ANSWER_EFFORT',
@@ -96,10 +97,11 @@ def settings_literal(name):
 
 
 class DeclaredValuesTests(unittest.TestCase):
-    def test_release_3_installs_icd10_on_the_answer_step_showing_at_high_in_every_category(self):
-        # D-X-90: ICD-10 'on', never 'checker' before I9's report (D-F-4); the answer step 'show', 'auto' waiting 14
-        # days (D-F-43); D-X-92: every workspace category, present and future (the owner's D459)
-        self.assertEqual((install.ICD10, install.AUTO_ANSWER), ('on', 'show'))
+    def test_release_3_installs_icd10_on_the_answer_step_off_at_high_in_every_category(self):
+        # D-X-90: ICD-10 'on', never 'checker' before I9's report (D-F-4); D-X-140 (3): the answer step 'off', its
+        # coverage cannot pass (D-X-131, D-X-137) - 'show' only by a reviewed change once its gates pass, 'auto'
+        # waiting 14 days (D-F-43); D-X-92: every workspace category, present and future (the owner's D459)
+        self.assertEqual((install.ICD10, install.AUTO_ANSWER), ('on', 'off'))
         self.assertEqual(install.ANSWER_EFFORT, 'high')
         self.assertEqual(install.FEATURE_SPECIALTIES, ('all',))
         self.assertIsInstance(install.FEATURE_SPECIALTIES, tuple)
@@ -268,13 +270,13 @@ class AppReceiptTests(TemporaryDirectoryTest):
     def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
         # FEATURES-SPEC 9.9: a feature is turned on, or a specialty added, by a reviewed change of its constant and an
         # app phase; that app's receipt names the new values, as its containers are given them
-        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'ANSWER_EFFORT': 'max',
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
         with mock.patch.multiple(install, **changed):
             details = self.app(AppWorld(self.tmp), app_args(self.tmp))
             given = self.given()
         self.assertEqual(details.get('features'), {
-            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         self.assertEqual(details.get('features'), given)
 
@@ -413,14 +415,14 @@ class SwitchBackReceiptTests(TemporaryDirectoryTest):
     def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
         # FEATURES-SPEC 9.9: after a reviewed change, a switch-back starts the earlier image with the new values - it
         # does not undo the setting - and its receipt names them, as its containers are given them
-        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'ANSWER_EFFORT': 'max',
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
         world = self.world()
         with mock.patch.multiple(install, **changed):
             details, error = self.switch_back(world)
         self.assertIsNone(error, error and str(error))
         self.assertEqual((details or {}).get('features'), {
-            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))
@@ -498,14 +500,14 @@ class SwitchFailureReceiptTests(TemporaryDirectoryTest):
     def test_a_reviewed_change_of_a_constant_is_what_the_receipt_records(self):
         # FEATURES-SPEC 9.9: the app of a reviewed change starts its pair with the new values, and the receipt of its
         # switch, failed at S4 (the old pair serves again), names them as the incoming web and the new worker got them
-        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'off', 'ANSWER_EFFORT': 'max',
+        changed = {'ICD10': 'checker', 'AUTO_ANSWER': 'show', 'ANSWER_EFFORT': 'max',
                    'FEATURE_SPECIALTIES': ('gastroenterology', 'neurosurgery')}
         world = self.fail_at(bluegreen.BlueGreenWorld(self.tmp), 'S4')
         with mock.patch.multiple(install, **changed):
             details = self.failure(world).details or {}
         self.assertEqual(details.get('failed_at'), 'S4')
         self.assertEqual(details.get('features'), {
-            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'off', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
+            'CPT_STUDIO_ICD10': 'checker', 'CPT_STUDIO_AUTO_ANSWER': 'show', 'CPT_STUDIO_ANSWER_EFFORT': 'max',
             'CPT_STUDIO_FEATURE_SPECIALTIES': 'gastroenterology,neurosurgery'})
         for role in ('web', 'worker'):
             self.assertEqual(details.get('features'), self.started(world, role))

@@ -244,17 +244,19 @@ CODING_EFFORT = 'high'
 # means), which runtime_env gives, as FEATURE_SETTINGS_ENV names them, to every container it gives CODING_EFFORT: the
 # web and the worker, the incoming web and a switch-back's earlier pair (service_args), and every one-shot of the app
 # image (oneshot, migrate_bounded, the dispose step). Release 3 installs ICD10 'on' (diagnoses read, stored and shown;
-# never 'checker' before I9's report, D-F-4) and AUTO_ANSWER 'show' (answers found in the document shown, and used only
-# when a member clicks; 'auto' waits 14 days with no switch-back, D-F-43), the answer sends at 'high', in every
-# workspace category: FEATURE_SPECIALTIES ('all',), the three specialties and any category added later (the lead's
-# D-X-90 and D-X-92, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a list of
-# slugs, only by a reviewed change of its constant here and an app phase under its own small declaration (FEATURES-SPEC
+# never 'checker' before I9's report, D-F-4) and AUTO_ANSWER 'off' (no answer step: its paid coverage cannot pass, the
+# lead's D-X-140 (3), on D-X-131 and D-X-137; 'show' - answers found in the document shown, and used only when a
+# member clicks - comes only by a reviewed change once its gates pass, D-F-47, and 'auto' waits 14 days with no
+# switch-back, D-F-43), the answer sends at 'high' (inert while the answer step is off), in every workspace category:
+# FEATURE_SPECIALTIES ('all',), the three specialties and any category added later (the lead's D-X-90, D-X-92 and
+# D-X-140, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a list of slugs,
+# only by a reviewed change of its constant here and an app phase under its own small declaration (FEATURES-SPEC
 # 9.9); ops/test_install_release3.py pins these values, so that change carries its test. FEATURE_SPECIALTIES is
 # written comma-separated, so ('all',) is written 'all'; cptstudio/settings.py's defaults stay off, off, high and
 # gastroenterology whatever these say (D-X-41). Release 2's settings read named keys only, so a switch-back's release-2
 # pair ignores all four.
 ICD10 = 'on'
-AUTO_ANSWER = 'show'
+AUTO_ANSWER = 'off'
 ANSWER_EFFORT = 'high'
 FEATURE_SPECIALTIES = ('all',)
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
