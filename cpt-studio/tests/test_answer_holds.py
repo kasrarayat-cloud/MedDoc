@@ -9,6 +9,7 @@ The rounds, found answers and acts are tests.support.found_answers'. Synthetic d
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from datetime import timedelta
@@ -90,6 +91,23 @@ class KillSwitchTests(KillSwitchCase):
         self.assertEqual((release.released_by_id, release.note), (self.operator_user.pk, 'Synthetic: checked.'))
         self.assertFalse(jobs.answer_hold_stands())
         self.landed(self.ops.post(RELEASE, {'note': 'Synthetic: nothing stands.'}), 'error', 'no-hold')
+
+    def test_the_pages_lead_says_where_the_document_search_runs_whichever_way_the_answer_step_is_set(self):
+        # INT-PREP's refutation of 2ba08eb7e, finding 3: release 3 installs AUTO_ANSWER 'off' (D-X-140 (3)), and no
+        # search runs where the step is off - the lead said, whatever the step, that the search runs before the doctor
+        # is asked. The console reads no feature setting (studio.features is their one reader), so its lead is one
+        # paragraph true of every workspace: the search runs only where the step is on, and a hold matters only there
+        lead = ("Wherever the answer step is on (<code>AUTO_ANSWER</code> <code>show</code> or <code>auto</code>, in a "
+                "workspace inside the features' scope), the document search looks in the document for the answers to "
+                "the coding review's questions before the doctor is asked; wherever it is off, nothing is searched and "
+                "the doctor is asked. A hold stops the search at once, with no deploy: while one stands, no found answer "
+                "is accepted, no member can use one and no automatic round is queued, and the next round of every "
+                "document searches nothing. Rounds finish as before.")
+        for auto_answer in ('off', 'show', 'auto'):
+            with self.subTest(auto_answer=auto_answer), override_settings(ICD10='on', AUTO_ANSWER=auto_answer,
+                                                                          FEATURE_SPECIALTIES=('all',)):
+                page = self.ops.get(HOLDS).content.decode()
+                self.assertEqual(re.findall(r'<p class="lead">(.*?)</p>', page, re.S), [lead])
 
     def test_withdraw_since_withdraws_exactly_the_found_answers_in_force_used_since_that_day(self):
         since = timezone.localdate() - timedelta(days=3)

@@ -4,7 +4,7 @@
 {% block content %}
 <a class="back" href="/ops/">&larr; Every encounter</a>
 <h1>Answer holds</h1>
-<p class="lead">Before the doctor is asked, the document search looks in the document for the answers to the coding review's questions. A hold stops it at once, with no deploy: while one stands, no found answer is accepted, no member can use one and no automatic round is queued, and the next round of every document searches nothing. Rounds finish as before.</p>
+<p class="lead">Wherever the answer step is on (<code>AUTO_ANSWER</code> <code>show</code> or <code>auto</code>, in a workspace inside the features' scope), the document search looks in the document for the answers to the coding review's questions before the doctor is asked; wherever it is off, nothing is searched and the doctor is asked. A hold stops the search at once, with no deploy: while one stands, no found answer is accepted, no member can use one and no automatic round is queued, and the next round of every document searches nothing. Rounds finish as before.</p>
 
 {% if holds %}
 <section class="card hold" aria-labelledby="answer-holds-title">
