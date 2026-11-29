@@ -218,10 +218,17 @@ if want written && install_first written; then
     printf '%s\n' 'touch /var/www/qf-undeclared-lib-line-ran 2>/dev/null' >> "$CO5/front/quillmd/deploy/root/lib.sh"
     echo "written at $(date -u +%H:%M:%SZ)" ) > "$S/writer.log" 2>&1 &
   WPID=$!
-  run_update_act "$C" "$CO5" "$S" "$S/act-written.log"
+  # PRE's probe waits 3 s first (test mode), so the writer, which sees the door's log up to a second late, writes
+  # while the act is still in PRE, before STAGE packs the site
+  run_update_act "$C" "$CO5" "$S" "$S/act-written.log" ACT_TEST_PROBE_DELAY_UPDATE_PRE=3
   wait "$WPID"
   expect "written: the writer did rewrite the checkout (after PRE's manifest check)" \
     bash -c "grep -q '^written at' '$S/writer.log' && grep -q __qfUndeclared '$CO5/front/quillmd/site/site.js' && grep -q 'UNDECLARED TITLE' '$CO5/front/quillmd/site/index.html'"
+  T_W="$(sed -n 's/^written at \([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\)Z$/\1 \2 \3/p' "$S/writer.log")"
+  T_W="$( [ -n "$T_W" ] && set -- $T_W && echo $(( 10#$1 * 3600 + 10#$2 * 60 + 10#$3 )) || echo -1)"
+  T_ST="$(secs_of "$S/act-written.log" '── stage / copy')"
+  expect "written: the writer wrote no later than the act's STAGE began (${T_W}s, ${T_ST}s): the test is not vacuous" \
+    test "$T_W" -ge 0 -a "$T_ST" -ge 0 -a "$T_W" -le "$T_ST"
   expect "written: the act still exits 0" exit_is 0 "$S/act-written.log"
   expect "written: https://quillmd.com/ is the declared index.html, not the rewritten one" test "$(index_of "$C" quillmd.com)" = "$INDEX2"
   curl_host "$C" www.quillmd.com /site.js -o "$S/b-js-written.js"
