@@ -1074,8 +1074,10 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
         # folded (D4, D5), none (D6), padded (D7), as a list of one (D8), or a status the reader is not given (D9) -
         # refutation falsegreen-0: each mutant loosening "exactly" now meets a row it moves
         no_status = {key: value for key, value in f.diagnosis('K57.33').items() if key != 'status'}
-        reader = f.reader_result([f.code('45385')], diagnoses=[
-            f.diagnosis('K63.5'), f.diagnosis('K62.1', 'needs_answer'), f.diagnosis('K57.30', 'not_supported'),
+        reader = f.reader_result([f.code('45385')], questions=[
+            {'id': 'q1', 'question': 'Are diverticula described anywhere?', 'affects': []}], diagnoses=[
+            f.diagnosis('K63.5'), f.diagnosis('K62.1', 'needs_answer'),
+            f.diagnosis('K57.30', 'not_supported', question_ids=['q1']),
             f.diagnosis('K57.31', 'Not_Supported'), f.diagnosis('K57.32', 'not supported'), no_status,
             f.diagnosis('K57.90', 'not_supported '), f.diagnosis('K57.91', ['not_supported']),
             f.diagnosis('K57.92', 'needs_review')])
@@ -1108,6 +1110,17 @@ class UnreadSectionsKeepTheReadersRulingTests(SimpleTestCase):
                           ('D4', 'needs_review', None), ('D5', 'needs_review', None), ('D6', 'needs_review', None),
                           ('D7', 'needs_review', None), ('D8', 'needs_review', None), ('D9', 'needs_review', None),
                           ('E1', 'needs_review', None), ('E2', 'needs_review', None), ('E3', 'needs_review', None)])
+        # nothing else moves, on rows where it can fail (refutation falsegreen-1): D2 (needs_answer, agreed) holds CPT
+        # Studio's question in either read - the questions are made from the statuses as read - and D3, kept
+        # not_supported, shows the question it names
+        self.assertEqual([(question['lines'], question['source']) for question in read['questions']],
+                         [(['D3'], 'reader'), (['D2'], 'studio')])
+        self.assertEqual(read['diagnoses'][2]['question'], 'Are diverticula described anywhere?')
+        self.assertEqual({key: value for key, value in unread.items() if key != 'diagnoses'},
+                         {key: value for key, value in read.items() if key != 'diagnoses'})
+        self.assertEqual([{key: value for key, value in row.items() if key not in ('status', 'studio_reason')}
+                          for row in unread['diagnoses']],
+                         [{key: value for key, value in row.items() if key != 'status'} for row in read['diagnoses']])
 
     # the reader's reply in the instructions' form, and four replies of it the round cannot read exactly, each by one
     # line: prose led by "diagnosis" and a label number, prose led by "Dx", a D2 marker naming another code than its
