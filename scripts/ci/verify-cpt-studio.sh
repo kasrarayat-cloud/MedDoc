@@ -161,6 +161,13 @@ release3_pins=(
   tests.test_r3_dx_job.SectionsFailClosedJobTests.test_the_checker_s_malformed_reply_does_the_same
   tests.test_r3_dx_job.RoundModeTests.test_a_round_made_with_icd10_off_reads_its_answers_as_release_2_after_the_flag_goes_on
   tests.test_r3_dx_job.RoundModeTests.test_the_round_s_own_mode_reads_its_diagnosis_sections_across_a_resume
+  # the lead's D-X-134 (decisions-27, lane CF): in a round whose diagnosis sections are unread, a D line the reader
+  # ruled not_supported stays not_supported and every other D and E line goes to a person - in the combination,
+  # through the job, on the page and in the scorer's reading of it
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_the_stop_s_shape_keeps_the_lines_both_reads_ruled_out_not_supported
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_a_line_the_reader_ruled_not_supported_stays_so_whatever_the_unread_check_says
+  tests.test_r3_dx_result.UnreadSectionsKeepTheReadersRulingTests.test_every_other_line_of_an_unread_round_goes_to_a_person
+  tests.test_r3_dx_job.UnreadSectionsKeepARuledOutLineJobTests.test_the_stop_s_shape_through_the_job_the_page_and_the_scorer
   # lane A (refutation round 1; lane A NEEDS 26): the answers endpoint waits for a reconcile, a withdrawal's races
   # with a resume, and no round marked for a person is ever cut from the holds list
   tests.test_answers_api.ReconcileFirstTests.test_a_corrected_date_waits_for_the_reconcile_as_retry_and_resume_do
