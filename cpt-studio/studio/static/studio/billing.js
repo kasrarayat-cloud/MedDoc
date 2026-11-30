@@ -878,10 +878,16 @@
         drawView(messageMarkup(pageRead ? OTHER_PRACTICE_TEXT : UNREADABLE_TEXT, !pageRead));
         return;
       }
+      // a later page whose block is not the one the view drew: the figures moved since the first page was read, so the
+      // view is read again from its first page - never newer figures above rows that miss the change (CB-r4-0-1)
+      if (JSON.stringify(pageRead.billing) !== view.drawnFor) {
+        setBlock(pageRead.billing, { fromView: true });
+        return renderView(view.slot);
+      }
       const seen = new Set(view.rows.map(row => row.id));
       view.rows = view.rows.concat(pageRead.ledger.filter(row => !seen.has(row.id)));
       view.next = pageRead.next;
-      // every page's block, bills and requests are the server's newest; only the ledger follows the cursor (CB-r3-1-3)
+      // the view's own block: the bills and requests are the server's newest; only the ledger follows the cursor
       view.page = { ...view.page, billing: pageRead.billing, bills: pageRead.bills, requests: pageRead.requests };
       setBlock(pageRead.billing, { fromView: true });
       view.drawnFor = state.blockKey;

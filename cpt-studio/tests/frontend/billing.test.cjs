@@ -1864,33 +1864,74 @@ test('a later page of another practice than the first page\'s is never drawn', a
   assert.match(slot.innerHTML, /another practice/);
 });
 
-test('Show more draws the later page\'s block: its acts, notices and figures are the server\'s newest', async () => {
+test('Show more under a newer block reads the view again: its acts, notices and figures are the server\'s newest', async () => {
   // lane BS builds the block, the bills and the newest requests afresh for every page, whatever its cursor; only the
-  // ledger follows it: meanwhile the member was made a reviewer and a review was charged (CB-r3-1-3)
+  // ledger follows it: meanwhile the member was made a reviewer and a review was charged (CB-r3-1-3). The later page's
+  // rows hold no such change, so the view is read again from its first page, the newest block set at once (CB-r4-0-1)
   const a = block({ held_cents: 0, available_cents: 5600, documents_left: 7 });
   const b = block({ held_cents: 0, balance_cents: -800, credit_used_cents: 800, available_cents: 800, documents_left: 1, state: 'low',
     can_act: false, funds_request: request() });
   const titled = (id, title) => row({ id, document: { id: DOC_ID, title } });
+  const newest = billingPage({ billing: b, ledger: [titled('3', 'Synthetic note 3'), titled('2', 'Synthetic note 2')], next: 'c2', funds_requests: [request()] });
+  let reread;
   const ui = harness({ hash: '#billing', start: session(a), answers: [
     { status: 200, body: billingPage({ billing: a, ledger: [titled('2', 'Synthetic note 2')], next: 'c1' }) },
     { status: 200, body: billingPage({ billing: b, ledger: [titled('1', 'Synthetic note 1')], funds_requests: [request()] }) },
-    { status: 200, body: billingPage({ billing: b }) }] });
+    { status: 200, body: newest, wait: new Promise(resolve => { reread = resolve; }) }, { status: 200, body: newest }] });
   ui.instance.start();
   const slot = fakeElement();
   await ui.views.get('billing').render(slot);
   assert.match(slot.innerHTML, /data-billing-act="add-funds"/);
-  await ui.instance.moreActivity(fakeElement());
+  const more = ui.instance.moreActivity(fakeElement());
+  await settle();
+  // while the first page is read again the acts already follow the newest block
+  assert.match(slot.innerHTML, /Loading billing…/);
+  assert.equal(ui.instance.state.block.can_act, false);
+  assert.equal(ui.instance.openFunds(), false);
+  reread();
+  await more;
+  assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, `${billing.BILLING_URL}?before=c1`, billing.BILLING_URL]);
   assert.doesNotMatch(slot.innerHTML, /data-billing-act="(?:add-funds|method)"/);
   for (const shown of [/data-billing-notice="read-only"/, /data-billing-notice="low"/, /data-billing-notice="request"/,
-    /data-billing-figure="available">\$8\.00</, /Requests to add funds/, /Synthetic note 2[^]*Synthetic note 1/]) assert.match(slot.innerHTML, shown);
-  assert.equal(ui.instance.state.block.can_act, false);
+    /data-billing-figure="available">\$8\.00</, /Requests to add funds/, /Synthetic note 3[^]*Synthetic note 2/, /data-billing-act="more"/]) assert.match(slot.innerHTML, shown);
+  assert.doesNotMatch(slot.innerHTML, /Synthetic note 1/, 'the first page read again, never the later one appended under it');
   assert.match(ui.slots.get('billingLine').innerHTML, /\$8\.00<\/b> available, 1 document</);
-  assert.equal(ui.instance.openFunds(), false);
   // a late session carrying the first page's block is not the view's: the view is read again, and ends on the newest
   ui.push(session(a));
   await settle();
-  assert.equal(ui.calls.length, 3);
+  assert.equal(ui.calls.length, 4);
   assert.equal(ui.instance.state.block.can_act, false);
+});
+
+test('a later page with newer figures reads the view again from its first page: no figure above rows that do not explain it', async () => {
+  // GET /api/billing answered a $32.00 balance above its newest row, "Payment received +$40.00, balance after $32.00"; a
+  // document's $8.00 charge then landed, and the later page (lane BS builds every page's block from the newest figures)
+  // answered $24.00 above older rows: the summary and the ledger were two snapshots, and the -$8.00 row that explains
+  // them was in neither (CB-r4-0-1). Read again, the newest row's balance after is the balance drawn
+  const before = block({ balance_cents: 3200, held_cents: 0, credit_limit_cents: 4000, available_cents: 7200, documents_left: 9 });
+  const after = block({ balance_cents: 2400, held_cents: 0, credit_limit_cents: 4000, available_cents: 6400, documents_left: 8 });
+  const paid = row({ id: 'r8', kind: 'payment', text: 'Payment received', detail: 'Bank transfer, 2026-1130-A', document: null, amount_cents: 4000, balance_after_cents: 3200 });
+  const older = row({ id: 'r7', balance_after_cents: -800 });
+  const ui = harness({ hash: '#billing', start: session(before), answers: [
+    { status: 200, body: billingPage({ billing: before, ledger: [paid], next: 'c1' }) },
+    { status: 200, body: billingPage({ billing: after, ledger: [older], next: null }) },
+    { status: 200, body: billingPage({ billing: after, ledger: [row({ id: 'r9', balance_after_cents: 2400 }), paid], next: 'c1' }) },
+    { status: 200, body: billingPage({ billing: after, ledger: [older], next: null }) }] });
+  ui.instance.start();
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  await ui.instance.moreActivity(fakeElement());
+  assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, `${billing.BILLING_URL}?before=c1`, billing.BILLING_URL]);
+  const balance = /data-billing-figure="balance">([^<]*)</.exec(slot.innerHTML)?.[1];
+  const newestAfter = /data-label="Balance after" class="billing-r">([^<]*)</.exec(slot.innerHTML)?.[1];
+  assert.deepEqual([balance, newestAfter], ['$24.00', '$24.00']);
+  // a session carrying that block reads nothing more, and a later page under the block the view drew is appended
+  ui.push(session(after));
+  await settle();
+  assert.equal(ui.calls.length, 3);
+  await ui.instance.moreActivity(fakeElement());
+  assert.deepEqual(ui.calls.map(call => call.url).slice(3), [`${billing.BILLING_URL}?before=c1`]);
+  assert.equal((slot.innerHTML.match(/<tr>/g) || []).length, 1 + 3);
 });
 
 test('a later page that fails keeps the rows shown and says why', async () => {
