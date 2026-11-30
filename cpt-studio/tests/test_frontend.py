@@ -984,6 +984,142 @@ class ReleaseFourShellTests(SimpleTestCase):
         self.assertEqual(re.findall(r'(?:local|session)Storage\.\w+', script), ['localStorage.setItem'])
 
 
+# --- release 4 (lane CU's round 1 repair): what the stylesheet's rules must keep, read from the rules themselves -------
+
+def css_rules(css):
+    """[(at_rule, selector, {property: value})] of a stylesheet in this file's shape: rules, and blocks of one at-rule
+    level (@media, @keyframes) holding rules; at_rule is the block's prelude ('' outside one); a statement at-rule
+    (@charset) holds no rule. Anything else read fails, so a rule the reader cannot see never passes as absent."""
+    css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+    token = re.compile(r'\s*(?:@[\w-]+[^{};]*;|(@[\w-]+[^{};]*)\{|(\})|([^{}@;]+)\{([^{}]*)\})')
+    rules, block, pos = [], '', 0
+    while css[pos:].strip():
+        match = token.match(css, pos)
+        if not match:
+            raise AssertionError(f'the stylesheet is not read at {pos}: {css[pos:pos + 60]!r}')
+        if match.group(1):
+            block = re.sub(r'\s+', ' ', match.group(1)).strip()
+        elif match.group(2):
+            block = ''
+        elif match.group(3):
+            declarations = {}
+            for item in match.group(4).split(';'):
+                if ':' in item:
+                    name, value = item.split(':', 1)
+                    declarations[name.strip()] = value.strip()
+            rules.append((block, re.sub(r'\s+', ' ', match.group(3)).strip(), declarations))
+        pos = match.end()
+    return rules
+
+
+def css_tokens(css):
+    """{theme: {token: value}} of the pinned prefix: 'light' (:root), and 'dark' twice - the device's
+    (prefers-color-scheme) and the switch's (:root[data-theme="dark"]) - each over the light values it does not set."""
+    rules = css_rules(css[:APPROVED_CSS_LENGTH])
+    light = next(dict(found) for block, selector, found in rules if (block, selector) == ('', ':root'))
+    device = next(found for block, selector, found in rules if 'prefers-color-scheme:dark' in block.replace(' ', ''))
+    switch = next(found for block, selector, found in rules if selector == ':root[data-theme="dark"]')
+    return {'light': light, 'device dark': {**light, **device}, 'switch dark': {**light, **switch}}
+
+
+def contrast(foreground, background, opacity=1.0):
+    """WCAG 2's contrast ratio of `foreground` (#rgb or #rrggbb) drawn at `opacity` over `background`, blended per
+    channel in sRGB as a browser composites it."""
+    def channels(value):
+        value = value.lstrip('#')
+        value = ''.join(part * 2 for part in value) if len(value) == 3 else value
+        return [int(value[index:index + 2], 16) for index in (0, 2, 4)]
+
+    def luminance(rgb):
+        linear = [(c / 255) / 12.92 if c / 255 <= 0.04045 else (((c / 255) + 0.055) / 1.055) ** 2.4 for c in rgb]
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    back = channels(background)
+    blended = [round(f * opacity + b * (1 - opacity)) for f, b in zip(channels(foreground), back)]
+    high, low = sorted((luminance(blended), luminance(back)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+class ReleaseFourStylesheetTests(SimpleTestCase):
+    def setUp(self):
+        self.css = (STATIC / 'styles.css').read_text(encoding='utf-8')
+        self.rules = css_rules(self.css)
+
+    def test_the_rule_reader_reads_every_rule_and_its_blocks(self):
+        # the control: the reader sees the file's own rules, inside and outside an at-rule, and refuses what it cannot read
+        self.assertGreater(len(self.rules), 300)
+        self.assertIn(('', '.viewer-frame', {'display': 'block', 'width': '100%', 'height': 'min(72vh,820px)',
+                                             'min-height': '380px', 'border': '0', 'background': 'var(--sheet)'}), self.rules)
+        self.assertIn(('@media(max-width:860px)', '.mobile-menu', {'display': 'inline-flex'}), self.rules)
+        self.assertEqual(css_rules('a{b:c}@media(x){d,e{f:g}}'), [('', 'a', {'b': 'c'}), ('@media(x)', 'd,e', {'f': 'g'})])
+        with self.assertRaises(AssertionError):
+            css_rules('a{b:{c}}')
+
+    def test_a_framed_text_document_prefers_the_light_scheme_of_its_white_sheet(self):
+        # CU-r1-1-0: the page's dark scheme is the iframe's, and Chromium hands it to the framed text/plain document
+        # (which declares "light dark"): its text turned near white over the frame's own white sheet. The text viewer's
+        # frame states the light scheme, so the framed text is dark on the sheet in both themes.
+        self.assertIn('<iframe id="documentViewer" class="viewer-frame"', (STATIC / 'app.js').read_text(encoding='utf-8'))
+        sheet = [found['background'] for block, selector, found in self.rules if selector == '.viewer-frame' and 'background' in found]
+        self.assertEqual(sheet, ['var(--sheet)'])
+        self.assertEqual({theme: tokens['--sheet'] for theme, tokens in css_tokens(self.css).items()},
+                         {'light': '#fff', 'device dark': '#fff', 'switch dark': '#fff'}, 'the sheet is white in every theme')
+        schemes = [found.get('color-scheme') for block, selector, found in self.rules
+                   if block == '' and 'iframe.viewer-frame' in selector.split(',')]
+        self.assertEqual(schemes, ['light'])
+        self.assertFalse([selector for block, selector, found in self.rules if 'pdf-viewer' in selector and found.get('color-scheme')],
+                         'the PDF viewer (a div) keeps the page\'s scheme')
+
+    def test_a_narrow_window_keeps_the_documents_lists_sort_buttons(self):
+        # CU-r1-1-1: the documents list's sort buttons live in its header alone; no window width may hide that header,
+        # its Service date cell or a button, while the headers that sort nothing still give way to the rows at 860 px
+        hidden = [(block, item) for block, selector, found in self.rules if found.get('display') == 'none'
+                  for item in selector.split(',')
+                  if re.search(r'\.(?:list-header|date-header|sort-button)\b', item) and ':not(:has(.sort-button))' not in item]
+        self.assertEqual(hidden, [])
+        narrow = {selector: found for block, selector, found in self.rules if block == '@media(max-width:860px)'}
+        self.assertEqual(narrow.get('.list-header:not(:has(.sort-button))'), {'display': 'none'})
+        self.assertIn(narrow.get('.list-header:has(.sort-button)', {}).get('display'), {'flex', 'grid', 'block'})
+        self.assertEqual(narrow.get('.sort-button', {}).get('min-height'), '44px', 'a touch target, as the zoom buttons')
+
+    def test_every_list_the_page_draws_sets_its_own_padding_and_a_bare_one_no_markers(self):
+        # CU-r1-1-4: a list left on the browser's 40 px padding and decimal markers numbers How it works twice; every
+        # list the page draws by class has its own padding, and one set flush (padding 0) draws no markers
+        drawn = '\n'.join(path.read_text(encoding='utf-8') for path in (
+            STATIC / 'app.js', TEMPLATES / 'index.html', TEMPLATES / 'login.html', TEMPLATES / 'account_security.html',
+            TEMPLATES / 'error_404.html'))
+        classes = {name for value in re.findall(r'<(?:ol|ul)\b[^>]*?\sclass="([^"]*)"', drawn)
+                   for name in re.sub(r'\$\{[^}]*\}', ' ', value).split()}
+        self.assertTrue({'flow-overview', 'codes-list', 'notes-list', 'about-list'} <= classes, classes)
+        own = {}
+        for block, selector, found in self.rules:
+            for item in selector.split(','):
+                subject = re.fullmatch(r'\.([\w-]+)', item.strip())
+                if subject and block == '':
+                    own.setdefault(subject.group(1), {}).update(found)
+        listed = {name: own[name] for name in classes if name in own and any(key.startswith('padding') for key in own[name])}
+        missing = sorted({name for name in classes if name in own} - set(listed))
+        self.assertEqual(missing, [], 'a list on the browser\'s own padding')
+        bare = sorted(name for name, found in listed.items() if found.get('padding') == '0' and found.get('list-style') != 'none')
+        self.assertEqual(bare, [], 'a flush list keeps its markers outside its box')
+        self.assertIn('flow-overview', listed)
+
+    def test_placeholders_meet_the_contrast_of_text_in_every_theme(self):
+        # CU-r1-1-5: a placeholder carries an instruction (what an empty title becomes), so it is text at 4.5:1 on its
+        # field; an opacity left unset is Firefox's own 0.54, so the rule states one
+        rule = [found for block, selector, found in self.rules if block == '' and 'input::placeholder' in selector.split(',')]
+        self.assertEqual(len(rule), 1)
+        color = re.fullmatch(r'var\((--[\w-]+)\)', rule[0]['color']).group(1)
+        opacity = float(rule[0].get('opacity', '0.54'))
+        field = [found['background'] for block, selector, found in self.rules
+                 if block == '' and 'textarea' in selector.split(',') and 'background' in found]
+        background = re.fullmatch(r'var\((--[\w-]+)\)', field[0]).group(1)
+        for theme, tokens in css_tokens(self.css).items():
+            with self.subTest(theme):
+                self.assertGreaterEqual(round(contrast(tokens[color], tokens[background], opacity), 2), 4.5,
+                                        f'{color} at {opacity} on {background}')
+        self.assertEqual(round(contrast('#5b665f', '#ffffff', 0.85), 2), 4.25, 'the control: the measured failing pair')
+
+
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):
         self.node = shutil.which('node')

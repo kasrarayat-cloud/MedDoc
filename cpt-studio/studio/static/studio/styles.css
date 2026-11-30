@@ -99,7 +99,7 @@ main:not([data-entrance])>.view-entrance{animation:none}
 .small-badge{display:inline-flex;align-items:center;padding:1px 9px;border-radius:999px;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);font-size:.8125rem;font-weight:500}
 input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{width:100%;min-height:44px;padding:10px 12px;background:var(--paper);border:1px solid var(--edge);border-radius:10px;color:var(--ink)}
 textarea{line-height:1.5;resize:vertical}
-input::placeholder,textarea::placeholder{color:var(--muted);opacity:.85}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 select:disabled{opacity:.75}
 .field-label,.form-grid label{display:grid;gap:6px;font-size:.875rem;font-weight:500}
 .field-label span{font-weight:400;color:var(--muted)}
@@ -195,7 +195,7 @@ select:disabled{opacity:.75}
 .team-row{cursor:default}
 .card-empty{font-size:.875rem;color:var(--muted)}
 /* ---- How it works ---- */
-.flow-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:22px}
+.flow-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:22px;padding:0;list-style:none}
 .flow-card{padding:20px}
 .flow-card .step{display:grid;place-items:center;width:30px;height:30px;margin-bottom:12px;border-radius:50%;background:var(--soft);font:500 .875rem/1 var(--mono)}
 .flow-card h2{margin-bottom:8px;font-size:1.0625rem}
@@ -218,6 +218,8 @@ select:disabled{opacity:.75}
 .viewer-name{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-size:.8125rem;color:var(--muted)}
 .viewer-name{order:1;flex:1 0 12ch;max-width:max-content}
 .viewer-frame{display:block;width:100%;height:min(72vh,820px);min-height:380px;border:0;background:var(--sheet)}
+/* the framed text prefers the light scheme of its white sheet: Chromium hands a frame the page's own scheme */
+iframe.viewer-frame{color-scheme:light}
 .viewer-frame.pdf-viewer{position:relative;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:var(--soft);padding:14px}
 .pdf-viewer:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .pdf-viewer[data-mode="frame"]{padding:0;overflow:hidden}
@@ -463,7 +465,9 @@ dialog::backdrop{background:var(--scrim)}
 .mobile-menu{display:inline-flex}
 .top-about-label{display:none}
 .top-about{width:44px;padding:0}
-.list-header{display:none}
+.list-header:not(:has(.sort-button)){display:none}
+.list-header:has(.sort-button){display:flex;flex-wrap:wrap;gap:0 18px;padding:0 14px}
+.sort-button{min-height:44px}
 .document-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"main main" "status arrow" "date date" "up up";gap:6px 12px;padding:12px 14px}
 .document-row:not(.team-row)>.doc-row-main{grid-area:main}
 .document-row:not(.team-row)>span:nth-child(2){grid-area:status}
