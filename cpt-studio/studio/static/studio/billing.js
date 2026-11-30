@@ -53,12 +53,15 @@ const UNCONFIRMED_TEXT = 'The server did not confirm the request. Try again: the
 const UNCONFIRMED_CHANGE_TEXT = 'The server did not confirm the change. The Billing view shows what it says now.';
 const AMOUNT_HELP = 'Type the amount in dollars, for example 80, or choose one of the amounts above.';
 const SENDING_TEXT = 'Sending your request…';
-const READ_ONLY = "Only your practice's owners can add funds or change the method. You can read everything here.";
+// The words for a member the server's can_act does not let act: true whether the role or a closed practice is why
+// (the server answers every act of a closed practice's members, its owners too, with can_act false)
+const READ_ONLY = "Only your practice's owners can add funds or change the method, and not while the practice is closed. "
+  + 'You can read everything here.';
 const PAUSED_HEAD = 'Uploads, and retries of documents not yet charged, are paused.';  // the plan's R4-14 notice
 const PAUSED_FUNDS = 'What is available is below the price of one document. Documents already charged go on as before.';
 const PAUSED_BILL = 'A monthly bill is unpaid past its due date. Uploads start again once CPT Studio records its payment.';
-const ASK_FUNDS = "Ask one of your practice's owners to add funds.";
-const ASK_BILL = "Ask one of your practice's owners about the bill.";
+const ASK_FUNDS = "Only your practice's owners can add funds, and not while the practice is closed.";
+const ASK_BILL = "Ask one of your practice's owners about the bill, unless the practice is closed.";
 // A payment CPT Studio records pays any monthly bill still owed first, oldest first, and the rest goes into the balance
 const NOTHING_PAID = 'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment '
   + 'details. Each payment it records goes first to any monthly bill still owed, and the rest to your balance.';
@@ -323,7 +326,8 @@ function lineMarkup(block) {
   if (paused && block.paused === 'bill_overdue') words = '<b>Uploads paused</b>: a monthly bill is unpaid';
   else if (block.method === 'monthly') words = paused ? '<b>Uploads paused</b>' : `Pay as you go, ${figure('price', block.price_cents)} a document`;
   else {
-    const left = paused ? 'no upload possible' : documentsText(block.documents_left);
+    // no count of documents while the server would admit no upload (paused, or a closed practice)
+    const left = block.can_upload !== true ? 'no upload possible' : documentsText(block.documents_left);
     words = `${figure('available', block.available_cents)} available${left ? `, ${escapeHtml(left)}` : ''}`;
   }
   return `<a class="billing-line${toneOf(block)}" href="#billing" data-billing-state="${escapeHtml(block.state)}">${words}</a>`;

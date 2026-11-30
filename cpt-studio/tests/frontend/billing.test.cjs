@@ -504,7 +504,7 @@ test('the upload price line names the price, how it is paid, and the server\'s f
   // the owner is told to add funds, anyone else to ask an owner; neither line is a link inside the upload dialog
   const paused = { state: 'paused', paused: 'funds', available_cents: 0, documents_left: 0, can_upload: false };
   assert.match(billing.priceMarkup(block({ ...paused, can_act: true })), /Add funds in Billing first\./);
-  assert.match(billing.priceMarkup(block({ ...paused, can_act: false })), /Ask one of your practice&#x27;s owners to add funds\./);
+  assert.match(billing.priceMarkup(block({ ...paused, can_act: false })), /Only your practice&#x27;s owners can add funds, and not while the practice is closed\./);
   assert.doesNotMatch(billing.priceMarkup(block({ ...paused, can_act: true })), /<a /);
 });
 
@@ -518,15 +518,33 @@ test('owners act and everyone else reads: the server\'s can_act decides, never t
   assert.doesNotMatch(owner, /data-billing-notice="read-only"/);
   const reader = read(false);
   assert.doesNotMatch(reader, /data-billing-act="add-funds"|data-billing-act="method"/);
-  assert.match(reader, /data-billing-notice="read-only"><p>Only your practice&#x27;s owners can add funds or change the method\. You can read everything here\.<\/p>/);
+  assert.match(reader, /data-billing-notice="read-only"><p>Only your practice&#x27;s owners can add funds or change the method, and not while the practice is closed\. You can read everything here\.<\/p>/);
   // a monthly practice's owner switches but adds no funds (the server refuses a request for one: J4)
   const monthlyOwner = billing.viewMarkup(billing.readPage(billingPage({ billing: monthly() })));
   assert.doesNotMatch(monthlyOwner, /data-billing-act="add-funds"/);
   assert.match(monthlyOwner, /data-method="prepaid">Switch to this/);
   // the low notice's fix: the owner's link, or the sentence to everyone else
   assert.match(billing.noticesMarkup(block({ state: 'low', documents_left: 2 })), /<a href="#billing" data-billing-act="add-funds">Add funds<\/a>/);
-  assert.match(billing.noticesMarkup(block({ state: 'low', documents_left: 2, can_act: false })), /Ask one of your practice&#x27;s owners to add funds\./);
-  assert.match(billing.noticesMarkup(monthly({ state: 'low', documents_left: 2 })), /Ask one of your practice&#x27;s owners to add funds\./);
+  assert.match(billing.noticesMarkup(block({ state: 'low', documents_left: 2, can_act: false })), /Only your practice&#x27;s owners can add funds, and not while the practice is closed\./);
+  assert.match(billing.noticesMarkup(monthly({ state: 'low', documents_left: 2 })), /Only your practice&#x27;s owners can add funds, and not while the practice is closed\./);
+});
+
+test('a closed practice\'s owner is told nothing only an open practice\'s owner could do, and sees no upload count', () => {
+  // the server's can_act is false for every member of a closed practice, its owners too, and its can_upload false
+  // (CB-r1-0-6, CB-r1-2-3): the words for a member who cannot act hold whether the role or the closing is why
+  const closed = { can_act: false, can_upload: false };
+  const low = block({ ...closed, state: 'low', available_cents: 1600, documents_left: 2 });
+  const funds = block({ ...closed, state: 'paused', paused: 'funds', available_cents: 0, documents_left: 0 });
+  const bills = monthly({ ...closed, state: 'paused', paused: 'bill_overdue', unpaid_bill: bill({ state: 'overdue' }) });
+  const drawn = [low, funds, bills].flatMap(one => [...billing.SLOTS.map(name => billing.slotMarkup(name, one)),
+    billing.viewMarkup(billing.readPage(billingPage({ billing: one })))]).join('\n');
+  assert.doesNotMatch(drawn, /Ask one of your practice&#x27;s owners to add funds|change the method\. You can read|owners about the bill\./);
+  assert.match(drawn, /Only your practice&#x27;s owners can add funds or change the method, and not while the practice is closed\. You can read everything here\./);
+  assert.match(drawn, /What is available is low: 2 documents left\.<\/b> Only your practice&#x27;s owners can add funds, and not while the practice is closed\./);
+  assert.match(drawn, /Ask one of your practice&#x27;s owners about the bill, unless the practice is closed\./);
+  // the sidebar draws no count of documents while the server would admit no upload; an open practice's reader sees it
+  assert.equal(billing.lineMarkup(block({ ...closed, available_cents: 1600, documents_left: 2 })), '<a class="billing-line" href="#billing" data-billing-state="ok"><b class="billing-figure" data-billing-figure="available">$16.00</b> available, no upload possible</a>');
+  assert.match(billing.lineMarkup(block({ can_act: false })), /available, 6 documents<\/a>$/);
 });
 
 test('a session whose role is owner but whose block says can_act false acts on nothing', async () => {
@@ -1205,10 +1223,10 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Pay as you go, $8.00 a document', 'available, 6 documents', 'available, no upload possible',
     // the notices (C:280-282), as the plan's R4-14 words them
     'Uploads, and retries of documents not yet charged, are paused.', 'What is available is low: 1 document left.',
-    "Ask one of your practice's owners to add funds.",
+    "Only your practice's owners can add funds, and not while the practice is closed.",
     // the Billing view's lead and read-only notice (C:290-291)
     'What your practice pays for CPT Studio: one flat price of', 'It covers every coding review of that document: the first one, and any after your answers, a retry or a date correction.',
-    "Only your practice's owners can add funds or change the method. You can read everything here.",
+    "Only your practice's owners can add funds or change the method, and not while the practice is closed. You can read everything here.",
     // the prepaid card (C:292)
     'Available', 'enough for 6 documents', 'not enough for one document', 'Balance', 'Held for running reviews',
     'The price of a document is held when you upload it. It is taken when its first coding review finishes, and released if the review cannot finish.',
@@ -1237,7 +1255,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Documents already charged go on as before.', 'Still on your monthly bill:',
     "This month's bill closes at the end of the month (UTC) and is due on 15 December 2026.",
     'If it is still unpaid on 30 December 2026, uploads pause until CPT Studio records its payment.',
-    'See the bill', "Ask one of your practice's owners about the bill.", 'Uploads are paused. What is available is',
+    'See the bill', "Ask one of your practice's owners about the bill, unless the practice is closed.", 'Uploads are paused. What is available is',
     'and the price of one document is', 'Your balance of $16.00 is used first when it covers the price.',
     'It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish.',
     'whatever it found.', 'or when it is stopped before it finishes.', 'A document reviewed before billing started is never charged.',
