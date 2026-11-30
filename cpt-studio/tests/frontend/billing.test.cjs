@@ -791,6 +791,74 @@ test('a double click starts one request, and the request carries a fresh version
   assert.match(post.options.json.client_key, UUID);
 });
 
+test('one double click on Send is one request, whatever the answer to its first click leaves open', async () => {
+  // a click as a browser makes it: none on a disabled button; one the page does not cancel submits the funds form. The
+  // second click of one gesture (event.detail 2) sends nothing, so an answer that ends a kept key and leaves the dialog
+  // open - a request already answered, or BS's 409 for a key of another practice while the re-read that learns the move
+  // is in flight - is never followed by a new request from the same double click (CB-r4-1-1)
+  const press = (ui, form, detail) => {
+    const button = form.parts['button[type="submit"]'];
+    if (button.disabled) return 'disabled';
+    const closest = selector => (selector === '[data-billing-form="funds"]' ? form : /\[type="submit"\]$/.test(selector) ? button : null);
+    const click = { detail, target: { closest }, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    ui.pageListeners.click.forEach(fn => fn(click));
+    if (click.defaultPrevented) return 'cancelled';
+    const submit = { target: form, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    ui.pageListeners.submit.forEach(fn => fn(submit));
+    return 'submitted';
+  };
+  const posts = ui => ui.calls.filter(call => call.url === billing.FUNDS_URL).map(call => call.options.json.client_key);
+  // (b) the kept key reaches a request CPT Studio has since recorded a payment for
+  const answered = harness({ answers: [{ offline: true }, { status: 200, body: funds({ funds_request: request({ answered: true }) }) },
+    { status: 201, body: funds({ funds_request: request({ id: 'f1000000-0000-4000-8000-000000000002' }) }) }] });
+  answered.instance.start();
+  answered.instance.openFunds();
+  const form = fakeForm();
+  assert.equal(press(answered, form, 1), 'submitted');  // its answer lost: the key is kept
+  await settle();
+  assert.equal(press(answered, form, 1), 'submitted');  // the double click's first click: the kept key
+  await settle();
+  assert.equal(form.parts['.billing-error'].textContent, billing.ANSWERED_TEXT);
+  assert.equal(press(answered, form, 2), 'cancelled');  // its second click
+  await settle();
+  assert.deepEqual([posts(answered).length, posts(answered)[1]], [2, posts(answered)[0]]);
+  assert.equal(answered.appended[0].open, true);
+  assert.deepEqual(answered.toasts, []);
+  // a click of a gesture of its own is the next Send: a new request (C17)
+  assert.equal(press(answered, form, 1), 'submitted');
+  await settle();
+  assert.equal(posts(answered).length, 3);
+  assert.notEqual(posts(answered)[2], posts(answered)[0]);
+  // (a) BS's 409 for the kept key (the member's access moved), the re-read still in flight at the second click
+  let release;
+  const moved = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { offline: true },
+    { status: 409, body: { error: 'That request was made for another practice. Reload the page and try again.', details: {} } },
+    { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }), wait: new Promise(resolve => { release = resolve; }) }] });
+  moved.instance.start();
+  await moved.views.get('billing').render(moved.viewPlace);
+  moved.instance.openFunds();
+  const form2 = fakeForm();
+  assert.equal(press(moved, form2, 1), 'submitted');  // its answer lost
+  await settle();
+  assert.equal(press(moved, form2, 1), 'submitted');  // the first click: the kept key, 409, the re-read starts
+  await settle();
+  assert.equal(press(moved, form2, 2), 'cancelled');  // the second click, while the re-read is in flight
+  release();
+  await settle();
+  assert.deepEqual([posts(moved).length, posts(moved)[1]], [2, posts(moved)[0]]);
+  assert.equal(moved.appended[0].open, false, 'the re-read learned the move and closed the dialog');
+  assert.match(moved.viewPlace.innerHTML, /This page shows another practice/);
+  // the keyboard's Send (detail 0) and a click elsewhere in the dialog are the page's as before
+  const keyboard = harness({ answers: [{ status: 201, body: funds() }] });
+  keyboard.instance.start();
+  keyboard.instance.openFunds();
+  assert.equal(press(keyboard, fakeForm(), 0), 'submitted');
+  await settle();
+  assert.equal(posts(keyboard).length, 1);
+  const elsewhere = { detail: 2, target: { closest: () => null }, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  keyboard.pageListeners.click.forEach(fn => fn(elsewhere));
+  assert.equal(elsewhere.defaultPrevented, false);
+});
 
 test('a request sent again after its answer was lost carries the same client key; any answer the server gives ends it', async () => {
   const ui = harness({ answers: [{ offline: true }, { status: 502, body: null }, { status: 201, body: funds() }] });

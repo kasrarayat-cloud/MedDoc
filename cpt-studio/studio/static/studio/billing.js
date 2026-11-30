@@ -1089,7 +1089,13 @@
 
     function onClick(event) {
       const target = event?.target;
-      const act = typeof target?.closest === 'function' ? target.closest('[data-billing-act]') : null;
+      const near = selector => (typeof target?.closest === 'function' ? target.closest(selector) : null);
+      // the second click of one gesture sends nothing of its own: one request per double click (CB-r4-1-1)
+      if (event?.detail > 1 && near('[data-billing-form="funds"] [type="submit"]')) {
+        event.preventDefault();
+        return;
+      }
+      const act = near('[data-billing-act]');
       if (!act || !state.registry || state.block === null) return;
       const name = act.dataset?.billingAct;
       if (name === 'add-funds' || name === 'bills') {
