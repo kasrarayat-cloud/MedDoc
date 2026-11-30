@@ -55,7 +55,8 @@ from datetime import date, datetime, time as dt_time, timezone as dt_timezone
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Exists, Max, OuterRef, Sum
+from django.db.models import Exists, Max, OuterRef, Sum, Value
+from django.db.models.functions import Replace, Upper
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -421,6 +422,15 @@ def cents_of(value):
     return int(found.group(1)) * 100 + int(found.group(2) or 0)
 
 
+def reference_key(text):
+    """A payment's reference as same_reference compares it - case and spaces aside (round 2, BS-r2-1-0 and BS-r2-2-0):
+    upper case with every space removed, of a column's name or of a Value, so 'CHK 1001', 'chk1001' and 'C HK 10 01'
+    are one reference. Exact: clean_reference leaves ' ' as a reference's only white space and lets through ASCII only
+    (studio.operator.REFERENCE_RE, as lane BC's own rule), and both sides go through the database's UPPER, as iexact
+    did."""
+    return Replace(Upper(text), Value(' '), Value(''))
+
+
 def day_of(value):
     """A day as YYYY-MM-DD, no later than today (UTC); None otherwise."""
     if not isinstance(value, str) or not DAY.fullmatch(value):
@@ -455,8 +465,9 @@ def payment(request, workspace_id):
     alone, which every load of the page makes afresh): under the account's lock - the lock lane BC's writer takes first,
     so forms sent at once are judged in turn - a payment naming a request that a payment already answers is refused
     ('answered'; the page offers only one no payment answers), and so is one received the same way with a reference
-    already recorded for this practice, case and spaces aside ('same_reference'), unless the form says it is another
-    payment with the same reference."""
+    already recorded for this practice, case and spaces aside - every space, a space typed or left out inside it
+    included (reference_key; round 2, BS-r2-1-0 and BS-r2-2-0) - ('same_reference'), unless the form says it is
+    another payment with the same reference."""
     def act(workspace):
         requested_by = _requested_by(request)
         amount = cents_of(request.POST.get('amount'))
@@ -487,8 +498,8 @@ def payment(request, workspace_id):
                 if models.LedgerEntry.objects.filter(funds_request_id=funds_request.pk, kind=billing.PAYMENT).exists():
                     raise Refusal('answered')
             if request.POST.get('same_reference') != 'yes' and models.LedgerEntry.objects.filter(
-                    account_id=account.pk, kind=billing.PAYMENT, paid_by=paid_by,
-                    reference__iexact=reference).exists():
+                    account_id=account.pk, kind=billing.PAYMENT, paid_by=paid_by).alias(
+                    same_key=reference_key('reference')).filter(same_key=reference_key(Value(reference))).exists():
                 raise Refusal('same_reference')
             billing.record_payment(account, amount_cents=amount, paid_by=paid_by, reference=reference,
                                    received_on=received_on, requested_by=requested_by, by=request.user, nonce=nonce,

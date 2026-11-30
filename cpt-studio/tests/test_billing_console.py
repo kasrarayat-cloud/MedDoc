@@ -440,10 +440,12 @@ class ActTests(ConsoleCase):
 
     def test_a_reference_already_recorded_is_refused_unless_another_payment_is_said(self):
         # round 1, BS-r1-2-1: the payment's reference, as received, keys it - one check recorded twice from a stale tab
-        # or by two operators is refused; another payment that truly shares it is recorded when the form says so
+        # or by two operators is refused; another payment that truly shares it is recorded when the form says so.
+        # Round 2, BS-r2-1-0 and BS-r2-2-0: "case and spaces aside" is every space, not only runs of them and the ends -
+        # a space typed or left out inside the reference is the same reference
         self.assertBack(self.act('payment', **payment_form(paid_by=billing.CHECK, reference='CHK 1001')),
                         'done', 'payment')
-        for reference in ('CHK 1001', 'chk  1001', ' Chk 1001 '):
+        for reference in ('CHK 1001', 'chk  1001', ' Chk 1001 ', 'CHK1001', 'chk1001', 'chk 10 01', 'C HK 10 01'):
             with self.subTest(reference=reference):
                 self.assertBack(self.act('payment', **payment_form(paid_by=billing.CHECK, reference=reference)),
                                 'error', 'same_reference')
@@ -456,6 +458,10 @@ class ActTests(ConsoleCase):
             with self.subTest(form=form):  # said to be another, another reference, received another way
                 self.assertBack(self.act('payment', **form), 'done', 'payment')
         self.assertEqual(FakeEntry.objects.filter(kind=billing.PAYMENT).count(), 4)
+        # the other way round: recorded with no space where a later send types one
+        self.assertBack(self.act('payment', **payment_form(reference='WIRE 20261130')), 'done', 'payment')
+        self.assertBack(self.act('payment', **payment_form(reference='WIRE 2026 1130')), 'error', 'same_reference')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.PAYMENT).count(), 5)
         self.assertIn('<input type="checkbox" name="same_reference" value="yes">', self.page())
         self.assertIn(billing_console.ERRORS['same_reference'], self.page(self.url, error='same_reference'))
 
