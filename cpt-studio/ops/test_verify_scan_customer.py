@@ -765,7 +765,9 @@ class StubSite:
             headers = [('X-Billing-Note', 'Using credit: $8.00 of $16.00')] if self.leak.get('credit_header') else []
             return self.send(request, 200, summary, headers=headers)
         if route == ('GET', '/api/billing/activity.csv'):
-            if not on:
+            # round 4 of lane RL (RL-r4-0-1): billing off, and the activity CSV served 200 anyway (lane BS's _on() guard
+            # missing on activity_csv alone)
+            if not on and not self.leak.get('billing_csv_off_open'):
                 return self.send(request, 404, {'error': 'Not found.'})
             text = BILLING_CSV
             if self.leak.get('billing_csv_leak'):
@@ -980,6 +982,9 @@ class ScanRunTests(unittest.TestCase):
             ({'billing_csv_cents': True}, ['billing.csv']),
             ({'billing_csv_short': True}, ['billing.csv']),
             ({'billing_off_open': True}, ['billing.read']),
+            # round 4 of lane RL (RL-r4-0-1): billing off, and the activity CSV served 200 anyway - no scanner test held
+            # 'while billing is off, the CSV answers 404' (billing_off_open opens GET /api/billing alone)
+            ({'billing_csv_off_open': True}, ['billing.csv']),
             ({'credit_header': True}, ['scan.header']),
             ({'ops_billing_open': True}, ['authorization.billing']),
             ({'no_billing_key': True}, ['billing.read', 'session.contract']),
