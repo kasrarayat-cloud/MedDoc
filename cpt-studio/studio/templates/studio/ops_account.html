@@ -29,5 +29,6 @@
     <button class="secondary" type="submit">Sign out everywhere</button>
   </form>
 </section>
-{% if not required %}<p><a class="back" href="{{ home }}">&larr; Back to the console</a></p>{% endif %}
+{# Back as release 3 drew it - its class and word, which release 3.1's tests/test_account.py pins on this host (the lead's R4-8; round 1, OP-r1-0-0) - to the console, never while a change is required #}
+{% if not required %}<p><a class="meta-link" href="{{ home }}">Back</a></p>{% endif %}
 {% endblock %}

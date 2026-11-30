@@ -56,6 +56,8 @@ td.num, th.num { text-align: right; }
   color: var(--on-accent); border-radius: 8px; }
 .skip:focus { top: 12px; }
 .back { display: inline-block; font-weight: 600; text-decoration: none; }
+/* the account page's Back, under the name release 3 drew it with (account_security.html's), which release 3.1's tests pin */
+.meta-link { display: inline-block; font-weight: 600; text-decoration: none; }
 ol, ul { padding-left: 22px; margin: 6px 0; }
 li { margin: 4px 0; }
 

@@ -18,7 +18,7 @@ from django.test import Client, RequestFactory, SimpleTestCase, TestCase, overri
 from django.utils import timezone
 from django.utils.html import escape
 
-from studio import jobs, models, operator, read_audit, second_factor
+from studio import jobs, models, operator, read_audit, second_factor, views
 from studio.templatetags import ops_frame
 from tests.support import operator as ops
 from tests.support import rounds as r
@@ -59,6 +59,8 @@ SIGNED_OUT_BRAND = '<a class="brand" href="/login/" aria-label="CPT Studio · Op
 # one every ping is refused and the sign-out at the deadline answers 403 (round 1, OP-r1-1-2)
 SIGN_OUT_WITH_TOKEN = re.compile(r'<form method="post" action="/logout/"[^>]*><input type="hidden" '
                                  r'name="csrfmiddlewaretoken" value="[^"]+">')
+# the admin host's account page's Back, as release 3 drew it and release 3.1's tests/test_account.py pins it (R4-8)
+CONSOLE_BACK = '<a class="meta-link" href="/ops/">Back</a>'
 
 
 def text(response) -> str:
@@ -462,7 +464,7 @@ class AccountPageTests(ConsoleCase):
                          f'(at least {settings.PASSWORD_MIN_LENGTH} characters)',
                          'The console asks for your security key again before the change.',
                          'Signed in as <span class="mono">platform-operator</span>, platform operator.',
-                         '<a class="back" href="/ops/">&larr; Back to the console</a>',
+                         CONSOLE_BACK,
                          f'You are signed out after {settings.SESSION_IDLE_OPERATOR_SECONDS // 60} minutes without activity'):
             with self.subTest(fragment=fragment):
                 self.assertIn(fragment, body)
@@ -483,7 +485,21 @@ class AccountPageTests(ConsoleCase):
         body = text(self.ops.get('/account/?required=1'))
         self.assertIn('Choose your own password.', body)
         self.assertIn('id="requiredNotice"', body)
-        self.assertNotIn('Back to the console', body)
+        self.assertNotIn(CONSOLE_BACK, body)
+        self.assertNotIn('>Back</a>', body)  # no Back of any look while the change is required
+
+    def test_back_is_release_3s_own_link_on_the_page_and_its_confirmation(self):
+        """Round 1 (OP-r1-0-0) and the lead's R4-8: release 3.1's tests/test_account.py pins the admin host's Back as
+        release 3 drew it - '<a class="meta-link" href="/ops/">Back</a>', on the page and on its confirmation - and
+        stays green unmodified at the join. The design is silent on Back, so today's is kept (R4-6 (2)); this page
+        draws it in the console's frame, with ops.css's rule for it."""
+        for address in ('/account/', '/account/?done=changed'):
+            with self.subTest(address=address):
+                body = text(self.ops.get(address))
+                self.assertEqual(body.count(CONSOLE_BACK), 1)
+                self.assertEqual(body.count('>Back</a>'), 1)
+        self.assertIn(escape(views.CHANGED), text(self.ops.get('/account/?done=changed')))  # the confirmation itself
+        self.assertRegex(OPS_CSS.read_text(encoding='utf-8'), r'\.meta-link(?![\w-])')
 
 
 # --- Spending: the range, the chart, the cost of one upload, the CSV, average_document_cost ---------------------------
