@@ -143,13 +143,44 @@ class ChargeTests(BillingCase):
         self.assertEqual(self.rows(enc), [('not_charged', 0, 'failed', 1, False, None)])
         self.assertEqual(self.figs().held_cents, 0)  # released
 
+    def stop(self, enc, number=1):
+        """A member's Stop as studio.jobs.stop_encounter writes it: the encounter's Stop, and the stop request on the
+        code job of the round then queued or running ('code:<round>')."""
+        now, round_ = timezone.now(), Round.objects.get(encounter=enc, number=number)
+        models.Encounter.objects.filter(pk=enc.pk).update(stopped_at=now, stopped_by=self.reviewer)
+        models.Job.objects.create(encounter=enc, revision=enc.current_revision, kind='code',
+                                  idempotency_key=f'code:{round_.pk}', state=models.Job.CANCELLED, deadline_at=now,
+                                  stop_requested_at=now, stop_requested_by=self.reviewer, finished_at=now)
+
     def test_a_stopped_round_reads_stopped_and_an_interrupted_one_interrupted(self):
         stopped, interrupted = self.upload(), self.upload()
-        models.Encounter.objects.filter(pk=stopped.pk).update(stopped_at=timezone.now(), stopped_by=self.reviewer)
+        self.stop(stopped)
         self.end(stopped, Round.CANCELLED)
         self.end(interrupted, Round.CANCELLED)
         self.assertEqual(self.rows(stopped), [('not_charged', 0, 'stopped', 1, False, None)])
         self.assertEqual(self.rows(interrupted), [('not_charged', 0, 'interrupted', 1, False, None)])
+
+    def test_a_stop_reads_stopped_though_a_later_restart_lifted_it_before_its_settle(self):
+        # refutation BC-r1-2-4: the Stop's own settle failed (or billing was off), then a date correction's start_round
+        # lifted the Stop before round 1 was settled - the round's own life decides, never the Stop as it is now
+        enc = self.upload()
+        self.stop(enc)
+        self.round(enc, 1, Round.CANCELLED)  # no settle ran
+        jobs.clear_stop(enc)
+        self.round(enc, 2, Round.QUEUED)
+        billing.settle_soon(enc.pk)  # the restart's own refresh
+        self.assertEqual(self.rows(enc), [('not_charged', 0, 'stopped', 1, False, None)])
+        self.end(enc, Round.CANCELLED, 2)  # round 2 expires in the queue: round 1's Stop is not its
+        self.assertEqual(self.rows(enc), [('not_charged', 0, 'stopped', 1, False, None),
+                                          ('not_charged', 0, 'interrupted', 2, False, None)])
+        # and the other way: a round that ended with no Stop reads interrupted beside a later round's Stop
+        other = self.upload()
+        self.round(other, 1, Round.CANCELLED)  # its queue expired; no settle ran
+        self.round(other, 2, Round.QUEUED)
+        self.stop(other, 2)
+        self.end(other, Round.CANCELLED, 2)
+        self.assertEqual(self.rows(other), [('not_charged', 0, 'interrupted', 1, False, None),
+                                            ('not_charged', 0, 'stopped', 2, False, None)])
 
     def test_a_stop_that_lands_during_the_last_send_still_ends_done_and_is_charged(self):
         enc = self.upload()
