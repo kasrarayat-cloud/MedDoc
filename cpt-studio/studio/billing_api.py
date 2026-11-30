@@ -110,7 +110,9 @@ LIMIT_TIER = 'Back to the limit your payments give'
 DESTROYED = 'A destroyed document'
 ASKED_BY = '{amount}, asked by {who}'
 # J1's 'by' for an asker with no name of their own - no display name, or one that is the username (manage.py provision's
-# default): never a username on the practice's surfaces (round 1, BS-r1-1-3); the console keeps the label
+# default): never a username on the practice's surfaces (round 1, BS-r1-1-3). The console keeps the label: in its
+# Requests table, its Who, and its own reading of the ledger's "asked by" detail (read_account's console; round 3,
+# BS-r3-1-4)
 UNNAMED_ASKER = 'an owner of your practice'
 NOT_CHARGED_EVENT, CREDIT_LIMIT_EVENT = 'billing.not_charged', 'billing.credit_limit_changed'
 
@@ -424,14 +426,16 @@ def ended_by(entry, ended) -> Optional[str]:
     return ended.get((str(entry.encounter_id), entry.round_number))
 
 
-def _asked(entries) -> dict:
-    """{funds request id: (its amount, the name the practice reads for its asker)} for the funds_requested rows among
-    ``entries`` (the detail both the practice's page and its CSV show)."""
+def _asked(entries, *, console=False) -> dict:
+    """{funds request id: (its amount, its asker's name)} for the funds_requested rows among ``entries``: the name the
+    practice reads (Request.shown: the label, or UNNAMED_ASKER) for the detail its page and its CSV show, or with
+    ``console`` the label the console keeps (Request.by), for the console's account page and export (round 3,
+    BS-r3-1-4: never words addressed to the practice in the operator's record)."""
     wanted = {entry.funds_request_id for entry in entries
               if entry.kind == billing.FUNDS_REQUESTED and entry.funds_request_id is not None}
     if not wanted:
         return {}
-    return {item.row.pk: (item.row.amount_cents, item.shown)
+    return {item.row.pk: (item.row.amount_cents, item.by if console else item.shown)
             for item in _requests(_with_person(models.FundsRequest.objects.filter(pk__in=wanted)))}
 
 
@@ -481,11 +485,12 @@ def _detail(entry, ended, asked, limits) -> Optional[str]:
     return None  # a document's charge: its title is its document
 
 
-def describe(account, entries, top: Top) -> list:
-    """``entries`` (one page of lane BC's ledger, or all of it, newest first) as Lines, from ``top`` (see _top)."""
+def describe(account, entries, top: Top, *, console=False) -> list:
+    """``entries`` (one page of lane BC's ledger, or all of it, newest first) as Lines, from ``top`` (see _top); with
+    ``console``, an asker's name is the label the console keeps (_asked)."""
     balance, method = top.balance, top.method
     ended = ended_of(account.workspace_id, entries)
-    asked, limits = _asked(entries), _limits(account, entries, top.newer_limits)
+    asked, limits = _asked(entries, console=console), _limits(account, entries, top.newer_limits)
     lines = []
     for entry in entries:
         amount = cents(entry.amount_cents)
@@ -501,14 +506,14 @@ def describe(account, entries, top: Top) -> list:
     return lines
 
 
-def read_account(workspace, *, before=None, every_page=False) -> Read:
+def read_account(workspace, *, before=None, every_page=False, console=False) -> Read:
     """One practice's account as a billing page reads it, in one snapshot and under no row lock (see the module): lane
     BC's account (made the first time it is read, under its own lock, before the snapshot, so the snapshot never meets
     a row it cannot see) and figures, one page of its ledger - every page with ``every_page`` - with each row's words
     and balance after, its bills and its newest requests to add funds. Production's views open no transaction (no
     ATOMIC_REQUESTS; api_view and operator_view open none), so the read is always the outermost one there; inside a
     caller's transaction (a test's) it takes the account's lock, as it did before, since the isolation of a transaction
-    already begun cannot change."""
+    already begun cannot change. ``console``: the console's reading of the rows' words (describe's)."""
     billing.account_for(workspace, create=True)
     outermost = not transaction.get_connection().in_atomic_block
     with transaction.atomic():
@@ -527,7 +532,7 @@ def read_account(workspace, *, before=None, every_page=False) -> Read:
             seen.add(after)
             more, after = billing.ledger_page(account, before=after)
             entries.extend(more)
-        lines = describe(account, entries, top)
+        lines = describe(account, entries, top, console=console)
         bills = list(billing.bills(account))
         asks = requests_of(account, limit=REQUESTS_SHOWN)
     return Read(account, figures, lines, None if every_page else after, bills, asks)

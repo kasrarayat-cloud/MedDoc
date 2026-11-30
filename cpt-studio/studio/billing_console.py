@@ -320,7 +320,7 @@ def account(request, workspace_id):
     raw = request.GET.get('before', '')
     before = raw if raw and billing_api.cursor_readable(raw) else None
     drawn = method_changes(billing.account_for(workspace))  # before the read: a change meanwhile makes the form stale
-    read = billing_api.read_account(workspace, before=before)
+    read = billing_api.read_account(workspace, before=before, console=True)  # the asker's label (round 3, BS-r3-1-4)
     closed = workspace.closed_at is not None
     charges = [] if closed else refundable(read.account)
     people = people_of(read.lines)
@@ -361,7 +361,7 @@ def export_csv(request):
     spreadsheet would read as a formula made inert - recorded as ops.billing_export naming the documents it lists."""
     rows, named = [], []
     for workspace in models.Workspace.objects.order_by('name', 'pk'):
-        read = billing_api.read_account(workspace, every_page=True)
+        read = billing_api.read_account(workspace, every_page=True, console=True)
         people = people_of(read.lines)
         for line in read.lines:
             entry = line.entry

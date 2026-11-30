@@ -283,6 +283,42 @@ class AccountTests(ConsoleCase):
                       'its new limit but not its reason.', page)
         self.assertNotIn("with its reason and as CPT Studio's", page)
 
+    def test_the_console_reads_an_asker_with_no_name_of_their_own_by_their_label(self):
+        # round 3, BS-r3-1-4 (A3, NEEDS 23: the console keeps the label): an owner with no display name, and one whose
+        # display name is the username (manage.py provision's default), each read as "an owner of your practice" on the
+        # practice's surfaces (round 1, BS-r1-1-3) - but the operator's account activity and export read the label,
+        # as its Requests table and Who do, never words addressed to the practice
+        owner = models.Membership.OWNER
+        nameless, provisioned = r.f.member(self.ws, role=owner), r.f.member(self.ws, role=owner)
+        models.User.objects.filter(pk=nameless.pk).update(display_name='')
+        models.User.objects.filter(pk=provisioned.pk).update(display_name=provisioned.username)
+        for user in (nameless, provisioned):
+            user.refresh_from_db()
+            asked = self.post(self.client_for(user), '/api/billing/funds-request',
+                              {'amount_cents': 8000, 'client_key': str(uuid.uuid4())})
+            self.assertEqual(asked.status_code, 201, asked.content)
+        page = self.page()
+        export = self.console.get('/ops/billing/export.csv').content.decode('utf-8')
+        asks = {(row[3], row[5]) for row in csv.reader(io.StringIO(export, newline=''))
+                if row[3].startswith('Funds requested')}
+        labels = {user.label(): user.username for user in (nameless, provisioned)}
+        self.assertEqual(set(labels), {nameless.username, provisioned.username})  # each label is the username here
+        for label, username in labels.items():
+            with self.subTest(label=label):
+                self.assertIn(f'<span class="muted">$80.00, asked by {label}</span>', page)
+                self.assertIn((f'Funds requested: $80.00, asked by {label}', f'{label} ({username})'), asks)
+        self.assertEqual(len(asks), 2)
+        self.assertNotIn(billing_api.UNNAMED_ASKER, page)
+        self.assertNotIn(billing_api.UNNAMED_ASKER, export)
+        # the practice's own surfaces keep their words (round 1, BS-r1-1-3)
+        ledger = self.owner_client.get('/api/billing').json()['ledger']
+        self.assertEqual([row['detail'] for row in ledger if row['kind'] == billing.FUNDS_REQUESTED],
+                         [f'$80.00, asked by {billing_api.UNNAMED_ASKER}'] * 2)
+        practice_csv = self.owner_client.get('/api/billing/activity.csv').content.decode('utf-8')
+        self.assertEqual(practice_csv.count(f'Funds requested: $80.00, asked by {billing_api.UNNAMED_ASKER}'), 2)
+        for username in labels.values():
+            self.assertNotIn(username, practice_csv)
+
     def test_a_later_page_follows_the_cursor_and_an_unreadable_one_shows_the_newest(self):
         account = self.account()
         for number in range(55):
