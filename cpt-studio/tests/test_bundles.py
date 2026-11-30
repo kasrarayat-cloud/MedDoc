@@ -7,6 +7,9 @@ export_workspace command).
 - Another practice's document answers 404 with a refused row; over the cap 413 with the sentence; the eleventh bundle in
   ten minutes 429; a read that cannot be recorded 503 with nothing of the document in it.
 - The practice export holds every document of one practice and nothing of the other.
+- Release 3.1 (R4-7): both carry the AMA's line (studio.ama.AMA_LINE) - record.json's "notice" and NOTICE.txt in a
+  bundle and in each document's folder; the practice manifest's "notice" and NOTICE.txt beside the tables - named in
+  every manifest and in SHA256SUMS, and clean under the customer scan.
 
 Synthetic practices only, on originals and export folders of the tests' own."""
 from __future__ import annotations
@@ -29,7 +32,7 @@ from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-from studio import audit, bundle_api, jobs, models, rate, read_audit, record_bundle, storage
+from studio import ama, audit, bundle_api, jobs, models, rate, read_audit, record_bundle, storage
 from studio.fable import document as fable_document
 from tests.support import coding as f
 from tests.support import rounds
@@ -38,6 +41,8 @@ Round, Access = models.CodingRound, models.AccessRecord
 DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 DOCX_BYTES = b'PK\x03\x04 synthetic word bytes, never opened by the tests'
 CONVERTED = b'%PDF-1.7\n% the synthetic conversion of a Word file\n%%EOF\n'
+NOTICE = ('CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical Association. '
+          'All rights reserved.\n').encode('utf-8')  # release 3.1 (R4-7): NOTICE.txt, the AMA's line and a line break
 
 
 def unzip(data) -> dict:
@@ -100,12 +105,17 @@ class DocumentBundleTests(BundleCase, TestCase):
         files = unzip(answer.content)
         export = models.ExportArtifact.objects.get(encounter=enc)
         self.assertEqual(sorted(files), sorted(['original/zz-file-marker-X.pdf', f'reports/{export.filename}',
-                                                'record.json', 'manifest.json']))
+                                                'record.json', 'NOTICE.txt', 'manifest.json']))
+        # release 3.1 (R4-7): the AMA's line beside record.json, and in it after its format
+        self.assertEqual(files['NOTICE.txt'], NOTICE)
+        self.assertEqual(files['NOTICE.txt'], f'{ama.AMA_LINE}\n'.encode('utf-8'))
         self.assertEqual(files['original/zz-file-marker-X.pdf'], f.PDF_BYTES + b'ZZ-TEXT-MARKER-X')
         self.assertEqual(files[f'reports/{export.filename}'], bytes(export.content))
         record = json.loads(files['record.json'])
         self.assertEqual(record['document'], app)  # the app's own payload, byte for byte as JSON
         self.assertEqual(record['format'], record_bundle.FORMAT)
+        self.assertEqual(list(record), ['format', 'notice', 'generated_at', 'document', 'rounds'])
+        self.assertEqual(record['notice'], ama.AMA_LINE)
         self.assertEqual([item['number'] for item in record['rounds']], [1, 2])
         self.assertEqual(record['rounds'][-1]['codes'], app['codes'])  # the latest round as the page shows it
         self.assertTrue(all(code['quotes'] for code in record['rounds'][0]['codes']))  # the citations, as shown
@@ -119,6 +129,7 @@ class DocumentBundleTests(BundleCase, TestCase):
         manifest = json.loads(files['manifest.json'])
         self.assertEqual(manifest['document'], str(enc.pk))
         self.assertEqual({item['path'] for item in manifest['files']}, set(files) - {'manifest.json'})
+        self.assertEqual(list(manifest), ['format', 'document', 'generated_at', 'files'])  # no human text, no notice
         for item in manifest['files']:  # the sha256s verify
             with self.subTest(path=item['path']):
                 self.assertEqual((len(files[item['path']]), hashlib.sha256(files[item['path']]).hexdigest()),
@@ -133,6 +144,7 @@ class DocumentBundleTests(BundleCase, TestCase):
         self.assertEqual(files['original/zz-file-marker-W.docx'], DOCX_BYTES + b'W')
         self.assertEqual(files['converted/zz-file-marker-W.pdf'], CONVERTED + b'W')
         self.assertNotIn('reports', ' '.join(files))  # no report was made
+        self.assertEqual(files['NOTICE.txt'], NOTICE)  # release 3.1 (R4-7): with or without a report
 
     def test_a_pasted_documents_bundle_holds_its_text(self):
         enc = self.done(pdf=False)
@@ -383,6 +395,22 @@ class PracticeExportTests(BundleCase, TestCase):
         sums = dict(reversed(line.split('  ', 1)) for line in (folder / 'SHA256SUMS').read_text().splitlines())
         on_disk = {str(path.relative_to(folder)) for path in folder.rglob('*') if path.is_file()} - {'SHA256SUMS'}
         self.assertEqual(set(sums), on_disk)
+        # release 3.1 (R4-7): the AMA's line beside the tables and in every document's folder, each named in SHA256SUMS
+        # and its manifest; the practice manifest and every record.json carry it as "notice"
+        self.assertEqual((folder / 'NOTICE.txt').read_bytes(), NOTICE)
+        self.assertEqual(manifest['notice'], ama.AMA_LINE)
+        self.assertEqual(list(manifest)[:3], ['format', 'notice', 'generated_at'])
+        self.assertIn('NOTICE.txt', {item['path'] for item in manifest['files']})
+        for document in documents:
+            with self.subTest(document=document):
+                home = folder / 'documents' / document
+                self.assertEqual((home / 'NOTICE.txt').read_bytes(), NOTICE)
+                self.assertEqual(json.loads((home / 'record.json').read_text(encoding='utf-8'))['notice'], ama.AMA_LINE)
+                listed = {item['path'] for item in json.loads((home / 'manifest.json').read_text())['files']}
+                self.assertEqual(listed, {str(path.relative_to(home)) for path in home.rglob('*') if path.is_file()}
+                                 - {'manifest.json'})
+                self.assertIn('NOTICE.txt', listed)
+                self.assertIn(f'documents/{document}/NOTICE.txt', sums)
         for path, digest in sums.items():  # every file's sha256 verifies
             self.assertEqual(hashlib.sha256((folder / path).read_bytes()).hexdigest(), digest)
         self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o700)
@@ -496,6 +524,18 @@ class ReleaseThreeLabelTests(SimpleTestCase):
     """The lead's U-Q3 and M-Q3: record.json and the practice export carry their labels always (U-Q4: @1), and the
     customer denylist allows exactly these two, so the walk's scan and ops/scan_customer.py read them as labels, never
     as an id; a later label is a hit until the denylist allows it too (the list's vectors hold both readers to it)."""
+
+    def test_the_ama_line_is_clean_under_the_customer_scan_as_json_and_as_a_file(self):
+        # release 3.1 (R4-7): record.json's and the practice manifest's "notice", and NOTICE.txt, are customer surfaces
+        sc = rounds.scan_customer()
+        self.assertEqual(sc.scan_json({'format': record_bundle.FORMAT, 'notice': ama.AMA_LINE},
+                                      sc.scan_context()), [])
+        hits = []
+        sc.scan_text(record_bundle.notice_bytes().decode('utf-8'), sc.scan_context(), 'file', 'NOTICE.txt', hits)
+        self.assertEqual(hits, [])
+        planted = []
+        sc.scan_text('A notice from Claude', sc.scan_context(), 'file', 'NOTICE.txt', planted)
+        self.assertTrue(planted, 'the control: the scan reads a file this way')
 
     def test_the_record_and_practice_export_labels_are_allowed_and_a_later_one_is_not(self):
         sc = rounds.scan_customer()

@@ -36,6 +36,15 @@ Diagnoses are shown, and their allowed actions given, by the round's own ICD-10 
 so a round coded with ICD-10 off - release 2's, or any round outside the features' scope - carries none. The practice
 export adds diagnoses.csv and found_answers.csv (header only when there is none), and its manifest the same rows;
 release 2's five tables keep their columns.
+
+Release 3.1 (R4-7): both carry the AMA's line (studio.ama.AMA_LINE), since both show CPT® codes. record.json carries it
+as "notice", after its format; a bundle holds it as NOTICE.txt too (the line and a line break), beside record.json and
+named in its manifest with the other files, as is each document's folder in a practice export, which holds what its
+bundle holds. The practice export's manifest carries it as "notice" too, and NOTICE.txt stands beside its tables (the CSV
+tables carry no notice of their own: their columns are kept) and is named in the manifest and SHA256SUMS as every file
+is. A bundle's manifest carries no human text, so no "notice": its NOTICE.txt is listed there. The formats stay @1 (U-Q4:
+the labels name the record, and a key added beside them is release 3's own precedent). A stored report is served as
+stored, so one made before release 3.1 carries no line of its own; the bundle's NOTICE.txt stands beside it.
 """
 from __future__ import annotations
 
@@ -51,7 +60,7 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.utils import timezone
 
-from . import customer, models, state
+from . import ama, customer, models, state
 from .storage import read_own_original
 
 FORMAT = 'cpt-studio-record-bundle@1'
@@ -60,6 +69,12 @@ TOO_LARGE = 'This document is too large for one bundle; download the original an
 PDF_MEDIA = customer.PDF
 STORED_SUFFIXES = ('.pdf', '.docx', '.zip')  # already compressed: stored as they are, never deflated again
 Round, Decision, Answer, Export = models.CodingRound, models.CodeDecision, models.CodingAnswer, models.ExportArtifact
+NOTICE_FILE = 'NOTICE.txt'  # release 3.1 (R4-7): the AMA's line as a file of its own (notice_bytes)
+
+
+def notice_bytes() -> bytes:
+    """NOTICE.txt (release 3.1, R4-7): the AMA's line (studio.ama.AMA_LINE, read now) and a line break, in UTF-8."""
+    return f'{ama.AMA_LINE}\n'.encode('utf-8')
 
 
 class TooLarge(Exception):
@@ -148,7 +163,7 @@ def record_json(encounter, membership, *, now=None) -> dict:
     members = customer.workspace_members(encounter) if found.rows else frozenset()
     user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
     rounds = Round.objects.filter(encounter_id=encounter.pk).order_by('number')
-    return {'format': FORMAT, 'generated_at': customer.iso(now),
+    return {'format': FORMAT, 'notice': ama.AMA_LINE, 'generated_at': customer.iso(now),
             'document': customer.encounter_json(encounter, membership, now=now, user=user),
             'rounds': [round_record(round_, can_review, found=found, members=members, user=user, withdrawn=withdrawn)
                        for round_ in rounds]}
@@ -214,6 +229,7 @@ def bundle(encounter, membership, *, now=None, max_bytes=None) -> bytes:
     limit = settings.BUNDLE_MAX_BYTES if max_bytes is None else max_bytes
     files = document_files(encounter)
     files.append(('record.json', _json_bytes(record_json(encounter, membership, now=now))))
+    files.append((NOTICE_FILE, notice_bytes()))  # release 3.1 (R4-7)
     if sum(len(data) for _, data in files) > 4 * limit:  # an outer bound: so large it is never even built
         raise TooLarge(TOO_LARGE)
     buffer = io.BytesIO()
@@ -342,6 +358,7 @@ def _export_into(workspace, root: Path, now) -> dict:
         files = document_files(encounter, every_report=True)
         record = record_json(encounter, reader, now=now)
         files.append(('record.json', _json_bytes(record)))
+        files.append((NOTICE_FILE, notice_bytes()))  # release 3.1 (R4-7): what its bundle holds
         written = []
         for path, data in files:
             target = home / path
@@ -400,7 +417,9 @@ def _export_into(workspace, root: Path, now) -> dict:
     }
     for name, (rows, fields) in tables.items():
         every_file[name] = {'path': name, **_write(root / name, _csv(rows, fields))}
-    manifest = {'format': PRACTICE_FORMAT, 'generated_at': customer.iso(now),
+    # release 3.1 (R4-7): the AMA's line beside the tables, which show CPT® codes and carry no notice of their own
+    every_file[NOTICE_FILE] = {'path': NOTICE_FILE, **_write(root / NOTICE_FILE, notice_bytes())}
+    manifest = {'format': PRACTICE_FORMAT, 'notice': ama.AMA_LINE, 'generated_at': customer.iso(now),
                 'workspace': {'id': str(workspace.pk), 'name': workspace.name},
                 'documents': documents, 'destroyed_documents': destroyed, 'codes': codes, 'decisions': decisions,
                 'answers': answers, 'audit_trail': trail, 'diagnoses': diagnoses, 'found_answers': found_answers,

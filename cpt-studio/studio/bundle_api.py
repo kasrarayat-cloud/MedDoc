@@ -1,5 +1,6 @@
 """A document's record bundle for its practice (release 1, D2; RELEASE-1-SPEC 3.4): GET /api/encounters/<id>/bundle, a
-zip of the original, its converted PDF, the latest report, record.json and a manifest (studio.record_bundle).
+zip of the original, its converted PDF, the latest report, record.json, NOTICE.txt (release 3.1, R4-7: the AMA's
+line) and a manifest (studio.record_bundle).
 
 A browser download, like the original's: outside the client contract (studio.client_contract), sign-in required (401),
 GET only (HEAD and every other method 405). In order:
