@@ -760,6 +760,40 @@ test('an open Add funds dialog closes once a new block no longer lets this membe
   assert.equal(ui.appended[0].open, true);
 });
 
+test('an Add funds dialog whose right ended while its request was sent closes when the answer comes, and says what became of it', async () => {
+  // a new block arrives mid-send (the role lowered, the method switched in another tab, billing off, unreadable): the
+  // dialog stays while its request is sent and closes once its answer comes, the answer then the page's toast (CB-r1-1-2)
+  for (const next of [block({ can_act: false }), monthly(), null, 'broken']) {
+    let release;
+    const ui = harness({ answers: [{ offline: true, wait: new Promise(resolve => { release = resolve; }) }] });
+    ui.instance.start();
+    ui.instance.openFunds();
+    const sending = ui.instance.submitFunds(fakeForm());
+    await settle();
+    ui.push(session(next));
+    assert.equal(ui.appended[0].open, true, 'kept while its request is sent');
+    release();
+    await sending;
+    assert.equal(ui.appended[0].open, false, JSON.stringify(next));
+    assert.deepEqual(ui.toasts, [billing.OFFLINE_TEXT], JSON.stringify(next));
+    assert.equal(ui.calls.length, 1);
+  }
+  // a block that still lets the owner add funds keeps the dialog, and the answer is shown in it
+  let release;
+  const kept = harness({ answers: [{ offline: true, wait: new Promise(resolve => { release = resolve; }) }] });
+  kept.instance.start();
+  kept.instance.openFunds();
+  const form = fakeForm();
+  const sending = kept.instance.submitFunds(form);
+  await settle();
+  kept.push(session(block({ balance_cents: 100 })));
+  release();
+  await sending;
+  assert.equal(kept.appended[0].open, true);
+  assert.equal(form.parts['.billing-error'].textContent, billing.OFFLINE_TEXT);
+  assert.deepEqual(kept.toasts, []);
+});
+
 test('a session of another practice closes a request being written, and the next request is a new one', async () => {
   const other = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
   const ui = harness({ answers: [{ offline: true }, { offline: true }] });

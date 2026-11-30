@@ -685,9 +685,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
       watch();
       fillSlots();
     }
-    // a member the new block no longer lets add funds (another role, another method, billing off) sees no form to do it
-    const dialog = state.funds.dialog;
-    if (dialog?.open && !state.funds.busy && !(isBlock(block) && prepaidOwner(block))) dialog.close();
+    closeFundsIfBarred();
     if (!fromView && viewShown() && state.view.drawnFor !== key && state.view.reloadedFor !== key) {
       state.view.reloadedFor = key;
       renderView(state.view.slot);
@@ -706,6 +704,15 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const serial = state.view.serial;
     setBlock(isObject(session) ? session.billing : null);
     if (moved && viewShown() && state.view.serial === serial) renderView(state.view.slot);
+  }
+
+  // A member the block no longer lets add funds (another role, another method, billing off) sees no form to do it. A
+  // dialog whose request is being sent stays until its answer comes, and is closed then (submitFunds)
+  function closeFundsIfBarred() {
+    const dialog = state.funds.dialog;
+    if (!dialog?.open || state.funds.busy || (isBlock(state.block) && prepaidOwner(state.block))) return false;
+    dialog.close();
+    return true;
   }
 
   function leavePractice() {
@@ -896,7 +903,10 @@ function createBilling({ registry, document: page, location: address, Observer, 
       funds.key = null;
       funds.keyCents = null;
     }
-    showFormText(form, '.billing-error', answer.status >= 200 && answer.status < 300 ? UNCONFIRMED_TEXT : answerText(answer.status, answer.body));
+    const text = answer.status >= 200 && answer.status < 300 ? UNCONFIRMED_TEXT : answerText(answer.status, answer.body);
+    // the right to add funds ended while the request was sent: its dialog closes now, and the answer is the page's toast
+    if (closeFundsIfBarred()) state.registry.toast(text);
+    else showFormText(form, '.billing-error', text);
   }
 
   // The method: an owner's switch, only after the member agrees to the sentence that says what changes
