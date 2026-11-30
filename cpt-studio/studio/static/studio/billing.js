@@ -904,9 +904,12 @@ function createBilling({ registry, document: page, location: address, Observer, 
       funds.keyCents = null;
     }
     const text = answer.status >= 200 && answer.status < 300 ? UNCONFIRMED_TEXT : answerText(answer.status, answer.body);
-    // the right to add funds ended while the request was sent: its dialog closes now, and the answer is the page's toast
-    if (closeFundsIfBarred()) state.registry.toast(text);
-    else showFormText(form, '.billing-error', text);
+    // the right to add funds ended while the request was sent: its dialog closes now. A dialog no longer open - closed so,
+    // by a move to another practice, or by a second Escape (a cancel the browser lets no page refuse) - cannot show its
+    // answer, which is then the page's toast
+    closeFundsIfBarred();
+    if (funds.dialog?.open) showFormText(form, '.billing-error', text);
+    else state.registry.toast(text);
   }
 
   // The method: an owner's switch, only after the member agrees to the sentence that says what changes

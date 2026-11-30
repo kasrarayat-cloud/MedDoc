@@ -743,6 +743,33 @@ test('the dialog is made once, named, and cannot be closed while a request is be
   assert.equal(dialog.open, false);
 });
 
+test('an answer whose dialog was closed while its request was sent is said as the page\'s toast', async () => {
+  // a second Escape closes a dialog mid-request (a close watcher's cancel without a new user activation cannot be
+  // refused, CB-r1-1-7): the answer the closed dialog cannot show is the page's toast; an open dialog shows it itself
+  const sentences = [[{ status: 409, body: { error: 'A practice that pays by monthly bill does not add funds.' } }, 'A practice that pays by monthly bill does not add funds.'],
+    [{ offline: true }, billing.OFFLINE_TEXT], [{ status: 201, body: { message: 'x' } }, billing.UNCONFIRMED_TEXT]];
+  for (const [answer, sentence] of sentences) {
+    for (const closed of [true, false]) {
+      let release;
+      const ui = harness({ answers: [{ ...answer, wait: new Promise(resolve => { release = resolve; }) }] });
+      ui.instance.start();
+      ui.instance.openFunds();
+      const dialog = ui.appended[0];
+      const form = fakeForm();
+      const sending = ui.instance.submitFunds(form);
+      await settle();
+      if (closed) {
+        dialog.listeners.cancel[0]({ cancelable: false, preventDefault() {} });  // the browser closes it all the same
+        dialog.close();
+      }
+      release();
+      await sending;
+      assert.deepEqual(ui.toasts, closed ? [sentence] : [], `${sentence}, closed: ${closed}`);
+      assert.equal(form.parts['.billing-error'].textContent, closed ? '' : sentence);
+    }
+  }
+});
+
 test('an open Add funds dialog closes once a new block no longer lets this member add funds', () => {
   for (const next of [block({ can_act: false }), monthly(), null, 'broken']) {
     const ui = harness();
