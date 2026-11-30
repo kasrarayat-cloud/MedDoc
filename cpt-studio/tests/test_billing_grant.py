@@ -11,6 +11,8 @@ import hashlib
 import io
 import os
 import tempfile
+import threading
+import time
 import uuid
 from unittest import mock
 
@@ -19,10 +21,10 @@ from django.core.management.base import CommandError
 from django.test import override_settings
 from django.utils import timezone
 
-from studio import billing, models
+from studio import audit, billing, models
 from studio.management.commands import billing_grant
 from tests.support import rounds as r
-from tests.test_billing_api import BillingCase, FakeEntry
+from tests.test_billing_api import BillingCase, ConcurrentCase, FakeEntry
 
 REASON = 'Release 4 install: test money for the synthetic practices (ruling R4-18 of the plan).'
 
@@ -116,6 +118,28 @@ class GrantTests(BillingCase):
         self.assertEqual((self.bonuses(), self.events()), ([], []))
         self.assertEqual([call for call in self.fake.calls if call[0] == 'give_bonus'], [])
 
+    def test_the_same_reference_with_another_amount_reason_or_note_is_refused_and_grants_nothing(self):
+        # round 2, BS-r2-1-2: a grant reference keys each practice's bonus, so the act run again with another amount,
+        # reason or note is another act under the same key - refused, never reported (or recorded in the act's
+        # SecurityEvent) as that amount already granted; all or nothing, so a practice not granted before is not either
+        self.grant(self.ws.pk)
+        for changes in ({'amount_cents': 8000}, {'bonus_reason': 'goodwill'}, {'note': 'Other words.'}, {'note': ''}):
+            with self.subTest(changes=changes), self.assertRaisesMessage(CommandError, billing_grant.ANOTHER):
+                self.grant(self.ws.pk, **changes)
+        with self.subTest(mixed=True), self.assertRaisesMessage(CommandError, billing_grant.ANOTHER):
+            self.grant(self.ws.pk, self.third.pk, amount_cents=8000)  # the third practice is granted nothing
+        self.assertEqual([(row.account.workspace_id, row.amount_cents) for row in self.bonuses()], [(self.ws.pk, 4000)])
+        self.assertEqual([event.data['granted'] for event in self.events()], [1])
+        self.assertIn('recorded for 0 practice(s); 1 already granted', self.grant(self.ws.pk))  # the same act: a replay
+
+    def test_lane_bcs_refusal_of_a_key_that_names_another_act_is_the_commands_own(self):
+        # lane BC's writer refuses a key reused for another act with ValueError ('That key names another act.'): the
+        # command answers it with its own refusal, granting nothing, never a traceback
+        with mock.patch.object(billing, 'give_bonus', side_effect=ValueError('That key names another act.')), \
+                self.assertRaisesMessage(CommandError, billing_grant.ANOTHER):
+            self.grant(self.ws.pk)
+        self.assertEqual((self.bonuses(), self.events()), ([], []))
+
     def test_a_refusal_midway_rolls_every_bonus_back(self):
         grant = self.fake.give_bonus
         calls = []
@@ -131,3 +155,49 @@ class GrantTests(BillingCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual((self.bonuses(), self.events()), ([], []))
         self.assertEqual(models.AuditEvent.objects.filter(event='billing.bonus_given').count(), 0)
+
+
+HOLD = 1.5  # seconds the first run is held inside lane BC's writer, its bonus written and not yet committed
+
+
+class GrantRaceTests(ConcurrentCase):
+    """Round 2, BS-r2-1-2: two runs of one grant at once (the act started twice) - each its own connection, the first
+    held inside lane BC's writer with its bonus written under the account's lock and not committed - grant once and say
+    so: the second waits for the account's lock before it looks for the practice's bonus, so it counts it as already
+    granted, in its output and in its SecurityEvent."""
+
+    def setUp(self):
+        super().setUp()
+        handle = tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8')
+        handle.write(REASON)
+        handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        self.reason_file = handle.name
+        self.fake.account_for(self.ws, create=True)  # its account, as the practice's first billing read made it
+
+    def test_two_runs_of_one_grant_at_once_grant_once_and_count_it_once(self):
+        inside, record = threading.Event(), audit.record
+
+        def held(workspace, event, *args, **kwargs):
+            if event == 'billing.bonus_given' and threading.current_thread().name == 'first':
+                inside.set()
+                time.sleep(HOLD)
+            return record(workspace, event, *args, **kwargs)
+
+        def run(name):
+            def grant():
+                if name == 'second' and not inside.wait(30):
+                    raise AssertionError('the first run never reached the writer')
+                out = io.StringIO()
+                call_command('billing_grant', f'--workspace={self.ws.pk}', '--amount-cents=4000',
+                             '--bonus-reason=welcome', '--grant-ref=R4-GRANT-20261201', '--by=Jordan Rivera',
+                             f'--reason-file={self.reason_file}', '--note=Test money for this release.', stdout=out)
+                return out.getvalue()
+            return name, grant
+        with mock.patch.object(audit, 'record', side_effect=held):
+            answers = self.in_threads(run('first'), run('second'))
+        self.assertIn('recorded for 1 practice(s)', answers['first'])
+        self.assertIn('recorded for 0 practice(s); 1 already granted', answers['second'])
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.BONUS).count(), 1)
+        events = models.SecurityEvent.objects.filter(event=billing_grant.EVENT).order_by('created_at')
+        self.assertEqual(sorted(event.data['granted'] for event in events), [0, 1])

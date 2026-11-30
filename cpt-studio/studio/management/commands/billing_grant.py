@@ -8,7 +8,11 @@ paid on this site.
 
 Each named practice gets one bonus through lane BC's give_bonus (its ledger row and its billing.bonus_given event,
 CONTRACT P2 and A), keyed by a nonce made from the grant's reference and the practice (uuid5 of GRANT_NAMESPACE), so the
-same act run again grants nothing more: lane BC answers the row the nonce already keys. The practice reads the bonus as
+same act run again grants nothing more: lane BC answers the row the nonce already keys. Because the reference keys it,
+the act run again with another amount, reason or note is another act under that key, and is refused (ANOTHER) with
+nothing granted - never reported, nor recorded in its SecurityEvent, as that amount already granted - and each
+practice's bonus is looked for under its account's lock, so two runs of one act at once count it once (round 2,
+BS-r2-1-2). The practice reads the bonus as
 "Bonus from CPT Studio" with its reason's sentence and the note; the console reads "Ruled act <reference>" as who asked,
 and CPT Studio as who acted (a server act has no account).
 
@@ -36,6 +40,9 @@ GRANT_NAMESPACE = uuid.UUID('6f1d2c3b-4a59-4e7d-8c1b-2a3e4f5d6c7b')  # the grant
 EVENT = 'billing.grant_recorded'
 NOTE_CHARS = 200
 NOTHING = 'nothing was granted.'
+# round 2, BS-r2-1-2: the grant reference keys each practice's bonus, so the act run again with another amount, reason
+# or note is another act under the same key
+ANOTHER = f'This grant reference already granted a practice another amount, reason or note; {NOTHING}'
 
 
 def nonce_of(grant_ref, workspace_id) -> uuid.UUID:
@@ -120,10 +127,17 @@ class Command(BaseCommand):
             with transaction.atomic():
                 for workspace in workspaces:
                     nonce = nonce_of(grant_ref, workspace.pk)
+                    # the account's lock first (CONTRACT P2), then the look for the bonus this reference keys: a run
+                    # of the same act at once is judged after the other's commit, and counted as already granted
+                    account = billing.account_for(workspace, create=True, lock=True)
                     before = models.LedgerEntry.objects.filter(idem_key=f'nonce:{nonce}').exists()
-                    account = billing.account_for(workspace, create=True)
-                    billing.give_bonus(account, amount_cents=amount, reason=bonus_reason, note=note,
-                                       requested_by=requested_by, by=None, nonce=nonce)
+                    try:
+                        entry = billing.give_bonus(account, amount_cents=amount, reason=bonus_reason, note=note,
+                                                   requested_by=requested_by, by=None, nonce=nonce)
+                    except ValueError:  # lane BC's writer: the reference's key already names another act
+                        raise CommandError(ANOTHER) from None
+                    if (entry.amount_cents, entry.reason, entry.note) != (amount, bonus_reason, note):
+                        raise CommandError(ANOTHER)  # the contract's writer answered an earlier, other bonus
                     (already if before else granted).append(workspace.pk)
                 security_events.record(EVENT, actor_label=by, grant_ref=grant_ref, amount_cents=amount,
                                        workspaces=len(workspaces), granted=len(granted), already=len(already),
