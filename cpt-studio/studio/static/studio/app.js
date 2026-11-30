@@ -1526,7 +1526,7 @@ function documentsView(name, view = null) {
   const lead = queue ? 'What waits on your team: questions to answer, and codes to review or approve. CPT® codes and diagnoses both count.'
     : 'Every document of your practice. The search reads titles, kinds, insurance, status and service dates. It never searches codes.';
   const tools = queue ? '' : `<label class="search-field list-search">${icon('search')}<input id="documentSearch" aria-label="Search documents" placeholder="Search documents…" autocomplete="off"></label>${stateFilter(view)}`;
-  return `<section class="view-entrance"><div class="heading-row documents-heading"><div><span class="eyebrow">${queue ? 'WHAT WAITS ON YOU' : 'THE ORIGINAL, ALWAYS IN VIEW'}</span><h1>${queue ? 'Review queue' : 'Documents'}</h1><p>${lead}</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div><div class="list-toolbar">${tools}<p class="section-description" id="listDescription">Loading…</p></div><div class="document-list" id="documentsTable">${listHeader(name, view)}<p class="empty-state">Loading documents…</p></div><div class="list-more" id="listMore" hidden></div><p class="checks-disclaimer">${queue ? 'A document that is still being processed is not listed here; it appears once it needs you.' : 'Synthetic documents only. Each decision is tied to the coding review it was made on.'}</p></section>`;
+  return `<section class="view-entrance"><div class="heading-row documents-heading"><div><span class="eyebrow">${queue ? 'WHAT WAITS ON YOU' : 'THE ORIGINAL, ALWAYS IN VIEW'}</span><h1>${queue ? 'Review queue' : 'Documents'}</h1><p>${lead}</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div><div class="list-toolbar">${tools}<p class="section-description" id="listDescription" role="status">Loading…</p></div><div class="document-list" id="documentsTable">${listHeader(name, view)}<p class="empty-state">Loading documents…</p></div><div class="list-more" id="listMore" hidden></div><p class="checks-disclaimer">${queue ? 'A document that is still being processed is not listed here; it appears once it needs you.' : 'Synthetic documents only. Each decision is tied to the coding review it was made on.'}</p></section>`;
 }
 
 // How it works keeps the sentences that carry a rule; an agent's approval is said as one (the lead's R4-6 (6)).
@@ -2516,7 +2516,7 @@ async function showList(name, serial) {
     page = listPage(await asked);
   } catch (error) {
     if (serial !== state.routeSerial || list !== state.list) return;
-    $('#documentsTable').innerHTML = `${listHeader(name, state.listView)}<p class="empty-state">${escapeHtml(`Documents could not be loaded. ${error.message}`)}</p>`;
+    drawTable(`${listHeader(name, state.listView)}<p class="empty-state">${escapeHtml(`Documents could not be loaded. ${error.message}`)}</p>`);
     if ($('#listDescription')) $('#listDescription').textContent = 'Documents could not be loaded.';
     if ($('#recentInvite')) $('#recentInvite').innerHTML = '';
     return;
@@ -2532,7 +2532,7 @@ async function showList(name, serial) {
   list.local = next === null || (page.total !== null && page.total <= LOCAL_SEARCH_MAX);
   state.viewHints = new Map();
   hintRows(page.rows);
-  $('#documentsTable').innerHTML = listBody(name, page.rows, state.listView, state.session?.counts?.states);
+  drawTable(listBody(name, page.rows, state.listView, state.session?.counts?.states));
   if ($('#listDescription')) $('#listDescription').textContent = listDescription(name, page.total ?? listRows(name, page.rows).length, state.listView);
   if ($('#recentInvite')) $('#recentInvite').innerHTML = inviteMarkup(page.rows);
   if (page.total !== null && name !== 'workspace' && list.address === LIST_ADDRESS[name]) setCount(name === 'queue' ? '#queueCount' : '#documentsCount', page.total);
@@ -2638,7 +2638,7 @@ async function loadMore(list, why) {
         source.rows = source.rows.map(row => newer.get(row.id) || row);
         source.rows.unshift(...found.filter(row => !source.rows.includes(row)));
         list.found = null;
-        $('#documentsTable').innerHTML = listBody(list.name, source.rows, state.listView, state.session?.counts?.states);
+        drawTable(listBody(list.name, source.rows, state.listView, state.session?.counts?.states));
       }
     }
   } else {
@@ -2695,7 +2695,31 @@ function setListView(change) {
   if (!LIST_SORTS.includes(next.sort)) next.sort = LIST_SORTS[0];
   if (next.state === state.listView.state && next.sort === state.listView.sort) return;
   state.listView = next;
-  if (state.route?.name === 'documents') route();
+  if (state.route?.name !== 'documents') return;
+  const words = $('#documentSearch')?.value || '';
+  const keep = document.activeElement?.id === 'stateFilter' ? '#stateFilter' : sortFocus();
+  route();
+  const search = $('#documentSearch');
+  if (search) search.value = words;
+  keepFocus(keep);
+}
+
+// CORE-UX-DESIGN section 0, rule 5: the status filter or a column's sort button keeps the focus across the list's
+// redraws - the route's, and each of the table's, whose header is drawn again - and the words typed stay.
+function sortFocus() {
+  const held = document.activeElement;
+  const column = held?.closest?.('#documentsTable') ? held.dataset?.sort : '';
+  return SORT_COLUMNS.some(([key]) => key === column) ? `#documentsTable [data-sort="${column}"]` : '';
+}
+
+function keepFocus(selector) {
+  if (selector) $(selector)?.focus({ preventScroll: true });
+}
+
+function drawTable(html) {
+  const keep = sortFocus();
+  $('#documentsTable').innerHTML = html;
+  keepFocus(keep);
 }
 
 // #listMore: empty while automatic loads remain; the button after them or a failed one (C7); a refusal's sentence.
@@ -2757,7 +2781,7 @@ function applySearch() {
     list.refused = '';
     if (list.found && !(list.query && list.query.includes(list.found.query))) {
       list.found = null;
-      $('#documentsTable').innerHTML = listBody(list.name, list.browse.rows, state.listView, state.session?.counts?.states);
+      drawTable(listBody(list.name, list.browse.rows, state.listView, state.session?.counts?.states));
       relook(list);
     }
     if (list.query && !nothingBeyond(list)) list.timer = setTimeout(() => searchDocuments(list), SEARCH_PAUSE_MS);
@@ -2806,7 +2830,7 @@ async function searchDocuments(list) {
     // release 4: under a status filter, its state's rows only
     const kept = state.listView.state ? page.rows.filter(row => row.state === state.listView.state) : page.rows;
     // in the search's own order, newest first: under the header that claims no sort
-    $('#documentsTable').innerHTML = LIST_HEADER + kept.map(row => documentRow(row)).join('');
+    drawTable(LIST_HEADER + kept.map(row => documentRow(row)).join(''));
     relook(list);
   } else {
     list.refused = failure;

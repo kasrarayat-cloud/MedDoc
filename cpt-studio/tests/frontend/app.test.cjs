@@ -10416,3 +10416,68 @@ test('R4 (CU): an Overview tile opens Documents at its own status and View all a
     }
   });
 });
+
+test('R4 (CU): choosing a status or a sort keeps the focus on the control used through the route\'s redraw and the first page\'s, and keeps the words typed (CU-r1-0-5, CU-r1-1-2)', async () => {
+  await withListPage(pagedServer(listRowsOf(12)), async ({ calls, table, search, element, shown }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    const body = { id: '', dataset: {} };
+    const focused = [];
+    // a control of the page: focus() gives it the focus, as a browser does, and is recorded
+    const control = (id, extra = {}) => fakeElement({ id, ...extra, focus(options) { focused.push([this, options]); global.document.activeElement = this; } });
+    let filter = control('stateFilter');
+    let buttons = new Map();
+    const drawButtons = html => {
+      const held = [...buttons.values()].includes(global.document.activeElement);
+      buttons = new Map(dom(html).all('button.sort-button').map(button => [button.attr('data-sort'),
+        control('', { dataset: { sort: button.attr('data-sort') }, closest: wanted => (wanted === '#documentsTable' ? table : null) })]));
+      if (held) global.document.activeElement = body;  // the element that held the focus is gone
+    };
+    // #documentsTable drawn again: its header's buttons are new elements
+    const tableHtml = Object.getOwnPropertyDescriptor(table, 'innerHTML');
+    Object.defineProperty(table, 'innerHTML', { get: tableHtml.get, set(value) { tableHtml.set.call(this, value); drawButtons(value); }, configurable: true });
+    // #main drawn again (the route): the toolbar is new - its select, its empty search box - and the focus is lost
+    Object.defineProperty(element('#main'), 'innerHTML', { get: () => '', configurable: true,
+      set(value) { filter = control('stateFilter'); search.value = ''; global.document.activeElement = body; drawButtons(value); } });
+    const find = global.document.querySelector;
+    global.document.querySelector = selector => {
+      if (selector === '#stateFilter') return filter;
+      const sorted = /^#documentsTable \[data-sort="(\w+)"\]$/.exec(selector);
+      return sorted ? buttons.get(sorted[1]) || null : find(selector);
+    };
+    try {
+      global.location.hash = '#documents';
+      Object.assign(app.state, { listView: { state: '', sort: '-uploaded' }, route: { name: 'documents' } });
+      search.value = 'polyp';
+      // the status filter, by keyboard (an arrow key changes a closed select): the focus is back on the new select
+      global.document.activeElement = filter;
+      const first = filter;
+      app.onInput({ target: { id: 'stateFilter', value: 'reviewed', matches: () => false } });
+      assert.notEqual(filter, first, 'the route drew a new select');
+      assert.equal(global.document.activeElement, filter, 'the new select has the focus at once');
+      assert.equal(search.value, 'polyp', 'the words typed stay in the box');
+      await settle(() => app.state.list?.loaded && !app.state.list.loading);
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=reviewed']);
+      assert.equal(global.document.activeElement, filter, 'and still once the first page is drawn');
+      assert.deepEqual(shown().map(row => row.href), listRowsOf(12).filter(row => row.state === 'reviewed' && /polyp/.test(row.title)).map(hrefOf),
+        'the words and the status, both applied');
+      // a column's sort button, by keyboard: the same column's button drawn in its place takes the focus, after the route
+      // and again after the first page (whose table draws the header again)
+      const pressed = buttons.get('title');
+      global.document.activeElement = pressed;
+      focused.length = 0;
+      app.onClick({ target: { closest: wanted => (wanted === '[data-sort]' ? pressed : null) } });
+      assert.equal(global.document.activeElement?.dataset?.sort, 'title', 'after the route');
+      assert.notEqual(global.document.activeElement, pressed);
+      await settle(() => calls.length >= 2 && app.state.list?.loaded && !app.state.list.loading);
+      assert.equal(calls[1].url, '/api/encounters?list=documents&state=reviewed&sort=title');
+      assert.equal(global.document.activeElement, buttons.get('title'), 'the title button of the table drawn last');
+      assert.equal(focused.length, 2, 'given twice: after the route and after the first page');
+      assert.ok(focused.every(([button, options]) => button.dataset.sort === 'title' && options?.preventScroll === true));
+      assert.equal(search.value, 'polyp');
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+  // the list's count is announced when it changes (CORE-UX-DESIGN.md section 0, rule 5)
+  assert.equal(dom(app.documentsView('documents')).one('#listDescription').attr('role'), 'status');
+});
