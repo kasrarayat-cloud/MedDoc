@@ -393,7 +393,8 @@ function prepaidSummary(block) {
     + 'finishes, and released if a review cannot finish.</p>'
     + '<p class="billing-small">Your balance may go below zero, down to your credit limit, so your work is not stopped '
     + 'mid-way. Your next payment goes first to any monthly bill still owed, then covers what was used below zero. Your '
-    + 'credit limit grows with what your practice has paid in total.</p>'
+    + 'credit limit grows with what your practice has paid in total, unless CPT Studio sets a limit of its own for your '
+    + 'practice.</p>'
     + (bill && owed(bill)
       ? `<p class="billing-small">Still on your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
         + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}`

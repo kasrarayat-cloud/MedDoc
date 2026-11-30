@@ -462,6 +462,18 @@ test('"Using credit: $X of $Y" shows while the server\'s credit in use is above 
   }
 });
 
+test('the credit limit\'s rule holds whoever set the limit: the server does not say whether it is its own', () => {
+  // CPT Studio may set a practice's own limit (R4-3), and then payments no longer move it; the block serves only the
+  // limit in force (CB-r1-2-5): an own $0 after $400 paid, a raised $1,000, and the tier's own figure read alike
+  const sentence = 'Your credit limit grows with what your practice has paid in total, unless CPT Studio sets a limit of its own for your practice.';
+  for (const one of [block({ balance_cents: 40000, held_cents: 0, credit_limit_cents: 0, available_cents: 40000, documents_left: 50 }),
+    block({ credit_limit_cents: 100000, available_cents: 104000, documents_left: 130 }), block()]) {
+    const summary = billing.prepaidSummary(one);
+    assert.ok(summary.includes(sentence), summary);
+    assert.doesNotMatch(summary, /has paid in total\.<\/p>/);
+  }
+});
+
 test('the sidebar line says what the server says: available and documents, pay as you go, or paused', () => {
   assert.equal(billing.lineMarkup(block()), '<a class="billing-line" href="#billing" data-billing-state="ok"><b class="billing-figure" data-billing-figure="available">$48.00</b> available, 6 documents</a>');
   assert.equal(billing.lineMarkup(monthly()), '<a class="billing-line" href="#billing" data-billing-state="ok">Pay as you go, <b class="billing-figure" data-billing-figure="price">$8.00</b> a document</a>');
