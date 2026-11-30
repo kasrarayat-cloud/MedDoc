@@ -543,6 +543,18 @@ class RouteTests(HookCase):
                 self.assertEqual((refused.status_code, refused.content, refused.get('Vary')),
                                  (404, unknown.content, unknown.get('Vary')))
 
+    def test_each_host_answers_its_404_through_its_own_handler(self):
+        # the seam the lanes restyle (studio.views.not_found's template is lane CU's, admin_not_found's lane OP's)
+        from django.urls import get_resolver
+        from studio import views
+        self.assertIs(get_resolver('cptstudio.urls').resolve_error_handler(404), views.not_found)
+        self.assertIs(get_resolver('cptstudio.urls_admin').resolve_error_handler(404), views.admin_not_found)
+        for host, template in (('testserver', 'studio/error_404.html'), (settings.ADMIN_HOST,
+                                                                          'studio/ops_error_404.html')):
+            with self.subTest(host=host):
+                response = Client(HTTP_HOST=host).get('/no-such-page/')
+                self.assertEqual([used.name for used in response.templates], [template])
+
     def test_each_hosts_404_page_is_djangos_own_byte_for_byte(self):
         for host in ('testserver', settings.ADMIN_HOST):
             with self.subTest(host=host):

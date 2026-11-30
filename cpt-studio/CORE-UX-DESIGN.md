@@ -12,14 +12,19 @@ so the numbering is kept; sections that described the removed pipeline say so in
 2. Plain English for a physician's office.
 3. One page build at a time: the page names its build on every API call (client contract `customer-2026-11-30`) and
    asks the member to reload when the server is newer.
-4. No inline script, handler or style attribute from server text; one same-origin script tag (for a document viewed as a
-   PDF the page also loads the pinned PDF library, same-origin modules named on `<body>`; section 8); server text is
-   escaped (`escapeHtml`) before it reaches the DOM, and a PDF's own text reaches it as text only.
+4. No inline script, handler or style attribute from server text; same-origin script tags only, each listed in the
+   page's template (release 4, lane S0's amendment of the plan's R4-5: `app.js`, then lane CB's `billing.js`; for a
+   document viewed as a PDF the page also loads the pinned PDF library, same-origin modules named on `<body>`; section
+   8); server text is escaped (`escapeHtml`) before it reaches the DOM, and a PDF's own text reaches it as text only.
 5. Keyboard and screen-reader use: every control is a button, link or labelled field; focus is kept across the page's
    redraws; status messages are announced (`role="status"`).
 6. Customer-facing text never names a vendor or model (Corti, Astra, Fable, OpenAI, Anthropic, Claude, Gemini, Google,
    model ids), tokens, credits, costs, sha256, request ids, "provider", "participant", "peer review", "trace" or a rule
-   id. It says "the coding review", "the second check" and "the coding service". The shared list is
+   id. It says "the coding review", "the second check" and "the coding service". Release 4 (the lead's R4-3 and R4-6,
+   lane S0's amendment): an AI cost is never shown, and a practice's own price is - "The price of this document is
+   $8.00." - with its balance, bill, bonus and refund, and its credit only in the lead's words, "Using credit: $X of $Y"
+   and "credit limit" (never "credits", never in a JSON value the server writes); no payment company exists, so
+   "provider" is never used for one either. The shared list is
    `ops/verification/customer-denylist.json`; text the coding review wrote passes the server's display filter
    (`customer.shown`), which replaces such names with "the system".
 7. Never invent a human reviewer or a certification: an agent's approval is labelled agent-executed everywhere.
@@ -586,6 +591,13 @@ list, a view without a tag is never kept, and a shell with an empty `data-sessio
   member's session (their sign-in, a forced password change included, lands on the account page), is an end, wiped as
   above. An end made with no page of this browser's (another browser's sign-out everywhere) is heard at the tab's next
   request, or when this browser next reaches the sign-in page.
+
+Release 4 (lane S0's contract, `/home/claude/cpt-r4-20261130/s0/CONTRACT.md` section D; lane CU draws them, lane CB
+fills them): every hook above is kept; the page adds the registry `window.CPTStudio` (`api`, `session`, `onSession`,
+`registerView`, `slot`, `toast`, `confirm`) and four places for the billing script, each an element the page draws
+empty - `#billingLine` (the sidebar's line), `#overviewBilling` (the Overview's notice), `#uploadPrice` (the upload
+dialog's price line and refusal) and the view `#billing` (its menu entry in every role's menu). The billing script
+draws money from the server's figures only.
 
 ## 9. Install and verify
 

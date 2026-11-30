@@ -28,7 +28,8 @@ reload by the client header (below) before any of these is read, so it never rea
   `404` not found, `409` not now (a job is running, the round is not done, nothing to resume). No exception or stored
   text is ever echoed.
 - **Responses** are `Cache-Control: no-store`. Timestamps are UTC ISO 8601 with `Z`, to the second.
-- **What a customer never sees**: a vendor or model name, tokens, costs, hashes, run or request ids, the word provider,
+- **What a customer never sees**: a vendor or model name, tokens, costs (what the coding review cost: release 4 shows a
+  practice its own price, balance, bill and credit, never an AI cost), hashes, run or request ids, the word provider,
   or anything under `/ops/` (the platform-operator console, which answers a customer 404). An `ETag` on an `/api/`
   answer (release 2: only the in-page view of a PDF carries one) is a quoted UUID, never a hash; `ops/scan_customer.py`
   and the walk refuse any other.
@@ -495,6 +496,33 @@ denylist forbids in every other payload; a reader of this one exempts it.
 `active` (400), a reviewer or viewer (403), someone of another practice (404), the owner's own access or the practice's
 last active owner (409). A person left with no active membership is signed out everywhere, and loses the practice at
 their next request. Each change is an audit row naming the owner (`member.access_off`, `member.access_on`).
+
+### Release 4: billing (lane S0's contract; lane BS builds the views)
+
+Every amount is a whole number of US cents; one flat price a document, charged once when its first coding review
+finishes (the lead's R4-2), from a prepaid balance that may use credit down to the practice's credit limit (R4-3) or on
+a monthly bill (R4-4). There is no payment company (R4-5): an owner asks to add funds and CPT Studio records the payment.
+While billing is off (`CPT_STUDIO_BILLING=off`, the default) the session's `billing` is `null` and each endpoint below
+answers `404 {"error": "Not found."}`, reading and recording nothing. The frozen request and answer shapes are
+`ops/verification/customer-contract.json`'s `billing_session`, `billing`, `billing_funds_request`, `billing_method` and
+`billing_refused`; until lane BS lands each route answers `501 {"error": "This is not available yet.", "details": {}}`.
+
+- `GET /api/session` adds `billing`: `method`, `price_cents`, `balance_cents`, `held_cents`, `credit_limit_cents`,
+  `credit_used_cents`, `available_cents` and `documents_left` (null for a monthly bill), `state` (`ok`, `low`,
+  `paused`), `paused` (`funds`, `bill_overdue` or null), `can_upload`, `can_act` (an owner), `bill`, `unpaid_bill` and
+  `funds_request`.
+- `GET /api/billing[?before=<cursor>]` (any member): the block, a page of the ledger (each row's kind, the server's text
+  and detail, the document it names, its signed amount, whether it is on a bill, and the balance after), the next
+  page's cursor, the bills and the requests to add funds. Recorded as `member.billing`, naming the documents shown.
+- `GET /api/billing/activity.csv` (any member; a download, outside the client contract): When, What, Document, Amount,
+  On the monthly bill, Balance after; recorded as `member.billing_download`.
+- `POST /api/billing/funds-request {amount_cents, client_key}` (owners, prepaid): `201 {funds_request, message}`; the
+  same `client_key` answers the same request. `403` another role, `400` an amount outside $8-$2,000 or not a multiple
+  of the price, `409` a monthly account or a closed practice. Nothing is paid on this site.
+- `POST /api/billing/method {method: prepaid|monthly}` (owners): `200 {billing, message}`; `403`, `400`, `409` (the
+  same method, a closed practice).
+- An upload, a resume or a retry refused for billing answers `409 {"error": <the sentence>, "details": {"billing":
+  "funds" | "bill_overdue"}}`.
 
 ## Known limits
 
