@@ -13,6 +13,9 @@
 /* the sidebar's line */
 .billing-line { display: block; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--side-line, var(--line, #dfe3d8));
   font-size: .75rem; line-height: 1.4; color: var(--side-muted, var(--muted, #5b665f)); text-decoration: none; }
+/* CU's slot wears billing-line too: the slot holding billing.js's root draws no rule of its own, so one shows (the
+   link's), and none while the root is hidden */
+.billing-line:has(> .billing-slot) { margin-top: 0; padding-top: 0; border-top: 0; }
 .billing-line b { color: var(--side-ink, var(--ink, #202d29)); font-weight: 600; }
 .billing-line:hover { text-decoration: underline; }
 .billing-line.billing-warn, .billing-line.billing-warn b { color: var(--warn-ink, #734600); }

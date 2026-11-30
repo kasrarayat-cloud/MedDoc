@@ -206,6 +206,19 @@ class StylesheetTests(SimpleTestCase):
         self.assertIsNone(re.search(r'var\(\s*--[\w-]+\s*\)', styles), 'a token read with no fallback')
         self.assertGreater(styles.count('var(--'), 30)
 
+    def test_cus_slot_and_the_line_inside_it_draw_one_rule(self):
+        # CU's slot (#billingLine) wears billing-line too, so its rule and this file's drew on the slot and on the link
+        # inside it: two rules, 16 px apart (CB-r2-2-7, measured in Chromium by its verifier; no browser ran here). The
+        # slot holding this script's root draws none of the line's spacing and rule: one rule, the link's, and none while
+        # the root is hidden (an unreadable block)
+        styles = source(STYLES)
+        line = re.search(r'(?m)^\.billing-line \{([^}]*)\}', styles).group(1)
+        drawn = {name for name in ('margin-top', 'padding-top', 'border-top') if re.search(rf'(?<![\w-]){name}\s*:', line)}
+        self.assertEqual(drawn, {'margin-top', 'padding-top', 'border-top'})
+        reset = re.search(r'(?m)^\.billing-line:has\(> \.billing-slot\) \{([^}]*)\}', styles)
+        self.assertIsNotNone(reset, "the slot holding this script's root resets the line's rule")
+        self.assertEqual({name for name in drawn if re.search(rf'(?<![\w-]){name}\s*:\s*0\s*;', reset.group(1))}, drawn)
+
     def test_nothing_scrolls_sideways_on_a_phone(self):
         # at 860 px and less each table row is a card of labelled lines, and the view's two columns one
         styles = source(STYLES)
