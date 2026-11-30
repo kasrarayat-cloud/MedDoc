@@ -255,7 +255,7 @@ function pausedNow(block) {
 }
 
 function toneOf(block) {
-  return pausedNow(block) ? ' billing-bad' : block.state === 'low' ? ' billing-warn' : '';
+  return pausedNow(block) ? ' billing-bad' : block.state === 'low' || block.state === 'paused' ? ' billing-warn' : '';
 }
 
 function prepaidOwner(block) {
@@ -314,9 +314,11 @@ function noticesMarkup(block) {
         ? '<a href="#billing">See the bill</a>' : escapeHtml(ASK_BILL)}`;
     }
     parts.push(notice('bad', inner, ' data-billing-notice="paused"'));
-  } else if (block.state === 'low') {
+  } else if (block.state === 'low' || (block.state === 'paused' && block.paused === 'funds')) {
+    // under "record" a block paused for funds still admits uploads: warned of, never called paused
     const left = block.can_upload === true ? documentsText(block.documents_left) : '';
-    const inner = `<b>${escapeHtml(left ? `What is available is low: ${left} left.` : 'What is available is low.')}</b> ${
+    const inner = `<b>${escapeHtml(block.state === 'paused' ? 'What is available is below the price of one document.'
+      : left ? `What is available is low: ${left} left.` : 'What is available is low.')}</b> ${
       prepaidOwner(block) ? '<a href="#billing" data-billing-act="add-funds">Add funds</a>' : escapeHtml(ASK_FUNDS)}`;
     parts.push(notice('warn', inner, ' data-billing-notice="low"'));
   }

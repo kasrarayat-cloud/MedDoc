@@ -519,7 +519,7 @@ test('under the installer\'s "record" billing the figures read paused while uplo
       assert.doesNotMatch(drawn, /billing-bad/, JSON.stringify(one));
     }
   }
-  assert.equal(billing.lineMarkup(funds), '<a class="billing-line" href="#billing" data-billing-state="paused"><b class="billing-figure" data-billing-figure="available">$0.00</b> available, 0 documents</a>');
+  assert.equal(billing.lineMarkup(funds), '<a class="billing-line billing-warn" href="#billing" data-billing-state="paused"><b class="billing-figure" data-billing-figure="available">$0.00</b> available, 0 documents</a>');
   assert.match(billing.priceMarkup(funds), /^<p class="billing-price"><b>The price of this document is \$8\.00\.<\/b> It is held when you upload, .* Available: <b class="billing-figure" data-billing-figure="available">\$0\.00<\/b>, not enough for one document\. <span data-billing-figure="in-use">Using credit: \$16\.00 of \$16\.00\.<\/span><\/p>$/);
   assert.equal(billing.noticesMarkup(bills), '<div class="billing-notice billing-warn" data-billing-notice="bill"><p>The bill for September 2026, $8.00, was due on 15 October 2026.</p></div>');
   // the same figures with can_upload false (as "enforce" serves them) draw every pause
@@ -530,6 +530,33 @@ test('under the installer\'s "record" billing the figures read paused while uplo
   const refusedBills = { ...bills, can_upload: false };
   assert.match(billing.lineMarkup(refusedBills), /<b>Uploads paused<\/b>: a monthly bill is unpaid/);
   assert.match(billing.noticesMarkup(refusedBills), /data-billing-notice="paused".*The bill for September 2026, \$8\.00, was due on 15 October 2026\./);
+});
+
+test('under "record" a block the server calls paused never draws less of a warning than a low one', () => {
+  // the server's state goes from low to paused as the figures fall below one document, and under "record" uploads go on
+  // (can_upload true): the warning stays, worded without "paused" (CB-r2-0-1). An own $0 limit, the same practice once
+  // its last two documents are charged, and the $16.00 tier's credit used up
+  const low = block({ balance_cents: 1600, held_cents: 0, credit_limit_cents: 0, available_cents: 1600, documents_left: 2, state: 'low' });
+  const spent = block({ balance_cents: 0, held_cents: 0, credit_limit_cents: 0, available_cents: 0, documents_left: 0, state: 'paused', paused: 'funds', can_upload: true });
+  const onCredit = block({ balance_cents: -1600, held_cents: 0, credit_used_cents: 1600, available_cents: 0, documents_left: 0, state: 'paused', paused: 'funds', can_upload: true });
+  for (const canAct of [true, false]) {
+    for (const one of [{ ...spent, can_act: canAct }, { ...onCredit, can_act: canAct }]) {
+      const name = JSON.stringify(one);
+      assert.ok(billing.lineMarkup(one).startsWith('<a class="billing-line billing-warn"'), name);
+      const notices = billing.noticesMarkup(one);
+      assert.ok(notices.startsWith('<div class="billing-notice billing-warn" data-billing-notice="low"><p><b>What is available is below the price of one document.</b> '), notices);
+      assert.ok(notices.includes(canAct ? '<a href="#billing" data-billing-act="add-funds">Add funds</a>' : billing.escapeHtml(billing.ASK_FUNDS)), notices);
+      for (const slot of billing.SLOTS) {
+        const drawn = billing.slotMarkup(slot, one);
+        if (billing.slotMarkup(slot, { ...low, can_act: canAct }).includes('billing-warn')) assert.ok(drawn.includes('billing-warn'), `${slot}: ${drawn}`);
+        assert.doesNotMatch(drawn.replace(/<[^>]*>/g, ' '), /paused|no upload possible/i, `${slot}: ${drawn}`);
+        assert.doesNotMatch(drawn, /billing-bad/, `${slot}: ${drawn}`);
+      }
+    }
+  }
+  // refused (as "enforce" serves it) it is the pause in the bad tone; the server's ok is no warning at all
+  assert.match(billing.lineMarkup({ ...spent, can_upload: false }), /^<a class="billing-line billing-bad"/);
+  assert.equal(billing.noticesMarkup({ ...spent, state: 'ok', paused: null }), '');
 });
 
 test('the upload price line names the price, how it is paid, and the server\'s figures', () => {
