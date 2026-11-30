@@ -399,6 +399,32 @@ require_release3_pins() {  # <log>
 PYTHONUNBUFFERED=1 "$python" manage.py test "${release3_pins[@]}" --noinput -v 2 2>&1 | tee "$log"
 require_release3_pins "$log"
 
+# Release 4 (lane S0's contract, section 10; the lead's R4-1 to R4-6): lane S0's scaffold runs here whole - billing's
+# settings, every hook inert while off and each in its place, the routes and their stubs' markers, the contract's
+# billing entries - and must run and pass with none skipped, judged as the pins above are: a bare 'OK' summary, and
+# each of its test classes named in the log by a passing test, so no class of it leaves the gate by vanishing, by a
+# rename or by a skip. Each lane's own pins join release4_pins at integration, as its NEEDS.md names them.
+release4_pins=(
+  tests.test_r4_scaffold
+)
+release4_classes=(SettingsTests SourceTests OffTests SettleHookTests UploadHookTests RestartHookTests
+  AnswersRestartHookTests SessionHookTests SweepHookTests ConsoleSlotTests RouteTests ContractTests)
+require_release4_pins() {  # <log>
+  local class
+  if ! grep -qx 'OK' "$1"; then
+    echo "Release 4's pins: a test of the run failed or was skipped." >&2
+    exit 1
+  fi
+  for class in "${release4_classes[@]}"; do
+    if ! grep -qE "\\(tests\\.test_r4_scaffold\\.${class}\\.[A-Za-z0-9_]+\\) \\.\\.\\. ok$" "$1"; then
+      echo "Release 4's pin: tests.test_r4_scaffold.${class} did not run and pass." >&2
+      exit 1
+    fi
+  done
+}
+PYTHONUNBUFFERED=1 "$python" manage.py test "${release4_pins[@]}" --noinput -v 2 2>&1 | tee "$log"
+require_release4_pins "$log"
+
 # Installer, sign-in verifier, customer-scanner, verification and browser-walk unit
 # tests: no Docker or sudo. Every suite must show that it ran: a count floor per
 # runner, and at least one PASSING test in each named ops module (a module whose
@@ -420,8 +446,12 @@ require_ran "$log" 'ops unit tests'
 # evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
 # and that module must show a passing test like the others.
 # Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
+# Release 4 (lane RL): test_install_release4 (billing's mode and price in every container, --billing, the receipt,
+# preflight and verify, manage billing-grant, the vhost admitting billing's routes) and test_walk_contract (the
+# two contract readers held to each other, the billing answers among them).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
-    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval; do
+    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
+    test_walk_contract; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"
@@ -445,7 +475,11 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # never downloaded on live (decisions-3 M-Q2); 80 at release 3's test wave 1, which counted 79 on the integrated tree
 # and added the view read as it draws the round served (an automatic round the page did not start); the browser gate's
 # floor (F14) is at least 105 plus every new walk test: 128 with lane M's twenty-three (one in M1, seventeen and three
-# browser tests in M2, one after decisions-3, one in test wave 1).
+# browser tests in M2, one after decisions-3, one in test wave 1). Release 4 (lane RL): 97 with fifteen new non-browser
+# tests - six of the dev preview's billing (its two static files, billing off, every state against the contract and
+# its figures, the CSV, cents, the owner's acts) and nine of the walk's billing (the console's billing paths, the
+# funded practice, the summary and the CSV, the one charge, the price line, the Billing view, money and CSV reading,
+# the run's reads, the ledger's wait) - three of which are named here; the browser gate's floor 143.
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -453,13 +487,16 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 80 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 97 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
       || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 3 on the page \(R3-16; D-X-74, D-X-76\): the diagnoses outside the codes list, the pointers, found answers with nothing picked, the earlier answers, the date and the banner$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 3 \(D-X-76; decisions-2 Q9\): the answers file goes in one send - every found answer used, the file's answers typed, the corrected date - and its round lists them$" "$1" \
       || ! grep -qE "^ok [0-9]+ - every /ops/ path is 404 to the customer and never 200 to nobody, its POSTs with the session's CSRF token$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(R4-2\): a document is charged once, minus its price, when its first round is written done, and never when it failed or was stopped$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(section R\): the console's billing pages, its export, the spending export and the five billing acts are probed 404 to the customer$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(J1, J2\): every billing state of the preview holds to the contract and adds up as the server's figures do$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2
     exit 1
