@@ -15,7 +15,10 @@ and never through studio.billing's own sums:
 
 Once billing is on again at the end, the sweep leaves every billable document with a done round charged exactly once,
 every stopped or interrupted round before it with exactly one not-charged row, and every failed one with exactly one
-'failed' row (and at most its first end's beside it, when it was resumed before it failed). Synthetic data only."""
+'failed' row (and at most its first end's beside it, when it was resumed before it failed). Each stopped or
+interrupted row reads 'stopped' exactly when the sequence's own member Stop (a stop request on a code job of that
+round, as studio.jobs records it) came in that round's life - judged once, when the row appears (refutation
+BC-r2-3-0). Synthetic data only."""
 from __future__ import annotations
 
 import collections
@@ -57,11 +60,30 @@ class PropertyTests(TestCase):
 
     def ended(self, enc, state):
         round_ = self.latest(enc)
-        Round.objects.filter(pk=round_.pk).update(state=state, finished_at=timezone.now())
+        # half the cancelled rounds a member's Stop, as studio.jobs records one: a stop request on a code job of the
+        # round, made in its own life and before its end (refutation BC-r2-3-0: the encounter's Stop, which billing
+        # no longer reads, stood here - so every cancelled round read 'interrupted', and a rule that never charged a
+        # stopped document that still finished passed every sequence). The other half are interrupted.
         if state == Round.CANCELLED and self.rng.random() < 0.5:
-            models.Encounter.objects.filter(pk=enc.pk).update(stopped_at=timezone.now())
+            now = timezone.now()
+            models.Job.objects.create(encounter=enc, revision=enc.current_revision, kind='code',
+                                      idempotency_key=f'code:{round_.pk}:stopped:{uuid.uuid4()}',
+                                      state=models.Job.CANCELLED, deadline_at=now, stop_requested_at=now,
+                                      finished_at=now)
+            self.stopped.add((enc.pk, round_.number))
+        Round.objects.filter(pk=round_.pk).update(state=state, finished_at=timezone.now())
         if billing.enabled():
             billing.settle_soon(enc.pk)  # what state.refresh's on_commit hook runs
+
+    def judge_endings(self):
+        """Each stopped or interrupted row, once, when it first appears: 'stopped' exactly when a member's Stop came in
+        that round's life so far (a resumed round keeps its number, so its life spans its runs), else 'interrupted' -
+        the oracle the sequences keep of their own Stops, never billing's reading."""
+        for row in Ledger.objects.filter(kind='not_charged').exclude(reason='failed').exclude(pk__in=self.judged):
+            expected = 'stopped' if (row.encounter_id, row.round_number) in self.stopped else 'interrupted'
+            self.assertEqual(row.reason, expected, (row.encounter_id, row.round_number))
+            self.judged.add(row.pk)
+            self.seen[('ended', row.reason)] += 1
 
     def limit(self, account, rows):
         """The credit limit in force, from the rows: the account's own, else its tier's by what was paid (settings')."""
@@ -219,10 +241,12 @@ class PropertyTests(TestCase):
         for charge in (row for row in rows if row.kind == 'document_charge'):
             self.assertIn(sum(row.amount_cents for row in rows if row.refund_of_id == charge.pk),
                           (0, -charge.amount_cents))  # refunded once, in full, or not at all
+        self.judge_endings()
 
     def final(self, documents):
         with override_settings(BILLING='record'):
             billing.sweep()
+        self.judge_endings()  # the rows the sweep wrote for rounds whose settle never ran (billing off)
         rows = list(Ledger.objects.all())
         for row in rows:  # what the sequences reached, so a sequence that reaches nothing cannot pass for one that held
             self.seen[(row.kind, row.on_bill)] += 1
@@ -235,6 +259,8 @@ class PropertyTests(TestCase):
             done = next((round_.number for round_ in rounds if round_.state == Round.DONE), None)
             charges = [row for row in rows if row.encounter_id == enc.pk and row.kind == 'document_charge']
             self.assertEqual(len(charges), 1 if done else 0)
+            if charges and (enc.pk, charges[0].round_number) in self.stopped:  # a Stop, a Resume, then done
+                self.seen['stopped then charged'] += 1
             for round_ in rounds:
                 if round_.state in (Round.FAILED, Round.CANCELLED) and (done is None or round_.number < done):
                     reasons = [row.reason for row in rows if row.encounter_id == enc.pk and row.kind == 'not_charged'
@@ -249,6 +275,7 @@ class PropertyTests(TestCase):
         for seed in range(SEQUENCES):
             with self.subTest(seed=seed):
                 self.rng = random.Random(seed)
+                self.stopped, self.judged = set(), set()  # (encounter, round) a member stopped; rows judged
                 try:
                     with transaction.atomic():
                         documents, mode = [], self.rng.choice(('record', 'enforce', 'enforce'))
@@ -266,5 +293,6 @@ class PropertyTests(TestCase):
                     pass
         reached = {'upload refused', 'restart refused', 'unbillable', ('document_charge', False),
                    ('document_charge', True), ('not_charged', False), ('payment', True), ('payment', False),
-                   ('refund', False), ('bonus', False), ('method_changed', False), ('credit_limit_changed', False)}
+                   ('refund', False), ('bonus', False), ('method_changed', False), ('credit_limit_changed', False),
+                   ('ended', 'stopped'), ('ended', 'interrupted'), 'stopped then charged'}
         self.assertEqual({key for key in reached if not self.seen[key]}, set(), dict(self.seen))

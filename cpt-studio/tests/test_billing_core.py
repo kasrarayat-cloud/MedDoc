@@ -183,11 +183,39 @@ class ChargeTests(BillingCase):
         self.assertEqual(self.rows(other), [('not_charged', 0, 'interrupted', 1, False, None),
                                             ('not_charged', 0, 'stopped', 2, False, None)])
 
+    def running(self, enc, number=1):
+        """Round ``number`` as the worker's claim leaves it: its code job ('code:<round>') running, the round running."""
+        round_, now = Round.objects.get(encounter=enc, number=number), timezone.now()
+        Round.objects.filter(pk=round_.pk).update(state=Round.RUNNING, started_at=now)
+        return models.Job.objects.create(encounter=enc, revision=enc.current_revision, kind=jobs.CODE,
+                                         idempotency_key=f'{jobs.CODE}:{round_.pk}', state=models.Job.RUNNING,
+                                         deadline_at=now, started_at=now, attempts=1)
+
     def test_a_stop_that_lands_during_the_last_send_still_ends_done_and_is_charged(self):
+        # refutation BC-r2-3-0: this test wrote only the encounter's Stop, which billing no longer reads (round 1) - so
+        # a rule that never charged a document a member had stopped passed it. The Stop here is jobs.stop_encounter's
         enc = self.upload()
-        models.Encounter.objects.filter(pk=enc.pk).update(stopped_at=timezone.now(), stopped_by=self.reviewer)
-        self.end(enc, Round.DONE)
-        self.assertEqual([row[:2] for row in self.rows(enc)], [('document_charge', -800)])
+        job = self.running(enc)
+        self.assertEqual(jobs.stop_encounter(enc, self.reviewer), 1)
+        job.refresh_from_db()  # a running job stops before its NEXT send: the last one finishes
+        self.assertEqual((job.state, job.stop_requested_at is not None), (models.Job.RUNNING, True))
+        self.end(enc, Round.DONE)  # written done after the checker's send, which no Stop check follows
+        self.assertEqual([row[:4] for row in self.rows(enc)], [('document_charge', -800, '', 1)])
+
+    def test_a_stopped_round_resumed_is_charged_when_it_finishes(self):
+        enc = self.upload()
+        job = self.running(enc)
+        jobs.stop_encounter(enc, self.reviewer)
+        # the stage sees the Stop before its next send: the round cancelled, and its job with it
+        models.Job.objects.filter(pk=job.pk).update(state=models.Job.CANCELLED, finished_at=timezone.now())
+        self.end(enc, Round.CANCELLED)
+        self.assertEqual([row[:4] for row in self.rows(enc)], [('not_charged', 0, 'stopped', 1)])
+        with billing.restart_guard(enc):
+            self.assertIsNotNone(jobs.resume(enc, self.reviewer))  # a fresh job; the old one keeps its stop request
+        self.assertTrue(models.Job.objects.filter(pk=job.pk, stop_requested_at__isnull=False).exists())
+        self.end(enc, Round.DONE, 1)
+        self.assertEqual([row[:4] for row in self.rows(enc)], [('not_charged', 0, 'stopped', 1),
+                                                                ('document_charge', -800, '', 1)])
 
     def test_a_retry_after_a_failed_round_is_charged_at_the_round_that_finishes(self):
         enc = self.upload()
@@ -197,9 +225,9 @@ class ChargeTests(BillingCase):
         self.assertEqual(self.rows(enc), [('not_charged', 0, 'failed', 1, False, None),
                                           ('document_charge', -800, '', 2, False, None)])
 
-    def test_a_resumed_round_is_charged_when_it_finishes_after_its_stop(self):
+    def test_a_resumed_round_is_charged_when_it_finishes_after_its_interruption(self):
         enc = self.upload()
-        self.end(enc, Round.CANCELLED)
+        self.end(enc, Round.CANCELLED)  # no Stop: the worker stopped (interrupted)
         self.round(enc, 1, Round.QUEUED)  # jobs.resume queues the same round again
         self.end(enc, Round.DONE, 1)
         self.assertEqual([row[:4] for row in self.rows(enc)], [('not_charged', 0, 'interrupted', 1),
@@ -1207,3 +1235,50 @@ class PipelineTests(r.CustomerCase, TestCase):
         self.assertEqual((response.status_code, response.json()), (409, {'error': billing.RESTART_PREPAID_SHORT,
                                                                          'details': {'billing': 'funds'}}))
         self.assertEqual(self.upload().status_code, 201)
+
+    def uploaded(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.upload()
+        self.assertEqual(response.status_code, 201, response.content)
+        return models.Encounter.objects.get(pk=response.json()['id'])
+
+    def ledger(self, enc):
+        return [(row.kind, row.amount_cents, row.reason, row.round_number)
+                for row in Ledger.objects.filter(encounter=enc).order_by('created_at', 'id')]
+
+    def pressing_stop(self, enc, outcome):
+        """A send during which the member presses Stop (jobs.stop_encounter runs inside it), then its answer."""
+        def answer(request):
+            jobs.stop_encounter(models.Encounter.objects.get(pk=enc.pk), self.reviewer)
+            return outcome
+        return answer
+
+    def test_a_stop_pressed_during_the_checkers_send_ends_done_and_is_charged(self):
+        # refutation BC-r2-3-0 on the real path: the round's last send finishes, so the Stop stops nothing
+        enc = self.uploaded()
+        fake = self.use(f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)),
+                                    checker=self.pressing_stop(enc, f.succeeded(r.checker_message(r.CHECKER)))))
+        with self.captureOnCommitCallbacks(execute=True):
+            job = self.run_next()
+        job.refresh_from_db()
+        self.assertEqual(fake.roles(), ['reader', 'checker'])  # the checker's is the round's last send
+        self.assertEqual((Round.objects.get(encounter=enc).state, job.state), (Round.DONE, models.Job.SUCCEEDED))
+        self.assertIsNotNone(job.stop_requested_at)
+        self.assertEqual(self.ledger(enc), [('document_charge', -800, '', 1)])
+
+    def test_a_stop_during_the_readers_send_then_a_resume_then_done_is_charged_once(self):
+        enc = self.uploaded()
+        self.use(f.FakeCoder(reader=self.pressing_stop(enc, f.succeeded(r.reader_message(r.READER))),
+                             checker=f.succeeded(r.checker_message(r.CHECKER))))
+        with self.captureOnCommitCallbacks(execute=True):
+            job = self.run_next()
+        job.refresh_from_db()
+        self.assertEqual((Round.objects.get(encounter=enc).state, job.state), (Round.CANCELLED, models.Job.CANCELLED))
+        self.assertEqual(self.ledger(enc), [('not_charged', 0, 'stopped', 1)])
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client_for(self.reviewer).post(f'/api/encounters/{enc.pk}/resume')
+        self.assertEqual(response.status_code, 201, response.content)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.code_round(enc)
+        self.assertEqual(Round.objects.get(encounter=enc).state, Round.DONE)
+        self.assertEqual(self.ledger(enc), [('not_charged', 0, 'stopped', 1), ('document_charge', -800, '', 1)])
