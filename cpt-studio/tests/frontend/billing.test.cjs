@@ -1077,6 +1077,40 @@ test('an amount that cannot be read is not sent', async () => {
   assert.equal(ui.calls.length, 0);
 });
 
+test('Add funds keeps one amount at a time: one typed unticks the four, one ticked empties what was typed', async () => {
+  // the member typed 40, then ticked $400.00: the dialog showed $400.00 ticked and Send requested $40.00, because any
+  // typed text wins (CB-r4-1-3). Now only one choice is live, so Send requests the amount the dialog shows
+  const ui = harness({ answers: [{ status: 201, body: funds({ funds_request: request({ amount_cents: 40000 }) }) }] });
+  ui.instance.start();
+  assert.equal(ui.instance.openFunds(), true);
+  const dialog = ui.appended[0];
+  const radios = billing.fundsChoices(800).map(choice => ({ name: 'billingAmount', value: String(choice.cents), checked: choice.cents === 8000 }));
+  const typed = { name: 'billingOther', value: '' };
+  dialog.querySelectorAll = selector => (selector === 'input[name="billingAmount"]' ? radios : []);
+  dialog.querySelector = selector => (selector === 'input[name="billingOther"]' ? typed : null);
+  const input = target => (dialog.listeners.input || []).forEach(fn => fn({ target }));
+  const ticked = () => radios.map(radio => radio.checked);
+  typed.value = '  ';
+  input(typed);
+  assert.deepEqual(ticked(), [false, true, false, false], 'spaces typed choose nothing: the amount ticked stays');
+  typed.value = '40';
+  input(typed);
+  assert.deepEqual(ticked(), [false, false, false, false], 'an amount typed unticks the four');
+  radios[3].checked = true;
+  input(radios[3]);
+  assert.equal(typed.value, '', 'an amount ticked after one was typed empties the typed one');
+  // a radio unticked (no 'input' for it in a browser) and any other field leave the rest alone
+  radios[3].checked = false;
+  typed.value = '96';
+  input(radios[3]);
+  input({ name: 'something', value: 'x' });
+  assert.equal(typed.value, '96');
+  radios[3].checked = true;
+  input(radios[3]);
+  await ui.instance.submitFunds(fakeForm({ other: typed.value, ticked: '40000' }));
+  assert.deepEqual(ui.calls.map(call => call.options.json.amount_cents), [40000]);
+});
+
 test('the server\'s refusal sentence is shown as served', async () => {
   const sentences = [[403, "Only your practice's owners can add funds."], [400, 'Give an amount between $8 and $2,000, a multiple of $8.'],
     [409, 'A practice that pays by monthly bill does not add funds.'], [503, 'This could not be recorded, so nothing was shown.']];

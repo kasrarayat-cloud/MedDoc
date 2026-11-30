@@ -923,6 +923,15 @@
       dialog.className = 'billing-dialog';
       dialog.setAttribute('aria-labelledby', 'billingFundsTitle');
       dialog.addEventListener('cancel', event => { if (state.funds.busy) event.preventDefault(); });
+      // one amount at a time: one typed unticks the four, one ticked empties what was typed (CB-r4-1-3)
+      dialog.addEventListener('input', ({ target }) => {
+        if (target?.name === 'billingOther' && String(target.value ?? '').trim()) {
+          for (const radio of dialog.querySelectorAll?.('input[name="billingAmount"]') ?? []) radio.checked = false;
+        } else if (target?.name === 'billingAmount' && target.checked) {
+          const typed = dialog.querySelector?.('input[name="billingOther"]');
+          if (typed) typed.value = '';
+        }
+      });
       page.body.appendChild(dialog);
       state.funds.dialog = dialog;
       return dialog;
