@@ -22,6 +22,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.db import OperationalError, connection, transaction
 from django.db.models.expressions import Col
+from django.db.models.lookups import Exact
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -465,6 +466,17 @@ class HoldAndCreditTests(BillingCase):
         self.upload()
         self.assertEqual((self.figs().documents_left, self.figs().state, self.figs().paused), (0, 'paused', 'funds'))
 
+    def test_a_live_documents_done_row_is_never_read_as_a_tombstones(self):
+        # refutation BC-r3-3-6: the kept coding.round_done trace is read for a destroyed document only (NEEDS 1.14) - a
+        # live document's own rounds are its record, and nothing pinned that scope. By hand, a live document whose only
+        # round failed and was settled, beside a coding.round_done row (studio.jobs writes one only after a done
+        # write): it is neither held nor listed by the sweep
+        enc = self.upload()
+        self.end(enc, Round.FAILED)
+        audit.record(self.ws, 'coding.round_done', encounter=enc, round=str(Round.objects.get(encounter=enc).pk),
+                     codes=0, questions=0)
+        self.assertEqual((self.figs().held_cents, billing.sweep()['documents']), (0, 0))
+
 
 # --- restarts (PLAN R4-14) ----------------------------------------------------------------------------------------------
 
@@ -656,6 +668,94 @@ class MonthlyTests(BillingCase):
             self.assertEqual(billing.bills(self.account())[0].state, 'paid')
             self.assertEqual(self.figs().balance_cents, 400)
 
+    def test_two_closed_unpaid_bills_pause_uploads_from_the_oldest_and_paying_it_alone_reopens_them(self):
+        # refutation BC-r3-3-0: every test closed one bill at most, so the unpaid bill read as the NEWEST closed one
+        # survived - a practice two months behind admitted uploads while its oldest bill was past its pause day
+        self.monthly()
+        with now_at(2026, 10, 20, 12):
+            self.end(self.upload(), Round.DONE)  # October's bill: due 15 November, pauses from 30 November
+        with now_at(2026, 11, 20, 12):
+            self.end(self.upload(), Round.DONE)  # November's bill: due 15 December, pauses from 30 December
+        with now_at(2026, 12, 1, 0, 1):
+            self.assertEqual(billing.sweep()['bills_closed'], 2)
+        with now_at(2026, 12, 5, 9):  # October's pause day has passed, November's has not
+            current = self.figs()
+            self.assertEqual((current.unpaid_bill.period, current.paused, current.state),
+                             (date(2026, 10, 1), 'bill_overdue', 'paused'))
+            with self.assertRaises(billing.Refused) as refused:
+                billing.check_upload(self.membership())
+            self.assertEqual(refused.exception.code, 'bill_overdue')
+            payment = self.pay(800)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                             [(800, date(2026, 10, 1))])
+            current = self.figs()
+            self.assertEqual((current.unpaid_bill.period, current.paused), (date(2026, 11, 1), None))
+            billing.check_upload(self.membership())  # admitted: November's bill pauses from 30 December
+
+    def overdue_records(self):
+        return [event.data for event in models.AuditEvent.objects.filter(event='billing.bill_overdue')]
+
+    def test_a_bill_paid_before_its_pause_day_gets_no_overdue_record(self):
+        # refutation BC-r3-3-4: with its owed check gone, the sweep recorded October's bill, paid on 10 November, as
+        # "Monthly bill overdue: uploads paused" (amount 0); November's, left unpaid, is the control that it looked
+        with now_at(2026, 10, 20, 12):
+            self.monthly()
+            self.end(self.upload(), Round.DONE)
+        with now_at(2026, 11, 1, 0, 1):
+            billing.sweep()  # October closes
+        with now_at(2026, 11, 10, 9):
+            self.pay(800)
+        with now_at(2026, 11, 20, 12):
+            self.end(self.upload(), Round.DONE)
+        swept = []
+        for moment in ((2026, 11, 30, 0, 1), (2026, 12, 1, 0, 1), (2026, 12, 30, 0, 1)):  # the two pause days
+            with now_at(*moment):
+                swept.append(billing.sweep()['bills_overdue'])
+        self.assertEqual((swept, self.overdue_records()), ([0, 0, 1], [{'period': '2026-11-01', 'amount_cents': 800}]))
+
+    def test_a_pause_day_no_sweep_saw_is_recorded_once_when_the_sweep_returns(self):
+        # refutation BC-r3-3-4: no sweep from 1 November to 1 December (billing off, or the worker down), so October's
+        # pause day (30 November) is first seen two months after its period; a look-back of one month never records it
+        with now_at(2026, 10, 20, 12):
+            self.monthly()
+            self.end(self.upload(), Round.DONE)
+        with now_at(2026, 12, 1, 0, 1):
+            self.assertEqual(([billing.sweep()['bills_overdue'] for _ in range(2)], self.figs().paused),
+                             ([1, 0], 'bill_overdue'))
+        self.assertEqual(self.overdue_records(), [{'period': '2026-10-01', 'amount_cents': 800}])
+
+    def test_a_january_bill_is_recorded_on_its_pause_day_two_months_on(self):
+        # refutation BC-r3-3-4: a January bill pauses on 2 March (2027), two months after its period, with no sweep
+        # missed - a look-back of one month would never record any January bill
+        with now_at(2027, 1, 15, 12):
+            self.monthly()
+            self.end(self.upload(), Round.DONE)
+        swept = []
+        for moment in ((2027, 2, 1, 0, 1), (2027, 3, 1, 23, 59), (2027, 3, 2, 0, 1)):
+            with now_at(*moment):
+                swept.append(billing.sweep()['bills_overdue'])
+        self.assertEqual((swept, self.overdue_records()), ([0, 0, 1], [{'period': '2027-01-01', 'amount_cents': 800}]))
+
+    def test_bills_are_newest_first(self):
+        # refutation BC-r3-3-5: every other reader of bills() held one bill, or two of equal figures, so oldest first
+        # survived the suite (CONTRACT P2: newest first)
+        with now_at(2026, 10, 1, 9):
+            self.monthly()
+        for month in (10, 11):
+            with now_at(2026, month, 20, 12):
+                self.end(self.upload(), Round.DONE)
+        self.assertEqual([bill.period for bill in billing.bills(self.account(), now=at(2026, 12, 2))],
+                         [date(2026, 11, 1), date(2026, 10, 1)])
+
+    def test_a_monthly_account_with_nothing_billed_reads_this_months_open_bill(self):
+        # refutation BC-r3-3-5: J1's bill for a monthly practice whose month holds no charge yet was untested
+        with now_at(2026, 11, 1, 9):
+            self.monthly()
+        with now_at(2026, 11, 5, 12):
+            expected = billing.Bill(date(2026, 11, 1), 0, 0, 0, 'open', date(2026, 12, 15), date(2026, 12, 30))
+            self.assertEqual(self.figs().open_bill, expected)
+            self.assertEqual(billing.figures_for(self.ws)[1].open_bill, expected)
+
     def test_a_charge_settled_after_its_months_bill_closed_goes_on_the_next_bill(self):
         self.monthly()
         first, late = self.upload(), self.upload()
@@ -826,6 +926,41 @@ class PaymentOrderTests(BillingCase):
             self.pay(800)
             self.assertEqual((self.figs().balance_cents, self.figs().paused), (0, None))
 
+    def two_bills_owed(self):
+        """October's and November's bills, $8 each, closed and unpaid: on 5 December October is past its pause day
+        (30 November) and November only due (it pauses from 30 December)."""
+        with now_at(2026, 10, 20, 12):
+            self.monthly()
+            self.end(self.upload(), Round.DONE)
+        with now_at(2026, 11, 1, 0, 1):
+            billing.sweep()
+        with now_at(2026, 11, 20, 12):
+            self.end(self.upload(), Round.DONE)
+        with now_at(2026, 12, 1, 0, 1):
+            billing.sweep()
+
+    def test_a_payment_goes_against_the_oldest_bill_still_owed_first_and_lifts_its_pause(self):
+        # refutation BC-r3-3-1: every payment test met at most one bill still owed, so a payment against the newest
+        # bill first - November's, not yet due, paid; October's left overdue and uploads paused - passed the suite
+        self.two_bills_owed()
+        with now_at(2026, 12, 5, 9):
+            self.assertEqual((self.figs().paused, self.figs().unpaid_bill.period), ('bill_overdue', date(2026, 10, 1)))
+            payment = self.pay(800)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                             [(800, date(2026, 10, 1))])
+            current = self.figs()
+            self.assertEqual((current.paused, current.unpaid_bill.period), (None, date(2026, 11, 1)))
+            billing.check_upload(self.membership())  # admitted: the overdue bill is paid
+
+    def test_a_payment_beyond_the_oldest_bill_goes_against_the_next_and_the_rest_into_the_balance(self):
+        self.two_bills_owed()
+        with now_at(2026, 12, 5, 9):
+            payment = self.pay(2000)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                             [(800, date(2026, 10, 1)), (800, date(2026, 11, 1)), (400, None)])
+            current = self.figs()
+            self.assertEqual((current.balance_cents, current.paused, current.unpaid_bill), (400, None, None))
+
 
 # --- the operators' acts and an owner's (R4-5, R4-15) -------------------------------------------------------------------
 
@@ -982,6 +1117,15 @@ class ActTests(BillingCase):
         event = models.AuditEvent.objects.get(event='billing.method_changed')
         self.assertEqual((event.actor_id, event.data), (self.owner.pk, {'from': 'prepaid', 'to': 'monthly'}))
 
+    def test_funds_requests_are_newest_first(self):
+        # refutation BC-r3-3-5: every reader of funds_requests() held one request, so oldest first survived the suite
+        account = billing.account_for(self.ws, create=True)
+        made = []
+        for day in (2, 3):
+            with now_at(2026, 11, day, 9):
+                made.append(billing.request_funds(account, amount_cents=800, by=self.owner, client_key=uuid.uuid4()))
+        self.assertEqual([row.pk for row in billing.funds_requests(account)], [made[1].pk, made[0].pk])
+
 
 # --- a bill's figures after a refund split off a part-paid bill (refutation BC-r1-0-4, BC-r1-2-6) ---------------------
 
@@ -1084,6 +1228,21 @@ class TwoPracticesTests(BillingCase):
         self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
                          [(800, date(2026, 11, 1)), (1200, None)])
 
+    def test_one_owners_funds_request_key_on_another_practice_is_refused_and_writes_nothing(self):
+        # refutation BC-r3-3-5: without the other-practice arm the second practice's request answered the first's as
+        # its replay - its id and amount in the other practice's answer - and was never written
+        other = f.workspace('Synthetic second billing practice')
+        models.Membership.objects.create(user=self.owner, workspace=other, role=models.Membership.OWNER)
+        first_account = billing.account_for(self.ws, create=True)
+        second_account = billing.account_for(other, create=True)
+        key = uuid.uuid4()
+        billing.request_funds(first_account, amount_cents=800, by=self.owner, client_key=key)
+        counts = (models.FundsRequest.objects.count(), Ledger.objects.count(), models.AuditEvent.objects.count())
+        with self.assertRaisesMessage(ValueError, 'That key names another act.'):
+            billing.request_funds(second_account, amount_cents=1600, by=self.owner, client_key=key)
+        self.assertEqual((models.FundsRequest.objects.count(), Ledger.objects.count(),
+                          models.AuditEvent.objects.count()), counts)
+
 
 # --- the figures' budget and the ledger's pages -------------------------------------------------------------------------
 
@@ -1120,6 +1279,40 @@ class FiguresAndLedgerTests(BillingCase):
         self.assertEqual(sorted(seen), sorted(Ledger.objects.values_list('pk', flat=True)))
         self.assertEqual(len(seen), len(set(seen)))
         self.assertEqual(billing.ledger_page(account, before='not a cursor'), ([], None))
+
+    def test_a_row_on_a_monthly_bill_moves_no_balance_and_every_page_says_so(self):
+        # refutation BC-r3-3-3: the test above pages five bonuses, none on a bill, so counting the bill's rows into a
+        # page's first balance, or taking an on-bill row off the running balance, left the suite green. Each read of
+        # the clock moves 1 ms, so every row has a time of its own (ids are UUIDs: equal times order at random), and
+        # the bill still owes $6 at the newest row (a bill paid in full sums to 0, which one page cannot tell from none)
+        ticks = (at(2026, 11, 20, 12) + timedelta(milliseconds=n) for n in range(10 ** 6))
+        with mock.patch('django.utils.timezone.now', side_effect=ticks):
+            self.bonus(1600)
+            account = self.monthly()
+            a, b, c, d = (self.upload() for _ in range(4))
+            for enc in (a, b, c, d):  # A and B from the balance, C and D on November's bill
+                self.end(enc, Round.DONE)
+            self.pay(1200, account=account)  # the $16 bill owes $4
+            charge = Ledger.objects.get(kind=billing.DOCUMENT_CHARGE, encounter=c)
+            billing.refund_document(account, entry=charge, reason='uploaded_by_mistake', **self.acts())  # $4 + $4
+            self.end(self.upload(), Round.DONE)  # $4 of balance: on the bill
+            self.pay(1000, account=account)  # $8 to the bill, $2 into the balance
+            self.end(self.upload(), Round.DONE)  # $6 of balance: on the bill, unpaid
+            expected = [600, 600, 400, 400, 400, 0, 0, 0, 0, 0, 800, 1600, 1600]
+            rows, _ = billing.ledger_page(account)
+            self.assertEqual([(row.on_bill, row.balance_after_cents) for row in rows],
+                             list(zip([True, False, True, True, False, True, True, True, True, False, False, False,
+                                       False], expected)))
+            self.assertEqual(rows[0].balance_after_cents, billing.figures(account).balance_cents)
+            for limit in (1, 2, 3):
+                with self.subTest(limit=limit):
+                    paged, cursor = [], None
+                    while True:
+                        rows, cursor = billing.ledger_page(account, before=cursor, limit=limit)
+                        paged += [row.balance_after_cents for row in rows]
+                        if cursor is None:
+                            break
+                    self.assertEqual(paged, expected)
 
 
 # --- billing off: release 3's behaviour (G1) and D358 -------------------------------------------------------------------
@@ -1196,7 +1389,10 @@ class RoundColumnsTests(BillingCase):
     jobs carrying a stop request were made), and an audit row's within event, encounter_id and created_at (a
     destroyed document's done round, as its kept coding.round_done row records it: refutation BC-r2-3-2 - never the
     row's data, which holds the round's counts). Every public function of billing is driven, on a ledger holding
-    each kind of row and a destroyed document. A regex over the statements' text saw only the bare table's columns -
+    each kind of row and a destroyed document - the sweep's bill close and overdue record in the second test, where
+    an audit row's workspace_id and data are allowed only in a statement pinned to billing's own
+    billing.bill_overdue (refutation BC-r3-3-7: no test closed a bill here, so both monthly bodies of the sweep ran
+    unrecorded). A regex over the statements' text saw only the bare table's columns -
     10 of the 44 statements hold the rounds as an aliased subquery - and a query that loads whole rows names none of
     their content in billing's source, so SourceRuleTests' scan of names cannot see it either."""
     ALLOWED = {'studio_codinground': {'number', 'state', 'finished_at', 'encounter_id'},
@@ -1249,10 +1445,55 @@ class RoundColumnsTests(BillingCase):
         read(billing.worker_start)
         self.assertEqual(sorted(set(Ledger.objects.values_list('kind', flat=True))),
                          sorted(set(billing.LEDGER_KINDS)))  # every kind of row was written and read
-        # no bill closed here, so _overdue_bills - which reads billing's own overdue event's period, never a coding
-        # event's data - sent no statement: an audit row's columns are the trace's alone
+        # no bill closed here: the sweep's bill close and overdue record are the next test's (refutation BC-r3-3-7)
         self.assertEqual(models.MonthlyBill.objects.count(), 0)
         self.assertTrue(all(named.values()), named)  # the recording saw billing read rounds, jobs and audit rows
+        for table, allowed in self.ALLOWED.items():
+            self.assertLessEqual(named[table], allowed, (table, sorted(named[table] - allowed)))
+
+    OWN_EVENT, OWN_COLUMNS = 'billing.bill_overdue', {'workspace_id', 'event', 'data'}
+
+    @staticmethod
+    def pinned_event(compiler):
+        """The audit event a compiled (sub)query's own WHERE pins with event = '<text>' at its top AND level."""
+        where = compiler.query.where
+        if where.negated or where.connector != 'AND':
+            return None
+        for child in where.children:
+            lhs = getattr(child, 'lhs', None)
+            if (isinstance(child, Exact) and isinstance(lhs, Col) and lhs.target.model is models.AuditEvent
+                    and lhs.target.column == 'event' and isinstance(child.rhs, str)):
+                return child.rhs
+        return None
+
+    def test_the_sweeps_bill_close_and_overdue_record_read_billings_own_event_only(self):
+        """Refutation BC-r3-3-7: the first test closes no bill, so the sweep's two monthly bodies ran there
+        unrecorded - a read of a round's content added to either passed both guards. Here both run: October's bill
+        closes unpaid, then its pause day's overdue record - whose statement reads billing's own
+        billing.bill_overdue rows (the practice, the event, data's period), the one audit read beyond the trace's
+        columns, allowed only where its WHERE pins that event."""
+        named, own = {table: set() for table in self.ALLOWED}, set()
+        compile_column = Col.as_sql
+
+        def recorded(col, compiler, conn):
+            meta = getattr(getattr(col.target, 'model', None), '_meta', None)
+            if meta is not None and meta.db_table in named:
+                own_row = meta.db_table == 'studio_auditevent' and self.pinned_event(compiler) == self.OWN_EVENT
+                (own if own_row else named[meta.db_table]).add(col.target.column)
+            return compile_column(col, compiler, conn)
+
+        with now_at(2026, 10, 5, 12):
+            self.monthly()
+            enc = self.upload()
+        with now_at(2026, 10, 20, 12):
+            self.end(enc, Round.DONE)  # on October's bill
+        with mock.patch.object(Col, 'as_sql', recorded):
+            with now_at(2026, 11, 1, 0, 1):
+                closed = billing.sweep()  # October's bill closes, unpaid
+            with now_at(2026, 11, 30, 0, 1):
+                overdue = billing.sweep()  # its pause day: the overdue record
+        self.assertEqual((closed['bills_closed'], overdue['bills_overdue']), (1, 1))  # both bodies ran
+        self.assertEqual(own, self.OWN_COLUMNS)  # its practice, its event, its period: billing's own row
         for table, allowed in self.ALLOWED.items():
             self.assertLessEqual(named[table], allowed, (table, sorted(named[table] - allowed)))
 
