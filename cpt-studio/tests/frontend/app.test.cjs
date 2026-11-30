@@ -3542,7 +3542,7 @@ test('L5-2: an open export dialog follows each read of its document - an approva
     t.mock.timers.tick(app.pollDelay(0, 0));
     await settle(() => app.state.doc === done);
     assert.equal(app.state.doc, done, 'the poll read the finished review');
-    assert.equal(element('#exportStatus').textContent, app.exportStatusText(done), 'the dialog still says nothing can be downloaded');
+    assert.equal(element('#exportStatus').textContent, app.exportStatusText(done), 'the dialog says what the finished review allows');
     assert.equal(element('#exportStatus').classList.contains('reviewed'), false);
     assert.deepEqual(offered(element), ['draft pdf']);
   });
@@ -10858,4 +10858,35 @@ test('R4 (CU): the open phone drawer holds the focus - the rest of the page is i
   open();
   fire('menuButton click');
   assert.equal(page.inert(), false, 'pressed again: live');
+});
+
+test('R4 (CU): the export dialog that offers the record bundle never says nothing can be downloaded - a coding review failed after an earlier PDF, an earlier document with a release 1 file (CU-r3-0-0)', async () => {
+  // #exportStatus says what can be downloaded (CORE-UX-DESIGN.md section 8) and the dialog always offers the record
+  // bundle (C35): where the readiness allows no report, the status says the bundle can be downloaded, the blocker after it
+  const session = fixture('session.json');
+  const failed = fixture('encounter-failed.json');
+  const pdf = { id: 'f7100000-0000-4000-8000-0000000000c9', kind: 'draft', fmt: 'pdf', filename: 'CPT-Studio-draft-r1-20261120T065500.pdf',
+    generated_at: '2026-11-20T06:55:00Z', download_url: '/api/reports/f7100000-0000-4000-8000-0000000000c9/download', current: false };
+  const after = { ...clone(failed), round: { ...clone(failed.round), number: 2, trigger: 'answers' }, reports: [pdf] };
+  const earlier = { ...fixture('encounter-earlier.json'), reports: [{ ...pdf, id: 'fb100000-0000-4000-8000-0000000000c9', fmt: 'txt',
+    filename: 'CPT-Studio-draft-r1-20261101T095000.txt', download_url: '/api/reports/fb100000-0000-4000-8000-0000000000c9/download' }] };
+  let serial = 990;
+  for (const doc of [after, earlier]) {
+    await withPage({}, async ({ element }) => {
+      serial += 1;
+      Object.assign(app.state, { session, doc, route: { name: 'doc', id: doc.id }, routeSerial: serial, docKey: '', viewerKey: app.viewerKey(doc) });
+      assert.equal(app.exportOffered(doc), true, `${doc.state}: the heading offers the export dialog`);
+      click('[data-action]', { action: 'export' });
+      assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => `${kind} ${fmt} ${disabled ? 'waits' : 'offered'}`),
+        ['draft pdf waits', 'approved pdf waits'], `${doc.state}: no report can be made`);
+      assert.equal(element('#exportDialog [data-action="bundle"]').disabled, false, `${doc.state}: the bundle is offered`);
+      const said = element('#exportStatus').textContent;
+      assert.doesNotMatch(said, /Nothing can be downloaded/, `${doc.state}: ${said}`);
+      assert.equal(said, `No report can be made yet. The record bundle can be downloaded. Before the approved report: ${doc.readiness.blockers.join(' ')}`, doc.state);
+    });
+  }
+  assert.equal(app.exportStatusText({ readiness: { draft: false, approved: false, blockers: [] } }), 'No report can be made yet. The record bundle can be downloaded.');
+  // a document that allows the draft keeps release 3's sentence, as the approved report's does
+  assert.equal(app.exportStatusText(fixture('encounter-ready.json')), 'Draft only: the codes are the coding review\'s, not approvals. Before the approved report: No code has been approved.');
+  assert.equal(app.exportStatusText(fixture('encounter-reviewed.json')), 'At least one code is approved. The approved report lists only approved codes, with who approved them and when.');
 });

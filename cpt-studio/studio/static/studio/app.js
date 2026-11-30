@@ -1313,7 +1313,8 @@ function exportStatusText(doc) {
   const readiness = record(doc?.readiness);
   const blockers = strings(readiness.blockers);
   if (readiness.approved === true) return 'At least one code is approved. The approved report lists only approved codes, with who approved them and when.';
-  const head = readiness.draft === true ? 'Draft only: the codes are the coding review\'s, not approvals.' : 'Nothing can be downloaded yet.';
+  // the dialog always offers the record bundle (CU-r3-0-0)
+  const head = readiness.draft === true ? 'Draft only: the codes are the coding review\'s, not approvals.' : 'No report can be made yet. The record bundle can be downloaded.';
   return blockers.length ? `${head} Before the approved report: ${blockers.join(' ')}` : head;
 }
 
