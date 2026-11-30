@@ -52,6 +52,9 @@ const OTHER_PRACTICE_TEXT = 'This page shows another practice than the one you a
 const UNCONFIRMED_TEXT = 'The server did not confirm the request. Try again: the same request is never sent twice.';
 const UNCONFIRMED_CHANGE_TEXT = 'The server did not confirm the change. The Billing view shows what it says now.';
 const SWITCH_STALE_TEXT = 'Nothing was changed: the Billing view changed while you were asked. Read what it shows now, then choose again.';
+const ANSWERED_TEXT = 'Your earlier request for this amount is already answered: CPT Studio recorded its payment. Send the request '
+  + 'again to ask for more.';
+const NEW_REQUEST_TEXT = 'A request you send now is a new one.';
 const AMOUNT_HELP = 'Type the amount in dollars, for example 80, or choose one of the amounts above.';
 const SENDING_TEXT = 'Sending your request…';
 // The words for a member the server's can_act does not let act: true whether the role or a closed practice is why
@@ -514,11 +517,14 @@ function requestsMarkup(requests) {
     + '</tbody></table></section>';
 }
 
+function receivedText(request) {
+  return `CPT Studio received your practice's request for ${money(request.amount_cents)} on ${whenText(request.at)}.`;
+}
+
 function requestNotice(block) {
   const request = readRequest(block.funds_request);
   if (!request || request.answered) return '';
-  return notice('info', escapeHtml(`CPT Studio received your practice's request for ${money(request.amount_cents)} on ${whenText(request.at)}. `
-    + 'It sends your practice the payment details. Each payment it records shows in Account activity.'),
+  return notice('info', escapeHtml(`${receivedText(request)} It sends your practice the payment details. Each payment it records shows in Account activity.`),
   ' data-billing-notice="request"');
 }
 
@@ -837,7 +843,19 @@ function createBilling({ registry, document: page, location: address, Observer, 
     if (!isBlock(block) || !prepaidOwner(block)) return false;
     const dialog = fundsDialog();
     if (!dialog) return false;
-    if (!state.funds.busy) dialog.innerHTML = fundsMarkup(block, state.funds.chosen);
+    const funds = state.funds;
+    if (!funds.busy) {
+      const opening = !dialog.open;
+      dialog.innerHTML = fundsMarkup(block, funds.chosen);
+      // a key kept for an amount whose request the block now shows (the newest request, made after the key): that
+      // request reached CPT Studio, so the key is dropped and the member is told that a request sent now is a new one
+      const newest = readRequest(block.funds_request);
+      const kept = opening && newest ? funds.keys.get(newest.amount_cents) : null;
+      if (kept && kept.after !== newest.id) {
+        funds.keys.delete(newest.amount_cents);
+        showFormText(dialog, '.billing-status', `${receivedText(newest)} ${NEW_REQUEST_TEXT}`);
+      }
+    }
     if (!dialog.open) dialog.showModal();
     dialog.querySelector?.('input[name="billingAmount"]:checked')?.focus?.();
     return true;
@@ -879,8 +897,9 @@ function createBilling({ registry, document: page, location: address, Observer, 
       showFormText(form, '.billing-error', AMOUNT_HELP);
       return;
     }
-    if (!funds.keys.has(cents)) funds.keys.set(cents, newClientKey(random));
-    funds.key = funds.keys.get(cents);
+    // each key remembers the newest request the block showed when it was made (openFunds)
+    if (!funds.keys.has(cents)) funds.keys.set(cents, { key: newClientKey(random), after: readRequest(block.funds_request)?.id ?? null });
+    funds.key = funds.keys.get(cents).key;
     funds.chosen = cents;
     funds.busy = true;
     const practice = state.practice;
@@ -895,9 +914,12 @@ function createBilling({ registry, document: page, location: address, Observer, 
     // the page moved to another practice while the request was sent (the move waited for its answer): what was written
     // for the first practice is forgotten and its dialog closed, so nothing of it is ever sent for the second
     if (state.practice !== practice) leavePractice();
-    const confirmed = (answer.status === 201 || answer.status === 200) && readRequest(answer.body?.funds_request) !== null
+    const request = answer.body?.funds_request;
+    const confirmed = (answer.status === 201 || answer.status === 200) && readRequest(request) !== null
       && typeof answer.body?.message === 'string' && answer.body.message.trim() !== '';
-    if (confirmed) {
+    // the key reached a request already answered (sent again after its answer was lost, once CPT Studio recorded its
+    // payment): no new request was made, and the member is told so; the next Send is a new request
+    if (confirmed && request.answered !== true) {
       forgetKeys();
       funds.chosen = null;
       closeFunds();
@@ -905,9 +927,10 @@ function createBilling({ registry, document: page, location: address, Observer, 
       await refreshView();
       return;
     }
-    const unknown = answer.status === 0 || answer.status >= 500 || (answer.status >= 200 && answer.status < 300);
+    const unknown = !confirmed && (answer.status === 0 || answer.status >= 500 || (answer.status >= 200 && answer.status < 300));
     if (!unknown) forgetKeys();
-    const text = answer.status >= 200 && answer.status < 300 ? UNCONFIRMED_TEXT : answerText(answer.status, answer.body);
+    const text = confirmed ? ANSWERED_TEXT
+      : answer.status >= 200 && answer.status < 300 ? UNCONFIRMED_TEXT : answerText(answer.status, answer.body);
     // the right to add funds ended while the request was sent: its dialog closes now. A dialog no longer open - closed so,
     // by a move to another practice, or by a second Escape (a cancel the browser lets no page refuse) - cannot show its
     // answer, which is then the page's toast
@@ -1027,7 +1050,7 @@ if (typeof module !== 'undefined' && module.exports) {
     FUNDS_CHOSEN, BILLING_URL, CSV_URL, FUNDS_URL, METHOD_URL, VIEW, VIEW_TITLE, DIALOG_ID, KNOW, READ_ONLY, PAUSED_HEAD,
     PAUSED_FUNDS, PAUSED_BILL, ASK_FUNDS, ASK_BILL, NOTHING_PAID, OFF_TEXT, LOADING_TEXT, UNREADABLE_TEXT,
     OTHER_PRACTICE_TEXT, UNCONFIRMED_TEXT, UNCONFIRMED_CHANGE_TEXT, AMOUNT_HELP, OFFLINE_TEXT, OUTDATED_TEXT, MINUS,
-    SWITCH_STALE_TEXT,
+    SWITCH_STALE_TEXT, ANSWERED_TEXT, NEW_REQUEST_TEXT, receivedText,
   };
 }
 

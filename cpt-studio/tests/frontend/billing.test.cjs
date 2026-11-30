@@ -235,7 +235,7 @@ function everyMarkup() {
   for (const text of [billing.OFF_TEXT, billing.LOADING_TEXT, billing.UNREADABLE_TEXT, billing.OTHER_PRACTICE_TEXT]) markups.push(billing.messageMarkup(text, true));
   for (const status of [0, 400, 401, 403, 404, 409, 429, 500, 503]) markups.push(billing.answerText(status, null));
   markups.push(billing.answerText(409, { error_code: 'client_outdated' }), billing.UNCONFIRMED_TEXT, billing.AMOUNT_HELP,
-    billing.SWITCH_STALE_TEXT);
+    billing.SWITCH_STALE_TEXT, billing.ANSWERED_TEXT, `${billing.receivedText(request())} ${billing.NEW_REQUEST_TEXT}`);
   return markups;
 }
 
@@ -697,6 +697,55 @@ test('a key is kept for each amount until the server answers, and a typed amount
   await typed.instance.submitFunds(fakeForm({ other: '96.00' }));
   assert.deepEqual(typed.calls.map(call => call.options.json.amount_cents), [9600, 9600]);
   assert.equal(typed.calls[1].options.json.client_key, typed.calls[0].options.json.client_key);
+});
+
+test('a kept key never lets an old request answer for a new one', async () => {
+  // R1's answer was lost but the server recorded it (CB-r1-1-3). (a) Sent again once R1 is answered, the key reaches R1:
+  // no new request was made, so the member is told so, and the next Send is a new request
+  const r1 = request({ id: 'f1000000-0000-4000-8000-000000000001' });
+  const ui = harness({ answers: [{ offline: true }, { status: 200, body: funds({ funds_request: { ...r1, answered: true } }) },
+    { status: 201, body: funds({ funds_request: request({ id: 'f1000000-0000-4000-8000-000000000002' }) }) }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  const form = fakeForm();
+  await ui.instance.submitFunds(form);
+  await ui.instance.submitFunds(form);
+  assert.equal(ui.calls[1].options.json.client_key, ui.calls[0].options.json.client_key);
+  assert.equal(form.parts['.billing-error'].textContent, billing.ANSWERED_TEXT);
+  assert.deepEqual(ui.toasts, []);
+  assert.equal(ui.appended[0].open, true);
+  await ui.instance.submitFunds(form);
+  assert.notEqual(ui.calls[2].options.json.client_key, ui.calls[0].options.json.client_key);
+  assert.deepEqual(ui.toasts, [funds().message]);
+  // (b, c) the block shows R1 - the newest request, of the kept key's amount, made after the key: the dialog opened
+  // again says it was received and drops the key, so a Send now is a new request. A payment recorded naming no request
+  // leaves R1 unanswered, so (a) alone could not see it
+  const shown = harness({ answers: [{ offline: true }, { offline: true }] });
+  shown.instance.start();
+  shown.instance.openFunds();
+  await shown.instance.submitFunds(fakeForm());
+  shown.instance.closeFunds();
+  const status = fakeElement();
+  shown.appended[0].querySelector = selector => (selector === '.billing-status' ? status : null);
+  shown.push(session(block({ funds_request: { ...r1, at: '2026-11-30T10:01:00Z' } })));
+  shown.instance.openFunds();
+  assert.equal(status.textContent, "CPT Studio received your practice's request for $80.00 on 30 Nov 2026, 10:01 UTC. A request you send now is a new one.");
+  assert.equal(status.hidden, false);
+  await shown.instance.submitFunds(fakeForm());
+  assert.notEqual(shown.calls[1].options.json.client_key, shown.calls[0].options.json.client_key);
+  // controls: the newest request is the one there when the key was made, or one of another amount - the key stays (C16)
+  const before = request({ id: 'f1000000-0000-4000-8000-000000000009' });
+  for (const newest of [before, { ...r1, amount_cents: 4000 }]) {
+    const kept = harness({ start: session(block({ funds_request: before })), answers: [{ offline: true }, { offline: true }] });
+    kept.instance.start();
+    kept.instance.openFunds();
+    await kept.instance.submitFunds(fakeForm());
+    kept.instance.closeFunds();
+    kept.push(session(block({ funds_request: newest })));
+    kept.instance.openFunds();
+    await kept.instance.submitFunds(fakeForm());
+    assert.equal(kept.calls[1].options.json.client_key, kept.calls[0].options.json.client_key, JSON.stringify(newest));
+  }
 });
 
 test('an answer of 2xx that does not confirm the request keeps its key, so a resend reaches the same request', async () => {
