@@ -427,7 +427,10 @@ test('an unpaid closed bill names its pause day while uploads are not paused, in
 
 test('"Using credit: $X of $Y" shows while the server\'s credit in use is above zero, never capped at the limit', () => {
   const lowered = block({ credit_limit_cents: 0, credit_used_cents: 800, balance_cents: 0, held_cents: 800, available_cents: -800, documents_left: 0, state: 'paused', paused: 'funds', can_upload: false });
-  for (const markup of [billing.noticesMarkup(lowered), billing.prepaidSummary(lowered)]) assert.match(markup, /Using credit: \$8\.00 of \$0\.00\./);
+  for (const markup of [billing.noticesMarkup(lowered), billing.prepaidSummary(lowered), billing.priceMarkup(lowered)]) assert.match(markup, /Using credit: \$8\.00 of \$0\.00\./);
+  // the upload line while uploads are paused for funds names it with the figures it gives (CB-r1-0-3)
+  assert.match(billing.priceMarkup(lowered), /the price of one document is <b class="billing-figure" data-billing-figure="price">\$8\.00<\/b>\. <span data-billing-figure="in-use">Using credit: \$8\.00 of \$0\.00\.<\/span> Add funds in Billing first\./);
+  assert.match(billing.priceMarkup({ ...lowered, can_act: false }), /<span data-billing-figure="in-use">Using credit: \$8\.00 of \$0\.00\.<\/span> /);
   const over = block({ credit_limit_cents: 1600, credit_used_cents: 2400 });
   assert.match(billing.prepaidSummary(over), /Using credit: \$24\.00 of \$16\.00\./);
   assert.match(billing.priceMarkup(block({ credit_used_cents: 400 })), /Using credit: \$4\.00 of \$16\.00\./);

@@ -251,6 +251,11 @@ function inUseText(block) {
   return `Using credit: ${money(block.credit_used_cents)} of ${money(block.credit_limit_cents)}.`;
 }
 
+function inUseSpan(block) {
+  const inUse = inUseText(block);
+  return inUse ? ` <span data-billing-figure="in-use">${escapeHtml(inUse)}</span>` : '';
+}
+
 // Whether the server's bill still has something owed on it: not paid, and what is paid on it below its amount (the
 // server keeps this month's bill open while its month runs, however much of it is paid) - two served figures compared
 function owed(bill) {
@@ -328,7 +333,7 @@ function priceMarkup(block) {
     let inner = '<b>Uploads are paused.</b>';
     if (block.paused === 'funds') {
       inner += ` What is available is ${figure('available', block.available_cents)}, and the price of one document is `
-        + `${figure('price', block.price_cents)}. ${escapeHtml(prepaidOwner(block) ? 'Add funds in Billing first.' : ASK_FUNDS)}`;
+        + `${figure('price', block.price_cents)}.${inUseSpan(block)} ${escapeHtml(prepaidOwner(block) ? 'Add funds in Billing first.' : ASK_FUNDS)}`;
     } else if (block.paused === 'bill_overdue') {
       inner += ` ${escapeHtml(PAUSED_BILL)}${block.can_act === true ? '' : ` ${escapeHtml(ASK_BILL)}`}`;
     }
@@ -342,9 +347,8 @@ function priceMarkup(block) {
   } else {
     inner += ' It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish.';
     const left = block.documents_left === 0 ? 'not enough for one document' : documentsText(block.documents_left);
-    inner += ` Available: ${figure('available', block.available_cents)}${left ? `, ${left === 'not enough for one document' ? left : `enough for ${left}`}` : ''}.`;
-    const inUse = inUseText(block);
-    if (inUse) inner += ` <span data-billing-figure="in-use">${escapeHtml(inUse)}</span>`;
+    inner += ` Available: ${figure('available', block.available_cents)}${left ? `, ${left === 'not enough for one document' ? left : `enough for ${left}`}` : ''}.`
+      + inUseSpan(block);
   }
   return `<p class="billing-price">${inner}</p>`;
 }
