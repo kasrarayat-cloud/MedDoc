@@ -1444,9 +1444,16 @@ funded across installs.
   the amount (`billing_grant_nonce`) - and never of what it does not: not the
   declaration's commit (an amendment moves it while the line stays) nor the
   bonus reason (the line names none). Lane BC's ledger keeps one row a nonce
-  (`idem_key` `nonce:<uuid>`), so the act run again - with another reason, or
-  after the declaration was amended and committed again - writes no second
-  bonus; the first run's reason is the one the practice reads. A line in
+  (`idem_key` `nonce:<uuid>`), so the act run again writes no second bonus.
+  With the same reason (after an amendment of the declaration too) the
+  command answers `1 already granted by this reference` and exits 0. With
+  another reason it refuses (`This grant reference already granted a
+  practice another amount, reason or note; nothing was granted.`, exit 1:
+  lane BC's writer refuses a key reused for another act, and lane BS's
+  command checks the row it is answered with), and the phase fails,
+  `manage billing_grant failed (exit 1)`, with nothing granted (round 3 of
+  lane RL, RL-r3-0-3). Either way the first run's reason is the one the
+  practice reads. A line in
   another declaration is another grant: renaming the declaration's file
   (`git mv`) makes it a new one, so an approved line is never moved to a new
   path to run it twice.

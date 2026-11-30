@@ -9787,7 +9787,9 @@ def manage_argv(ctx, args, entry) -> list:
         # NEEDS.md item 1 asks the lead to freeze it in the contract) - one practice, one bonus, its --grant-ref fixed
         # by the approval line (billing_grant_ref), so the act run again - with any reason, after any amendment of the
         # declaration - writes no second one (round 1, RL-r1-0-1: a --nonce and an --authorization-ref, which the
-        # command does not take, made every grant exit 2)
+        # command does not take, made every grant exit 2). Round 3 (RL-r3-0-3): with the same reason the command
+        # answers it as already granted (exit 0); with another it refuses it (exit 1, nothing granted), which fails the
+        # phase - the reference already names another act
         return [*command, '--workspace', args.workspace_id, '--amount-cents', str(args.amount_cents),
                 '--bonus-reason', args.bonus_reason, '--grant-ref', billing_grant_ref(ctx, args), *reason,
                 '--by', args.by]
@@ -9903,8 +9905,9 @@ def billing_grant_nonce(ctx, args) -> str:
     does not fix: not the declaration's commit, which an amendment moves while the line stays, and not the bonus
     reason, which the line does not name (round 1, RL-r1-0-0: one line let eight distinct nonces run, four reasons
     under each of two commits). So one approval line is one bonus, whatever reason it is run with and under whichever
-    of the declaration's commits; a line in another declaration (another path, a renamed file included) is another
-    grant. With no declaration known, no grant (authorization_of refuses)."""
+    of the declaration's commits - run again with another reason, lane BS's command refuses it, exit 1 and nothing
+    granted (round 3 of lane RL, RL-r3-0-3) - and a line in another declaration (another path, a renamed file
+    included) is another grant. With no declaration known, no grant (authorization_of refuses)."""
     authorization_of(ctx)
     return str(uuid.uuid5(GRANT_NONCE_NAMESPACE, '\n'.join(
         ('billing-grant', door_of(ctx)['declaration'], args.workspace_id, str(args.amount_cents)))))

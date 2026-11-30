@@ -20,8 +20,10 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
 - manage billing-grant gives one bonus (one of the bonus amounts, one of its reasons) into one practice, only when the
   committed declaration approves it ("Approved: --billing-grant <workspace> <amount-cents>") and the serving pair runs
   billing (record or enforce) in one mode, which its one-shot is given; its nonce is fixed by what the approval line
-  names - the declaration's path, the practice and the amount - so the act run again, with another reason or after an
-  amendment of the declaration, writes no second bonus. Every refusal comes before anything runs.
+  names - the declaration's path, the practice and the amount - so the act run again writes no second bonus: with the
+  same reason (after an amendment of the declaration too) lane BS's command answers it as already granted, exit 0,
+  and with another reason it refuses it, exit 1 and nothing granted, which fails the phase (round 3, RL-r3-0-3).
+  Every refusal of the installer's own comes before anything runs.
 - The vhost (deploy/nginx/cpt-quillmd-https.conf, which release 4 does not change: the plan's R4-10) admits billing's
   routes as they are: each is served by the one proxied location with the 64 KiB body limit, a POST counted in the
   write zone and nothing else, a read in the site-wide zone.
@@ -767,15 +769,24 @@ class BillingGrantTests(TemporaryDirectoryTest):
                                             'billing_mode': 'enforce'})
         self.assertNotIn('synthetic-secret', repr(details))
         self.assertIn('billing-grant', details['summary'])
-        # the same act again under the same declaration: the same nonce, so the command writes no second bonus
-        again = GrantWorld(self.tmp, declared=self.APPROVED)
+        # the same act again under the same declaration: the same nonce, so the command writes no second bonus - lane
+        # BS's command answers the reference's bonus as already granted, exit 0 (round 3, RL-r3-0-3: its real answer)
+        again = GrantWorld(self.tmp, declared=self.APPROVED, output=(
+            f'Billing grant R4 grant {nonce}: a bonus of $40.00 recorded for 0 practice(s); 1 already granted by this '
+            f'reference: {WORKSPACE}.\n').encode())
         again.run(*self.GRANT)
         self.assertEqual(again.acts(), world.acts())
         # round 1, RL-r1-0-0: nor with another reason, after an amendment moved the declaration's commit - the line
-        # approves one bonus, so the act runs with the one nonce (the reason is the command's, the nonce the line's)
-        other = GrantWorld(self.tmp, declared=self.APPROVED)
-        with mock.patch.object(r1, 'COMMIT', 'e' * 40):
+        # approves one bonus, so the act runs with the one nonce (the reason is the command's, the nonce the line's).
+        # Round 3, RL-r3-0-3: that re-run is no repeat, though - lane BC's writer refuses a key reused for another act
+        # and lane BS's command checks the row it is answered with, so the command refuses it (ANOTHER, exit 1,
+        # nothing granted) and the phase fails; the first run's reason stays the one the practice reads
+        other = GrantWorld(self.tmp, declared=self.APPROVED, exit_code=1, output=(
+            b'CommandError: This grant reference already granted a practice another amount, reason or note; nothing '
+            b'was granted.\n'))
+        with mock.patch.object(r1, 'COMMIT', 'e' * 40), self.assertRaises(install.InstallError) as refused:
             other.run(*['goodwill' if part == 'welcome' else part for part in self.GRANT])
+        self.assertIn('manage billing_grant failed (exit 1)', str(refused.exception))
         self.assertEqual(other.acts()[0][other.acts()[0].index('--grant-ref') + 1], f'R4 grant {nonce}')
 
     def test_the_nonce_is_what_the_approval_line_names_and_nothing_else(self):
@@ -1007,6 +1018,19 @@ class InstallMdSaysTests(unittest.TestCase):
                        "With billing `off` the pair is given this revision's price, which nothing reads while billing is off",
                        "a switch-back's earlier pair with billing on: its own revision's"):
             self.assertIn(phrase, self.said)
+
+    def test_a_grant_run_again_with_another_reason_is_refused_by_the_command(self):
+        # RL-r3-0-3: round 1 said the act run again "with another reason ... writes no second bonus", as a harmless
+        # repeat; lane BS's command refuses it (exit 1, nothing granted) and the phase fails
+        for phrase in ("With the same reason (after an amendment of the declaration too) the command answers `1 already "
+                       "granted by this reference` and exits 0",
+                       "With another reason it refuses (`This grant reference already granted a practice another amount, "
+                       "reason or note; nothing was granted.`, exit 1",
+                       "and the phase fails, `manage billing_grant failed (exit 1)`, with nothing granted",
+                       "Either way the first run's reason is the one the practice reads"):
+            self.assertIn(phrase, self.said)
+        self.assertNotIn('so the act run again - with another reason, or after the declaration was amended and committed '
+                         'again - writes no second bonus', self.said)
 
 
 if __name__ == '__main__':
