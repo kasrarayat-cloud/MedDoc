@@ -1175,6 +1175,9 @@ def contrast(foreground, background, opacity=1.0):
     high, low = sorted((luminance(blended), luminance(back)), reverse=True)
     return (high + 0.05) / (low + 0.05)
 
+# the phone drawer's buttons, each with the classes index.html draws it with (found repairing CU-r3-1-0)
+DRAWER_BUTTONS = (('menuButton', ('icon-button', 'mobile-menu')),)
+
 
 class ReleaseFourStylesheetTests(SimpleTestCase):
     def setUp(self):
@@ -1354,6 +1357,40 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         # the control: the reader sees the head's shape
         self.assertEqual([block for block, selector, found in css_rules('@media(max-width:520px){.a{b:c}\n.viewer-name{display:none}\n}')
                           if found.get('display') == 'none'], ['@media(max-width:520px)'])
+
+
+    def test_the_drawers_buttons_show_only_where_the_menu_is_a_drawer(self):
+        # Found repairing CU-r3-1-0: the menu button (class "icon-button mobile-menu") was hidden by a rule written before
+        # .icon-button's display:inline-flex, so the cascade (equal specificity: the later rule wins) showed it at every
+        # width - measured in Chromium at 861, 1024 and 1440 px - and a press there laid the drawer's backdrop over the
+        # view and made the view inert. Release 3 hid it above its drawer's width. Each button's display is read from every
+        # rule that can set it, in source order: single-class rules (equal specificity), in the page or a max-width block
+        index = (TEMPLATES / 'index.html').read_text(encoding='utf-8')
+
+        def display(rules, button, classes, width):
+            shown = None
+            for block, selector, found in rules:
+                for item in selector.split(','):
+                    tail = re.split(r'[\s>+~]+', item.strip())[-1]
+                    named = set(re.findall(r'\.([\w-]+)', tail)) & set(classes) or f'#{button}' in tail
+                    if 'display' not in found or not named:
+                        continue
+                    self.assertIn(item.strip(), {f'.{name}' for name in classes}, f'a rule this reader cannot place: {item}')
+                    media = re.fullmatch(r'@media\(max-width:(\d+)px\)', block)
+                    self.assertTrue(block == '' or media, f'a block this reader cannot place: {block}')
+                    if block == '' or width <= int(media.group(1)):
+                        shown = found['display']
+            return shown
+
+        for button, classes in DRAWER_BUTTONS:
+            with self.subTest(button):
+                self.assertRegex(index, rf'<button [^>]*class="{" ".join(classes)}" id="{button}"')
+                self.assertEqual({width: display(self.rules, button, classes, width) for width in (1440, 861, 860, 390)},
+                                 {1440: 'none', 861: 'none', 860: 'inline-flex', 390: 'inline-flex'})
+        # the control: the head's order, read as Chromium showed it
+        head = css_rules('.mobile-menu{display:none}\n.icon-button{display:inline-flex;min-width:44px}\n'
+                         '@media(max-width:860px){.mobile-menu{display:inline-flex}\n}')
+        self.assertEqual(display(head, 'menuButton', ('icon-button', 'mobile-menu'), 1440), 'inline-flex')
 
 
 class BrowserLogicTests(SimpleTestCase):
