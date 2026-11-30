@@ -701,6 +701,25 @@ test('a refused switch shows the server\'s sentence and changes nothing on the p
   assert.equal(ui.slots.get('billingLine').innerHTML, before);
 });
 
+test('a switch the server answers with success the page cannot read is never called a failure, and the view is read again', async () => {
+  for (const answer of [{ status: 200, body: { message: 'Your method is now pay as you go.' } }, { status: 200, body: { billing: monthly(), message: '' } },
+    { status: 204, body: null }]) {
+    const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, answer, { status: 200, body: billingPage({ billing: monthly() }) }] });
+    ui.instance.start();
+    const slot = fakeElement();
+    await ui.views.get('billing').render(slot);
+    await ui.instance.switchMethod('monthly', fakeElement());
+    assert.deepEqual(ui.toasts, [billing.UNCONFIRMED_CHANGE_TEXT], JSON.stringify(answer));
+    assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, billing.METHOD_URL, billing.BILLING_URL]);
+    assert.match(slot.innerHTML, /data-billing-method="monthly"><div class="billing-method-head"><h3>Pay as you go<\/h3><span class="billing-chip">Your method<\/span>/);
+  }
+  // any success with the block and a message is the change made
+  const ui = harness({ answers: [{ status: 201, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }] });
+  ui.instance.start();
+  await ui.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual(ui.toasts, ['Your method is now pay as you go.']);
+});
+
 test('the switch\'s sentences say what changes, from the server\'s figures', () => {
   assert.equal(billing.methodConfirmText(block(), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC). Your balance of $40.00 is used first when it covers the price.');
   for (const balance of [-400, 0]) {
@@ -811,7 +830,7 @@ test('the view reads GET /api/billing and draws the server\'s summary, ledger, b
   assert.match(html, /<h1>Billing<\/h1><p class="billing-lead">What your practice pays for CPT Studio: one flat price of <b>\$8\.00<\/b> per document\. It covers every coding review of that document: the first one, and any after your answers, a retry or a date correction\.<\/p>/);
   assert.match(html, /data-billing-figure="available">\$48\.00</);
   assert.equal((html.match(/<tr>/g) || []).length, 1 + everyRow().length + 1 + 1 + 1 + 1, 'header rows and one row for each entry');
-  assert.match(html, /<a class="billing-button billing-quiet" href="\/api\/billing\/activity\.csv" download>Download<\/a>/);
+  assert.match(html, /<a class="billing-button billing-quiet" href="\/api\/billing\/activity\.csv" download aria-label="Download the account activity as a spreadsheet file">Download<\/a>/);
   assert.match(html, /<td data-label="Month">November 2026<\/td>/);
   assert.match(html, /<td data-label="Payment">Recorded<\/td>/);
   assert.match(html, /<a href="#doc\/9d2c1f0e-0000-4000-8000-000000000003">Synthetic colonoscopy note<\/a>/);

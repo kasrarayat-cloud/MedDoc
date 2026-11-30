@@ -50,6 +50,7 @@ const OFF_TEXT = 'Billing is not on for this practice.';
 const UNREADABLE_TEXT = 'The billing figures could not be read. Reload the page and try again.';
 const OTHER_PRACTICE_TEXT = 'This page shows another practice than the one you are signed in to. Reload the page to see its billing.';
 const UNCONFIRMED_TEXT = 'The server did not confirm the request. Try again: the same request is never sent twice.';
+const UNCONFIRMED_CHANGE_TEXT = 'The server did not confirm the change. The Billing view shows what it says now.';
 const AMOUNT_HELP = 'Type the amount in dollars, for example 80, or choose one of the amounts above.';
 const SENDING_TEXT = 'Sending your request…';
 const READ_ONLY = "Only your practice's owners can add funds or change the method. You can read everything here.";
@@ -432,7 +433,7 @@ function activityMarkup(rows, next, problem = '') {
     : '<p class="billing-empty">Nothing yet. Your first upload or payment shows here.</p>';
   return '<section class="billing-card billing-activity" aria-labelledby="billingActivityTitle"><div class="billing-card-head">'
     + '<h2 id="billingActivityTitle">Account activity</h2>'
-    + `<a class="billing-button billing-quiet" href="${CSV_URL}" download>Download</a></div>`
+    + `<a class="billing-button billing-quiet" href="${CSV_URL}" download aria-label="Download the account activity as a spreadsheet file">Download</a></div>`
     + body
     + (next ? '<button type="button" class="billing-button billing-quiet" data-billing-act="more">Show more activity</button>' : '')
     + (problem ? `<p class="billing-error" role="alert">${escapeHtml(problem)}</p>` : '')
@@ -862,9 +863,13 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const answer = await ask(METHOD_URL, { method: 'POST', json: { method } });
     state.method.busy = false;
     setBusy(button, false);
-    const served = answer.status === 200 && isBlock(readBlock(answer.body?.billing)) && typeof answer.body?.message === 'string';
+    const accepted = answer.status >= 200 && answer.status < 300;
+    const served = accepted && isBlock(readBlock(answer.body?.billing)) && typeof answer.body?.message === 'string'
+      && answer.body.message.trim() !== '';
     if (!served) {
-      state.registry.toast(answerText(answer.status, answer.body));
+      // an answer of success the page cannot read may still be a change made: never "something went wrong" for it
+      state.registry.toast(accepted ? UNCONFIRMED_CHANGE_TEXT : answerText(answer.status, answer.body));
+      if (accepted) await refreshView();
       return;
     }
     state.registry.toast(answer.body.message);
@@ -931,7 +936,7 @@ if (typeof module !== 'undefined' && module.exports) {
     messageMarkup, fundsMarkup, methodConfirmText, createBilling, isRegistry, UNREADABLE, SLOTS, FUNDS_DOCUMENTS,
     FUNDS_CHOSEN, BILLING_URL, CSV_URL, FUNDS_URL, METHOD_URL, VIEW, VIEW_TITLE, DIALOG_ID, KNOW, READ_ONLY, PAUSED_HEAD,
     PAUSED_FUNDS, PAUSED_BILL, ASK_FUNDS, ASK_BILL, NOTHING_PAID, OFF_TEXT, LOADING_TEXT, UNREADABLE_TEXT,
-    OTHER_PRACTICE_TEXT, UNCONFIRMED_TEXT, AMOUNT_HELP, OFFLINE_TEXT, OUTDATED_TEXT, MINUS,
+    OTHER_PRACTICE_TEXT, UNCONFIRMED_TEXT, UNCONFIRMED_CHANGE_TEXT, AMOUNT_HELP, OFFLINE_TEXT, OUTDATED_TEXT, MINUS,
   };
 }
 
