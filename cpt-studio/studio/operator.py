@@ -401,9 +401,14 @@ def round_view(round_, *, content=False) -> dict:
     view = {'round': round_, 'cost': cost, 'unpriced': unpriced, 'runs': [run_view(run, content=content) for run in runs],
             'answer_count': len(answers), 'code_count': len(codes), 'question_count': len(questions),
             # release 4 (lane OP; the console design's round card): how many diagnoses the round stored - a count, shown
-            # with the content closed as the codes' count is; None for a round coded with ICD-10-CM off (no list kept)
+            # with the content closed as the codes' count is; None while it stores no list: a round made with ICD-10-CM
+            # off, or one made with it on that is not done (studio.jobs writes the list with the codes, round 1's OP-r1-0-2)
             'diagnosis_count': (len([item for item in round_.diagnoses if isinstance(item, dict)])
                                 if isinstance(round_.diagnoses, list) else None),
+            # the ICD-10 mode the round was made with (customer.round_icd10_mode: jobs.round_icd10, the reading the
+            # practice's page and reports share; its context only, no statement) - None only for a round made with
+            # ICD-10-CM off, so the card says "off" for that round alone
+            'icd10_mode': customer.round_icd10_mode(round_),
             # release 3 (R3-12): an automatic round is labelled "automatic, after round N" wherever rounds and their runs
             # are listed - N its round's number (one statement, for an automatic round only)
             'automatic_after': (models.CodingRound.objects.filter(pk=round_.automatic_from_id)

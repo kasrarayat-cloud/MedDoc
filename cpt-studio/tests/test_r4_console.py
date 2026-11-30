@@ -24,6 +24,7 @@ from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_admin_console import use_throttle
 from tests.test_frontend import PLAIN_STATIC, _audit
+from tests.test_r3_dx_job import facts_text, lists_answer, not_checked_answer
 from tests.test_second_factor import Authenticator, admin_client as door_client, enrolled_operator, options_of, password_step
 
 ROOT = Path(settings.BASE_DIR)
@@ -694,6 +695,72 @@ class DocumentPageTests(ConsoleCase):
         body = text(self.ops.get(f'/ops/encounters/{none.pk}'))
         self.assertIn('0 diagnosis lines', body)
         self.assertIn('This coding review listed no diagnoses.', body)
+
+    def card(self, encounter):
+        found = re.findall(r'<tr><th>Codes and questions</th><td>(.*?)</td></tr>',
+                           text(self.ops.get(f'/ops/encounters/{encounter.pk}')))
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    def diagnoses_section(self, encounter):
+        """The Diagnoses (ICD-10-CM) part of the document page with its content open, or None when it is not drawn."""
+        open_content(self.ops, encounter)
+        body = text(self.ops.get(f'/ops/encounters/{encounter.pk}'))
+        if '<h3>Diagnoses (ICD-10-CM)</h3>' not in body:
+            return None
+        part = body[body.index('<h3>Diagnoses (ICD-10-CM)</h3>'):]
+        return part[:part.index('<details>')]
+
+    @override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('all',))
+    def test_a_round_made_with_icd10_on_that_is_not_done_is_never_called_off(self):
+        """Round 1 (OP-r1-0-2): studio.jobs writes a round's diagnoses with its codes, once the round is done, so a round
+        made with ICD-10-CM on that is queued, failed or stopped stores no list. Its card says the round is not done -
+        never "ICD-10-CM off" - by the mode the round was made with (customer.round_icd10_mode, which the practice's page
+        and reports read), and with the content open its Diagnoses section says so. The rounds are made by the real
+        start_round, the real stage's failure (a fake coder: nothing is sent) and the real Stop; "off" is said for a
+        round made with ICD-10-CM off alone, and a done round shows its count."""
+        for name, effect in (('_icd10_check', lists_answer), ('_icd10_not_checked', not_checked_answer),
+                             ('_icd10_installed', lambda: True), ('_icd10_facts', facts_text)):
+            patcher = mock.patch.object(jobs, name, side_effect=effect)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        not_done = '0 code line(s) · diagnoses not listed (the round is not done) · 0 question(s)'
+        # each run_next runs while its encounter's job alone is queued (claim_next takes the oldest)
+        failed = self.started(title='Synthetic icd failed note')
+        self.use(r.f.FakeCoder(reader=r.f.succeeded(r.f.message([r.f.text_block('Synthetic text, no fenced result.')]))))
+        self.run_next()
+        done = self.started(title='Synthetic icd done note', service_date='2026-10-05')
+        self.use(r.f.FakeCoder(reader=r.f.succeeded(r.dx_reader_message(r.READER_DX)),
+                               checker=r.f.succeeded(r.dx_checker_message(r.CHECKER_DX))))
+        self.run_next()
+        stopped = self.started(title='Synthetic icd stopped note')
+        jobs.stop_encounter(stopped, self.reviewer)
+        queued = self.started(title='Synthetic icd queued note')
+        for label, enc, state_ in (('failed', failed, Round.FAILED), ('stopped', stopped, Round.CANCELLED),
+                                   ('queued', queued, Round.QUEUED)):
+            with self.subTest(round=label):
+                round_ = Round.objects.get(encounter=enc)
+                self.assertEqual((round_.state, jobs.round_icd10(round_), round_.diagnoses), (state_, 'on', None))
+                self.assertEqual(self.card(enc), not_done)
+                section = self.diagnoses_section(enc)
+                self.assertIsNotNone(section)
+                self.assertIn('No diagnoses: the round is not done.', section)
+        with override_settings(ICD10='checker'):
+            checker = self.started(title='Synthetic icd checker note')
+        self.assertEqual(jobs.round_icd10(Round.objects.get(encounter=checker)), 'checker')
+        self.assertEqual(self.card(checker), not_done)
+        # the controls: a round made with ICD-10-CM off still says off, and shows no Diagnoses section
+        with override_settings(ICD10='off'):
+            off = self.started(title='Synthetic icd off queued note')
+        self.assertIsNone(jobs.round_icd10(Round.objects.get(encounter=off)))
+        self.assertEqual(self.card(off), '0 code line(s) · diagnoses not listed (ICD-10-CM off) · 0 question(s)')
+        self.assertIsNone(self.diagnoses_section(off))
+        # and a round coded with ICD-10-CM on through the real stage shows its count and its table
+        self.assertEqual(Round.objects.get(encounter=done).state, Round.DONE)
+        self.assertEqual(self.card(done), '2 code line(s) · 3 diagnosis lines · 1 question(s)')
+        section = self.diagnoses_section(done)
+        self.assertIn('<td class="mono">Z12.11</td>', section)
+        self.assertNotIn('the round is not done', section)
 
 
 # --- what the design leaves out stays (MA section 7; R4-6 (2): no capability is lost) ---------------------------------
