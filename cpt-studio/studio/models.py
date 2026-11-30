@@ -1582,3 +1582,142 @@ class SessionAccountLink(models.Model):
         constraints = [models.UniqueConstraint(fields=['session_key', 'account_id', 'kind'],
                                                name='one_session_account_kind')]
         indexes = [models.Index(fields=['account_id', 'kind', 'created_at'], name='studio_session_link_account')]
+
+
+# --- release 4: billing (lane BC; migration 0029_r4_billing; studio.billing is the one writer) -------------------------
+# New tables only, so release 3 serving beside them reads and writes none of them (ops/install.py migration_verdict:
+# CreateModel and constraints on the tables it creates). Every amount is integer US cents. No row holds PHI: ids,
+# cents, fixed keys and dates only - never a title, a file name or a note's text - so studio.disposal keeps every one
+# of these tables (KEPT_MODELS), and a destroyed document's rows read "A destroyed document". No card, payment company
+# or provider field anywhere (the lead's R4-5, D478).
+
+BILLING_METHODS = [('prepaid', 'Prepaid balance'), ('monthly', 'Pay as you go')]
+
+
+class BillingAccount(models.Model):
+    """A practice's billing (one per workspace), made lazily under its own lock the first time billing needs it (a data
+    migration is refused). Its money is the ledger's (LedgerEntry): this row holds only how the practice pays and the
+    credit limit an operator set for it (null = the limit its recorded payments give, studio.billing.credit_limit_for).
+    Changed only by studio.billing's writers, under this row's lock."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT, related_name='billing_account')
+    method = models.CharField(max_length=8, choices=BILLING_METHODS, default='prepaid')
+    method_changed_at = models.DateTimeField(null=True, blank=True)
+    credit_limit_cents = models.BigIntegerField(null=True, blank=True)
+    credit_limit_set_at = models.DateTimeField(null=True, blank=True)
+    credit_limit_set_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(method__in=['prepaid', 'monthly']), name='billing_account_method'),
+            models.CheckConstraint(condition=Q(credit_limit_cents__isnull=True) | Q(credit_limit_cents__gte=0),
+                                   name='billing_account_credit_limit')]
+
+
+class BillableDocument(ImmutableModel):
+    """One chargeable document: written in its upload's own transaction while billing is on (studio.intake._create ->
+    studio.billing.record_billable). A document without one - an earlier review, an upload before billing started or
+    under release 3 during a switch-back - is never held and never charged. The price in force at upload is the price
+    charged; the method at upload decides how it is paid (BL S1)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    encounter = models.OneToOneField(Encounter, on_delete=models.PROTECT, related_name='billable')
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='billable_documents')
+    price_cents = models.BigIntegerField()
+    method_at_upload = models.CharField(max_length=8, choices=BILLING_METHODS)
+    mode = models.CharField(max_length=8)  # record | enforce: the billing mode it was admitted under
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(price_cents__gte=1), name='billable_document_price'),
+            models.CheckConstraint(condition=Q(method_at_upload__in=['prepaid', 'monthly']),
+                                   name='billable_document_method'),
+            models.CheckConstraint(condition=Q(mode__in=['record', 'enforce']), name='billable_document_mode')]
+
+
+class FundsRequest(ImmutableModel):
+    """An owner's request to add funds (R4-5): CPT Studio sends the payment details; nothing is paid on this site. One
+    per (member, client key), so a repeated POST of one request answers the same row. Answered by a payment an operator
+    records naming it (LedgerEntry.funds_request)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='funds_requests')
+    amount_cents = models.BigIntegerField()
+    requested_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    client_key = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['requested_by', 'client_key'], name='one_funds_request_per_key'),
+            models.CheckConstraint(condition=Q(amount_cents__gte=1), name='funds_request_amount')]
+        indexes = [models.Index(fields=['account', 'created_at'], name='studio_funds_request_account')]
+
+
+LEDGER_KINDS = ('document_charge', 'not_charged', 'payment', 'bonus', 'refund', 'method_changed', 'funds_requested',
+                'credit_limit_changed')
+
+
+class LedgerEntry(ImmutableModel):
+    """One row of a practice's account activity, append-only (a correction is a new row). balance = the sum of the
+    amounts not on a bill; a bill = the sum of the amounts on it (its charges negative, its refunds and the payments
+    against it positive). ``idem_key`` makes every writer idempotent: charge:<encounter>, nocharge:<encounter>:<round>,
+    refund:<charge row>[:balance], request:<funds request>, nonce:<form nonce>[:<n>] - one row per key, ever. The
+    round is its number, never a foreign key (a destroyed document's rounds are deleted; its rows stay)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='ledger')
+    kind = models.CharField(max_length=24)  # LEDGER_KINDS
+    amount_cents = models.BigIntegerField()  # signed: a charge is negative
+    on_bill = models.BooleanField(default=False)
+    bill_period = models.DateField(null=True, blank=True)  # the bill's month (its first day) while on_bill
+    encounter = models.ForeignKey(Encounter, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    round_number = models.PositiveIntegerField(null=True, blank=True)
+    refund_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a fixed key ('' for none): a bonus's, a refund's or a credit limit's reason; a not-charged row's ending (failed,
+    # stopped, interrupted); a method change's new method
+    reason = models.CharField(max_length=32, blank=True)
+    note = models.CharField(max_length=200, blank=True)  # a bonus's note, which the practice reads
+    requested_by = models.CharField(max_length=120, blank=True)  # who at the practice asked: the console's alone
+    paid_by = models.CharField(max_length=16, blank=True)  # a payment's: studio.billing.PAID_BY
+    received_on = models.DateField(null=True, blank=True)  # a payment's
+    reference = models.CharField(max_length=60, blank=True)  # a payment's: never patient details
+    funds_request = models.ForeignKey(FundsRequest, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a credit limit change's new limit; null with that kind = back to the limit the practice's payments give
+    limit_cents = models.BigIntegerField(null=True, blank=True)
+    actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    actor_kind = models.CharField(max_length=8)  # system | human | agent
+    idem_key = models.CharField(max_length=120, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['account', 'created_at'], name='studio_ledger_account_time'),
+                   models.Index(fields=['account', 'bill_period'], condition=Q(on_bill=True),
+                                name='studio_ledger_account_bill')]
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=list(LEDGER_KINDS)), name='ledger_entry_kind'),
+            models.CheckConstraint(
+                condition=(Q(kind='document_charge', amount_cents__lt=0)
+                           | Q(kind__in=['payment', 'bonus', 'refund'], amount_cents__gt=0)
+                           | Q(kind__in=['not_charged', 'method_changed', 'funds_requested', 'credit_limit_changed'],
+                               amount_cents=0)),
+                name='ledger_entry_amount_sign'),
+            models.CheckConstraint(condition=Q(on_bill=False, bill_period__isnull=True)
+                                   | Q(on_bill=True, bill_period__isnull=False), name='ledger_entry_bill_period'),
+            models.CheckConstraint(condition=Q(actor_kind__in=['system', 'human', 'agent']),
+                                   name='ledger_entry_actor_kind')]
+
+
+class MonthlyBill(ImmutableModel):
+    """A monthly bill's close (R4-4): written once by the billing sweep when its UTC month has ended, with what was on it
+    then. What is owed and paid on it is the ledger's, always; a charge settled after this row exists goes on the bill
+    of the month it is settled in, so a closed bill never grows."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='monthly_bills')
+    period = models.DateField()  # the month's first day
+    documents = models.PositiveIntegerField()
+    amount_cents = models.BigIntegerField()
+    closed_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['account', 'period'], name='one_monthly_bill_per_period'),
+                       models.CheckConstraint(condition=Q(amount_cents__gte=0), name='monthly_bill_amount')]

@@ -4,10 +4,9 @@ by an operator (no payment company: D478).
 
 THIS MODULE IS LANE BC's. Lane S0 wrote it first, as the frozen contract the other lanes build against
 (/home/claude/cpt-r4-20261130/s0/CONTRACT.md, section P): the one reader of the billing settings, the money terms as
-dates, the refusal every caller answers, and the hooks the shared files call. Each hook below is a stub that reads
-nothing and writes nothing, so release 3's behaviour holds byte for byte while billing is off - and, until lane BC
-lands, while it is on. Lane BC replaces the hooks' bodies; their names, their signatures, what they answer while
-billing is off (nothing read, nothing written, nothing refused) and the refusal's shape do not change.
+dates, the refusal every caller answers, and the hooks the shared files call. Lane BC wrote the bodies: the hooks, the
+figures and the writers. Their names, their signatures, what they answer while billing is off (nothing read, nothing
+written, nothing refused) and the refusal's shape are S0's and unchanged.
 
 The settings (cptstudio/settings.py's release 4 block), read here and nowhere else (tests/test_r4_scaffold.py reads the
 source of studio/ and cptstudio/ to hold it): BILLING (off, record or enforce), DOCUMENT_PRICE_CENTS,
@@ -20,7 +19,7 @@ The hooks, each named with its caller (lane S0 made every call; no other lane ed
     settle_soon(encounter_id)                studio.state.refresh, by transaction.on_commit after the refresh's
                                              outermost commit - outside the encounter's lock - and only while billing
                                              is on (the hook registers nothing while it is off): settles the document's
-                                             charge, or its not-charged row, from its rounds' state, number and
+                                             charge, or its not-charged rows, from its rounds' state, number and
                                              finished_at. Never raises into its caller.
     check_upload(membership)                 studio.intake._create, inside the upload's transaction, after the closed
                                              practice's check and before the encounter is made: None while billing is
@@ -38,31 +37,65 @@ The hooks, each named with its caller (lane S0 made every call; no other lane ed
                                              held across the restart's commit, and under enforce Refused for a
                                              billable document not yet charged while uploads are paused (PLAN R4-14).
     sweep(now=None)                          studio.maintenance.billing_sweep, every tick of the worker (60 s): the
-                                             safety net of settle_soon, and the monthly bills that closed. None while
-                                             billing is off (the caller asks enabled() first).
+                                             safety net of settle_soon, the monthly bills whose month closed, and the
+                                             bills that became overdue. None while billing is off (the caller asks
+                                             enabled() first).
     worker_start()                           studio/management/commands/run_worker.py, once as the worker starts:
                                              the startup sweep (what a switch-back window or a stopped worker left).
                                              None while billing is off. Never raises.
 
+The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S11):
+
+- **The charge.** A billable document is charged its stored price once, when the first of its rounds to be written done
+  is written done, whatever its number or what it holds (codes, questions or none found). Every failed or cancelled
+  round before that writes one not-charged row (amount 0: failed, stopped by a member, or interrupted). Later rounds
+  are free and write nothing. A document with no BillableDocument is never charged.
+- **The hold** (a document uploaded under prepaid): its price while it is not charged and its latest round is queued,
+  running, or done and waiting for its charge row. available = balance - held + credit limit (prepaid); credit used =
+  max(0, held - balance), never capped. A prepaid document's charge comes from the balance, which may go below zero.
+- **Monthly** (a document uploaded under pay as you go): its charge comes from the balance when what the balance holds
+  beyond the prepaid holds covers the price, else it goes on the bill of the UTC month its round finished in - or, if
+  that month's bill has already closed (a MonthlyBill row), of the month it is settled in, so a closed bill never grows.
+- **Money moves only through the ledger.** balance = the amounts not on a bill; a bill = the amounts on it. A payment
+  goes against the account's bills that are still owed, oldest first (the current month's included), up to what each
+  owes, and the rest into the balance; a refund of a charge on a bill comes off that bill up to what it still owes, and
+  the rest into the balance. So no bill is ever paid beyond what it asked, and no cent is lost or made.
+- **Paused**: a bill closed, unpaid, from its pause day (any method), or a prepaid account whose available is below the
+  price. Under enforce an upload is refused while paused; so is a restart of a document not yet charged (none of its
+  rounds written done), judged by the rules of its own method and without its own hold.
+- **Lock order**: the account's row first, then the encounter's; never inside the coding path (the charge runs after
+  the round's commit).
+
 D358 and D461: nothing here reads a note's meaning or changes a code a coding review returned. Billing reads three
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
-code, diagnosis, question, quote, document, answer or result, and nothing from studio.fable (lane BC's AST test holds
-it). Money is integer cents in US dollars; no float, and no AI cost (spend.py's Decimal) enters a billing figure.
+code, diagnosis, question, quote, document, answer or result, and nothing from studio.fable
+(tests/test_billing_core.SourceRuleTests holds it). Money is integer cents in US dollars; no float, and no AI cost
+(spend.py's Decimal) enters a billing figure.
 
-Imports: this module may import studio.models, studio.audit and studio.security_events at its top, and studio.jobs or
-studio.state only inside a function (studio.state calls this module); never studio.api, studio.customer,
-studio.intake, studio.operator, studio.console, studio.views, studio.maintenance, studio.billing_api,
-studio.billing_console or anything under studio.fable - each of those imports this module.
+Imports: this module imports studio.models and studio.audit at its top, and studio.paging inside a function; never
+studio.api, studio.customer, studio.intake, studio.operator, studio.console, studio.views, studio.maintenance,
+studio.billing_api, studio.billing_console, studio.jobs, studio.state or anything under studio.fable - several of those
+import this module.
 """
 from __future__ import annotations
 
 import calendar
 import contextlib
+import logging
+import re
+import uuid
 from datetime import date, datetime, time as dt_time, timedelta, timezone as dt_timezone
 from typing import Any, NamedTuple, Optional
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db import transaction
+from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
+from django.utils import timezone
+
+from . import audit, models
+
+log = logging.getLogger(__name__)
 
 # The three modes (settings.BILLING): off - release 3's behaviour, every hook inert; record - every row written,
 # nothing refused; enforce - the refusals too
@@ -242,11 +275,7 @@ def bill_pauses_on(period: date) -> date:
     return bill_due_on(period) + timedelta(days=bill_pause_days())
 
 
-# --- lane BC's figures and writers, which lane BS calls (CONTRACT section P2): stubs until lane BC lands ---------------
-# Each stub raises NotImplementedError, so nothing built on it passes by accident. Every writer runs in its own
-# transaction, takes the practice's account lock first, is idempotent through its row's unique key (a nonce, a client
-# key or the document), writes its audit event (CONTRACT section A) and answers the row it wrote - or the row an
-# earlier call with the same key wrote. A rule's refusal is ActRefused with one of ACT_REFUSALS.
+# --- the figures' and the writers' fixed lists and shapes (CONTRACT section P2) -----------------------------------------
 
 LEDGER_PAGE = 50  # ledger rows a page: GET /api/billing and the console's account page
 # LedgerEntry.kind, and CONTRACT J2's ledger_row.kind. "Every act is audited and listed in the ledger" (R4-5): a
@@ -316,131 +345,729 @@ class Figures(NamedTuple):
     unpaid_bill: Optional[Bill]
     paid_total_cents: int
 
+# --- lane BC's internals ---------------------------------------------------------------------------------------------
 
-def _lane_bc(name):
-    raise NotImplementedError(f'studio.billing.{name} is lane BC\'s (CONTRACT section P2).')
+Round = models.CodingRound
+# A prepaid document is held while it is not charged and its latest round is one of these (done: waiting for its charge
+# row, which closes the race between the round's done write and the charge)
+HELD_STATES = (Round.QUEUED, Round.RUNNING, Round.DONE)
+ENDED_STATES = (Round.FAILED, Round.CANCELLED)
+# How a not-charged row's round ended (its reason key; CONTRACT J2's three sentences)
+FAILED_ENDING, STOPPED_ENDING, INTERRUPTED_ENDING = 'failed', 'stopped', 'interrupted'
+NOT_CHARGED_ENDINGS = (FAILED_ENDING, STOPPED_ENDING, INTERRUPTED_ENDING)
+SYSTEM = 'system'
+# Backstops against a typed amount far beyond any real one (a slip of the keyboard): an operator's payment and an
+# operator's own credit limit, in cents ($100,000). Not a rule of the owner's: an amount above it is refused 'amount'.
+PAYMENT_MAX_CENTS = CREDIT_LIMIT_MAX_CENTS = 10_000_000
+REQUESTED_BY_CHARS, NOTE_CHARS = 120, 200
+# A payment's reference (CONTRACT M): at most 60 of letters, digits, spaces and . _ : / # -, with at least one digit
+REFERENCE_RE = re.compile(r'[A-Za-z0-9 ._:/#-]{1,60}')
+SWEEP_DOCUMENTS = 500  # billable documents the sweep settles a tick, oldest first; the next tick takes the rest
+OVERDUE_LOOKBACK_DAYS = 31  # the sweep records a bill's overdue event within this many days of its pause day
 
+
+def _utc(moment: Optional[datetime]) -> datetime:
+    moment = moment or timezone.now()
+    if not isinstance(moment, datetime) or moment.tzinfo is None:
+        raise ValueError('A moment is an aware datetime.')
+    return moment.astimezone(dt_timezone.utc)
+
+
+def _uuid(value) -> str:
+    """A client key or a form nonce, as its canonical text (ValueError when it is not a UUID)."""
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if not isinstance(value, str):
+        raise ValueError('A key is a UUID.')
+    return str(uuid.UUID(value))
+
+
+def _requested_by(value, *, required=True) -> str:
+    """Who at the practice asked (an operator's act): at most REQUESTED_BY_CHARS, no control character; ValueError when
+    it is missing (and required) or malformed - the console asks for it before it calls."""
+    text = value.strip() if isinstance(value, str) else ''
+    if (required and not text) or len(text) > REQUESTED_BY_CHARS or any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        raise ValueError('Requested by is required, at most 120 characters.')
+    return text
+
+
+def _actor_kind(actor) -> str:
+    if actor is None:
+        return SYSTEM
+    return getattr(actor, 'actor_kind', None) or SYSTEM
+
+
+def _new(account) -> bool:
+    """Whether ``account`` is no saved account: None, or an instance never written (a practice with no account yet)."""
+    return account is None or account._state.adding
+
+
+def _locked(account):
+    """The account's row (``account`` or its id), locked (FOR UPDATE of its own row), with its workspace: every
+    writer's first statement."""
+    return (models.BillingAccount.objects.select_for_update(of=('self',)).select_related('workspace')
+            .get(pk=getattr(account, 'pk', account)))
+
+
+def _refresh_instance(account, locked) -> None:
+    """Copy what a writer changed onto the caller's instance, so it reads the row as it now is."""
+    for name in ('method', 'method_changed_at', 'credit_limit_cents', 'credit_limit_set_at', 'credit_limit_set_by_id'):
+        setattr(account, name, getattr(locked, name))
+
+
+def _write(account, *, kind: str, amount_cents: int, idem_key: str, actor=None, **fields):
+    return models.LedgerEntry.objects.create(account=account, kind=kind, amount_cents=amount_cents, idem_key=idem_key,
+                                             actor=actor, actor_kind=_actor_kind(actor), **fields)
+
+
+def _replayed(idem_key: str, account, kind: str):
+    """The row an earlier call with this key wrote (the same act posted twice), or None. A key that names another
+    account's or another kind's row is no replay: ValueError."""
+    found = models.LedgerEntry.objects.filter(idem_key=idem_key).first()
+    if found is not None and (found.account_id != account.pk or found.kind != kind):
+        raise ValueError('That key names another act.')
+    if found is not None:
+        found.replayed = True
+    return found
+
+
+def _ledger_groups(account_id) -> list:
+    """One statement: the account's ledger summed by (on a bill, the bill's month) - each group's total, its payments,
+    and its charge and refund rows counted."""
+    return list(models.LedgerEntry.objects.filter(account_id=account_id).order_by().values('on_bill', 'bill_period')
+                .annotate(total=Sum('amount_cents'), paid=Sum('amount_cents', filter=Q(kind=PAYMENT)),
+                          charges=Count('id', filter=Q(kind=DOCUMENT_CHARGE)),
+                          refunds=Count('id', filter=Q(kind=REFUND))))
+
+
+def _held_documents(account_id):
+    """The account's held documents (CONTRACT P2's hold): uploaded under prepaid, not charged, the latest round queued,
+    running, or done and waiting for its charge row. Reads each round's state and number only."""
+    latest = (Round.objects.filter(encounter_id=OuterRef('encounter_id')).order_by('-number').values('state')[:1])
+    charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
+    return (models.BillableDocument.objects.filter(account_id=account_id, method_at_upload=PREPAID)
+            .annotate(latest_state=Subquery(latest)).filter(latest_state__in=HELD_STATES).filter(~Exists(charged)))
+
+
+def _held_cents(account_id) -> int:
+    return _held_documents(account_id).aggregate(total=Sum('price_cents'))['total'] or 0
+
+
+def _bill(period: date, documents: int, amount: int, paid: int, now: datetime) -> Bill:
+    """A bill's state at ``now``: open while its month runs; then paid once what was paid covers it; else overdue from
+    its pause day; else due."""
+    due, pauses = bill_due_on(period), bill_pauses_on(period)
+    if now < bill_closes_at(period):
+        state = 'open'
+    elif paid >= amount:
+        state = 'paid'
+    elif now.date() >= pauses:
+        state = 'overdue'
+    else:
+        state = 'due'
+    return Bill(period, max(documents, 0), amount, paid, state, due, pauses)
+
+
+def _bills_of(groups, now) -> dict:
+    """{period: Bill} of the on-bill groups: what a bill asks is its charges less its refunds (paid - total, since the
+    only rows on a bill are charges, refunds and payments), what was paid against it is its payments."""
+    found = {}
+    for group in groups:
+        if group['on_bill']:
+            total, paid = group['total'] or 0, group['paid'] or 0
+            found[group['bill_period']] = _bill(group['bill_period'], group['charges'] - group['refunds'],
+                                                paid - total, paid, now)
+    return found
+
+
+def _figures(account, groups, held: int, now: datetime) -> Figures:
+    price, method = price_cents(), PREPAID if account is None else account.method
+    balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
+    paid_total = sum(group['paid'] or 0 for group in groups)
+    own_limit = None if account is None else account.credit_limit_cents
+    limit = own_limit if own_limit is not None else credit_limit_for(paid_total)
+    credit_used = max(0, held - balance)
+    available = documents_left = None
+    if method == PREPAID:
+        available = balance - held + limit
+        documents_left = max(available, 0) // price
+    found = _bills_of(groups, now)
+    current = bill_period(now)
+    open_bill = found.get(current)
+    if open_bill is None and method == MONTHLY:
+        open_bill = _bill(current, 0, 0, 0, now)
+    unpaid = sorted((bill for period, bill in found.items() if period < current and bill.paid_cents < bill.amount_cents),
+                    key=lambda bill: bill.period)
+    unpaid_bill = unpaid[0] if unpaid else None
+    paused = None
+    if unpaid_bill is not None and now.date() >= unpaid_bill.pauses_on:
+        paused = BILL_OVERDUE
+    elif method == PREPAID and available < price:
+        paused = NO_FUNDS
+    if paused:
+        state = PAUSED
+    elif method == PREPAID and documents_left < low_balance_documents():
+        state = LOW
+    else:
+        state = OK
+    return Figures(method, price, balance, held, limit, credit_used, available, documents_left, state, paused,
+                   open_bill, unpaid_bill, paid_total)
+
+
+def _outstanding(account_id) -> list:
+    """[(period, what the bill still owes)] of the account's bills that owe anything, oldest first."""
+    owed = [(group['bill_period'], -(group['total'] or 0)) for group in _ledger_groups(account_id)
+            if group['on_bill'] and (group['total'] or 0) < 0]
+    return sorted(owed)
+
+
+def _closed(locked) -> bool:
+    return locked.workspace.closed_at is not None
+
+
+# --- lane BC's figures and writers, which lane BS calls (CONTRACT section P2) ------------------------------------------
+# Every writer runs in its own transaction, takes the practice's account lock first, is idempotent through its row's
+# unique key (a nonce, a client key or the document), writes its audit event (CONTRACT section A) and answers the row it
+# wrote - or the row an earlier call with the same key wrote, marked ``replayed`` True. A rule's refusal is ActRefused
+# with one of ACT_REFUSALS; an input of the wrong shape (a key that is no UUID, a Requested by missing or too long, a
+# note too long, an unknown method or way of payment, a reference outside its form, a day received in the future) is
+# ValueError, which the caller's form check answers first.
 
 def account_for(workspace, *, create: bool = False, lock: bool = False):
     """The practice's BillingAccount, or None when it has none; ``create`` makes it under its own lock (no data
-    migration may), ``lock`` takes its row lock (inside a transaction: the lock every writer takes first)."""
-    _lane_bc('account_for')
+    migration may), ``lock`` takes its row lock (inside a transaction: the lock every writer takes first).
+    ``workspace`` is a Workspace or its id."""
+    workspace_id = getattr(workspace, 'pk', workspace)
+    query = models.BillingAccount.objects.select_for_update() if lock else models.BillingAccount.objects
+    if create:
+        # the one-to-one's unique index is the creation's lock: a second creator waits for the first's commit, is
+        # refused, and reads (and locks) the first's row - inside a savepoint, so its transaction stays usable
+        return query.get_or_create(workspace_id=workspace_id)[0]
+    return query.filter(workspace_id=workspace_id).first()
 
 
 def figures(account, *, now: Optional[datetime] = None) -> Figures:
-    """The account's Figures at ``now``, in at most two statements (the session block's budget)."""
-    _lane_bc('figures')
+    """The account's Figures at ``now``, in at most two statements (the session block's budget). ``account`` None, or
+    never saved, is a practice with no account yet: a prepaid account with nothing on it, read in no statement."""
+    now = _utc(now)
+    if _new(account):
+        return _figures(account, [], 0, now)
+    return _figures(account, _ledger_groups(account.pk), _held_cents(account.pk), now)
+
+
+def figures_for(workspace, *, now: Optional[datetime] = None) -> tuple:
+    """(the practice's BillingAccount or None, its Figures) in at most two statements - the account with its hold, then
+    its ledger - for a caller holding only the practice (the session block). Reads nothing more for no account."""
+    now = _utc(now)
+    held = (_held_documents(OuterRef('pk')).order_by().values('account_id').annotate(total=Sum('price_cents'))
+            .values('total'))
+    account = (models.BillingAccount.objects.filter(workspace_id=getattr(workspace, 'pk', workspace))
+               .annotate(held_total=Subquery(held)).first())
+    if account is None:
+        return None, _figures(None, [], 0, now)
+    return account, _figures(account, _ledger_groups(account.pk), account.held_total or 0, now)
 
 
 def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PAGE) -> tuple:
-    """(one page of the account's ledger, newest first - LedgerEntry rows with the encounter loaded - and the cursor of
-    the next page or None); ``before`` is a cursor this function gave (studio.paging's form)."""
-    _lane_bc('ledger_page')
+    """(one page of the account's ledger, newest first - LedgerEntry rows with the encounter, the funds request and the
+    actor loaded, each with ``balance_after_cents``: the balance once that row was written - and the cursor of the next
+    page or None); ``before`` is a cursor this function gave (studio.paging's form): an unreadable one reads nothing."""
+    from . import paging  # here: the import list at the top is the contract's
+
+    if not (_whole(limit, least=1) and limit <= 200):
+        raise ValueError('A ledger page holds 1 to 200 rows.')
+    if _new(account):
+        return [], None
+    query = (models.LedgerEntry.objects.filter(account_id=account.pk)
+             .select_related('encounter', 'funds_request__requested_by', 'actor'))
+    query, _ = paging.older_than(query, before)
+    if query is None:
+        return [], None
+    rows = list(query.order_by('-created_at', '-id')[:limit + 1])
+    more, rows = len(rows) > limit, rows[:limit]
+    if rows:
+        top = rows[0]
+        upto = (models.LedgerEntry.objects.filter(account_id=account.pk, on_bill=False)
+                .filter(Q(created_at__lt=top.created_at) | Q(created_at=top.created_at, id__lte=top.id))
+                .aggregate(total=Sum('amount_cents'))['total'] or 0)
+        for row in rows:  # newest first: each row's balance after it, then the balance before it
+            row.balance_after_cents = upto
+            if not row.on_bill:
+                upto -= row.amount_cents
+    return rows, (paging.cursor_of(rows[-1].created_at, rows[-1].pk) if more else None)
 
 
-def bills(account, *, limit: int = 12) -> list:
-    """The account's monthly bills, newest first, as Bill."""
-    _lane_bc('bills')
+def bills(account, *, limit: int = 12, now: Optional[datetime] = None) -> list:
+    """The account's monthly bills, newest first, as Bill (from the ledger: a refund after a bill closed is on it)."""
+    if _new(account):
+        return []
+    found = _bills_of(_ledger_groups(account.pk), _utc(now))
+    return [found[period] for period in sorted(found, reverse=True)][:limit]
 
 
 def funds_requests(account, *, limit: int = 10) -> list:
-    """The account's requests to add funds, newest first (FundsRequest rows)."""
-    _lane_bc('funds_requests')
+    """The account's requests to add funds, newest first (FundsRequest rows with the member loaded), each with
+    ``answered``: whether a payment was recorded naming it."""
+    if _new(account):
+        return []
+    answered = models.LedgerEntry.objects.filter(kind=PAYMENT, funds_request_id=OuterRef('pk'))
+    return list(models.FundsRequest.objects.filter(account_id=account.pk).select_related('requested_by')
+                .annotate(answered=Exists(answered)).order_by('-created_at', '-id')[:limit])
 
 
 def request_funds(account, *, amount_cents: int, by, client_key) -> Any:
     """An owner's request to add funds (R4-5): a FundsRequest row and its funds_requested ledger row (amount 0),
     idempotent by (by, client_key); ActRefused('amount') outside funds_request_bounds or not a multiple of the price,
     ('not_prepaid') for a monthly account, ('closed')."""
-    _lane_bc('request_funds')
+    key = _uuid(client_key)
+    with transaction.atomic():
+        locked = _locked(account)
+        earlier = models.FundsRequest.objects.filter(requested_by=by, client_key=key).first()
+        if earlier is not None:
+            if earlier.account_id != locked.pk:
+                raise ValueError('That key names another act.')
+            earlier.replayed = True
+            return earlier
+        if _closed(locked):
+            raise ActRefused('closed')
+        if locked.method != PREPAID:
+            raise ActRefused('not_prepaid')
+        least, most = funds_request_bounds()
+        if not (_whole(amount_cents) and least <= amount_cents <= most and amount_cents % price_cents() == 0):
+            raise ActRefused('amount')
+        request = models.FundsRequest.objects.create(account=locked, amount_cents=amount_cents, requested_by=by,
+                                                     client_key=key)
+        _write(locked, kind=FUNDS_REQUESTED, amount_cents=0, funds_request=request, idem_key=f'request:{request.pk}',
+               actor=by)
+        audit.record(locked.workspace, 'billing.funds_requested', actor=by, amount_cents=amount_cents,
+                     request=str(request.pk))
+    request.replayed = False
+    return request
 
 
 def change_method(account, *, method: str, by, requested_by: str = '') -> Any:
     """How the practice pays from now on (an owner's act, or an operator's on an owner's request with ``requested_by``):
-    its method_changed row; ActRefused('same_method'), ('closed')."""
-    _lane_bc('change_method')
+    its method_changed row (amount 0; its reason the new method); ActRefused('same_method'), ('closed'). Documents
+    already uploaded keep the method they were uploaded under (BL S1)."""
+    if method not in (PREPAID, MONTHLY):
+        raise ValueError('A method is prepaid or monthly.')
+    requested_by = _requested_by(requested_by, required=False)
+    with transaction.atomic():
+        locked = _locked(account)
+        if _closed(locked):
+            raise ActRefused('closed')
+        if locked.method == method:
+            raise ActRefused('same_method')
+        before, now = locked.method, timezone.now()
+        models.BillingAccount.objects.filter(pk=locked.pk).update(method=method, method_changed_at=now)
+        locked.method, locked.method_changed_at = method, now
+        entry = _write(locked, kind=METHOD_CHANGED, amount_cents=0, reason=method, requested_by=requested_by,
+                       idem_key=f'nonce:{uuid.uuid4()}', actor=by)
+        audit.record(locked.workspace, 'billing.method_changed', actor=by,
+                     **{'from': before, 'to': method, **({'requested_by': requested_by} if requested_by else {})})
+    _refresh_instance(account, locked)
+    entry.replayed = False
+    return entry
 
 
 def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, received_on: date, requested_by: str,
                    by, nonce, funds_request=None) -> Any:
-    """An operator records a payment received (R4-5): its payment row - into the balance (repaying credit in use first),
-    or against the oldest unpaid bill of a monthly account - idempotent by ``nonce``; it may name the funds request it
-    answers. ActRefused('amount'), ('closed')."""
-    _lane_bc('record_payment')
+    """An operator records a payment received (R4-5), idempotent by ``nonce``: against the account's bills still owed,
+    oldest first (the current month's included), up to what each owes, and the rest into the balance (where it repays
+    any credit in use first, by arithmetic) - one payment row a part, the first keyed by the nonce. It may name the
+    funds request it answers. Answers the first row (``parts``: every row it wrote). ActRefused('amount'),
+    ('closed')."""
+    key = f'nonce:{_uuid(nonce)}'
+    if paid_by not in PAID_BY:
+        raise ValueError('A payment is received by bank transfer or check.')
+    text = reference.strip() if isinstance(reference, str) else ''
+    if not (REFERENCE_RE.fullmatch(text) and re.search(r'[0-9]', text)):
+        raise ValueError('A reference is at most 60 letters, digits, spaces and . _ : / # -, with a digit.')
+    if not isinstance(received_on, date) or isinstance(received_on, datetime) or received_on > _utc(None).date():
+        raise ValueError('The day received is a date, today or before.')
+    requested_by = _requested_by(requested_by)
+    with transaction.atomic():
+        locked = _locked(account)
+        earlier = _replayed(key, locked, PAYMENT)
+        if earlier is not None:
+            return earlier
+        if _closed(locked):
+            raise ActRefused('closed')
+        if not (_whole(amount_cents, least=1) and amount_cents <= PAYMENT_MAX_CENTS):
+            raise ActRefused('amount')
+        if funds_request is not None and funds_request.account_id != locked.pk:
+            raise ValueError('The funds request is another practice\'s.')
+        parts, left = [], amount_cents
+        for period, owed in _outstanding(locked.pk):
+            take = min(left, owed)
+            parts.append((take, period))
+            left -= take
+            if not left:
+                break
+        if left:
+            parts.append((left, None))
+        rows = []
+        for index, (cents, period) in enumerate(parts):
+            row = _write(locked, kind=PAYMENT, amount_cents=cents, on_bill=period is not None, bill_period=period,
+                         paid_by=paid_by, reference=text, received_on=received_on, requested_by=requested_by,
+                         funds_request=funds_request, idem_key=key if not index else f'{key}:{index + 1}', actor=by)
+            audit.record(locked.workspace, 'billing.payment_recorded', actor=by, amount_cents=cents, paid_by=paid_by,
+                         received_on=received_on.isoformat(), on_bill=period is not None,
+                         bill_period=period.isoformat() if period else None,
+                         request=str(funds_request.pk) if funds_request is not None else None,
+                         requested_by=requested_by)
+            rows.append(row)
+    rows[0].replayed, rows[0].parts = False, rows
+    return rows[0]
 
 
 def give_bonus(account, *, amount_cents: int, reason: str, note: str, requested_by: str, by, nonce) -> Any:
     """An operator's bonus (one of BONUS_AMOUNTS, a BONUS_REASONS key, a note of at most 200 characters the practice
     reads): its bonus row, always into the balance; idempotent by ``nonce``. ActRefused('amount'), ('reason'),
     ('closed')."""
-    _lane_bc('give_bonus')
+    key = f'nonce:{_uuid(nonce)}'
+    note = note.strip() if isinstance(note, str) else ''
+    if len(note) > NOTE_CHARS or any(ord(ch) < 32 or ord(ch) == 127 for ch in note):
+        raise ValueError('A note is at most 200 characters.')
+    requested_by = _requested_by(requested_by)
+    with transaction.atomic():
+        locked = _locked(account)
+        earlier = _replayed(key, locked, BONUS)
+        if earlier is not None:
+            return earlier
+        if _closed(locked):
+            raise ActRefused('closed')
+        if not (_whole(amount_cents) and amount_cents in BONUS_AMOUNTS):
+            raise ActRefused('amount')
+        if reason not in BONUS_REASONS:
+            raise ActRefused('reason')
+        entry = _write(locked, kind=BONUS, amount_cents=amount_cents, reason=reason, note=note,
+                       requested_by=requested_by, idem_key=key, actor=by)
+        audit.record(locked.workspace, 'billing.bonus_given', actor=by, amount_cents=amount_cents, reason=reason,
+                     note=bool(note), requested_by=requested_by)
+    entry.replayed = False
+    return entry
 
 
 def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce) -> Any:
-    """An operator's refund of one charged document (``entry``, its document_charge row): its refund row, the full
-    stored price - into the balance, or off its bill while that bill is unpaid; once per charge. ActRefused
-    ('not_charged'), ('refunded'), ('reason'), ('closed')."""
-    _lane_bc('refund_document')
+    """An operator's refund of one charged document (``entry``, its document_charge row or that row's id): its stored
+    price back, once per charge - off the charge's bill up to what that bill still owes, the rest (all of it, for a
+    charge from the balance or a bill already paid) into the balance; a refund row a part, the first keyed
+    refund:<charge>. The same refund posted again (the same operator, reason and Requested by) answers the first row;
+    any other is ActRefused('refunded'). ActRefused('not_charged'), ('reason'), ('closed')."""
+    _uuid(nonce)  # its form: a refund is keyed by its charge, once
+    requested_by = _requested_by(requested_by)
+    with transaction.atomic():
+        locked = _locked(account)
+        charge = models.LedgerEntry.objects.filter(pk=getattr(entry, 'pk', entry), account_id=locked.pk,
+                                                   kind=DOCUMENT_CHARGE).select_related('encounter').first()
+        if charge is None:
+            raise ActRefused('not_charged')
+        earlier = models.LedgerEntry.objects.filter(idem_key=f'refund:{charge.pk}').first()
+        if earlier is not None:
+            if (earlier.actor_id, earlier.reason, earlier.requested_by) == (getattr(by, 'pk', None), reason,
+                                                                          requested_by):
+                earlier.replayed = True
+                return earlier
+            raise ActRefused('refunded')
+        if _closed(locked):
+            raise ActRefused('closed')
+        if reason not in REFUND_REASONS:
+            raise ActRefused('reason')
+        amount = -charge.amount_cents
+        owed = dict(_outstanding(locked.pk)).get(charge.bill_period, 0) if charge.on_bill else 0
+        off_bill = min(amount, owed)
+        parts = ([(off_bill, charge.bill_period)] if off_bill else []) + (
+            [(amount - off_bill, None)] if amount - off_bill else [])
+        rows = []
+        for index, (cents, period) in enumerate(parts):
+            row = _write(locked, kind=REFUND, amount_cents=cents, on_bill=period is not None, bill_period=period,
+                         encounter=charge.encounter, round_number=charge.round_number, refund_of=charge, reason=reason,
+                         requested_by=requested_by,
+                         idem_key=f'refund:{charge.pk}' if not index else f'refund:{charge.pk}:balance', actor=by)
+            audit.record(locked.workspace, 'billing.document_refunded', encounter=charge.encounter, actor=by,
+                         amount_cents=cents, reason=reason, on_bill=period is not None, refund_of=str(charge.pk),
+                         requested_by=requested_by)
+            rows.append(row)
+    rows[0].replayed, rows[0].parts = False, rows
+    return rows[0]
 
 
 def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, requested_by: str, by, nonce) -> Any:
     """An operator sets the practice's own credit limit (R4-3; 0 or more cents, or None for its tier's again), with a
-    CREDIT_LIMIT_REASONS key: its credit_limit_changed ledger row (amount 0), audited as billing.credit_limit_changed;
-    idempotent by ``nonce``. ActRefused('amount'), ('reason'), ('closed')."""
-    _lane_bc('set_credit_limit')
+    CREDIT_LIMIT_REASONS key: its credit_limit_changed ledger row (amount 0; ``limit_cents`` the new limit, None = back
+    to the tier's), audited as billing.credit_limit_changed; idempotent by ``nonce``. ActRefused('amount'), ('reason'),
+    ('closed'). A limit below the credit in use is allowed: what is available falls below the price, so uploads pause
+    until a payment is recorded (credit used is never capped)."""
+    key = f'nonce:{_uuid(nonce)}'
+    requested_by = _requested_by(requested_by)
+    with transaction.atomic():
+        locked = _locked(account)
+        earlier = _replayed(key, locked, CREDIT_LIMIT_CHANGED)
+        if earlier is not None:
+            return earlier
+        if _closed(locked):
+            raise ActRefused('closed')
+        if limit_cents is not None and not (_whole(limit_cents) and limit_cents <= CREDIT_LIMIT_MAX_CENTS):
+            raise ActRefused('amount')
+        if reason not in CREDIT_LIMIT_REASONS:
+            raise ActRefused('reason')
+        before, now = locked.credit_limit_cents, timezone.now()
+        models.BillingAccount.objects.filter(pk=locked.pk).update(
+            credit_limit_cents=limit_cents, credit_limit_set_at=now, credit_limit_set_by=by)
+        locked.credit_limit_cents, locked.credit_limit_set_at, locked.credit_limit_set_by_id = (
+            limit_cents, now, getattr(by, 'pk', None))
+        entry = _write(locked, kind=CREDIT_LIMIT_CHANGED, amount_cents=0, reason=reason, requested_by=requested_by,
+                       limit_cents=limit_cents, idem_key=key, actor=by)
+        audit.record(locked.workspace, 'billing.credit_limit_changed', actor=by, from_cents=before,
+                     to_cents=limit_cents, reason=reason, requested_by=requested_by)
+    _refresh_instance(account, locked)
+    entry.replayed = False
+    return entry
 
 
-# --- the hooks (lane BC's bodies; lane S0's stubs) -------------------------------------------------------------------
+# --- the hooks --------------------------------------------------------------------------------------------------------
+
+def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
+    """Write what the document's rounds' ends owe: one not-charged row for each failed or cancelled round before its
+    first round written done, and its one charge once a round is written done. Idempotent (the rows' keys); the account
+    is locked first, then the encounter. Reads each round's number, state and finished_at, and the encounter's Stop
+    (whether a member stopped it: "stopped" or "interrupted"). {'charged': n, 'not_charged': n}."""
+    counts = {'charged': 0, 'not_charged': 0}
+    document = models.BillableDocument.objects.filter(encounter_id=encounter_id).first()
+    if document is None:  # never billable: an earlier review, before billing, a switch-back's upload
+        return counts
+    with transaction.atomic():
+        account = _locked(document.account_id)
+        encounter = (models.Encounter.objects.select_for_update().only('id', 'workspace_id', 'stopped_at')
+                     .get(pk=encounter_id))
+        ended = list(Round.objects.filter(encounter_id=encounter_id).order_by('number')
+                     .values_list('number', 'state', 'finished_at'))
+        written = set(models.LedgerEntry.objects.filter(encounter_id=encounter_id,
+                                                        kind__in=(DOCUMENT_CHARGE, NOT_CHARGED))
+                      .values_list('idem_key', flat=True))
+        done = next(((number, finished) for number, state_, finished in ended if state_ == Round.DONE), None)
+        for number, state_, _finished in ended:
+            key = f'nocharge:{encounter_id}:{number}'
+            if state_ not in ENDED_STATES or (done is not None and number >= done[0]) or key in written:
+                continue
+            ending = (FAILED_ENDING if state_ == Round.FAILED
+                      else STOPPED_ENDING if encounter.stopped_at is not None else INTERRUPTED_ENDING)
+            _write(account, kind=NOT_CHARGED, amount_cents=0, encounter=encounter, round_number=number, reason=ending,
+                   idem_key=key)
+            audit.record(account.workspace, 'billing.not_charged', encounter=encounter, round=number, ended=ending)
+            counts['not_charged'] += 1
+        key = f'charge:{encounter_id}'
+        if done is not None and key not in written:
+            number, finished = done
+            moment = _utc(now)
+            on_bill, period = False, None
+            if document.method_at_upload == MONTHLY:
+                current = figures(account, now=moment)
+                if current.balance_cents - current.held_cents < document.price_cents:
+                    on_bill, period = True, bill_period(finished or moment)
+                    if models.MonthlyBill.objects.filter(account_id=account.pk, period=period).exists():
+                        period = bill_period(moment)  # that month's bill closed: a closed bill never grows
+            entry = _write(account, kind=DOCUMENT_CHARGE, amount_cents=-document.price_cents, on_bill=on_bill,
+                           bill_period=period, encounter=encounter, round_number=number, idem_key=key)
+            audit.record(account.workspace, 'billing.document_charged', encounter=encounter,
+                         amount_cents=entry.amount_cents, on_bill=on_bill,
+                         bill_period=period.isoformat() if period else None, round=number)
+            counts['charged'] += 1
+    return counts
+
 
 def settle_soon(encounter_id) -> None:
     """studio.state.refresh's hook (transaction.on_commit, while billing is on): settle the document's charge or its
-    not-charged row. Lane BC: locks the account first, then reads the encounter's billable row and its rounds' three
-    fields; idempotent; never raises into its caller (it logs the error's class and leaves the work to the sweep)."""
+    not-charged rows - the account locked first, then the encounter; idempotent; never raises into its caller (it logs
+    the error's class and leaves the work to the sweep)."""
+    if not enabled():
+        return None
+    try:
+        _settle(encounter_id)
+    except Exception as exc:  # noqa: BLE001 - logged by its class; the sweep settles it
+        log.error('billing could not settle a document (%s); the sweep settles it', type(exc).__name__)
     return None
 
 
 def check_upload(membership) -> Optional[Admission]:
-    """studio.intake._create's hook, inside the upload's transaction: None while billing is off, reading nothing. Lane
-    BC: the practice's billing account, made under its own lock when it has none yet (a data migration is refused),
-    then locked; under enforce Refused (UPLOAD_PAUSED_* by the member's role) when uploads are paused; else the
-    Admission record_billable writes."""
+    """studio.intake._create's hook, inside the upload's transaction: None while billing is off, reading nothing. Else
+    the practice's billing account, made under its own lock when it has none yet (a data migration is refused), then
+    locked; under enforce Refused (UPLOAD_PAUSED_* by the member's role) when uploads are paused; else the Admission
+    record_billable writes (the price now, the method now, the mode). A Refused is raised by logic, never after a
+    database error, so the transaction stays usable for intake's look at a duplicate attempt."""
     if not enabled():
         return None
-    return None
+    account = account_for(membership.workspace_id, create=True, lock=True)
+    current = figures(account)
+    if enforced() and current.paused:
+        if current.paused == BILL_OVERDUE:
+            sentence = UPLOAD_PAUSED_BILL
+        elif membership.role == models.Membership.OWNER:
+            sentence = UPLOAD_PAUSED_FUNDS_OWNER
+        else:
+            sentence = UPLOAD_PAUSED_FUNDS_MEMBER
+        raise Refused(sentence, code=current.paused)
+    return Admission(account.pk, current.price_cents, account.method, mode())
 
 
 def record_billable(encounter, admission: Optional[Admission]) -> None:
     """studio.intake._create's hook, in the same transaction, before the first round is queued: the document's billable
-    row from ``admission`` (nothing for None: billing off, or a document never billable). Lane BC's body."""
+    row from ``admission`` (nothing for None: billing off, or a document never billable)."""
     if admission is None:
         return None
+    if not isinstance(admission, Admission):
+        raise TypeError('record_billable takes the Admission check_upload answered.')
+    models.BillableDocument.objects.create(encounter=encounter, account_id=admission.account_id,
+                                           price_cents=admission.price_cents, method_at_upload=admission.method,
+                                           mode=admission.mode)
     return None
+
+
+def _restart_pause(document) -> Optional[str]:
+    """Why a restart of ``document`` - billable, not yet charged, its account locked - is paused, or None: its
+    practice's bill overdue (any method), or, for a document uploaded under prepaid, what is available without the
+    document's own hold below its price - so its restart is checked as its upload was."""
+    account = document.account
+    current = figures(account)
+    if current.paused == BILL_OVERDUE:
+        return BILL_OVERDUE
+    if document.method_at_upload != PREPAID:
+        return None
+    own = document.price_cents if _held_documents(account.pk).filter(pk=document.pk).exists() else 0
+    available = current.balance_cents - (current.held_cents - own) + current.credit_limit_cents
+    return NO_FUNDS if available < document.price_cents else None
+
+
+@contextlib.contextmanager
+def _guarded_restart(encounter):
+    with transaction.atomic():
+        document = models.BillableDocument.objects.filter(encounter_id=encounter.pk).first()
+        if document is not None:  # never billable: never held, never charged, never refused
+            document.account = models.BillingAccount.objects.select_for_update().get(pk=document.account_id)
+            uncharged = not (Round.objects.filter(encounter_id=encounter.pk, state=Round.DONE).exists()
+                             or models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE,
+                                                                  encounter_id=encounter.pk).exists())
+            if enforced() and uncharged:
+                reason = _restart_pause(document)
+                if reason:
+                    raise Refused(RESTART_PAUSED, code=reason)
+        yield
 
 
 def restart_guard(encounter):
     """The hook of every path that starts a document's next round, around its call into studio.jobs or
     studio.decisions - studio.api.answers (answers, a change, a date correction: decisions.record_answers and
     record_changes), studio.api.resume, studio.api.retry and studio.operator.retry: a context manager.
-    contextlib.nullcontext() while billing is off - no transaction, nothing read. Lane BC: a transaction holding the
+    contextlib.nullcontext() while billing is off - no transaction, nothing read. Else a transaction holding the
     practice's account lock across the restart's commit (the account first, then the encounter, which the restart
     locks inside it), and under enforce Refused (RESTART_PAUSED) for a billable document not yet charged - none of its
     rounds written done - while uploads are paused, so its restart is checked as its upload was; a document one of
     whose rounds was written done is charged (or its charge row is on its way), and its later rounds are never
     refused. Review again of an earlier review is never billable, so it is never refused. A refusal of the call's own
     (decisions.Refused, jobs.Refused) passes through the guard unchanged."""
-    return contextlib.nullcontext()
+    if not enabled():
+        return contextlib.nullcontext()
+    return _guarded_restart(encounter)
+
+
+def _unsettled(limit: int) -> list:
+    """The encounters of billable documents not charged whose rounds owe a row: one written done, or one failed or
+    cancelled with no not-charged row - oldest first."""
+    charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
+    done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)
+    unwritten = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state__in=ENDED_STATES).filter(
+        ~Exists(models.LedgerEntry.objects.filter(kind=NOT_CHARGED, encounter_id=OuterRef(OuterRef('encounter_id')),
+                                                  round_number=OuterRef('number'))))
+    return list(models.BillableDocument.objects.filter(~Exists(charged)).filter(Q(Exists(done)) | Q(Exists(unwritten)))
+                .order_by('created_at', 'id').values_list('encounter_id', flat=True)[:limit])
+
+
+def _close_bills(now: datetime) -> int:
+    """Write each MonthlyBill whose UTC month has ended (once: unique per account and month), with its audit event."""
+    closed = models.MonthlyBill.objects.filter(account_id=OuterRef('account_id'), period=OuterRef('bill_period'))
+    pending = sorted(set(models.LedgerEntry.objects.filter(on_bill=True, bill_period__lt=bill_period(now))
+                         .filter(~Exists(closed)).order_by().values_list('account_id', 'bill_period')))
+    written = 0
+    for account_id, period in pending:
+        try:
+            with transaction.atomic():
+                account = (models.BillingAccount.objects.select_for_update(of=('self',)).select_related('workspace')
+                           .get(pk=account_id))
+                if models.MonthlyBill.objects.filter(account_id=account_id, period=period).exists():
+                    continue
+                bill = _bills_of([group for group in _ledger_groups(account_id) if group['bill_period'] == period],
+                                 now)[period]
+                models.MonthlyBill.objects.create(account=account, period=period, documents=bill.documents,
+                                                  amount_cents=max(bill.amount_cents, 0), closed_at=now)
+                audit.record(account.workspace, 'billing.bill_closed', period=period.isoformat(),
+                             documents=bill.documents, amount_cents=max(bill.amount_cents, 0))
+                written += 1
+        except Exception as exc:  # noqa: BLE001 - logged by its class; the next tick tries again
+            log.error('billing could not close a monthly bill (%s)', type(exc).__name__)
+    return written
+
+
+def _months_before(period: date, count: int) -> date:
+    months = period.year * 12 + period.month - 1 - count
+    return date(months // 12, months % 12 + 1, 1)
+
+
+def _overdue_bills(now: datetime) -> int:
+    """Record billing.bill_overdue once for each closed bill whose pause day came (in the last OVERDUE_LOOKBACK_DAYS)
+    while it was unpaid. The pause itself is the figures', from the dates; this is its record."""
+    today, current = now.date(), bill_period(now)
+    periods = [period for period in (_months_before(current, count) for count in range(1, 5))
+               if today - timedelta(days=OVERDUE_LOOKBACK_DAYS) <= bill_pauses_on(period) <= today]
+    written = 0
+    for bill in models.MonthlyBill.objects.filter(period__in=periods).order_by('period', 'account_id'):
+        try:
+            with transaction.atomic():
+                account = (models.BillingAccount.objects.select_for_update(of=('self',)).select_related('workspace')
+                           .get(pk=bill.account_id))
+                owed = dict(_outstanding(account.pk)).get(bill.period, 0)
+                if owed <= 0 or models.AuditEvent.objects.filter(workspace_id=account.workspace_id,
+                                                                 event='billing.bill_overdue',
+                                                                 data__period=bill.period.isoformat()).exists():
+                    continue
+                audit.record(account.workspace, 'billing.bill_overdue', period=bill.period.isoformat(),
+                             amount_cents=owed)
+                written += 1
+        except Exception as exc:  # noqa: BLE001 - logged by its class; the next tick tries again
+            log.error('billing could not record an overdue bill (%s)', type(exc).__name__)
+    return written
 
 
 def sweep(now: Optional[datetime] = None) -> Optional[dict]:
     """studio.maintenance.billing_sweep's call, every tick while billing is on: the safety net of settle_soon (every
-    billable document whose round ended with no row yet), and each monthly bill whose month closed. Lane BC's body
-    answers its counts (ids and counts only)."""
-    return None
+    billable document whose round ended with no row yet, SWEEP_DOCUMENTS a tick), then each monthly bill whose month
+    closed, then each bill that became overdue. Its counts (ids and counts only); None while billing is off."""
+    if not enabled():
+        return None
+    now = _utc(now)
+    counts = {'documents': 0, 'charged': 0, 'not_charged': 0, 'failed': 0}
+    for encounter_id in _unsettled(SWEEP_DOCUMENTS):
+        try:
+            settled = _settle(encounter_id, now=now)
+        except Exception as exc:  # noqa: BLE001 - logged by its class; the next tick tries again
+            log.error('billing could not settle a document in its sweep (%s)', type(exc).__name__)
+            counts['failed'] += 1
+            continue
+        counts['documents'] += 1
+        counts['charged'] += settled['charged']
+        counts['not_charged'] += settled['not_charged']
+    counts['bills_closed'] = _close_bills(now)
+    counts['bills_overdue'] = _overdue_bills(now)
+    return counts
 
 
 def worker_start() -> None:
-    """run_worker's hook, once as the worker starts: None while billing is off, reading nothing. Lane BC: the startup
-    sweep. Never raises."""
+    """run_worker's hook, once as the worker starts: None while billing is off, reading nothing. Else the startup sweep
+    (what a switch-back window or a stopped worker left). Never raises."""
     if not enabled():
         return None
+    try:
+        sweep()
+    except Exception as exc:  # noqa: BLE001 - logged by its class; the worker's ticks sweep again
+        log.error('billing\'s startup sweep failed (%s)', type(exc).__name__)
     return None

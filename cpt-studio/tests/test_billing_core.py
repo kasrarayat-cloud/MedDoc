@@ -1,0 +1,650 @@
+"""Release 4, lane BC: the billing core's rules (studio.billing), each on synthetic practices and documents.
+
+The rules are CONTRACT P2's (the lead's R4-2 to R4-4 on BL section 3.1 with S1-S11): the charge once, at the first
+round written done; a not-charged row for each failed or stopped round before it; later rounds free; never a document
+without a billable row; the prepaid hold, the credit limit and its tiers; the monthly bill, its UTC month, its due and
+pause days; the operators' acts and an owner's; the figures' budget; the ledger's pages. Rounds are written here in
+the shape studio.jobs writes them (state, number, finished_at - the three fields billing reads), and the hooks are
+called as their callers call them; the API classes at the end drive the real pipeline. Synthetic data only."""
+from __future__ import annotations
+
+import ast
+import uuid
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from pathlib import Path
+from unittest import mock
+
+from django.db import connection, transaction
+from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+from studio import billing, jobs, maintenance, models, state
+from tests.support import coding as f
+from tests.support import rounds as r
+
+ROOT = Path(__file__).resolve().parents[1]
+Round = models.CodingRound
+Ledger = models.LedgerEntry
+UTC = dt_timezone.utc
+
+
+def at(*parts):
+    return datetime(*parts, tzinfo=UTC)
+
+
+@override_settings(BILLING='enforce')
+class BillingCase(TestCase):
+    def setUp(self):
+        super().setUp()
+        self.ws = f.workspace('Synthetic billing practice')
+        self.owner = f.member(self.ws, role=models.Membership.OWNER)
+        self.reviewer = f.member(self.ws)
+        self.operator = f.user('synthetic-billing-operator')
+
+    def membership(self, user=None):
+        return models.Membership.objects.get(user=user or self.reviewer, workspace=self.ws)
+
+    def upload(self, user=None, ws=None):
+        """A document admitted as studio.intake._create admits one: the check, the document, its billable row, then its
+        round 1 queued - in one transaction."""
+        user = user or self.reviewer
+        with transaction.atomic():
+            membership = models.Membership.objects.get(user=user, workspace=ws or self.ws)
+            admission = billing.check_upload(membership)
+            enc = f.encounter(ws or self.ws, user)
+            f.paste(enc, user)
+            billing.record_billable(enc, admission)
+            self.round(enc, 1, Round.QUEUED)
+        return enc
+
+    def unbilled(self):
+        """A document with no billable row (an earlier review, an upload before billing, a switch-back's upload)."""
+        enc = f.encounter(self.ws, self.reviewer)
+        f.paste(enc, self.reviewer)
+        self.round(enc, 1, Round.QUEUED)
+        return enc
+
+    def round(self, enc, number, state, *, finished=None):
+        ended = state in (Round.DONE, Round.FAILED, Round.CANCELLED)
+        values = {'state': state, 'finished_at': (finished or timezone.now()) if ended else None}
+        if not Round.objects.filter(encounter=enc, number=number).update(**values):
+            Round.objects.create(encounter=enc, revision=enc.current_revision, number=number, context={},
+                                 trigger=Round.UPLOAD if number == 1 else Round.RETRY, **values)
+
+    def end(self, enc, state, number=None, *, finished=None):
+        """The latest round (or ``number``) ends ``state``, and the settle its refresh registers runs."""
+        number = number or Round.objects.filter(encounter=enc).order_by('-number').values_list('number', flat=True)[0]
+        self.round(enc, number, state, finished=finished)
+        billing.settle_soon(enc.pk)
+
+    def account(self, ws=None):
+        return billing.account_for(ws or self.ws)
+
+    def figs(self, **kwargs):
+        return billing.figures(self.account(), **kwargs)
+
+    def rows(self, enc=None):
+        query = Ledger.objects.filter(encounter=enc) if enc is not None else Ledger.objects.all()
+        return [(row.kind, row.amount_cents, row.reason, row.round_number, row.on_bill, row.bill_period)
+                for row in query.order_by('created_at', 'id')]
+
+    def acts(self):
+        return dict(by=self.operator, requested_by='Dr Synthetic, by phone', nonce=str(uuid.uuid4()))
+
+    def pay(self, cents, account=None, **kwargs):
+        given = {'paid_by': billing.CHECK, 'reference': 'Check 1001', 'received_on': timezone.now().date(),
+                 **self.acts(), **kwargs}
+        return billing.record_payment(account or billing.account_for(self.ws, create=True), amount_cents=cents,
+                                      **given)
+
+    def bonus(self, cents=800, **kwargs):
+        given = {'reason': 'goodwill', 'note': '', **self.acts(), **kwargs}
+        return billing.give_bonus(billing.account_for(self.ws, create=True), amount_cents=cents, **given)
+
+    def monthly(self):
+        account = billing.account_for(self.ws, create=True)
+        billing.change_method(account, method=billing.MONTHLY, by=self.owner)
+        return account
+
+
+# --- the charge (R4-2) --------------------------------------------------------------------------------------------------
+
+class ChargeTests(BillingCase):
+    def test_the_first_round_written_done_is_charged_once_its_stored_price(self):
+        enc = self.upload()
+        self.end(enc, Round.DONE)
+        self.end(enc, Round.DONE)  # a second settle of the same end writes nothing
+        self.assertEqual(self.rows(enc), [('document_charge', -800, '', 1, False, None)])
+        event = models.AuditEvent.objects.get(event='billing.document_charged')
+        self.assertEqual((event.encounter_id, event.data), (enc.pk, {'amount_cents': -800, 'on_bill': False,
+                                                                     'bill_period': None, 'round': 1}))
+
+    def test_what_the_round_holds_never_matters_no_codes_or_questions_are_charged(self):
+        for codes, questions in (([], []), ([{'line': 'L1', 'code': '45385', 'status': 'needs_answer'}],
+                                            [{'id': 'q1', 'text': 'Which site?'}])):
+            with self.subTest(codes=len(codes)):
+                enc = self.upload()
+                Round.objects.filter(encounter=enc).update(codes=codes, questions=questions)
+                self.end(enc, Round.DONE)
+                self.assertEqual([row[:2] for row in self.rows(enc)], [('document_charge', -800)])
+
+    def test_a_failed_round_the_ceiling_included_writes_not_charged_and_no_charge(self):
+        enc = self.upload()
+        Round.objects.filter(encounter=enc).update(failure_kind='ceiling')
+        self.end(enc, Round.FAILED)
+        self.assertEqual(self.rows(enc), [('not_charged', 0, 'failed', 1, False, None)])
+        self.assertEqual(self.figs().held_cents, 0)  # released
+
+    def test_a_stopped_round_reads_stopped_and_an_interrupted_one_interrupted(self):
+        stopped, interrupted = self.upload(), self.upload()
+        models.Encounter.objects.filter(pk=stopped.pk).update(stopped_at=timezone.now(), stopped_by=self.reviewer)
+        self.end(stopped, Round.CANCELLED)
+        self.end(interrupted, Round.CANCELLED)
+        self.assertEqual(self.rows(stopped), [('not_charged', 0, 'stopped', 1, False, None)])
+        self.assertEqual(self.rows(interrupted), [('not_charged', 0, 'interrupted', 1, False, None)])
+
+    def test_a_stop_that_lands_during_the_last_send_still_ends_done_and_is_charged(self):
+        enc = self.upload()
+        models.Encounter.objects.filter(pk=enc.pk).update(stopped_at=timezone.now(), stopped_by=self.reviewer)
+        self.end(enc, Round.DONE)
+        self.assertEqual([row[:2] for row in self.rows(enc)], [('document_charge', -800)])
+
+    def test_a_retry_after_a_failed_round_is_charged_at_the_round_that_finishes(self):
+        enc = self.upload()
+        self.end(enc, Round.FAILED)
+        self.round(enc, 2, Round.QUEUED)
+        self.end(enc, Round.DONE, 2)
+        self.assertEqual(self.rows(enc), [('not_charged', 0, 'failed', 1, False, None),
+                                          ('document_charge', -800, '', 2, False, None)])
+
+    def test_a_resumed_round_is_charged_when_it_finishes_after_its_stop(self):
+        enc = self.upload()
+        self.end(enc, Round.CANCELLED)
+        self.round(enc, 1, Round.QUEUED)  # jobs.resume queues the same round again
+        self.end(enc, Round.DONE, 1)
+        self.assertEqual([row[:4] for row in self.rows(enc)], [('not_charged', 0, 'interrupted', 1),
+                                                                ('document_charge', -800, '', 1)])
+
+    def test_later_rounds_are_free_and_write_nothing(self):
+        enc = self.upload()
+        self.end(enc, Round.DONE)
+        for number, state in ((2, Round.DONE), (3, Round.FAILED), (4, Round.CANCELLED)):
+            self.round(enc, number, Round.QUEUED)
+            self.end(enc, state, number)
+        self.assertEqual(self.rows(enc), [('document_charge', -800, '', 1, False, None)])
+
+    def test_a_document_without_a_billable_row_is_never_charged_review_again_included(self):
+        enc = self.unbilled()
+        self.end(enc, Round.FAILED)
+        self.round(enc, 2, Round.QUEUED)  # Review again / a retry
+        self.end(enc, Round.DONE, 2)
+        self.assertEqual(Ledger.objects.count(), 0)
+        self.assertEqual(billing.sweep(), {'documents': 0, 'charged': 0, 'not_charged': 0, 'failed': 0,
+                                           'bills_closed': 0, 'bills_overdue': 0})
+
+    def test_the_price_charged_is_the_price_at_upload(self):
+        enc = self.upload()
+        self.bonus(4000)
+        with override_settings(DOCUMENT_PRICE_CENTS=1200):
+            self.end(enc, Round.DONE)
+            later = self.upload()
+            self.end(later, Round.DONE)
+        self.assertEqual([self.rows(enc)[0][1], self.rows(later)[0][1]], [-800, -1200])
+
+    def test_record_mode_charges_too_and_refuses_nothing(self):
+        with override_settings(BILLING='record'):
+            documents = [self.upload() for _ in range(4)]  # beyond the $16 of credit nothing paid gives
+            for enc in documents:
+                self.end(enc, Round.DONE)
+            self.assertEqual(self.figs().balance_cents, -3200)
+            self.assertEqual(models.BillableDocument.objects.filter(mode='record').count(), 4)
+
+    def test_settle_never_raises_into_its_caller_and_the_sweep_settles_later(self):
+        enc = self.upload()
+        self.round(enc, 1, Round.DONE)
+        with mock.patch.object(billing, '_write', side_effect=RuntimeError('synthetic')), \
+                self.assertLogs('studio.billing', 'ERROR') as logged:
+            self.assertIsNone(billing.settle_soon(enc.pk))
+        self.assertEqual(logged.output, ['ERROR:studio.billing:billing could not settle a document (RuntimeError); the '
+                                         'sweep settles it'])
+        self.assertEqual(Ledger.objects.count(), 0)
+        self.assertEqual(billing.sweep()['charged'], 1)
+        self.assertEqual(billing.sweep()['charged'], 0)
+        self.assertEqual([row[:2] for row in self.rows(enc)], [('document_charge', -800)])
+
+
+# --- the hold and the credit (R5, R4-3) ----------------------------------------------------------------------------------
+
+class HoldAndCreditTests(BillingCase):
+    def test_a_prepaid_document_is_held_while_queued_running_or_done_waiting_and_released_otherwise(self):
+        enc = self.upload()
+        for state, held in ((Round.QUEUED, 800), (Round.RUNNING, 800), (Round.DONE, 800), (Round.FAILED, 0),
+                            (Round.CANCELLED, 0)):
+            with self.subTest(state=state):
+                self.round(enc, 1, state)
+                self.assertEqual(self.figs().held_cents, held)
+        self.round(enc, 1, Round.DONE)
+        billing.settle_soon(enc.pk)
+        self.assertEqual((self.figs().held_cents, self.figs().balance_cents), (0, -800))
+
+    def test_nothing_paid_gives_16_dollars_of_credit_two_uploads_then_the_third_is_refused(self):
+        self.assertEqual(billing.figures(None)[:9], ('prepaid', 800, 0, 0, 1600, 0, 1600, 2, 'low'))
+        first, second = self.upload(), self.upload()
+        current = self.figs()
+        self.assertEqual((current.available_cents, current.credit_used_cents, current.state, current.paused),
+                         (0, 1600, 'paused', 'funds'))
+        for user, sentence in ((self.reviewer, billing.UPLOAD_PAUSED_FUNDS_MEMBER),
+                               (self.owner, billing.UPLOAD_PAUSED_FUNDS_OWNER)):
+            with self.subTest(user=user.username), self.assertRaises(billing.Refused) as refused:
+                billing.check_upload(self.membership(user))
+            self.assertEqual((refused.exception.message, refused.exception.code), (sentence, 'funds'))
+        self.end(first, Round.DONE)
+        self.end(second, Round.FAILED)  # released: one document's credit is free again
+        self.assertEqual((self.figs().balance_cents, self.figs().available_cents), (-800, 800))
+        self.upload()
+
+    def test_the_limit_follows_recorded_payments_only_bonuses_and_refunds_never_count(self):
+        account = billing.account_for(self.ws, create=True)
+        self.bonus(8000)
+        self.assertEqual(self.figs().credit_limit_cents, 1600)
+        for paid, limit in ((3900, 1600), (100, 4000), (16000, 20000), (20000, 40000)):
+            self.pay(paid, account=account)
+            self.assertEqual(self.figs().credit_limit_cents, limit)
+        self.assertEqual(self.figs().paid_total_cents, 40000)
+
+    def test_a_payment_repays_the_credit_first_by_arithmetic(self):
+        enc = self.upload()
+        self.end(enc, Round.DONE)
+        self.pay(4000)
+        current = self.figs()
+        self.assertEqual((current.balance_cents, current.credit_used_cents, current.available_cents,
+                          current.documents_left, current.state), (3200, 0, 7200, 9, 'ok'))
+
+    def test_an_operator_limit_replaces_the_tier_and_may_fall_below_the_credit_in_use(self):
+        enc = self.upload()
+        self.end(enc, Round.DONE)
+        entry = billing.set_credit_limit(self.account(), limit_cents=0, reason='late_payments', **self.acts())
+        current = self.figs()
+        self.assertEqual((current.credit_limit_cents, current.credit_used_cents, current.available_cents,
+                          current.paused), (0, 800, -800, 'funds'))  # never capped: "Using credit: $8.00 of $0.00"
+        self.assertEqual((entry.kind, entry.amount_cents, entry.limit_cents, entry.reason), (
+            'credit_limit_changed', 0, 0, 'late_payments'))
+        billing.set_credit_limit(self.account(), limit_cents=None, reason='payment_history', **self.acts())
+        self.assertEqual(self.figs().credit_limit_cents, 1600)
+        self.assertEqual([event.data['to_cents'] for event in models.AuditEvent.objects.filter(
+            event='billing.credit_limit_changed').order_by('created_at')], [0, None])
+
+    def test_the_low_and_paused_states_are_the_servers_from_documents_left(self):
+        account = billing.account_for(self.ws, create=True)
+        self.pay(4000, account=account)  # limit $40: available $80 = 10 documents
+        self.assertEqual(self.figs().state, 'ok')
+        for _ in range(8):
+            self.upload()
+        self.assertEqual((self.figs().documents_left, self.figs().state), (2, 'low'))
+
+
+# --- restarts (PLAN R4-14) ----------------------------------------------------------------------------------------------
+
+class RestartTests(BillingCase):
+    def paused_with_a_failed_document(self):
+        failed = self.upload()
+        self.end(failed, Round.FAILED)
+        self.upload(), self.upload()  # the $16 of credit is held: paused
+        return failed
+
+    def test_a_retry_of_a_document_not_yet_charged_is_refused_while_paused_and_starts_nothing(self):
+        failed = self.paused_with_a_failed_document()
+        with self.assertRaises(billing.Refused) as refused, billing.restart_guard(failed):
+            self.round(failed, 2, Round.QUEUED)
+        self.assertEqual((refused.exception.message, refused.exception.code), (billing.RESTART_PAUSED, 'funds'))
+        self.assertFalse(Round.objects.filter(encounter=failed, number=2).exists())
+        with override_settings(BILLING='record'), billing.restart_guard(failed):
+            self.round(failed, 2, Round.QUEUED)  # record refuses nothing
+        self.assertTrue(Round.objects.filter(encounter=failed, number=2).exists())
+
+    def test_a_document_with_a_round_written_done_and_one_never_billable_are_never_refused(self):
+        self.upload()
+        done = self.upload()
+        self.round(done, 1, Round.DONE)  # done, its charge not yet written: still never refused
+        unbilled = self.unbilled()
+        self.end(unbilled, Round.FAILED)
+        self.assertEqual(self.figs().paused, 'funds')
+        for enc in (done, unbilled):
+            with self.subTest(enc=enc.pk), billing.restart_guard(enc):
+                self.round(enc, 2, Round.QUEUED)
+
+    def test_a_restart_is_judged_without_the_documents_own_hold(self):
+        self.upload()
+        queued = self.upload()  # a resume of its queued round: its own hold is not counted twice
+        with billing.restart_guard(queued):
+            pass
+
+    def test_a_refusal_of_the_calls_own_passes_through_the_guard_unchanged(self):
+        enc = self.upload()
+        with self.assertRaises(jobs.Refused) as refused, billing.restart_guard(enc):
+            raise jobs.Refused(jobs.BUSY_MESSAGE)
+        self.assertEqual(str(refused.exception), jobs.BUSY_MESSAGE)
+
+    def test_the_guard_holds_the_accounts_lock_inside_one_transaction(self):
+        enc = self.upload()
+        with CaptureQueriesContext(connection) as queries, billing.restart_guard(enc):
+            self.assertTrue(connection.in_atomic_block)
+        self.assertTrue(any('FOR UPDATE' in query['sql'] and 'studio_billingaccount' in query['sql']
+                            for query in queries.captured_queries))
+
+
+# --- the monthly bill (R4-4, BL S1) -------------------------------------------------------------------------------------
+
+class MonthlyTests(BillingCase):
+    def test_a_monthly_document_goes_on_the_bill_of_its_rounds_utc_month(self):
+        self.monthly()
+        late, early = self.upload(), self.upload()
+        with mock.patch('django.utils.timezone.now', return_value=at(2026, 12, 1, 0, 0, 5)):
+            self.end(late, Round.DONE, finished=at(2026, 11, 30, 23, 59, 59))
+            self.end(early, Round.DONE, finished=at(2026, 12, 1, 0, 0, 0))
+        self.assertEqual([row[4:] for row in self.rows(late) + self.rows(early)],
+                         [(True, date(2026, 11, 1)), (True, date(2026, 12, 1))])
+        self.assertEqual((self.figs().balance_cents, self.figs().held_cents, self.figs().available_cents), (0, 0, None))
+
+    def test_the_balance_beyond_the_holds_is_used_first(self):
+        self.bonus(800)
+        self.monthly()
+        first, second = self.upload(), self.upload()
+        self.end(first, Round.DONE)
+        self.end(second, Round.DONE)
+        self.assertEqual([row[4] for row in self.rows(first) + self.rows(second)], [False, True])
+        self.assertEqual(self.figs().balance_cents, 0)
+
+    def test_the_method_at_upload_decides(self):
+        prepaid = self.upload()
+        self.monthly()
+        monthly = self.upload()
+        billing.change_method(self.account(), method=billing.PREPAID, by=self.owner)
+        self.end(prepaid, Round.DONE)
+        self.end(monthly, Round.DONE)
+        self.assertEqual([row[4] for row in self.rows(prepaid) + self.rows(monthly)], [False, True])
+
+    def test_a_bill_closes_once_its_month_ends_is_due_then_pauses_uploads_until_its_payment(self):
+        self.monthly()
+        documents = [self.upload() for _ in range(2)]
+        with mock.patch('django.utils.timezone.now', return_value=at(2026, 11, 20, 12)):
+            for enc in documents:
+                self.end(enc, Round.DONE)
+            self.assertEqual(billing.sweep()['bills_closed'], 0)
+        with mock.patch('django.utils.timezone.now', return_value=at(2026, 12, 1, 0, 1)):
+            self.assertEqual(billing.sweep()['bills_closed'], 1)
+            self.assertEqual(billing.sweep()['bills_closed'], 0)
+            bill = billing.bills(self.account())[0]
+            self.assertEqual(bill, billing.Bill(date(2026, 11, 1), 2, 1600, 0, 'due', date(2026, 12, 15),
+                                                date(2026, 12, 30)))
+        closed = models.MonthlyBill.objects.get()
+        self.assertEqual((closed.documents, closed.amount_cents), (2, 1600))
+        for moment, paused in ((at(2026, 12, 29, 23, 59, 59), None), (at(2026, 12, 30), 'bill_overdue')):
+            with self.subTest(moment=moment), mock.patch('django.utils.timezone.now', return_value=moment):
+                self.assertEqual(self.figs().paused, paused)
+        with mock.patch('django.utils.timezone.now', return_value=at(2026, 12, 30, 1)):
+            with self.assertRaises(billing.Refused) as refused:
+                billing.check_upload(self.membership())
+            self.assertEqual((refused.exception.code, refused.exception.message), ('bill_overdue',
+                                                                                   billing.UPLOAD_PAUSED_BILL))
+            self.assertEqual(billing.sweep()['bills_overdue'], 1)
+            self.assertEqual(billing.sweep()['bills_overdue'], 0)
+            payment = self.pay(2000)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                             [(1600, date(2026, 11, 1)), (400, None)])
+            self.assertIsNone(self.figs().paused)
+            self.assertEqual(billing.bills(self.account())[0].state, 'paid')
+            self.assertEqual(self.figs().balance_cents, 400)
+
+    def test_a_charge_settled_after_its_months_bill_closed_goes_on_the_next_bill(self):
+        self.monthly()
+        first, late = self.upload(), self.upload()
+        with mock.patch('django.utils.timezone.now', return_value=at(2026, 12, 1, 0, 2)):
+            self.end(first, Round.DONE, finished=at(2026, 11, 29))
+            billing.sweep()  # November closes with one document
+            self.round(late, 1, Round.DONE, finished=at(2026, 11, 30, 23))  # its settle was missed
+            billing.sweep()
+        self.assertEqual(models.MonthlyBill.objects.get().amount_cents, 800)
+        self.assertEqual(self.rows(late)[0][4:], (True, date(2026, 12, 1)))
+
+
+# --- the operators' acts and an owner's (R4-5, R4-15) -------------------------------------------------------------------
+
+class ActTests(BillingCase):
+    def test_a_bonus_is_one_row_into_the_balance_idempotent_by_its_nonce(self):
+        self.monthly()
+        acts = self.acts()
+        first = billing.give_bonus(self.account(), amount_cents=1600, reason='service_down', note='Sorry.', **acts)
+        again = billing.give_bonus(self.account(), amount_cents=1600, reason='service_down', note='Sorry.', **acts)
+        self.assertEqual((first.pk, first.replayed, again.replayed), (again.pk, False, True))
+        self.assertEqual(self.rows(), [('method_changed', 0, 'monthly', None, False, None),
+                                       ('bonus', 1600, 'service_down', None, False, None)])
+        self.assertEqual(models.AuditEvent.objects.get(event='billing.bonus_given').data,
+                         {'amount_cents': 1600, 'reason': 'service_down', 'note': True,
+                          'requested_by': 'Dr Synthetic, by phone'})
+
+    def test_each_act_refuses_outside_its_rule(self):
+        account = billing.account_for(self.ws, create=True)
+        cases = [(lambda: billing.give_bonus(account, amount_cents=900, reason='goodwill', note='', **self.acts()),
+                  'amount'),
+                 (lambda: billing.give_bonus(account, amount_cents=800.0, reason='goodwill', note='', **self.acts()),
+                  'amount'),
+                 (lambda: billing.give_bonus(account, amount_cents=800, reason='trial', note='', **self.acts()),
+                  'reason'),
+                 (lambda: billing.set_credit_limit(account, limit_cents=-1, reason='closing', **self.acts()), 'amount'),
+                 (lambda: billing.set_credit_limit(account, limit_cents=0, reason='because', **self.acts()), 'reason'),
+                 (lambda: billing.change_method(account, method='prepaid', by=self.owner), 'same_method'),
+                 (lambda: self.pay(0), 'amount'),
+                 (lambda: billing.request_funds(account, amount_cents=1000, by=self.owner, client_key=uuid.uuid4()),
+                  'amount'),
+                 (lambda: billing.request_funds(account, amount_cents=200800, by=self.owner, client_key=uuid.uuid4()),
+                  'amount')]
+        for act, code in cases:
+            with self.subTest(code=code), self.assertRaises(billing.ActRefused) as refused:
+                act()
+            self.assertEqual(refused.exception.code, code)
+        self.assertEqual(Ledger.objects.count(), 0)
+        for shape in (lambda: billing.give_bonus(account, amount_cents=800, reason='goodwill', note='', by=self.operator,
+                                                 requested_by=' ', nonce=uuid.uuid4()),
+                      lambda: billing.give_bonus(account, amount_cents=800, reason='goodwill', note='x' * 201,
+                                                 **self.acts()),
+                      lambda: self.pay(800, reference='no digits'), lambda: self.pay(800, paid_by='card'),
+                      lambda: self.pay(800, received_on=timezone.now().date() + timedelta(days=1)),
+                      lambda: billing.give_bonus(account, amount_cents=800, reason='goodwill', note='',
+                                                 by=self.operator, requested_by='Dr S', nonce='not-a-uuid')):
+            with self.assertRaises(ValueError):
+                shape()
+
+    def test_a_closed_practice_changes_by_no_act_and_reads_on(self):
+        account = billing.account_for(self.ws, create=True)
+        self.bonus(800)
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        for act in (lambda: self.bonus(800), lambda: self.pay(800),
+                    lambda: billing.change_method(account, method='monthly', by=self.owner),
+                    lambda: billing.request_funds(account, amount_cents=800, by=self.owner, client_key=uuid.uuid4()),
+                    lambda: billing.set_credit_limit(account, limit_cents=0, reason='closing', **self.acts())):
+            with self.assertRaises(billing.ActRefused) as refused:
+                act()
+            self.assertEqual(refused.exception.code, 'closed')
+        self.assertEqual(self.figs().balance_cents, 800)
+
+    def test_a_refund_goes_back_once_into_the_balance_or_off_the_bill_that_still_owes(self):
+        prepaid = self.upload()
+        self.end(prepaid, Round.DONE)
+        charge = Ledger.objects.get(kind='document_charge', encounter=prepaid)
+        acts = self.acts()
+        refund = billing.refund_document(self.account(), entry=charge, reason='review_failed', **acts)
+        again = billing.refund_document(self.account(), entry=charge, reason='review_failed', **acts)
+        self.assertEqual((refund.amount_cents, refund.on_bill, refund.refund_of_id, again.pk, again.replayed),
+                         (800, False, charge.pk, refund.pk, True))
+        with self.assertRaises(billing.ActRefused) as refused:
+            billing.refund_document(self.account(), entry=charge, reason='uploaded_by_mistake', **self.acts())
+        self.assertEqual(refused.exception.code, 'refunded')
+        with self.assertRaises(billing.ActRefused) as refused:
+            billing.refund_document(self.account(), entry=refund, reason='review_failed', **self.acts())
+        self.assertEqual(refused.exception.code, 'not_charged')
+        self.assertEqual(self.figs().balance_cents, 0)
+        self.monthly()
+        billed = [self.upload() for _ in range(2)]
+        for enc in billed:
+            self.end(enc, Round.DONE)
+        period = billing.bill_period(timezone.now())
+        self.pay(1000)  # the bill of 1600 now owes 600
+        charge = Ledger.objects.get(kind='document_charge', encounter=billed[0])
+        refund = billing.refund_document(self.account(), entry=charge, reason='uploaded_by_mistake', **self.acts())
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in refund.parts], [(600, period), (200, None)])
+        bill = billing.bills(self.account())[0]
+        self.assertEqual((bill.amount_cents, bill.paid_cents), (1000, 1000))  # never paid beyond what it asks
+        self.assertEqual(self.figs().balance_cents, 200)
+
+    def test_an_owners_funds_request_and_method_change_are_ledger_rows_of_amount_zero(self):
+        account = billing.account_for(self.ws, create=True)
+        key = uuid.uuid4()
+        request = billing.request_funds(account, amount_cents=8000, by=self.owner, client_key=key)
+        again = billing.request_funds(account, amount_cents=8000, by=self.owner, client_key=str(key))
+        self.assertEqual((request.pk, request.replayed, again.replayed), (again.pk, False, True))
+        self.assertEqual([(row.kind, row.amount_cents, row.funds_request_id) for row in Ledger.objects.all()],
+                         [('funds_requested', 0, request.pk)])
+        self.assertFalse(billing.funds_requests(account)[0].answered)
+        self.pay(8000, funds_request=request)
+        self.assertTrue(billing.funds_requests(account)[0].answered)
+        billing.change_method(account, method=billing.MONTHLY, by=self.owner)
+        self.assertEqual(account.method, 'monthly')
+        with self.assertRaises(billing.ActRefused) as refused:
+            billing.request_funds(account, amount_cents=8000, by=self.owner, client_key=uuid.uuid4())
+        self.assertEqual(refused.exception.code, 'not_prepaid')
+        event = models.AuditEvent.objects.get(event='billing.method_changed')
+        self.assertEqual((event.actor_id, event.data), (self.owner.pk, {'from': 'prepaid', 'to': 'monthly'}))
+
+
+# --- the figures' budget and the ledger's pages -------------------------------------------------------------------------
+
+class FiguresAndLedgerTests(BillingCase):
+    def test_the_figures_cost_at_most_two_statements_and_none_for_no_account(self):
+        enc = self.upload()
+        self.end(enc, Round.DONE)
+        self.upload()
+        account = self.account()
+        for read in (lambda: billing.figures(account), lambda: billing.figures_for(self.ws)[1]):
+            with CaptureQueriesContext(connection) as queries:
+                current = read()
+            self.assertLessEqual(len(queries.captured_queries), 2)
+            self.assertEqual((current.balance_cents, current.held_cents), (-800, 800))
+        other = f.workspace('Synthetic practice with no account')
+        with CaptureQueriesContext(connection) as queries:
+            self.assertIsNone(billing.figures_for(other)[0])
+            billing.figures(None)
+        self.assertEqual(len(queries.captured_queries), 1)
+
+    def test_pages_are_newest_first_with_each_rows_balance_after_and_never_repeat_a_row(self):
+        account = billing.account_for(self.ws, create=True)
+        moment = at(2026, 11, 2, 9)
+        with mock.patch('django.utils.timezone.now', return_value=moment):  # equal times: the id orders them
+            for _ in range(5):
+                self.bonus(800)
+        rows, cursor = billing.ledger_page(account, limit=2)
+        seen = [row.pk for row in rows]
+        self.assertEqual([row.balance_after_cents for row in rows], [4000, 3200])
+        while cursor:
+            rows, cursor = billing.ledger_page(account, before=cursor, limit=2)
+            seen += [row.pk for row in rows]
+            self.assertEqual(rows[-1].balance_after_cents, 4000 - 800 * (len(seen) - 1))
+        self.assertEqual(sorted(seen), sorted(Ledger.objects.values_list('pk', flat=True)))
+        self.assertEqual(len(seen), len(set(seen)))
+        self.assertEqual(billing.ledger_page(account, before='not a cursor'), ([], None))
+
+
+# --- billing off: release 3's behaviour (G1) and D358 -------------------------------------------------------------------
+
+class OffTests(BillingCase):
+    def test_off_nothing_is_written_read_or_refused_whatever_happens(self):
+        with override_settings(BILLING='off'):
+            documents = [self.upload() for _ in range(4)]
+            self.end(documents[0], Round.DONE)
+            self.end(documents[1], Round.FAILED)
+            with billing.restart_guard(documents[1]):
+                self.round(documents[1], 2, Round.QUEUED)
+            self.assertIsNone(billing.sweep())
+            self.assertIsNone(billing.worker_start())
+            self.assertIsNone(maintenance.billing_sweep())
+        for model in (models.BillingAccount, models.BillableDocument, models.LedgerEntry, models.MonthlyBill,
+                      models.FundsRequest):
+            self.assertEqual(model.objects.count(), 0, model.__name__)
+
+    def test_the_ledger_kinds_are_the_models_and_the_contracts(self):
+        self.assertEqual(billing.LEDGER_KINDS, models.LEDGER_KINDS)
+
+
+class SourceRuleTests(TestCase):
+    """D358 and D461: billing reads three fields of a round and nothing from the coding path's content."""
+    FORBIDDEN = {'codes', 'diagnoses', 'questions', 'problems', 'citations', 'reader_result', 'checker_result',
+                 'answer_result', 'diagnosis_reference', 'context', 'failure_kind', 'reader_run', 'checker_run',
+                 'title', 'user_values', 'pasted_text', 'result', 'quotes', 'answers', 'automatic_from'}
+    IMPORTS = {'__future__', 'calendar', 'contextlib', 'logging', 're', 'uuid', 'datetime', 'typing', 'django.conf',
+               'django.core.exceptions', 'django.db', 'django.db.models', 'django.utils', '.', '.audit', '.models',
+               '.paging'}
+
+    @classmethod
+    def names(cls, source):
+        tree = ast.parse(source)
+        imported, used = set(), set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported |= {alias.name for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                imported.add('.' * node.level + (node.module or ''))
+                imported |= {'.' * node.level + alias.name for alias in node.names if node.level and not node.module}
+            elif isinstance(node, ast.Attribute) and not (isinstance(node.value, ast.Name) and node.value.id == 'log'):
+                used.add(node.attr)
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                used.add(node.value)
+            elif isinstance(node, ast.keyword) and node.arg:
+                used.add(node.arg.split('__')[0])
+        return imported, used
+
+    def test_billing_imports_nothing_of_the_coding_path_and_names_no_rounds_content(self):
+        imported, used = self.names((ROOT / 'studio' / 'billing.py').read_text(encoding='utf-8'))
+        self.assertEqual(imported - self.IMPORTS, set())
+        self.assertEqual(used & self.FORBIDDEN, set())
+        # the reader on its own cases: a round's codes read three ways, and an import of the coding path
+        imported, used = self.names("from .fable import client\nimport studio.jobs\nx = r.codes\n"
+                                    "y = Round.objects.values('questions')\nz = Round.objects.filter(diagnoses__len=1)\n")
+        self.assertEqual((imported - self.IMPORTS, used & self.FORBIDDEN),
+                         ({'.fable', 'studio.jobs'}, {'codes', 'questions', 'diagnoses'}))
+
+
+# --- the real pipeline (studio.intake, studio.jobs, studio.api) ----------------------------------------------------------
+
+@override_settings(BILLING='enforce')
+class PipelineTests(r.CustomerCase, TestCase):
+    def upload(self):
+        return self.client_for(self.reviewer).post('/api/encounters', {'text': f.NOTE, 'synthetic_attestation': 'yes'})
+
+    def test_uploads_are_held_charged_when_the_worker_finishes_and_refused_at_the_credit_limit(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            first, second = self.upload(), self.upload()
+        third = self.upload()
+        self.assertEqual((first.status_code, second.status_code, third.status_code), (201, 201, 409))
+        self.assertEqual(third.json(), {'error': billing.UPLOAD_PAUSED_FUNDS_MEMBER, 'details': {'billing': 'funds'}})
+        self.assertEqual(models.Encounter.objects.filter(workspace=self.ws).count(), 2)
+        first_doc = models.Encounter.objects.get(pk=first.json()['id'])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.code_round(first_doc)
+        self.assertEqual(Round.objects.get(encounter=first_doc).state, Round.DONE)
+        self.assertEqual([(row.kind, row.amount_cents) for row in Ledger.objects.filter(encounter=first_doc)],
+                         [('document_charge', -800)])
+
+    def test_a_retry_of_a_failed_document_is_refused_while_paused_with_the_contracts_409(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            failed = models.Encounter.objects.get(pk=self.upload().json()['id'])
+            Round.objects.filter(encounter=failed).update(state=Round.FAILED, finished_at=timezone.now())
+            models.Job.objects.filter(encounter=failed).update(state=models.Job.FAILED)
+            state.refresh(failed)
+            self.upload(), self.upload()
+        response = self.client_for(self.reviewer).post(f'/api/encounters/{failed.pk}/retry')
+        self.assertEqual((response.status_code, response.json()), (409, {'error': billing.RESTART_PAUSED,
+                                                                         'details': {'billing': 'funds'}}))
+        self.assertEqual(Round.objects.filter(encounter=failed).count(), 1)
+        self.assertEqual([(row.kind, row.reason) for row in Ledger.objects.filter(encounter=failed)],
+                         [('not_charged', 'failed')])

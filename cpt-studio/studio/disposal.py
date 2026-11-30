@@ -161,6 +161,13 @@ DISPOSAL_TABLES = (
 KEPT_MODELS = {
     models.Encounter: 'the tombstone: title and values blanked, pointers null, destroyed_at set',
     models.AuditEvent: 'OWNER DECISION D25 (recommended): the audit rows hold no PHI and stay beside the tombstone',
+    # release 4 (lane BC): billing's rows hold ids, cents, fixed keys and dates only - never a title, a file name or a
+    # note's text - so they stay; a destroyed document's rows read "A destroyed document"
+    models.BillableDocument: 'release 4 billing: ids and cents, no PHI; the charged document stays charged',
+    models.LedgerEntry: 'release 4 billing: the practice\'s money, ids and cents, no PHI; append-only',
+    models.BillingAccount: 'release 4 billing: how the practice pays and its credit limit, no PHI',
+    models.MonthlyBill: 'release 4 billing: a monthly bill\'s close, counts and cents, no PHI',
+    models.FundsRequest: 'release 4 billing: an owner\'s request to add funds, cents and ids, no PHI',
 }
 CANNOT_REACH = (
     "Anthropic's copies of what was sent for coding, until its 30-day retention ends, unless zero data retention was "
