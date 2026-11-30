@@ -266,8 +266,9 @@ FEATURE_SPECIALTIES = ('all',)
 # the worker the app phase starts (service_args), and nowhere else: every one-shot, a switch-back's earlier pair and
 # every other phase's container is given 'off', release 3's behaviour byte for byte (G1: every hook reads nothing) -
 # save the manage phase's billing-grant, whose one-shot is given the serving pair's own mode (serving_billing). An app
-# phase not given --billing installs it off, never on; its receipt says whether it was given, and the release's
-# declaration names the mode its post-check holds both containers to. The price of one document (BILLING_FIGURES:
+# phase names --billing always, as it names --coding-mode (argument_problem refuses the line without it: round 1 of
+# lane RL, RL-r1-0-4); its receipt says whether it was given, and the release's declaration names the mode its
+# post-check holds both containers to. The price of one document (BILLING_FIGURES:
 # DOCUMENT_PRICE_CENTS, an owner figure, class d) is given to every container at the revision's settings value, as the
 # coder's two figures are (billing_figures reads it with ast, nothing run). The credit tiers and the money terms are
 # constants of the release (S0-2), which no container is given. ops/test_install_release4.py holds all of it.
@@ -803,9 +804,9 @@ def parse_args(argv=None):
                              '(disabled when not given)')
     parser.add_argument('--authorization-ref')
     parser.add_argument('--billing', choices=BILLING_MODES,
-                        help='app only: billing (release 4, CPT_STUDIO_BILLING) - off (release 3\'s behaviour, the '
-                             'default when not given), record (every row written, nothing refused) or enforce (the '
-                             'refusals too); given to the web and the worker, never to a one-shot')
+                        help='billing (release 4, CPT_STUDIO_BILLING), required by app - off (release 3\'s '
+                             'behaviour), record (every row written, nothing refused) or enforce (the refusals too); '
+                             'given to the web and the worker, never to a one-shot')
     parser.add_argument('--provider-mode', choices=('disabled', 'live'),
                         help='switch-back only, and required there: Corti\'s mode for the previous pair (the Fable '
                              'coding build has no Corti); release 1 refuses live (A8: no BAA)')
@@ -978,6 +979,12 @@ def argument_problem(args) -> str:
         reference = args.authorization_ref
         if reference and (not AUTH_REF_RE.fullmatch(reference) or '..' in reference.split('/') or len(reference) > 200):
             return '--authorization-ref must be a relative repository path.'
+        # release 4 (the plan's R4-16, as --coding-mode is; round 1, RL-r1-0-4): an app line copied from release 3's,
+        # or a same-revision re-run (a key rotation, a restore) that leaves it out, would restart an enforcing pair
+        # with billing off while verify, the walk and the scan stayed green - so the mode is always named. Asked last,
+        # so every other refusal of the line keeps its own reason.
+        if args.phase == 'app' and getattr(args, 'billing', None) is None:
+            return '--phase app needs an explicit --billing (off, record or enforce).'
     if args.phase == 'provision':
         if not args.owner_username:
             return '--phase provision needs --owner-username.'

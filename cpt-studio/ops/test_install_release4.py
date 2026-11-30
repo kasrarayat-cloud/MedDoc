@@ -6,8 +6,9 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
   settings value, read with ast as the coder's figures are) into every container it starts, each once: the mode the
   app phase's --billing gives into its web and worker - the incoming web of a blue/green install and the new worker -
   and 'off' everywhere else: every one-shot, the migrate and dispose ones included, and a switch-back's earlier pair.
-  An app phase not given --billing installs billing off (release 3's behaviour, G1), never on; an unknown mode is
-  refused before anything starts.
+  An app line names --billing always, as it names --coding-mode (round 1, RL-r1-0-4: one without it is refused before
+  anything runs); a phase called with args that name none runs billing off (release 3's behaviour, G1), never on; an
+  unknown mode is refused before anything starts.
 - The app phase's receipt records billing as {'mode', 'given', 'env'} - in the receipt of a success and in that of a
   failure once the new pair runs, and a blue/green switch's record carries billing's env beside release 3's four - and
   its summary names the mode.
@@ -216,9 +217,15 @@ class ArgumentTests(unittest.TestCase):
         self.assertEqual(parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'enforce').billing, 'enforce')
         self.assertEqual(parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref', RULING, '--billing',
                                'record').billing, 'record')
-        given = parse('--phase', 'app', '--coding-mode', 'disabled')
-        self.assertIsNone(given.billing)
-        self.assertEqual(install.billing_mode(given), 'off')
+        given = parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off')
+        self.assertEqual((given.billing, install.billing_mode(given)), ('off', 'off'))
+        # round 1, RL-r1-0-4 (the plan's R4-16: an explicit mode, as --coding-mode is): an app not given --billing is
+        # refused before anything runs - release 3's command line copied, the same-revision re-runs INSTALL.md names
+        # (a key rotation, a restore, coming back to a revision) - never installed with billing off unnoticed
+        for line in (('--coding-mode', 'live', '--authorization-ref', RULING), ('--coding-mode', 'disabled')):
+            with self.subTest(line=line):
+                self.assertIn('--phase app needs an explicit --billing (off, record or enforce)',
+                              refused('--phase', 'app', *line))
         self.assertIn("invalid choice: 'on'", refused('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'on'))
         for phase in ('preflight', 'secrets', 'image', 'db', 'verify', 'rollback-app', 'license-note', 'operators',
                       'manage', 'provision'):

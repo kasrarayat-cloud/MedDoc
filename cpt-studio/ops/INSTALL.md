@@ -86,7 +86,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory and swap set to 512m/512m in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
-| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
+| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
 | 7 | `passages` | — | each committed `studio/reference/data/` file imported (`PassageSource`, `ReferencePassage`); idempotent |
@@ -1282,8 +1282,8 @@ declaration.**
 4. **The phases**, as for any new revision (**Reinstalling a new revision**),
    with `converter` before `app`, which refuses until a healthy converter of
    this revision runs: `preflight`, `image`, `converter`, `app` in the running
-   pair's coding mode (on the live site `--coding-mode live --authorization-ref
-   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md`) and under the door's
+   pair's coding mode and billing mode (on the live site `--coding-mode live --authorization-ref
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md --billing enforce`) and under the door's
    ceiling (**Invocation**), `passages`, `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
    out, a tab open across it is asked to reload, and coding pauses while the
    worker is handed over.
@@ -1351,15 +1351,23 @@ and the new worker, or both of a swap), beside the price:
 
 | environment | written | allowed |
 |---|---|---|
-| `CPT_STUDIO_BILLING` | `--billing`, or `off` when not given | `off` (release 3's behaviour byte for byte: no billing row written, nothing refused for money, every hook reads nothing); `record` (every row written, nothing refused); `enforce` (also the refusals: uploads, and retries of documents not yet charged, pause when what is available cannot pay for one more document, or when a monthly bill is 15 days past its due date) |
+| `CPT_STUDIO_BILLING` | `--billing`, always named (`app` refuses without it) | `off` (release 3's behaviour byte for byte: no billing row written, nothing refused for money, every hook reads nothing); `record` (every row written, nothing refused); `enforce` (also the refusals: uploads, and retries of documents not yet charged, pause when what is available cannot pay for one more document, or when a monthly bill is 15 days past its due date) |
 | `CPT_STUDIO_DOCUMENT_PRICE_CENTS` | the revision's `cptstudio/settings.py` default, read with `ast` (`billing_figures`, as the coder's two figures are) | whole US cents, at least 1 |
 
 Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
 `cptstudio/settings.py`'s default stays `off`, so every pin holds on every head.
 
-- **Not given, `--billing` is `off`**: an `app` that does not name it installs
-  billing off, never on. Its receipt says whether it was given, and the
-  release's declaration names the mode its post-check holds both containers to.
+- **`app` always names `--billing`**, as it names `--coding-mode` (the plan's
+  R4-16; round 1 of lane RL, RL-r1-0-4): an `app` line without it - release 3's
+  copied, or a re-run that leaves it out - is refused before anything runs,
+  so an enforcing pair is never restarted with billing off unnoticed (verify,
+  the walk and the scan stay green with billing off). Every re-run of `app`
+  this file prescribes - a recovery's, a key rotation's, a restore's, coming
+  back to a revision, a feature change - gives the mode the serving pair runs:
+  its last `app` receipt's `billing.mode`, which `preflight` reports
+  (`serving_billing`). The receipt still says whether it was given
+  (`billing.given`: always true through the command line), and the release's
+  declaration names the mode its post-check holds both containers to.
 - **Every other container runs billing `off`**: every one-shot of the app image
   (the migrate, the dispose step, `manage`, every in-image script), and a
   `switch-back`'s earlier pair - release 3's reads no billing setting, and an
@@ -2144,7 +2152,7 @@ recomputes every state.
   specialty is provisioned with `manage provision` directly.
 - Rotating the coder's key: the owner replaces its source; remove
   `/etc/cpt-studio/anthropic-credentials.env` by hand (root), run `secrets`,
-  which copies the new source, then `app` with the same `--coding-mode`: the
+  which copies the new source, then `app` with the same `--coding-mode` and `--billing`: the
   running worker's mount holds the file it was started with. `secrets` refuses a
   copy that differs from its source rather than replace it.
 - A staged `.anthropic-credentials.env.new` in `/etc/cpt-studio/` from an
@@ -2327,7 +2335,7 @@ serves both kinds of host (refutation round 3, installer-0):
    revision must have disposal); with no pair at all the replay runs too,
    since nothing serves.
 5. Start a pair. On the serving host rerun `app` with the `--coding-mode` (and
-   `--authorization-ref`) it was installed with - with its web stopped, `app`
+   `--authorization-ref`) and the `--billing` it was installed with - with its web stopped, `app`
    replaces the pair on the port the vhost names - or start the stopped pair
    as root: `docker start cpt-studio-web cpt-studio-worker`. On a fresh
    server, `app`, and only then `http-vhost`, `cert` and `ingress`, in that
@@ -2338,7 +2346,7 @@ serves both kinds of host (refutation round 3, installer-0):
 A backup from before this revision's migrations (the dump taken before an
 install) is replayed onto only once it is migrated, and only `app` migrates:
 `migrate --check` refuses the replay until then. Run that `app` with
-`--coding-mode disabled`, so its worker sends nothing, then stop the pair at
+`--coding-mode disabled`, so its worker sends nothing (and the `--billing` the site runs), then stop the pair at
 once as in step 1 and go on from step 3; on the serving host its web serves
 the restored copy in between (**Known limits**). The ledger's MAC is keyed by the
 application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore

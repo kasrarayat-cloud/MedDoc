@@ -692,10 +692,12 @@ class ArgumentTests(unittest.TestCase):
 
     def test_valid_invocations(self):
         self.assertEqual(self.parse('--phase', 'preflight').phase, 'preflight')
+        # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode as it names the coder's
         args = self.parse('--phase', 'app', '--coding-mode', 'live', '--authorization-ref',
-                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md')
-        self.assertEqual((args.coding_mode, args.provider_mode), ('live', None))
-        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled').coding_mode, 'disabled')
+                          'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md', '--billing', 'enforce')
+        self.assertEqual((args.coding_mode, args.provider_mode, args.billing), ('live', None, 'enforce'))
+        self.assertEqual(self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off').coding_mode,
+                         'disabled')
         # release 1 (A8): the previous pair's Corti is started disabled (live is refused: no BAA), its coder as given
         args = self.parse('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live',
                           '--authorization-ref', 'docs/foundation/rulings/2026-10-23-cpt-studio-gi.md')
