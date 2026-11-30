@@ -82,7 +82,7 @@
    "modifiers": [],
    "status": "needs_review",
    "status_label": "Needs your review",
-   "reason": "If no biopsy was taken, the procedure is a diagnostic colonoscopy, coded 45378 instead of 45380.",
+   "reason": "If no biopsy was taken, this line applies in place of 45380.",
    "second_check": {
     "agrees": false,
     "reason": "This is the alternative to line L1, not a separate service: only one of the two can be reported."

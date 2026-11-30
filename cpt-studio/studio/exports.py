@@ -404,8 +404,10 @@ def current_export(encounter, round_, kind, fmt):
     again; an approved report whose answers were all typed, likewise by whether it named the step's kinds), so a copy
     older than the newest can be the one the page lists as current, and a request for that report
     answers it rather than storing one more copy of the same report (release 1, C5; refutation round 3). Every other
-    part of the state only moves forward - decisions, acts and installed releases are only ever added -, so where the
-    step decides nothing the newest copy is current or none is, as before. The copy answered carries the step it was
+    part of the state only moves forward - decisions, acts and installed releases are only ever added, and the AMA's
+    line a report names (release 3.1) changes only with a release -, so where the step decides nothing the newest copy
+    is current or none is, as before; only a switch-back to a release with other words for the line can make an older
+    copy current again, and judging every copy answers that one. The copy answered carries the step it was
     judged with (``step_now``), so the request's answer says current as the page lists it (customer.report_json)."""
     stored = list(customer.with_changed_after(
         Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt).defer('content'),
