@@ -2712,14 +2712,15 @@ function sortFocus() {
   return SORT_COLUMNS.some(([key]) => key === column) ? `#documentsTable [data-sort="${column}"]` : '';
 }
 
-function keepFocus(selector) {
-  if (selector) $(selector)?.focus({ preventScroll: true });
+function keepFocus(selector, fallback = '') {
+  if (selector) ($(selector) || (fallback ? $(fallback) : null))?.focus({ preventScroll: true });
 }
 
+// a search's answer draws no sort button: the focus goes to the box whose words the list then shows
 function drawTable(html) {
   const keep = sortFocus();
   $('#documentsTable').innerHTML = html;
-  keepFocus(keep);
+  keepFocus(keep, '#documentSearch');
 }
 
 // #listMore: empty while automatic loads remain; the button after them or a failed one (C7); a refusal's sentence.
@@ -5646,7 +5647,7 @@ function onClick(event) {
   // an Overview link into Documents opens it at its own status - a tile's, or every one (View all) - never at one
   // chosen earlier; the browser follows the link itself
   const into = target.closest('a.state-tile[href="#documents"], .list-card a[href="#documents"]');
-  if (into) {
+  if (into && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {  // not one opened elsewhere
     setListView({ state: into.dataset.tile || '' });
     return;
   }

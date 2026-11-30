@@ -10235,7 +10235,7 @@ test('R4 (CU): under a status filter a search\'s later page keeps that state\'s 
 
 // A click on `element` (an El of dom()) as the page's own handler receives it: the target's closest(selector) walks up
 // from the element, trying each selector of a list, and answers one whose dataset is the element's data-* attributes.
-function clickOn(element) {
+function clickOn(element, keys = {}) {
   const datasetOf = el => Object.fromEntries(Object.entries(el.attrs).filter(([name]) => name.startsWith('data-'))
     .map(([name, value]) => [name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
   const closest = selector => {
@@ -10245,7 +10245,7 @@ function clickOn(element) {
     }
     return null;
   };
-  app.onClick({ target: { closest }, detail: 1 });
+  app.onClick({ target: { closest }, detail: 1, ...keys });
 }
 
 test('R4 (CU): under a status filter a search answered while the list\'s last page loads leaves that state\'s rows only, a row the search read newer included (CU-r1-0-0)', async () => {
@@ -10332,6 +10332,11 @@ test('R4 (CU): an Overview tile opens Documents at its own status and View all a
       assert.deepEqual(app.state.listView, { state: 'failed', sort: 'title' }, 'a queue tile opens the queue, choosing nothing here');
       clickOn(dom(app.overviewView()).one('.list-card a[href="#documents"]'));
       assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, 'View all: every status');
+      // a tile opened in another tab or window (a key held) leaves this page's own list as it was
+      for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+        clickOn(tiles.one('a.state-tile[data-tile="reviewed"]'), { [key]: true });
+        assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, key);
+      }
     } finally {
       Object.assign(app.state, saved);
     }
@@ -10395,12 +10400,66 @@ test('R4 (CU): choosing a status or a sort keeps the focus on the control used t
       assert.equal(focused.length, 2, 'given twice: after the route and after the first page');
       assert.ok(focused.every(([button, options]) => button.dataset.sort === 'title' && options?.preventScroll === true));
       assert.equal(search.value, 'polyp');
+      // a control the redraw did not draw again (the address moved meanwhile) takes nothing, and throws nothing
+      global.location.hash = '#workspace';
+      global.document.activeElement = filter;
+      const missing = global.document.querySelector;
+      global.document.querySelector = selector => (selector === '#stateFilter' ? null : missing(selector));
+      assert.doesNotThrow(() => app.onInput({ target: { id: 'stateFilter', value: 'ready', matches: () => false } }));
+      assert.equal(app.state.listView.state, 'ready');
+      global.document.querySelector = missing;
     } finally {
       Object.assign(app.state, saved);
     }
   });
   // the list's count is announced when it changes (CORE-UX-DESIGN.md section 0, rule 5)
   assert.equal(dom(app.documentsView('documents')).one('#listDescription').attr('role'), 'status');
+});
+
+test('R4 (CU): above LOCAL_SEARCH_MAX a sort chosen with words in the box keeps the focus in the list\'s controls: its button through the first page, then the search box once the search\'s answer draws a header with no sort (CU-r1-0-5, CU-r1-0-3)', async () => {
+  await withListPage(pagedServer(listRowsOf(260)), async ({ calls, table, search, element }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    const body = { id: '', dataset: {} };
+    const focus = function (options) { global.document.activeElement = this; this.focusedWith = options; };
+    let buttons = new Map();
+    const drawButtons = html => {
+      const held = [...buttons.values()].includes(global.document.activeElement);
+      buttons = new Map(dom(html).all('button.sort-button').map(button => [button.attr('data-sort'),
+        fakeElement({ dataset: { sort: button.attr('data-sort') }, focus, closest: wanted => (wanted === '#documentsTable' ? table : null) })]));
+      if (held) global.document.activeElement = body;
+    };
+    const tableHtml = Object.getOwnPropertyDescriptor(table, 'innerHTML');
+    Object.defineProperty(table, 'innerHTML', { get: tableHtml.get, set(value) { tableHtml.set.call(this, value); drawButtons(value); }, configurable: true });
+    Object.defineProperty(element('#main'), 'innerHTML', { get: () => '', configurable: true,
+      set(value) { search.value = ''; global.document.activeElement = body; drawButtons(value); } });
+    search.focus = focus;
+    const find = global.document.querySelector;
+    global.document.querySelector = selector => {
+      const sorted = /^#documentsTable \[data-sort="(\w+)"\]$/.exec(selector);
+      return sorted ? buttons.get(sorted[1]) || null : find(selector);
+    };
+    try {
+      global.location.hash = '#documents';
+      Object.assign(app.state, { listView: { state: '', sort: '-uploaded' }, route: { name: 'documents' } });
+      app.state.routeSerial = 42;
+      await app.showList('documents', 42);
+      search.value = 'polyp';
+      const pressed = buttons.get('title');
+      global.document.activeElement = pressed;
+      app.onClick({ target: { closest: wanted => (wanted === '[data-sort]' ? pressed : null) } });
+      await settle(() => app.state.list?.loaded && !app.state.list.loading);
+      assert.equal(app.state.list.local, false, 'above LOCAL_SEARCH_MAX: the server searches');
+      assert.equal(global.document.activeElement, buttons.get('title'), 'the title button of the first page');
+      await new Promise(resolve => setTimeout(resolve, app.SEARCH_PAUSE_MS + 50));
+      await settle(() => app.state.list?.found?.query === 'polyp');
+      assert.ok(calls.some(call => call.url === '/api/encounters/search'), 'the words kept are searched');
+      assert.equal(buttons.size, 0, 'the search\'s answer, newest first, has no sort button');
+      assert.equal(global.document.activeElement, search, 'the focus is the search box\'s, whose words the list shows');
+      assert.equal(search.focusedWith?.preventScroll, true);
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
 });
 
 // app.js's own boot (its last line, run as a browser runs it) on a page of fake elements at `hash`, in a fresh context:
