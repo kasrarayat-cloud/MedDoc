@@ -1336,7 +1336,13 @@ test('the view says why it could not be drawn: billing off, the server\'s senten
     [{ status: 503, body: { error: 'This could not be recorded, so nothing was shown.' } }, /This could not be recorded, so nothing was shown\./, true],
     [{ offline: true }, /The server could not be reached\./, true],
     [{ status: 200, body: { billing: block(), ledger: 'rows' } }, /The billing figures could not be read\./, true],
-    [{ status: 200, body: billingPage({ billing: block({ state: 'great' }) }) }, /The billing figures could not be read\./, true]];
+    [{ status: 200, body: billingPage({ billing: block({ state: 'great' }) }) }, /The billing figures could not be read\./, true],
+    // "Try again" only where a second try can be answered otherwise (CB-r1-1-6): a limit, yes; another page build, or a
+    // session that has ended, no - the same request gets the same answer
+    [{ status: 429, body: { error: 'rate_limited', retry_after: 20 } }, /Too many requests in a short time\./, true],
+    [{ status: 409, body: { error: 'CPT Studio was updated. Reload this page to continue.', error_code: 'client_outdated' } }, /CPT Studio was updated — reload the page to continue\./, false],
+    [{ status: 401, body: { error: 'Sign in to continue.' } }, /Sign in to continue\./, false],
+    [{ status: 401, body: { error: 'signed_out', reason: 'idle' } }, /Your session has ended\. Sign in again\./, false]];
   for (const [answer, sentence, again] of cases) {
     const shown = harness({ hash: '#billing', answers: [answer] });
     shown.instance.start();
@@ -1386,6 +1392,20 @@ test('a later page that fails keeps the rows shown and says why', async () => {
   assert.match(slot.innerHTML, /Synthetic colonoscopy note/);
   assert.match(slot.innerHTML, /<p class="billing-error" role="alert">Too many requests in a short time\. Wait a moment and try again\.<\/p>/);
   assert.match(slot.innerHTML, /data-billing-act="more"/);
+});
+
+test('a later page whose failure a second try cannot change offers no Show more', async () => {
+  // the next page answered "another page build": the rows shown stay and the sentence says why, and no "Show more"
+  // sends the same request for the same answer (CB-r1-1-6); a limit keeps it (the test above)
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ next: 'c1' }) },
+    { status: 409, body: { error: 'CPT Studio was updated. Reload this page to continue.', error_code: 'client_outdated' } }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  await shown.instance.moreActivity(fakeElement());
+  assert.match(slot.innerHTML, /Synthetic colonoscopy note/);
+  assert.match(slot.innerHTML, /<p class="billing-error" role="alert">CPT Studio was updated — reload the page to continue\.<\/p>/);
+  assert.doesNotMatch(slot.innerHTML, /data-billing-act="more"/);
 });
 
 test('a session with a newer block reads the view again once for that block, never for its own answer', async () => {

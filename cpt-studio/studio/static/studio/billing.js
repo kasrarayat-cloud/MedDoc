@@ -211,6 +211,12 @@ function answerText(status, body) {
   return 'Something went wrong on our side. Try again in a moment.';
 }
 
+// Whether the same request sent again can be answered otherwise: after no answer, a limit, or the server's own failure.
+// Another page build (409), an ended session (401), a refusal or billing off answer the same again
+function retryable(status) {
+  return status === 0 || status === 429 || status >= 500;
+}
+
 // An amount typed in dollars ('80', '$80', '1,000', '80.50') as cents, or null when it is not one
 function parseDollars(text) {
   const plain = String(text ?? '').trim().replace(/^\$/, '').replace(/,(?=\d{3}(?:\D|$))/g, '');
@@ -773,7 +779,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const answer = await ask(BILLING_URL);
     if (!current(serial)) return;
     if (answer.status !== 200) {
-      drawView(messageMarkup(answer.status === 404 ? OFF_TEXT : answerText(answer.status, answer.body), answer.status !== 404));
+      drawView(messageMarkup(answer.status === 404 ? OFF_TEXT : answerText(answer.status, answer.body), retryable(answer.status)));
       return;
     }
     const pageRead = readPage(answer.body);
@@ -804,7 +810,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
     if (!current(serial)) return;
     view.more = false;
     if (answer.status !== 200) {
-      drawView(viewMarkup(view.page, view.rows, view.next, answerText(answer.status, answer.body)));
+      drawView(viewMarkup(view.page, view.rows, retryable(answer.status) ? view.next : null, answerText(answer.status, answer.body)));
       return;
     }
     const pageRead = readPage(answer.body);
