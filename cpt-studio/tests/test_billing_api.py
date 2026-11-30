@@ -696,7 +696,38 @@ class SessionBlockTests(BillingCase):
                         reference='CHK 1000', received_on=date(2026, 11, 29))
         block = self.owner_client.get('/api/session').json()['billing']
         self.assertTrue(block['funds_request']['answered'])
-        self.assertNotIn(self.owner.username, json.dumps(block).replace(self.owner.label(), ''))
+        # the owner's own name, which is not their username (the case of an asker with none: the test below)
+        self.assertEqual(block['funds_request']['by'], self.owner.label())
+        self.assertNotEqual(self.owner.label(), self.owner.username)
+
+    def test_an_asker_with_no_name_of_their_own_is_never_read_by_their_username(self):
+        # round 1, BS-r1-1-3 (J1: "the member's label (never a username)"): an owner with no display name (the console
+        # takes a person's name as optional) and one whose display name is the username (manage.py provision's
+        # default) each read as the same fixed words on every surface the practice reads; a named owner keeps theirs
+        nameless, provisioned = r.f.member(self.ws, role=OWNER), r.f.member(self.ws, role=OWNER)
+        models.User.objects.filter(pk=nameless.pk).update(display_name='')
+        models.User.objects.filter(pk=provisioned.pk).update(display_name=provisioned.username)
+        unnamed = 'an owner of your practice'
+        for user in (nameless, provisioned):
+            user.refresh_from_db()
+            with self.subTest(user=user.username):
+                client = self.client_for(user)
+                made = self.post(client, '/api/billing/funds-request',
+                                 {'amount_cents': 8000, 'client_key': str(uuid.uuid4())})
+                self.assertEqual(made.status_code, 201, made.content)
+                session = client.get('/api/session').json()['billing']
+                page = self.page(client)
+                text = client.get('/api/billing/activity.csv').content.decode('utf-8')
+                asked = [row['detail'] for row in page['ledger'] if row['kind'] == billing.FUNDS_REQUESTED][0]
+                self.assertEqual((made.json()['funds_request']['by'], session['funds_request']['by'],
+                                  page['billing']['funds_request']['by'], page['funds_requests'][0]['by'], asked),
+                                 (unnamed, unnamed, unnamed, unnamed, f'$80.00, asked by {unnamed}'))
+                self.assertIn(f'Funds requested: $80.00, asked by {unnamed}', text)
+                for served in (made.content.decode(), json.dumps(session), json.dumps(page), text):
+                    self.assertNotIn(user.username, served)
+        named = self.post(self.owner_client, '/api/billing/funds-request',
+                          {'amount_cents': 8000, 'client_key': str(uuid.uuid4())}).json()
+        self.assertEqual(named['funds_request']['by'], self.owner.label())  # the control: a named owner's name
 
     def test_lane_bs_adds_one_statement_to_the_block(self):
         # the block's budget (PLAN 3.5: at most 2, "recorded in the open"): lane BC's account_for and figures are its

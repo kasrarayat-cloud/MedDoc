@@ -40,8 +40,9 @@ in lane BS's NEEDS.md for the lead:
   ended, by its document and round; billing.credit_limit_changed's to_cents, the k-th newest event for the k-th newest
   row, only while the two counts agree - else no detail rather than a wrong one).
 
-Never on a customer answer: an AI cost, a username of anyone but a member as the member's own label, an operator's
-name (an operator's act reads as CPT Studio's, studio.customer.OPERATOR), the "Requested by" of an operator's act, or a
+Never on a customer answer: an AI cost, a username (a member who asked to add funds reads by their own name, or as
+UNNAMED_ASKER when they have none of their own: round 1, BS-r1-1-3), an operator's name (an operator's act reads as
+CPT Studio's, studio.customer.OPERATOR), the "Requested by" of an operator's act, or a
 key or word the customer denylist forbids (CONTRACT S0-7: "credit" only in "credit limit" and its own phrases).
 
 D358 and D461: nothing here reads a note's meaning or changes a code Fable returned. Billing reads three fields of a
@@ -99,6 +100,9 @@ LIMIT_SET = 'The new limit is {amount}'
 LIMIT_TIER = 'Back to the limit your payments give'
 DESTROYED = 'A destroyed document'
 ASKED_BY = '{amount}, asked by {who}'
+# J1's 'by' for an asker with no name of their own - no display name, or one that is the username (manage.py provision's
+# default): never a username on the practice's surfaces (round 1, BS-r1-1-3); the console keeps the label
+UNNAMED_ASKER = 'an owner of your practice'
 NOT_CHARGED_EVENT, CREDIT_LIMIT_EVENT = 'billing.not_charged', 'billing.credit_limit_changed'
 
 # J3: the CSV's columns, in order (never Credit or Debit), and the first characters a spreadsheet reads as a formula
@@ -248,10 +252,12 @@ def bill_json(bill) -> Optional[dict]:
 
 class Request(NamedTuple):
     """A request to add funds as both pages read it: lane BC's FundsRequest row, whether a payment recorded names it,
-    and the label of the member who asked."""
+    the label of the member who asked (the console's, which may be the username) and the name the practice reads
+    (``shown``: the label, or UNNAMED_ASKER for an asker with no name of their own - J1, never a username)."""
     row: Any
     answered: bool
     by: str
+    shown: str
 
 
 def _with_person(queryset):
@@ -265,9 +271,12 @@ def _with_person(queryset):
 
 
 def _requests(rows) -> list:
-    return [Request(row, bool(row.bs_answered),
-                    models.User(display_name=row.bs_name or '', username=row.bs_username or '',
-                                actor_kind=row.bs_kind or models.User.HUMAN).label()) for row in rows]
+    found = []
+    for row in rows:
+        name, username = row.bs_name or '', row.bs_username or ''
+        label = models.User(display_name=name, username=username, actor_kind=row.bs_kind or models.User.HUMAN).label()
+        found.append(Request(row, bool(row.bs_answered), label, label if name and name != username else UNNAMED_ASKER))
+    return found
 
 
 def requests_of(account, *, limit) -> list:
@@ -277,13 +286,13 @@ def requests_of(account, *, limit) -> list:
 
 
 def request_json(request_row: Optional[Request]) -> Optional[dict]:
-    """J1's funds_request: its id, amount, when, who asked (the member's label, as the practice's activity names a
-    member) and whether a payment recorded answers it."""
+    """J1's funds_request: its id, amount, when, who asked (the member's label, or UNNAMED_ASKER for an asker with no
+    name of their own: never a username) and whether a payment recorded answers it."""
     if request_row is None:
         return None
     row = request_row.row
     return {'id': str(row.pk), 'amount_cents': cents(row.amount_cents), 'at': customer.iso(row.created_at),
-            'by': request_row.by, 'answered': request_row.answered}
+            'by': request_row.shown, 'answered': request_row.answered}
 
 
 def block_json(figures, membership, newest: Optional[Request]) -> dict:
@@ -391,12 +400,13 @@ def ended_of(workspace_id, entries) -> dict:
 
 
 def _asked(entries) -> dict:
-    """{funds request id: (its amount, the asking member's label)} for the funds_requested rows among ``entries``."""
+    """{funds request id: (its amount, the name the practice reads for its asker)} for the funds_requested rows among
+    ``entries`` (the detail both the practice's page and its CSV show)."""
     wanted = {entry.funds_request_id for entry in entries
               if entry.kind == billing.FUNDS_REQUESTED and entry.funds_request_id is not None}
     if not wanted:
         return {}
-    return {item.row.pk: (item.row.amount_cents, item.by)
+    return {item.row.pk: (item.row.amount_cents, item.shown)
             for item in _requests(_with_person(models.FundsRequest.objects.filter(pk__in=wanted)))}
 
 
