@@ -1361,6 +1361,68 @@ test('a switch agreed to after the page moved on (another practice, billing off,
   assert.deepEqual([declined.calls.length, declined.toasts.length], [0, 0]);
 });
 
+test('a switch agreed to after a billing answer named another practice is never sent, and a move known first asks nothing', async () => {
+  // the member's access moved on the server while the confirm was open (CB-r4-1-0): a later page, or the view drawn
+  // again (Back, then Forward: the route draws the view again and leaves the confirm open), names the other practice.
+  // J5 names none, so the switch would land on it: nothing is sent, and the page's places keep its own block
+  for (const name of ['a later page', 'the view read again']) {
+    let agree;
+    let release;
+    const ui = harness({ hash: '#billing', agree: () => new Promise(resolve => { agree = resolve; }), answers: [
+      { status: 200, body: billingPage({ next: 'c1' }) },
+      { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }), wait: new Promise(resolve => { release = resolve; }) },
+      { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+    ui.instance.start();
+    await ui.views.get('billing').render(fakeElement());
+    const sidebar = ui.slots.get('billingLine').innerHTML;
+    const later = name === 'a later page' ? ui.instance.moreActivity(fakeElement()) : null;  // asked before the confirm opens
+    const switching = ui.instance.switchMethod('monthly', fakeElement());
+    await settle();
+    const reading = later ?? ui.views.get('billing').render(fakeElement());  // or drawn again while it is open
+    release();
+    await reading;
+    assert.equal(ui.instance.state.elsewhere, OTHER_WORKSPACE, name);
+    agree(true);
+    await switching;
+    await settle();
+    assert.equal(ui.calls.filter(call => call.url === billing.METHOD_URL).length, 0, name);
+    assert.deepEqual(ui.toasts, [billing.SWITCH_STALE_TEXT], name);
+    assert.equal(ui.slots.get('billingLine').innerHTML, sidebar, name);
+  }
+  // a move known before the click: no confirm opens, nothing is sent
+  const known = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+  known.instance.start();
+  await known.views.get('billing').render(fakeElement());
+  await known.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual([known.confirms.length, known.calls.length], [0, 1]);
+  // a move learned while the switch is sent: its answer is said, and its block (whosever it is) never drawn as the page's
+  let answered;
+  const late = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() },
+    { status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' }, wait: new Promise(resolve => { answered = resolve; }) },
+    { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }, { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+  late.instance.start();
+  await late.views.get('billing').render(fakeElement());
+  const line = late.slots.get('billingLine').innerHTML;
+  const sending = late.instance.switchMethod('monthly', fakeElement());
+  await settle();
+  await late.views.get('billing').render(fakeElement());
+  answered();
+  await sending;
+  await settle();
+  assert.deepEqual(late.toasts, ['Your method is now pay as you go.']);
+  assert.equal(late.slots.get('billingLine').innerHTML, line);
+  assert.deepEqual(late.instance.state.block, block());
+  // the server serves the page's practice again: a switch agreed to is sent, and its answer drawn
+  const back = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }, { status: 200, body: billingPage() },
+    { status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }, { status: 200, body: billingPage({ billing: monthly() }) }] });
+  back.instance.start();
+  await back.views.get('billing').render(fakeElement());
+  await back.views.get('billing').render(fakeElement());
+  await back.instance.switchMethod('monthly', fakeElement());
+  assert.equal(back.calls.filter(call => call.url === billing.METHOD_URL).length, 1);
+  assert.match(back.slots.get('billingLine').innerHTML, /Pay as you go/);
+});
+
 test('a refusal answered to figures the page held from before reads the view again', async () => {
   // another tab switched the method, or the role was lowered (CB-r1-1-5): a refused act is followed by one read of the
   // view, whose block the page then follows - it stops offering the act, and a dialog that closes has its sentence toasted

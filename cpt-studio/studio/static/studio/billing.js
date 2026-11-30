@@ -1018,10 +1018,12 @@
       }
     }
 
-    // The method: an owner's switch, only after the member agrees to the sentence that says what changes
+    // The method: an owner's switch, only after the member agrees to the sentence that says what changes - never while
+    // a billing answer names another practice (CB-r4-1-0)
     async function switchMethod(method, button) {
       const block = state.block;
-      if (state.method.busy || !isBlock(block) || block.can_act !== true || !METHODS.includes(method) || method === block.method) return;
+      if (state.method.busy || state.elsewhere !== null || !isBlock(block) || block.can_act !== true || !METHODS.includes(method)
+        || method === block.method) return;
       state.method.busy = true;
       setBusy(button, true);
       const practice = state.practice;
@@ -1031,10 +1033,10 @@
       } catch {
         agreed = false;
       }
-      // the confirm does not block the page: once the page moved on while the member was asked (another practice, or
-      // another block - billing off, another role or method, other figures), the sentence agreed to may no longer say what
-      // changes, so nothing is sent and the view is read again
-      const stale = state.practice !== practice || state.block !== block;
+      // the confirm does not block the page: once the page moved on while the member was asked (another practice, an
+      // answer naming one, or another block - billing off, another role or method, other figures), the sentence agreed
+      // to may no longer say what changes, so nothing is sent and the view is read again
+      const stale = state.practice !== practice || state.block !== block || state.elsewhere !== null;
       if (!agreed || stale) {
         state.method.busy = false;
         setBusy(button, false);
@@ -1059,7 +1061,8 @@
         return;
       }
       state.registry.toast(answer.body.message);
-      setBlock(answer.body.billing, { fromView: true });
+      // J5 names no practice: once an answer named another, this answer's block is never drawn as the page's
+      if (state.elsewhere === null) setBlock(answer.body.billing, { fromView: true });
       await refreshView();
     }
 
