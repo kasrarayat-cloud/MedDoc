@@ -55,6 +55,10 @@ NAV_LINK = re.compile(r'<a (?:class="sub" )?href="(/ops/[^"]*)"( aria-current="p
 # the sign-in for anyone else (round 1, OP-r1-0-1 and OP-r1-1-0)
 SIGNED_IN_BRAND = '<a class="brand" href="/ops/" aria-label="CPT Studio · Operator console">'
 SIGNED_OUT_BRAND = '<a class="brand" href="/login/" aria-label="CPT Studio · Operator console">'
+# a sign-out form with its CSRF token, which ops_session.js reads from it (csrf()) for its ping and its sign-out: without
+# one every ping is refused and the sign-out at the deadline answers 403 (round 1, OP-r1-1-2)
+SIGN_OUT_WITH_TOKEN = re.compile(r'<form method="post" action="/logout/"[^>]*><input type="hidden" '
+                                 r'name="csrfmiddlewaretoken" value="[^"]+">')
 
 
 def text(response) -> str:
@@ -100,6 +104,8 @@ class FrameTests(ConsoleCase):
                 # one sign-out form, the one ops_session.js arms its timer on (it takes the first), inside the side
                 self.assertEqual(body.count('action="/logout/"'), 1)
                 self.assertIn('action="/logout/"', menu)
+                # and it carries the CSRF token ops_session.js reads from it for its ping and its sign-out
+                self.assertRegex(menu, SIGN_OUT_WITH_TOKEN)
                 self.assertIn('<nav class="crumbs" aria-label="Where you are">', body)
                 self.assertIn('<span class="chip info">Synthetic data only</span>', body)
                 # the drawer's control comes before the side and the top bar it is read by (the ~ combinator)
@@ -278,6 +284,8 @@ class SignInPagesTests(TestCase):
                 body = text(answer)
                 self.assertTrue(SIGNED_IN_BRAND in body, f'{address}: the brand does not lead to the console')
                 self.assertFalse(SIGNED_OUT_BRAND in body, f'{address}: the brand leads to the sign-in form')
+                if address != '/login/':  # the step-up's own sign-out form, its token with it (the sign-in form has none)
+                    self.assertRegex(body, SIGN_OUT_WITH_TOKEN)
         self.assertIn('<h1 id="factor-title">Confirm with your security key</h1>',
                       text(client.get('/login/second-factor?next=%2Fops%2Fpeople')))  # the step-up, not a sign-in
         # setup's last page: the recovery codes, shown signed in (fixed failure words: the page holds the codes)
@@ -297,6 +305,7 @@ class SignInPagesTests(TestCase):
         self.assertTrue('<h1 id="enrol-title">Your recovery codes</h1>' in body, 'setup did not end on its codes')
         self.assertTrue(SIGNED_IN_BRAND in body, 'the codes page\'s brand does not lead to the console')
         self.assertFalse(SIGNED_OUT_BRAND in body, 'the codes page\'s brand leads to the sign-in form')
+        self.assertTrue(SIGN_OUT_WITH_TOKEN.search(body) is not None, 'the codes page\'s sign-out form carries no token')
         # signed out, and at a sign-in's own key step, the brand is the sign-in
         self.assertIn(SIGNED_OUT_BRAND, text(Client(HTTP_HOST=settings.ADMIN_HOST).get('/login/')))
         keyed, _authenticator = enrolled_operator('keystep-operator')
