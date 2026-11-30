@@ -741,8 +741,11 @@ test('a kept key never lets an old request answer for a new one', async () => {
     kept.instance.openFunds();
     await kept.instance.submitFunds(fakeForm());
     kept.instance.closeFunds();
+    const said = fakeElement();
+    kept.appended[0].querySelector = selector => (selector === '.billing-status' ? said : null);
     kept.push(session(block({ funds_request: newest })));
     kept.instance.openFunds();
+    assert.equal(said.textContent, '', 'nothing is said of a request that is not the kept key\'s');
     await kept.instance.submitFunds(fakeForm());
     assert.equal(kept.calls[1].options.json.client_key, kept.calls[0].options.json.client_key, JSON.stringify(newest));
   }
