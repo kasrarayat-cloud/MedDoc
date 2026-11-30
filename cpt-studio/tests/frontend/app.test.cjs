@@ -10802,13 +10802,15 @@ test('R4 (CU): the record bundle\'s button, disabled while it is made, gets the 
 });
 
 // app.js's own boot (as bootPage) on a phone-width page whose elements record their listeners: the shell's .main-shell
-// and .brand answer their class selectors, and a control in the inert part of the page cannot take the focus, as in a
-// browser (the menu button is in .main-shell)
+// and .brand answer their class selectors, and a control in the inert part of the page can take neither the focus nor
+// an event, as in a browser (the menu button and #main are in .main-shell; CU-r3-1-0)
 function bootDrawerPage() {
   const heard = new Map();
   const listen = key => (type, fn) => heard.set(`${key} ${type}`, [...(heard.get(`${key} ${type}`) || []), fn]);
+  const SHELL = new Set(['menuButton', 'main']);
   const fire = (name, event = {}) => {
     assert.ok(heard.has(name), `the page listens for ${name}`);
+    assert.ok(!(SHELL.has(name.split(' ')[0]) && inert()), `${name}: the inert part of the page takes no event`);
     for (const fn of heard.get(name)) fn(event);
   };
   const elements = new Map();
@@ -10827,13 +10829,14 @@ function bootDrawerPage() {
   document.body = Object.assign(element('body'), { dataset: { sessionJson: JSON.stringify(fixture('session.json')), session: 's1', idleSeconds: '900', capSeconds: '43200', warningSeconds: '120' } });
   element('menuButton').focus = function focus() { if (!inert()) document.activeElement = this; };
   element('.brand').focus = function focus() { document.activeElement = this; };
+  element('main').focus = function focus() { if (!inert()) document.activeElement = this; };
   const location = { hash: '#documents', pathname: '/', protocol: 'https:', href: 'https://page.invalid/#documents', assign() {}, reload() {} };
   const media = query => ({ matches: query === app.NARROW, addEventListener: listen(`media ${query}`) });
   const window = { location, addEventListener: listen('window'), removeEventListener() {}, matchMedia: media, scrollTo() {}, scrollY: 0 };
   const context = vm.createContext({ module: { exports: {} }, window, document, location, navigator: {}, URL, Blob, crypto: globalThis.crypto, TextEncoder,
     console, queueMicrotask, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, fetch: () => new Promise(() => {}) });
   vm.runInContext(fs.readFileSync(BUNDLE, 'utf8'), context, { filename: BUNDLE });
-  return { fire, element, document, inert };
+  return { fire, element, document, inert, location };
 }
 
 test('R4 (CU): the open phone drawer holds the focus - the rest of the page is inert - and every way it closes makes the page live again, the focus back on the menu button (CU-r2-1-4)', () => {
@@ -10847,17 +10850,21 @@ test('R4 (CU): the open phone drawer holds the focus - the rest of the page is i
   };
   assert.equal(page.inert(), false, 'closed at first: the page is live');
   for (const [how, close] of [['Escape', () => fire('document keydown', { key: 'Escape' })], ['the backdrop', () => fire('sidebarBackdrop click')],
-    ['a link in it (the route)', () => fire('window hashchange')], ['a window widened past the phone width', () => fire(`media ${app.NARROW} change`)]]) {
+    ['a link in it (the route)', () => fire('window hashchange')], ['a window widened past the phone width', () => fire(`media ${app.NARROW} change`)],
+    ['its own close button (CU-r3-1-0)', () => fire('closeNavigation click')]]) {
     open();
     close();
     assert.equal(element('sidebar').classList.contains('open'), false, how);
     assert.equal(page.inert(), false, `${how}: the page is live again`);
     assert.equal(document.activeElement, element('menuButton'), `${how}: the focus back on the menu button`);
   }
-  // the menu button pressed again closes it as well
+  // the menu button is in the part made inert, under the open drawer: a browser gives it no click, so it does not close
+  // the drawer - the drawer's own close button does (CU-r3-1-0)
   open();
-  fire('menuButton click');
-  assert.equal(page.inert(), false, 'pressed again: live');
+  assert.throws(() => fire('menuButton click'), /the inert part of the page takes no event/);
+  assert.equal(element('sidebar').classList.contains('open'), true, 'still open');
+  fire('closeNavigation click');
+  assert.equal(page.inert(), false, 'closed by its own button: live');
 });
 
 test('R4 (CU): the export dialog that offers the record bundle never says nothing can be downloaded - a coding review failed after an earlier PDF, an earlier document with a release 1 file (CU-r3-0-0)', async () => {
@@ -10889,4 +10896,69 @@ test('R4 (CU): the export dialog that offers the record bundle never says nothin
   // a document that allows the draft keeps release 3's sentence, as the approved report's does
   assert.equal(app.exportStatusText(fixture('encounter-ready.json')), 'Draft only: the codes are the coding review\'s, not approvals. Before the approved report: No code has been approved.');
   assert.equal(app.exportStatusText(fixture('encounter-reviewed.json')), 'At least one code is approved. The approved report lists only approved codes, with who approved them and when.');
+});
+
+test('R4 (CU): the open drawer closes from its own button, from the entry of the view already shown and from the skip link, without leaving the view; another view\'s entry still closes it by its route (CU-r3-1-0)', () => {
+  // the menu button is in the part made inert while the drawer is open (CU-r2-1-4) and a touch screen reader has no
+  // Escape: the drawer itself offers a named way out that keeps the view - typed answers not sent included
+  const page = bootDrawerPage();
+  const { fire, element, document, location } = page;
+  const isOpen = () => element('sidebar').classList.contains('open');
+  const open = () => {
+    fire('menuButton click');
+    assert.deepEqual([isOpen(), page.inert(), document.activeElement], [true, true, element('.brand')], 'open: the page inert, the drawer focused');
+  };
+  const closed = how => {
+    assert.equal(isOpen(), false, how);
+    assert.equal(page.inert(), false, `${how}: the page is live again`);
+    assert.equal(element('menuButton').attributes['aria-expanded'], 'false', how);
+    assert.equal(element('sidebarBackdrop').hidden, true, how);
+  };
+  // a click the page's own handler hears: closest() answers `found` for the one selector named, as the DOM would
+  const clickOn = (named, found, keys = {}) => {
+    let prevented = false;
+    fire('document click', { target: { closest: selector => (selector === named ? found : null) }, preventDefault() { prevented = true; }, ...keys });
+    return prevented;
+  };
+  const entry = href => ({ getAttribute: name => (name === 'href' ? href : null) });
+  const ENTRY = '#sidebar a';
+  // its own close button
+  open();
+  fire('closeNavigation click');
+  closed('its own close button');
+  assert.equal(document.activeElement, element('menuButton'), 'the focus back on the menu button');
+  // the entry of the view shown: the browser starts no route for it, so the page closes the drawer itself
+  assert.equal(location.hash, '#documents');
+  open();
+  assert.equal(clickOn(ENTRY, entry('#documents')), false, 'the link is followed as the browser follows it');
+  closed('the entry of the view shown');
+  assert.equal(document.activeElement, element('menuButton'), 'the focus back on the menu button');
+  assert.equal(location.hash, '#documents', 'the view kept');
+  // with a key held the browser opens it elsewhere: nothing here changes, as for any other entry
+  open();
+  for (const keys of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+    clickOn(ENTRY, entry('#documents'), keys);
+    assert.equal(isOpen(), true, `${Object.keys(keys)[0]} held: still open`);
+  }
+  fire('document keydown', { key: 'Escape' });
+  closed('Escape');
+  // another view's entry: the click leaves the drawer to the route the browser starts, which closes it
+  open();
+  clickOn(ENTRY, entry('#queue'));
+  assert.equal(isOpen(), true, 'the click itself closes nothing');
+  location.hash = '#queue';
+  fire('window hashchange');
+  closed('another view\'s entry, by its route');
+  location.hash = '#documents';
+  fire('window hashchange');
+  // the skip link: an open drawer covers the content, so it closes, and the content takes the focus
+  open();
+  assert.equal(clickOn('.skip-link', {}), true, 'the page moves the focus itself');
+  closed('the skip link');
+  assert.equal(document.activeElement, element('main'), 'the focus on the content');
+  // with the drawer closed the skip link only moves the focus
+  document.activeElement = null;
+  clickOn('.skip-link', {});
+  closed('the skip link, the drawer closed');
+  assert.equal(document.activeElement, element('main'));
 });

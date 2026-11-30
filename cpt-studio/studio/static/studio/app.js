@@ -5637,9 +5637,13 @@ function onClick(event) {
   const target = event.target;
   if (target.closest('.skip-link')) {
     event.preventDefault();
+    closeNavigation();  // CU-r3-1-0: an open drawer covers it
     $('#main').focus();
     return;
   }
+  // CU-r3-1-0: the entry of the view shown starts no route
+  const entry = target.closest('#sidebar a');
+  if (entry && entry.getAttribute('href') === location.hash && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) closeNavigation();
   const close = target.closest('[data-close]');
   if (close) {
     const dialog = close.closest('dialog');
@@ -5844,6 +5848,7 @@ function boot() {
     if (open) $('.brand').focus();
   });
   $('#sidebarBackdrop').addEventListener('click', closeNavigation);
+  $('#closeNavigation').addEventListener('click', closeNavigation);
   window.addEventListener('hashchange', route);
   window.addEventListener('online', () => refreshIfWaiting());
   window.addEventListener('offline', () => { if (shouldPoll(state.doc)) setReconnecting(true); });

@@ -1176,7 +1176,7 @@ def contrast(foreground, background, opacity=1.0):
     return (high + 0.05) / (low + 0.05)
 
 # the phone drawer's buttons, each with the classes index.html draws it with (found repairing CU-r3-1-0)
-DRAWER_BUTTONS = (('menuButton', ('icon-button', 'mobile-menu')),)
+DRAWER_BUTTONS = (('menuButton', ('icon-button', 'mobile-menu')), ('closeNavigation', ('icon-button', 'drawer-close')))
 
 
 class ReleaseFourStylesheetTests(SimpleTestCase):
@@ -1384,13 +1384,31 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
 
         for button, classes in DRAWER_BUTTONS:
             with self.subTest(button):
-                self.assertRegex(index, rf'<button [^>]*class="{" ".join(classes)}" id="{button}"')
+                self.assertTrue(re.search(rf'<button [^>]*class="{" ".join(classes)}" id="{button}"', index), f'index.html draws #{button} with {classes}')
                 self.assertEqual({width: display(self.rules, button, classes, width) for width in (1440, 861, 860, 390)},
                                  {1440: 'none', 861: 'none', 860: 'inline-flex', 390: 'inline-flex'})
         # the control: the head's order, read as Chromium showed it
         head = css_rules('.mobile-menu{display:none}\n.icon-button{display:inline-flex;min-width:44px}\n'
                          '@media(max-width:860px){.mobile-menu{display:inline-flex}\n}')
         self.assertEqual(display(head, 'menuButton', ('icon-button', 'mobile-menu'), 1440), 'inline-flex')
+
+
+    def test_the_open_drawer_has_its_own_close_button_outside_the_part_made_inert(self):
+        # CU-r3-1-0: while the drawer is open .main-shell is inert (CU-r2-1-4), and the menu button - the only control that
+        # toggled the drawer - is in it, so the open drawer offered no control that closes it without leaving the view (a
+        # touch screen reader has no Escape, and the backdrop has no name). The drawer's own close button is its first
+        # control, in the drawer and outside the part made inert; the page binds it (app.test.cjs, CU-r3-1-0)
+        index = (TEMPLATES / 'index.html').read_text(encoding='utf-8')
+        start = index.index('<aside class="sidebar" id="sidebar" aria-label="Main navigation">')
+        drawer = index[start:index.index('</aside>', start)]
+        first = re.search(r'<(?:a|button|input|select|textarea)\b[^>]*>', drawer[len('<aside'):])
+        self.assertEqual(first.group(0), '<button type="button" class="icon-button drawer-close" id="closeNavigation" aria-label="Close navigation">')
+        self.assertIn('<use href="#i-close"/></svg></button>\n      <a class="brand" href="#workspace"', drawer)
+        shell = index[index.index('<div class="main-shell">'):]
+        self.assertNotIn('id="closeNavigation"', shell)
+        self.assertIn('id="menuButton"', shell[:shell.index('</header>')], 'the menu button is in the part made inert')
+        self.assertTrue("$('#closeNavigation').addEventListener('click', closeNavigation);" in (STATIC / 'app.js').read_text(encoding='utf-8'),
+                        'app.js binds the close button')
 
 
 class BrowserLogicTests(SimpleTestCase):
