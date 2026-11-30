@@ -761,6 +761,33 @@ test('the switch\'s sentences say what changes, from the server\'s figures', () 
   assert.equal(billing.methodConfirmText(monthly({ bill: null }), 'prepaid'), 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.');
 });
 
+test('this month\'s bill as the server serves it: what is paid on it is named, and a bill paid, or of nothing, is owed nothing', () => {
+  // the server keeps this month's bill "open" while its month runs, however much of it is paid, and serves every monthly
+  // practice a bill of nothing (CB-r1-0-0): only its own two figures say whether anything is still owed on it
+  const paid = bill({ paid_cents: 1600 });
+  const part = bill({ paid_cents: 800 });
+  const zero = bill({ documents: 0, amount_cents: 0, paid_cents: 0 });
+  // the prepaid summary's leftover bill (a practice that switched from monthly)
+  for (const one of [paid, zero]) assert.doesNotMatch(billing.prepaidSummary(block({ bill: one })), /Still on your monthly bill/);
+  assert.match(billing.prepaidSummary(block({ bill: part })), /Still on your monthly bill: \$16\.00, 2 documents, due on 15 December 2026\. \$8\.00 of it is paid\./);
+  // the monthly summary
+  const fully = billing.monthlySummary(monthly({ bill: paid }));
+  assert.match(fully, /and is due on 15 December 2026\. \$16\.00 of it is paid\.<\/p>/);
+  assert.doesNotMatch(fully, /If it is still unpaid/);
+  assert.match(billing.monthlySummary(monthly({ bill: part })), /and is due on 15 December 2026\. \$8\.00 of it is paid\. If it is still unpaid on 30 December 2026, uploads pause until CPT Studio records its payment\./);
+  const none = billing.monthlySummary(monthly({ bill: zero }));
+  assert.match(none, /No document is on this month's bill yet\./);
+  assert.doesNotMatch(none, /If it is still unpaid|due on/);
+  // a bill whose amount was refunded off it: nothing is owed on it, and it is no empty bill either
+  const refunded = billing.monthlySummary(monthly({ bill: bill({ documents: 1, amount_cents: 0 }) }));
+  assert.match(refunded, /and is due on 15 December 2026\.<\/p>/);
+  assert.doesNotMatch(refunded, /If it is still unpaid|No document is on/);
+  // the switch's sentence
+  const bare = 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.';
+  for (const one of [paid, zero]) assert.equal(billing.methodConfirmText(monthly({ bill: one }), 'prepaid'), bare);
+  assert.equal(billing.methodConfirmText(monthly({ bill: part }), 'prepaid'), `${bare} The $16.00 on this month's bill is still due on 15 December 2026. $8.00 of it is paid.`);
+});
+
 // --- billing off: release 3's page -----------------------------------------------------------------------------------
 
 test('while billing is off nothing is drawn, asked, registered or watched', async () => {

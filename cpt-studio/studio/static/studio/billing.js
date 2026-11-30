@@ -245,10 +245,20 @@ function inUseText(block) {
   return `Using credit: ${money(block.credit_used_cents)} of ${money(block.credit_limit_cents)}.`;
 }
 
+// Whether the server's bill still has something owed on it: not paid, and what is paid on it below its amount (the
+// server keeps this month's bill open while its month runs, however much of it is paid) - two served figures compared
+function owed(bill) {
+  return bill.state !== 'paid' && bill.paid_cents < bill.amount_cents;
+}
+
+function paidText(bill) {
+  return bill.paid_cents > 0 ? ` ${money(bill.paid_cents)} of it is paid.` : '';
+}
+
 // An unpaid bill in words; while the server already says uploads are paused for it, no pause still to come is named
 function unpaidText(bill, paused = false) {
   if (!bill) return '';
-  const paid = bill.paid_cents > 0 ? ` ${money(bill.paid_cents)} of it is paid.` : '';
+  const paid = paidText(bill);
   if (bill.state === 'overdue') {
     return `The bill for ${monthText(bill.period)}, ${money(bill.amount_cents)}, was due on ${dayText(bill.due_on)}.${paid}`
       + (paused ? '' : ` If it is still unpaid on ${dayText(bill.pauses_on)}, uploads pause until CPT Studio records its payment.`);
@@ -365,9 +375,9 @@ function prepaidSummary(block) {
     + '<p class="billing-small">Your balance may go below zero, down to your credit limit, so your work is not stopped '
     + 'mid-way. Your next payment covers what was used below zero first. Your credit limit grows with what your practice '
     + 'has paid in total.</p>'
-    + (bill && bill.amount_cents !== 0 && bill.state !== 'paid'
+    + (bill && owed(bill)
       ? `<p class="billing-small">Still on your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
-        + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.</p>` : '')
+        + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}</p>` : '')
     + '</section>';
 }
 
@@ -378,9 +388,10 @@ function monthlySummary(block) {
     + `<h2 id="billingSummaryTitle">${METHOD_NAMES.monthly}</h2>`
     + `<p class="billing-big"><span class="billing-label">On this month's bill</span> ${figure('bill', bill ? bill.amount_cents : 0)}`
     + (bill ? ` <span class="billing-muted">${escapeHtml(`${documentsText(bill.documents)} at ${price}`)}</span>` : '') + '</p>'
-    + (bill
-      ? `<p class="billing-small">This month's bill closes at the end of the month (UTC) and is due on ${escapeHtml(dayText(bill.due_on))}. `
-        + `If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads pause until CPT Studio records its payment.</p>`
+    + (bill && (bill.documents > 0 || bill.amount_cents !== 0)
+      ? `<p class="billing-small">This month's bill closes at the end of the month (UTC) and is due on ${escapeHtml(dayText(bill.due_on))}.`
+        + escapeHtml(paidText(bill)) + (owed(bill) ? ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads `
+        + 'pause until CPT Studio records its payment.' : '') + '</p>'
       : "<p class=\"billing-small\">No document is on this month's bill yet. A bill closes at the end of its month (UTC).</p>")
     + (block.balance_cents !== 0 ? `<dl class="billing-figures"><dt>Balance</dt><dd>${figure('balance', block.balance_cents)}</dd></dl>` : '')
     + (block.balance_cents > 0
@@ -550,8 +561,8 @@ function methodConfirmText(block, method) {
   const bill = readBill(block.bill);
   return `Switch to a prepaid balance? The price stays ${price} per document. It is then taken from your balance, and `
     + 'uploads pause when what is available is below the price of one document.'
-    + (bill && bill.amount_cents > 0 && bill.state !== 'paid'
-      ? ` The ${money(bill.amount_cents)} on this month's bill is still due on ${dayText(bill.due_on)}.` : '');
+    + (bill && bill.amount_cents > 0 && owed(bill)
+      ? ` The ${money(bill.amount_cents)} on this month's bill is still due on ${dayText(bill.due_on)}.${paidText(bill)}` : '');
 }
 
 // --- browser wiring: one instance per page, its registry and browser parts given ------------------------------------
