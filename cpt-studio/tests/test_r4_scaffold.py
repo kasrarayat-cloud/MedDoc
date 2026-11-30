@@ -31,6 +31,7 @@ import io
 import json
 import re
 import signal
+import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
@@ -48,8 +49,8 @@ from django.urls import resolve
 from django.utils import timezone
 from django.views import defaults
 
-from studio import (billing, billing_api, billing_console, client_contract, decisions, jobs, maintenance, models,
-                    operator, state)
+from studio import (billing, billing_api, billing_console, client_contract, decisions, intake, jobs, maintenance,
+                    models, operator, state)
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.support.found_answers import CODES, QUESTIONS, qid
@@ -427,6 +428,22 @@ class SettleHookTests(HookCase):
         self.assertEqual(Round.objects.get(encounter=enc).state, Round.DONE)
         self.assertIn(mock.call(enc.pk), settle.call_args_list)
 
+    def test_the_settle_is_registered_robust_so_a_raise_never_reaches_the_commit(self):
+        # S0's repair of its review's finding 8: lane BC's settle_soon never raises; were it to, the commit that ran it
+        # (an upload's, a round the worker wrote) must not fail after the fact, nor its other callbacks be dropped
+        enc = self.started()
+        with override_settings(BILLING=billing.RECORD), \
+                mock.patch.object(billing, 'settle_soon', side_effect=RuntimeError('a synthetic failure')) as settle:
+            state.refresh(enc)
+            self.assertIs(connection.run_on_commit[-1][2], True)  # (savepoint ids, the callback, robust)
+            later = []
+            with self.assertLogs('django.test', 'ERROR') as logged, \
+                    self.captureOnCommitCallbacks(execute=True) as callbacks:
+                state.refresh(enc)
+                transaction.on_commit(lambda: later.append('ran'))
+        self.assertEqual((len(callbacks), later, settle.call_count), (2, ['ran'], 1))
+        self.assertTrue(any('refresh.<locals>.<lambda>' in line for line in logged.output), logged.output)
+
 
 class UploadHookTests(HookCase):
     def test_the_check_comes_first_and_the_billable_row_before_round_one(self):
@@ -459,6 +476,43 @@ class UploadHookTests(HookCase):
             self.assertEqual(self.sc.shape_problems(response.json(), self.sc.CONTRACT['billing_refused']), [])
         self.assertFalse(models.Encounter.objects.exists())
         self.assertEqual([path for path in Path(settings.ORIGINALS_DIR).rglob('*') if path.is_file()], [])
+
+    def test_a_refused_second_post_of_one_attempt_answers_its_own_document(self):
+        # S0's repair of its review's finding 4: the concurrent second POST of one upload attempt - the API's own look
+        # for the attempt ran before the first upload committed - meets billing once the first's hold took what was
+        # available; it is the attempt's duplicate, answered with the first's document as with billing off
+        key = str(uuid.uuid4())
+        first = self.upload(client_key=key)
+        self.assertEqual(first.status_code, 201)
+        find_upload, looks = intake.find_upload, []
+
+        def racing(**kwargs):  # the API's look finds nothing (the first had not committed); intake's, made after
+            looks.append(kwargs['client_key'])  # billing's refusal, finds the first's document
+            return None if len(looks) == 1 else find_upload(**kwargs)
+        refusal = billing.Refused(billing.UPLOAD_PAUSED_FUNDS_MEMBER, code=billing.NO_FUNDS)
+        with mock.patch.object(intake, 'find_upload', side_effect=racing), \
+                mock.patch.object(billing, 'check_upload', side_effect=refusal):
+            second = self.upload(client_key=key)
+        self.assertEqual((second.status_code, second.json()), (201, first.json()))
+        self.assertEqual(len(looks), 2)
+        self.assertEqual(models.Encounter.objects.filter(client_key=key).count(), 1)
+
+    def test_a_refused_upload_that_is_no_attempts_duplicate_stays_refused(self):
+        membership = self.membership()
+        made = intake.create_encounter(membership=membership, user=self.reviewer, title='Synthetic note',
+                                       text=r.f.NOTE, client_key=uuid.uuid4())
+        refusal = billing.Refused(billing.UPLOAD_PAUSED_BILL, code=billing.BILL_OVERDUE)
+        with mock.patch.object(billing, 'check_upload', side_effect=refusal):
+            for client_key in (None, uuid.uuid4()):  # no attempt key, and a key no document carries
+                with self.subTest(client_key=client_key), self.assertRaises(billing.Refused):
+                    intake.create_encounter(membership=membership, user=self.reviewer, title='Synthetic note',
+                                            text=r.f.NOTE, client_key=client_key)
+            # the attempt's key on another document is refused as find_upload refuses it, as with billing off
+            with self.assertRaises(intake.UploadKeyRefused) as refused:
+                intake.create_encounter(membership=membership, user=self.reviewer, title='Synthetic note',
+                                        text='Synthetic other note.', client_key=made.client_key)
+        self.assertEqual(str(refused.exception), intake.KEY_OTHER_DOCUMENT)
+        self.assertEqual(models.Encounter.objects.count(), 1)
 
     def test_a_closed_practice_is_refused_as_closed_before_billing_is_asked(self):
         models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())

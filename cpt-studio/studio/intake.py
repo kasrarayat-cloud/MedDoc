@@ -147,7 +147,18 @@ def _create(membership, user, title, service_date, insurance, data, filename, te
         # Release 4 (lane S0's hook; studio.billing is lane BC's): the practice's billing, under its billing account's
         # lock - taken first, the encounter after. None while billing is off, nothing read; under enforce
         # billing.Refused when uploads are paused (studio.api answers it 409), before anything is stored.
-        admission = billing.check_upload(membership)
+        try:
+            admission = billing.check_upload(membership)
+        except billing.Refused:
+            # S0's repair of its review's finding 4: a second POST of one upload attempt, made while the first was
+            # committing, waits on the account lock the first holds and may then find what it held taken. The
+            # attempt's own document exists by then, and it is the answer (DuplicateUpload: the first's 201, as with
+            # billing off), never a refusal; a key that names another document is refused as find_upload refuses it.
+            existing = find_upload(user=user, workspace=membership.workspace, client_key=client_key, data=data,
+                                   text=text)
+            if existing is not None:
+                raise DuplicateUpload(existing) from None
+            raise
         encounter = models.Encounter.objects.create(
             workspace=membership.workspace, title=title, created_by=user, client_key=client_key, user_values=values)
         source_file = None
