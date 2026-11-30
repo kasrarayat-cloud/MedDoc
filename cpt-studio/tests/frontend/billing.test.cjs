@@ -1696,6 +1696,8 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Each payment it records goes first to any monthly bill still owed, and the rest to your balance.',
     'Each payment CPT Studio records goes first to any monthly bill still owed, and the rest to your balance.',
     "This month's bill is $16.00, due on 15 December 2026.", 'Document',
+    // a request sent again with its kept key IS sent twice, and reaches the same request: it is never made twice
+    'The server did not confirm the request. Try again: the same request is never made twice.',
   ];
   const missing = covered.filter(sentence => !all.includes(sentence));
   assert.deepEqual(missing, []);
