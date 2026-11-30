@@ -485,10 +485,11 @@ dialog::backdrop{background:var(--scrim)}
 .state-tiles{grid-template-columns:1fr 1fr}
 .form-grid.three{grid-template-columns:1fr}
 .code-head .status{margin-left:0}
-.viewer-name{display:none}
 .dialog-actions .button,.heading-actions .button{flex:1}
 dialog.dialog{padding:18px}
 .preview-badge{padding:2px 8px;font-size:.75rem}
+}
+@media(max-width:440px){.viewer-name{display:none}
 }
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}
 }

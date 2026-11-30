@@ -1341,6 +1341,21 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         self.assertIn('<span class="preview-badge"><span></span>Synthetic only</span>', (TEMPLATES / 'index.html').read_text(encoding='utf-8'))
 
 
+    def test_the_viewer_toolbar_keeps_the_file_name_above_release_threes_step(self):
+        # CU-r3-0-1: release 3 hid the toolbar's file name only in a window of 440 px or less; the new look hid it at 520 px
+        # and less, so in a 441-520 px window the name was shown nowhere (R4-6 (2): today's behaviour is kept where the
+        # design is silent - its own 520 px steps hide no file name). The step is release 3's; above it the name keeps its
+        # 12-character row of its own (CORE-UX-DESIGN.md section 8)
+        self.assertIn('<span class="viewer-name" title="${escapeHtml(name)}">', (STATIC / 'app.js').read_text(encoding='utf-8'))
+        hidden = [block for block, selector, found in self.rules if found.get('display') == 'none'
+                  for item in selector.split(',') if re.search(r'\.viewer-name\b', item)]
+        self.assertEqual(hidden, ['@media(max-width:440px)'])
+        self.assertIn(('', '.viewer-name', {'order': '1', 'flex': '1 0 12ch', 'max-width': 'max-content'}), self.rules)
+        # the control: the reader sees the head's shape
+        self.assertEqual([block for block, selector, found in css_rules('@media(max-width:520px){.a{b:c}\n.viewer-name{display:none}\n}')
+                          if found.get('display') == 'none'], ['@media(max-width:520px)'])
+
+
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):
         self.node = shutil.which('node')
