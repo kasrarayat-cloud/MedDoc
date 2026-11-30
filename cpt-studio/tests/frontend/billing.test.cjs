@@ -344,10 +344,18 @@ test('the page never computes a figure: available, documents left, balance, held
   assert.match(billing.prepaidSummary(odd), /data-billing-figure="held">\$0\.00</);
   assert.match(billing.prepaidSummary(odd), /data-billing-figure="limit">\$16\.00</);
   assert.doesNotMatch(shown, /\$17\.00|1,249|1249/);
-  // a monthly bill's amount and documents are the bill's own, never price x documents
+  // a monthly bill's amount and documents are the bill's own, never price x documents - and never set beside today's
+  // price, which need not be what its documents were charged at (CB-r1-0-2)
   const monthlyOdd = monthly({ bill: bill({ documents: 3, amount_cents: 1700 }) });
-  assert.match(billing.monthlySummary(monthlyOdd), /data-billing-figure="bill">\$17\.00<\/b> <span class="billing-muted">3 documents at \$8\.00/);
-  assert.doesNotMatch(billing.monthlySummary(monthlyOdd), /\$24\.00/);
+  assert.match(billing.monthlySummary(monthlyOdd), /data-billing-figure="bill">\$17\.00<\/b> <span class="billing-muted">3 documents<\/span>/);
+  assert.doesNotMatch(billing.monthlySummary(monthlyOdd), /\$24\.00| at \$/);
+  // the server's shapes: a price changed after three documents were charged at $8.00; a refund split on a bill part paid
+  const repriced = billing.monthlySummary(monthly({ price_cents: 1000, bill: bill({ documents: 3, amount_cents: 2400 }) }));
+  assert.match(repriced, /data-billing-figure="bill">\$24\.00<\/b> <span class="billing-muted">3 documents<\/span>/);
+  assert.doesNotMatch(repriced, /\$10\.00|\$30\.00| at \$/);
+  const split = billing.monthlySummary(monthly({ bill: bill({ documents: 1, amount_cents: 1200, paid_cents: 1200 }) }));
+  assert.match(split, /data-billing-figure="bill">\$12\.00<\/b> <span class="billing-muted">1 document<\/span>/);
+  assert.doesNotMatch(split, / at \$/);
 });
 
 test('the low and paused states follow the server\'s state key, never a page threshold', () => {
@@ -1152,7 +1160,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Available', 'enough for 6 documents', 'not enough for one document', 'Balance', 'Held for running reviews',
     'The price of a document is held when you upload it. It is taken when its first coding review finishes, and released if the review cannot finish.',
     // the pay-as-you-go card (C:293)
-    "On this month's bill", '2 documents at $8.00', 'is used first when it covers the price, before anything is added to the bill.',
+    "On this month's bill $16.00 2 documents", 'is used first when it covers the price, before anything is added to the bill.',
     // how you pay (C:295)
     'How you pay', 'The price is the same with both. You choose when you pay.', 'Your method', 'Switch to this',
     'You pay before.', 'You pay after. Each document is added to a monthly bill',

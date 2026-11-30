@@ -383,11 +383,11 @@ function prepaidSummary(block) {
 
 function monthlySummary(block) {
   const bill = readBill(block.bill);
-  const price = money(block.price_cents);
   return '<section class="billing-card billing-summary" aria-labelledby="billingSummaryTitle">'
     + `<h2 id="billingSummaryTitle">${METHOD_NAMES.monthly}</h2>`
     + `<p class="billing-big"><span class="billing-label">On this month's bill</span> ${figure('bill', bill ? bill.amount_cents : 0)}`
-    + (bill ? ` <span class="billing-muted">${escapeHtml(`${documentsText(bill.documents)} at ${price}`)}</span>` : '') + '</p>'
+    // the bill's own count of documents, never beside today's price: they need not have been charged at it
+    + (bill ? ` <span class="billing-muted">${escapeHtml(documentsText(bill.documents))}</span>` : '') + '</p>'
     + (bill && (bill.documents > 0 || bill.amount_cents !== 0)
       ? `<p class="billing-small">This month's bill closes at the end of the month (UTC) and is due on ${escapeHtml(dayText(bill.due_on))}.`
         + escapeHtml(paidText(bill)) + (owed(bill) ? ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads `
