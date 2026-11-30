@@ -33,8 +33,10 @@ A refund's nonce is read for its form only: CONTRACT M keys a refund by its char
 so a refund is once per charge (lane BC's 'refunded'; round 1, BS-r1-1-0), and a refund lane BC answers as a replay of
 the charge's earlier one is answered 'refunded' too (round 3, BS-r3-1-1). A change of method carries the number of
 changes of the method its page was drawn after: a form sent again once the method has changed since - its owner
-switching back meanwhile included - is refused as out of date ('form'; round 1, BS-r1-0-1), and a change to the method
-in force is refused ('same_method'). A closed practice's account is read-only. Each act answers 303 back to the
+switching back meanwhile included - is refused as out of date ('form'; round 1, BS-r1-0-1), but when the one change
+since is that form's own (this operator, this Requested by, the method it asks for now in force) it is the form sent
+twice, answered as already sent ('reused'; round 4, BS-r4-1-0); a change to the method in force is refused
+('same_method'). A closed practice's account is read-only. Each act answers 303 back to the
 account's page with ?done=<code> or ?error=<code> - fixed words, never text in an address. Lane BC's writers write each
 act's row and its audit event (CONTRACT P2); this module writes none itself.
 
@@ -267,6 +269,19 @@ def method_changes(account) -> int:
     if account is None:
         return 0
     return models.LedgerEntry.objects.filter(account_id=account.pk, kind=billing.METHOD_CHANGED).count()
+
+
+def own_change(account, wanted, user, requested_by) -> bool:
+    """Whether the newest change of the account's method is the one a method form asks for, made by this operator with
+    this Requested by - the method ``wanted`` in force (the locked row's), the newest method_changed row this operator's
+    with this Requested by: read under the account's lock when exactly one change was made since the form was drawn, it
+    is that form sent twice (a double click, a resend), whose change stands - answered as already sent ('reused'), never
+    as out of date (round 4, BS-r4-1-0). The method is compared on the account, which every writer changes, never on
+    the row's reason (lane BC writes the new method there; CONTRACT M names no such field)."""
+    newest = (models.LedgerEntry.objects.filter(account_id=account.pk, kind=billing.METHOD_CHANGED)
+              .order_by('-created_at', '-pk').first())
+    return (newest is not None and account.method == wanted and newest.actor_id == user.pk
+            and newest.requested_by == requested_by)
 
 
 def refundable(account) -> list:
@@ -616,8 +631,12 @@ def method(request, workspace_id):
     keys its row by a fresh one - so the form's guard against being sent again is that count (round 1, BS-r1-0-1 and
     BS-r1-1-1): compared under the account's lock with the method_changed rows as they now stand, it refuses as out of
     date ('form') a form sent again once the method has changed since the page was drawn - the practice's owner
-    switching back meanwhile included - and a second tab drawn before such a change, writing nothing. A change to the
-    method in force is refused ('same_method'). The contract's "a reason key, a form nonce" for this act is NEEDS 20."""
+    switching back meanwhile included - and a second tab drawn before such a change, writing nothing. When the one
+    change since the page was drawn is this form's own - this operator's, with this Requested by, the method it asks for
+    in force (own_change) - the form was sent twice (a double click, a resend, in flight or after): its change stands,
+    and it is answered as already sent ('reused'), writing nothing more, never told to try again (round 4, BS-r4-1-0).
+    A change to the method in force is refused ('same_method'). The contract's "a reason key, a form nonce" for this act
+    is NEEDS 20."""
     def act(workspace):
         requested_by = _requested_by(request)
         wanted = _choice(request, 'method', METHODS, 'method')
@@ -626,7 +645,10 @@ def method(request, workspace_id):
             raise Refusal('form')
         with transaction.atomic():  # the account's lock first (CONTRACT P2): a change made meanwhile is counted
             account = billing.account_for(workspace, create=True, lock=True)
-            if method_changes(account) != int(drawn):
+            changes = method_changes(account)
+            if changes == int(drawn) + 1 and own_change(account, wanted, request.user, requested_by):
+                raise Refusal('reused')  # this form sent twice: the change it asks for was made, once (BS-r4-1-0)
+            if changes != int(drawn):
                 raise Refusal('form')
             billing.change_method(account, method=wanted, by=request.user, requested_by=requested_by)
     return _act(request, workspace_id, 'method', act)

@@ -695,9 +695,37 @@ class ActTests(ConsoleCase):
         self.assertBack(self.act('method', **self.method_form('payg')), 'error', 'method')
         form = self.method_form(billing.MONTHLY)
         self.assertBack(self.act('method', **form), 'done', 'method')
-        self.assertBack(self.act('method', **form), 'error', 'form')  # the same form again: drawn before the change
+        # the same form again: its own change stands, so it was already sent (round 4, BS-r4-1-0), never "out of date"
+        self.assertBack(self.act('method', **form), 'error', 'reused')
         self.assertBack(self.act('method', **self.method_form(billing.MONTHLY)), 'error', 'same_method')
         self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 1)
+
+    def test_a_method_form_sent_twice_is_answered_as_already_sent_and_its_change_stands(self):
+        # round 4, BS-r4-1-0: the form sent twice - a double click, or Back then Send - once its own change was made is
+        # answered as already sent ('reused': "nothing more was done"), never as out of date ('form': "Reload the page
+        # and try again", which tells the operator the act did not happen), and writes nothing more. Only the form's own
+        # change counts as its own: the one change since the page was drawn, by this operator, with this Requested by,
+        # to the method this form asks for; any other form drawn before it stays out of date
+        form = self.method_form(billing.MONTHLY)
+        self.assertEqual(form['changes'], '0')
+        self.assertBack(self.act('method', **form), 'done', 'method')
+        self.assertBack(self.act('method', **form), 'error', 'reused')
+        self.assertIn(billing_console.ERRORS['reused'], self.page(self.url, error='reused'))
+        self.assertBack(self.act('method', **{**form, 'requested_by': 'Sam Ortiz, owner, by email'}), 'error', 'form')
+        self.assertBack(self.act('method', **{**form, 'method': billing.PREPAID}), 'error', 'form')
+        other = ops.admin_client(r.f.user('platform-operator-2'))
+        self.assertBack(self.act('method', client=other, **form), 'error', 'form')  # another operator's tab
+        self.assertEqual(FakeAccount.objects.get(workspace_id=self.ws.pk).method, billing.MONTHLY)
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 1)
+        self.assertEqual(models.AuditEvent.objects.filter(event='billing.method_changed').count(), 1)
+        # the owner's own switch to the same method after the page was drawn is not this form's: out of date
+        switched_back = self.method_form(billing.PREPAID)
+        self.assertBack(self.act('method', **switched_back), 'done', 'method')
+        drawn = self.method_form(billing.MONTHLY)
+        self.assertEqual(self.post(self.owner_client, '/api/billing/method', {'method': billing.MONTHLY}).status_code,
+                         200)
+        self.assertBack(self.act('method', **drawn), 'error', 'form')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 3)
 
     def test_a_method_form_sent_again_after_the_owner_switched_back_changes_nothing(self):
         # round 1, BS-r1-0-1 and BS-r1-1-1: the operator switches the practice to the monthly bill at an owner's
@@ -1057,7 +1085,9 @@ class InFlightNonceTests(ConcurrentCase):
     """Round 2, BS-r2-1-1 (K7; PLAN 5.5 G8): a bonus or credit-limit form sent again with its nonce while the first send
     is still in flight - its row written under the account's lock, not yet committed - is refused as already sent,
     with other figures or the same, as a payment's is: each act judges its nonce under the account's lock, the lock
-    lane BC's writer takes first, so the second send waits for the first's commit and then sees its row."""
+    lane BC's writer takes first, so the second send waits for the first's commit and then sees its row. The method
+    form, which carries no nonce, is judged by its count of changes under the same lock: its own second send is
+    answered as already sent too (round 4, BS-r4-1-0)."""
 
     def setUp(self):
         super().setUp()
@@ -1114,3 +1144,18 @@ class InFlightNonceTests(ConcurrentCase):
         answers = self.race('payment', 'billing.payment_recorded', form, {**form, 'amount': '800.00'})
         self.assertEqual(answers, {'first': f'{self.url}?done=payment', 'second': f'{self.url}?error=reused'})
         self.assertEqual(list(FakeEntry.objects.values_list('kind', 'amount_cents')), [(billing.PAYMENT, 8000)])
+
+    def test_a_method_form_sent_twice_while_the_first_is_in_flight_is_answered_as_already_sent(self):
+        # round 4, BS-r4-1-0: a double click on the method form - the second send waits for the account's lock while the
+        # first, inside lane BC's writer, has written its row - is answered as already sent once the first commits
+        # ('reused', its change standing), never as out of date; a second tab's other Requested by stays out of date
+        for changes, second in (({}, 'reused'), ({'requested_by': 'Sam Ortiz, owner, by email'}, 'form')):
+            with self.subTest(changes=changes):
+                FakeEntry.objects.all().delete()
+                FakeAccount.objects.filter(pk=self.account.pk).update(method=billing.PREPAID)
+                form = {'method': billing.MONTHLY, 'requested_by': 'Grace Mbeki, owner, by phone', 'changes': '0'}
+                answers = self.race('method', 'billing.method_changed', form, {**form, **changes})
+                self.assertEqual(answers, {'first': f'{self.url}?done=method', 'second': f'{self.url}?error={second}'})
+                self.assertEqual(list(FakeEntry.objects.values_list('kind', 'requested_by')),
+                                 [(billing.METHOD_CHANGED, 'Grace Mbeki, owner, by phone')])
+                self.assertEqual(FakeAccount.objects.get(pk=self.account.pk).method, billing.MONTHLY)
