@@ -31,6 +31,7 @@ from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_billing_api import (S0_7_PHRASE, BillingCase, ConcurrentCase, FakeAccount, FakeEntry, FakeRequest,
                                     utc)
+from tests.test_billing_csv import live_when_read_with_semicolons
 from tests.test_frontend import PLAIN_STATIC
 
 Round = models.CodingRound
@@ -795,6 +796,18 @@ class ExportTests(ConsoleCase):
                        f'{self.operator.label()} ({self.operator.username})', '80.00', '', '80.00', 'Grace'], rows)
         record, = self.console_reads(read_audit.OPS_BILLING_EXPORT)
         self.assertEqual((record.count, set(record.encounter_ids)), (3, {str(first.pk), str(foreign.pk)}))
+
+    def test_no_cell_of_the_export_is_live_when_a_spreadsheet_reads_it_with_semicolons(self):
+        # round 2, BS-r2-2-5: the export's text cells - a practice's name, Who, Requested by - pass the same neutral()
+        # as the practice's own file, so read with ';' as the list separator none of them is live
+        models.Workspace.objects.filter(pk=self.other_ws.pk).update(name='Synthetic practice;=1+1;x')
+        theirs = self.account(self.other_ws)
+        self.fake.entry(theirs, billing.PAYMENT, amount=8000, paid_by=billing.CHECK, reference='CHK 1',
+                        received_on=date(2026, 11, 1), requested_by='Grace; @SUM(1)', actor_id=self.operator.pk,
+                        actor_kind='human')
+        text = self.console.get('/ops/billing/export.csv').content.decode('utf-8')
+        self.assertIn("Synthetic practice;'=1+1;x", text)  # the control: the name is in the file, inert
+        self.assertEqual(live_when_read_with_semicolons(text), [])
 
 
 HOLD = 1.5  # seconds a first send is held inside lane BC's writer, its row written and not yet committed

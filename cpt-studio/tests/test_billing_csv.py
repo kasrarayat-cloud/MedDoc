@@ -30,6 +30,26 @@ def table(response) -> list:
     return list(csv.reader(io.StringIO(response.content.decode('utf-8'), newline='')))
 
 
+# round 2, BS-r2-2-5: a ';' inside a cell opens another cell where a spreadsheet's list separator is ';' (most
+# continental European locales), which honours a quote only as a cell's first character
+SEMICOLON_TITLES = ("Colonoscopy;=cmd|' /C calc'!A0;note", 'Synthetic note; =1+1;x', 'Synthetic note;+1+1;x',
+                    'Synthetic note;-1+1;x', 'Synthetic note;@SUM(1);x', 'Synthetic note;"=1+1&";x',
+                    'Synthetic, note;=1+1;x')
+LIVE_WHITE = ' \t\r\n\xa0'
+
+
+def live_when_read_with_semicolons(text) -> list:
+    """The cells of ``text`` a spreadsheet would run when it reads the file with ';' as its list separator: Python's csv
+    reader splits on ';' and honours a quote only as a field's first character, as such a spreadsheet's open does; a cell
+    is live by neutral()'s own standard (its first character one of FORMULA_START, or its first after leading white
+    space one of the first four)."""
+    found = []
+    for row in csv.reader(io.StringIO(text, newline=''), delimiter=';'):
+        found += [cell for cell in row if cell and (cell[0] in billing_api.FORMULA_START
+                                                    or cell.lstrip(LIVE_WHITE)[:1] in billing_api.FORMULA_START[:4])]
+    return found
+
+
 class NeutralTests(SimpleTestCase):
     def test_a_cell_starting_with_a_formula_character_is_made_text(self):
         for cell in INJECTIONS:
@@ -38,6 +58,18 @@ class NeutralTests(SimpleTestCase):
         for cell in ('Synthetic note', '8.00', '2026-11', '', None, "'=already text", 'A-b', 'x=1'):
             with self.subTest(cell=cell):
                 self.assertEqual(billing_api.neutral(cell), '' if cell is None else cell)
+
+    def test_a_formula_after_a_semicolon_inside_a_cell_is_made_text(self):
+        # round 2, BS-r2-2-5: past a ';', and any white space or quote after it, a formula's character gets an
+        # apostrophe too; a cell with a ';' and no formula after it is unchanged
+        self.assertEqual(billing_api.neutral("Colonoscopy;=cmd|' /C calc'!A0;note"),
+                         "Colonoscopy;'=cmd|' /C calc'!A0;note")
+        self.assertEqual(billing_api.neutral('x;"=1+1&";y'), 'x;"\'=1+1&";y')
+        self.assertEqual(billing_api.neutral('a; =1;b;@c'), "a; '=1;b;'@c")
+        self.assertEqual(billing_api.neutral('+1;-2'), "'+1;'-2")  # a cell that opens with one keeps its own apostrophe
+        for cell in ('Synthetic note; plain;x', 'Synthetic note;x=1;y', 'A-b;c', 'a;b', ';', 'x; ;y'):
+            with self.subTest(cell=cell):
+                self.assertEqual(billing_api.neutral(cell), cell)
 
 
 class ActivityCsvTests(BillingCase):
@@ -98,6 +130,22 @@ class ActivityCsvTests(BillingCase):
                 if index not in (3, 5):
                     with self.subTest(cell=cell):
                         self.assertNotIn(cell[:1], billing_api.FORMULA_START)
+
+    def test_no_cell_is_live_when_a_spreadsheet_reads_the_file_with_semicolons(self):
+        # round 2, BS-r2-2-5 (V2): read with ';' as its list separator, the file's titles and notes hold no cell a
+        # spreadsheet would run - the same bytes the file's own comma reading holds inert
+        account = self.account()
+        for number, title in enumerate(SEMICOLON_TITLES + ('Synthetic note; plain;x',)):
+            enc = self.document('placeholder')
+            models.Encounter.objects.filter(pk=enc.pk).update(title=title)
+            self.fake.charge(account, enc, at=utc(2026, 11, 1, 1, number))
+        self.fake.entry(account, billing.BONUS, amount=800, at=utc(2026, 11, 1, 2), reason='goodwill',
+                        note='With our apologies;=1+1')
+        response = self.owner_client.get(URL)
+        text = response.content.decode('utf-8')
+        self.assertEqual(live_when_read_with_semicolons(text), [])
+        self.assertIn("Colonoscopy;'=cmd|' /C calc'!A0;note", text)  # the control: the vector is in the file, inert
+        self.assertEqual(table(response)[2][2], 'Synthetic note; plain;x')  # and a plain ';' is left as it was
 
     def test_a_note_or_a_whole_cell_that_opens_with_a_formula_is_inert(self):
         account = self.account()
