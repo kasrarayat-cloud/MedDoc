@@ -10195,3 +10195,48 @@ test('R4 (CU): a round a date correction started says so in the heading, where t
   delete doc.round.date_correction;
   assert.match(dom(app.reviewMeta(doc)).text, /Coding review 2, after your answers/, 'a server that does not say: release 3\'s words');
 });
+
+test('R4 (CU): each Overview drawn tells the billing script again, so its place drawn afresh is filled again (mutation M18)', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const session = fixture('session.json');
+  await withListPage(pagedServer(rows), async ({ element }) => {
+    const saved = { listeners: app.state.sessionListeners, session: app.state.session, route: app.state.route };
+    try {
+      const told = [];
+      Object.assign(app.state, { sessionListeners: [value => told.push([value, element('#overviewBilling')])], session, route: { name: 'workspace' }, routeSerial: 31 });
+      await app.showList('workspace', 31);
+      assert.equal(told.length, 1, 'told once the Overview, its place among it, is drawn');
+      assert.equal(told[0][0], session);
+      app.state.routeSerial = 32;
+      await app.showList('workspace', 32);
+      assert.equal(told.length, 2, 'and again for the next Overview drawn');
+      Object.assign(app.state, { route: { name: 'documents' }, routeSerial: 33 });
+      await app.showList('documents', 33);
+      assert.equal(told.length, 2, 'not for a list without a billing place');
+    } finally {
+      Object.assign(app.state, { sessionListeners: saved.listeners, session: saved.session, route: saved.route });
+    }
+  });
+});
+
+test('R4 (CU): a filtered list\'s total is never written as the practice\'s count in the menu (mutation M19)', async () => {
+  const many = listRowsOf(117);
+  await withListPage(pagedServer(many), async ({ calls, element }) => {
+    const saved = app.state.listView;
+    try {
+      element('#documentsCount').textContent = '';
+      app.state.listView = { state: 'ready', sort: '-uploaded' };
+      app.state.routeSerial = 34;
+      await app.showList('documents', 34);
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=ready']);
+      assert.equal(element('#listDescription').textContent, '117 synthetic documents in this workspace.', 'the list\'s own total, as served');
+      assert.equal(element('#documentsCount').textContent, '', 'the menu keeps the session\'s number');
+      app.state.listView = { state: '', sort: 'title' };
+      app.state.routeSerial = 35;
+      await app.showList('documents', 35);
+      assert.equal(element('#documentsCount').textContent, '', 'a sort is not the practice\'s list either');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
