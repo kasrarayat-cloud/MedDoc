@@ -927,6 +927,41 @@ class FragmentTests(ConsoleCase):
         self.assertEqual(billing_console.encounter_line(stopped)['text'], 'Not charged: the coding review was stopped')
         self.assertIn('The coding review was stopped.', self.page())
 
+    def test_a_document_whose_review_finished_reads_held_whatever_a_later_round_did(self):
+        # round 4, BS-r4-2-2: a document's charge is owed from the first of its rounds written done, whatever a later
+        # round did (R4-2; CONTRACT P2's charge), and lane BC holds a prepaid one's price until the settle or the sweep
+        # writes the charge row (its _held_documents: any round written done, no charge row yet) - so meanwhile the line
+        # reads held (or, paid as it goes, charged when the review finishes), never "Not charged", as the account's
+        # figures hold it; the fake holds as lane BC does
+        account = self.account()
+        for method, words in ((billing.PREPAID, '$8.00 held until the coding review finishes'),
+                              (billing.MONTHLY, '$8.00, charged when the coding review finishes')):
+            for later in (Round.FAILED, Round.CANCELLED):
+                with self.subTest(method=method, later=later):
+                    enc = self.done()
+                    self.fake.billable(account, enc, method=method)
+                    r.write_round(enc, state_=later)  # a later round (after answers) ended before the charge row
+                    self.assertEqual(billing_console.encounter_line(enc)['text'], words)
+        self.assertEqual(billing.figures(account).held_cents, 2 * 800)  # the two prepaid ones, held as lane BC holds
+        self.assertIn('<tr><th>Held for running reviews</th><td>$16.00</td></tr>', self.page())
+        # rounds failed, done, failed, round 1's not-charged row written: held, never round 1's ending; once the charge
+        # row is written, the charge
+        enc = self.started()
+        Round.objects.filter(encounter=enc).update(state=Round.FAILED)
+        self.fake.not_charged(account, enc, 1, 'failed')
+        r.write_round(enc, state_=Round.DONE)
+        r.write_round(enc, state_=Round.FAILED)
+        self.assertEqual(billing_console.encounter_line(enc)['text'], '$8.00 held until the coding review finishes')
+        self.fake.charge(account, enc, round_number=2)
+        self.assertEqual(billing_console.encounter_line(enc)['text'], '$8.00, from the balance')
+        # the controls: a document whose only round failed is not charged, and holds nothing
+        failed = self.started()
+        self.fake.billable(account, failed)
+        Round.objects.filter(encounter=failed).update(state=Round.FAILED)
+        self.fake.not_charged(account, failed, 1, 'failed')
+        self.assertEqual(billing_console.encounter_line(failed)['text'], 'Not charged: the coding review could not finish')
+        self.assertEqual(billing.figures(account).held_cents, 2 * 800)
+
     def test_the_document_line_reads_of_a_round_its_state_alone(self):
         account = self.account()
         enc = self.started()

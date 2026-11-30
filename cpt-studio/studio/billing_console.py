@@ -711,8 +711,9 @@ def workspace_card(workspace):
 def encounter_line(encounter):
     """The context of the document page's "Charged to the practice" row (CONTRACT section T3), or None - nothing read -
     while billing is off; the fragment then draws nothing. One of: its charge ("$8.00, from the balance" or "on the
-    monthly bill", ", then refunded"); its price held while its review runs (or, for a document paid as it goes,
-    that it is charged when its review finishes - from the balance when that covers the price, else onto the bill
+    monthly bill", ", then refunded"); its price held while its review runs, or once one of its rounds was written done
+    and until its charge row is written, whatever a later round did (round 4, BS-r4-2-2) (or, for a document paid as it
+    goes, that it is charged when its review finishes - from the balance when that covers the price, else onto the bill
     (CONTRACT P2), so no destination is named before the charge row: round 2, BS-r2-2-2, which departs from BL S8's
     literal "charged to the bill"); why it was not charged; or that it was uploaded while billing was off (no
     billable row)."""
@@ -731,9 +732,14 @@ def encounter_line(encounter):
         if any(entry.kind == billing.REFUND for entry in entries):
             text += ', then refunded'
         return {'text': text, 'url': url}
-    latest = (models.CodingRound.objects.filter(encounter_id=encounter.pk).order_by('-number')
-              .values_list('state', flat=True).first())
-    if latest in ROUND_RUNNING:
+    # every round's state, newest first, in one statement: a round written done owes the charge whatever a later round
+    # did (R4-2; CONTRACT P2's charge), and lane BC holds a prepaid one's price until the settle or the sweep writes the
+    # charge row (its _held_documents), so the line reads held - or, paid as it goes, charged when its review finishes -
+    # never "Not charged" meanwhile (round 4, BS-r4-2-2)
+    states = list(models.CodingRound.objects.filter(encounter_id=encounter.pk).order_by('-number')
+                  .values_list('state', flat=True))
+    latest = states[0] if states else None
+    if latest in ROUND_RUNNING or models.CodingRound.DONE in states:
         price = money(billable.price_cents)
         text = (f'{price} held until the coding review finishes' if billable.method_at_upload == billing.PREPAID
                 else f'{price}, charged when the coding review finishes')

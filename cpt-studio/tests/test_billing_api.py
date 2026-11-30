@@ -174,13 +174,17 @@ class FakeBilling:
         return (query.select_for_update() if lock else query).first()
 
     def _held(self, account):
+        """The hold as lane BC holds it (its _held_documents, BC-r1-0-0): a prepaid billable document not charged whose
+        latest round is queued or running, or one of whose rounds was written done - its charge is owed from the first
+        done write, whatever a later round did - so a fake that read the latest round alone no longer hides a document
+        held after a later round failed (round 4, BS-r4-2-2)."""
         held = 0
         for document in FakeBillable.objects.filter(account=account, method_at_upload=billing.PREPAID):
             if FakeEntry.objects.filter(encounter_id=document.encounter_id, kind=billing.DOCUMENT_CHARGE).exists():
                 continue
-            latest = (Round.objects.filter(encounter_id=document.encounter_id).order_by('-number')
-                      .values_list('state', flat=True).first())
-            if latest in (Round.QUEUED, Round.RUNNING, Round.DONE):
+            states = list(Round.objects.filter(encounter_id=document.encounter_id).order_by('-number')
+                          .values_list('state', flat=True))
+            if (states and states[0] in (Round.QUEUED, Round.RUNNING)) or Round.DONE in states:
                 held += document.price_cents
         return held
 
