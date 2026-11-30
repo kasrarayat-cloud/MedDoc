@@ -49,7 +49,9 @@ BUDGETS = {'billing.js': 19500, 'billing.css': 3000}
 # customer copy never uses), the same words; "credit" is read once the two phrases CONTRACT S0-7 allows are taken out
 FORBIDDEN = re.compile(r'(?<![a-z0-9])(?:corti|astra|fable|openai|anthropic|claude|gemini|google)(?![a-z0-9])'
                        r'|\b(?:providers?|models?|tokens?|credits?|vendors?|sha-?256)\b|/ops/', re.IGNORECASE)
-CREDIT_PHRASES = ('Using credit:', 'credit limit')
+# the two phrases as lane RL's denylist reads them (its allowed_phrases: ASCII, case-insensitive), so 'credit limits'
+# is no phrase (CB-r4-2-1)
+CREDIT_PHRASES = tuple(re.compile(source, re.ASCII | re.IGNORECASE) for source in (r'\busing credit(?=:)', r'\bcredit limit\b'))
 COST = re.compile(r'\bcosts?\b', re.IGNORECASE)
 # tests/test_frontend.py's CODE_FROM_STRINGS, the same reading of code built from a string (D368 rounds 3 and 5, D2)
 CODE_FROM_STRINGS = re.compile(r'(?<![\w$])eval\b|\[\s*["\'`](?:eval|Function)["\'`]\s*\]'
@@ -85,7 +87,7 @@ def source(path: Path) -> str:
 
 def without_credit_phrases(text: str) -> str:
     for phrase in CREDIT_PHRASES:
-        text = text.replace(phrase, ' ')
+        text = phrase.sub(' ', text)
     return text
 
 
@@ -196,6 +198,10 @@ class WordTests(SimpleTestCase):
         self.assertIn('`Using credit: ${money(block.credit_used_cents)} of ${money(block.credit_limit_cents)}.`', script)
         self.assertIn('Your credit limit', script)
         self.assertNotIn('Credit limit', script)
+        # a phrase is read whole (CB-r4-2-1): what only contains one is the word itself
+        for text in ('Your credit limits', 'credit limited', 'credit limitation', 'Reusing credit: $8.00'):
+            self.assertTrue(FORBIDDEN.search(without_credit_phrases(text)), text)
+        self.assertEqual(without_credit_phrases('Using credit: $8.00 of $16.00. Your credit limit').count('credit'), 0)
 
     def test_the_denylist_finds_nothing_in_either_file_as_it_reads_a_same_origin_script(self):
         patterns = [(item['id'], re.compile(item['source'], re.ASCII if item.get('case_sensitive') else re.ASCII | re.IGNORECASE))

@@ -191,9 +191,13 @@ function domTexts(markup) {
   return texts;
 }
 
-// The phrases CONTRACT S0-7 allows the word in (lane RL adds them to the denylist's allowed list): the page's own two, and
-// the ledger row text the server writes for a credit limit change, shown as served
-const CREDIT_PHRASES = ['Credit limit changed by CPT Studio', 'Using credit:', 'credit limit'];
+// The phrases CONTRACT S0-7 allows the word in - the page's own two, which also cover the ledger row text the server
+// writes for a credit limit change - read as lane RL's denylist reads them (its allowed_phrases on the dom surface,
+// ASCII, 'gi'; the same two until RL's file lands): 'using credit' right before its colon and 'credit limit' whole,
+// so 'credit limits' is no phrase (CB-r4-2-1)
+const CREDIT_PHRASES = (DENYLIST.allowed_phrases ?? [{ surfaces: ['dom'], source: '\\busing credit(?=:)' },
+  { surfaces: ['dom'], source: '\\bcredit limit\\b' }]).filter(phrase => phrase.surfaces.includes('dom'))
+  .map(phrase => new RegExp(phrase.source, 'gi'));
 
 // Where a recorded payment goes, as lane BC's record_payment puts it (the lead's R4-3, "its next payment repays the
 // credit first"; CB-r3-0-0, CB-r3-2-0): a balance below zero first, then the monthly bills still owed, then the balance.
@@ -202,7 +206,8 @@ const REPAY = 'first repays what your balance is below zero, then any monthly bi
 const BILLS_FIRST = /goes first to any monthly bill|after any monthly bill still owed|covers what was used below zero|adds each payment it records to your balance|balance changes once/;
 function domHits(text) {
   let cleaned = text;
-  for (const allowed of [...DENYLIST.allowed, ...CREDIT_PHRASES].sort((a, b) => b.length - a.length)) cleaned = cleaned.split(allowed).join(' ');
+  for (const allowed of [...DENYLIST.allowed].sort((a, b) => b.length - a.length)) cleaned = cleaned.split(allowed).join(' ');
+  for (const phrase of CREDIT_PHRASES) cleaned = cleaned.replace(phrase, ' ');
   const hits = [];
   for (const pattern of DENYLIST.patterns) {
     if (!pattern.surfaces.includes('dom')) continue;
@@ -2338,12 +2343,18 @@ test('every word the script draws passes the denylist, the word "credit" only in
   for (const markup of everyMarkup()) {
     for (const text of domTexts(markup)) {
       hits.push(...domHits(text));
-      const rest = CREDIT_PHRASES.reduce((value, phrase) => value.split(phrase).join(' '), text);
+      const rest = CREDIT_PHRASES.reduce((value, phrase) => value.replace(phrase, ' '), text);
       if (/credit/i.test(rest)) credit.push(text);
     }
   }
   assert.deepEqual(hits, []);
   assert.deepEqual(credit, []);
+  // a phrase is read whole, as lane RL's reader reads it (CB-r4-2-1): the server's ledger text is one of the two
+  for (const text of ['Your credit limits', 'credit limited', 'credit limitation', 'Reusing credit: $8.00 of $16.00.']) {
+    assert.notDeepEqual(domHits(text), [], text);
+    assert.match(CREDIT_PHRASES.reduce((value, phrase) => value.replace(phrase, ' '), text), /credit/i, text);
+  }
+  for (const text of ['Credit limit changed by CPT Studio', 'Using credit: $8.00 of $16.00.', 'Your credit limit']) assert.deepEqual(domHits(text), [], text);
 });
 
 test('the words no practice reads: no card, no payment company, no cost, no preview', () => {
