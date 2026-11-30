@@ -106,6 +106,59 @@ CLIENT_KEY = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-
 # The words a practice never reads (CORE-UX-DESIGN.md section 0 rule 6; the customer denylist's word rules), whole words
 # in any case: text an operator types that the practice reads - a bonus's note, a payment's reference - holds none
 NEVER_READ = re.compile(r'\b(?:credits?|tokens?|costs?|providers?)\b', re.IGNORECASE)
+# ... nor anything a hard rule of the customer denylist catches (round 1, BS-r1-2-0: a trace, a request or rule id, a
+# vendor, an HTTP status, a latency, an endpoint, a console address, a vendor-style id and the rest of rule 6). The
+# denylist (ops/verification/customer-denylist.json) is repeated here because ops/ is not in the image
+# (deploy/.dockerignore), as studio.customer repeats its name rules; tests/test_billing_api.py pins every hard rule of
+# the file to this copy and this copy's allowed strings to the file's. never_read reads them as ops/scan_customer.py
+# does: the allowed strings removed first, then each rule ASCII-only and case-insensitive, or with its case as written.
+# Every hard rule covers the page (dom), the JSON and the files, where a note or a reference is served.
+DENYLIST_ALLOWED = (
+    'cpt-studio-customer-report@1',
+    'cpt-studio-customer-report@2',
+    'cpt-studio-customer-export@3',
+    'cpt-studio-customer-export@4',
+    'cpt-studio-record-bundle@1',
+    'cpt-studio-practice-export@1',
+    'cpt.quillmd.com',
+)
+DENYLIST_HARD = (  # (the rule's id, its source, whether it reads case as written)
+    ('provider_name', r'(?<![a-z0-9])(?:corti|astra|fable|openai|anthropic|claude|gemini|google)(?![a-z0-9])', False),
+    ('provider_name_joined', r'(?:Corti|Astra|Fable|Openai|OpenAI|Anthropic|Claude|Gemini|Google)(?=[A-Z])'
+                             r'|(?<=[a-z])(?:Corti|Astra|Fable|Openai|OpenAI|Anthropic|Claude|Gemini|Google)', True),
+    ('model_id', r'\b(?:gpt|claude|gemini)-[a-z0-9]', False),
+    ('interpreter_model', r'\b(?:gemini-4-(?:argon|carbon)|claude-fable-5-2)\b', False),
+    ('adapter_version', r'@cptstudio-\d|\bcpt-studio:[a-z]', False),
+    ('versioned_id', r'\b[a-z][a-z0-9]*[._-][a-z_][a-z0-9_]*@\d+\b', False),
+    ('long_hex', r'(?<![0-9a-f])[0-9a-f]{32,}(?![0-9a-f])', False),
+    ('vendor_id', r'\b(?:req|resp|msg|call|chatcmpl|toolu)[_-][a-z0-9]{6,}', False),
+    ('rule_id', r'\b(?:provider|services?|evidence|pfs|mue|cpt|ncci|scope|facts|context|extraction|reference)'
+                r'\.[a-z_]{2,}\b', False),
+    ('rule_id_word', r'\brule[ _-]?ids?\b', False),
+    ('vendor', r'\bvendors?\b', False),
+    ('token', r'\btokens?\b', False),
+    ('credit', r'\bcredits?\b', False),
+    ('trace', r'\b(?:traces?|traceback)\b', False),
+    ('trace_link', r'#trace\b|/trace\b', False),
+    ('operator_url', r'/ops/', False),
+    ('admin_host', r'(?<![a-z0-9.-])admin\.quillmd\.com(?![a-z0-9-])', False),
+    ('sha256', r'\bsha-?256\b', False),
+    ('tool_call', r'\btool[ _-]?(?:calls?|loops?|use)\b', False),
+    ('request_id', r'\b(?:request|response)[ _-]?ids?\b', False),
+    ('estimated_cost', r'\bestimated[ _-]?costs?\b|\bcost[ _-]?usd\b', False),
+    ('latency', r'\blatency(?:[ _-]?ms)?\b', False),
+    ('http_status', r'\bHTTP\s?\d{3}\b', False),
+    ('endpoint', r'\bendpoints?\b', False),
+    ('replay', r'\breplay(?:ed|s)?\b', False),
+    ('provider_machinery', r'\bprovider[ _-](?:runs?|modes?|responses?|requests?|usage|calls?|errors?|names?|outcomes?'
+                           r'|results?|locks?)\b', False),
+    ('model_words', r'\bmodels?[ _-](?:requested|answered|ids?|names?)\b|\b(?:requested|returned)[ _-]models?\b',
+     False),
+    ('orchestration', r'\b(?:orchestrat[a-z]*|adapters?)\b', False),
+)
+_DENYLIST_RULES = tuple(re.compile(source, re.ASCII if case_sensitive else re.ASCII | re.IGNORECASE)
+                        for _rule, source, case_sensitive in DENYLIST_HARD)
+_DENYLIST_ALLOWED_LONGEST_FIRST = tuple(sorted(DENYLIST_ALLOWED, key=len, reverse=True))
 REQUESTS_SHOWN = 10  # the newest requests to add funds the billing page lists
 INTEGER_PKS = frozenset({'AutoField', 'BigAutoField', 'SmallAutoField', 'IntegerField', 'BigIntegerField',
                          'SmallIntegerField', 'PositiveIntegerField', 'PositiveBigIntegerField'})
@@ -168,9 +221,16 @@ def sentence(text) -> str:
 
 def never_read(text) -> bool:
     """Whether ``text``, typed by an operator for the practice to read, holds a word the practice never reads
-    (NEVER_READ) or an AI vendor's or model's name (studio.customer.shown would change it): such text is refused where it
-    is typed (the console's acts, billing_grant), and served through customer.shown wherever it came from."""
-    return bool(NEVER_READ.search(text or '')) or customer.shown(text or '') != (text or '')
+    (NEVER_READ), an AI vendor's or model's name (studio.customer.shown would change it) or anything a hard rule of the
+    customer denylist catches (DENYLIST_HARD, read as ops/scan_customer.py reads it: the allowed strings removed first):
+    such text is refused where it is typed (the console's acts, billing_grant), and served through customer.shown
+    wherever it came from."""
+    text = text or ''
+    cleaned = text
+    for allowed in _DENYLIST_ALLOWED_LONGEST_FIRST:
+        cleaned = cleaned.replace(allowed, ' ')
+    return (bool(NEVER_READ.search(text)) or customer.shown(text) != text
+            or any(rule.search(cleaned) for rule in _DENYLIST_RULES))
 
 
 # --- the block (J1) -----------------------------------------------------------------------------------------------

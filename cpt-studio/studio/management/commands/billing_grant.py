@@ -56,7 +56,8 @@ def clean_note(text) -> str:
         raise CommandError(f'--note needs a letter or a digit; {NOTHING}')
     if billing_api.never_read(note):  # the practice reads it with its bonus
         raise CommandError(f'--note holds a word the practice never reads (credit, token, cost, provider, an AI '
-                           f"vendor's name); {NOTHING}")
+                           f"vendor's name, or a system detail such as a trace, a request id or an HTTP status); "
+                           f'{NOTHING}')
     return note
 
 

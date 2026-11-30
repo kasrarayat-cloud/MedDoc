@@ -86,14 +86,15 @@ ERRORS = {
     'payment_amount': 'Give the amount received in dollars, such as 80.00: more than $0.00, with at most two decimals.',
     'paid_by': 'Choose how the payment was received: a bank transfer or a check.',
     'reference': ("Give the payment's reference: at most 60 letters, digits, spaces and . _ : / # -, with at least "
-                  "one digit - never patient details, and no word the practice never reads (credit, token, cost, "
-                  "provider, an AI vendor's name)."),
+                  "one digit - never patient details, and nothing the practice never reads (credit, token, cost, "
+                  "provider, an AI vendor's name, or a system detail such as a trace, a request id, an HTTP status "
+                  "or a console address)."),
     'received_on': 'Give the day the payment was received, YYYY-MM-DD, no later than today (UTC).',
     'funds_request': "That request to add funds is not one of this practice's.",
     'limit': ('Give the credit limit in dollars, such as 40.00 (0 or more), or choose the limit its payments give.'),
     'note': ('The note for the practice can be at most 200 characters, with a letter or digit, no character that '
-             "cannot be seen, and no word the practice never reads (credit, token, cost, provider, an AI vendor's "
-             'name).'),
+             "cannot be seen, and nothing the practice never reads (credit, token, cost, provider, an AI vendor's "
+             'name, or a system detail such as a trace, a request id, an HTTP status or a console address).'),
     'method': 'Choose how the practice pays: a prepaid balance or pay as you go.',
     'same_method': 'The practice already pays that way: nothing changed.',
     'not_charged': 'That document has no charge of this practice to refund.',

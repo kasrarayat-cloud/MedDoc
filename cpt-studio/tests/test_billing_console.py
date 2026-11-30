@@ -26,7 +26,7 @@ from django.utils import timezone
 from studio import billing, billing_console, models, read_audit, request_meta
 from tests.support import operator as ops
 from tests.support import rounds as r
-from tests.test_billing_api import BillingCase, FakeAccount, FakeEntry, FakeRequest, utc
+from tests.test_billing_api import S0_7_PHRASE, BillingCase, FakeAccount, FakeEntry, FakeRequest, utc
 from tests.test_frontend import PLAIN_STATIC
 
 Round = models.CodingRound
@@ -377,10 +377,16 @@ class ActTests(ConsoleCase):
         # a bonus's note and a payment's reference are shown to the practice (CONTRACT J2), so neither may carry a word
         # CORE-UX-DESIGN.md section 0 rule 6 keeps from it, nor an AI vendor's or model's name (customer.shown)
         for note in ('Two credits for you', 'tokens back', 'Our cost, not yours', 'The provider was down',
-                     'Claude was slow', 'GEMINI', 'Credit limit raised'):
+                     'Claude was slow', 'GEMINI', 'Credit limit raised',
+                     # the customer denylist's other hard rules (round 1, BS-r1-2-0)
+                     'Sorry for the HTTP 503 errors on Monday.', 'Our vendor had an outage on 28 November.',
+                     'With our apologies for the latency this week.', 'An endpoint was down for 2 hours.'):
             with self.subTest(note=note):
                 self.assertBack(self.act('bonus', **bonus_form(note=note)), 'error', 'note')
-        for reference in ('CREDIT 1001', 'TOKEN 7', 'Fable 5', 'COST 12', 'provider 9'):
+        for reference in ('CREDIT 1001', 'TOKEN 7', 'Fable 5', 'COST 12', 'provider 9',
+                          # the customer denylist's other hard rules (round 1, BS-r1-2-0)
+                          'ACH trace 091000019', 'REQ-20261130', 'Request ID 4471', 'WIRE/OPS/2026-11',
+                          'CPT.INV 1042'):
             with self.subTest(reference=reference):
                 self.assertBack(self.act('payment', **payment_form(reference=reference)), 'error', 'reference')
         self.assertEqual(self.writes(), [])
@@ -388,6 +394,36 @@ class ActTests(ConsoleCase):
             with self.subTest(note=note):  # a longer word is not the word
                 self.assertBack(self.act('bonus', **bonus_form(note=note)), 'done', 'bonus')
                 self.assertBack(self.act('payment', **payment_form(reference=reference)), 'done', 'payment')
+
+    def test_every_text_a_hard_rule_of_the_denylist_catches_is_refused_and_what_is_served_scans_clean(self):
+        # round 1, BS-r1-2-0 (A18, V6 for what an operator types): every customer-denylist vector a hard rule hits, on
+        # the surfaces a note or a reference reaches, is refused as a bonus's note and as a payment's reference, and
+        # nothing is written; a clean note and reference are admitted, and the practice's billing page and its CSV
+        # then pass the shipped scanner (S0-7's phrase allowed, until lane RL's denylist allows it)
+        denylist = r.denylist()
+        hard = {pattern['id'] for pattern in denylist['patterns'] if pattern['severity'] == 'hard'}
+        texts = [vector['text'] for vector in denylist['vectors']
+                 if vector['surface'] in ('dom', 'json', 'file') and hard & set(vector['hits'])]
+        self.assertGreaterEqual(len(texts), 40)
+        admitted = []
+        for text in texts:
+            for act, form, code in (('bonus', bonus_form(note=text), 'note'),
+                                    ('payment', payment_form(reference=text), 'reference')):
+                location = self.act(act, **form)['Location']
+                if location != f'{self.url}?error={code}':
+                    admitted.append((act, text, location))
+        self.assertEqual(admitted, [])
+        self.assertEqual(self.writes(), [])
+        self.assertBack(self.act('bonus', **bonus_form(note='With our apologies for Monday.')), 'done', 'bonus')
+        self.assertBack(self.act('payment', **payment_form(reference='CHK 1001')), 'done', 'payment')
+        allowed = self.sc.scan_context(allowed=(S0_7_PHRASE,))
+        page = self.owner_client.get('/api/billing').json()
+        text = self.owner_client.get('/api/billing/activity.csv').content.decode('utf-8')
+        self.assertEqual([row['detail'] for row in page['ledger']],  # the control: what was admitted is served
+                         ['Bank transfer, CHK 1001', 'The service was down or slow. With our apologies for Monday.'])
+        self.assertEqual([hit for hit in self.sc.scan_json(page, allowed) if hit['severity'] == 'hard'], [])
+        self.assertEqual([hit for hit in self.sc.scan_file(text, allowed, 'billing.csv', 'csv')
+                          if hit['severity'] == 'hard'], [])
 
     def test_a_method_change_to_the_method_in_force_or_an_unknown_one_is_refused(self):
         self.assertBack(self.act('method', method=billing.PREPAID, requested_by='Grace'), 'error', 'same_method')

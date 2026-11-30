@@ -102,6 +102,8 @@ class GrantTests(BillingCase):
                 ({'note': '!!!'}, (self.ws.pk,), '--note needs a letter'),
                 ({'note': 'Ten credits of test money'}, (self.ws.pk,), '--note holds a word the practice never reads'),
                 ({'note': 'Claude test funds'}, (self.ws.pk,), '--note holds a word the practice never reads'),
+                ({'note': 'Funds for the walk, see ticket REQ-1029384.'}, (self.ws.pk,),
+                 '--note holds a word the practice never reads'),  # a hard rule of the denylist (round 1, BS-r1-2-0)
                 ({}, ('not-a-workspace',), 'A --workspace is not a workspace id'),
                 ({}, (uuid.uuid4(),), 'No workspace has the id'),
                 ({}, (self.ws.pk, self.ws.pk), 'is named twice'),

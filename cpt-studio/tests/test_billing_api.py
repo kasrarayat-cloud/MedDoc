@@ -513,6 +513,45 @@ class ConformanceTests(SimpleTestCase):
     def test_the_amount_sentence_is_the_contracts(self):
         self.assertEqual(billing_api.amount_rule(), 'Give an amount between $8 and $2,000, a multiple of $8.')
 
+    def test_never_read_repeats_the_denylists_hard_rules_and_allows_nothing_more(self):
+        # ops/ is not in the image (deploy/.dockerignore), so billing_api repeats the customer denylist's hard rules and
+        # its allowed strings, as studio.customer repeats its name rules (round 1, BS-r1-2-0): every hard rule of the
+        # file is repeated exactly (its id, its source, whether it reads case as written), and no string is allowed
+        # that the file does not allow - a new or changed hard rule of the file turns this red until it is repeated
+        denylist = r.denylist()
+        repeated = set(billing_api.DENYLIST_HARD)
+        hard = [pattern for pattern in denylist['patterns'] if pattern['severity'] == 'hard']
+        self.assertGreaterEqual(len(hard), 28)
+        for pattern in hard:
+            with self.subTest(rule=pattern['id']):
+                self.assertIn((pattern['id'], pattern['source'], pattern.get('case_sensitive') is True), repeated)
+                # a note or a reference reaches the page (dom), the JSON and the CSV (file): each rule covers all three
+                self.assertLessEqual({'dom', 'json', 'file'}, set(pattern['surfaces']))
+        self.assertLessEqual(set(billing_api.DENYLIST_ALLOWED), set(denylist['allowed']))
+
+    def test_never_read_refuses_every_text_a_hard_rule_of_the_denylist_catches(self):
+        # the class, not a list of words (round 1, BS-r1-2-0): every vector the file says a hard rule hits, on a surface
+        # an operator's note or reference reaches, is text the practice never reads; the clean ones are not
+        denylist = r.denylist()
+        hard = {pattern['id'] for pattern in denylist['patterns'] if pattern['severity'] == 'hard'}
+        vectors = [vector['text'] for vector in denylist['vectors']
+                   if vector['surface'] in ('dom', 'json', 'file') and hard & set(vector['hits'])]
+        self.assertGreaterEqual(len(vectors), 40)  # the loop is never empty
+        for text in vectors:
+            with self.subTest(text=text):
+                self.assertTrue(billing_api.never_read(text))
+        for text in ('ACH trace 091000019', 'REQ-20261130', 'Request ID 4471', 'WIRE/OPS/2026-11', 'CPT.INV 1042',
+                     'Sorry for the HTTP 503 errors on Monday.', 'Our vendor had an outage on 28 November.',
+                     'With our apologies for the latency this week.', 'An endpoint was down for 2 hours.',
+                     'Funds for the walk, see ticket REQ-1029384.'):
+            with self.subTest(text=text):  # the round's own inputs
+                self.assertTrue(billing_api.never_read(text))
+        for text in ('Report format: cpt-studio-customer-report@1', 'Visit https://cpt.quillmd.com for help',
+                     'WIRE 2026-1130', 'CHK 1001', 'With our apologies.', 'Test money for this release.',
+                     'Credited in full, thank you 2', ''):
+            with self.subTest(text=text):  # the file's allowed strings are allowed; a longer word is not the word
+                self.assertFalse(billing_api.never_read(text))
+
     def test_every_sentence_a_practice_reads_passes_the_denylist(self):
         sc = r.scan_customer()
         sentences = [value for name, value in vars(billing_api).items()
