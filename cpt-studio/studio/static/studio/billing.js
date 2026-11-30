@@ -555,8 +555,11 @@ function messageMarkup(text, again = false) {
 
 function fundsMarkup(block, chosenCents) {
   const choices = fundsChoices(block.price_cents);
-  const chosen = choices.some(choice => choice.cents === chosenCents) ? chosenCents
-    : (choices.find(choice => choice.documents === FUNDS_CHOSEN) || choices[0] || {}).cents;
+  const ticked = choices.some(choice => choice.cents === chosenCents);
+  // an amount typed before (none of the four) is drawn again as it was sent, in dollars, with no amount ticked beside it
+  const typed = !ticked && isCents(chosenCents) && chosenCents > 0
+    ? ` value="${(chosenCents - chosenCents % 100) / 100}.${String(chosenCents % 100).padStart(2, '0')}"` : '';
+  const chosen = ticked ? chosenCents : typed ? null : (choices.find(choice => choice.documents === FUNDS_CHOSEN) || choices[0] || {}).cents;
   const price = money(block.price_cents);
   return '<form class="billing-dialog-form" method="dialog" data-billing-form="funds" novalidate>'
     + `<p class="billing-kicker">${escapeHtml(`Prepaid balance, ${price} per document`)}</p>`
@@ -567,7 +570,7 @@ function fundsMarkup(block, chosenCents) {
       + `<span><b>${escapeHtml(money(choice.cents))}</b><small>${escapeHtml(documentsText(choice.documents))}</small></span></label>`).join('')
     + '</fieldset>'
     + '<label class="billing-field"><span>Or another amount, in dollars</span>'
-    + `<input type="text" name="billingOther" inputmode="decimal" autocomplete="off" placeholder="${escapeHtml(`A multiple of ${price}`)}"></label>`
+    + `<input type="text" name="billingOther" inputmode="decimal" autocomplete="off" placeholder="${escapeHtml(`A multiple of ${price}`)}"${typed}></label>`
     + '<p class="billing-error" role="alert" hidden></p>'
     + notice('info', escapeHtml(NOTHING_PAID))
     + '<p class="billing-status" role="status" hidden></p>'
@@ -607,7 +610,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
     registry: isRegistry(registry) ? registry : null,
     block: null, blockKey: 'off', version: 0, drawn: new WeakMap(), observer: null, registered: false, practice: null,
     view: { serial: 0, slot: null, page: null, rows: [], next: null, workspace: null, more: false, drawnFor: null, reloadedFor: null },
-    funds: { dialog: null, busy: false, key: null, keyCents: null, chosen: null },
+    funds: { dialog: null, busy: false, key: null, keys: new Map(), chosen: null },
     method: { busy: false },
   };
 
@@ -715,10 +718,17 @@ function createBilling({ registry, document: page, location: address, Observer, 
     return true;
   }
 
+  // Any answer the server gives ends every key kept (C17): the next request is a new one, whatever its amount
+  function forgetKeys() {
+    state.funds.key = null;
+    state.funds.keys.clear();
+  }
+
   function leavePractice() {
     const funds = state.funds;
     if (funds.busy) return;
-    Object.assign(funds, { key: null, keyCents: null, chosen: null });
+    forgetKeys();
+    funds.chosen = null;
     if (funds.dialog?.open) funds.dialog.close();
   }
 
@@ -856,9 +866,9 @@ function createBilling({ registry, document: page, location: address, Observer, 
     return fundsChoices(block.price_cents).some(choice => choice.cents === cents) ? cents : null;
   }
 
-  // One request to add funds: a second click while one is sent starts nothing; the key is kept while the answer is
-  // not known (no answer, or the server's own failure), so the request sent again is the same request; any answer the
-  // server gives, or another amount, takes a new key
+  // One request to add funds: a second click while one is sent starts nothing; a key is kept for each amount while its
+  // answer is not known (no answer, or the server's own failure), so the request sent again - another amount tried in
+  // between or not - is the same request; any answer the server gives ends every kept key
   async function submitFunds(form) {
     const funds = state.funds;
     if (funds.busy) return;
@@ -869,10 +879,8 @@ function createBilling({ registry, document: page, location: address, Observer, 
       showFormText(form, '.billing-error', AMOUNT_HELP);
       return;
     }
-    if (funds.key === null || funds.keyCents !== cents) {
-      funds.key = newClientKey(random);
-      funds.keyCents = cents;
-    }
+    if (!funds.keys.has(cents)) funds.keys.set(cents, newClientKey(random));
+    funds.key = funds.keys.get(cents);
     funds.chosen = cents;
     funds.busy = true;
     const practice = state.practice;
@@ -890,8 +898,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const confirmed = (answer.status === 201 || answer.status === 200) && readRequest(answer.body?.funds_request) !== null
       && typeof answer.body?.message === 'string' && answer.body.message.trim() !== '';
     if (confirmed) {
-      funds.key = null;
-      funds.keyCents = null;
+      forgetKeys();
       funds.chosen = null;
       closeFunds();
       state.registry.toast(answer.body.message);
@@ -899,10 +906,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
       return;
     }
     const unknown = answer.status === 0 || answer.status >= 500 || (answer.status >= 200 && answer.status < 300);
-    if (!unknown) {
-      funds.key = null;
-      funds.keyCents = null;
-    }
+    if (!unknown) forgetKeys();
     const text = answer.status >= 200 && answer.status < 300 ? UNCONFIRMED_TEXT : answerText(answer.status, answer.body);
     // the right to add funds ended while the request was sent: its dialog closes now. A dialog no longer open - closed so,
     // by a move to another practice, or by a second Escape (a cancel the browser lets no page refuse) - cannot show its

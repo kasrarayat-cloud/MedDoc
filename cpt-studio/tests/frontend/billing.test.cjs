@@ -666,6 +666,39 @@ test('another amount is another request: a new client key', async () => {
   assert.equal(new Set(sent.map(item => item.client_key)).size, 3);
 });
 
+test('a key is kept for each amount until the server answers, and a typed amount is drawn again as it was sent', async () => {
+  // C16 for every amount tried (CB-r1-1-4): $80 lost, $200 lost, then $80 again reaches the first $80 request
+  const ui = harness({ answers: [{ offline: true }, { offline: true }, { offline: true }, { status: 201, body: funds() }, { offline: true }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+  await ui.instance.submitFunds(fakeForm({ ticked: '20000' }));
+  await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+  const keys = ui.calls.map(call => call.options.json.client_key);
+  assert.equal(keys[2], keys[0]);
+  assert.notEqual(keys[1], keys[0]);
+  // any answer the server gives ends every key kept: after a confirmed $200, $80 is a new request too
+  await ui.instance.submitFunds(fakeForm({ ticked: '20000' }));
+  assert.equal(ui.calls[3].options.json.client_key, keys[1]);
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+  assert.ok(!keys.includes(ui.calls[4].options.json.client_key));
+  // a typed amount sent (its answer lost), the dialog closed and opened again: drawn again as typed, nothing ticked
+  // beside it, and sent again with its first key
+  const typed = harness({ answers: [{ offline: true }, { offline: true }] });
+  typed.instance.start();
+  typed.instance.openFunds();
+  await typed.instance.submitFunds(fakeForm({ other: '96' }));
+  typed.instance.closeFunds();
+  typed.instance.openFunds();
+  const dialog = typed.appended[0];
+  assert.match(dialog.innerHTML, /<input type="text" name="billingOther"[^>]* value="96\.00">/);
+  assert.doesNotMatch(dialog.innerHTML, / checked/);
+  await typed.instance.submitFunds(fakeForm({ other: '96.00' }));
+  assert.deepEqual(typed.calls.map(call => call.options.json.amount_cents), [9600, 9600]);
+  assert.equal(typed.calls[1].options.json.client_key, typed.calls[0].options.json.client_key);
+});
+
 test('an answer of 2xx that does not confirm the request keeps its key, so a resend reaches the same request', async () => {
   const ui = harness({ answers: [{ status: 201, body: { message: 'x' } }, { status: 200, body: funds() }] });
   ui.instance.start();
