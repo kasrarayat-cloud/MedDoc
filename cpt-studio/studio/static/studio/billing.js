@@ -63,7 +63,8 @@ const READ_ONLY = "Only your practice's owners can add funds or change the metho
   + 'You can read everything here.';
 const PAUSED_HEAD = 'Uploads, and retries of documents not yet charged, are paused.';  // the plan's R4-14 notice
 const PAUSED_FUNDS = 'What is available is below the price of one document. Documents already charged go on as before.';
-const PAUSED_BILL = 'A monthly bill is unpaid past its due date. Uploads start again once CPT Studio records its payment.';
+// a rule, never a promise: paying the bill named need not end the pause
+const PAUSED_BILL = 'A monthly bill is unpaid past its due date. Uploads stay paused while any bill past its pause date is not paid in full.';
 const ASK_FUNDS = "Only your practice's owners can add funds, and not while the practice is closed.";
 const ASK_BILL = "Ask one of your practice's owners about the bill, unless the practice is closed.";
 // A payment CPT Studio records pays any monthly bill still owed first, oldest first, and the rest goes into the balance
@@ -290,7 +291,7 @@ function unpaidText(bill, paused = false) {
     ? `The bill for ${monthText(bill.period)}, ${money(bill.amount_cents)}, was due on ${dayText(bill.due_on)}.`
     : `The bill for ${monthText(bill.period)} is ${money(bill.amount_cents)}, due on ${dayText(bill.due_on)}.`;
   return head + paidText(bill)
-    + (paused ? '' : ` If it is still unpaid on ${dayText(bill.pauses_on)}, uploads pause until CPT Studio records its payment.`);
+    + (paused ? '' : ` If it is still unpaid on ${dayText(bill.pauses_on)}, uploads pause from that day while it is unpaid.`);
 }
 
 function notice(tone, inner, extra = '') {
@@ -408,7 +409,7 @@ function prepaidSummary(block) {
     + (bill && owed(bill)
       ? `<p class="billing-small">Still on your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
         + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}`
-        + ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads pause until CPT Studio records its payment.</p>` : '')
+        + ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads pause from that day while it is unpaid.</p>` : '')
     + '</section>';
 }
 
@@ -422,7 +423,7 @@ function monthlySummary(block) {
     + (bill && (bill.documents > 0 || bill.amount_cents !== 0)
       ? `<p class="billing-small">This month's bill closes at the end of the month (UTC) and is due on ${escapeHtml(dayText(bill.due_on))}.`
         + escapeHtml(paidText(bill)) + (owed(bill) ? ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads `
-        + 'pause until CPT Studio records its payment.' : '') + '</p>'
+        + 'pause from that day while it is unpaid.' : '') + '</p>'
       : "<p class=\"billing-small\">No document is on this month's bill yet. A bill closes at the end of its month (UTC).</p>")
     + (block.balance_cents !== 0 ? `<dl class="billing-figures"><dt>Balance</dt><dd>${figure('balance', block.balance_cents)}</dd></dl>` : '')
     + (block.balance_cents > 0
@@ -505,7 +506,7 @@ function billsMarkup(bills) {
       + `<td data-label="Due on">${escapeHtml(dayText(bill.due_on))}</td>`
       + `<td data-label="State">${escapeHtml(billState(bill))}</td></tr>`).join('')
     + '</tbody></table><p class="billing-small">A bill closes at the end of its month (UTC). One still unpaid on its pause '
-    + 'date pauses uploads until CPT Studio records its payment.</p></section>';
+    + 'date keeps uploads paused while it is unpaid.</p></section>';
 }
 
 function requestsMarkup(requests) {
