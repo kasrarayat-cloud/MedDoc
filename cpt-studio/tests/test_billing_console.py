@@ -668,8 +668,9 @@ class FragmentTests(ConsoleCase):
         self.assertEqual(billing_console.encounter_line(running)['text'], '$8.00 held until the coding review finishes')
         monthly = self.started()
         self.fake.billable(account, monthly, method=billing.MONTHLY)
-        self.assertEqual(billing_console.encounter_line(monthly)['text'],
-                         '$8.00, charged to the bill when the coding review finishes')
+        # round 2, BS-r2-2-2: a monthly document's first finished review charges it from the balance when that covers
+        # the price, else onto the bill (CONTRACT P2), so the line names no destination before the charge
+        self.assertEqual(billing_console.encounter_line(monthly)['text'], '$8.00, charged when the coding review finishes')
         charged = self.done()
         entry = self.fake.charge(account, charged)
         self.assertEqual(billing_console.encounter_line(charged)['text'], '$8.00, from the balance')
@@ -694,6 +695,14 @@ class FragmentTests(ConsoleCase):
         text = self.page(f'/ops/encounters/{charged.pk}')
         self.assertIn(f'<tr><th>Charged to the practice</th><td>$8.00, from the balance, then refunded · '
                       f'<a href="{self.url}">Billing account</a></td></tr>', text)
+        # a monthly practice whose balance covers the price: its charge will come from the balance, and the line
+        # still says only that it is charged when the review finishes
+        FakeAccount.objects.filter(pk=account.pk).update(method=billing.MONTHLY)
+        self.fake.entry(account, billing.BONUS, amount=1600, reason='goodwill')
+        figures = billing.figures(account)
+        self.assertGreaterEqual(figures.balance_cents - figures.held_cents, figures.price_cents)
+        self.assertEqual(billing_console.encounter_line(monthly)['text'], '$8.00, charged when the coding review finishes')
+        self.assertNotIn('bill', billing_console.encounter_line(monthly)['text'])
 
     def test_a_not_charged_row_reads_its_own_ending_first_on_the_document_line_and_the_account_page(self):
         # round 2 (BS-r2-1-3, BS-r2-2-4; NEEDS 3): lane BC writes a not-charged row's ending into its reason, so the

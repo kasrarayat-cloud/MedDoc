@@ -661,8 +661,11 @@ def workspace_card(workspace):
 def encounter_line(encounter):
     """The context of the document page's "Charged to the practice" row (CONTRACT section T3), or None - nothing read -
     while billing is off; the fragment then draws nothing. One of: its charge ("$8.00, from the balance" or "on the
-    monthly bill", ", then refunded"); its price held while its review runs (or, on a monthly bill, charged when it
-    finishes); why it was not charged; or that it was uploaded while billing was off (no billable row)."""
+    monthly bill", ", then refunded"); its price held while its review runs (or, for a document paid as it goes,
+    that it is charged when its review finishes - from the balance when that covers the price, else onto the bill
+    (CONTRACT P2), so no destination is named before the charge row: round 2, BS-r2-2-2, which departs from BL S8's
+    literal "charged to the bill"); why it was not charged; or that it was uploaded while billing was off (no
+    billable row)."""
     if not billing.enabled():
         return None
     url = f'/ops/billing/{encounter.workspace_id}'
@@ -683,7 +686,7 @@ def encounter_line(encounter):
     if latest in ROUND_RUNNING:
         price = money(billable.price_cents)
         text = (f'{price} held until the coding review finishes' if billable.method_at_upload == billing.PREPAID
-                else f'{price}, charged to the bill when the coding review finishes')
+                else f'{price}, charged when the coding review finishes')
         return {'text': text, 'url': url}
     newest = next((entry for entry in entries if entry.kind == billing.NOT_CHARGED), None)
     if newest is None:
