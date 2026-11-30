@@ -232,7 +232,7 @@ function blocks() {
     list.push(monthly({ can_act: canAct, balance_cents: -800, credit_used_cents: 800 }));
     list.push(monthly({ can_act: canAct, state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) }));
     list.push(monthly({ can_act: canAct, unpaid_bill: bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' }) }));
-    list.push(block({ can_act: canAct, can_upload: false }));
+    list.push(block({ can_act: canAct, can_upload: false }), block({ can_act: canAct, state: 'low', can_upload: false }));
     list.push(monthly({ can_act: canAct, bill: bill({ paid_cents: 800 }) }), block({ can_act: canAct, bill: bill({ paid_cents: 800 }) }));
   }
   return list;
@@ -250,7 +250,9 @@ function everyMarkup() {
   markups.push(billing.viewMarkup(billing.readPage(billingPage({ ledger: [] }))));
   for (const text of [billing.OFF_TEXT, billing.LOADING_TEXT, billing.UNREADABLE_TEXT, billing.OTHER_PRACTICE_TEXT]) markups.push(billing.messageMarkup(text, true));
   for (const status of [0, 400, 401, 403, 404, 409, 429, 500, 503]) markups.push(billing.answerText(status, null));
+  // every sentence a toast or the dialog's status line shows (CB-r4-2-0)
   markups.push(billing.answerText(409, { error_code: 'client_outdated' }), billing.UNCONFIRMED_TEXT, billing.AMOUNT_HELP,
+    billing.UNCONFIRMED_CHANGE_TEXT, billing.SENDING_TEXT,
     billing.SWITCH_STALE_TEXT, billing.ANSWERED_TEXT, `${billing.receivedText(request())} ${billing.NEW_REQUEST_TEXT}`);
   return markups;
 }

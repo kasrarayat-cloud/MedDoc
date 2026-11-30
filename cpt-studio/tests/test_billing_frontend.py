@@ -214,6 +214,23 @@ class WordTests(SimpleTestCase):
             with self.subTest(path.name):
                 self.assertEqual([(name, match.group(0)) for name, pattern in patterns for match in pattern.finditer(text)], [])
 
+    def test_every_sentence_either_file_holds_passes_the_denylists_page_patterns(self):
+        # the walk reads what the script shows on the dom surface; every literal is read here, whatever path shows it - a
+        # toast, the dialog's status line, a notice the node matrix draws no block for (CB-r4-2-0) - comments too
+        patterns = [(item['id'], re.compile(item['source'], re.ASCII if item.get('case_sensitive') else re.ASCII | re.IGNORECASE))
+                    for item in DENYLIST['patterns'] if 'dom' in item['surfaces']]
+        self.assertGreater(len(patterns), 25)
+        for path in (SCRIPT, STYLES):
+            text = without_credit_phrases(source(path))
+            for allowed in sorted(DENYLIST['allowed'], key=len, reverse=True):
+                text = text.replace(allowed, ' ')
+            with self.subTest(path.name):
+                self.assertEqual([(name, match.group(0)) for name, pattern in patterns for match in pattern.finditer(text)], [])
+        # the reader is shown on its own cases: a sentence only a toast shows, and one the matrix draws no block for
+        for case in ('The server did not confirm the change. Its endpoint trace shows what it says now.',
+                     'Sending your request id…', 'Endpoint trace: What is available is low.'):
+            self.assertTrue([name for name, pattern in patterns if pattern.search(without_credit_phrases(case))], case)
+
     def test_every_key_the_script_reads_is_one_the_contract_file_gives(self):
         script = source(SCRIPT)
         read = set(re.findall(r'\.([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b', script))
