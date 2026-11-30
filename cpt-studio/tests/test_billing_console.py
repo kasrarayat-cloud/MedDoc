@@ -22,7 +22,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.db import connection
-from django.template.loader import render_to_string
+from django.template.loader import get_template, render_to_string
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -191,6 +191,30 @@ class IndexTests(ConsoleCase):
         with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded(read_audit.NOT_RECORDED)):
             response = self.console.get('/ops/billing')
         self.assertEqual((response.status_code, response.content.decode()), (503, read_audit.NOT_RECORDED))
+
+    def test_the_page_says_what_each_act_needs_as_the_acts_ask_for_it(self):
+        # round 3, BS-r3-0-1 (K22's words, on the Billing page too): every act needs the key and who at the practice
+        # asked, but only a bonus, a refund and a credit limit a reason from their list - a payment is asked how it was
+        # received, and a change of method has no reason (CONTRACT P2; NEEDS 20) - so the page never says every act
+        # needs a reason, and says what each act asks as the account page does
+        text = self.page('/ops/billing')
+        self.assertIn('Every act needs your security key and who at the practice asked; a bonus, a refund and a credit '
+                      'limit also need a reason from their list, and a payment how it was received. Every act is '
+                      'recorded in Activity.', text)
+        self.assertNotIn('a reason and who at the practice asked', text)
+        # the sentence's facts: a payment and a change of method, sent with no reason, are done; the three are refused
+        self.assertBack(self.act('payment', **payment_form()), 'done', 'payment')
+        self.assertBack(self.act('method', **self.method_form(billing.MONTHLY)), 'done', 'method')
+        for name, form in (('bonus', bonus_form(reason='')), ('credit-limit', limit_form(reason='')),
+                           ('refund', {'document': str(uuid.uuid4()), 'reason': '', 'requested_by': 'Grace',
+                                       'nonce': str(uuid.uuid4())})):
+            with self.subTest(act=name):
+                self.assertBack(self.act(name, **form), 'error', 'reason')
+        # and the account page's own comment, which no page shows: a refund's nonce guards its form only (NEEDS 21)
+        source = get_template('studio/ops_billing_account.html').template.source
+        self.assertNotIn('the nonce of a payment, a bonus, a refund or a credit limit', source)
+        self.assertIn("the nonce of a payment, a bonus or a credit limit, and the method form's count of the changes of "
+                      "the method its page was drawn after; a refund's nonce is read for its form only", source)
 
 
 class AccountTests(ConsoleCase):
