@@ -37,6 +37,8 @@ const test = require('node:test');
 const zlib = require('node:zlib');
 
 const walk = require('./walk.cjs');
+// release 3.1 (R4-7): the AMA's line as studio/ama.py writes it, through the reader the walk and the preview share
+const AMA_LINE = require('./ama_line.cjs').readAmaLine();
 
 const BASE = 'https://cpt.example.test';
 const PASSWORD = 'Synthetic-walk pass&+%<>"\'é/=?-2026';
@@ -140,6 +142,7 @@ function domOf(enc) {
     notes: `Documentation notes ${enc.notes.join(' ')}`,
     viewer: { view: enc.document.view_url, original: enc.document.original_url },
     exportButton: true,
+    amaLine: AMA_LINE,  // release 3.1 (R4-7): the footer's AMA line
   };
 }
 
@@ -448,6 +451,7 @@ test('the page is held to the JSON it was served, part by part', () => {
     'dom.notes': dom => { dom.notes = 'Documentation notes'; },
     'dom.viewer': dom => { dom.viewer.view = '/api/encounters/another/original?view=1'; },
     'dom.export': dom => { dom.exportButton = false; },
+    'ama.page': dom => { dom.amaLine = ''; },  // release 3.1 (regress-2): a page still on release 3 prints none
   };
   for (const [id, mutate] of Object.entries(mutations)) {
     const dom = domOf(enc);
@@ -2142,12 +2146,12 @@ test('the CSRF cookie is read by the name the server set: __Host- over https, or
 const REPORT_HEADS = { draft: 'DRAFT · REVIEW REQUIRED', approved: 'APPROVED CODES' };
 function reportPages(kind, bodies) {
   return bodies.map((body, index) => ['QuillMD', 'C P T   S T U D I O', REPORT_HEADS[kind], 'gi-02 · E5C1D3A2 · Coding review 1',
-    `Synthetic data · Not for billing or claims   CPT-E5C1D3A2 · r1   /   0${index + 1} of 0${bodies.length}`, ...body].join('\n'));
+    `Synthetic data · Not for billing or claims   CPT-E5C1D3A2 · r1   /   0${index + 1} of 0${bodies.length}`, AMA_LINE, ...body].join('\n'));
 }
 const DRAFT_PAGES = reportPages('draft', [
-  ['CPT coding summary', 'CPT SUGGESTIONS   Status and saved decision of each line', '01   43239', 'CPT suggestion',
+  ['CPT® coding summary', 'CPT® SUGGESTIONS   Status and saved decision of each line', '01   43239', 'CPT® suggestion',
     'Ready for approval', 'Line L1 · Modifiers: none', 'Approved by Coder1 · 20 Nov 2026, 10:06 UTC', 'UNITS', '1   Approved',
-    'Evidence 01', '02   00731', 'CPT suggestion', 'Needs your answer', 'Line L2 · Modifiers: P2', 'UNITS', '1   Answer needed',
+    'Evidence 01', '02   00731', 'CPT® suggestion', 'Needs your answer', 'Line L2 · Modifiers: P2', 'UNITS', '1   Answer needed',
     'No excerpt', 'What still needs your decision', 'Question: How long was the anesthesia?', 'REVIEWER   APPROVAL RECORD',
     'Coder1   1 approved · 0 rejected'],
   ['THE REASONS, IN THE RECORD', 'The evidence for each code.', '01   43239 / Ready for approval',
@@ -2158,7 +2162,7 @@ const DRAFT_PAGES = reportPages('draft', [
     'Question: How long was the anesthesia?', 'DOCUMENTATION NOTES', '–   The indication is not stated.'],
   ['REVIEW SCOPE', 'Report format   PDF · cpt-studio-customer-export@3', 'Prepared for a professional decision.']]);
 const APPROVED_PAGES = reportPages('approved', [
-  ['Approved CPT codes', 'APPROVED CODES   Only codes with a current saved approval', '01   43239', 'Approved code',
+  ['Approved CPT® codes', 'APPROVED CODES   Only codes with a current saved approval', '01   43239', 'Approved code',
     'Approved by Coder1', '20 Nov 2026, 10:06 UTC', 'Line L1 · Modifiers: none', 'UNITS', '1   Approved', 'Evidence 01',
     'APPROVED BY   APPROVAL RECORD', 'Coder1   1 code approved · latest 20 Nov 2026, 10:06 UTC'],
   ['THE REASONS, IN THE RECORD', 'Every approved code has a source.', '01   43239 / Approved by Coder1',
@@ -2196,7 +2200,7 @@ test('an export is a .pdf read page by page, every page marked synthetic with it
     ['export.approved.same_bytes']);
   // a file the walk's PDF reading refused: no page read, so nothing the report must show is shown
   assert.deepEqual(failed(walk.exportChecks({ ...item, pages: [], text: '', read_error: 'the PDF library refused it' }, enc, 'approved')),
-    ['export.approved.read', 'export.approved.synthetic', 'export.approved.codes']);
+    ['export.approved.read', 'export.approved.synthetic', 'ama.export.approved', 'export.approved.codes']);
   // every page - the last as well as the first - is marked synthetic and not for billing, with the report's own status
   const unmarked = [APPROVED_PAGES[0], APPROVED_PAGES[1].replace('Synthetic data · Not for billing or claims', '')];
   assert.deepEqual(failed(walk.exportChecks({ ...item, pages: unmarked, text: unmarked.join('\n') }, enc, 'approved')),
@@ -2214,6 +2218,31 @@ test('an export is a .pdf read page by page, every page marked synthetic with it
   const short = DRAFT_PAGES.map(text => text.split('\n').filter(line => !line.includes('00731')).join('\n'));
   assert.deepEqual(failed(walk.exportChecks(downloaded('draft', short), enc, 'draft')), ['export.draft.codes']);
   assert.deepEqual(failed(walk.exportChecks({ kind: 'draft', error: 'the export option is disabled' }, enc, 'draft')), ['export.draft']);
+});
+
+test('release 3.1 (R4-7; its refutation, regress-2): every page of a report carries the AMA line right after its running block', () => {
+  const enc = encounter();
+  enc.codes[0].decision = { action: 'approve' };
+  const lineless = pages => pages.map(text => text.split('\n').filter(line => line !== AMA_LINE).join('\n'));
+  // release 3's report - the same pages without the line - passes every other check and fails this one alone, both kinds
+  assert.deepEqual(failed(walk.exportChecks(downloaded('draft', lineless(DRAFT_PAGES)), enc, 'draft')), ['ama.export.draft']);
+  assert.deepEqual(failed(walk.exportChecks(downloaded('approved', lineless(APPROVED_PAGES)), enc, 'approved')), ['ama.export.approved']);
+  // the line is read where the server draws it, on its own line after the running block: one page without it is named;
+  // the line moved into a page's body, cut short or in another year's words is not the line
+  const second = [DRAFT_PAGES[0], lineless(DRAFT_PAGES)[1], DRAFT_PAGES[2]];
+  const named = walk.exportChecks(downloaded('draft', second), enc, 'draft').find(item => item.id === 'ama.export.draft');
+  assert.deepEqual([named.status, named.reason], ['fail', 'page(s) 2 of 3 carry no AMA line after the running block']);
+  const moved = lineless(DRAFT_PAGES).map(text => `${text}\n${AMA_LINE}`);
+  const cut = DRAFT_PAGES.map(text => text.replace(AMA_LINE, AMA_LINE.slice(0, -1)));
+  const year = DRAFT_PAGES.map(text => text.replace(AMA_LINE, AMA_LINE.replace('2026', '2025')));
+  assert.notDeepEqual(year, DRAFT_PAGES);
+  for (const pages of [moved, cut, year]) {
+    assert.deepEqual(failed(walk.exportChecks(downloaded('draft', pages), enc, 'draft')), ['ama.export.draft']);
+  }
+  // the line is the one studio/ama.py writes, as the reader the walk and the preview share reads it
+  assert.equal(AMA_LINE, require('./ama_line.cjs').readAmaLine(path.join(__dirname, '..', 'studio', 'ama.py')));
+  assert.match(AMA_LINE, /^CPT® is a registered trademark of the American Medical Association\. CPT © \d{4} /);
+  assert.throws(() => require('./ama_line.cjs').readAmaLine(__filename), /AMA_LINE is not one plain string literal on one line/);
 });
 
 test('a downloaded PDF is read as each page\'s lines, held to the status and synthetic words the server\'s report draws', async () => {
@@ -2795,16 +2824,20 @@ function zipOf(files) {
 
 // record.json as studio/record_bundle.record_json writes it: the document block, then each round with its diagnoses.
 function recordOf(enc, rounds = null) {
-  return { format: walk.BUNDLE_FORMAT, generated_at: '2026-11-21T09:00:00Z', document: enc,
+  return { format: walk.BUNDLE_FORMAT, notice: AMA_LINE, generated_at: '2026-11-21T09:00:00Z', document: enc,
     rounds: rounds ?? [{ number: enc.round.number, diagnoses: (enc.diagnoses || []).map(item => ({ line: item.line, code: item.code, status: item.status })) }] };
 }
 
 test('record.json is read from the bundle the server zips (I7; D-X-76): held to the contract and to the page, its round holding the diagnoses, scanned', () => {
-  const bundleOf = (record, { recordSha = null } = {}) => {
+  // release 3.1 (R4-7): NOTICE.txt beside record.json - the AMA's line and a line break - named in manifest.json
+  const bundleOf = (record, { recordSha = null, notice = `${AMA_LINE}\n`, noticeSha = null } = {}) => {
     const data = Buffer.from(`${JSON.stringify(record, null, 1)}\n`);
+    const noticed = notice === null ? [] : [{ path: 'NOTICE.txt', bytes: Buffer.byteLength(notice), sha256: noticeSha || sha(notice) }];
     const manifest = { format: walk.BUNDLE_FORMAT, document: record.document.id, generated_at: record.generated_at,
-      files: [{ path: 'original/gi-02.txt', bytes: 9, sha256: sha('SYNTHETIC') }, { path: 'record.json', bytes: data.length, sha256: recordSha || sha(data) }] };
+      files: [{ path: 'original/gi-02.txt', bytes: 9, sha256: sha('SYNTHETIC') }, { path: 'record.json', bytes: data.length, sha256: recordSha || sha(data) },
+        ...noticed] };
     return zipOf([{ name: 'original/gi-02.txt', data: 'SYNTHETIC' }, { name: 'record.json', data, deflate: true },
+      ...(notice === null ? [] : [{ name: 'NOTICE.txt', data: notice, deflate: true }]),
       { name: 'manifest.json', data: JSON.stringify(manifest), deflate: true }]);
   };
   const made = (bytes, overrides = {}) => ({ status: 200, bytes, headers: { 'content-type': 'application/zip',
@@ -2837,6 +2870,15 @@ test('record.json is read from the bundle the server zips (I7; D-X-76): held to 
   run(made(bundleOf(loud)), plain, loudHits);
   assert.ok(loudHits.some(hit => hit.id === 'provider_name'), JSON.stringify(loudHits));
   assert.equal(walk.checkScan('scan.bundle', loudHits, 'record.json')[0].status, 'fail');
+  // release 3.1 (R4-7; regress-2): the AMA's line as record.json's notice and NOTICE.txt, named in manifest.json - a
+  // bundle as release 3 made it (neither) fails ama.bundle alone, and so does each half missing or in other words
+  const { notice: _notice, ...unnoticed } = recordOf(plain);
+  for (const [why, bytes] of [['release 3\'s bundle', bundleOf(unnoticed, { notice: null })],
+    ['no NOTICE.txt', bundleOf(recordOf(plain), { notice: null })], ['no notice in record.json', bundleOf(unnoticed)],
+    ['other words', bundleOf({ ...recordOf(plain), notice: 'CPT is a code set.' }, { notice: 'CPT is a code set.\n' })],
+    ['no line break', bundleOf(recordOf(plain), { notice: AMA_LINE })], ['not named', bundleOf(recordOf(plain), { noticeSha: 'e'.repeat(64) })]]) {
+    assert.deepEqual(run(made(bytes), plain), ['ama.bundle'], why);
+  }
   // the zip's own directory: stored and deflated entries read; an encrypted entry, an unknown method or a bad CRC refused
   assert.deepEqual(walk.readZip(zipOf([{ name: 'a.txt', data: 'stored' }, { name: 'b.txt', data: 'deflated words', deflate: true }]))
     .map(entry => [entry.name, entry.data.toString('utf8')]), [['a.txt', 'stored'], ['b.txt', 'deflated words']]);
@@ -2911,6 +2953,7 @@ function writeExport(root, enc, record = recordOf(enc)) {
   fs.mkdirSync(path.join(home, 'original'), { recursive: true });
   fs.writeFileSync(path.join(home, 'original', 'gi-02.txt'), 'SYNTHETIC NOTE - FICTIONAL PATIENT\n');
   fs.writeFileSync(path.join(home, 'record.json'), `${JSON.stringify(record, null, 1)}\n`);
+  fs.writeFileSync(path.join(home, 'NOTICE.txt'), `${AMA_LINE}\n`);  // release 3.1 (R4-7): what its bundle holds
   writeDocumentManifest(root, enc.id);
   const tables = {
     'documents.csv': `id,folder,title,created_at,state,service_date,insurance\n${enc.id},documents/${enc.id},gi-02,2026-11-20T10:00:00Z,awaiting_answer,2026-10-14,medicare\n`,
@@ -2920,7 +2963,9 @@ function writeExport(root, enc, record = recordOf(enc)) {
     'audit.csv': 'at,event,document,by,data\n',
   };
   for (const [name, data] of Object.entries(tables)) fs.writeFileSync(path.join(root, name), data);
-  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ format: walk.PRACTICE_FORMAT, generated_at: '2026-11-21T09:00:00Z' }));
+  // release 3.1 (R4-7): the AMA's line beside the tables and as the manifest's notice
+  fs.writeFileSync(path.join(root, 'NOTICE.txt'), `${AMA_LINE}\n`);
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ format: walk.PRACTICE_FORMAT, notice: AMA_LINE, generated_at: '2026-11-21T09:00:00Z' }));
   writeSums(root);
   return root;
 }
@@ -2966,6 +3011,30 @@ test('the practice export is read where export_workspace wrote it (I7; D-X-76): 
   fs.writeFileSync(path.join(root, 'answers.csv'), `document,round,question,answer,by,at\n${enc.id},1,Who coded it?,Anthropic did,Reviewer,2026-11-21T09:00:00Z\n`);
   writeSums(root);
   assert.deepEqual(run(root), [...contractOnly, 'scan.export']);
+  // release 3.1 (R4-7; regress-2): the AMA's line beside the tables and as the manifest's notice (ama.practice), and in
+  // each document's folder as its bundle holds it (its record.json's notice, its NOTICE.txt) - an export release 3 wrote
+  // carries none of them; each file below is rewritten with its sums, so nothing else fails
+  root = fresh();
+  fs.unlinkSync(path.join(root, 'NOTICE.txt'));
+  writeSums(root);
+  assert.deepEqual(run(root), ['ama.practice', ...contractOnly]);
+  root = fresh();
+  fs.writeFileSync(path.join(root, 'manifest.json'), JSON.stringify({ format: walk.PRACTICE_FORMAT, generated_at: '2026-11-21T09:00:00Z' }));
+  writeSums(root);
+  assert.deepEqual(run(root), ['ama.practice', ...contractOnly]);
+  root = fresh();
+  fs.unlinkSync(path.join(root, 'documents', enc.id, 'NOTICE.txt'));
+  writeDocumentManifest(root, enc.id);
+  writeSums(root);
+  assert.deepEqual(run(root), [`export.document.${enc.id}`]);
+  assert.match(walk.practiceExportChecks(root, earlierOf(enc), []).documents[0].problems.join(), /it holds no NOTICE\.txt/);
+  root = fresh();
+  const { notice: _notice, ...unnoticed } = recordOf(enc);
+  fs.writeFileSync(path.join(root, 'documents', enc.id, 'record.json'), `${JSON.stringify(unnoticed, null, 1)}\n`);
+  writeDocumentManifest(root, enc.id);
+  writeSums(root);
+  assert.deepEqual(run(root), [`export.document.${enc.id}`]);
+  assert.match(walk.practiceExportChecks(root, earlierOf(enc), []).documents[0].problems.join(), /record\.json's notice is not the AMA's line/);
   // no walked document carried a diagnosis: I7 is not shown by the export
   const plain = encounter();
   const flat = writeExport(path.join(scratch(), 'export'), plain);

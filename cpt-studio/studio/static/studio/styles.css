@@ -548,3 +548,4 @@ main:not([data-entrance])>.view-entrance{animation:none}
 .send-changes{margin-top:8px}
 .app-footer{flex-wrap:wrap;row-gap:6px}
 .ama-line{flex-basis:100%;margin:0;color:#53645e}
+.dialog .ama-line{margin-top:16px;font-size:9px;line-height:1.6}

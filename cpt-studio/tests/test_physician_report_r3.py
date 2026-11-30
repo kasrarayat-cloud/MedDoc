@@ -770,9 +770,11 @@ def recorded_state(export_id):
 class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
     """D-X-84: every report made records on its export.created row the state it was made from - the acts on the
     document's found answers (how many, the newest one's id), the installed ICD-10-CM releases' versions and, for a
-    draft, whether it listed what its round offers of the answers found (None when the round offers none) - and is
-    answered again only while that is still the state. A report stored before D-X-84 carries none and is judged by
-    refutation round 1's time marks; a state that cannot be read makes the report again."""
+    draft, whether it listed what its round offers of the answers found (None when the round offers none); release 3.1
+    (R4-7; its refutation, complete-0), the AMA's line it was drawn with - and is answered again only while that is
+    still the state. A report stored before D-X-84 carries none: it was made before release 3.1, without the line, so it
+    is made again (refutation round 1's time marks judged it until release 3.1); a state that cannot be read makes the
+    report again."""
 
     def stored_without_state(self, enc, state_=None):
         """A draft of the latest round stored as a build before D-X-84 stored it - its export.created row with no state -,
@@ -802,22 +804,31 @@ class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
             with self.subTest(report=kind):
                 status, made, _text = report_request(self.client, enc, kind)
                 self.assertEqual(status, 201)
-                # round 2 offers no found answer of its own: the answer step changes nothing its draft prints
-                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None})
+                # round 2 offers no found answer of its own: the answer step changes nothing its draft prints; release
+                # 3.1 (R4-7; its refutation, complete-0): the AMA's line it was drawn with
+                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None,
+                                                        'notice': ama.AMA_LINE})
         self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('approved', True)])
 
-    def test_a_report_stored_before_its_state_was_recorded_is_judged_by_its_time(self):
+    def test_a_report_stored_before_its_state_was_recorded_is_made_again_with_the_line(self):
+        # release 3.1 (R4-7; its refutation, complete-0): a report stored before D-X-84 was made before release 3.1, so
+        # without the AMA's line - nothing since, yet it is listed earlier and the next request makes it again (until
+        # release 3.1, refutation round 1's time marks judged it current here and the request answered it: 200)
         enc, _first, row = self.searched()
         self.members_round(enc, row)
         earlier = self.stored_without_state(enc)
-        self.assertEqual(listed_reports(self.client, enc), [('draft', True)])
-        self.assertEqual(self.post(enc), (200, str(earlier.pk)), 'nothing since: answered again')
-        found_act(row, Action.WITHDRAWN, actor=f.user('platform-operator'),
-                  at=earlier.created_at + timedelta(seconds=1))
-        self.assertEqual(listed_reports(self.client, enc), [('draft', False)], "refutation round 1's time mark")
+        self.assertEqual(listed_reports(self.client, enc), [('draft', False)], 'it carries no line')
         status, made = self.post(enc)
         self.assertEqual(status, 201)
-        self.assertEqual(recorded_state(made)['acts'], [2, Action.objects.filter(found_answer=row).latest('pk').pk])
+        self.assertNotEqual(made, str(earlier.pk))
+        self.assertEqual(recorded_state(made)['notice'], ama.AMA_LINE)
+        self.assertEqual(recorded_state(made)['acts'], [1, Action.objects.filter(found_answer=row).latest('pk').pk])
+        self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('draft', False)])
+        self.assertEqual(self.post(enc), (200, made), 'the fresh copy carries the line: answered again')
+        served = self.client.get(f'/api/reports/{earlier.pk}/download')
+        self.assertEqual((served.status_code, served.content), (200, b'%PDF-1.4 synthetic\n%%EOF'))  # as stored
+        found_act(row, Action.WITHDRAWN, actor=f.user('platform-operator'))  # and D-X-84's state still decides
+        self.assertEqual(listed_reports(self.client, enc), [('draft', False), ('draft', False)])
 
     def test_a_state_that_cannot_be_read_makes_the_report_again(self):
         for written in ('not a state', ['acts', 1], 7):

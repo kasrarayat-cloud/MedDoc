@@ -10,7 +10,8 @@
                                          converted PDF of a Word document, the latest report PDF, record.json and
                                          manifest.json (the sha256 of every file). TooLarge when it would pass
                                          settings.BUNDLE_MAX_BYTES, which keeps every answer inside the edge's in-memory
-                                         buffers (A3). Served by studio.bundle_api.
+                                         buffers (A3) - judged without the AMA's line since release 3.1 (below), whose
+                                         few hundred bytes the edge relays past them. Served by studio.bundle_api.
     export_practice(workspace, folder)   a whole practice, for the end of its contract (export_workspace, a ruled act):
                                          one folder per document holding what its bundle holds - with every stored report
                                          - and a practice manifest in JSON and CSV listing documents, codes, decisions
@@ -44,7 +45,9 @@ bundle holds. The practice export's manifest carries it as "notice" too, and NOT
 tables carry no notice of their own: their columns are kept) and is named in the manifest and SHA256SUMS as every file
 is. A bundle's manifest carries no human text, so no "notice": its NOTICE.txt is listed there. The formats stay @1 (U-Q4:
 the labels name the record, and a key added beside them is release 3's own precedent). A stored report is served as
-stored, so one made before release 3.1 carries no line of its own; the bundle's NOTICE.txt stands beside it.
+stored, so one made before release 3.1 carries no line of its own; the bundle's NOTICE.txt stands beside it. The line
+costs no document its bundle (release 3.1's refutation, regress-0): the cap judges the bundle as release 3 built it,
+without the line (bundle).
 """
 from __future__ import annotations
 
@@ -223,23 +226,56 @@ def _zip_info(path, now) -> zipfile.ZipInfo:
     return info
 
 
+def _zipped(entries, now) -> bytes:
+    """The zip of ``entries`` [(path, bytes)], in order, each written as a bundle writes it (_zip_info)."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for path, data in entries:
+            archive.writestr(_zip_info(path, now), data)
+    return buffer.getvalue()
+
+
+def _without_line(files, record) -> list:
+    """A bundle's ``files`` (record.json drawn from ``record``, then NOTICE.txt) as release 3 built them, without the
+    AMA's line: no NOTICE.txt, and record.json without its "notice"; every other file the very same bytes."""
+    plain = _json_bytes({key: value for key, value in record.items() if key != 'notice'})
+    return [(path, plain if path == 'record.json' else data) for path, data in files if path != NOTICE_FILE]
+
+
+def _line_bytes(encounter, files, plain, now) -> int:
+    """How many bytes of the zip of ``files`` the AMA's line takes, against the zip of ``plain`` (_without_line): its
+    NOTICE.txt entry and what it adds to record.json's and manifest.json's. A zip entry - its header, its data, its
+    directory row - is the same wherever it sits (no entry here nears ZIP64's limits) and the others are the same bytes,
+    so the difference of the zips of the entries that differ is the difference of the whole zips, exactly."""
+    def changed(entries):
+        return ([item for item in entries if item[0] in ('record.json', NOTICE_FILE)]
+                + [('manifest.json', _json_bytes(_manifest(encounter, entries, now)))])
+    return len(_zipped(changed(files), now)) - len(_zipped(changed(plain), now))
+
+
 def bundle(encounter, membership, *, now=None, max_bytes=None) -> bytes:
-    """One document's zip (module docstring), at most ``max_bytes`` (settings.BUNDLE_MAX_BYTES), else TooLarge."""
+    """One document's zip (module docstring); TooLarge when it would pass ``max_bytes`` (settings.BUNDLE_MAX_BYTES).
+
+    Release 3.1's refutation, regress-0: the cap judges the document, never the AMA's line - both bounds below are
+    checked on the bundle as release 3 built it (_without_line), so the line costs no document its bundle; one at the
+    cap is served with the line, past the cap by the line's own bytes (a few hundred), which the edge relays without a
+    temporary file (deploy/nginx, A3). Release 3's figures are computed only for a bundle the line takes past a bound."""
     now = now or timezone.now()
     limit = settings.BUNDLE_MAX_BYTES if max_bytes is None else max_bytes
     files = document_files(encounter)
-    files.append(('record.json', _json_bytes(record_json(encounter, membership, now=now))))
+    record = record_json(encounter, membership, now=now)
+    files.append(('record.json', _json_bytes(record)))
     files.append((NOTICE_FILE, notice_bytes()))  # release 3.1 (R4-7)
+    plain = None
     if sum(len(data) for _, data in files) > 4 * limit:  # an outer bound: so large it is never even built
-        raise TooLarge(TOO_LARGE)
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, 'w') as archive:
-        for path, data in files:
-            archive.writestr(_zip_info(path, now), data)
-        archive.writestr(_zip_info('manifest.json', now), _json_bytes(_manifest(encounter, files, now)))
-    data = buffer.getvalue()
+        plain = _without_line(files, record)
+        if sum(len(data) for _, data in plain) > 4 * limit:
+            raise TooLarge(TOO_LARGE)
+    data = _zipped(files + [('manifest.json', _json_bytes(_manifest(encounter, files, now)))], now)
     if len(data) > limit:
-        raise TooLarge(TOO_LARGE)
+        plain = plain if plain is not None else _without_line(files, record)
+        if len(data) - _line_bytes(encounter, files, plain, now) > limit:
+            raise TooLarge(TOO_LARGE)
     return data
 
 

@@ -5040,8 +5040,9 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   assert.match(dom(views.how).text, /About CPT Studio$/, 'the control: the product\'s name keeps no mark');
   assert.deepEqual('suggests CPT codes · CPT ONLY'.match(UNMARKED_CPT), ['CPT', 'CPT'], 'the pattern reads an unmarked one');
   // the footer sits in the shell, after <main> - under the overview, the lists, the document page with its codes, the
-  // review and export dialogs, History and the toasts - and prints the line from studio/ama.py (the dev preview reads it
-  // there, as the site's template tag does)
+  // export dialog, History and the toasts - and prints the line from studio/ama.py (the dev preview reads it there, as
+  // the site's template tag does); the review dialog, a modal over the page that shows a code while the footer sits
+  // blurred and inert behind it, prints its own (the refutation's complete-5)
   const template = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
   assert.ok(template.startsWith('{% load static ama_line %}<!doctype html>'));
   assert.match(template, /<\/main>\n\s*<footer class="app-footer"><span>Original documentation\. Clearer decisions\.<\/span><span>Synthetic documents only · Not for billing<\/span><p class="ama-line">\{% ama_line %\}<\/p><\/footer>/);
@@ -5051,10 +5052,14 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   assert.deepEqual([...forbidden(line), ...['dom', 'json', 'file', 'bundle'].flatMap(surface => shippedHits(line, surface))], []);
   const shell = dom(preview.renderTemplate('index.html', { specialty: 'Gastroenterology', session_json: '{}' }));
   assert.equal(shell.one('footer.app-footer p.ama-line').text, line);
-  assert.deepEqual(shell.all('p.ama-line').length, 1);
-  // its look: its own row of the footer, in the footer's size, darker than the footer's grey (#53645e: 5.7:1 on the canvas)
+  assert.equal(shell.one('dialog#reviewDialog form#reviewForm p.ama-line').text, line);
+  assert.deepEqual(shell.all('p.ama-line').length, 2);
+  assert.match(template, /<div class="dialog-actions"><button type="button" class="button secondary" data-close>Cancel<\/button>[^\n]*<\/div>\n\s*<p class="ama-line">\{% ama_line %\}<\/p>\n\s*<\/form>\n\s*<\/dialog>/);
+  // its look: its own row of the footer, in the footer's size, darker than the footer's grey (#53645e: 5.7:1 on the
+  // canvas); in the dialog, under its buttons in the footer's size
   const styles = fs.readFileSync(STYLES, 'utf8');
-  assert.ok(styles.endsWith('.app-footer{flex-wrap:wrap;row-gap:6px}\n.ama-line{flex-basis:100%;margin:0;color:#53645e}\n'));
+  assert.ok(styles.endsWith('.app-footer{flex-wrap:wrap;row-gap:6px}\n.ama-line{flex-basis:100%;margin:0;color:#53645e}\n'
+    + '.dialog .ama-line{margin-top:16px;font-size:9px;line-height:1.6}\n'));
 });
 
 test('the page drops a question only where the server also calls it blank', () => {

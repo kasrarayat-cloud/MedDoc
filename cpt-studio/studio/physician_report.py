@@ -242,7 +242,7 @@ def build(snap: dict, *, encounter, round_, all_lines: int) -> pdf.PhysicianRepo
     text_source = _text_source(encounter)
     items = snap['items']
     r3 = snap.get('release_3') or {}
-    shown3 = bool(r3.get('shown'))  # release 3 (R3-17): False builds release 2's report exactly (U-Q4)
+    shown3 = bool(r3.get('shown'))  # release 3 (R3-17): False builds release 2's report (U-Q4), 3.1's line and marks aside
     extras = (r3.get('lines') or {}) if shown3 else {}
     rows = []
     for position, item in enumerate(items, start=1):

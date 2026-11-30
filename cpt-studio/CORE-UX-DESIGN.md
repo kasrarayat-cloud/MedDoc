@@ -89,12 +89,15 @@ The earlier tables, the reviewer's chosen modifier among them, stay as legacy re
   or an approved report whose answers were all typed - the answer step was switched on or off since; a withdrawal or an
   install in flight while it was made counts once it
   commits. The page's sentence names the release-1 causes only; laneU NEEDS asks the lead for words true of these
-  (refutation round 2, repairs-4: spec 2.8).
+  (refutation round 2, repairs-4: spec 2.8). Release 3.1 (R4-7; its refutation, complete-0 and -1): also one drawn
+  before the AMA's line, or before its words changed - every report made before release 3.1 among them, and the TXT and
+  CSV records -, so the download button never hands out a report without the line; the same sentence is shown for it.
 - Release 3 (R3-17; the lead's U-Q4): a report that carries release 3's content - a diagnosis, a line's pointers or
   CPT-line fact, an answer found in the document or chosen between passages, a corrected date of service - is
-  `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3` and its bytes, which is every report of a
-  document coded only with both features off (tests/test_physician_report_r3.py measures it against release 2's own
-  modules); turning the features off later does not change a report of a document coded while one was on. `@4` adds the Diagnoses
+  `cpt-studio-customer-export@4`; one with none of it is release 2's, `@3`, with release 3.1's AMA line and ® marks
+  alone besides (R4-7), which is every report of a document coded only with both features off
+  (tests/test_physician_report_r3.py measures it against release 2's own modules with exactly those changes); turning
+  the features off later does not change a report of a document coded while one was on. `@4` adds the Diagnoses
   (ICD-10-CM) section (letter, code, official title, line, release, status, decision, evidence and the official list's
   note in the page's sentence; the approved report lists the approved diagnoses only, lettered A.. among themselves),
   each code line's letters and the second check's where they differ, its CPT-line fact, and "The order of the diagnoses

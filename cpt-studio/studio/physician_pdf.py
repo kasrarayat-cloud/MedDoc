@@ -176,7 +176,8 @@ class PhysicianReport:
     as_of: datetime | None = None               # the saved timestamp the PDF metadata carries (UTC)
     header_title: str = ''                      # the header's identity: the title (shortened to fit) ...
     header_suffix: str = ''                     # ... then this, always whole (encounter reference, coding review)
-    # Release 3 (R3-17): drawn only when set, so a report without them draws exactly what release 2 drew.
+    # Release 3 (R3-17): drawn only when set, so a report without them draws what release 2 drew - with release 3.1's
+    # AMA line and ® marks (R4-7), which every report carries.
     diagnoses_heading: str = ''                 # the Diagnoses section's heading; '' for none
     diagnoses_side_note: str = ''
     diagnoses_note: str = ''                    # the sentence under it: the order and pointers are a suggestion

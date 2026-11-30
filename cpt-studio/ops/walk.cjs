@@ -102,6 +102,19 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const zlib = require('node:zlib');
 
+const { readAmaLine } = require('./ama_line.cjs');
+
+// Release 3.1 (R4-7; its refutation, regress-2): the AMA's line the deployed site must print - in the page's footer
+// (ama.page), on every page of both PDF reports right after the running block (ama.export.<kind>), as record.json's
+// "notice" and NOTICE.txt in a bundle (ama.bundle) and in the practice export (ama.practice, and each document's
+// folder) - read from this checkout's studio/ama.py by the reader the dev preview shares (ops/ama_line.cjs), never
+// copied here, when a check first needs it. A site still on release 3 fails each of them.
+let amaLineRead = null;
+function amaLine() {
+  if (amaLineRead === null) amaLineRead = readAmaLine();
+  return amaLineRead;
+}
+
 // The Playwright the walk drives: CPT_VERIFY_PLAYWRIGHT, else this host's (release 2, R2-1: the earlier default, a
 // worktree's runtime folder, no longer existed, so every browser test was skipped where it should have run).
 const PLAYWRIGHT = process.env.CPT_VERIFY_PLAYWRIGHT || '/opt/meddoc-pro/node_modules/playwright';
@@ -1057,6 +1070,8 @@ function readEncounterDom() {
     viewer: viewer ? { view: viewer.getAttribute('data-view-url') || (frame ? frame.getAttribute('src') : null),
       original: original ? original.getAttribute('href') : null } : null,
     exportButton: Boolean(document.querySelector('[data-action="export"]')),
+    // release 3.1 (R4-7): the footer's AMA line, under every view ('' where the page prints none)
+    amaLine: text(document.querySelector('footer.app-footer p.ama-line')),
   };
 }
 
@@ -2774,6 +2789,10 @@ function domChecks(enc, dom, base) {
   `#documentViewer views ${JSON.stringify(dom?.viewer?.view ?? null)} and "Download original" ${JSON.stringify(dom?.viewer?.original ?? null)}; served ${documentPart.view_url} and ${documentPart.original_url}`));
   if (enc?.readiness?.draft === true) out.push(check('dom.export', !!dom?.exportButton, 'the export button is offered while a draft can be made'));
   out.push(...release3DomChecks(enc, dom));
+  // release 3.1 (R4-7; regress-2): the footer under the document's view prints the AMA's line as studio/ama.py writes it
+  const footed = dom?.amaLine === amaLine();
+  out.push(check('ama.page', footed, footed ? 'the footer prints the AMA\'s line as studio/ama.py writes it'
+    : (dom?.amaLine ? 'the footer\'s line is not the AMA\'s line as studio/ama.py writes it' : 'the footer prints no AMA line')));
   return out;
 }
 
@@ -4073,6 +4092,17 @@ function bundleChecks(made, enc, ctx, hits) {
   const recordOk = isObject(record) && record.format === BUNDLE_FORMAT && recordSha !== null && listed?.sha256 === recordSha;
   out.push(check('bundle.record', recordOk, recordOk ? `record.json (${BUNDLE_FORMAT}) beside manifest.json, which names its sha256`
     : `record.json ${isObject(record) ? `of format ${JSON.stringify(record.format)}` : 'missing or unreadable'}; manifest.json ${listed ? (listed.sha256 === recordSha ? 'names it' : 'names another sha256') : 'does not list it'}`));
+  // release 3.1 (R4-7; regress-2): the AMA's line as record.json's "notice" and as NOTICE.txt - the line and a line
+  // break - which manifest.json names with its sha256 (studio/record_bundle.py)
+  const notice = byName.get('NOTICE.txt');
+  const noticeListed = (Array.isArray(manifest?.files) ? manifest.files : []).find(file => file?.path === 'NOTICE.txt');
+  const noticeWhy = [];
+  if (!isObject(record) || record.notice !== amaLine()) noticeWhy.push('record.json\'s notice is not the AMA\'s line');
+  if (!notice) noticeWhy.push('there is no NOTICE.txt');
+  else if (notice.toString('utf8') !== `${amaLine()}\n`) noticeWhy.push('NOTICE.txt is not the AMA\'s line and a line break');
+  if (notice && noticeListed?.sha256 !== sha256(notice)) noticeWhy.push('manifest.json does not name NOTICE.txt with its sha256');
+  out.push(check('ama.bundle', noticeWhy.length === 0, noticeWhy.length ? noticeWhy.join('; ')
+    : 'record.json\'s notice and NOTICE.txt are the AMA\'s line as studio/ama.py writes it, NOTICE.txt named in manifest.json'));
   if (!isObject(record)) return out;
   const shape = shapeProblems(record.document, contract().encounter);
   out.push(check('bundle.record.contract', shape.length === 0, shape.length
@@ -4175,6 +4205,15 @@ function exportDocumentProblems(root, doc) {
   const walkedKinds = (Array.isArray(summary.answer_kinds) ? summary.answer_kinds : []).map(item => [item.kind ?? null, item.id ?? null]);
   if (JSON.stringify(kinds) !== JSON.stringify(walkedKinds)) problems.push('its earlier answers are not the ones the walk last read');
   problems.push(...recordRoundProblems(record, record.document));
+  // release 3.1 (R4-7; regress-2): what its bundle holds - the AMA's line as record.json's notice and as NOTICE.txt
+  if (record.notice !== amaLine()) problems.push('its record.json\'s notice is not the AMA\'s line');
+  let notice = null;
+  try {
+    notice = fs.readFileSync(path.join(root, home, 'NOTICE.txt'), 'utf8');
+  } catch {
+    notice = null;
+  }
+  if (notice !== `${amaLine()}\n`) problems.push(notice === null ? 'it holds no NOTICE.txt' : 'its NOTICE.txt is not the AMA\'s line and a line break');
   const manifest = read('manifest.json');
   const named = new Map((Array.isArray(manifest?.files) ? manifest.files : []).filter(isObject).map(item => [item.path, item.sha256]));
   if (!isObject(manifest) || manifest.format !== BUNDLE_FORMAT || manifest.document !== doc.encounter_id) problems.push('its manifest.json is missing, unreadable or names another document');
@@ -4207,6 +4246,19 @@ function practiceExportChecks(folder, earlier, texts = []) {
   }
   checks.push(check('export.manifest', isObject(manifest) && manifest.format === PRACTICE_FORMAT,
     isObject(manifest) ? `manifest.json of format ${JSON.stringify(manifest.format)}` : 'there is no readable manifest.json'));
+  // release 3.1 (R4-7; regress-2): the AMA's line as the manifest's "notice" and as NOTICE.txt beside the tables (each
+  // document's folder carries its own: exportDocumentProblems)
+  const rootNotice = (() => {
+    try {
+      return fs.readFileSync(path.join(root, 'NOTICE.txt'), 'utf8');
+    } catch {
+      return null;
+    }
+  })();
+  const noticeWhy = [...(isObject(manifest) && manifest.notice === amaLine() ? [] : ['manifest.json\'s notice is not the AMA\'s line']),
+    ...(rootNotice === `${amaLine()}\n` ? [] : [rootNotice === null ? 'there is no NOTICE.txt beside the tables' : 'NOTICE.txt is not the AMA\'s line and a line break'])];
+  checks.push(check('ama.practice', noticeWhy.length === 0, noticeWhy.length ? noticeWhy.join('; ')
+    : 'manifest.json\'s notice and NOTICE.txt beside the tables are the AMA\'s line as studio/ama.py writes it'));
   const sums = sumsProblems(root, files);
   checks.push(check('export.sums', sums.length === 0, sums.length ? sums.slice(0, 6).join('; ') : `SHA256SUMS names each of the ${files.length - 1} file(s) with its sha256`));
   const walked = (Array.isArray(earlier?.documents) ? earlier.documents : []).filter(doc => typeof doc?.encounter_id === 'string' && UUID_TEXT.test(doc.encounter_id));
@@ -4419,6 +4471,13 @@ function exportChecks(item, enc, label) {
       && heads.every(lines => lines.some(line => line.startsWith('Synthetic data · Not for billing or claims')) && lines.includes(REPORT_STATUS[label])),
     `every page's running header and footer mark it synthetic, not for billing, and ${REPORT_STATUS[label]}`),
   ];
+  // release 3.1 (R4-7; regress-2): every page carries the AMA's line whole, on the line right after its running block
+  // (studio/physician_pdf.py draws it under the footer) - a report drawn before release 3.1 has body text there
+  const unlined = pages.map((text, index) => [index + 1, (String(text).split('\n')[RUNNING_LINES] || '').trim()])
+    .filter(([, line]) => line !== amaLine()).map(([number]) => number);
+  out.push(check(`ama.export.${label}`, pages.length > 0 && unlined.length === 0, pages.length === 0 ? 'no page was read'
+    : unlined.length ? `page(s) ${unlined.slice(0, 8).join(', ')} of ${pages.length} carry no AMA line after the running block`
+      : `every page carries the AMA's line, as studio/ama.py writes it, after its running block`));
   const codes = label === 'approved' ? (enc.codes || []).filter(code => code.decision?.action === 'approve') : enc.codes || [];
   const absent = codes.filter(code => !(item.text || '').includes(String(code.code))).map(code => code.code);
   out.push(check(`export.${label}.codes`, absent.length === 0, absent.length ? `missing ${absent.join(', ')}` : `names its ${codes.length} code(s)`));

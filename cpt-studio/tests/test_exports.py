@@ -18,7 +18,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from pypdf import PdfReader
 
-from studio import decisions, exports, models, rate, state
+from studio import ama, customer, decisions, exports, models, rate, state
 from tests.support import rounds as r
 
 Export = models.ExportArtifact
@@ -329,6 +329,10 @@ class TxtAndCsvTests(ExportCase):
                 self.assertEqual(got['Content-Type'], content_type)
                 self.assertEqual(got['Content-Disposition'], f'attachment; filename="{export.filename}"')
                 self.assertEqual(self.client_for(self.outsider).get(report['download_url']).status_code, 404)
+                # release 3.1 (R4-7; its refutation, complete-3): a record made before release 3.1 carries no AMA line
+                # and no state naming one (customer.changed_since), so it is listed earlier, never as a current download
+                self.assertIs(report['current'], False)
+                self.assertNotIn(ama.AMA_LINE.encode('utf-8'), got.content)
 
 
 class ReuseTests(ExportCase):
@@ -393,6 +397,68 @@ class ReuseTests(ExportCase):
         self.assertIn('"studio_workspace"', document[0])  # the practice is read in the same query, never locked
         for sql in locks:
             self.assertNotIn('studio_workspace', sql[sql.index('FOR UPDATE'):])
+
+
+class AmaLineStateTests(ExportCase):
+    """Release 3.1 (R4-7; its refutation, complete-0 and -1): the state a report carries names the AMA's line it was
+    drawn with (customer.report_state's notice), so release 1's reuse rule (C5) never answers, as current, a report
+    stored before release 3.1 - its export.created row as release 3 wrote it, naming no line - nor one drawn before the
+    line's words changed: the next request makes it again with the line as it is now. The stored copy stays listed,
+    earlier, and is served exactly as stored."""
+
+    def release_3_copy(self, kind):
+        """A ``kind`` report as release 3 made it: drawn with no line, its state naming none."""
+        state_of = customer.report_state
+
+        def release_3_state(encounter_id):
+            return {key: value for key, value in state_of(encounter_id).items() if key != 'notice'}
+        with mock.patch.object(ama, 'AMA_LINE', ''), mock.patch.object(customer, 'report_state', release_3_state):
+            made = self.export(kind)
+        self.assertEqual(made.status_code, 201, made.content)
+        return made.json()
+
+    def listed(self):
+        return [(item['id'], item['current']) for item in self.client.get(f'/api/encounters/{self.enc.pk}').json()['reports']]
+
+    def test_a_report_release_3_made_is_made_again_with_the_line_and_its_copy_stays_as_stored(self):
+        self.approve('45385')
+        for kind in ('draft', 'approved'):
+            with self.subTest(kind=kind):
+                old = self.release_3_copy(kind)
+                stored = self.download(old).content
+                self.assertNotIn(ama.AMA_LINE, pdf_text(stored))  # as release 3 drew it
+                row = models.AuditEvent.objects.get(event=customer.EXPORT_MADE, data__export=old['id'])
+                self.assertEqual(set(row.data[customer.MADE_FROM]), {'acts', 'lists', 'offers'})  # release 3's state
+                self.assertIn((old['id'], False), self.listed())  # never listed as a current download
+                again = self.export(kind)
+                self.assertEqual(again.status_code, 201, 'made again, not the stored copy answered (200)')
+                fresh = again.json()
+                self.assertNotEqual(fresh['id'], old['id'])
+                self.assertIs(fresh['current'], True)
+                self.assertIn(ama.AMA_LINE, pdf_text(self.download(fresh).content))
+                self.assertEqual(self.download(old).content, stored)  # the earlier copy, served exactly as stored
+                self.assertEqual(self.export(kind).json()['id'], fresh['id'])  # the fresh copy is answered again
+                self.assertEqual(self.listed()[:2], [(fresh['id'], True), (old['id'], False)])
+        self.assertEqual(Export.objects.filter(encounter=self.enc).count(), 4)
+
+    @override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+                                 'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+    def test_once_the_lines_words_change_every_stored_report_is_made_again_with_the_new_words(self):
+        line = ama.AMA_LINE
+        made = self.export('draft').json()
+        self.assertEqual(self.export('draft').json()['id'], made['id'])  # the control: current, answered again
+        words = 'CPT® is a registered trademark of the American Medical Association. CPT © 2027 (synthetic new words).'
+        with mock.patch.object(ama, 'AMA_LINE', words):  # the AMA's own wording, or the next year, in the one constant
+            self.assertEqual(self.listed(), [(made['id'], False)])
+            again = self.export('draft')
+            self.assertEqual(again.status_code, 201)
+            fresh = again.json()
+            text = pdf_text(self.download(fresh).content)
+            self.assertIn(words, text)
+            self.assertNotIn(line, text)
+            self.assertEqual(self.export('draft').json()['id'], fresh['id'], 'its state names the words it was drawn with')
+            self.assertContains(self.client.get('/'), words)  # the page prints what the report prints
+        self.assertIn(line, pdf_text(self.download(made).content))  # the earlier copy, as stored
 
 
 class LimitTests(ExportCase):

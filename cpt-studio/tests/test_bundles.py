@@ -9,7 +9,8 @@ export_workspace command).
 - The practice export holds every document of one practice and nothing of the other.
 - Release 3.1 (R4-7): both carry the AMA's line (studio.ama.AMA_LINE) - record.json's "notice" and NOTICE.txt in a
   bundle and in each document's folder; the practice manifest's "notice" and NOTICE.txt beside the tables - named in
-  every manifest and in SHA256SUMS, and clean under the customer scan.
+  every manifest and in SHA256SUMS, and clean under the customer scan. The line costs no document its bundle (its
+  refutation, regress-0): the cap judges the bundle as release 3 built it, written out here (release_3_zip).
 
 Synthetic practices only, on originals and export folders of the tests' own."""
 from __future__ import annotations
@@ -23,7 +24,7 @@ import stat
 import tempfile
 import uuid
 import zipfile
-from datetime import timedelta
+from datetime import timedelta, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
 
@@ -250,6 +251,87 @@ class BundleRefusalTests(BundleCase, TestCase):
         answer = self.get_bundle(enc)
         self.assertEqual(answer.status_code, 409)
         self.assertFalse(Access.objects.filter(view=read_audit.MEMBER_BUNDLE_DOWNLOAD).exists())
+
+
+def release_3_files(enc, membership, now) -> list:
+    """The files release 3's record_bundle.bundle put in the same document's bundle at ``now``, written out here: no
+    NOTICE.txt, and record.json without its "notice" (release 3.1, R4-7, added both)."""
+    record = record_bundle.record_json(enc, membership, now=now)
+    record.pop('notice')
+    return record_bundle.document_files(enc) + [
+        ('record.json', (json.dumps(record, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))]
+
+
+def release_3_zip(enc, files, now) -> bytes:
+    """Release 3's zip of ``files`` (release_3_files): each entry as release 3 wrote it, then manifest.json."""
+    stamp = now.astimezone(timezone.get_default_timezone()).timetuple()[:6]
+    manifest = {'format': record_bundle.FORMAT, 'document': str(enc.pk),
+                'generated_at': now.astimezone(dt_timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'),
+                'files': [{'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+                          for path, data in files]}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for path, data in files + [('manifest.json',
+                                    (json.dumps(manifest, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))]:
+            info = zipfile.ZipInfo(path, date_time=stamp)
+            info.compress_type = (zipfile.ZIP_STORED if path.lower().endswith(('.pdf', '.docx', '.zip'))
+                                  else zipfile.ZIP_DEFLATED)
+            info.external_attr = 0o600 << 16
+            archive.writestr(info, data)
+    return buffer.getvalue()
+
+
+@override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+                             'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+class BundleCapLineTests(BundleCase, TestCase):
+    """Release 3.1's refutation, regress-0: the AMA's line costs no document its bundle. The cap
+    (settings.BUNDLE_MAX_BYTES) - the zip's size and the outer bound on its files - judges the bundle as release 3 built
+    it, without the line, so a document release 3 served at a cap is served at it still, with the line, and one byte
+    less refuses it as release 3 did."""
+
+    def membership(self):
+        return models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+
+    def test_a_document_at_the_cap_keeps_its_bundle_and_a_byte_less_refuses_it_as_before(self):
+        enc = self.coded()
+        moment = timezone.now().replace(microsecond=0)
+        old = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
+        served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old))
+        self.assertEqual(unzip(served)['NOTICE.txt'], NOTICE)
+        self.assertEqual(json.loads(unzip(served)['record.json'])['notice'], ama.AMA_LINE)
+        # the control: written out here with the line's two entries, the zip is the served bundle byte for byte
+        lined = record_bundle.document_files(enc) + [
+            ('record.json', (json.dumps(record_bundle.record_json(enc, self.membership(), now=moment), indent=1,
+                                        ensure_ascii=False) + '\n').encode('utf-8')), ('NOTICE.txt', NOTICE)]
+        self.assertEqual(release_3_zip(enc, lined, moment), served)
+        self.assertGreater(len(served), len(old))  # past the cap by the line's own bytes alone
+        self.assertLess(len(served) - len(old), 2 * len(NOTICE) + 400)
+        with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
+            record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old) - 1)
+        # through the route, as the refutation measured it (413 at release 3's own size before this repair)
+        for cap, status in ((len(old), 200), (len(old) - 1, 413)):
+            with self.subTest(cap=cap), mock.patch('django.utils.timezone.now', return_value=moment):
+                again = release_3_zip(enc, release_3_files(enc, self.membership(), moment), moment)
+                self.assertEqual(len(again), len(old))  # the document is the same as it was
+                with override_settings(BUNDLE_MAX_BYTES=cap):
+                    answer = self.get_bundle(enc)
+                self.assertEqual(answer.status_code, status)
+                if status == 200:
+                    self.assertEqual(answer.content, served)
+
+    def test_the_outer_bound_on_its_files_sets_the_line_aside_too(self):
+        enc = f.encounter(self.ws, self.reviewer, title='ZZ-TITLE-MARKER-PASTE')
+        f.paste(enc, self.reviewer, text='Synthetic repeated note line for the outer bound. ' * 8000)
+        moment = timezone.now().replace(microsecond=0)
+        files = release_3_files(enc, self.membership(), moment)
+        raw = sum(len(data) for _, data in files)
+        cap = -(-raw // 4)  # the least cap whose outer bound (4 times the cap) holds release 3's files
+        self.assertLessEqual(len(release_3_zip(enc, files, moment)), cap)  # release 3 built it and served it
+        self.assertGreater(raw + len(NOTICE), 4 * cap)  # counted with the line, the bound would refuse it unbuilt
+        served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=cap)
+        self.assertEqual(unzip(served)['NOTICE.txt'], NOTICE)
+        with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
+            record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=cap - 1)  # as release 3 refused it
 
 
 @override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},

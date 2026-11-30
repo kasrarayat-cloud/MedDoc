@@ -53,7 +53,7 @@
    "modifiers": [],
    "status": "needs_answer",
    "status_label": "Needs your answer",
-   "reason": "The procedure title names a biopsy, but the description does not record one. A colonoscopy with a biopsy is coded 45380 only when a biopsy was taken.",
+   "reason": "The procedure title names a biopsy, but the description does not record one.",
    "second_check": {
     "agrees": true,
     "reason": "A biopsy is named in the title only, so the answer decides between 45380 and 45378."
@@ -114,7 +114,7 @@
    "modifiers": [],
    "status": "not_supported",
    "status_label": "Not supported",
-   "reason": "Moderate sedation by the endoscopist is coded only with a recorded intraservice time of at least 10 minutes, and no time is recorded.",
+   "reason": "The note records sedation given by the endoscopist, but no intraservice time.",
    "second_check": {
     "agrees": true,
     "reason": "No sedation time is documented."

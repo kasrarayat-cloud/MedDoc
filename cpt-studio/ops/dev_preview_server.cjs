@@ -80,6 +80,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+const { readAmaLine } = require('./ama_line.cjs');
+
 const ROOT = path.resolve(__dirname, '..');
 const TEMPLATES = path.join(ROOT, 'studio', 'templates', 'studio');
 const STATIC = path.join(ROOT, 'studio', 'static', 'studio');
@@ -409,15 +411,12 @@ function escapeHtml(value) {
 }
 
 // Release 3.1 (R4-7): the AMA's line, as the site's {% ama_line %} prints it (studio/templatetags/ama_line.py) - read from
-// its one constant, studio/ama.py, as written there (one plain string literal on one line), never copied here; read
-// when a template first asks for it, so a require of this module reads nothing more.
+// its one constant, studio/ama.py, as written there (one plain string literal on one line), never copied here, by the
+// reader the walk shares (ops/ama_line.cjs); read when a template first asks for it, so a require of this module reads
+// nothing more.
 let amaLineRead = null;
 function amaLine() {
-  if (amaLineRead === null) {
-    const found = /^AMA_LINE = (['"])((?:(?!\1)[^\\\n])+)\1$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'));
-    if (!found) throw new Error('studio/ama.py: AMA_LINE is not one plain string literal on one line');
-    amaLineRead = found[2];
-  }
+  if (amaLineRead === null) amaLineRead = readAmaLine(path.join(ROOT, 'studio', 'ama.py'));
   return amaLineRead;
 }
 

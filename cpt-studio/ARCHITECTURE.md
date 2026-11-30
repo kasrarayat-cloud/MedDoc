@@ -477,7 +477,13 @@ page's footer under every view and the operator console's frame (the template ta
 every page of both PDF reports under the running footer (`studio/physician_pdf.py`), record.json's "notice" and a
 NOTICE.txt in the record bundle, and the practice export's manifest, record.json files and NOTICE.txt files
 (`studio/record_bundle.py`). Where "CPT" names the code set those surfaces write "CPT®"; "CPT Studio" is the product's
-name and carries no mark. A report stored before release 3.1 is served as stored, without the line.
+name and carries no mark. A report stored before release 3.1 is served as stored, without the line, and is never current
+again: the state a report carries names the line it was drawn with (`customer.report_state`), so the next request for
+it makes it again with the line - and so does every report once the line's words change (its refutation, complete-0
+and -1). The review dialog, which covers the footer while it shows a code, prints the line under its buttons
+(complete-5); the record bundle's cap judges the bundle without the line, so the line costs no document its bundle
+(regress-0); and the walk holds the deployed site to the line as `studio/ama.py` writes it, through the reader the dev
+preview shares, `ops/ama_line.cjs` (regress-2).
 
 ### 5.11 Legacy records
 
