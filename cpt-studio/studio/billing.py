@@ -76,9 +76,11 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
 
 D358 and D461: nothing here reads a note's meaning or changes a code a coding review returned. Billing reads three
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
-code, diagnosis, question, quote, document, answer or result, and nothing from studio.fable
-(tests/test_billing_core.SourceRuleTests holds it). Money is integer cents in US dollars; no float, and no AI cost
-(spend.py's Decimal) enters a billing figure.
+code, diagnosis, question, quote, document, answer or result, and nothing from studio.fable (tests/test_billing_core.
+SourceRuleTests holds the names its source uses, and RoundColumnsTests the round columns its statements select). To
+tell a member's Stop from an interruption it reads the times of the stop requests on the encounter's code jobs
+(Job.stop_requested_at), which studio.jobs writes - no field of a round. Money is integer cents in US dollars; no
+float, and no AI cost (spend.py's Decimal) enters a billing figure.
 
 Imports: this module imports studio.models and studio.audit at its top, and studio.paging inside a function; never
 studio.api, studio.customer, studio.intake, studio.operator, studio.console, studio.views, studio.maintenance,
