@@ -726,3 +726,19 @@ class WorkspacePageTests(ConsoleCase):
         self.assertIn('Its people still read their documents until the practice confirms it received its data.', body)
         self.assertNotIn('cannot sign in', body)  # the design's sentence contradicts today's rule (MA 4.6): never shown
         self.assertIn('Add a person', body)  # today's add form stays, closed or not (R4-6 (2))
+
+
+class PasswordPageFrameTests(ConsoleCase):
+    """studio/templates/studio/ops_password.html is never opened (a credential page, by rule): its answer is checked here
+    for the frame alone, and a failure says so in fixed words, never printing the page."""
+
+    def test_the_one_time_password_page_is_drawn_inside_the_frame(self):
+        response = self.ops.post('/ops/people/add', {'workspace': str(self.ws.pk), 'username': 'synthetic-frame-person',
+                                                     'role': 'viewer', 'requested_by': 'Synthetic contact, ticket 9'})
+        body = text(response)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue('<body class="ops with-side"' in body, 'the password page is not in the frame')
+        self.assertTrue(body.count('action="/logout/"') == 1, 'not exactly one sign-out form')
+        marked = [found for _href, current, found in NAV_LINK.findall(side(body)) if current]
+        self.assertTrue(marked == ['People'], 'People is not the one menu entry marked')
+        self.assertTrue('<output class="secret"' in body, 'no password shown')
