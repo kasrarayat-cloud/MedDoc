@@ -573,3 +573,144 @@ class ActivitySearchTests(ConsoleCase):
         self.assertIn('requested_by Synthetic contact, ticket 77 · amount_cents 1600 · reason goodwill · note True', body)
         described = console.describe(models.AuditEvent.objects.get(event='operator.role_changed'))
         self.assertEqual(described['details'], 'requested_by Synthetic contact')
+
+
+# --- the document page: the document total, the diagnoses ---------------------------------------------------------
+
+def open_content(client, encounter):
+    return client.post(f'/ops/encounters/{encounter.pk}/content', {'reason': 'support_request', 'reference': 'SR-2026-1'})
+
+
+class DocumentPageTests(ConsoleCase):
+    DIAGNOSES = [r.diagnosis_row('D1', 'Z12.11', 'ready'), r.diagnosis_row('D2', 'K63.5', 'needs_review', agrees=False),
+                 r.diagnosis_row('E1', 'K57.30', 'needs_review', listed_by='checker')]
+
+    def test_the_document_total_counts_runs_of_unknown_cost_at_their_worst_case_as_the_limit_does(self):
+        from studio.console import dollars
+        enc = self.done(title='Synthetic total card note')
+        runs = list(Run.objects.filter(encounter=enc))
+        known = sum((jobs.run_cost(run) for run in runs), Decimal(0))
+        body = text(self.ops.get(f'/ops/encounters/{enc.pk}'))
+        card = body[body.index('<section class="card" aria-labelledby="total-title">'):]
+        card = card[:card.index('</section>')]
+        self.assertIn(f'Known cost of this version\'s coding requests: ${dollars(known)} <span class="muted mono">(exactly '
+                      f'{known.quantize(Decimal("0.000001"))})</span>.', card)
+        self.assertIn(f'<span class="chip">${dollars(known)} of $25.00</span>', card)
+        Run.objects.filter(pk=runs[0].pk).update(state=Run.UNKNOWN, scope={**runs[0].scope, 'worst_usd': '20.000000'})
+        rest = sum((jobs.run_cost(run) for run in runs[1:]), Decimal(0))
+        body = text(self.ops.get(f'/ops/encounters/{enc.pk}'))
+        card = body[body.index('aria-labelledby="total-title"'):]
+        card = card[:card.index('</section>')]
+        self.assertIn('1 run of unknown cost counted at their worst case, up to $20.00 more', card)
+        self.assertIn(f'${dollars(rest + 20)} of $25.00', card)
+        # the limit's own reading agrees: what the revision has spent, counting the unknown run at its worst case
+        self.assertEqual(jobs.spent_usd(enc.current_revision), rest + 20)
+        Run.objects.filter(pk=runs[0].pk).update(scope={**runs[0].scope, 'worst_usd': '30.000000'})
+        body = text(self.ops.get(f'/ops/encounters/{enc.pk}'))
+        self.assertIn('<span class="chip bad">', body[body.index('aria-labelledby="total-title"'):])
+        meter = re.search(r'<meter min="0" max="25" value="([0-9.]+)"', body[body.index('aria-labelledby="total-title"'):])
+        self.assertEqual(Decimal(meter.group(1)), Decimal(25))  # the meter stops at the limit; the words say the sum
+        # the round card's own cost and the cost pins stay the round's (tests/test_admin_console.py RefutationRoundThree)
+        self.assertNotIn('run(s) with no known cost yet', card)
+
+    def test_the_round_card_counts_diagnoses_with_the_content_closed_and_the_table_shows_them_only_open(self):
+        enc = self.encounter(title='Synthetic diagnoses note')
+        r.write_round(enc, codes=[r.row('45385', 'ready')], diagnoses=self.DIAGNOSES)
+        closed = text(self.ops.get(f'/ops/encounters/{enc.pk}'))
+        self.assertIn('1 code line(s) · 3 diagnosis lines · 0 question(s)', closed)
+        for content in ('Diagnoses (ICD-10-CM)', 'Z12.11', 'K63.5', 'K57.30', r.synthetic_fact('Z12.11')['text']):
+            with self.subTest(closed=content):
+                self.assertNotIn(content, closed)
+        open_content(self.ops, enc)
+        opened = text(self.ops.get(f'/ops/encounters/{enc.pk}'))
+        table = opened[opened.index('<h3>Diagnoses (ICD-10-CM)</h3>'):]
+        table = table[:table.index('</table>')]
+        rows = re.findall(r'<tr><td class="mono">(\w+)</td><td class="mono">([A-L-])</td><td class="mono">([\w.]+)</td>', table)
+        self.assertEqual(rows, [('D1', 'A', 'Z12.11'), ('D2', 'B', 'K63.5'), ('E1', 'C', 'K57.30')])
+        self.assertIn('<span class="flag ok">agrees</span>', table)
+        self.assertIn('<span class="flag bad">disagrees</span>', table)
+        self.assertIn('<span class="muted">listed by the checker</span>', table)
+        self.assertIn(escape(r.synthetic_fact('Z12.11')['text']), table)
+        # the stored round is read as it is, never changed
+        self.assertEqual(Round.objects.get(encounter=enc).diagnoses, self.DIAGNOSES)
+
+    def test_a_round_coded_with_icd10_off_says_so_and_one_that_found_none_says_that(self):
+        off = self.encounter(title='Synthetic icd off note')
+        r.write_round(off, codes=[r.row('45385', 'ready')])
+        self.assertIn('1 code line(s) · diagnoses not listed (ICD-10-CM off) · 0 question(s)',
+                      text(self.ops.get(f'/ops/encounters/{off.pk}')))
+        none = self.encounter(title='Synthetic icd none note')
+        r.write_round(none, codes=[r.row('45385', 'ready')], diagnoses=[])
+        open_content(self.ops, none)
+        body = text(self.ops.get(f'/ops/encounters/{none.pk}'))
+        self.assertIn('0 diagnosis lines', body)
+        self.assertIn('This coding review listed no diagnoses.', body)
+
+
+# --- what the design leaves out stays (MA section 7; R4-6 (2): no capability is lost) ---------------------------------
+
+class KeptCapabilityTests(SimpleTestCase):
+    """Every part of today's console the design leaves out (map-admin.md section 7) is still drawn, by its own words."""
+    KEPT = {
+        'ops_index.html': ('of {{ total }} shown', '<th>Created</th>', '<a href="/ops/encounters/{{ item.run.encounter_id }}">',
+                           '({{ item.purpose_label }})', 'Release every standing hold'),
+        'ops_encounter.html': ('<tr><th>Updated</th>', '<tr><th>Revision</th>', 'Converted PDF read', 'The original Word file',
+                               'Saved as encounter-', '<tr><th>Practice values</th>', '<tr><th>File name</th>',
+                               '<h3>Questions</h3>', '<h3>Documentation problems</h3>', 'Reviews that belong to no line',
+                               'Question ids that name no question', 'Question ids both the reader and the checker defined',
+                               "'s whole answer</summary>", 'The request as stored', '<tr><th>Error</th>',
+                               '<tr><th>Reconciled</th>', '<h2>Decisions</h2>', '<h2>Answers</h2>',
+                               'Retry waits for the reconciliation', 'hold(s) stand', 'Record the reconciliation',
+                               'Open the content'),
+        'ops_answer_holds.html': ('Standing answer holds', 'Release every answer hold', 'Withdraw them now',
+                                  'Of them withdrawn', 'A release reinstates no withdrawn found answer.'),
+        'ops_people.html': ('Accounts with no workspace', '<th>Operator since</th>', 'automated account: holds no operator power'),
+        'ops_workspaces.html': ('<th>Closed</th>', 'Latin letters (é, ñ and the other Western European accents included)'),
+        'ops_spending.html': ('<th class="num">Not priced</th>', 'run{{ recent.runs|pluralize }}', '{{ exact_total }}',
+                              'earlier request{{ other_runs|pluralize }}'),
+        'ops_activity.html': ('<button type="submit" class="secondary">Show</button>', 'Nobody is locked out.',
+                              'a name that is no account', '{{ row.event.event }}', '<span class="flag">destroyed</span>',
+                              'That page address could not be read.'),
+        'ops_activity_reads.html': ('<th>From</th>', 'sign-in {{ item.row.sign_in_ref }}'),
+        'ops_second_factor.html': ('<noscript>', 'Use a recovery code instead', 'attempt{{ attempts_left|pluralize }} left'),
+        'ops_enrol.html': ('Name of the key', 'New password again', '<noscript>'),
+        'ops_security.html': ('Name of the key', 'The last key cannot be removed'),
+        'ops_account.html': ('New password again',),
+    }
+
+    def test_every_part_the_design_leaves_out_is_still_drawn(self):
+        for name, parts in self.KEPT.items():
+            source = (TEMPLATES / name).read_text(encoding='utf-8')
+            for part in parts:
+                with self.subTest(name=name, part=part):
+                    self.assertIn(part, source)
+
+    def test_the_content_gate_and_its_four_reasons_are_todays(self):
+        source = (TEMPLATES / 'ops_encounter.html').read_text(encoding='utf-8')
+        self.assertIn('<option value="">Choose a reason</option>', source)
+        self.assertEqual(list(operator.CONTENT_REASONS), ['support_request', 'failed_processing', 'security_investigation',
+                                                          'practice_check'])
+
+
+# --- billing off: the frame and the slots add nothing (G1) ------------------------------------------------------------
+
+class BillingOffTests(ConsoleCase):
+    def test_with_billing_off_the_workspace_and_document_pages_draw_no_billing_and_record_as_before(self):
+        from studio import billing
+        self.assertFalse(billing.enabled())
+        enc = self.done(title='Synthetic billing off note')
+        workspace = text(self.ops.get(f'/ops/workspaces/{self.ws.pk}'))
+        document = text(self.ops.get(f'/ops/encounters/{enc.pk}'))
+        for body in (workspace, document):
+            main = body[body.index('<main id="main">'):body.index('</main>')]
+            self.assertNotIn('Charged to the practice', main)
+            self.assertNotIn('Billing', main)
+        self.assertEqual(sorted(models.AccessRecord.objects.values_list('view', flat=True)),
+                         sorted([read_audit.OPS_WORKSPACE, read_audit.OPS_DETAIL]))
+        # each fragment is included once, in its place (CONTRACT T2, T3)
+        source = (TEMPLATES / 'ops_workspace.html').read_text(encoding='utf-8')
+        self.assertEqual(source.count('{% include "studio/ops_billing_card.html" %}'), 1)
+        source = (TEMPLATES / 'ops_encounter.html').read_text(encoding='utf-8')
+        self.assertEqual(source.count('{% include "studio/ops_billing_line.html" %}'), 1)
+        table = source[source.index('<table class="kv">'):source.index('</table>')]
+        self.assertIn('{% include "studio/ops_billing_line.html" %}', table)
