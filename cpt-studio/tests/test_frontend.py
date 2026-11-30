@@ -1325,6 +1325,21 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         self.assertEqual(round(contrast('#8a958c', '#f5f5ef'), 2), 2.84)
         self.assertEqual(value('light', 'color-mix(in srgb,var(--edge) 85%,var(--ink))'), '#7a857d')
 
+    def test_the_sign_in_and_account_pages_badge_wraps_so_they_fit_320_px(self):
+        # CU-r2-1-3 (WCAG 2.2 SC 1.4.10): the pages outside the app carry "Synthetic demonstration · Authorized users only"
+        # in a nowrap badge 301-318 px wide, so the card could not shrink below it and both pages scrolled sideways at
+        # 320 px (366 px with the host's fallback font, 349 with Inter); release 3's same pages fit. There the badge wraps;
+        # the app's top bar badge, "Synthetic only", keeps its one line
+        for name in ('login.html', 'account_security.html'):
+            with self.subTest(name):
+                self.assertRegex((TEMPLATES / name).read_text(encoding='utf-8'),
+                                 r'<p class="login-footnote">[^\n]*<span class="preview-badge"><span></span>Synthetic demonstration · Authorized users only</span></p>')
+        wraps = [found for block, selector, found in self.rules if selector == '.login-footnote .preview-badge']
+        self.assertEqual(wraps, [{'white-space': 'normal'}])
+        badge = [found for block, selector, found in self.rules if block == '' and selector == '.preview-badge']
+        self.assertEqual([found.get('white-space') for found in badge], ['nowrap'], 'the top bar\'s badge keeps its one line')
+        self.assertIn('<span class="preview-badge"><span></span>Synthetic only</span>', (TEMPLATES / 'index.html').read_text(encoding='utf-8'))
+
 
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):

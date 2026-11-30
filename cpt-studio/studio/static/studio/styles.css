@@ -447,6 +447,7 @@ dialog::backdrop{background:var(--scrim)}
 .login-card .brand-product{color:var(--muted)}
 .login-form{display:grid;gap:16px}
 .login-footnote{font-size:.8125rem;color:var(--muted)}
+.login-footnote .preview-badge{white-space:normal}
 .not-found{display:grid;place-items:center;min-height:100vh;padding:32px var(--pad);text-align:center}
 .not-found>div{max-width:520px}
 .not-found .code{font:500 clamp(4rem,14vw,7.5rem)/1 var(--serif);color:var(--muted);opacity:.55}
