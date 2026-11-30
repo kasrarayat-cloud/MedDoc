@@ -7283,3 +7283,223 @@ repaired diff and closed every finding with none new: that is the re-run pass th
 **The closed set of rulings** becomes D-X-35 to D-X-143 and decisions-2 to -31.
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by the lead, session 799ffbc5.)
+
+### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-144 to D-X-147 (the lead's decisions-32 and -33), recorded on the declaration's branch
+
+Recorded on `docs/cpt-r3-install-declaration-20261130` by the lead (session 799ffbc5), documents only, as the first
+commit of the install declaration's branch, which starts at the integration's merge commit 04cce3303c02 (runbook item
+4: a decision recorded after the merge lands in a documents-only commit holding the merge commit). Decisions-32
+record the judge's final run ("format pair FAIL; ICD-10 FAIL; auto-answer FAIL; invalid documents 0", exit 1,
+owner_told ok) and D-X-140 (2)'s reading holding on it, bind the rehearsal and the suite to the merge by its tree
+(D-X-144) and say what the declaration carries from the judge (D-X-145). Decisions-33 answer package repair round 6's
+twelve questions (D-X-146) and judge the rehearsal's findings (D-X-147). The closed set of rulings is D-X-35 to
+D-X-147 and decisions-2 to -33. Nothing above is changed and no line is removed.
+
+**Source, read only, by sha256**, in `/home/claude/cpt-r3-20261126/lead/`: `R3-LEAD-DECISIONS-32.md` (`5e64ff005427976685453a90c9ee56a86e05918e5f02a90e51f48602d4d10bf6`), `R3-LEAD-DECISIONS-33.md` (`70c7ebc795abcdc6b511cab54bdd2dfdf604babd4365113758c5b5a7581301c4`).
+
+#### `R3-LEAD-DECISIONS-32.md`, copied verbatim
+
+# Release 3: the lead's decisions, 32 (2026-11-29 ~20:55Z, the integration PR open)
+
+PR 1542 opened at 90c4a1b2ab1a0acedde66727caea006faa301d7e (the integration branch, main merged in). The judge's final
+run, with D474 and D475 filled (judge-r3/JUDGE_INPUT.json, VERDICT.json sha256 ba55376623ac5e31...): "format pair FAIL;
+ICD-10 FAIL; auto-answer FAIL; invalid documents 0", exit 1; owner_told I8, I9 and A8 all ok. DX140-CHECK-final.json:
+ICD-10's causes exactly I5 "sgi3-018136ca: cpt_unnecessary_hold at P1" (the D-X-138 row), the format pair's exactly A5
+not shown, invalid documents 0, within the ceiling ($12.39 of $20): D-X-140 (2)'s reading holds, so ICD10 `on` stands
+and AUTO_ANSWER is `off`.
+
+**D-X-144 · The rehearsal and the suite run on the PR's head, bound to the merge by its tree.** To keep the install from
+waiting on CI, the rehearsal (runbook item 2) runs now on 90c4a1b2a, R2_REV 2008ffddc946be142e8b856b4003e4c4959b1dd7.
+It stands for the merge commit only when `git diff --quiet 90c4a1b2a <merge commit> -- cpt-studio scripts` exits 0 (the
+merge commit carries exactly the rehearsed code; a front-page change merged in between touches neither); otherwise it
+runs again on the merge commit. The final full suite (SUITE_RESULT) and the speed gate run on the merge commit itself,
+on a quiet host, after the rehearsal's teardown.
+
+**D-X-145 · What the declaration carries from the judge.** PAID_VERDICTS: the judge's summary line and exit code
+verbatim, its I1 to I9 and A1 to A8 by name, the VERDICT.json sha256, and beside them DX140-CHECK-final.json's two
+readings by name (D-X-120 (1), D-X-138), the excluded row listed apart. The declaration's stop on a feature named on
+reads the summary line through those two readings (D-X-140 (1)-(2)) and through nothing else.
+
+**The closed set of rulings** becomes D-X-35 to D-X-145 and decisions-2 to -32.
+
+#### `R3-LEAD-DECISIONS-33.md`, copied verbatim
+
+# Release 3: the lead's decisions, 33 (2026-11-29 ~23:10Z, after package repair round 6 and the rehearsal)
+
+Package repair round 6 (wf_f992889d-124; pkg-r6/PKG-REPAIR-R6.md, FILL-SHEET.md) passed every test in TESTS.md and left
+twelve questions. The rehearsal on 90c4a1b2a (rehearsal-r3-1/RESULT.md) passed every automated step and gate, teardown
+clean, with findings F1 to F12. The blind re-measure (D-X-143 (4)) found four families no gate document carries.
+
+**D-X-146 · The package's open questions (PKG-REPAIR-R6.md Q1 to Q12).**
+1. OWNER_TOLD_SIZING: no told row carries the sizing sentence before the format pair. The declaration says so plainly:
+   the sizing was not told as one sentence before the first send; the owner was told each pair's cost and the running
+   total (D462, D464, D470, D471, D473, D474) and set the working ceiling at $40 (D463).
+2. Excel: release 3 ships no Excel download (D437's lane never merged; D-X-36's "rides with release 3" is not met).
+   EXCEL_SPENDING_PRS reads none, EXCEL_ICD10_NOTICE reads "no Excel download in this release", and the owner's install
+   message says it in one line: the Excel export is still to come, as its own small release.
+3. D-X-130's three limits of the DX texts are told in the install message (item 5) in one line, as D-X-130 said.
+4. QUESTIONS_DELAY_FOUND: "not measured: no document in the program had a found answer (D475); the search is off at
+   this install".
+5. The D358 paragraph says it truthfully: Fable's instructions changed where the owner approved them (R3-6, R3-8,
+   R3-10) and, by D358's own route for a fix ("change the prompt" rather than a rule) and D461, where the lead ruled a
+   class repair (D-X-122; D-X-123, which widened D435's official-list facts from the second check to both reads;
+   D-X-124; D-X-127). None is a code-side rule: none reads the note, holds or changes a code. This is not a class (a)
+   question: D358 and D461 are the precedent.
+6. CANNOT_SHOW_REMEASURED, measured blind at this decision: the six scored gate documents carry neither "a normal
+   screening", "FY2027 version traps", "a date-of-service conflict across 2026-10-01" nor "EUS with pathology pending"
+   (0 of 6 each). D-X-110's two remain; P1's retirement (D-X-126) added two. Recorded in What is not claimed, and told
+   in the install message in one line.
+7. The rehearsal ran a copy of rehearsal_r3.sh that differs from the package's 7c3ad9b5 only as RESULT.md records (R2_REV
+   filled with the same value, the comment); RESULT.md names it. Decisions-32 and -33 are recorded by a commit that
+   touches documents only, so D-X-144's tree check stands.
+8. D-X-144 to D-X-146 and decisions-32 and -33 are recorded in the tracked archive by the declaration branch's first,
+   documents-only commit; revision_check_r3.py rulings is run after it, on the commit that holds it.
+9. The read-only `git -C <the integration worktree> diff` is accepted; it is not the shared tree.
+10. The judge's final exit code is on file (judge-r3/judge-final.exit: 1). A4's "1 unread" is carried as the judge
+    printed it, with the separate read beside it (0 found); A4 belongs to the auto-answer, which is off.
+11. RELEASE2_WINDOW_MINUTES "about 14 minutes" (release 2's act report, 16:26:09Z to 16:40:27Z), WALK_ENCOUNTER gi-01
+    until walk_check_r3.sh confirms it, and FEATURES_NOTICE's words are confirmed at the fill, read whole.
+12. The package round's scratch (pkg-r6/tmp, 6.4 GB of synthetic stub data) is reaped at the session's close-out.
+
+**D-X-147 · The rehearsal's findings.**
+1. F1: the package's own rehearsal reads release/icd10cm/, which only runbook item 8 creates. This run read the pinned
+   archives (icd10cm-archives/, each equal to its ICD10CM_FILES size and sha256); item 8 still downloads its own copies
+   before the commit and act_r3.sh reads those. The order is recorded for the next release's package.
+2. F2: the rehearsal database peaked at 510,070,784 of 536,870,912 bytes (95%), with its data on a 384m tmpfs, whose
+   pages cannot be reclaimed. The live database keeps its data on a volume, whose cache the kernel reclaims before any
+   kill, and act_r3.sh's post-check reads its memory.peak, memory.events oom_kill and swap: accepted, with the live
+   reading as the gate.
+3. F3 to F5 (release 2's G1, G2, G3: 409s to a stale client during the forward, the converter's replacement not
+   rehearsed, the coding pause timed by the harness) stand as release 2 recorded them. F6 to F12 are records.
+
+**The closed set of rulings** becomes D-X-35 to D-X-147 and decisions-2 to -33.
+
+(Copied from the lead's decisions files named above, by their sha256, on 2026-11-29 by the lead, session 799ffbc5.)
+
+### Session record, 2026-11-30 (799ffbc5) — release 3: D-X-148 to D-X-163 (the lead's decisions-34), recorded on the declaration's branch
+
+Recorded on `docs/cpt-r3-install-declaration-20261130` by the lead (session 799ffbc5), documents only, as the second
+commit of the install declaration's branch, which starts at the integration's merge commit 04cce3303c02 (runbook item
+4). Decisions-34 close the package review of 2026-11-30 after its third round, the lead deciding each open finding
+under D420's procedure: the disk resolved and its other writer named (D-X-148); D-X-146 (1)'s sentence amended
+(D-X-149); the final suite and the speed gate run again under release 3's QUIET-HOLD (D-X-150); icd10cm's put-back
+route (D-X-151); the hold over release 3's own window (D-X-152); the agent-off sentence (D-X-153); I9 as told (D-X-154);
+the fill's words (D-X-155, D-X-161); the Spending tab line (D-X-156); the runaway residual and D-X-110's limits told
+(D-X-157, D-X-158); D468's front-page line (D-X-159); no by-hand icd10cm or converter phase (D-X-160, D-X-162); and what
+repair4 could not apply as written (D-X-163). The closed set of rulings is D-X-35 to D-X-163 and decisions-2 to -34.
+
+# Release 3 - lead decisions, part 34 (2026-11-30, after the package review's third round)
+
+The review of 2026-11-30 (wf_7b821403-60b: repair round 7, then three D420 rounds of four lenses, every finding
+re-tested) ended with last_round_clean false: round 3 had 1 high (the disk) and 5 medium. Its repair (review-r3/REPAIR.md)
+left the items below to the lead. D420 is the lead's own procedure (release 1): the lead decides each finding. These are
+decided here, with the verifiers' ready words wherever they gave them. Owner direction in force: decide, do, record, keep
+usage low (D422, D458); install as soon as everything is ready (D460).
+
+## D-X-148 - the disk (r3-safety-0, high): resolved, and the other writer named
+At 14:33Z / had 2.47 GB free for non-root writers. The other writer was release 4's lanes' scratch (about 20 GB in
+/home/claude/cpt-r4-20261130/lane*, stopped at 14:37Z, resumable) beside this programme's review and package scratch (29 GB,
+reaped through scripts/reap-session-scratch.sh, paused at 15:16Z to keep the host quiet, resumed after the install), and the
+owner's D482 removed VoiceAssist (about 100 GB). Free space at 15:18Z: 150 GB, so the batteries' 20 GiB guard and window step
+a's health check (disk under 90%, about 59 GB free) both hold with no build-cache prune (the cache is 0.85 GB).
+
+## D-X-149 - D-X-146 (1)'s sentence (r3-truth-1; r2-truth-2; r1-truth-4, -11)
+Amended to round 3's verifier's words, exactly as review-r3/verify/r3-truth-1/fix.diff applies them to DECLARATION-draft.md
+and PLACEHOLDERS.md, with its t_docs re-pin and three mutants: the owner was told the running total as the pairs ran, and a
+pair's own cost only for run 1's two pairs and run 2's format pair; his yes past $20 (D463) named no figure and the lead read
+it as a working ceiling of $40, told back to him. Rows D471 and D473 recorded tellings their messages did not carry; a
+correcting DECISIONS row records that (rows are never edited).
+
+## D-X-150 - the final suite and the speed gate (r2-truth-0; r3-truth-2)
+Run again on the merge commit 04cce3303c025dc825cf7d06dbf56389241164dd in /opt/meddoc-pro/.worktrees/cpt-r3-speed-20261129,
+with release 3's QUIET-HOLD set and no other workflow's program running, every run recorded with its start load and what else
+ran: run 1 of 2026-11-29T23:58Z FAILED, its cause named from its log (tests.test_second_factor.PendingFailureRaceTests, 7 of
+8 threads in "deadlock detected" on studio_user while the host's load was 13-31 from other programs), then the quiet runs.
+SUITE_RESULT and SPEED_GATE take the new runs; the record is never trimmed.
+
+## D-X-151 - icd10cm refused at icd10cm itself (r3-truth-3)
+The declared route stands: the archive put back at its pins, the same bytes (the copies in
+/home/claude/cpt-r3-20261126/icd10cm-archives/ equal ICD10CM_FILES), then icd10cm as a first run under this declaration. A
+put-back archive keeps its recorded retrieval times (2026-11-30T00:28:06Z, 00:28:07Z, 00:28:08Z): the pins are bytes and
+sha256, not a clock. act_r3.sh's comment at :454-455 ("before app's switch, never after it") is a comment, not behaviour; it
+is left, so ACT_R3_SHA16 does not move and the act's batteries need not run again; it is named as stale in PACKAGE-NOTES.
+
+## D-X-152 - release 3's QUIET-HOLD over its own window (r3-safety-2)
+Yes: the verifier's words go into RUNBOOK-r3.md before window step a and into the declaration's health-check bullet, with one
+t_docs check and a mutant. The hold stands from before step a until step g has passed.
+
+## D-X-153 - the agent-off sentence (r3-owner-1; r2-owner-1; round 8's 4)
+D-X-140 (3)'s decided sentence is replaced by round 2's words with round 3's correction: "the auto-answer agent (your audit
+agent) is installed off: its paid gates did not pass, mainly because the six test documents never made the coder ask four
+kinds of question (A1, A2, N1 and N3; FEATURES-SPEC 8.4 step 7) - a fact the note states once, one it states in two places
+(the two kinds the agent may answer), a fact the note leaves out, and a matter for the doctor alone to judge (the two it must
+leave to the doctor) - and no test document is left that asks them". In PLACEHOLDERS.md's FEATURES_NOTICE row, t_docs'
+D-X-140 (3) pin and D257's anchor. D-X-143 (6)'s "nothing of the agent is installed" is corrected to the truth: the agent's
+code, tables and holds page are installed; only its setting is off.
+
+## D-X-154 - I9 as told (r3-owner-8)
+FEATURES_NOTICE's new sentence is the owner's first word of I9; his 26 November "Yes, check and show" is installed as shown to
+the doctor only (ICD10 on: D-F-4, D-X-87). A correcting DECISIONS row records that D474's "I9 told" was not in the message.
+
+## D-X-155 - the fill sheet's words at the fill (round 3's For the lead 8, (a) to (h))
+All taken as listed. (h): the declaration's D-X-98 sentences take decisions-11's form with D429's flag, as item 5's plain line
+has it: the live site is for test data only, by the owner's direction, though some uploads were made from real documents.
+
+## D-X-156 - the Spending tab's line (r3-owner-10; r2-owner-8)
+D-X-146 (2) is extended to D-X-36's other half: "The new Spending tab is not in this release either: the console's Spending
+page is unchanged from release 2, and its days are still UTC days; the new one comes with your new operator console
+(release 4)." The verifier's three edits.
+
+## D-X-157 - the runaway residual (r2-truth-1)
+Told now, one line of item 5's message: "one runaway send could have taken the test spend up to about $3.9 past a cap, which
+the check before each send could not prevent; it did not happen." OWNER_TOLD_RUNAWAY records that telling.
+
+## D-X-158 - D-X-110's limits (r2-owner-3; r3-owner-2)
+Told, the two lines: the judged run's formats were four PDF and two text, no scanned page and no Word file (Word staying
+covered by release 2's Word tests); and six AI-checked notes passing cannot show how often it is right - a fault could still
+hit up to about 4 notes in 10 (one-sided 95%). Never "each kind of case was handled once".
+
+## D-X-159 - D468's front-page line (r2-owner-2)
+Told in item 5's one message, as round 2's words have it: the front page still presents the audit agent as available and
+says CPT Studio finds the answers in the note; the agent is off at this install, so those lines are ahead of the product.
+Correcting the page is the owner's (D468); the session offers the correction as a small front-page update after the install.
+
+## D-X-160 - a by-hand icd10cm through the door (r2-safety-0)
+Not added. If app stops after its switch and icd10cm is refused, the declared incident path is the switch-back to release
+2's pair (rollback-app); no by-hand icd10cm run under this declaration.
+
+## D-X-161 - the told words confirmed at the fill (r2 item 9)
+Confirmed by the lead at the fill: each figure the fill sheet's value, D475's correction said, the D-X-130 line as amended,
+and the incident path's reconcile line naming every unknown run.
+
+## D-X-162 - carried from round 8
+(5) D-X-147 (2) for the database: the lead reads cpt-studio-db's memory and its oom_kill count by hand before step a and after
+step g (docker stats --no-stream; the container's memory.events), both into the act's report. (6) A converter phase by hand
+after app: not added; a converter failure after app takes the declared switch-back. (8) D-X-146 (8)'s range reads D-X-144 to
+D-X-147 (decisions-33), and this file adds D-X-148 to D-X-162. (9) The converter's LibreOffice: no change; its stages are
+release 2's (3532f50c / 57e1bec0, the same bytes). (13) The post-check's S1 and S4 gates with an empty receipt time: the lead
+checks that both receipts carry their times before running the post-check.
+
+## What happens next
+One repair applies D-X-149 to D-X-162 to the package's documents (no script moves; every script's sha256 checked unchanged),
+then t_docs and doc_mutants run whole. One focused check of those edits follows (truth and owner lenses, each finding
+re-tested); a high or medium from it is repaired before the declaration is filled. Then the declaration is filled, the
+owner is told once, the declaration is committed through a PR, and the install runs.
+
+## D-X-163 - what repair4 could not apply as written, decided (2026-11-30T16:58Z)
+(1) D-X-162 (9) corrected: 3532f50c / 57e1bec0 are the HTTPS vhost stages (R3-N9), not the converter's LibreOffice; the
+converter's LibreOffice is unchanged because phase_converter and its image stage are release 2's (D-X-147 (3)); the package
+records it so. (2) Two incident-path gaps the repair found are accepted as recorded residual limits, told to the owner in the
+install message's last limit line (2026-11-30T16:5xZ) and kept in What is not claimed: a converter that stays unhealthy after
+app has no declared way back (the switch-back refuses without a healthy converter), and after an S6 stop rollback-app also
+refuses, so nothing under this declaration takes release 3 off the live site; either is met under a new declaration.
+(3) SUITE_RESULT's eval and pip-audit: eval runs inside the ops step (unittest discovery of ops reaches ops/eval as
+eval.test_eval, which scripts/ci/verify-cpt-studio.sh requires by name); pip-audit is not run by the suite tool (no
+network) and runs in the cpt-studio workflow, success on the merge commit: run 46316948635, with CI 46316948662 and
+secrets-scan 46316948647, the same three read by commit (the full sha) and by branch (main) at 2026-11-30T16:56:19Z -
+release 2's precedent. BROWSER_GATE: 129 of 129 in run 4, against release 2's 105, so 24 more (release 3's new ones).
+(4) The fill's word choices: D-X-158's two lines kept beside FEATURES_NOTICE's weaker-kind sentence (told twice, as sent);
+the rest of round 2's agent sentence (what turning the agent on takes) kept, as sent; "real charts" in the declaration's
+D-X-98 sentences, as the message said it; the message's own words are the told record, read back from the transcript.
+
+(Copied from the lead's decisions file named above, /home/claude/cpt-r3-20261126/lead/R3-LEAD-DECISIONS-34.md, by its sha256 da458585c768e55902a20160b6733771adddc00a447bce71dbe79c4b11c051a0, on 2026-11-30 by the lead, session 799ffbc5.)
