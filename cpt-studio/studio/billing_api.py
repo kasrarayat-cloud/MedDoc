@@ -81,6 +81,11 @@ FUNDS_OTHER_PRACTICE = 'That request was made for another practice. Reload the p
 FUNDS_RECEIVED = 'CPT Studio received your request for {amount}. It will send your practice the payment details.'
 METHOD_UNKNOWN = 'Choose how your practice pays: prepaid or monthly.'
 METHOD_SAME = 'Your practice already pays that way.'
+# Round 2, BS-r2-0-0 (R4-3): uploads paused for funds start again when CPT Studio records a payment or raises the limit,
+# and a limit CPT Studio set is its own act - no credit limit applies to pay as you go (CONTRACT P2), so an owner's
+# switch to it is held while either stands. Never the word "credit" (S0-7 allows it in no other JSON value).
+METHOD_HELD = ('Your practice cannot switch to pay as you go while its uploads are paused, or while CPT Studio has set '
+               'its limit. Ask CPT Studio to change how it pays.')
 METHOD_DONE = {billing.MONTHLY: 'Your method is now pay as you go.',
                billing.PREPAID: 'Your method is now a prepaid balance.'}
 CURSOR_UNREADABLE = 'That part of the account activity could not be read. Open it again.'
@@ -712,7 +717,15 @@ def _act_refusal(refused) -> ApiError:
 def method(request):
     """POST /api/billing/method (CONTRACT J5): an owner switches how the practice pays. 200 {billing, message}: the
     block as it now stands. 403 another role, 400 an unknown method, 409 the method it already has or a closed practice,
-    404 while billing is off. Lane BC's change_method writes the method_changed row and its audit event."""
+    404 while billing is off. Lane BC's change_method writes the method_changed row and its audit event.
+
+    Held (409 METHOD_HELD, round 2, BS-r2-0-0; R4-3): a switch to pay as you go - where no credit limit applies - while
+    the practice's uploads are paused (enforce: what the block's can_upload says; under record nothing is paused) or
+    while CPT Studio has set its own limit. Each of those ends only by an operator's act, with the key (a payment
+    recorded, a higher limit, the tier's limit again); an owner's switch would otherwise end it alone. The console's
+    switch stays the operator's decision, and a switch to a prepaid balance is never held. Judged and made under the
+    account's lock, the lock every writer of lane BC's takes first, so nothing lands between the check and the
+    switch."""
     _on()
     membership = active_membership(request.user)
     if not _owner(membership):
@@ -720,9 +733,15 @@ def method(request):
     wanted = _payload(request).get('method')
     if not isinstance(wanted, str) or wanted not in METHOD_DONE:
         raise ApiError(400, METHOD_UNKNOWN)
-    account = billing.account_for(membership.workspace, create=True)
-    try:
-        billing.change_method(account, method=wanted, by=request.user)
-    except billing.ActRefused as refused:
-        raise _act_refusal(refused) from None
+    with transaction.atomic():  # the account's lock first (CONTRACT P2): judged and switched in one moment
+        account = billing.account_for(membership.workspace, create=True, lock=True)
+        if membership.workspace.closed_at is not None:  # a closed practice's terms change by no act (lane BC's too)
+            raise ApiError(409, CLOSED)
+        if wanted == billing.MONTHLY and (account.credit_limit_cents is not None or (
+                billing.enforced() and billing.figures(account).paused is not None)):
+            raise ApiError(409, METHOD_HELD)
+        try:
+            billing.change_method(account, method=wanted, by=request.user)
+        except billing.ActRefused as refused:
+            raise _act_refusal(refused) from None
     return JsonResponse({'billing': session_block(membership), 'message': METHOD_DONE[wanted]})

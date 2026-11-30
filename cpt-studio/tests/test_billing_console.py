@@ -26,7 +26,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import audit, billing, billing_console, models, read_audit, record_bundle, request_meta
+from studio import audit, billing, billing_api, billing_console, models, read_audit, record_bundle, request_meta
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_billing_api import (S0_7_PHRASE, BillingCase, ConcurrentCase, FakeAccount, FakeEntry, FakeRequest,
@@ -569,6 +569,29 @@ class ActTests(ConsoleCase):
         self.assertEqual(fresh['changes'], '2')
         self.assertBack(self.act('method', **fresh), 'done', 'method')
         self.assertEqual(FakeAccount.objects.get(workspace_id=self.ws.pk).method, billing.MONTHLY)
+
+    def test_cpt_studios_own_limit_holds_after_any_switch_and_a_monthly_practice_is_told_where_it_applies(self):
+        # round 2, BS-r2-0-0: an operator's own limit is CPT Studio's act. The owner cannot switch to pay as you go while
+        # it is set (billing_api.METHOD_HELD), the operator's switch stays the operator's decision, and the owner's
+        # switch back to a prepaid balance is never held - so the limit holds after any switch. On a practice that pays
+        # as it goes no credit limit applies (CONTRACT P2), and the act says so instead of claiming the limit holds there
+        self.assertBack(self.act('credit-limit', **limit_form(limit='0', reason='late_payments')), 'done',
+                        'credit_limit')
+        held = self.post(self.owner_client, '/api/billing/method', {'method': billing.MONTHLY})
+        self.assertEqual((held.status_code, held.json()['error']), (409, billing_api.METHOD_HELD))
+        self.assertBack(self.act('method', **self.method_form(billing.MONTHLY)), 'done', 'method')
+        self.assertBack(self.act('credit-limit', **limit_form(limit='0', reason='late_payments')), 'done',
+                        'credit_limit_monthly')
+        self.assertIn(billing_console.DONE['credit_limit_monthly'], self.page(self.url, done='credit_limit_monthly'))
+        self.assertNotEqual(billing_console.DONE['credit_limit_monthly'], billing_console.DONE['credit_limit'])
+        self.assertEqual(self.post(self.owner_client, '/api/billing/method', {'method': billing.PREPAID}).status_code,
+                         200)
+        again = self.post(self.owner_client, '/api/billing/method', {'method': billing.MONTHLY})
+        self.assertEqual((again.status_code, again.json()['error']), (409, billing_api.METHOD_HELD))
+        self.assertEqual(FakeAccount.objects.get(workspace_id=self.ws.pk).method, billing.PREPAID)
+        # the method form says the practice's own switch has these limits
+        self.assertIn('The practice can switch by itself in its Billing view, but not to pay as you go while its '
+                      'uploads are paused or while its own credit limit is set here.', self.page())
 
     def test_a_closed_practices_account_is_refused_every_act_before_anything_is_read(self):
         models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())

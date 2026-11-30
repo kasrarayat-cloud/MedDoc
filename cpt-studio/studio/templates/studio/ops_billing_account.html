@@ -85,7 +85,7 @@
     </form>
     <form class="stack" method="post" action="/ops/billing/{{ workspace.pk }}/method">{% csrf_token %}<input type="hidden" name="changes" value="{{ method_changes }}">
       <h3>Change how the practice pays</h3>
-      <p class="muted">The price stays {{ figures.price }} a document. The practice can switch by itself in its Billing view. Do it here only when an owner of the practice asks.</p>
+      <p class="muted">The price stays {{ figures.price }} a document. The practice can switch by itself in its Billing view, but not to pay as you go while its uploads are paused or while its own credit limit is set here. Do it here only when an owner of the practice asks.</p>
       <label>How it pays<select name="method" required>{% for key, label in methods %}<option value="{{ key }}"{% if key == method %} selected{% endif %}>{{ label }}{% if key == method %} (now){% endif %}</option>{% endfor %}</select></label>
       <label>Requested by<input type="text" name="requested_by" required maxlength="120"></label>
       <div class="actions"><button class="secondary" type="submit">Change how it pays</button></div>

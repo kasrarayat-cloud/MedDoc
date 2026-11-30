@@ -84,6 +84,11 @@ DONE = {
     'refund': 'The document was refunded. The practice sees the refund in its account activity, with its reason.',
     'method': 'How the practice pays was changed. The price of a document stays the same.',
     'credit_limit': "The practice's credit limit was changed. The practice sees the change in its account activity.",
+    # round 2, BS-r2-0-0: a practice that pays as it goes has no credit limit (CONTRACT P2), so the act never claims
+    # the limit holds its uploads there
+    'credit_limit_monthly': ("The practice's credit limit was changed. It pays as it goes, where no credit limit "
+                             'applies: the limit applies once it pays from a prepaid balance again. The practice sees '
+                             'the change in its account activity.'),
 }
 ERRORS = {
     'closed': 'This practice is closed, so its account cannot be changed here.',
@@ -369,18 +374,19 @@ def _back(workspace, key, code):
 
 
 def _act(request, workspace_id, done, act):
-    """Run ``act(workspace)``: 303 back to the account's page with ?done=``done``, or ?error=<code> for a refusal of
-    this module's (Refusal) or of lane BC's rules (ActRefused) - a closed practice's before anything is read."""
+    """Run ``act(workspace)``: 303 back to the account's page with ?done=<the DONE code ``act`` answers, else
+    ``done``>, or ?error=<code> for a refusal of this module's (Refusal) or of lane BC's rules (ActRefused) - a closed
+    practice's before anything is read."""
     workspace = console._workspace(workspace_id)
     try:
         if workspace.closed_at is not None:
             raise Refusal('closed')
-        act(workspace)
+        answered = act(workspace)
     except Refusal as refused:
         return _back(workspace, 'error', refused.code)
     except billing.ActRefused as refused:
         return _back(workspace, 'error', refused.code if refused.code in ERRORS else 'refused')
-    return _back(workspace, 'done', done)
+    return _back(workspace, 'done', answered if answered in DONE else done)
 
 
 def _requested_by(request) -> str:
@@ -561,7 +567,9 @@ def refund(request, workspace_id):
 @_billing_on
 @requires_recent_second_factor()
 def method(request, workspace_id):
-    """How the practice pays, changed on an owner's request (the practice can switch by itself): prepaid or monthly,
+    """How the practice pays, changed on an owner's request (the practice can switch by itself, but not to pay as you go
+    while its uploads are paused or its own limit is set - billing_api.METHOD_HELD, round 2: this switch is the
+    operator's decision, made whatever the pause or the limit): prepaid or monthly,
     Requested by, and the number of changes of the method the page was drawn after (its hidden 'changes'). No reason
     list exists for a change of method (CONTRACT P2; the design shows none), and P2's change_method takes no nonce - M
     keys its row by a fresh one - so the form's guard against being sent again is that count (round 1, BS-r1-0-1 and
@@ -589,7 +597,10 @@ def method(request, workspace_id):
 @requires_recent_second_factor()
 def credit_limit(request, workspace_id):
     """The practice's own credit limit (R4-3: in dollars, 0 or more) or its tier's again ('tier'), a reason from its
-    list, Requested by and the form's nonce."""
+    list, Requested by and the form's nonce. On a practice that pays as it goes no credit limit applies (CONTRACT P2):
+    the act is done all the same - the limit applies once the practice pays from a prepaid balance again, and while its
+    own limit is set its owners cannot switch to pay as you go by themselves (billing_api.METHOD_HELD) - and answers
+    'credit_limit_monthly', which says so (round 2, BS-r2-0-0)."""
     def act(workspace):
         requested_by = _requested_by(request)
         use = request.POST.get('use', '')
@@ -607,6 +618,7 @@ def credit_limit(request, workspace_id):
         account = billing.account_for(workspace, create=True)
         billing.set_credit_limit(account, limit_cents=limit, reason=reason, requested_by=requested_by,
                                  by=request.user, nonce=nonce)
+        return 'credit_limit_monthly' if account.method == billing.MONTHLY else None
     return _act(request, workspace_id, 'credit_limit', act)
 
 

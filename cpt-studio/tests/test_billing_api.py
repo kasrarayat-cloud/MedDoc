@@ -1102,6 +1102,78 @@ class MethodTests(BillingCase):
         self.assertEqual((response.status_code, response.json()), (409, {'error': billing_api.CLOSED, 'details': {}}))
         self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 0)
 
+    def held(self):
+        """The owner's switch to pay as you go, refused as held, having written nothing and asked lane BC nothing."""
+        refused = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
+        self.assertEqual((refused.status_code, refused.json()), (409, {'error': billing_api.METHOD_HELD, 'details': {}}))
+        self.assertEqual([call for call in self.fake.calls if call[0] == 'change_method'], [])
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 0)
+
+    def test_an_owner_cannot_switch_to_pay_as_you_go_while_uploads_are_paused(self):
+        # round 2, BS-r2-0-0 (R4-3): uploads paused because what is available cannot pay for one more document start
+        # again when CPT Studio records a payment or raises the limit - an operator's act, with the key - and no credit
+        # limit applies to pay as you go (CONTRACT P2), so an owner's switch would end the pause alone: refused while the
+        # practice cannot upload, writing nothing; once a payment is recorded the switch is the owner's again
+        account = self.account()
+        for number in range(2):  # two documents charged, nothing paid: the $16.00 of credit its tier gives is used up
+            self.fake.charge(account, r.f.encounter(self.ws, self.reviewer, title=f'Synthetic note {number}'))
+        block = self.owner_client.get('/api/session').json()['billing']
+        self.assertEqual((block['balance_cents'], block['available_cents'], block['paused'], block['can_upload']),
+                         (-1600, 0, billing.NO_FUNDS, False))
+        self.held()
+        block = self.owner_client.get('/api/session').json()['billing']
+        self.assertEqual((block['method'], block['paused'], block['can_upload']), (billing.PREPAID, billing.NO_FUNDS, False))
+        # paused for an unpaid bill, the switch is held too: lane BC's figures read an overdue bill before the funds,
+        # so a funds pause beneath it would otherwise end with the bill's payment
+        with mock.patch.object(billing, 'figures', return_value=figures(state=billing.PAUSED,
+                                                                        paused=billing.BILL_OVERDUE)):
+            self.held()
+        self.fake.entry(account, billing.PAYMENT, amount=4000, paid_by=billing.CHECK, reference='CHK 1001',
+                        received_on=date(2026, 11, 30))  # a payment recorded: uploads start again
+        self.assertTrue(self.owner_client.get('/api/session').json()['billing']['can_upload'])
+        switched = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
+        self.assertEqual((switched.status_code, switched.json()['billing']['method']), (200, billing.MONTHLY))
+
+    def test_an_owner_cannot_switch_to_pay_as_you_go_while_cpt_studios_own_limit_is_set(self):
+        # round 2, BS-r2-0-0 (R4-3: an operator may set a practice's own limit, to $0 even, with a reason): a limit CPT
+        # Studio set is held against the owner's switch to pay as you go, paused or not - with $40.00 of balance the
+        # practice still uploads - until CPT Studio puts it back to the limit its payments give
+        account = self.account()
+        self.fake.entry(account, billing.BONUS, amount=4000, reason='goodwill')
+        self.fake.set_credit_limit(account, limit_cents=0, reason='late_payments', requested_by='Ticket 4411', by=None,
+                                   nonce=uuid.uuid4())
+        block = self.owner_client.get('/api/session').json()['billing']
+        self.assertEqual((block['paused'], block['can_upload'], block['credit_limit_cents']), (None, True, 0))
+        self.held()
+        self.fake.set_credit_limit(account, limit_cents=None, reason='payment_history', requested_by='Ticket 4412',
+                                   by=None, nonce=uuid.uuid4())
+        self.assertEqual(self.post(self.owner_client, self.URL, {'method': billing.MONTHLY}).status_code, 200)
+        # the switch back to a prepaid balance is never held
+        self.fake.set_credit_limit(account, limit_cents=0, reason='late_payments', requested_by='Ticket 4413', by=None,
+                                   nonce=uuid.uuid4())
+        back = self.post(self.owner_client, self.URL, {'method': billing.PREPAID})
+        self.assertEqual((back.status_code, back.json()['billing']['method']), (200, billing.PREPAID))
+        # a closed practice is refused as closed - CPT Studio cannot change its account either - never as held
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        response = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
+        self.assertEqual((response.status_code, response.json()), (409, {'error': billing_api.CLOSED, 'details': {}}))
+
+    @override_settings(BILLING=billing.RECORD)
+    def test_under_record_nothing_is_paused_so_only_cpt_studios_own_limit_holds_the_switch(self):
+        # under record every upload is admitted (the block's can_upload), so there is no pause for the switch to end;
+        # a limit CPT Studio set is still its own, and holds
+        account = self.account()
+        for number in range(2):
+            self.fake.charge(account, r.f.encounter(self.ws, self.reviewer, title=f'Synthetic note {number}'))
+        block = self.owner_client.get('/api/session').json()['billing']
+        self.assertEqual((block['paused'], block['can_upload']), (billing.NO_FUNDS, True))
+        self.fake.set_credit_limit(account, limit_cents=0, reason='late_payments', requested_by='Ticket 4411', by=None,
+                                   nonce=uuid.uuid4())
+        self.held()
+        self.fake.set_credit_limit(account, limit_cents=None, reason='payment_history', requested_by='Ticket 4412',
+                                   by=None, nonce=uuid.uuid4())
+        self.assertEqual(self.post(self.owner_client, self.URL, {'method': billing.MONTHLY}).status_code, 200)
+
 
 HOLD = 1.5  # seconds a read is held inside its first ledger page: what a long ledger costs
 COUPLING = 4.0  # the longest a held read waits for a writer's commit before it reads its page (a locked read: always)
@@ -1260,3 +1332,43 @@ class FundsRequestRaceTests(ConcurrentCase):
 
     def test_two_posts_past_the_first_look_together_answer_201_and_200(self):
         self.check('looked')
+
+
+class MethodLockTests(ConcurrentCase):
+    """Round 2, BS-r2-0-0: an owner's switch is judged and made under the account's lock - the lock every writer of
+    lane BC's takes first (a charge's settle, an upload's check, an operator's act) - so nothing lands between the
+    check that the practice may switch to pay as you go and the switch."""
+    URL = '/api/billing/method'
+
+    def test_the_switch_is_judged_and_made_under_the_accounts_lock(self):
+        account = self.fake.account_for(self.ws, create=True)
+        inside, tried, figures_of = threading.Event(), threading.Event(), billing.figures
+
+        def judged(account, **kwargs):  # the guard's read of the figures, held until the other connection has tried
+            answer = figures_of(account, **kwargs)
+            if threading.current_thread().name == 'owner' and not inside.is_set():
+                inside.set()
+                tried.wait(30)
+            return answer
+
+        def owner():
+            return self.client_for(self.owner).post(self.URL, data=json.dumps({'method': billing.MONTHLY}),
+                                                    content_type='application/json')
+
+        def writer():  # what a writer's first statement does (lane BC's _locked): the account's row, at once
+            try:
+                if not inside.wait(30):
+                    raise AssertionError('the switch never reached its check')
+                with transaction.atomic():
+                    FakeAccount.objects.select_for_update(nowait=True).get(pk=account.pk)
+                return 'locked'
+            except DatabaseError:
+                return 'refused'
+            finally:
+                tried.set()
+        with mock.patch.object(billing, 'figures', side_effect=judged):
+            answers = self.in_threads(('owner', owner), ('writer', writer))
+        self.assertEqual(answers['writer'], 'refused')  # the owner's transaction held the account's row
+        self.assertEqual((answers['owner'].status_code, answers['owner'].json()['billing']['method']),
+                         (200, billing.MONTHLY))
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 1)
