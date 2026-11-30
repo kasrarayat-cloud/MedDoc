@@ -10,8 +10,9 @@ and never through studio.billing's own sums:
 - under enforce an upload or a restart of a document not yet charged is admitted only when what is available (without
   its own hold) covers its price - and refused only when it does not, or a bill is overdue.
 
-Once billing is on again at the end, the sweep leaves every billable document with a done round charged exactly once
-and every failed or stopped round before it with exactly one not-charged row. Synthetic data only."""
+Once billing is on again at the end, the sweep leaves every billable document with a done round charged exactly once,
+every stopped or interrupted round before it with exactly one not-charged row, and every failed one with exactly one
+'failed' row (and at most its first end's beside it, when it was resumed before it failed). Synthetic data only."""
 from __future__ import annotations
 
 import collections
@@ -180,10 +181,9 @@ class PropertyTests(TestCase):
             kept = [row for row in billed if row.kind == 'document_charge']
             refunded = [row for row in billed if row.kind == 'refund']
             bill = bills[period]
+            stored = sum(price_of[row.pk] for row in kept) - sum(price_of[row.refund_of_id] for row in refunded)
             self.assertEqual((bill.documents, bill.amount_cents, bill.amount_cents - bill.paid_cents),
-                             (len(kept) - len(refunded),
-                              sum(price_of[row.pk] for row in kept) - sum(price_of[row.refund_of_id] for row in refunded),
-                              asked - paid))
+                             (len(kept) - len(refunded), stored, asked - paid))
         billable = set(models.BillableDocument.objects.values_list('encounter_id', flat=True))
         for enc in documents:
             mine = [row for row in rows if row.encounter_id == enc.pk]
@@ -216,8 +216,12 @@ class PropertyTests(TestCase):
             self.assertEqual(len(charges), 1 if done else 0)
             for round_ in rounds:
                 if round_.state in (Round.FAILED, Round.CANCELLED) and (done is None or round_.number < done):
-                    self.assertEqual(sum(1 for row in rows if row.encounter_id == enc.pk and row.kind == 'not_charged'
-                                         and row.round_number == round_.number), 1)
+                    reasons = [row.reason for row in rows if row.encounter_id == enc.pk and row.kind == 'not_charged'
+                               and row.round_number == round_.number]
+                    if round_.state == Round.CANCELLED:  # one row: its first end's (a stop, or an interruption)
+                        self.assertEqual(len(reasons), 1, reasons)
+                    else:  # its failure's row, beside its first end's when it was resumed (refutation BC-r1-2-5)
+                        self.assertEqual((reasons.count('failed'), len(reasons) <= 2), (1, True), reasons)
 
     def test_every_sequence_keeps_the_invariants(self):
         self.seen = collections.Counter()

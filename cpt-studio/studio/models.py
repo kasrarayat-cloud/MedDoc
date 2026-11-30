@@ -1662,11 +1662,13 @@ LEDGER_KINDS = ('document_charge', 'not_charged', 'payment', 'bonus', 'refund', 
 
 
 class LedgerEntry(ImmutableModel):
-    """One row of a practice's account activity, append-only (a correction is a new row). balance = the sum of the
-    amounts not on a bill; a bill = the sum of the amounts on it (its charges negative, its refunds and the payments
-    against it positive). ``idem_key`` makes every writer idempotent: charge:<encounter>, nocharge:<encounter>:<round>,
-    refund:<charge row>[:balance], request:<funds request>, nonce:<form nonce>[:<n>] - one row per key, ever. The
-    round is its number, never a foreign key (a destroyed document's rounds are deleted; its rows stay)."""
+    """One row of a practice's account activity, append-only (a correction is a new row - though no act yet writes one
+    that reverses a payment or a bonus: a reversal is the lead's to rule, refutation BC-r1-0-6). balance = the sum of
+    the amounts not on a bill; a bill = the sum of the amounts on it (its charges negative, its refunds and the payments
+    against it positive). ``idem_key`` makes every writer idempotent: charge:<encounter>,
+    nocharge:<encounter>:<round>[:failed] (a failed round's row beside its first stop's or interruption's),
+    refund:<charge row>[:balance], request:<funds request>, nonce:<form nonce>[:<n>] - one row per key, ever. The round
+    is its number, never a foreign key (a destroyed document's rounds are deleted; its rows stay)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='ledger')
     kind = models.CharField(max_length=24)  # LEDGER_KINDS

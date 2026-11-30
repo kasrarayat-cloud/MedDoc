@@ -134,9 +134,9 @@ RESTART_PAUSED = 'Uploads, and retries of documents not yet charged, are paused.
 RESTART_PREPAID_SHORT = ('This document was uploaded on a prepaid balance, and what is available there is below the '
                          'price it was uploaded at. It can be retried once CPT Studio records a payment.')
 # The operator's retry of such a document (studio.operator.ERRORS['billing']): true whichever rule refused it
-OPERATOR_RESTART_REFUSED = ("Not retried: this practice's uploads are paused, or what its prepaid balance has available "
-                            "is below the price this document was uploaded at, until a payment is recorded or its credit "
-                            "limit is raised.")
+OPERATOR_RESTART_REFUSED = ("Not retried: this practice's uploads are paused, or what its prepaid balance has "
+                            "available is below the price this document was uploaded at, until a payment is recorded "
+                            "or its credit limit is raised.")
 
 
 class Refused(Exception):
@@ -467,11 +467,11 @@ def _ledger_groups(account_id) -> list:
 
 
 def _held_documents(account_id):
-    """The account's held documents (CONTRACT P2's hold): uploaded under prepaid, not charged, and either the latest round
-    queued or running, or one of its rounds written done and waiting for its charge row - whatever a later round did,
-    since the charge is owed from the first done write (refutation BC-r1-0-0: a document whose done round's charge row
-    was not yet written lost its hold once a later round failed, admitting an upload past the credit limit). Reads
-    each round's state and number only."""
+    """The account's held documents (CONTRACT P2's hold): uploaded under prepaid, not charged, and either the latest
+    round queued or running, or one of its rounds written done and waiting for its charge row - whatever a later round
+    did, since the charge is owed from the first done write (refutation BC-r1-0-0: a document whose done round's charge
+    row was not yet written lost its hold once a later round failed, admitting an upload past the credit limit).
+    Reads each round's state and number only."""
     latest = (Round.objects.filter(encounter_id=OuterRef('encounter_id')).order_by('-number').values('state')[:1])
     done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)  # its charge is owed
     charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
@@ -904,11 +904,15 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
         written = set(models.LedgerEntry.objects.filter(encounter_id=encounter_id,
                                                         kind__in=(DOCUMENT_CHARGE, NOT_CHARGED))
                       .values_list('idem_key', flat=True))
-        stops = list(models.Job.objects.filter(encounter_id=encounter_id, kind=CODE_JOB, stop_requested_at__isnull=False)
+        stops = list(models.Job.objects.filter(encounter_id=encounter_id, kind=CODE_JOB,
+                                               stop_requested_at__isnull=False)
                      .values_list('stop_requested_at', flat=True))
         done = next(((number, finished) for number, state_, finished in ended if state_ == Round.DONE), None)
         for index, (number, state_, finished) in enumerate(ended):
-            key = f'nocharge:{encounter_id}:{number}'
+            # a failed round is never resumed (a retry starts a new number), so its failure is the round's last end
+            # and has a key of its own beside its first stop's or interruption's (refutation BC-r1-2-5: one key a round
+            # number kept a resumed round's first end, and its failure was never written)
+            key = f'nocharge:{encounter_id}:{number}' + (':failed' if state_ == Round.FAILED else '')
             if state_ not in ENDED_STATES or (done is not None and number >= done[0]) or key in written:
                 continue
             # a member's Stop of this round: a stop request on the encounter's code job within the round's own life -
@@ -1054,13 +1058,15 @@ def restart_guard(encounter):
 
 
 def _unsettled(limit: int) -> list:
-    """The encounters of billable documents not charged whose rounds owe a row: one written done, or one failed or
-    cancelled with no not-charged row - oldest first."""
+    """The encounters of billable documents not charged whose rounds owe a row: one written done, one cancelled with no
+    not-charged row, or one failed with no 'failed' row (its stop's or interruption's row, if any, is its first end's) -
+    oldest first."""
     charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
     done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)
-    unwritten = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state__in=ENDED_STATES).filter(
-        ~Exists(models.LedgerEntry.objects.filter(kind=NOT_CHARGED, encounter_id=OuterRef(OuterRef('encounter_id')),
-                                                  round_number=OuterRef('number'))))
+    row = models.LedgerEntry.objects.filter(kind=NOT_CHARGED, encounter_id=OuterRef(OuterRef('encounter_id')),
+                                            round_number=OuterRef('number'))
+    unwritten = Round.objects.filter(encounter_id=OuterRef('encounter_id')).filter(
+        Q(~Exists(row), state=Round.CANCELLED) | Q(~Exists(row.filter(reason=FAILED_ENDING)), state=Round.FAILED))
     return list(models.BillableDocument.objects.filter(~Exists(charged)).filter(Q(Exists(done)) | Q(Exists(unwritten)))
                 .order_by('created_at', 'id').values_list('encounter_id', flat=True)[:limit])
 

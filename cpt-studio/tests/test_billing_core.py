@@ -204,6 +204,28 @@ class ChargeTests(BillingCase):
         self.assertEqual([row[:4] for row in self.rows(enc)], [('not_charged', 0, 'interrupted', 1),
                                                                 ('document_charge', -800, '', 1)])
 
+    def test_a_resumed_round_that_then_fails_gets_its_failed_row_after_its_interruption(self):
+        # refutation BC-r1-2-5: one row key a round number, so a round that ended a second time kept its first end's
+        # sentence - "was interrupted" for a review that could not finish - and the failure was never written
+        enc = self.upload()
+        self.end(enc, Round.CANCELLED)  # the worker stopped: interrupted
+        self.round(enc, 1, Round.QUEUED)  # jobs.resume queues the same round again
+        self.end(enc, Round.FAILED, 1)
+        self.assertEqual([row[:4] for row in self.rows(enc)], [('not_charged', 0, 'interrupted', 1),
+                                                                ('not_charged', 0, 'failed', 1)])
+        with self.assertNoLogs('studio.billing', 'ERROR'):
+            billing.settle_soon(enc.pk)
+            self.assertEqual(billing.sweep()['documents'], 0)
+        self.assertEqual(len(self.rows(enc)), 2)
+        self.assertEqual(self.figs().held_cents, 0)
+        # and a missed settle of that failure is the sweep's to write
+        other = self.upload()
+        self.end(other, Round.CANCELLED)
+        self.round(other, 1, Round.QUEUED)
+        self.round(other, 1, Round.FAILED)  # its settle was missed
+        self.assertEqual(billing.sweep()['not_charged'], 1)
+        self.assertEqual([row[2] for row in self.rows(other)], ['interrupted', 'failed'])
+
     def test_later_rounds_are_free_and_write_nothing(self):
         enc = self.upload()
         self.end(enc, Round.DONE)
@@ -613,7 +635,7 @@ class MonthlyTests(BillingCase):
         self.assertEqual(self.rows(late)[0][4:], (True, date(2026, 12, 1)))
 
 
-# --- where a payment goes: the credit in use first (R4-3), then the bills still owed, then the balance -----------------
+# --- where a payment goes: the credit in use first (R4-3), then the bills still owed, then the balance ----------------
 
 class PaymentOrderTests(BillingCase):
     """Refutation BC-r1-0-1 and BC-r1-2-2: a payment repaid a bill before the credit in use, so credit used before a
@@ -860,7 +882,7 @@ class ActTests(BillingCase):
         self.assertEqual((event.actor_id, event.data), (self.owner.pk, {'from': 'prepaid', 'to': 'monthly'}))
 
 
-# --- a bill's figures after a refund split off a part-paid bill (refutation BC-r1-0-4, BC-r1-2-6) ------------------------
+# --- a bill's figures after a refund split off a part-paid bill (refutation BC-r1-0-4, BC-r1-2-6) ---------------------
 
 class SplitRefundBillTests(BillingCase):
     """A refund off a part-paid bill comes off it up to what it still owes, the rest into the balance; the bill's own
