@@ -10800,3 +10800,62 @@ test('R4 (CU): the record bundle\'s button, disabled while it is made, gets the 
     });
   }
 });
+
+// app.js's own boot (as bootPage) on a phone-width page whose elements record their listeners: the shell's .main-shell
+// and .brand answer their class selectors, and a control in the inert part of the page cannot take the focus, as in a
+// browser (the menu button is in .main-shell)
+function bootDrawerPage() {
+  const heard = new Map();
+  const listen = key => (type, fn) => heard.set(`${key} ${type}`, [...(heard.get(`${key} ${type}`) || []), fn]);
+  const fire = (name, event = {}) => {
+    assert.ok(heard.has(name), `the page listens for ${name}`);
+    for (const fn of heard.get(name)) fn(event);
+  };
+  const elements = new Map();
+  const make = (key, extra = {}) => fakeElement({ id: key, innerHTML: '', style: {}, getAttribute: () => null, removeEventListener() {}, contains: () => false,
+    closest: () => null, querySelector: () => null, querySelectorAll: () => [], append() {}, appendChild() {}, insertBefore() {}, replaceChildren() {}, remove() {},
+    addEventListener: listen(key), ...extra });
+  const element = key => {
+    if (!elements.has(key)) elements.set(key, make(key));
+    return elements.get(key);
+  };
+  const shell = element('.main-shell');
+  const inert = () => Object.hasOwn(shell.attributes, 'inert');
+  const document = { readyState: 'complete', cookie: '', title: '', hidden: false, activeElement: null, documentElement: { dataset: {} },
+    querySelector: selector => (/^(?:#[\w-]+|\.main-shell|\.brand)$/.test(selector) ? element(selector.replace(/^#/, '')) : null), querySelectorAll: () => [],
+    addEventListener: listen('document'), removeEventListener() {}, createElement: () => make(`made-${elements.size}`) };
+  document.body = Object.assign(element('body'), { dataset: { sessionJson: JSON.stringify(fixture('session.json')), session: 's1', idleSeconds: '900', capSeconds: '43200', warningSeconds: '120' } });
+  element('menuButton').focus = function focus() { if (!inert()) document.activeElement = this; };
+  element('.brand').focus = function focus() { document.activeElement = this; };
+  const location = { hash: '#documents', pathname: '/', protocol: 'https:', href: 'https://page.invalid/#documents', assign() {}, reload() {} };
+  const media = query => ({ matches: query === app.NARROW, addEventListener: listen(`media ${query}`) });
+  const window = { location, addEventListener: listen('window'), removeEventListener() {}, matchMedia: media, scrollTo() {}, scrollY: 0 };
+  const context = vm.createContext({ module: { exports: {} }, window, document, location, navigator: {}, URL, Blob, crypto: globalThis.crypto, TextEncoder,
+    console, queueMicrotask, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, fetch: () => new Promise(() => {}) });
+  vm.runInContext(fs.readFileSync(BUNDLE, 'utf8'), context, { filename: BUNDLE });
+  return { fire, element, document, inert };
+}
+
+test('R4 (CU): the open phone drawer holds the focus - the rest of the page is inert - and every way it closes makes the page live again, the focus back on the menu button (CU-r2-1-4)', () => {
+  const page = bootDrawerPage();
+  const { fire, element, document } = page;
+  const open = () => {
+    fire('menuButton click');
+    assert.equal(element('sidebar').classList.contains('open'), true, 'the drawer is open');
+    assert.equal(page.inert(), true, 'the view and the top bar under it take no focus');
+    assert.deepEqual([element('sidebar').inert, document.activeElement], [false, element('.brand')], 'the drawer takes it');
+  };
+  assert.equal(page.inert(), false, 'closed at first: the page is live');
+  for (const [how, close] of [['Escape', () => fire('document keydown', { key: 'Escape' })], ['the backdrop', () => fire('sidebarBackdrop click')],
+    ['a link in it (the route)', () => fire('window hashchange')], ['a window widened past the phone width', () => fire(`media ${app.NARROW} change`)]]) {
+    open();
+    close();
+    assert.equal(element('sidebar').classList.contains('open'), false, how);
+    assert.equal(page.inert(), false, `${how}: the page is live again`);
+    assert.equal(document.activeElement, element('menuButton'), `${how}: the focus back on the menu button`);
+  }
+  // the menu button pressed again closes it as well
+  open();
+  fire('menuButton click');
+  assert.equal(page.inert(), false, 'pressed again: live');
+});

@@ -2252,6 +2252,7 @@ function closeNavigation() {
   const wasOpen = $('#sidebar').classList.contains('open');
   $('#sidebar').classList.remove('open');
   $('#sidebarBackdrop').hidden = true;
+  $('.main-shell')?.removeAttribute('inert');  // first: the menu button is in it
   $('#menuButton').setAttribute('aria-expanded', 'false');
   $('#sidebar').inert = window.matchMedia(NARROW).matches;
   if (wasOpen) $('#menuButton').focus({ preventScroll: true });
@@ -5836,6 +5837,7 @@ function boot() {
     const open = !$('#sidebar').classList.contains('open');
     $('#sidebar').classList.toggle('open', open);
     $('#sidebarBackdrop').hidden = !open;
+    $('.main-shell')?.toggleAttribute('inert', open);  // the drawer holds the focus (CU-r2-1-4)
     $('#menuButton').setAttribute('aria-expanded', String(open));
     $('#sidebar').inert = !open && window.matchMedia(NARROW).matches;
     if (open) $('.brand').focus();
