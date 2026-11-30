@@ -955,7 +955,7 @@ def spending(now=None, range_=DEFAULT_RANGE) -> dict:
         'upload_rows': [('First pass: the round an upload starts', figures['first_pass']),
                         ('Each answers round: after answers or a date correction', figures['answers']),
                         ('A retry', figures['retry']),
-                        ('One document: its rounds in this range', figures['document'])],
+                        ('One document: its runs in this range', figures['document'])],
     }
 
 

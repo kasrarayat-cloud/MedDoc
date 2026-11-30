@@ -42,7 +42,7 @@
 
 <section class="card" aria-labelledby="upload-title">
   <h2 id="upload-title">Cost of one upload</h2>
-  <p class="muted">Over {% if days_window %}the last {{ days_window }} days{% else %}every day since the start{% endif %}, from recorded runs only: a round's cost is the known cost of its runs, and a round or a document with a run of unknown cost is left out. Each median is the middle value, never a total divided by a count. With ICD-10-CM on, one coding review reads the codes and the diagnoses in the same requests, so there is one cost per document: no ICD-10-CM share is split out.</p>
+  <p class="muted">Over {% if days_window %}the last {{ days_window }} days{% else %}every day since the start{% endif %}, from recorded runs only: a round's cost is the known cost of its runs sent in this range, and a round or a document with a run of unknown cost is left out. Each median is the middle value, never a total divided by a count. With ICD-10-CM on, one coding review reads the codes and the diagnoses in the same requests, so there is one cost per document: no ICD-10-CM share is split out.</p>
   <div class="scroll"><table>
     <thead><tr><th>What</th><th class="num">Counted</th><th class="num">Lowest (USD)</th><th class="num">Median (USD)</th><th class="num">Highest (USD)</th></tr></thead>
     <tbody>
