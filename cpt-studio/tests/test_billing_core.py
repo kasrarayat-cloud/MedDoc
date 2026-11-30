@@ -1282,3 +1282,140 @@ class PipelineTests(r.CustomerCase, TestCase):
             self.code_round(enc)
         self.assertEqual(Round.objects.get(encounter=enc).state, Round.DONE)
         self.assertEqual(self.ledger(enc), [('not_charged', 0, 'stopped', 1), ('document_charge', -800, '', 1)])
+
+
+class _WorkerKilled(BaseException):
+    """The worker process dying between two of its statements (no handler in studio.jobs catches it)."""
+
+
+@override_settings(BILLING='enforce')
+class StopWindowTests(r.CustomerCase, TestCase):
+    """Refutations BC-r2-2-0 and BC-r2-2-1, on the real path (POST upload, stop and retry; claim_next, run_job and the
+    real stage with the FakeCoder; mark_stale at a restart): a member's Stop can be recorded on a code job after that
+    job's round has ended - studio.jobs stamps any job still queued or running, run_job saves the job only after the
+    round's end write, and a dead worker leaves it running - and a second Stop rewrites the first one's time. So a
+    round's Stop is a stop request on a code job MADE in that round's life, whenever the request itself came."""
+
+    def uploaded(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client_for(self.reviewer).post('/api/encounters', {'text': f.NOTE,
+                                                                               'synthetic_attestation': 'yes'})
+        self.assertEqual(response.status_code, 201, response.content)
+        return models.Encounter.objects.get(pk=response.json()['id'])
+
+    def stop(self, enc, user=None):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client_for(user or self.reviewer).post(f'/api/encounters/{enc.pk}/stop').status_code
+
+    def retry(self, enc):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client_for(self.reviewer).post(f'/api/encounters/{enc.pk}/retry')
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def unreadable(self):
+        """A coder whose reader answer cannot be read: the stage writes the round failed (jobs._fail)."""
+        return self.use(f.FakeCoder(reader=f.succeeded(f.message([f.text_block('No JSON at all.')]))))
+
+    def run_failing(self, enc):
+        self.unreadable()
+        with self.captureOnCommitCallbacks(execute=True):
+            jobs.run_job(jobs.claim_next())
+        self.assertEqual(Round.objects.get(encounter=enc, number=1).state, Round.FAILED)
+
+    def expire_next(self):
+        """The next queued job claimed after its deadline: claim_next cancels it with its round; run_job refreshes."""
+        later = timezone.now() + jobs.QUEUE_DEADLINE + timedelta(seconds=1)
+        with mock.patch('django.utils.timezone.now', return_value=later), self.captureOnCommitCallbacks(execute=True):
+            job = jobs.claim_next()
+            jobs.run_job(job)
+        self.assertEqual(job.state, models.Job.CANCELLED)
+
+    def endings(self, enc):
+        return [(row.round_number, row.reason) for row in
+                Ledger.objects.filter(encounter=enc, kind='not_charged').order_by('created_at', 'id')]
+
+    def test_a_stop_recorded_after_its_round_failed_is_never_the_next_rounds(self):
+        enc = self.uploaded()
+        self.unreadable()
+        real_fail, seen = jobs._fail, {}
+
+        def fail_then_stop(round_, kind, **kwargs):
+            try:
+                real_fail(round_, kind, **kwargs)
+            except jobs.StageFailure:  # round 1 written failed; its job reads running until run_job saves it
+                seen['job'] = models.Job.objects.get(encounter=enc, kind=jobs.CODE).state
+                seen['stop'] = self.client_for(self.reviewer).post(f'/api/encounters/{enc.pk}/stop').status_code
+                raise
+        with mock.patch.object(jobs, '_fail', fail_then_stop), self.captureOnCommitCallbacks(execute=True):
+            jobs.run_job(jobs.claim_next())
+        self.assertEqual(seen, {'job': models.Job.RUNNING, 'stop': 200})
+        self.retry(enc)
+        self.expire_next()  # round 2 expires in the queue: nobody stopped it
+        self.assertEqual(self.endings(enc), [(1, 'failed'), (2, 'interrupted')])
+
+    def test_a_stop_while_a_dead_workers_failed_round_still_reads_running_is_never_the_next_rounds(self):
+        enc = self.uploaded()
+        self.unreadable()
+        with self.captureOnCommitCallbacks(execute=True):
+            job = jobs.claim_next()
+            with self.assertRaises(jobs.StageFailure):
+                jobs.STAGES[jobs.CODE](job)  # round 1 written failed; the worker dies before run_job's save
+        self.assertEqual(self.stop(enc), 200)  # a page loaded earlier, or an API client: the job reads running
+        with self.captureOnCommitCallbacks(execute=True):
+            jobs.mark_stale(startup=True)  # the worker's restart
+        self.retry(enc)
+        self.expire_next()
+        self.assertEqual(self.endings(enc), [(1, 'failed'), (2, 'interrupted')])
+
+    def test_a_second_stop_after_the_rounds_cancel_write_keeps_it_stopped(self):
+        enc = self.uploaded()
+        job = jobs.claim_next()
+        self.assertEqual(self.stop(enc), 200)  # the stage sees it before its first send: StageCancelled
+        real_update, seen = jobs._update_round, []
+
+        def update_then_stop(round_, **fields):
+            real_update(round_, **fields)
+            if fields.get('state') == Round.CANCELLED and not seen:
+                seen.append(models.Job.objects.get(pk=job.pk).state)
+                seen.append(self.client_for(self.reviewer).post(f'/api/encounters/{enc.pk}/stop').status_code)
+        with mock.patch.object(jobs, '_update_round', update_then_stop), self.captureOnCommitCallbacks(execute=True):
+            jobs.run_job(job)
+        self.assertEqual(seen, [models.Job.RUNNING, 200])  # the second Stop rewrote the job's stop time
+        self.assertEqual(self.endings(enc), [(1, 'stopped')])
+
+    def test_a_stop_by_the_api_after_a_dead_workers_cancel_write_keeps_the_round_stopped(self):
+        enc = self.uploaded()
+        job = jobs.claim_next()
+        self.assertEqual(self.stop(enc), 200)
+        real_update = jobs._update_round
+
+        def update_then_die(round_, **fields):
+            real_update(round_, **fields)
+            if fields.get('state') == Round.CANCELLED:
+                raise _WorkerKilled()
+        with mock.patch.object(jobs, '_update_round', update_then_die), self.assertRaises(_WorkerKilled):
+            jobs.run_job(job)
+        self.assertEqual(models.Job.objects.get(pk=job.pk).state, models.Job.RUNNING)
+        self.assertEqual(self.stop(enc, self.agent), 200)  # an API client (the agent account), or a page loaded earlier
+        with self.captureOnCommitCallbacks(execute=True):
+            billing.worker_start()  # run_worker's hook, then jobs.work's first sweep
+            jobs.mark_stale(startup=True)
+        self.assertEqual(self.endings(enc), [(1, 'stopped')])
+
+    def test_the_controls_a_stop_in_a_rounds_own_life_reads_stopped_and_none_interrupted(self):
+        running = self.uploaded()  # a Stop while round 1 runs
+        job = jobs.claim_next()
+        self.assertEqual(self.stop(running), 200)
+        with self.captureOnCommitCallbacks(execute=True):
+            jobs.run_job(job)
+        self.assertEqual(self.endings(running), [(1, 'stopped')])
+        queued = self.uploaded()  # round 1 fails; a Stop in round 2's own queue life
+        self.run_failing(queued)
+        self.retry(queued)
+        self.assertEqual(self.stop(queued), 200)
+        self.assertEqual(self.endings(queued), [(1, 'failed'), (2, 'stopped')])
+        expired = self.uploaded()  # round 1 fails; round 2 expires with no Stop
+        self.run_failing(expired)
+        self.retry(expired)
+        self.expire_next()
+        self.assertEqual(self.endings(expired), [(1, 'failed'), (2, 'interrupted')])
