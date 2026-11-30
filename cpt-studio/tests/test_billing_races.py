@@ -3,15 +3,17 @@ released together by a barrier. The account's row lock (taken first by every wri
 are what keep one row. Synthetic data only."""
 from __future__ import annotations
 
+import os
 import threading
 import time
 import uuid
+from unittest import mock
 
 from django.db import OperationalError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
-from studio import billing, decisions, intake, models
+from studio import audit, billing, decisions, disposal, intake, models
 from tests.support import coding as f
 
 Round = models.CodingRound
@@ -265,3 +267,34 @@ class RaceTests(TransactionTestCase):
         # whichever runs first: the bill never paid beyond what it asks, and the refund's $8 kept
         self.assertLessEqual(paid, asked)
         self.assertEqual(billing.figures(account).balance_cents, 800)
+
+    def test_a_settle_waiting_on_the_accounts_lock_while_its_document_is_destroyed_still_charges_it(self):
+        # refutations BC-r2-1-0 (a) and BC-r2-0-0: the worker's settle of a round just written done waits on the
+        # account's lock (an upload, a restart guard, an act or the sweep holds it) while an operator's ruled
+        # destruction of the document - which takes no account lock - deletes its rounds and commits; the settle then
+        # found no round, wrote nothing and logged nothing, and the sweep could never find the document again
+        enc = self.upload(self.reviewer)
+        round_, now = Round.objects.get(encounter=enc), timezone.now()
+        Round.objects.filter(pk=round_.pk).update(state=Round.DONE, finished_at=now)  # the worker's done write
+        audit.record(self.ws, 'coding.round_done', encounter=enc, round=str(round_.pk), codes=0, questions=0)
+        models.Job.objects.filter(encounter=enc).update(state=models.Job.SUCCEEDED, finished_at=now)
+        account = billing.account_for(self.ws)
+        executed = []
+        with mock.patch.dict(os.environ, {disposal.SWITCH_STATE_VARIABLE: disposal.SWITCH_IDLE}):
+            planned = disposal.plan(disposal.document_scope(enc.pk), by='Synthetic Operator',
+                                    reason='Synthetic: uploaded to the wrong practice.')
+            with transaction.atomic():
+                models.BillingAccount.objects.select_for_update().get(pk=account.pk)
+                settler = in_a_thread(lambda: billing.settle_soon(enc.pk))
+                self.assertTrue(waiting_on_a_lock(1), 'the settle never waited on the account')
+                destroyer = in_a_thread(lambda: executed.append(disposal.execute(
+                    planned.pk, by='Synthetic Operator', approved_by='Synthetic Approver',
+                    authorization_ref='docs/foundation/mutations/synthetic-disposal.md@0000000')[0].stage))
+                destroyer.join(timeout=120)
+                self.assertEqual(executed, [models.DisposalEvent.COMPLETED])  # committed while the settle waited
+            settler.join(timeout=60)
+        close_old_connections()
+        self.assertEqual(Round.objects.filter(encounter=enc).count(), 0)
+        self.assertEqual(list(models.LedgerEntry.objects.filter(encounter=enc).values_list('kind', 'amount_cents')),
+                         [('document_charge', -800)])
+        self.assertEqual(billing.figures(account).held_cents, 0)

@@ -10,19 +10,23 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import io
+import os
 import re
+import tempfile
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from unittest import mock
 
-from django.db import connection, transaction
+from django.core.management import call_command
+from django.db import OperationalError, connection, transaction
 from django.db.models.expressions import Col
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import billing, jobs, maintenance, models, state
+from studio import audit, billing, disposal, jobs, maintenance, models, state
 from tests.support import coding as f
 from tests.support import rounds as r
 
@@ -1168,12 +1172,15 @@ class RoundColumnsTests(BillingCase):
     top, in a subquery under any alias (U0, V0...), in a join or in a prefetch - is recorded by its model (Col.as_sql,
     the one place Django compiles a column): a coding round's are within number, state and finished_at (and the
     encounter_id it filters by), a code job's within kind, encounter_id, stop_requested_at and created_at (when the
-    jobs carrying a stop request were made). Every public function of billing is driven, on a ledger holding each
-    kind of row. A regex over the statements' text saw only the bare table's columns - 10 of the 44 statements hold
-    the rounds as an aliased subquery - and a query that loads whole rows names none of their content in billing's
-    source, so SourceRuleTests' scan of names cannot see it either."""
+    jobs carrying a stop request were made), and an audit row's within event, encounter_id and created_at (a
+    destroyed document's done round, as its kept coding.round_done row records it: refutation BC-r2-3-2 - never the
+    row's data, which holds the round's counts). Every public function of billing is driven, on a ledger holding
+    each kind of row and a destroyed document. A regex over the statements' text saw only the bare table's columns -
+    10 of the 44 statements hold the rounds as an aliased subquery - and a query that loads whole rows names none of
+    their content in billing's source, so SourceRuleTests' scan of names cannot see it either."""
     ALLOWED = {'studio_codinground': {'number', 'state', 'finished_at', 'encounter_id'},
-               'studio_job': {'kind', 'encounter_id', 'stop_requested_at', 'created_at'}}
+               'studio_job': {'kind', 'encounter_id', 'stop_requested_at', 'created_at'},
+               'studio_auditevent': {'event', 'encounter_id', 'created_at'}}
 
     def test_billing_selects_three_fields_of_a_round_and_nothing_else(self):
         named = {table: set() for table in self.ALLOWED}
@@ -1193,16 +1200,23 @@ class RoundColumnsTests(BillingCase):
             with billing.restart_guard(enc):
                 pass
 
-        failed, done = read(self.upload), read(self.upload)  # check_upload and record_billable
-        self.round(failed, 1, Round.FAILED)
+        read(lambda: self.bonus(800))  # room for a third document
+        failed, done, destroyed = read(self.upload), read(self.upload), read(self.upload)  # check_upload, record_
+        self.round(failed, 1, Round.FAILED)  # billable
         self.round(done, 1, Round.DONE)
+        self.round(destroyed, 1, Round.DONE)  # and its audit row as studio.jobs writes it, then its destruction
+        audit.record(self.ws, 'coding.round_done', encounter=destroyed,
+                     round=str(Round.objects.get(encounter=destroyed).pk), codes=1, questions=0)
+        disposal.destroy(disposal.document_scope(destroyed.pk))
         read(lambda: billing.settle_soon(failed.pk))  # its not-charged row
+        read(lambda: billing.settle_soon(destroyed.pk))  # its charge, from the kept audit row
         read(lambda: restart(failed))  # not yet charged, under enforce
         read(billing.sweep)  # the safety net settles the other: its charge
         read(lambda: billing.check_upload(self.membership()))
         read(lambda: (billing.figures(self.account()), billing.figures_for(self.ws)))
-        self.assertEqual(sorted(Ledger.objects.filter(encounter__in=(failed, done)).values_list('kind', flat=True)),
-                         [billing.DOCUMENT_CHARGE, billing.NOT_CHARGED])
+        self.assertEqual(sorted(Ledger.objects.filter(encounter__in=(failed, done, destroyed))
+                                .values_list('kind', flat=True)),
+                         [billing.DOCUMENT_CHARGE, billing.DOCUMENT_CHARGE, billing.NOT_CHARGED])
         account, charge = self.account(), Ledger.objects.get(encounter=done, kind=billing.DOCUMENT_CHARGE)
         read(lambda: self.pay(4000, account=account))
         read(lambda: self.bonus(800))
@@ -1214,7 +1228,10 @@ class RoundColumnsTests(BillingCase):
         read(billing.worker_start)
         self.assertEqual(sorted(set(Ledger.objects.values_list('kind', flat=True))),
                          sorted(set(billing.LEDGER_KINDS)))  # every kind of row was written and read
-        self.assertTrue(all(named.values()), named)  # the recording saw billing read rounds and jobs
+        # no bill closed here, so _overdue_bills - which reads billing's own overdue event's period, never a coding
+        # event's data - sent no statement: an audit row's columns are the trace's alone
+        self.assertEqual(models.MonthlyBill.objects.count(), 0)
+        self.assertTrue(all(named.values()), named)  # the recording saw billing read rounds, jobs and audit rows
         for table, allowed in self.ALLOWED.items():
             self.assertLessEqual(named[table], allowed, (table, sorted(named[table] - allowed)))
 
@@ -1449,3 +1466,163 @@ class StopWindowTests(r.CustomerCase, TestCase):
         self.retry(expired)
         self.expire_next()
         self.assertEqual(self.endings(expired), [(1, 'failed'), (2, 'interrupted')])
+
+
+@override_settings(BILLING='enforce')
+class DestroyedBeforeSettleTests(r.CustomerCase, TestCase):
+    """Refutations BC-r2-0-0, BC-r2-1-0 and BC-r2-3-2, on the real paths (POST upload under enforce; the worker's stage
+    with the FakeCoder and its commit hooks; the ruled act - dispose --plan --encounter, then --execute by two people,
+    told by the installer's environment that nothing is installing): a billable document whose first review finished
+    and which is destroyed before its charge row is written - billing off (a same-revision app, or release 3 serving
+    after a switch-back), its settle failing until the next sweep, or a settle waiting on the account's lock - stays
+    held and is charged once. The disposal deletes its rounds and jobs and keeps its audit rows (OWNER DECISION D25),
+    so the coding.round_done row it kept is its done round's trace; billing reads its event, encounter and time."""
+
+    def setUp(self):
+        super().setUp()
+        self.scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(self.scratch.cleanup)
+        self.operator = f.user('synthetic-destroy-operator')
+
+    def uploaded(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client_for(self.reviewer).post('/api/encounters', {'text': f.NOTE,
+                                                                               'synthetic_attestation': 'yes'})
+        self.assertEqual(response.status_code, 201, response.content)
+        enc = models.Encounter.objects.get(pk=response.json()['id'])
+        self.assertTrue(models.BillableDocument.objects.filter(encounter=enc).exists())
+        return enc
+
+    def code(self, enc, *, readable=True):
+        """The queued round run by the worker's real stage, its commit hooks run - under the caller's billing mode."""
+        if readable:
+            self.use(f.FakeCoder(reader=f.succeeded(r.reader_message(r.READER)),
+                                 checker=f.succeeded(r.checker_message(r.CHECKER))))
+        else:  # an unreadable answer: the stage writes the round failed
+            self.use(f.FakeCoder(reader=f.succeeded(f.message([f.text_block('No JSON at all.')]))))
+        with self.captureOnCommitCallbacks(execute=True):
+            job = jobs.claim_next()
+            self.assertEqual(job.encounter_id, enc.pk)
+            jobs.run_job(job)
+        return state.latest_round(enc)
+
+    def command(self, *args):
+        out = io.StringIO()
+        call_command('dispose', *args, stdout=out)
+        return out.getvalue()
+
+    def destroy(self, enc):
+        """The ruled act as the installer's --phase manage runs it: a plan, then its execution by two people."""
+        reason = Path(self.scratch.name) / f'reason-{uuid.uuid4().hex}.txt'
+        reason.write_text('Synthetic: uploaded to the wrong practice.', encoding='utf-8')
+        self.command('--plan', '--encounter', str(enc.pk), '--by', 'Synthetic Operator', '--reason-file', str(reason))
+        plan = models.DisposalEvent.objects.filter(stage=models.DisposalEvent.PLANNED).latest('created_at')
+        with mock.patch.dict(os.environ, {disposal.SWITCH_STATE_VARIABLE: disposal.SWITCH_IDLE}):
+            self.command('--execute', '--plan', str(plan.pk), '--by', 'Synthetic Operator', '--approved-by',
+                         'Synthetic Approver', '--authorization-ref',
+                         'docs/foundation/mutations/synthetic-disposal.md@0000000')
+        self.assertEqual(models.DisposalEvent.objects.filter(stage=models.DisposalEvent.COMPLETED).latest(
+            'created_at').encounter_ids, [str(enc.pk)])
+        self.assertEqual((Round.objects.filter(encounter=enc).count(), models.Job.objects.filter(encounter=enc).count()),
+                         (0, 0))  # its rounds and jobs deleted; its billable row, ledger and audit rows kept
+
+    def money(self):
+        figures = billing.figures(billing.account_for(self.ws))
+        return figures.balance_cents, figures.held_cents, figures.available_cents
+
+    def rows(self, enc):
+        return [(row.kind, row.amount_cents, row.reason, row.round_number)
+                for row in Ledger.objects.filter(encounter=enc).order_by('created_at', 'id')]
+
+    def bonus(self, cents=800):
+        billing.give_bonus(billing.account_for(self.ws, create=True), amount_cents=cents, reason='goodwill', note='',
+                           by=self.operator, requested_by='Dr Synthetic, by phone', nonce=str(uuid.uuid4()))
+
+    def test_a_document_reviewed_while_billing_is_off_then_destroyed_is_charged_when_billing_returns(self):
+        destroyed, kept = self.uploaded(), self.uploaded()  # nothing paid: the $16 of credit, both held
+        self.assertEqual(self.money(), (0, 1600, 0))
+        with override_settings(BILLING='off'):  # release 3 serving after a switch-back, or app --billing off
+            self.assertEqual([self.code(enc).state for enc in (destroyed, kept)], [Round.DONE, Round.DONE])
+            self.destroy(destroyed)  # a misfiled document, destroyed in the window
+        self.assertEqual(Ledger.objects.count(), 0)
+        self.assertEqual(self.money(), (0, 1600, 0))  # its hold stays through the destruction: its charge is owed
+        billing.worker_start()  # billing back: the worker's startup sweep
+        billing.sweep()  # and a tick's
+        self.assertEqual(self.rows(destroyed), [('document_charge', -800, '', None)])  # its round's number went with it
+        self.assertEqual(self.rows(kept), [('document_charge', -800, '', 1)])
+        self.assertEqual(self.money(), (-1600, 0, 0))
+        with self.captureOnCommitCallbacks(execute=True):
+            third = self.client_for(self.reviewer).post('/api/encounters', {'text': f.NOTE,
+                                                                            'synthetic_attestation': 'yes'})
+        self.assertEqual((third.status_code, third.json()['details']), (409, {'billing': 'funds'}))
+
+    def test_a_document_whose_settle_failed_then_destroyed_is_charged_by_the_next_sweep(self):
+        self.bonus(800)
+        enc = self.uploaded()
+        failing = mock.patch.object(billing, '_settle', side_effect=OperationalError('synthetic: settle failed'))
+        with failing, self.assertLogs('studio.billing', 'ERROR'):
+            self.assertEqual(self.code(enc).state, Round.DONE)  # its settle fails, logged
+            self.assertEqual(billing.sweep()['failed'], 1)  # and a tick's sweep
+        self.destroy(enc)  # before the next tick
+        self.assertEqual(self.money(), (800, 800, 1600))  # still held: its charge is owed
+        self.assertEqual(billing.sweep()['charged'], 1)
+        self.assertEqual(self.rows(enc), [('document_charge', -800, '', None)])
+        self.assertEqual(self.money(), (0, 0, 1600))
+        with self.assertNoLogs('studio.billing', 'ERROR'):
+            self.assertEqual(billing.sweep()['documents'], 0)  # once
+            billing.settle_soon(enc.pk)
+        self.assertEqual(len(self.rows(enc)), 1)
+
+    def test_a_monthly_document_reviewed_in_the_window_then_destroyed_goes_on_its_bill(self):
+        billing.change_method(billing.account_for(self.ws, create=True), method=billing.MONTHLY, by=self.reviewer)
+        enc = self.uploaded()
+        with override_settings(BILLING='off'):
+            self.code(enc)
+            self.destroy(enc)
+        billing.worker_start()
+        period = billing.bill_period(timezone.now())
+        self.assertEqual([(row.kind, row.amount_cents, row.on_bill, row.bill_period)
+                          for row in Ledger.objects.filter(encounter=enc)], [('document_charge', -800, True, period)])
+        bill = billing.figures(billing.account_for(self.ws)).open_bill
+        self.assertEqual((bill.documents, bill.amount_cents), (1, 800))
+
+    def test_a_retry_that_finishes_in_the_window_then_destroyed_is_charged_at_that_round(self):
+        enc = self.uploaded()
+        self.assertEqual(self.code(enc, readable=False).state, Round.FAILED)  # under enforce: its failed row
+        with override_settings(BILLING='off'):
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client_for(self.reviewer).post(f'/api/encounters/{enc.pk}/retry')
+            self.assertEqual(response.status_code, 201, response.content)
+            self.assertEqual(self.code(enc).state, Round.DONE)
+            self.destroy(enc)
+        billing.worker_start()
+        self.assertEqual(self.rows(enc), [('not_charged', 0, 'failed', 1), ('document_charge', -800, '', None)])
+
+    def test_the_controls_a_charged_document_stays_charged_once_and_one_never_billable_gets_nothing(self):
+        charged = self.uploaded()
+        self.code(charged)  # settled by its hook: charged before its destruction
+        self.destroy(charged)
+        billing.worker_start()
+        billing.sweep()
+        self.assertEqual(self.rows(charged), [('document_charge', -800, '', 1)])
+        with override_settings(BILLING='off'):  # an upload while billing is off: never billable
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client_for(self.reviewer).post('/api/encounters', {'text': f.NOTE,
+                                                                                   'synthetic_attestation': 'yes'})
+            never = models.Encounter.objects.get(pk=response.json()['id'])
+            self.code(never)
+            self.destroy(never)
+        billing.worker_start()
+        self.assertEqual(self.rows(never), [])
+        self.assertEqual(self.money(), (-800, 0, 800))
+
+    def test_a_document_whose_only_round_failed_in_the_window_then_destroyed_owes_nothing_and_gets_no_row(self):
+        # the declared limit (NEEDS): its not-charged row (amount 0) is not written - its ending cannot be told once
+        # its rounds and jobs are gone - and no money moves: nothing was owed, and its hold ends with the destruction
+        enc = self.uploaded()
+        with override_settings(BILLING='off'):
+            self.assertEqual(self.code(enc, readable=False).state, Round.FAILED)
+            self.destroy(enc)
+        billing.worker_start()
+        self.assertEqual(self.rows(enc), [])
+        self.assertEqual(self.money(), (0, 0, 1600))

@@ -1,12 +1,14 @@
 """Release 4, lane BC: billing's invariants over random sequences (seeded, so a failure names its sequence) of uploads,
 round ends (done, failed, stopped), retries, resumes, answers, bonuses, payments, refunds, method changes, credit
-limits and billing's mode switched between off, record and enforce. After every step, recomputed here from the rows
-and never through studio.billing's own sums:
+limits, a document's destruction by the ruled act (studio.disposal.destroy: its rounds and jobs deleted, its billing
+and audit rows kept - refutation BC-r2-3-2) and billing's mode switched between off, record and enforce. After every
+step, recomputed here from the rows and never through studio.billing's own sums:
 
 - the balance is the sum of the amounts not on a bill, and no bill is ever paid beyond what it asks;
 - a billable document has at most one charge, never a row after its charged round, and an unbillable one no row;
 - what is held is the prepaid price of every billable document not charged whose latest round is queued or running, or
-  one of whose rounds is written done (whatever a later round did); what was paid in total is the sum of the payments;
+  one of whose rounds is written done (whatever a later round did, and when a destruction deleted it: this sequence
+  knows); what was paid in total is the sum of the payments;
 - under enforce an upload or a restart of a document not yet charged is admitted only when what is available (without
   its own hold) covers its price - and refused only when it does not, or a bill is overdue - what is available, and
   the limit in force (the account's own, else its tier's by the payments), recomputed here from the rows; and an
@@ -30,7 +32,7 @@ from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from studio import billing, models
+from studio import audit, billing, disposal, models
 from tests.support import coding as f
 
 Round = models.CodingRound
@@ -38,7 +40,7 @@ Ledger = models.LedgerEntry
 SEQUENCES, STEPS = 24, 80
 # weighted so that a practice runs out often enough to meet its refusals: uploads and failures many, money in rarer
 ACTS = ('upload',) * 5 + ('done', 'done', 'fail', 'fail', 'stop', 'retry', 'retry', 'resume', 'answers', 'bonus', 'pay',
-                          'refund', 'method', 'limit', 'mode')
+                          'refund', 'method', 'limit', 'mode', 'destroy')
 
 
 class _Rolled(Exception):
@@ -72,6 +74,9 @@ class PropertyTests(TestCase):
                                       finished_at=now)
             self.stopped.add((enc.pk, round_.number))
         Round.objects.filter(pk=round_.pk).update(state=state, finished_at=timezone.now())
+        if state == Round.DONE:  # its audit row, as studio.jobs writes it after the done write
+            audit.record(self.ws, 'coding.round_done', encounter=enc, round=str(round_.pk), codes=0, questions=0)
+            self.done_docs.add(enc.pk)
         if billing.enabled():
             billing.settle_soon(enc.pk)  # what state.refresh's on_commit hook runs
 
@@ -114,8 +119,11 @@ class PropertyTests(TestCase):
         for document in models.BillableDocument.objects.filter(account=account, method_at_upload='prepaid'):
             states = list(Round.objects.filter(encounter=document.encounter).order_by('number')
                           .values_list('state', flat=True))
-            if (document.encounter_id not in charged and states
-                    and (states[-1] in (Round.QUEUED, Round.RUNNING) or Round.DONE in states)):
+            # a destroyed document's rounds are gone: one of them was written done (this sequence knows) - still owed
+            owed = Round.DONE in states or (document.encounter_id in self.destroyed
+                                            and document.encounter_id in self.done_docs)
+            if document.encounter_id not in charged and ((states and states[-1] in (Round.QUEUED, Round.RUNNING))
+                                                         or owed):
                 held[document.encounter_id] = document.price_cents
         return held
 
@@ -179,6 +187,15 @@ class PropertyTests(TestCase):
                     make = lambda: Round.objects.create(encounter=enc, revision=enc.current_revision, context={},
                                                         number=round_.number + 1, trigger=Round.RETRY)
                 self.restart(enc, make)
+        elif act == 'destroy':
+            # a misfiled document destroyed by the ruled act - never while a round of it is queued or running, which
+            # the disposal refuses (refutation BC-r2-3-2): its rounds and jobs deleted, its billing and audit rows kept
+            candidates = pick((Round.DONE, Round.FAILED, Round.CANCELLED))
+            if candidates:
+                enc = rng.choice(candidates)
+                disposal.destroy(disposal.document_scope(enc.pk))
+                self.destroyed.add(enc.pk)
+                self.seen['destroyed'] += 1
         elif account is None:
             return
         elif act == 'bonus':
@@ -234,7 +251,7 @@ class PropertyTests(TestCase):
             self.assertLessEqual(len(charges), 1)
             if enc.pk not in billable:
                 self.assertEqual(mine, [])
-            if charges:
+            if charges and charges[0].round_number is not None:  # a destroyed document's: no round after it
                 # a resumed round keeps its number: its stop's row and its charge share it; no row comes after it
                 later = [row for row in mine if row.kind == 'not_charged' and row.round_number > charges[0].round_number]
                 self.assertEqual(later, [])
@@ -257,8 +274,12 @@ class PropertyTests(TestCase):
                 continue
             rounds = list(Round.objects.filter(encounter=enc).order_by('number'))
             done = next((round_.number for round_ in rounds if round_.state == Round.DONE), None)
+            # destroyed after a round of it was written done: its rounds are gone, its charge owed all the same
+            traced = enc.pk in self.destroyed and enc.pk in self.done_docs
             charges = [row for row in rows if row.encounter_id == enc.pk and row.kind == 'document_charge']
-            self.assertEqual(len(charges), 1 if done else 0)
+            self.assertEqual(len(charges), 1 if (done or traced) else 0)
+            if charges and charges[0].round_number is None:  # charged after its destruction, from its audit row
+                self.seen['charged from the trace'] += 1
             if charges and (enc.pk, charges[0].round_number) in self.stopped:  # a Stop, a Resume, then done
                 self.seen['stopped then charged'] += 1
             for round_ in rounds:
@@ -276,6 +297,7 @@ class PropertyTests(TestCase):
             with self.subTest(seed=seed):
                 self.rng = random.Random(seed)
                 self.stopped, self.judged = set(), set()  # (encounter, round) a member stopped; rows judged
+                self.destroyed, self.done_docs = set(), set()  # documents destroyed; documents with a done round
                 try:
                     with transaction.atomic():
                         documents, mode = [], self.rng.choice(('record', 'enforce', 'enforce'))
@@ -294,5 +316,6 @@ class PropertyTests(TestCase):
         reached = {'upload refused', 'restart refused', 'unbillable', ('document_charge', False),
                    ('document_charge', True), ('not_charged', False), ('payment', True), ('payment', False),
                    ('refund', False), ('bonus', False), ('method_changed', False), ('credit_limit_changed', False),
-                   ('ended', 'stopped'), ('ended', 'interrupted'), 'stopped then charged'}
+                   ('ended', 'stopped'), ('ended', 'interrupted'), 'stopped then charged', 'destroyed',
+                   'charged from the trace'}
         self.assertEqual({key for key in reached if not self.seen[key]}, set(), dict(self.seen))

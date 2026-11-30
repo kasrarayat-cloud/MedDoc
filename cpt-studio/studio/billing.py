@@ -49,12 +49,15 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
 - **The charge.** A billable document is charged its stored price once, when the first of its rounds to be written done
   is written done, whatever its number or what it holds (codes, questions or none found). Every failed or cancelled
   round before that writes one not-charged row (amount 0: failed, stopped by a member, or interrupted). Later rounds
-  are free and write nothing. A document with no BillableDocument is never charged.
+  are free and write nothing. A document with no BillableDocument is never charged. A document destroyed before its
+  charge row was written is charged all the same, from the coding.round_done audit row its disposal kept
+  (refutations BC-r2-0-0, BC-r2-1-0, BC-r2-3-2); a not-charged row it never got stays unwritten (its ending went
+  with its rounds and jobs - amount 0, no money).
 - **The hold** (a document uploaded under prepaid): its price while it is not charged and its latest round is queued or
   running, or one of its rounds is written done and waiting for its charge row, whatever a later round did (the charge
-  is owed from that done write: refutation BC-r1-0-0). available = balance - held + credit limit (prepaid); credit
-  used = max(0, held - balance), never capped. A prepaid document's charge comes from the balance, which may go below
-  zero.
+  is owed from that done write: refutation BC-r1-0-0), its rounds deleted by a destruction too (the kept audit row:
+  BC-r2-3-2). available = balance - held + credit limit (prepaid); credit used = max(0, held - balance), never
+  capped. A prepaid document's charge comes from the balance, which may go below zero.
 - **Monthly** (a document uploaded under pay as you go): its charge comes from the balance when what the balance holds
   beyond the prepaid holds covers the price, else it goes on the bill of the UTC month its round finished in while that
   month runs - and once that month has ended (its bill closed by the clock, R4-4), or its bill's row is written, on the
@@ -79,8 +82,11 @@ fields of a round - state, number and finished_at - and nothing else of it, and 
 code, diagnosis, question, quote, document, answer or result, and nothing from studio.fable (tests/test_billing_core.
 SourceRuleTests holds the names its source uses, and RoundColumnsTests the round columns its statements select). To
 tell a member's Stop from an interruption it reads when the encounter's code jobs carrying a stop request were made
-(Job.created_at of the jobs whose stop_requested_at is set), which studio.jobs writes - no field of a round. Money is
-integer cents in US dollars; no float, and no AI cost (spend.py's Decimal) enters a billing figure.
+(Job.created_at of the jobs whose stop_requested_at is set), which studio.jobs writes - no field of a round. For a
+destroyed document, whose rounds and jobs its disposal deleted, it reads the event, encounter and time of the
+coding.round_done audit rows the disposal kept - never their data (the round's counts) - an audit row, no field of a
+round (RoundColumnsTests holds those columns too). Money is integer cents in US dollars; no float, and no AI cost
+(spend.py's Decimal) enters a billing figure.
 
 Imports: this module imports studio.models and studio.audit at its top, and studio.paging inside a function; never
 studio.api, studio.customer, studio.intake, studio.operator, studio.console, studio.views, studio.maintenance,
@@ -384,6 +390,13 @@ REQUESTED_BY_CHARS, NOTE_CHARS = 120, 200
 REFERENCE_RE = re.compile(r'[A-Za-z0-9 ._:/#-]{1,60}')
 SWEEP_DOCUMENTS = 500  # billable documents the sweep settles a tick, oldest first; the next tick takes the rest
 OVERDUE_LOOKBACK_DAYS = 31  # the sweep records a bill's overdue event within this many days of its pause day
+# studio.jobs' audit event of a round written done (both of its done writes record it). A disposal deletes a destroyed
+# document's rounds and jobs and keeps its audit rows (OWNER DECISION D25; disposal.KEPT_MODELS), so for a tombstone
+# this row is its done round's only trace: a billable document destroyed after its first review finished and before
+# its charge row was written - billing off, release 3 serving after a switch-back, its settle failing until the next
+# sweep, or a settle waiting on the account's lock - stays held and is charged (refutations BC-r2-0-0, BC-r2-1-0,
+# BC-r2-3-2). Of the row billing reads its event, its encounter and its time; never its data.
+ROUND_DONE_EVENT = 'coding.round_done'
 
 
 def _utc(moment: Optional[datetime]) -> datetime:
@@ -474,17 +487,28 @@ def _ledger_groups(account_id, *, held: bool = False) -> list:
     return list(query)
 
 
+def _destroyed_done(encounter_id=None):
+    """A destroyed document's done rounds as the audit rows its disposal kept record them (ROUND_DONE_EVENT): of
+    ``encounter_id``, else of the outer query's encounter; tombstones only - a live document's rounds are its own
+    record. Reads an audit row's event, encounter and time, and its encounter's destroyed_at."""
+    return models.AuditEvent.objects.filter(
+        encounter_id=OuterRef('encounter_id') if encounter_id is None else encounter_id, event=ROUND_DONE_EVENT,
+        encounter__destroyed_at__isnull=False)
+
+
 def _held_documents(account_id):
     """The account's held documents (CONTRACT P2's hold): uploaded under prepaid, not charged, and either the latest
     round queued or running, or one of its rounds written done and waiting for its charge row - whatever a later round
     did, since the charge is owed from the first done write (refutation BC-r1-0-0: a document whose done round's charge
-    row was not yet written lost its hold once a later round failed, admitting an upload past the credit limit).
-    Reads each round's state and number only."""
+    row was not yet written lost its hold once a later round failed, admitting an upload past the credit limit) - its
+    rounds deleted by a destruction too, through the done round's kept audit row (refutation BC-r2-3-2: the hold ended
+    at the destruction, with no charge). Reads each round's state and number only."""
     latest = (Round.objects.filter(encounter_id=OuterRef('encounter_id')).order_by('-number').values('state')[:1])
     done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)  # its charge is owed
     charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
     return (models.BillableDocument.objects.filter(account_id=account_id, method_at_upload=PREPAID)
-            .annotate(latest_state=Subquery(latest)).filter(Q(latest_state__in=HELD_STATES) | Exists(done))
+            .annotate(latest_state=Subquery(latest))
+            .filter(Q(latest_state__in=HELD_STATES) | Exists(done) | Exists(_destroyed_done()))
             .filter(~Exists(charged)))
 
 
@@ -918,7 +942,8 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
         return counts
     with transaction.atomic():
         account = _locked(document.account_id)
-        encounter = models.Encounter.objects.select_for_update().only('id', 'workspace_id').get(pk=encounter_id)
+        encounter = (models.Encounter.objects.select_for_update().only('id', 'workspace_id', 'destroyed_at')
+                     .get(pk=encounter_id))
         ended = list(Round.objects.filter(encounter_id=encounter_id).order_by('number')
                      .values_list('number', 'state', 'finished_at'))
         written = set(models.LedgerEntry.objects.filter(encounter_id=encounter_id,
@@ -932,6 +957,12 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
                                                       stop_requested_at__isnull=False)
                             .values_list('created_at', flat=True))
         done = next(((number, finished) for number, state_, finished in ended if state_ == Round.DONE), None)
+        if done is None and encounter.destroyed_at is not None:
+            # a tombstone: its rounds were deleted before its charge was written - its first done round is the kept
+            # audit row's, at that row's time, its number gone with it (refutations BC-r2-0-0, BC-r2-1-0, BC-r2-3-2)
+            finished = (_destroyed_done(encounter_id).order_by('created_at')
+                        .values_list('created_at', flat=True).first())
+            done = None if finished is None else (None, finished)
         for index, (number, state_, finished) in enumerate(ended):
             # a failed round is never resumed (a retry starts a new number), so its failure is the round's last end
             # and has a key of its own beside its first stop's or interruption's (refutation BC-r1-2-5: one key a round
@@ -1086,15 +1117,16 @@ def restart_guard(encounter):
 
 def _unsettled(limit: int) -> list:
     """The encounters of billable documents not charged whose rounds owe a row: one written done, one cancelled with no
-    not-charged row, or one failed with no 'failed' row (its stop's or interruption's row, if any, is its first end's) -
-    oldest first."""
+    not-charged row, or one failed with no 'failed' row (its stop's or interruption's row, if any, is its first end's),
+    or - a destroyed document - a done round its kept audit row records (_destroyed_done) - oldest first."""
     charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
     done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)
     row = models.LedgerEntry.objects.filter(kind=NOT_CHARGED, encounter_id=OuterRef(OuterRef('encounter_id')),
                                             round_number=OuterRef('number'))
     unwritten = Round.objects.filter(encounter_id=OuterRef('encounter_id')).filter(
         Q(~Exists(row), state=Round.CANCELLED) | Q(~Exists(row.filter(reason=FAILED_ENDING)), state=Round.FAILED))
-    return list(models.BillableDocument.objects.filter(~Exists(charged)).filter(Q(Exists(done)) | Q(Exists(unwritten)))
+    return list(models.BillableDocument.objects.filter(~Exists(charged))
+                .filter(Q(Exists(done)) | Q(Exists(unwritten)) | Q(Exists(_destroyed_done())))
                 .order_by('created_at', 'id').values_list('encounter_id', flat=True)[:limit])
 
 
