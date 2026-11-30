@@ -405,9 +405,9 @@ test('why uploads are paused follows the server\'s pause reason', () => {
   assert.match(billing.noticesMarkup(bills), /A monthly bill is unpaid past its due date\. Uploads stay paused while any bill past its pause date is not paid in full\. The bill for November 2026, \$16\.00, was due on 15 December 2026\./);
   assert.doesNotMatch(billing.noticesMarkup(bills), /below the price/);
   // already paused: no pause still to come is named; overdue and not yet paused: the day it would pause
-  assert.doesNotMatch(billing.noticesMarkup(bills), /If it is still unpaid/);
-  assert.match(billing.noticesMarkup(monthly({ unpaid_bill: bill({ state: 'overdue' }) })), /data-billing-notice="bill"><p>The bill for November 2026, \$16\.00, was due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid\./);
-  assert.match(billing.billsMarkup([bill({ state: 'overdue' })]), /Overdue: uploads pause from 30 December 2026 while it is unpaid/);
+  assert.doesNotMatch(billing.noticesMarkup(bills), /If it is still not paid in full/);
+  assert.match(billing.noticesMarkup(monthly({ unpaid_bill: bill({ state: 'overdue' }) })), /data-billing-notice="bill"><p>The bill for November 2026, \$16\.00, was due on 15 December 2026\. If it is still not paid in full on 30 December 2026, uploads pause from that day while it is not\./);
+  assert.match(billing.billsMarkup([bill({ state: 'overdue' })]), /Overdue: uploads pause from 30 December 2026 while it is not paid in full/);
   assert.match(billing.priceMarkup(bills), /A monthly bill is unpaid past its due date/);
   assert.match(billing.lineMarkup(bills), /<b>Uploads paused<\/b>: a monthly bill is unpaid/);
   // the plan's R4-14 sentence heads a pause for an overdue bill (BC refuses an uncharged document's retry of either
@@ -443,7 +443,7 @@ test('a pause for an overdue bill promises no restart: another bill past its pau
     assert.match(notices, /The bill for October 2026, \$16\.00, was due on 15 November 2026\./);
   }
   // the bills table, and every sentence the page draws: no bill's payment is said to end a pause
-  assert.match(billing.billsMarkup([bill({ state: 'overdue' }), october]), /One still unpaid on its pause date keeps uploads paused while it is unpaid\./);
+  assert.match(billing.billsMarkup([bill({ state: 'overdue' }), october]), /One still not paid in full on its pause date keeps uploads paused while it is not\./);
   assert.deepEqual(everyMarkup().filter(markup => /start again|until CPT Studio records/.test(markup)), []);
 });
 
@@ -504,18 +504,18 @@ test('an unpaid closed bill names its pause day while uploads are not paused, in
   const served = monthly({ bill: bill({ period: '2026-12-01', documents: 0, amount_cents: 0, due_on: '2027-01-15', pauses_on: '2027-01-30' }),
     unpaid_bill: bill({ state: 'due' }) });
   const notices = billing.noticesMarkup(served);
-  assert.match(notices, /<div class="billing-notice billing-warn" data-billing-notice="bill"><p>The bill for November 2026 is \$16\.00, due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid\.<\/p>/);
+  assert.match(notices, /<div class="billing-notice billing-warn" data-billing-notice="bill"><p>The bill for November 2026 is \$16\.00, due on 15 December 2026\. If it is still not paid in full on 30 December 2026, uploads pause from that day while it is not\.<\/p>/);
   assert.doesNotMatch(notices, /is due on 15 December 2026/, 'a day that may be past is never "is due on"');
-  assert.match(billing.billsMarkup([bill({ state: 'due' })]), /<td data-label="State">Due: uploads pause from 30 December 2026 if it is still unpaid<\/td>/);
+  assert.match(billing.billsMarkup([bill({ state: 'due' })]), /<td data-label="State">Due: uploads pause from 30 December 2026 if it is still not paid in full<\/td>/);
   // part paid: what is paid, then the pause day
   assert.match(billing.noticesMarkup(monthly({ unpaid_bill: bill({ state: 'due', paid_cents: 800 }) })),
-    /due on 15 December 2026\. \$8\.00 of it is paid\. If it is still unpaid on 30 December 2026, uploads pause/);
+    /due on 15 December 2026\. \$8\.00 of it is paid\. If it is still not paid in full on 30 December 2026, uploads pause/);
   // a prepaid practice's leftover bill (it switched from monthly): closed, and while its month still runs
-  assert.match(billing.noticesMarkup(block({ unpaid_bill: bill({ state: 'due' }) })), /The bill for November 2026 is \$16\.00, due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause/);
-  assert.match(billing.prepaidSummary(block({ bill: bill() })), />On your monthly bill: \$16\.00, 2 documents, due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid\.<\/p>/);
+  assert.match(billing.noticesMarkup(block({ unpaid_bill: bill({ state: 'due' }) })), /The bill for November 2026 is \$16\.00, due on 15 December 2026\. If it is still not paid in full on 30 December 2026, uploads pause/);
+  assert.match(billing.prepaidSummary(block({ bill: bill() })), />On your monthly bill: \$16\.00, 2 documents, due on 15 December 2026\. If it is still not paid in full on 30 December 2026, uploads pause from that day while it is not\.<\/p>/);
   // once uploads are paused for the bill, no pause still to come is named
   const overdue = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) });
-  assert.doesNotMatch(billing.noticesMarkup(overdue), /If it is still unpaid/);
+  assert.doesNotMatch(billing.noticesMarkup(overdue), /If it is still not paid in full/);
 });
 
 test('"Using credit: $X of $Y" shows while the server\'s credit in use is above zero, never capped at the limit', () => {
@@ -604,7 +604,7 @@ test('under the installer\'s "record" billing the figures read paused while uplo
   for (const canAct of [true, false]) {
     for (const one of [{ ...funds, can_act: canAct }, { ...bills, can_act: canAct }]) {
       const drawn = billing.SLOTS.map(name => billing.slotMarkup(name, one)).join('\n');
-      assert.doesNotMatch(textOf(drawn), /paused|no upload possible|Add funds in Billing first|If it is still unpaid/i, JSON.stringify(one));
+      assert.doesNotMatch(textOf(drawn), /paused|no upload possible|Add funds in Billing first|If it is still not paid in full/i, JSON.stringify(one));
       assert.doesNotMatch(drawn, /billing-bad/, JSON.stringify(one));
     }
   }
@@ -1503,15 +1503,15 @@ test('this month\'s bill as the server serves it: what is paid on it is named, a
   // the monthly summary
   const fully = billing.monthlySummary(monthly({ bill: paid }));
   assert.match(fully, /and is due on 15 December 2026\. \$16\.00 of it is paid\.<\/p>/);
-  assert.doesNotMatch(fully, /If it is still unpaid/);
-  assert.match(billing.monthlySummary(monthly({ bill: part })), /and is due on 15 December 2026\. \$8\.00 of it is paid\. If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid\./);
+  assert.doesNotMatch(fully, /If it is still not paid in full/);
+  assert.match(billing.monthlySummary(monthly({ bill: part })), /and is due on 15 December 2026\. \$8\.00 of it is paid\. If it is still not paid in full on 30 December 2026, uploads pause from that day while it is not\./);
   const none = billing.monthlySummary(monthly({ bill: zero }));
   assert.match(none, /No document is on this month's bill yet\./);
-  assert.doesNotMatch(none, /If it is still unpaid|due on/);
+  assert.doesNotMatch(none, /If it is still not paid in full|due on/);
   // a bill whose amount was refunded off it: nothing is owed on it, and it is no empty bill either
   const refunded = billing.monthlySummary(monthly({ bill: bill({ documents: 1, amount_cents: 0 }) }));
   assert.match(refunded, /and is due on 15 December 2026\.<\/p>/);
-  assert.doesNotMatch(refunded, /If it is still unpaid|No document is on/);
+  assert.doesNotMatch(refunded, /If it is still not paid in full|No document is on/);
   // the switch's sentence
   const bare = 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.';
   for (const one of [paid, zero]) assert.equal(billing.methodConfirmText(monthly({ bill: one }), 'prepaid'), bare);
@@ -1530,6 +1530,11 @@ test('a bill partly paid is never called still due in full beside its paid part'
   for (const markup of [confirm, summary]) assert.doesNotMatch(markup, /still due|Still on/);
   // no sentence the page draws ties "still" to a bill's amount, paid in part or not
   assert.deepEqual(everyMarkup().filter(markup => /still due|Still on/.test(markup)), []);
+  // nor is a bill's pause stated as "unpaid" beside a paid part: the server pauses while a bill is not paid in full
+  // (CB-r3-2-2), the words PAUSED_BILL uses - and from the first moment of its pause day, so "on" that day, never "by"
+  assert.deepEqual(everyMarkup().filter(markup => /still unpaid|while it is unpaid|paid in full by/.test(markup)), []);
+  const partPaid = monthly({ unpaid_bill: bill({ state: 'due', paid_cents: 800 }) });
+  assert.match(billing.noticesMarkup(partPaid), /\$8\.00 of it is paid\. If it is still not paid in full on 30 December 2026, uploads pause from that day while it is not\./);
 });
 
 // --- billing off: release 3's page -----------------------------------------------------------------------------------
@@ -2100,7 +2105,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     // the rewordings BUILD.md section 4 names, each as the page writes it
     'Documents already charged go on as before.', 'On your monthly bill:',
     "This month's bill closes at the end of the month (UTC) and is due on 15 December 2026.",
-    'If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid.',
+    'If it is still not paid in full on 30 December 2026, uploads pause from that day while it is not.',
     'Uploads stay paused while any bill past its pause date is not paid in full.',
     'See the bill', "Ask one of your practice's owners about the bill, unless the practice is closed.", 'Uploads are paused. What is available is',
     'and the price of one document is', 'Your balance of $16.00 is used first when it covers the price.',
