@@ -395,7 +395,11 @@ test('the low and paused states follow the server\'s state key, never a page thr
 test('why uploads are paused follows the server\'s pause reason', () => {
   const funds = block({ state: 'paused', paused: 'funds', available_cents: 400, documents_left: 0, can_upload: false });
   const notice = billing.noticesMarkup(funds);
-  assert.match(notice, /<b>Uploads, and retries of documents not yet charged, are paused\.<\/b> What is available is below the price of one document\./);
+  // a funds pause: lane BC refuses the retry of an uncharged document uploaded on the prepaid balance only, and admits
+  // a pay-as-you-go document's (its charge never touches the balance: BL S1) - so the head names only the first (CB-r3-2-1)
+  assert.match(notice, /<b>Uploads are paused, and so are retries of documents uploaded on your prepaid balance and not yet charged\.<\/b> What is available is below the price of one document\./);
+  assert.doesNotMatch(notice, /retries of documents not yet charged/);
+  assert.equal(billing.PAUSED_HEAD_FUNDS, 'Uploads are paused, and so are retries of documents uploaded on your prepaid balance and not yet charged.');
   assert.match(billing.priceMarkup(funds), /What is available is <b class="billing-figure" data-billing-figure="available">\$4\.00<\/b>, and the price of one document is <b class="billing-figure" data-billing-figure="price">\$8\.00<\/b>\./);
   const bills = block({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) });
   assert.match(billing.noticesMarkup(bills), /A monthly bill is unpaid past its due date\. Uploads stay paused while any bill past its pause date is not paid in full\. The bill for November 2026, \$16\.00, was due on 15 December 2026\./);
@@ -406,8 +410,12 @@ test('why uploads are paused follows the server\'s pause reason', () => {
   assert.match(billing.billsMarkup([bill({ state: 'overdue' })]), /Overdue: uploads pause from 30 December 2026 while it is unpaid/);
   assert.match(billing.priceMarkup(bills), /A monthly bill is unpaid past its due date/);
   assert.match(billing.lineMarkup(bills), /<b>Uploads paused<\/b>: a monthly bill is unpaid/);
-  // the plan's R4-14 sentence heads every paused notice
+  // the plan's R4-14 sentence heads a pause for an overdue bill (BC refuses an uncharged document's retry of either
+  // method then) and one with no reason
   assert.equal(billing.PAUSED_HEAD, 'Uploads, and retries of documents not yet charged, are paused.');
+  for (const one of [bills, monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) })]) {
+    assert.ok(billing.noticesMarkup(one).startsWith(`<div class="billing-notice billing-bad" data-billing-notice="paused"><p><b>${billing.PAUSED_HEAD}</b>`), JSON.stringify(one));
+  }
   // paused with no reason given: the pause, and no reason the page made up
   const unexplained = block({ state: 'paused', paused: null, can_upload: false, available_cents: 0, documents_left: 0 });
   assert.equal(billing.noticesMarkup(unexplained), `<div class="billing-notice billing-bad" data-billing-notice="paused"><p><b>${billing.PAUSED_HEAD}</b></p></div>`);
