@@ -9992,8 +9992,10 @@ test('R4 (CU): the record bundle waits while a file is made or the latest loads,
     assert.equal(bundleOf(element).disabled, false);
     assert.equal(bundles(calls), 0);
   });
-  // the bundle being made: every option waits and the status says so; then they come back
-  await withPage({ answers: [{ match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${ready.id}.zip"` } }] }, async ({ calls, element }) => {
+  // the bundle being made: every option waits and the status says so; then they come back, the bundle said ready
+  // (CU-r2-0-4: its hold is the next test's)
+  await withPage({ answers: [{ match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${ready.id}.zip"` } },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: ready }] }, async ({ calls, element }) => {
     const holds = holdReads(`${address}/bundle`);
     open(603);
     click('[data-action]', { action: 'export' });
@@ -10007,7 +10009,7 @@ test('R4 (CU): the record bundle waits while a file is made or the latest loads,
     await running;
     assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [`cpt-studio-document-${ready.id}.zip`]);
     assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]]);
-    assert.equal(element('#exportStatus').textContent, app.exportStatusText(ready));
+    assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading cpt-studio-document-${ready.id}.zip.`);
   });
 });
 
@@ -10677,5 +10679,75 @@ test('R4 (CU): a registered view whose render fails in the promise it returns sa
       process.off('unhandledRejection', record);
       Object.assign(app.state, saved);
     }
+  });
+});
+
+test('R4 (CU): the record bundle, once made, is said ready and its button waits a moment, as a PDF\'s option does; a second press or a double click makes no second bundle (CU-r2-0-4)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${ready.id}`;
+  const name = `cpt-studio-document-${ready.id}.zip`;
+  const zip = () => ({ match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="${name}"` } });
+  const read = () => ({ match: (method, url) => method === 'GET' && url === address, status: 200, body: ready });
+  const refused = () => ({ match: (method, url) => url === `${address}/bundle`, status: 429, body: { error: 'rate_limited', retry_after: 300 } });
+  const open = (element, serial) => {
+    Object.assign(app.state, { session, doc: ready, route: { name: 'doc', id: ready.id }, routeSerial: serial, docKey: '', viewerKey: app.viewerKey(ready) });
+    click('[data-action]', { action: 'export' });
+    return element('#exportDialog [data-action="bundle"]');
+  };
+  await withPage({ answers: [zip(), read(), zip(), read()] }, async ({ calls, element }) => {
+    const bundles = () => calls.filter(call => call.url === `${address}/bundle`).length;
+    const bundle = open(element, 611);
+    await app.downloadBundle(bundle);
+    assert.deepEqual([bundles(), calls.filter(call => call.download).map(call => call.filename)], [1, [name]]);
+    assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading ${name}.`, 'said ready, as a PDF is');
+    assert.equal(bundle.disabled, true, 'its button waits a moment, as a PDF\'s option just made');
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]],
+      'a bundle just made holds no PDF option');
+    // a second press, and a double click's second click, make nothing meanwhile
+    assert.equal(app.downloadBundle(bundle), undefined);
+    press('[data-action]', { action: 'bundle' }, 1);
+    press('[data-action]', { action: 'bundle' }, 2);
+    await settle(() => false);
+    assert.equal(bundles(), 1, 'one bundle for one gesture');
+    // the hold ends once MADE_HOLD_MS have passed and the page has read the document again
+    await settle(() => calls.some(call => call.url === address));
+    assert.equal(bundle.disabled, true, 'the read alone does not end it');
+    t.mock.timers.tick(app.MADE_HOLD_MS);
+    assert.equal(bundle.disabled, false, 'offered again');
+    assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading ${name}.`, 'the status keeps saying it');
+    await app.downloadBundle(bundle);
+    assert.equal(bundles(), 2, 'a later press makes another');
+  });
+  // a refusal holds nothing, and a double click's second click after it is no choice of its own, as for a PDF
+  await withPage({ answers: [refused(), zip(), read()] }, async ({ calls, element }) => {
+    const bundles = () => calls.filter(call => call.url === `${address}/bundle`).length;
+    const bundle = open(element, 612);
+    press('[data-action]', { action: 'bundle' }, 1);
+    await settle(() => element('#exportError').hidden === false);
+    assert.equal(element('#exportError').textContent, 'Too many requests in a short time. Wait 5 minutes and try again.');
+    assert.equal(bundle.disabled, false, 'refused: offered again at once');
+    press('[data-action]', { action: 'bundle' }, 2);
+    await settle(() => false);
+    assert.equal(bundles(), 1, 'the double click\'s second click asks nothing');
+    press('[data-action]', { action: 'bundle' }, 1);
+    await settle(() => calls.some(call => call.download));
+    assert.equal(bundles(), 2, 'a press of its own asks again');
+  });
+  // made while the dialog shows another document: that dialog says its own, and its bundle is not held
+  await withPage({ answers: [zip(), read()] }, async ({ calls, element }) => {
+    const holds = holdReads(`${address}/bundle`);
+    const bundle = open(element, 613);
+    const running = app.downloadBundle(bundle);
+    await settle(() => holds.length === 1);
+    const other = fixture('encounter-reviewed.json');
+    Object.assign(app.state, { doc: other, route: { name: 'doc', id: other.id }, docKey: '', viewerKey: app.viewerKey(other) });
+    click('[data-action]', { action: 'export' });
+    holds[0]();
+    await running;
+    assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [name], 'the first document\'s bundle');
+    assert.equal(element('#exportStatus').textContent, app.exportStatusText(other), 'the other document\'s dialog says its own');
+    assert.equal(bundle.disabled, false, 'and its bundle is not held by another\'s');
   });
 });

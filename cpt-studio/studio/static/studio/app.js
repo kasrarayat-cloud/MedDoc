@@ -4872,12 +4872,13 @@ function startTheme() {
 }
 
 // The record bundle (release 1's D2) of the export dialog's document: a file the dialog makes, as a PDF is - it waits
-// while another is made or the latest loads, and while it is made every option waits and the status names it; a
-// refusal is said in its own document's dialog, else as a notice.
+// while another is made or the latest loads, and while it is made every option waits and the status names it; made,
+// it is said ready and waits a moment, as a PDF's option (CU-r2-0-4); a refusal is said in its own document's dialog,
+// else as a notice.
 function downloadBundle(button) {
   const exporting = state.exporting;
   const encounter = exporting?.encounter;
-  if (!encounter || !UUID.test(encounter) || exporting.loading || state.making) return undefined;
+  if (!encounter || !UUID.test(encounter) || exporting.loading || state.making || (state.made?.encounter === encounter && state.made.kind === 'bundle')) return undefined;
   return guarded('bundle', async () => {
     state.making = { encounter, kind: 'bundle', fmt: 'zip' };
     exporting.ready = false;
@@ -4885,15 +4886,20 @@ function downloadBundle(button) {
     drawExportOptions();
     $('#exportStatus').textContent = preparingText('zip');
     hideError('exportError');
+    let saved = '';
     try {
-      await saveDownload(`/api/encounters/${encodeURIComponent(encounter)}/bundle`, '');
+      saved = await saveDownload(`/api/encounters/${encodeURIComponent(encounter)}/bundle`, '');
     } catch (error) {
       if ($('#exportDialog')?.open && state.exporting?.encounter === encounter) showError('exportError', error.message);
       else if (error.status !== 401) toast(error.message);
     } finally {
       state.making = null;
       setBusy(button, false);
-      if (state.exporting) showExportStatus(dialogDoc(state.exporting));
+      if (saved && state.exporting?.encounter === encounter) {
+        state.exporting.ready = true;
+        $('#exportStatus').textContent = readyText('zip', saved);
+      } else if (state.exporting) showExportStatus(dialogDoc(state.exporting));
+      if (saved) holdMade({ encounter, kind: 'bundle', fmt: 'zip' });
       drawExportOptions();
     }
   });
@@ -5075,7 +5081,7 @@ function drawExportOptions(focus = null) {
     exporting.drawn = html;
   }
   const bundle = $('#exportDialog [data-action="bundle"]');  // release 4: it waits with the options
-  if (bundle) bundle.disabled = Boolean(waits);
+  if (bundle) bundle.disabled = Boolean(waits) || made?.kind === 'bundle';
   const target = held || (lost ? focus : null);
   if (target) $$('#exportOptions [data-export-kind]').find(item => item.dataset.exportKind === target[0] && item.dataset.exportFmt === target[1] && !item.disabled)?.focus({ preventScroll: true });
 }
@@ -5157,7 +5163,7 @@ function startDownload(url, filename) {
 // of going unread to the browser's downloads while the page says the file is downloading (refutation r2, finding 21).
 // It is then saved from the answer's bytes, a Blob - which the browser may keep on disk, so a file up to the bundle limit
 // is not held in the page twice - under its own name. The address goes a minute later, or when the page leaves
-// (releaseObjectUrls). Resolves once the browser has the file; rejects with an ApiError that says why it has not.
+// (releaseObjectUrls). Resolves with its name once the browser has the file; rejects with an ApiError saying why not.
 async function saveDownload(url, filename) {
   let response;
   try {
@@ -5177,7 +5183,8 @@ async function saveDownload(url, filename) {
   const address = URL.createObjectURL(await response.blob());
   if (!(state.objectUrls instanceof Set)) state.objectUrls = new Set();
   state.objectUrls.add(address);
-  startDownload(address, typeof filename === 'string' && filename ? filename : savedName(response));
+  const name = typeof filename === 'string' && filename ? filename : savedName(response);
+  startDownload(address, name);
   const timer = setTimeout(() => {
     if (!state.objectUrls?.delete(address)) return;
     try {
@@ -5187,6 +5194,7 @@ async function saveDownload(url, filename) {
     }
   }, DOWNLOAD_ADDRESS_MS);
   timer?.unref?.();  // (a timer of the page in a browser; under Node's tests it keeps nothing waiting)
+  return name;
 }
 
 // What a refused download says: the server's own sentence where it answered one, the wait at the front door's limit
@@ -5742,7 +5750,7 @@ function onClick(event) {
     'stay-signed-in': () => sendActivity(),
     'idle-close': () => closeCapWarning(),
     theme: toggleTheme,
-    bundle: () => downloadBundle(action),
+    bundle: () => (event.detail > 1 ? undefined : downloadBundle(action)),
   })[action.dataset.action]?.();
 }
 
