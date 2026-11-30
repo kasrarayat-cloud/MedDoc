@@ -1369,11 +1369,18 @@ Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
   (`billing.given`: always true through the command line), and the release's
   declaration names the mode its post-check holds both containers to.
 - **Every other container runs billing `off`**: every one-shot of the app image
-  (the migrate, the dispose step, `manage`, every in-image script), and a
-  `switch-back`'s earlier pair - release 3's reads no billing setting, and an
-  earlier release-4 pair runs off until an `app` of that revision gives it its
-  mode again. The one exception is `manage billing-grant` (below), whose
-  one-shot is given the serving pair's own mode.
+  (the migrate, the dispose step, `manage`, every in-image script). The two
+  exceptions: `manage billing-grant` (below), whose one-shot is given the
+  serving pair's own mode, and a `switch-back`'s earlier pair, which is given
+  the `--billing` the switch-back names - the previous pair's, as its own `app`
+  gave it (round 1 of lane RL, RL-r1-0-7). Not given, it is `off`: release 3's
+  pair reads no billing setting, so a switch-back to release 3 leaves it out. A
+  release-4 pair should be given the mode its own `app` gave it (its `app`
+  receipt's `billing.mode`); a mode other than `off` for a revision whose tree
+  has no `studio/billing.py` is refused before anything starts, so the receipt
+  never names a mode the pair cannot run. The switch-back's receipt records
+  `billing` as an `app` receipt does (`mode`, `given`, `env`), in a success and
+  in a failure from B2 on, and its summary names a mode other than `off`.
 - **The price changes only with the revision**, as the coder's figures do: it is
   no argument, and no file on the host holds it. The price in force at upload
   is stored on the document and is the price charged (R4-2). The credit tiers
@@ -1494,7 +1501,7 @@ the owner's path is a fix forward (a revision with disposal, by its `app`). A
 `switch-back` to a revision that has disposal is not affected.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
-[--interpreter-mode …] [--coding-mode …] [--authorization-ref …]` runs under this
+[--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
 revision's declaration and installer
 (an older installer cannot switch: `check_tree` binds a phase to its own
 revision) and returns to the pair this revision's last successful `app`

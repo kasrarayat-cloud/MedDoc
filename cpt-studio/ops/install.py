@@ -263,9 +263,11 @@ FEATURE_SPECIALTIES = ('all',)
 # Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
 # 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
 # record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
-# the worker the app phase starts (service_args), and nowhere else: every one-shot, a switch-back's earlier pair and
-# every other phase's container is given 'off', release 3's behaviour byte for byte (G1: every hook reads nothing) -
-# save the manage phase's billing-grant, whose one-shot is given the serving pair's own mode (serving_billing). An app
+# the worker the app phase starts (service_args), and nowhere else: every one-shot and every other phase's container
+# is given 'off', release 3's behaviour byte for byte (G1: every hook reads nothing) - save the manage phase's
+# billing-grant, whose one-shot is given the serving pair's own mode (serving_billing), and a switch-back's earlier
+# pair, which is given the --billing the switch-back names, the previous pair's (off when not given; a mode other than
+# off only for a revision with billing, has_billing: round 1 of lane RL, RL-r1-0-7), recorded in its receipt. An app
 # phase names --billing always, as it names --coding-mode (argument_problem refuses the line without it: round 1 of
 # lane RL, RL-r1-0-4); its receipt says whether it was given, and the release's declaration names the mode its
 # post-check holds both containers to. The price of one document (BILLING_FIGURES:
@@ -759,8 +761,9 @@ PHASE_ARGUMENTS = {
     # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
     **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
     'coding_mode': {'app', 'switch-back'}, 'authorization_ref': {'app', 'switch-back'},
-    # release 4 (S0-1): billing's mode, the app phase's alone (a switch-back's earlier pair runs it off)
-    'billing': {'app'},
+    # release 4 (S0-1): billing's mode - the app phase's, and a switch-back's for the earlier pair it starts, as
+    # --coding-mode is (round 1 of lane RL, RL-r1-0-7: a switch-back could start an enforcing pair only with billing off)
+    'billing': {'app', 'switch-back'},
     # release 4: the manage phase's billing-grant, a bonus the committed declaration approves (billing_grant_problem)
     'amount_cents': {'manage'}, 'bonus_reason': {'manage'},
     # an earlier revision's modes, which only a switch-back to its pair is given (the Fable coding build has none)
@@ -806,7 +809,8 @@ def parse_args(argv=None):
     parser.add_argument('--billing', choices=BILLING_MODES,
                         help='billing (release 4, CPT_STUDIO_BILLING), required by app - off (release 3\'s '
                              'behaviour), record (every row written, nothing refused) or enforce (the refusals too); '
-                             'given to the web and the worker, never to a one-shot')
+                             'given to the web and the worker, never to a one-shot; a switch-back gives the previous '
+                             'pair\'s (off when not given)')
     parser.add_argument('--provider-mode', choices=('disabled', 'live'),
                         help='switch-back only, and required there: Corti\'s mode for the previous pair (the Fable '
                              'coding build has no Corti); release 1 refuses live (A8: no BAA)')
@@ -5818,6 +5822,26 @@ def has_disposal(revision) -> bool:
                    quiet=True).returncode == 0 for path in DISPOSAL_FILES)
 
 
+# Release 4 (round 1 of lane RL, RL-r1-0-7): whether a revision's pair reads billing's settings - its tree holds
+# BILLING_FILES (lane S0's studio/billing.py, which every revision from release 4's S0 on carries) - read before a
+# switch-back names a billing mode other than off to that revision's pair, so its receipt never names a mode the pair
+# cannot run (release 3's has no billing).
+BILLING_FILES = (f'{APP}/studio/billing.py',)
+
+
+def has_billing(revision) -> bool:
+    """Whether ``revision``'s pair reads billing's settings: its tree holds BILLING_FILES, read as has_converter reads
+    the converter. A revision this checkout cannot read is refused, never taken for one with or without it."""
+    if not SHA_RE.fullmatch(str(revision)):
+        raise InstallError(f'Cannot tell whether {str(revision)[:40]!r} has billing: it is not a 40-character revision. '
+                           'Nothing was decided on it.')
+    if run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{revision}^{{commit}}'], check=False, quiet=True).returncode:
+        raise InstallError(f'Cannot tell whether {revision[:12]} has billing: this checkout cannot read that revision. '
+                           'Fetch it into the act checkout, then rerun. Nothing was decided on it.')
+    return all(run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{revision}:{path}'], check=False,
+                   quiet=True).returncode == 0 for path in BILLING_FILES)
+
+
 def disposal_counts(image_id, env_bytes) -> dict:
     """DISPOSAL_COUNTS in ``image_id`` (this revision's): {'closed': practices, 'destroyed': documents}. An answer it
     cannot judge raises, never read as none."""
@@ -7884,8 +7908,9 @@ def phase_switch_back(ctx) -> dict:
     removed; after a same-revision re-run, the pair switch_back_target reads, DECISIONS D83), by the blue/green switch
     in reverse. rollback-app's checks run first and refuse, stopping nothing, while
     this revision recorded what an older revision would act on, or show, wrongly (undo_hazards). ``--provider-mode``,
-    the participant modes, ``--interpreter-mode`` and ``--coding-mode`` are the previous pair's, as its own app phase
-    was given them (a revision before the Gemini migration has no interpreter: leave it disabled; one before AMENDMENT-2
+    the participant modes, ``--interpreter-mode``, ``--coding-mode`` and (release 4) ``--billing`` are the previous
+    pair's, as its own app phase was given them (a revision before release 4 has no billing: leave --billing out, or
+    give it off; a revision before the Gemini migration has no interpreter: leave it disabled; one before AMENDMENT-2
     has no Fable adapter, so its interpreter's loader check fails live: give it disabled or replay; one before the Fable
     coding build has no coder, so its coder's loader check fails live: give --coding-mode disabled). What this revision
     made from event
@@ -7903,9 +7928,16 @@ def phase_switch_back(ctx) -> dict:
     live = [name for name in PARTICIPANTS if modes[name] == 'live']
     interpreter = interpreter_mode(ctx.args)
     coding = coding_mode(ctx.args)  # disabled unless given: a pair before the Fable coding build reads none
+    # release 4 (round 1 of lane RL, RL-r1-0-7): the previous pair's billing mode, as its own app gave it; off unless
+    # given (release 3's pair reads none); an unknown mode refuses here, before anything is read or started
+    billed = billing_mode(ctx.args)
     # D83: the receipt the target is read from - the newest successful app receipt, or after a same-revision re-run the
     # newest since the last switch-back naming another revision whose image is present - and the since is read from it
     entry, prev_image, prev_revision = switch_back_target(ctx, require_receipt_entry(ctx, 'app'))
+    if billed != 'off' and not has_billing(prev_revision):
+        raise InstallError(f'--billing {billed} names a mode the previous revision {prev_revision[:12]} does not run: its '
+                           'tree has no studio/billing.py, so its pair reads no billing setting. Give --billing off, or '
+                           'leave it out; nothing was started or stopped.')
     if reference and run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{prev_revision}:{reference}'],
                          check=False).returncode:
         raise InstallError('--authorization-ref is not a file tracked at the previous revision.')
@@ -7950,10 +7982,13 @@ def phase_switch_back(ctx) -> dict:
                            details={'disposal': disposed})
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
                                     preflight=preflight, plan=plan, interpreter=interpreter, reads=reads,
-                                    touched_since=since, **({'coding': coding} if coding != 'disabled' else {}))
+                                    touched_since=since, **({'coding': coding} if coding != 'disabled' else {}),
+                                    **({'billing': billed} if billed != 'off' else {}))
     availability = services.get('availability') or {}
     note = (services.get('not_carried_back') or {}).get('note')
-    named = pair_modes(mode, modes, interpreter, coding if coding != 'disabled' else None)
+    # named as the coder is, only when it is not off (release 4), so a switch-back to release 3 reads as before
+    named = pair_modes(mode, modes, interpreter, coding if coding != 'disabled' else None) + (
+        f', billing {billed}' if billed != 'off' else '')
     # refutation INSTALLER-5, INGRESS-8: a previous revision from before release 1 of D396 answers the admin host 400,
     # which this revision's stage still routes to it - declared, never a failure, until ingress-rollback runs
     admin = (None if serves_admin_host(prev_revision) else
@@ -8080,7 +8115,7 @@ def replaced_since(ctx, entry) -> dt.datetime:
 
 def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, provider_mode, authorization_ref,
                          participants, *, preflight, plan, interpreter=None, reads=None, touched_since=None,
-                         coding=None) -> dict:
+                         coding=None, billing=None) -> dict:
     """The switch in reverse, never stopping the serving web first:
 
       B2  start the previous revision's web, INCOMING_WEB, on the idle port; health_ok for ITS revision; smoke_web
@@ -8134,6 +8169,11 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     # receipt of a success and in that of a failure from B2 on, as an app receipt records its own pair's; a refusal
     # before B2 started nothing and records none
     record['features'] = feature_settings_env()
+    # Release 4 (round 1 of lane RL, RL-r1-0-7): the billing mode B2's web and B8's worker are started with (``billing``,
+    # the previous pair's as --billing gave it; off when not given), recorded as an app receipt records its own pair's -
+    # beside 'features', in the receipt of a success and of a failure from B2 on
+    record['billing'] = {'mode': billing or 'off', 'given': getattr(ctx.args, 'billing', None) is not None,
+                         'env': billing_settings_env(billing)}
     reached = [None]
 
     def step(name):
@@ -8162,7 +8202,8 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
         step('B2')
         docker('run', '-d', *service_args('web', prev_image, prev_revision, provider_mode, authorization_ref,
                                           participants, name=INCOMING_WEB, port=idle, interpreter=interpreter,
-                                          **({'coding': coding} if coding else {})),
+                                          **({'coding': coding} if coding else {}),
+                                          **({'billing': billing} if billing else {})),
                input=env_bytes, quiet=True)
         started['web'] = wait_service('web', prev_revision, prev_image, name=INCOMING_WEB, port=idle)
         record['smoke'] = smoke_web(idle, admin=serves_admin_host(prev_revision))
@@ -8219,7 +8260,8 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
         step('B8')
         docker('run', '-d', *service_args('worker', prev_image, prev_revision, provider_mode, authorization_ref,
                                           participants, interpreter=interpreter,
-                                          **({'coding': coding} if coding else {})), input=env_bytes, quiet=True)
+                                          **({'coding': coding} if coding else {}),
+                                          **({'billing': billing} if billing else {})), input=env_bytes, quiet=True)
         started['worker'] = wait_service('worker', prev_revision, prev_image)
         step('B9')
         try:

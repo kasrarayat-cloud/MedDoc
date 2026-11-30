@@ -5,7 +5,9 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
 - runtime_env writes BILLING_ENV (CPT_STUDIO_BILLING) and the price (CPT_STUDIO_DOCUMENT_PRICE_CENTS, the revision's
   settings value, read with ast as the coder's figures are) into every container it starts, each once: the mode the
   app phase's --billing gives into its web and worker - the incoming web of a blue/green install and the new worker -
-  and 'off' everywhere else: every one-shot, the migrate and dispose ones included, and a switch-back's earlier pair.
+  the mode a switch-back's --billing gives the earlier pair it starts (round 1, RL-r1-0-7: off when not given, and a
+  mode other than off only for a revision with billing; recorded in its receipt), and 'off' everywhere else: every
+  one-shot, the migrate and dispose ones included.
   An app line names --billing always, as it names --coding-mode (round 1, RL-r1-0-4: one without it is refused before
   anything runs); a phase called with args that name none runs billing off (release 3's behaviour, G1), never on; an
   unknown mode is refused before anything starts.
@@ -200,16 +202,112 @@ class EveryContainerTests(unittest.TestCase):
         with self.assertRaises(install.InstallError):
             install.service_args('web', IMAGE, REVISION, 'disabled', '', billing='on')
 
-    def test_a_switch_backs_earlier_pair_runs_billing_off(self):
-        # the switch-back starts the earlier revision's pair with service_args and never names billing: release 3's pair
-        # reads no billing setting, and an earlier release-4 pair runs off until an app phase gives it its mode again
+    def test_an_earlier_pair_named_no_mode_runs_billing_off(self):
+        # service_args' own default, which a switch-back not given --billing starts the earlier pair with (release 3's
+        # pair reads no billing setting); SwitchBackBillingTests drives the REAL switch-back
         web = install.service_args('web', EARLIER_IMAGE, EARLIER, 'disabled', '', name=install.INCOMING_WEB, port=9151)
         worker = install.service_args('worker', EARLIER_IMAGE, EARLIER, 'disabled', '')
         self.assert_billing(web, 'off')
         self.assert_billing(worker, 'off')
-        source = (APP_ROOT / 'ops' / 'install.py').read_text(encoding='utf-8')
-        switch_back = source[source.index('def switch_back_services('):source.index('def phase_switch_back(')]
-        self.assertNotIn('billing', switch_back)
+
+
+class SwitchBackBillingTests(TemporaryDirectoryTest):
+    """Round 1, RL-r1-0-7: the REAL phase_switch_back on test_install_bluegreen's fake host starts the earlier pair - its
+    web at B2, its worker at B8 - in the billing mode --billing gives (the previous pair's, as its own app gave it; off
+    when not given), as it starts it in the coder's mode it is given, and records billing as an app receipt does
+    ({'mode', 'given', 'env'}) in the receipt of a success and of a failure from B2 on. An unknown mode, and a mode
+    other than off for a previous revision with no billing (its tree has no studio/billing.py, so its pair reads none),
+    are refused before anything starts."""
+
+    def world(self):
+        """This revision serving on 9151 after a successful app that replaced the earlier pair (release 3's
+        SwitchBackReceiptTests')."""
+        for path in [*self.tmp.glob('*.json'), *self.tmp.glob('*.log')]:
+            path.unlink()
+        world = bluegreen.BlueGreenWorld(self.tmp, live=9151, serving=(bluegreen.REVISION, bluegreen.IMAGE))
+        install.write_receipt(self.tmp, 'app', {'phase': 'app', 'ok': True, 'revision': bluegreen.REVISION, 'details': {
+            'replaced': {'web': {'id': 'web-old', 'image': bluegreen.OLD_IMAGE, 'revision': bluegreen.OLD},
+                         'worker': {'id': 'worker-old', 'image': bluegreen.OLD_IMAGE, 'revision': bluegreen.OLD}}}})
+        return world
+
+    def switch_back(self, world, **extra):
+        return bluegreen.run_holding_the_key(world, install.phase_switch_back,
+                                             bluegreen.switch_back_args(self.tmp, **extra))
+
+    def started_with(self, world, role):
+        """The earlier pair's ``role`` as its docker run was given billing: B2's incoming web, B8's worker."""
+        argv = world.runs.get(bluegreen.NEXT if role == 'web' else bluegreen.WORKER) or []
+        self.assertEqual(argv[-2:], [bluegreen.OLD_IMAGE, role])  # the earlier image, started as that role
+        given = dict(entries(argv))
+        return {name: given.get(name) for name in ('CPT_STUDIO_BILLING', 'CPT_STUDIO_DOCUMENT_PRICE_CENTS')}
+
+    def test_the_earlier_pair_runs_the_mode_given_and_the_receipt_says_so(self):
+        for billing, mode in ((None, 'off'), ('off', 'off'), ('record', 'record'), ('enforce', 'enforce')):
+            with self.subTest(billing=billing):
+                world = self.world()
+                with mock.patch.object(install, 'has_billing', return_value=True) as asked:
+                    details, error = self.switch_back(world, **({'billing': billing} if billing else {}))
+                self.assertIsNone(error, error and str(error))
+                # the previous revision's tree is asked only for a mode other than off (release 3's has no billing)
+                self.assertEqual(asked.call_args_list, [] if mode == 'off' else [mock.call(bluegreen.OLD)])
+                for role in ('web', 'worker'):
+                    self.assertEqual(self.started_with(world, role), {'CPT_STUDIO_BILLING': mode, **PRICE}, role)
+                self.assertEqual(details.get('billing'), {'mode': mode, 'given': billing is not None,
+                                                          'env': {'CPT_STUDIO_BILLING': mode, **PRICE}})
+                if mode == 'off':  # named as the coder is: only when it is not off, so release 3's line reads as before
+                    self.assertNotIn('billing', details['summary'])
+                else:
+                    self.assertIn(f', billing {mode}) on ', details['summary'])
+
+    def test_a_failure_from_b2_on_records_the_mode_too(self):
+        world = self.world()
+        world.unhealthy.add(bluegreen.WORKER)  # B8: the earlier worker never becomes ready
+        with mock.patch.object(install, 'has_billing', return_value=True):
+            details, error = self.switch_back(world, billing='enforce')
+        self.assertIsNone(details, 'the switch-back passed')
+        self.assertEqual((error.details or {}).get('failed_at'), 'B8')
+        self.assertEqual((error.details or {}).get('billing'), {'mode': 'enforce', 'given': True,
+                                                                'env': {'CPT_STUDIO_BILLING': 'enforce', **PRICE}})
+        for role in ('web', 'worker'):
+            self.assertEqual(self.started_with(world, role)['CPT_STUDIO_BILLING'], 'enforce', role)
+
+    def test_an_unknown_mode_or_one_the_previous_pair_cannot_run_is_refused_before_anything_starts(self):
+        world = self.world()
+        details, error = self.switch_back(world, billing='on')
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn("not 'on'", str(error))
+        self.assertEqual(world.acts('run'), [])  # nothing was started
+        self.assertNotIn('billing', error.details or {})
+        world = self.world()
+        with mock.patch.object(install, 'has_billing', return_value=False) as asked:
+            details, error = self.switch_back(world, billing='enforce')
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn(f'--billing enforce names a mode the previous revision {bluegreen.OLD[:12]} does not run',
+                      str(error))
+        self.assertIn('nothing was started or stopped', str(error))
+        asked.assert_called_once_with(bluegreen.OLD)
+        self.assertEqual(world.acts('run'), [])
+        # off is never refused for it: a release-3 pair is started as before, its tree never asked
+        world = self.world()
+        with mock.patch.object(install, 'has_billing', return_value=False) as asked:
+            details, error = self.switch_back(world, billing='off')
+        self.assertIsNone(error, error and str(error))
+        asked.assert_not_called()
+
+    def test_has_billing_reads_the_revisions_tree(self):
+        # this checkout's own head has studio/billing.py (lane S0's stub on); main's base 31e44a32, release 3's tree,
+        # has none - read as has_converter reads the converter (a revision it cannot read is refused, never guessed)
+        head = install.git('rev-parse', 'HEAD')
+        self.assertTrue(install.has_billing(head))
+        base = '31e44a32209a76ff36a438ec53849c699663fe00'
+        if install.run(['git', '-C', str(install.ROOT), 'cat-file', '-e', f'{base}^{{commit}}'], check=False,
+                       quiet=True).returncode:
+            self.skipTest('main\'s base 31e44a32 is not in this checkout')
+        self.assertFalse(install.has_billing(base))
+        with self.assertRaises(install.InstallError):
+            install.has_billing('f' * 40)  # a revision this checkout cannot read
+        with self.assertRaises(install.InstallError):
+            install.has_billing('HEAD')  # not a 40-character revision
 
 
 class ArgumentTests(unittest.TestCase):
@@ -232,8 +330,13 @@ class ArgumentTests(unittest.TestCase):
             with self.subTest(phase=phase):
                 self.assertIn(f'--billing is not used by --phase {phase}',
                               refused('--phase', phase, '--billing', 'enforce'))
-        self.assertIn('--billing is not used by --phase switch-back',
-                      refused('--phase', 'switch-back', '--provider-mode', 'disabled', '--billing', 'enforce'))
+        # round 1, RL-r1-0-7: a switch-back takes the previous pair's billing mode, as it takes its --coding-mode (off
+        # when not given: release 3's pair reads none)
+        self.assertEqual(parse('--phase', 'switch-back', '--provider-mode', 'disabled', '--billing', 'enforce').billing,
+                         'enforce')
+        self.assertIsNone(parse('--phase', 'switch-back', '--provider-mode', 'disabled').billing)
+        self.assertIn("invalid choice: 'on'", refused('--phase', 'switch-back', '--provider-mode', 'disabled',
+                                                      '--billing', 'on'))
 
     GRANT = ('--phase', 'manage', '--command', 'billing-grant', '--workspace-id', WORKSPACE, '--amount-cents', '4000',
              '--bonus-reason', 'welcome', '--reason-file', '/srv/reason.txt', '--by', 'Ada Lovelace')
