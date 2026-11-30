@@ -65,9 +65,11 @@ const ASK_BILL = "Ask one of your practice's owners about the bill, unless the p
 // A payment CPT Studio records pays any monthly bill still owed first, oldest first, and the rest goes into the balance
 const NOTHING_PAID = 'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment '
   + 'details. Each payment it records goes first to any monthly bill still owed, and the rest to your balance.';
+// The charge (the lead's R4-2 as CONTRACT P2 gives it): the first of a document's coding reviews to finish is charged,
+// whatever its number - a retry after a review that could not finish included - and only the reviews after it are free
 const KNOW = [
-  'You are charged once per document, when its first coding review finishes, whatever it found.',
-  'Later coding reviews of the same document are free: after your answers, a retry or a date correction.',
+  'You are charged once per document, the first time one of its coding reviews finishes, whatever it found.',
+  'Once a document is charged, its later coding reviews are free: after your answers, a retry or a date correction.',
   'You are not charged when a coding review cannot finish, or when it is stopped before it finishes.',
   'A document reviewed before billing started is never charged.',
   'A bonus or a refund from CPT Studio shows in the list above, with its reason.',
@@ -349,10 +351,10 @@ function priceMarkup(block) {
   let inner = `<b>The price of this document is ${escapeHtml(price)}.</b>`;
   if (block.can_upload !== true) return `<p class="billing-price">${inner}</p>`;
   if (block.method === 'monthly') {
-    inner += " It is added to this month's bill when its first coding review finishes.";
+    inner += " It is added to this month's bill the first time one of its coding reviews finishes.";
     if (block.balance_cents > 0) inner += ` Your balance of ${figure('balance', block.balance_cents)} is used first when it covers the price.`;
   } else {
-    inner += ' It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish.';
+    inner += ' It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish.';
     const left = block.documents_left === 0 ? 'not enough for one document' : documentsText(block.documents_left);
     inner += ` Available: ${figure('available', block.available_cents)}${left ? `, ${left === 'not enough for one document' ? left : `enough for ${left}`}` : ''}.`
       + inUseSpan(block);
@@ -387,8 +389,8 @@ function prepaidSummary(block) {
     + `<dt>Your credit limit</dt><dd>${figure('limit', block.credit_limit_cents)}</dd></dl>`
     + (inUse ? `<p class="billing-using" data-billing-figure="in-use">${escapeHtml(inUse)}</p>` : '')
     + '<p class="billing-small">Available is your balance, less what is held for running reviews, with your credit limit '
-    + 'added. The price of a document is held when you upload it. It is taken when its first coding review finishes, and '
-    + 'released if the review cannot finish.</p>'
+    + 'added. The price of a document is held when you upload it. It is taken the first time one of its coding reviews '
+    + 'finishes, and released if a review cannot finish.</p>'
     + '<p class="billing-small">Your balance may go below zero, down to your credit limit, so your work is not stopped '
     + 'mid-way. Your next payment goes first to any monthly bill still owed, then covers what was used below zero. Your '
     + 'credit limit grows with what your practice has paid in total.</p>'

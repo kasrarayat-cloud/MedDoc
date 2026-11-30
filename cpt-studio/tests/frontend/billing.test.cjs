@@ -497,8 +497,8 @@ test('under the installer\'s "record" billing the figures read paused while uplo
 });
 
 test('the upload price line names the price, how it is paid, and the server\'s figures', () => {
-  assert.equal(billing.priceMarkup(block()), '<p class="billing-price"><b>The price of this document is $8.00.</b> It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish. Available: <b class="billing-figure" data-billing-figure="available">$48.00</b>, enough for 6 documents.</p>');
-  assert.equal(billing.priceMarkup(monthly()), "<p class=\"billing-price\"><b>The price of this document is $8.00.</b> It is added to this month's bill when its first coding review finishes.</p>");
+  assert.equal(billing.priceMarkup(block()), '<p class="billing-price"><b>The price of this document is $8.00.</b> It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish. Available: <b class="billing-figure" data-billing-figure="available">$48.00</b>, enough for 6 documents.</p>');
+  assert.equal(billing.priceMarkup(monthly()), "<p class=\"billing-price\"><b>The price of this document is $8.00.</b> It is added to this month's bill the first time one of its coding reviews finishes.</p>");
   assert.match(billing.priceMarkup(monthly({ balance_cents: 1600 })), /Your balance of <b class="billing-figure" data-billing-figure="balance">\$16\.00<\/b> is used first when it covers the price\./);
   assert.match(billing.priceMarkup(block({ documents_left: 0, available_cents: 0, state: 'ok' })), /not enough for one document/);
   // the owner is told to add funds, anyone else to ask an owner; neither line is a link inside the upload dialog
@@ -1229,7 +1229,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     "Only your practice's owners can add funds or change the method, and not while the practice is closed. You can read everything here.",
     // the prepaid card (C:292)
     'Available', 'enough for 6 documents', 'not enough for one document', 'Balance', 'Held for running reviews',
-    'The price of a document is held when you upload it. It is taken when its first coding review finishes, and released if the review cannot finish.',
+    'The price of a document is held when you upload it. It is taken the first time one of its coding reviews finishes, and released if a review cannot finish.',
     // the pay-as-you-go card (C:293)
     "On this month's bill $16.00 2 documents", 'is used first when it covers the price, before anything is added to the bill.',
     // how you pay (C:295)
@@ -1239,13 +1239,15 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Account activity', 'Download', 'When', 'What', 'Amount', 'Balance after', 'on the monthly bill', 'none',
     'Nothing yet. Your first upload or payment shows here.',
     // what to know (C:300)
-    'You are charged once per document, when its first coding review finishes', 'You are not charged when a coding review cannot finish',
+    'You are charged once per document, the first time one of its coding reviews finishes, whatever it found.',
+    'Once a document is charged, its later coding reviews are free: after your answers, a retry or a date correction.',
+    'You are not charged when a coding review cannot finish',
     'A bonus or a refund from CPT Studio shows in the list above, with its reason.',
     // Add funds (C:303-307)
     'Add funds', 'Prepaid balance, $8.00 per document', 'Or another amount, in dollars', 'A multiple of $8.00',
     'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment details.',
     // the upload (C:432-433)
-    'The price of this document is $8.00.', "It is added to this month's bill when its first coding review finishes.",
+    'The price of this document is $8.00.', "It is added to this month's bill the first time one of its coding reviews finishes.",
     'Add funds in Billing first.',
     // the switch (C:471)
     'Switch to pay as you go? The price stays $8.00 per document.', 'Switch to a prepaid balance? The price stays $8.00 per document.',
@@ -1257,7 +1259,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'If it is still unpaid on 30 December 2026, uploads pause until CPT Studio records its payment.',
     'See the bill', "Ask one of your practice's owners about the bill, unless the practice is closed.", 'Uploads are paused. What is available is',
     'and the price of one document is', 'Your balance of $16.00 is used first when it covers the price.',
-    'It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish.',
+    'It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish.',
     'whatever it found.', 'or when it is stopped before it finishes.', 'A document reviewed before billing started is never charged.',
     'Nothing is paid on this site: CPT Studio records each payment it receives, by bank transfer or check.',
     'Each payment it records goes first to any monthly bill still owed, and the rest to your balance.',
@@ -1266,4 +1268,20 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
   ];
   const missing = covered.filter(sentence => !all.includes(sentence));
   assert.deepEqual(missing, []);
+  // the charge rule as the server applies it (CB-r1-2-0): no review is called free unless its document is charged, and
+  // no sentence ties the charge to a document's first review (a retry after a failed first review is charged)
+  assert.doesNotMatch(all, /(?<!Once a document is charged, its )later coding reviews[^.]*free/i);
+  assert.doesNotMatch(all, /its first coding review/);
+});
+
+test('the charge rule as the server applies it: the first of a document\'s reviews to finish is charged, a retry included', () => {
+  // round 1 could not finish (not charged), the retry finished (charged): the view that lists both never calls the
+  // retry free (CB-r1-2-0)
+  const page = billing.readPage(billingPage({ ledger: [
+    row({ id: '2', at: '2026-11-30T11:00:00Z' }),
+    row({ id: '1', kind: 'not_charged', text: 'Not charged', detail: 'The coding review could not finish.', amount_cents: 0, balance_after_cents: null })] }));
+  const text = domTexts(billing.viewMarkup(page)).join(' ');
+  assert.match(text, /You are charged once per document, the first time one of its coding reviews finishes, whatever it found\./);
+  assert.match(text, /Once a document is charged, its later coding reviews are free: after your answers, a retry or a date correction\./);
+  assert.doesNotMatch(text, /(?<!Once a document is charged, its )later coding reviews[^.]*free/i);
 });
