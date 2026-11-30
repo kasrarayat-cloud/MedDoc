@@ -245,6 +245,20 @@ class StylesheetTests(SimpleTestCase):
         self.assertIn('content: attr(data-label)', phone)
         self.assertIn('overflow-wrap: anywhere', styles)
 
+    def test_a_money_figure_is_never_cut_across_two_lines(self):
+        # every cell wraps anywhere, so a long title or reference never pushes the page sideways - and a figure did
+        # too: a due bill's State sentence squeezed the money columns at laptop widths, "$620.00" was drawn as "$62"
+        # over "0.00" and "+$2,000.00" as "+$2,000." over "00" (CB-r4-0-0, measured in Chromium). A money cell
+        # breaks only where a line may, and an amount keeps its sign with its figure (else a lone minus over "$8.00")
+        rules = re.sub(r'/\*.*?\*/', '', source(STYLES), flags=re.S)
+        self.assertRegex(rules, r'(?m)^\.billing-table td \{[^}]*overflow-wrap: anywhere;[^}]*\}')
+        self.assertIn('\n.billing-table td.billing-r { overflow-wrap: normal; }\n', rules)
+        self.assertIn('\n.billing-amount { white-space: nowrap; }\n', rules)
+        # the money cells the script draws are the ones these rules name: every amount and balance in its .billing-r cell
+        script = source(SCRIPT)
+        self.assertEqual(len(re.findall(r'<td data-label="(?:Amount|Balance after|Paid)" class="billing-r">', script)), 5)
+        self.assertIn('<span class="billing-amount', script)
+
 
 class SizeTests(SimpleTestCase):
     def test_each_file_is_served_as_it_is_written(self):

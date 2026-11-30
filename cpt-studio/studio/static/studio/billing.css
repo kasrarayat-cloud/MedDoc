@@ -76,6 +76,9 @@
 .billing-table tbody tr:last-child td { border-bottom: 0; }
 .billing-table th.billing-r, .billing-table td.billing-r { text-align: right; }
 .billing-amount, .billing-table td.billing-r { font-variant-numeric: tabular-nums; }
+/* a figure is drawn whole: a money cell breaks only where a line may, an amount never apart from its sign (CB-r4-0-0) */
+.billing-table td.billing-r { overflow-wrap: normal; }
+.billing-amount { white-space: nowrap; }
 .billing-empty { margin: 0; padding: 28px 12px; text-align: center; color: var(--muted, #5b665f); }
 .billing-error { margin: 0; color: var(--bad-ink, #8a2b1f); font-weight: 500; }
 .billing-status { margin: 0; color: var(--muted, #5b665f); }
