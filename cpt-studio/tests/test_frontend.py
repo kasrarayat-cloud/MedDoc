@@ -1269,6 +1269,19 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         reset = [found for block, selector, found in self.rules if block == '' and selector == 'button,input,select,textarea']
         self.assertEqual(reset, [{'font': 'inherit', 'color': 'inherit'}])
 
+    def test_the_review_bar_flows_with_the_page_so_it_never_covers_the_focus(self):
+        # CU-r2-1-0: the owner's design stuck the bar to the window's bottom (sticky, bottom 12px, z-index 5); keyboard focus
+        # then landed on Approve, Reject, Undo, an answer box or a quoted passage entirely underneath it at every width
+        # above 860 px (WCAG 2.2 SC 2.4.11; CORE-UX-DESIGN.md section 0 rule 5), and its height (89-286 px) leaves no
+        # constant scroll padding exact. Release 3's in-flow bar is kept: no rule, at any width, takes it out of the flow
+        self.assertTrue('<div class="review-bar"' in (STATIC / 'app.js').read_text(encoding='utf-8'), 'the page draws the bar')
+        bar = [(block, found) for block, selector, found in self.rules if '.review-bar' in [item.strip() for item in selector.split(',')]]
+        self.assertTrue(bar, 'the bar has its rule')
+        self.assertEqual([(block, found['position']) for block, found in bar if 'position' in found], [])
+        self.assertEqual([(block, key) for block, found in bar for key in ('top', 'bottom', 'inset', 'z-index') if key in found], [])
+        # the control: the reader sees the design's sticky rule
+        self.assertEqual(css_rules('.review-bar{position:sticky;bottom:12px;z-index:5}')[0][2]['position'], 'sticky')
+
 
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):
