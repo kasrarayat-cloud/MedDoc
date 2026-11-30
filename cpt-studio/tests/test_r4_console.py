@@ -1,0 +1,411 @@
+"""Release 4, lane OP (PLAN.md 3.3; CONTRACT sections T, R and P3): the operator console in the owner's design (D477) -
+the frame (the forest side, the top bar, the drawer without script, the operator's name, the release chip, the Billing
+entry BS's pages are marked by), the stylesheet that replaced the inline style block and the class vocabulary lane BS may
+use, the sign-in pages' own layout, the admin host's 404 page, the Encounters list's search, filters and pages (no
+content searched, no typed word recorded), the document total against the per-document limit, the diagnoses table
+behind the content gate and the round card's diagnosis count. Synthetic data only; nothing is sent."""
+import json
+import re
+from decimal import Decimal
+from pathlib import Path
+from unittest import mock
+
+from django.conf import settings
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+from django.utils.html import escape
+
+from studio import jobs, models, operator, read_audit
+from studio.templatetags import ops_frame
+from tests.support import operator as ops
+from tests.support import rounds as r
+from tests.test_admin_console import use_throttle
+from tests.test_frontend import PLAIN_STATIC, _audit
+
+ROOT = Path(settings.BASE_DIR)
+TEMPLATES = ROOT / 'studio' / 'templates' / 'studio'
+OPS_CSS = ROOT / 'studio' / 'static' / 'studio' / 'ops.css'
+FRONT = ROOT.parent / 'front' / 'quillmd' / 'site' / 'index.html'
+Run, Round = models.ProviderRun, models.CodingRound
+# CONTRACT section T1: the class names of today's console stylesheet lane BS's billing pages may use, which ops.css keeps.
+# "ttf" is no class: it is the fonts' file extension, read from the url()s of the @font-face rules S0 listed beside them,
+# which ops_base.html keeps (tests/test_admin_console.py LookTests holds their four addresses).
+T1_CLASSES = ('actions back bad brand button card card-head chip danger done error fields flag grid-2 hint hold inline kv '
+              'label lead meta mono muted notice num ok pager run scroll secondary secret signin signout single skip stack '
+              'stat stats table-card tabs topbar topnav ttf value warn').split()
+NOT_A_CLASS = {'ttf'}
+NAV = [('/ops/', 'Encounters'), ('/ops/answers/holds', 'Answer holds'), ('/ops/people', 'People'),
+       ('/ops/workspaces', 'Workspaces'), ('/ops/spending', 'Spending'), ('/ops/billing', 'Billing'),
+       ('/ops/activity', 'Activity'), ('/ops/security', 'Security keys')]
+SECTIONS = {'encounters': 'Encounters', 'holds': 'Answer holds', 'people': 'People', 'workspaces': 'Workspaces',
+            'spending': 'Spending', 'billing': 'Billing', 'activity': 'Activity', 'security': 'Security keys'}
+SIGNED_IN_PAGES = ('/ops/', '/ops/answers/holds', '/ops/people', '/ops/workspaces', '/ops/spending', '/ops/activity',
+                   '/ops/activity/sign-ins', '/ops/activity/reads', '/ops/security')
+# The console's templates this lane owns, read by name: studio/templates/studio/ops_password.html is never opened (the
+# one-time password's page, a credential page by rule), nor lane BS's billing pages and fragments.
+NEVER_OPENED = {'ops_password.html'}
+BS_TEMPLATES = {'ops_billing.html', 'ops_billing_account.html', 'ops_billing_card.html', 'ops_billing_line.html'}
+NAV_LINK = re.compile(r'<a (?:class="sub" )?href="(/ops/[^"]*)"( aria-current="page")?>([^<]+)</a>')
+
+
+def text(response) -> str:
+    return response.content.decode('utf-8')
+
+
+def side(body) -> str:
+    """The forest side of a console page: from its <aside class="side"> to its end."""
+    start = body.index('<aside class="side"')
+    return body[start:body.index('</aside>', start)]
+
+
+def owned_templates() -> list:
+    """The console templates lane OP owns, by name; none of NEVER_OPENED is ever read."""
+    names = sorted(path.name for path in TEMPLATES.iterdir() if path.name.startswith('ops_') and path.suffix == '.html')
+    return [name for name in names if name not in NEVER_OPENED | BS_TEMPLATES] + ['ops_account.html']
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class ConsoleCase(r.CustomerCase, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.operator_user = r.f.user('platform-operator')
+        models.User.objects.filter(pk=self.operator_user.pk).update(display_name='Ana Navarro')
+        self.operator_user.refresh_from_db()
+        self.ops = ops.admin_client(self.operator_user)
+        use_throttle(self)
+
+
+# --- the frame ------------------------------------------------------------------------------------------------------
+
+class FrameTests(ConsoleCase):
+    def test_every_signed_in_page_draws_the_side_the_top_bar_and_one_sign_out_form(self):
+        for url in SIGNED_IN_PAGES:
+            with self.subTest(url=url):
+                response = self.ops.get(url)
+                self.assertEqual(response.status_code, 200)
+                body = text(response)
+                self.assertIn('<body class="ops with-side"', body)
+                menu = side(body)
+                self.assertEqual([(href, label) for href, _current, label in NAV_LINK.findall(menu)], NAV)
+                self.assertIn('<a class="brand" href="/ops/" aria-label="CPT Studio · Operator console">', menu)
+                # one sign-out form, the one ops_session.js arms its timer on (it takes the first), inside the side
+                self.assertEqual(body.count('action="/logout/"'), 1)
+                self.assertIn('action="/logout/"', menu)
+                self.assertIn('<nav class="crumbs" aria-label="Where you are">', body)
+                self.assertIn('<span class="chip info">Synthetic data only</span>', body)
+                # the drawer's control comes before the side and the top bar it is read by (the ~ combinator)
+                self.assertLess(body.index('id="opsMenu"'), body.index('<aside class="side"'))
+                self.assertLess(body.index('<aside class="side"'), body.index('<header class="topbar">'))
+                self.assertIn('<label class="menu-btn button secondary" for="opsMenu">Menu</label>', body)
+                self.assertIn('<label class="scrim-close" for="opsMenu" aria-hidden="true"></label>', body)
+                # no inline script or handler on any page of the frame
+                audit = _audit(body)
+                self.assertFalse(audit.inline_script)
+                self.assertEqual(audit.handlers, [])
+
+    def test_the_operators_name_and_initials_are_in_the_side(self):
+        menu = side(text(self.ops.get('/ops/')))
+        self.assertIn('<span class="avatar" aria-hidden="true">AN</span>', menu)
+        self.assertIn('<b>Ana Navarro</b><span>Platform operator</span>', menu)
+        self.assertIn('<a href="/account/">Account and password</a>', menu)
+        models.User.objects.filter(pk=self.operator_user.pk).update(display_name='')
+        menu = side(text(self.ops.get('/ops/')))
+        self.assertIn('<b>platform-operator</b>', menu)  # User.label(): the username when no name is given
+        self.assertIn('<span class="avatar" aria-hidden="true">PO</span>', menu)
+
+    def test_the_release_chip_reads_release_sha_never_a_written_release(self):
+        release = '0123456789abcdef0123456789abcdef01234567'
+        with override_settings(RELEASE_SHA=release):
+            body = text(self.ops.get('/ops/'))
+        self.assertIn(f'<span class="chip plain mono" title="release {release}">release 0123456789ab</span>', body)
+        self.assertNotIn('release r3', body)
+
+    def test_each_section_marks_its_own_menu_entry_and_no_other(self):
+        request = RequestFactory().get('/ops/', HTTP_HOST=settings.ADMIN_HOST)
+        request.user = self.operator_user
+        for section, label in SECTIONS.items():
+            with self.subTest(section=section):
+                body = render_to_string('studio/ops_base.html', {'section': section, 'release': 'x'}, request=request)
+                marked = [found for _href, current, found in NAV_LINK.findall(side(body)) if current]
+                self.assertEqual(marked, [label])
+                self.assertEqual(body.count(' aria-current="page">'), 1)
+        body = render_to_string('studio/ops_base.html', {'section': 'account', 'release': 'x'}, request=request)
+        self.assertEqual(body.count(' aria-current="page">'), 0)
+        # the answer holds page is the menu's "Answer holds", under Encounters
+        marked = [found for _href, current, found in NAV_LINK.findall(side(text(self.ops.get('/ops/answers/holds'))))
+                  if current]
+        self.assertEqual(marked, ['Answer holds'])
+
+    def test_the_billing_entry_leads_to_lane_bss_page_marked_for_its_section(self):
+        # CONTRACT T1: OP's menu has Billing (/ops/billing) marked for section == 'billing'; lane BS's pages render with
+        # console._context('billing', ...), which names it
+        from studio import console
+        self.assertEqual(console._context('billing')['section'], 'billing')
+        self.assertIn('<a href="/ops/billing">Billing</a>', side(text(self.ops.get('/ops/'))))
+
+    def test_the_frame_keeps_the_blocks_lane_bss_pages_and_the_password_page_fill(self):
+        source = (TEMPLATES / 'ops_base.html').read_text(encoding='utf-8')
+        for block in ('title', 'head_extra', 'topbar_links', 'crumbs', 'body_class', 'content'):
+            with self.subTest(block=block):
+                self.assertEqual(source.count('{% block ' + block + ' %}'), 1)
+        self.assertLess(source.index('</main>'), source.index('<footer class="foot">{% ama_line %}</footer>'))
+
+
+class StylesheetTests(SimpleTestCase):
+    def css(self) -> str:
+        return OPS_CSS.read_text(encoding='utf-8')
+
+    def test_the_stylesheet_keeps_every_class_lane_bss_pages_may_use(self):
+        css = self.css()
+        for name in T1_CLASSES:
+            if name in NOT_A_CLASS:
+                continue
+            with self.subTest(name=name):
+                self.assertRegex(css, rf'\.{re.escape(name)}(?![\w-])')
+
+    def test_the_stylesheet_names_nothing_outside_the_site(self):
+        css = self.css()
+        self.assertNotRegex(css, r'(?i)https?:|@import|//[a-z]')
+        self.assertEqual(re.findall(r'url\(', css), [])
+
+    def test_dark_mode_follows_the_browser_until_a_choice_and_the_choice_after(self):
+        css = self.css()
+        self.assertIn('@media (prefers-color-scheme: dark) {\n  :root:not([data-theme="light"]) { color-scheme: dark;', css)
+        self.assertIn(':root[data-theme="dark"] { color-scheme: dark;', css)
+        # the two dark sides are the same tokens
+        first = css[css.index(':root:not([data-theme="light"])'):]
+        first = first[first.index('{') + 1:first.index('}')]
+        second = css[css.index(':root[data-theme="dark"]'):]
+        second = second[second.index('{') + 1:second.index('}')]
+        self.assertEqual(' '.join(first.split()), ' '.join(second.split()))
+
+    def test_the_drawer_opens_by_its_control_alone_at_860px_and_less(self):
+        css = self.css()
+        phone = css[css.index('@media (max-width: 860px)'):]
+        for rule in ('.menu-toggle:checked ~ .side { transform: none; visibility: visible;',
+                     '.menu-toggle:checked ~ .scrim-close { display: block;', '.menu-btn { display: inline-flex;',
+                     'transform: translateX(-102%); visibility: hidden;'):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, phone)
+        self.assertIn('.menu-toggle, .menu-btn, .scrim-close { display: none; }', css[:css.index('@media (max-width')])
+
+    def test_the_frame_holds_one_inline_style_block_and_it_names_the_fonts_alone(self):
+        source = (TEMPLATES / 'ops_base.html').read_text(encoding='utf-8')
+        blocks = re.findall(r'<style>(.*?)</style>', source, re.S)
+        self.assertEqual(len(blocks), 1)
+        rules = [line.strip() for line in blocks[0].strip().splitlines()]
+        self.assertEqual(len(rules), 4)
+        self.assertTrue(all(rule.startswith('@font-face {') for rule in rules))
+        self.assertIn('<link rel="stylesheet" href="{% static \'studio/ops.css\' %}">', source)
+
+    def test_the_mark_is_the_front_pages_own(self):
+        front = FRONT.read_text(encoding='utf-8')
+        symbol = re.search(r'<symbol id="logoMark" viewBox="0 0 120 120">(.*?)</symbol>', front, re.S).group(1)
+        self.assertEqual(re.findall(r'<path [^>]*/>', symbol),
+                         [ops_frame.MARK_SQUARE, ops_frame.MARK_BAR, ops_frame.MARK_LETTER])
+        self.assertNotIn(ops_frame.MARK_SQUARE, ops_frame.ops_mark(dark=True))
+        self.assertIn(ops_frame.MARK_SQUARE, ops_frame.ops_mark())
+
+
+class TemplatePolicyTests(SimpleTestCase):
+    def test_every_console_template_obeys_the_content_security_policy(self):
+        allowed = {'/static/studio/ops_session.js', '/static/studio/ops_second_factor.js'}
+        names = owned_templates()
+        self.assertIn('ops_base.html', names)
+        self.assertNotIn('ops_password.html', names)
+        for name in names:
+            with self.subTest(name=name):
+                source = (TEMPLATES / name).read_text(encoding='utf-8')
+                audit = _audit(source)
+                self.assertFalse(audit.inline_script)
+                self.assertEqual(audit.handlers, [])
+                self.assertEqual(audit.unsafe_urls, [])
+                self.assertEqual([src for src in audit.script_sources if src not in allowed and '{% static' not in src], [])
+                # no style attribute: nothing a page shows can reach a style (the rules are in ops.css)
+                self.assertNotRegex(source, r'\sstyle=')
+                # the one outside address any console page names is the doctors' sign-in, on the sign-in page
+                outside = [value for value in audit.external if value != 'https://cpt.quillmd.com/login/']
+                self.assertEqual(outside, [])
+
+
+# --- the pages before the console, and the 404 ----------------------------------------------------------------------
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class SignInPagesTests(TestCase):
+    def test_the_sign_in_page_has_its_own_layout_and_names_no_release_and_no_menu(self):
+        body = text(Client(HTTP_HOST=settings.ADMIN_HOST).get('/login/'))
+        self.assertIn('<body class="ops auth">', body)
+        self.assertIn('<header class="auth-top"><a class="brand" href="/login/" aria-label="CPT Studio · Operator console">',
+                      body)
+        self.assertIn('<aside class="auth-art" aria-hidden="true">', body)
+        for absent in ('<aside class="side"', 'id="opsMenu"', '<nav class="topnav"', 'action="/logout/"', 'release'):
+            with self.subTest(absent=absent):
+                self.assertNotIn(absent, body)
+        self.assertIn('href="/static/studio/ops.css"', body)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class NotFoundPageTests(r.CustomerCase, TestCase):
+    def test_the_admin_hosts_404_is_the_consoles_look_and_says_nothing_of_the_address(self):
+        from tests.test_r4_scaffold import template_stub_lane
+        self.assertIsNone(template_stub_lane('studio/ops_error_404.html'))  # restyled: S0's marker deleted
+        member = Client(HTTP_HOST=settings.ADMIN_HOST)
+        member.force_login(self.reviewer)
+        ops.mark_signed_in(member, door='admin')
+        refused = member.get('/ops/billing')  # a console address refused to someone who may not use the console
+        unknown = member.get('/no-such-page-zz/')
+        anonymous = Client(HTTP_HOST=settings.ADMIN_HOST).get('/no-such-page-zz/')
+        for answer in (refused, unknown, anonymous):
+            self.assertEqual(answer.status_code, 404)
+            self.assertEqual([used.name for used in answer.templates], ['studio/ops_error_404.html'])
+        self.assertEqual(refused.content, unknown.content)
+        self.assertEqual(unknown.content, anonymous.content)
+        body = text(unknown)
+        self.assertIn('<h1>Page not found</h1>', body)
+        for absent in ('no-such-page-zz', '/ops', 'console', 'operator', 'csrfmiddlewaretoken', self.reviewer.username,
+                       '<script', '<link', 'src='):
+            with self.subTest(absent=absent):
+                self.assertNotIn(absent, body.lower() if absent.islower() else body)
+
+
+# --- the Encounters list ----------------------------------------------------------------------------------------------
+
+class EncounterListTests(ConsoleCase):
+    def record(self):
+        return models.AccessRecord.objects.filter(view=read_audit.OPS_LIST).latest('created_at')
+
+    def listed(self, body):
+        return re.findall(r'<a href="/ops/encounters/([0-9a-f-]{36})">', body)
+
+    def test_the_first_page_with_nothing_chosen_records_what_release_3_recorded(self):
+        enc = self.done(title='Synthetic first page note')
+        self.assertEqual(self.ops.get('/ops/').status_code, 200)
+        row = self.record()
+        self.assertEqual((row.encounter_ids, row.count, row.filters), ([str(enc.pk)], 1, {}))
+
+    def test_the_list_is_searched_by_reference_and_narrowed_by_practice_and_state(self):
+        first, second = self.done(title='Synthetic note one'), self.encounter(title='Synthetic note two')
+        other = r.f.encounter(self.other_ws, self.outsider, title='Synthetic note three')
+        r.f.paste(other, self.outsider)
+        reference = str(first.pk)[:8]
+        body = text(self.ops.get(f'/ops/?q={reference.upper()}'))  # read as the list shows it: lower case
+        self.assertEqual(self.listed(body), [str(first.pk)])
+        self.assertEqual(self.record().filters, {'reference': True})
+        body = text(self.ops.get(f'/ops/?workspace={self.other_ws.pk}'))
+        self.assertEqual(self.listed(body), [str(other.pk)])
+        self.assertEqual(self.record().filters, {'workspace': str(self.other_ws.pk)})
+        body = text(self.ops.get('/ops/?state=earlier'))  # no coding round: an earlier review
+        self.assertEqual(sorted(self.listed(body)), sorted([str(second.pk), str(other.pk)]))
+        self.assertEqual(self.record().filters, {'state': 'earlier'})
+        state_ = models.Encounter.objects.get(pk=first.pk).state
+        body = text(self.ops.get(f'/ops/?state={state_}&workspace={self.ws.pk}'))
+        self.assertEqual(self.listed(body), [str(first.pk)])
+        self.assertEqual(self.record().filters, {'workspace': str(self.ws.pk), 'state': state_})
+        # an unknown state or practice narrows nothing, and is recorded as nothing chosen
+        body = text(self.ops.get('/ops/?state=everything&workspace=not-a-workspace'))
+        self.assertEqual(len(self.listed(body)), 3)
+        self.assertEqual(self.record().filters, {})
+
+    def test_no_content_is_searched_and_the_typed_characters_never_reach_the_record(self):
+        enc = self.encounter(title='Synthetic cafe face bead note')
+        models.Encounter.objects.filter(pk=enc.pk).update(title='Synthetic cafe face bead note')
+        for typed in ('cafe', 'face', 'bead'):  # hexadecimal words of the title: searched as a reference, they find nothing
+            with self.subTest(typed=typed):
+                if str(enc.pk).startswith(typed):
+                    continue
+                body = text(self.ops.get(f'/ops/?q={typed}'))
+                self.assertEqual(self.listed(body), [])
+                self.assertIn('No document matches this choice.', body)
+                row = self.record()
+                self.assertEqual((row.encounter_ids, row.filters), ([], {'reference': True}))
+                self.assertNotIn(typed, json.dumps([row.filters, row.reason, row.view]))
+        body = text(self.ops.get('/ops/?q=Synthetic note'))  # not a reference: refused, narrowing nothing
+        self.assertIn(escape(operator.REFERENCE_SEARCH_RULE), body)
+        self.assertEqual(self.listed(body), [str(enc.pk)])
+        row = self.record()
+        self.assertEqual(row.filters, {})
+        for value in models.AccessRecord.objects.values_list('filters', 'reason'):
+            self.assertNotIn('Synthetic', json.dumps(value))
+            self.assertNotIn('cafe', json.dumps(value))
+
+    def test_pages_by_position_never_repeat_a_row_and_reach_every_document(self):
+        made = [self.encounter(title=f'Synthetic paged note {n}') for n in range(5)]
+        same = timezone.now()
+        models.Encounter.objects.filter(pk__in=[enc.pk for enc in made[:3]]).update(updated_at=same)  # equal times
+        seen, url = [], '/ops/'
+        with mock.patch.object(operator, 'LIST_LIMIT', 2):
+            for _ in range(5):
+                body = text(self.ops.get(url))
+                seen += self.listed(body)
+                older = re.search(r'<a href="\?(before=[^"]+)">Older &rarr;</a>', body)
+                if older is None:
+                    break
+                url = '/ops/?' + older.group(1).replace('&amp;', '&')
+        self.assertEqual(len(seen), len(set(seen)))
+        self.assertEqual(sorted(seen), sorted(str(enc.pk) for enc in made))
+        cursors = [row.filters.get('before') for row in models.AccessRecord.objects.filter(
+            view=read_audit.OPS_LIST).order_by('created_at')]
+        self.assertEqual(cursors[0], None)
+        self.assertTrue(all(cursors[1:]))
+
+    def test_a_cursor_that_cannot_be_read_shows_nothing_and_offers_the_start(self):
+        self.done(title='Synthetic cursor note')
+        body = text(self.ops.get('/ops/?before=not-a-cursor'))
+        self.assertEqual(self.listed(body), [])
+        self.assertIn('<a href="?">&larr; Newest</a>', body)
+        self.assertEqual(self.record().encounter_ids, [])
+
+    def test_the_document_total_is_the_consoles_reading_against_the_limit(self):
+        enc = self.done(title='Synthetic total note')
+        runs = list(Run.objects.filter(encounter=enc))
+        known = sum((jobs.run_cost(run) for run in runs), Decimal(0))
+        body = text(self.ops.get('/ops/'))
+        from studio.console import dollars
+        self.assertIn(f'<td class="num mono">{dollars(known)}<meter min="0" max="25" value="', body)
+        meter = re.search(r'<meter min="0" max="25" value="([0-9.]+)"', body)
+        self.assertEqual(Decimal(meter.group(1)), known)
+        Run.objects.filter(pk=runs[0].pk).update(state=Run.UNKNOWN, scope={**runs[0].scope, 'worst_usd': '9.500000'})
+        rest = sum((jobs.run_cost(run) for run in runs[1:]), Decimal(0))
+        body = text(self.ops.get('/ops/'))
+        self.assertIn(f'{dollars(rest)} <span class="flag warn">+ up to 9.50</span>', body)
+        meter = re.search(r'<meter min="0" max="25" value="([0-9.]+)"', body)
+        self.assertEqual(Decimal(meter.group(1)), rest + Decimal('9.5'))
+
+
+# --- the admin host's account page ----------------------------------------------------------------------------------
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class AccountPageTests(ConsoleCase):
+    def test_the_admin_hosts_account_page_is_the_consoles_with_the_same_form(self):
+        response = self.ops.get('/account/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([used.name for used in response.templates][:2], ['studio/ops_account.html', 'studio/ops_base.html'])
+        body = text(response)
+        for fragment in ('name="current_password"', 'name="new_password"', 'name="new_password_again"',
+                         'action="/logout/everywhere"', 'id="everywhereForm"', 'id="passwordForm"',
+                         f'(at least {settings.PASSWORD_MIN_LENGTH} characters)',
+                         'The console asks for your security key again before the change.',
+                         'Signed in as <span class="mono">platform-operator</span>, platform operator.',
+                         '<a class="back" href="/ops/">&larr; Back to the console</a>',
+                         f'You are signed out after {settings.SESSION_IDLE_OPERATOR_SECONDS // 60} minutes without activity'):
+            with self.subTest(fragment=fragment):
+                self.assertIn(fragment, body)
+        self.assertEqual(body.count('action="/logout/"'), 1)  # the frame's one sign-out form, the timer's
+        self.assertIn('src="/static/studio/ops_session.js"', body)
+        self.assertNotIn('session_news.js', body)  # the doctors' app tabs' script: no doctors' tab on this host
+        self.assertEqual(body.count(' aria-current="page">'), 0)
+
+    def test_the_doctors_host_keeps_its_own_account_page(self):
+        member = Client()
+        member.force_login(self.reviewer)
+        response = member.get('/account/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([used.name for used in response.templates], ['studio/account_security.html'])
+
+    def test_a_required_change_says_so_and_offers_no_way_back(self):
+        models.User.objects.filter(pk=self.operator_user.pk).update(password_change_required_at=timezone.now())
+        body = text(self.ops.get('/account/?required=1'))
+        self.assertIn('Choose your own password.', body)
+        self.assertIn('id="requiredNotice"', body)
+        self.assertNotIn('Back to the console', body)

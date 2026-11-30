@@ -1,5 +1,6 @@
 {% extends "studio/ops_base.html" %}
 {% block title %}{{ workspace.name }}{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><a href="/ops/workspaces">Workspaces</a><i aria-hidden="true"></i><b>{{ workspace.name }}</b>{% endblock %}
 {% block content %}
 <a class="back" href="/ops/workspaces">&larr; Every workspace</a>
 <h1>{{ workspace.name }}</h1>

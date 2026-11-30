@@ -1,6 +1,7 @@
 {% extends "studio/ops_base.html" %}
 {# Release 1, C1 item 9: every recorded read of PHI, for the activity review (ADM-5, ADM-11). Ids, counts and fixed words only: a document by its short reference, never its title. Opening this page is itself recorded. #}
 {% block title %}Reads{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><a href="/ops/activity">Activity</a><i aria-hidden="true"></i><b>Reads</b>{% endblock %}
 {% block content %}
 <h1>Activity</h1>
 <p class="lead">Everything recorded, newest first. Read-only: nothing here can be changed or deleted.</p>

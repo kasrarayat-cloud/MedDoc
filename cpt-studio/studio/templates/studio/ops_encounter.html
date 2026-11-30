@@ -1,6 +1,7 @@
 {% extends "studio/ops_base.html" %}
 {# Release 1, C2 (ORG-19 (4)-(6)): the page opens on the document's metadata; its content - the title, the file name, the practice's values, the codes, the answers, the whole coding answers and the original - shows only while it is open in this session, after a reason and a reference. The tab never names the document. #}
 {% block title %}Encounter {{ reference }}{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><a href="/ops/">Encounters</a><i aria-hidden="true"></i><b>Encounter <span class="mono">{{ reference }}</span></b>{% endblock %}
 {% block content %}
 <a class="back" href="/ops/">&larr; Every encounter</a>
 <h1>Encounter <span class="mono">{{ reference }}</span></h1>
@@ -24,6 +25,14 @@
     <tr><th>Answers given</th><td>{{ answer_total }}</td></tr>{% include "studio/ops_billing_line.html" %}
   </tbody>
 </table></div></section>
+
+{# Release 4 (lane OP; the console design's document total): what the current version has spent on coding requests against the per-document limit - amounts and counts only, so it shows with the content closed. #}
+<section class="card" aria-labelledby="total-title">
+  <div class="card-head"><h2 id="total-title">Document total</h2><span class="chip{% if total.over %} bad{% elif total.unpriced %} warn{% endif %}">${{ total.counted_text }} of ${{ total.ceiling_text }}</span></div>
+  <meter min="0" max="{{ total.meter_max }}" value="{{ total.meter }}" aria-label="${{ total.counted_text }} counted of the ${{ total.ceiling_text }} limit">${{ total.counted_text }} of ${{ total.ceiling_text }}</meter>
+  <p>Known cost of this version's coding requests: ${{ total.known_text }} <span class="muted mono">(exactly {{ total.known }})</span>{% if total.unpriced %}; {{ total.unpriced }} run{{ total.unpriced|pluralize }} of unknown cost counted at their worst case, up to ${{ total.worst_text }} more{% endif %}.</p>
+  <p class="muted">A document's current version may spend at most ${{ total.ceiling_text }} on coding requests: a request is not sent when what the version has spent - counting each run of unknown cost at its worst case - plus the request's own worst case would pass that limit.</p>
+</section>
 
 {% if content %}
 <section class="card" aria-labelledby="content-title">
@@ -85,7 +94,7 @@
     <tr><th>Queued / started / finished</th><td>{{ item.round.created_at|date:"Y-m-d H:i:s" }} / {{ item.round.started_at|date:"Y-m-d H:i:s"|default:"-" }} / {{ item.round.finished_at|date:"Y-m-d H:i:s"|default:"-" }}</td></tr>
     <tr><th>Cost (USD, estimated)</th><td class="mono">{{ item.cost }}{% if item.unpriced %} <span class="flag warn">{{ item.unpriced }} run(s) with no known cost yet</span>{% endif %}</td></tr>
     <tr><th>Context</th><td>{% if content %}date of service {% if item.service_date_corrected %}{{ item.service_date_corrected }} (corrected by the practice; entered at upload {{ item.service_date|default:"not given" }}){% else %}{{ item.service_date|default:"not given" }}{% endif %} · insurance {{ item.insurance|default:"unknown" }} · {% endif %}{{ item.answer_count }} answer(s)</td></tr>
-    <tr><th>Codes and questions</th><td>{{ item.code_count }} code line(s) · {{ item.question_count }} question(s)</td></tr>
+    <tr><th>Codes and questions</th><td>{{ item.code_count }} code line(s) · {% if item.diagnosis_count is None %}diagnoses not listed (ICD-10-CM off) · {% else %}{{ item.diagnosis_count }} diagnosis line{{ item.diagnosis_count|pluralize }} · {% endif %}{{ item.question_count }} question(s)</td></tr>
     <tr><th>Revision</th><td class="mono">{{ item.round.revision_id }}</td></tr>
     {% if item.round.view_pdf_sha256 %}<tr><th>Converted PDF read</th><td class="mono">sha256 {{ item.round.view_pdf_sha256 }}</td></tr>{% endif %}
   </tbody>
@@ -150,6 +159,26 @@
 </table></div>
 {% else %}
 <p class="muted">No codes (the round is not done, or found none).</p>
+{% endif %}
+{% if item.diagnosis_count is not None %}
+<h3>Diagnoses (ICD-10-CM)</h3>
+{% if item.diagnoses %}
+<div class="scroll"><table>
+  <thead><tr><th>Line</th><th>Letter</th><th>Code</th><th>Official title</th><th>Final status</th><th>Listed by</th><th>Second check</th><th>Official-list note</th><th>Reason</th></tr></thead>
+  <tbody>
+  {% for row in item.diagnoses %}
+    <tr><td class="mono">{{ row.line }}</td><td class="mono">{{ row.letter|default:"-" }}</td><td class="mono">{{ row.code }}</td><td>{{ row.title|default:"" }}</td>
+      <td>{{ row.status }}</td><td>{{ row.listed_by }}</td>
+      <td>{% if row.second_check %}{% if row.second_check.agrees is True %}<span class="flag ok">agrees</span>{% elif row.second_check.agrees is False %}<span class="flag bad">{% if row.second_check.verdict == "disagree" %}disagrees{% else %}no clear verdict{% endif %}</span>{% else %}<span class="flag">no diagnosis review of its own</span>{% endif %} {{ row.second_check.reason|default:"" }}{% else %}<span class="muted">listed by the checker</span>{% endif %}</td>
+      <td>{{ row.note }}</td><td>{{ row.reason }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% elif item.round.state == "done" %}
+<p class="muted">This coding review listed no diagnoses.</p>
+{% else %}
+<p class="muted">No diagnoses: the round is not done.</p>
+{% endif %}
 {% endif %}
 {% if item.unmatched %}
 <h3>Reviews that belong to no line</h3>

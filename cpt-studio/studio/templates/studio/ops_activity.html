@@ -1,5 +1,6 @@
 {% extends "studio/ops_base.html" %}
 {% block title %}Activity{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><a href="/ops/activity">Activity</a><i aria-hidden="true"></i><b>{% if tab == "sign-ins" %}Sign-ins{% else %}Actions{% endif %}</b>{% endblock %}
 {% block content %}
 <h1>Activity</h1>
 <p class="lead">Everything recorded, newest first. Read-only: nothing here can be changed or deleted.</p>

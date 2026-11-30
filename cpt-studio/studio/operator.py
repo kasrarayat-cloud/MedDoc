@@ -54,14 +54,14 @@ from importlib import import_module
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, IntegrityError, transaction
-from django.db.models import Count, OuterRef, Subquery
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (audit, billing, customer, hosts, jobs, models, read_audit, request_meta, second_factor, security_events,
-               sessions, spend, state)
+from . import (audit, billing, customer, hosts, jobs, models, paging, read_audit, request_meta, second_factor,
+               security_events, sessions, spend, state)
 from .fable import pricing
 from .fable import result as fable_result
 from .storage import OriginalCorrupted
@@ -400,6 +400,10 @@ def round_view(round_, *, content=False) -> dict:
     questions = [item for item in round_.questions or () if isinstance(item, dict)]
     view = {'round': round_, 'cost': cost, 'unpriced': unpriced, 'runs': [run_view(run, content=content) for run in runs],
             'answer_count': len(answers), 'code_count': len(codes), 'question_count': len(questions),
+            # release 4 (lane OP; the console design's round card): how many diagnoses the round stored - a count, shown
+            # with the content closed as the codes' count is; None for a round coded with ICD-10-CM off (no list kept)
+            'diagnosis_count': (len([item for item in round_.diagnoses if isinstance(item, dict)])
+                                if isinstance(round_.diagnoses, list) else None),
             # release 3 (R3-12): an automatic round is labelled "automatic, after round N" wherever rounds and their runs
             # are listed - N its round's number (one statement, for an automatic round only)
             'automatic_after': (models.CodingRound.objects.filter(pk=round_.automatic_from_id)
@@ -434,8 +438,29 @@ def round_view(round_, *, content=False) -> dict:
                            for ident in (fable_result.shared_ids(round_.reader_result, round_.checker_result)
                                          if done else ())],
             'problems': [item for item in round_.problems or () if isinstance(item, str)],
+            # release 4 (lane OP; the console design's "Diagnoses (ICD-10-CM)"): content, as the final codes are
+            'diagnoses': diagnosis_view(round_),
             'citations': _pretty(round_.citations or {}), 'reader_result': _pretty(round_.reader_result),
             'checker_result': _pretty(round_.checker_result)}
+
+
+def diagnosis_view(round_) -> list:
+    """The diagnoses table of a done round with its content open (release 4, lane OP): each stored D and E row
+    (studio.customer.diagnosis_rows, the reading the practice's page and its reports share) with its letter A to L
+    (diagnosis_letters), its code, its final status, its second check, and the official title and list note stored with
+    it (stored_reference: what was recorded when the round was coded; the console checks nothing again). Shown only
+    while the document's content is open; read from the round as stored, never changed."""
+    rows = customer.diagnosis_rows(round_)
+    letters = customer.diagnosis_letters(rows)
+    out = []
+    for row in rows:
+        stored = customer.stored_reference(row)
+        check = row.get('second_check') if isinstance(row.get('second_check'), dict) else None
+        out.append({'line': row['line'], 'letter': letters.get(row['line'], ''), 'code': row['code'],
+                    'status': row['status'], 'listed_by': row.get('listed_by') if isinstance(row.get('listed_by'), str)
+                    else '', 'reason': row.get('reason') if isinstance(row.get('reason'), str) else '',
+                    'second_check': check, 'title': stored['title'], 'note': stored['text']})
+    return out
 
 
 def holds_view():
@@ -468,7 +493,11 @@ def encounter_view(encounter, *, open_until=None, **extra) -> dict:
     for decision in decisions:
         actions[decision.action] = actions.get(decision.action, 0) + 1
     word = source is not None and source.media_type == customer.DOCX
+    # release 4 (lane OP; the console design's document total): what the document's current version has spent against
+    # the per-document ceiling, by studio.spend's reading (revision_spend), one statement
+    total = document_total(revision_spend({encounter.current_revision_id}).get(encounter.current_revision_id))
     return {'error': None, 'done': None,  # the notice slots, named so the page never looks a missing one up (r2, figures-4)
+            'total': total, 'ceiling_text': total['ceiling_text'],
             'encounter': encounter, 'reference': short_reference(encounter.pk),
             'state_label': state.label(encounter.state) if latest else 'Earlier review',
             'source': source, 'revision': revision,
@@ -605,31 +634,163 @@ def _refused(encounter, code):
 
 # --- the pages ------------------------------------------------------------------------------------------------------
 
+# --- the Encounters list's search, filters and pages (release 4, lane OP; the console design's Encounters, MA 4.2) -------
+# The list is searched by a document's reference only - its first characters, hexadecimal - and narrowed by an open
+# practice and a state, each chosen from a list. Nothing that is a document's content is searched (no title, file name,
+# value or code: a search that matched one would tell an operator what the content gate keeps closed), and the words a
+# person types never reach the read record: ops.list's filters hold the practice's id, the state's fixed word, whether a
+# reference was searched (true, never the characters) and the page's cursor - each only when given, so the first page with
+# nothing chosen records what release 3 recorded. Pages are read by position over (updated, id), newest first: a document
+# updated while the pages are read moves to the first page, and no page repeats a row of an earlier one.
+
+EARLIER = 'earlier'  # the state filter's word for a document with no coding round: an earlier review
+LIST_STATES = (state.PROCESSING, state.STOPPED, state.FAILED, state.AWAITING_ANSWER, state.NEEDS_REVIEW, state.READY,
+               state.REVIEWED, state.NO_CODES)
+STATE_CHOICES = tuple((value, state.label(value)) for value in LIST_STATES) + ((EARLIER, 'Earlier review'),)
+REFERENCE_SEARCH_RE = re.compile(r'[0-9a-f][0-9a-f-]{0,35}')
+REFERENCE_SEARCH_RULE = ("Search by a document's reference: its first characters, the digits 0 to 9 and the letters a "
+                         "to f, as every list shows it.")
+
+
+def list_choices(request) -> dict:
+    """What the Encounters list is narrowed by, read from the request: ``workspace`` (an open practice, or None),
+    ``state`` (a word of STATE_CHOICES, or ''), ``reference`` (the searched characters, lower case, or '') and
+    ``refused`` (REFERENCE_SEARCH_RULE when the search box held anything else, which then narrows nothing)."""
+    wanted = request.GET.get('workspace', '')
+    workspace = None
+    if isinstance(wanted, str) and wanted:
+        try:
+            workspace = models.Workspace.objects.filter(pk=wanted, closed_at__isnull=True).first()
+        except (ValueError, ValidationError):
+            workspace = None
+    chosen = request.GET.get('state', '')
+    chosen = chosen if chosen in dict(STATE_CHOICES) else ''
+    typed = request.GET.get('q', '')
+    typed = ''.join(typed.split()).lower() if isinstance(typed, str) else ''
+    refused = ''
+    if typed and not REFERENCE_SEARCH_RE.fullmatch(typed):
+        typed, refused = '', REFERENCE_SEARCH_RULE
+    return {'workspace': workspace, 'state': chosen, 'reference': typed, 'refused': refused}
+
+
+def narrowed(queryset, choices):
+    """``queryset`` (documents) narrowed by list_choices' ``choices``: the practice, the state - a document of a stored
+    state with a coding round, or one with none for EARLIER, as the list labels each - and the reference's first
+    characters (the id's text, as the list shows it)."""
+    if choices['workspace'] is not None:
+        queryset = queryset.filter(workspace=choices['workspace'])
+    if choices['state']:
+        has_round = Exists(models.CodingRound.objects.filter(encounter_id=OuterRef('pk')))
+        queryset = (queryset.filter(~has_round) if choices['state'] == EARLIER
+                    else queryset.filter(has_round, state=choices['state']))
+    if choices['reference']:
+        queryset = queryset.filter(pk__startswith=choices['reference'])
+    return queryset
+
+
+def updated_before(queryset, raw):
+    """(``queryset`` limited to the documents after the cursor ``raw`` in the list's order - updated, then id, newest
+    first - the cursor); the queryset as it is with no cursor; (None, '') when the cursor cannot be read. The cursor is
+    studio.paging's own shape (a time and an id), over the document's updated time."""
+    if not raw:
+        return queryset, ''
+    position = paging.parse(raw)
+    if position is None:
+        return None, ''
+    moment, key = position
+    return queryset.filter(updated_at__lte=moment).filter(Q(updated_at__lt=moment) | Q(updated_at=moment, pk__lt=key)), raw
+
+
+def list_filters(choices, before) -> dict:
+    """ops.list's filters for the Encounters list: only what was chosen - the practice's id, the state's word, that a
+    reference was searched (never its characters), the cursor - so a first page with nothing chosen records none."""
+    filters = {'workspace': choices['workspace'].pk if choices['workspace'] is not None else None,
+               'state': choices['state'] or None, 'reference': True if choices['reference'] else None,
+               'before': before or None}
+    return {name: value for name, value in filters.items() if value is not None}
+
+
+def revision_spend(revision_ids) -> dict:
+    """{revision id: {'known', 'unpriced', 'worst', 'counted'}} of the coding runs on those revisions (jobs.PURPOSES), one
+    statement: each run's known cost or, for one whose cost is not known, the worst case it was reserved at - studio.spend's
+    reading, the console's one - and ``counted``, the sum the per-document ceiling reads (studio.jobs.spent_usd counts a
+    run of unknown cost at its worst case). Revisions with no run read zero."""
+    out = {key: {'known': Decimal(0), 'unpriced': 0, 'worst': Decimal(0)} for key in revision_ids if key is not None}
+    if out:
+        for run in models.ProviderRun.objects.filter(revision_id__in=list(out), purpose__in=jobs.PURPOSES).only(
+                'id', 'revision', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint'):
+            cost, worst = spend.run_spend(run)
+            entry = out[run.revision_id]
+            if cost is None:
+                entry['unpriced'] += 1
+                entry['worst'] += worst
+            else:
+                entry['known'] += cost
+    return {key: {**value, 'counted': value['known'] + value['worst']} for key, value in out.items()}
+
+
+def document_total(spent) -> dict:
+    """The document total a page shows from revision_spend's entry: the known cost (to the cent and exactly), the runs
+    of unknown cost and their worst case, what the ceiling counts, the ceiling, and the meter's value (the counted sum,
+    capped at the ceiling for the meter alone)."""
+    ceiling = jobs.ceiling_usd()
+    spent = spent or {'known': Decimal(0), 'unpriced': 0, 'worst': Decimal(0), 'counted': Decimal(0)}
+    counted = spent['counted']
+    return {'known': pricing.usd(spent['known']), 'known_text': _dollars(spent['known']), 'unpriced': spent['unpriced'],
+            'worst_text': _dollars(spent['worst']), 'counted_text': _dollars(counted), 'ceiling_text': _dollars(ceiling),
+            'meter': f'{min(counted, ceiling):f}' if ceiling > 0 else '0', 'meter_max': f'{ceiling:f}',
+            'over': counted > ceiling}
+
+
+def _dollars(amount) -> str:
+    from .console import dollars  # here: studio.console imports this module at its top
+    return dollars(amount)
+
+
 @operator_view
 @_methods('GET')
 @read_audit.phi_read(read_audit.OPS_LIST)
 def index(request):
-    """Every open workspace's documents, most recently updated first (at most LIST_LIMIT), each by its short reference
-    - recorded as ops.list with the documents shown - and the standing holds. A destroyed document's tombstone and the
+    """Every open workspace's documents, most recently updated first, LIST_LIMIT a page, each by its short reference -
+    searched by reference and narrowed by practice and state (list_choices), recorded as ops.list with the documents
+    shown and what was chosen (list_filters) - and the standing holds. A destroyed document's tombstone and the
     documents of a closed practice are left out (release 1, D1: a closed practice drops out of the routine lists)."""
     rows = []
     listed = models.Encounter.objects.filter(destroyed_at__isnull=True, workspace__closed_at__isnull=True)
-    encounters = (listed.select_related('workspace').defer('title', 'user_values')
-                  .annotate(rounds_count=Count('rounds')).order_by('-updated_at')[:LIST_LIMIT])
+    choices = list_choices(request)
+    chosen = narrowed(listed, choices)
+    paged, before = updated_before(chosen, request.GET.get('before', ''))
+    window = (list(paged.select_related('workspace').defer('title', 'user_values')
+                   .annotate(rounds_count=Count('rounds')).order_by('-updated_at', '-pk')[:LIST_LIMIT + 1])
+              if paged is not None else [])
+    encounters = window[:LIST_LIMIT]
+    spent = revision_spend({encounter.current_revision_id for encounter in encounters})
     for encounter in encounters:
         latest = state.latest_round(encounter)
         cost, unpriced = runs_cost(round_runs(latest)) if latest is not None else (None, 0)
         rows.append({'encounter': encounter, 'reference': short_reference(encounter.pk), 'latest': latest, 'cost': cost,
-                     'unpriced': unpriced,
+                     'unpriced': unpriced, 'total': document_total(spent.get(encounter.current_revision_id)),
                      'state_label': state.label(encounter.state) if latest is not None else 'Earlier review'})
     read_audit.record(request, view=read_audit.OPS_LIST, encounter_ids=[row['encounter'].pk for row in rows],
-                      count=len(rows))
+                      count=len(rows), filters=list_filters(choices, before) or None)
+    query = '&'.join(part for part in (
+        f'q={choices["reference"]}' if choices['reference'] else '',
+        f'workspace={choices["workspace"].pk}' if choices['workspace'] is not None else '',
+        f'state={choices["state"]}' if choices['state'] else '') if part)
     return render(request, 'studio/ops_index.html', {
-        'rows': rows, 'total': listed.count(), 'limit': LIST_LIMIT, 'holds': holds_view(),
+        'rows': rows, 'total': chosen.count(), 'every': listed.count(), 'limit': LIST_LIMIT, 'holds': holds_view(),
         'icd10cm': icd10cm_lists_view(),  # release 3, lane R (R3-4, D-X-50)
         'closed': models.Workspace.objects.filter(closed_at__isnull=False).count(),
-        'error': ERRORS.get(request.GET.get('error', '')), 'done': DONE.get(request.GET.get('done', '')),
-        'release': settings.RELEASE_SHA, 'mode': settings.CODING_MODE, 'section': 'encounters'})
+        'error': ERRORS.get(request.GET.get('error', '')) or choices['refused'] or (
+            'That page address could not be read. The newest documents are shown from the start link below.'
+            if paged is None else None),
+        'done': DONE.get(request.GET.get('done', '')),
+        'release': settings.RELEASE_SHA, 'mode': settings.CODING_MODE, 'section': 'encounters',
+        'choices': choices, 'state_choices': STATE_CHOICES, 'query': query, 'earlier': bool(before),
+        'unreadable': paged is None, 'older': paging.cursor_of(encounters[-1].updated_at, encounters[-1].pk)
+        if len(window) > LIST_LIMIT else '', 'searched': bool(query),
+        'workspaces': list(models.Workspace.objects.filter(closed_at__isnull=True).order_by('name', 'pk')),
+        'ceiling_text': _dollars(jobs.ceiling_usd())})
 
 
 def icd10cm_lists_view() -> dict:
@@ -1135,7 +1296,8 @@ def answer_holds(request):
                   for hold in holds],
         'since': since, 'rows': rows, 'total': total, 'limit': LIST_LIMIT, 'note_chars': MAX_NOTE_CHARS,
         'error': ERRORS.get(request.GET.get('error', '')), 'done': DONE.get(request.GET.get('done', '')),
-        'release': settings.RELEASE_SHA, 'section': 'encounters'})
+        # release 4 (lane OP): the menu's "Answer holds", under Encounters, marks this page
+        'release': settings.RELEASE_SHA, 'section': 'holds'})
 
 
 @operator_view

@@ -365,6 +365,13 @@ def account_security(request):
         # session-0): a tab of another session asks the server which session it is in, and leaves
         'session': sessions.session_tag(request),
     }
+    if on_console:
+        # release 4 (lane OP; the console design's Account and password): the admin host's page is the console's own,
+        # in its frame (studio/ops_account.html), with the same form, rules and sentences; the doctors' host keeps
+        # studio/account_security.html
+        context.update({'operator': operator, 'release': settings.RELEASE_SHA, 'section': 'account',
+                        'cap_hours': sessions.limits(request_meta.ADMIN)[1] // 3600})
+        return render(request, 'studio/ops_account.html', context, status=200 if not error else 400)
     return render(request, 'studio/account_security.html', context, status=200 if not error else 400)
 
 
