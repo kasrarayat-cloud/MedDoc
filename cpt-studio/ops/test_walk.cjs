@@ -5362,3 +5362,117 @@ test('release 4 (round 4, RL-r4-0-4): the credit phrases take node\'s own white 
   assert.deepEqual(ids('Using\u00a0credits: 12', 'json'), ['credit']);
   assert.deepEqual(ids('Using no credit: 3', 'json'), ['credit']);
 });
+
+test('release 4 (round 4, RL-r4-0-3): page.errors fails on any uncaught error the page throws - a script refused at load, with no stack, as much as one that names its place - and passes a page that throws none', () => {
+  assert.deepEqual(walk.pageErrorChecks([]), [{ id: 'page.errors', status: 'pass', reason: 'the page threw no uncaught error' }]);
+  // watchPageErrors: the one listener the run registers, and what it keeps of each error
+  const handlers = {};
+  const errors = walk.watchPageErrors({ on: (event, handler) => { (handlers[event] = handlers[event] || []).push(handler); } });
+  assert.deepEqual(Object.keys(handlers), ['pageerror']);
+  assert.equal(handlers.pageerror.length, 1);
+  const refused = new SyntaxError('Identifier \'SLOTS\' has already been declared');
+  refused.stack = '';  // a script refused at load reaches pageerror with an empty stack (Playwright 1.59.1, measured)
+  const located = new Error('synthetic RL-r4-0-3: billing.js failed at load');
+  located.stack = 'Error: synthetic RL-r4-0-3: billing.js failed at load\n    at https://cpt.example.test/static/studio/billing.js:2:7';
+  for (const error of [refused, located, refused, 'a thrown string']) handlers.pageerror[0](error);
+  assert.deepEqual(errors, [
+    { name: 'SyntaxError', message: 'Identifier \'SLOTS\' has already been declared', at: null },
+    { name: 'Error', message: 'synthetic RL-r4-0-3: billing.js failed at load', at: 'at https://cpt.example.test/static/studio/billing.js:2:7' },
+    { name: 'SyntaxError', message: 'Identifier \'SLOTS\' has already been declared', at: null },
+    { name: 'Error', message: 'a thrown string', at: null }]);
+  // one error: named; several: counted all, listed once each, three in the reason and all of them in the data
+  const [one] = walk.pageErrorChecks(errors.slice(0, 1));
+  assert.deepEqual([one.status, one.reason], ['fail', 'the page threw 1 uncaught error(s): SyntaxError: Identifier \'SLOTS\' has already been declared']);
+  const [all] = walk.pageErrorChecks(errors);
+  assert.equal(all.status, 'fail');
+  assert.equal(all.reason, 'the page threw 4 uncaught error(s): SyntaxError: Identifier \'SLOTS\' has already been declared; Error: synthetic '
+    + 'RL-r4-0-3: billing.js failed at load (at https://cpt.example.test/static/studio/billing.js:2:7); Error: a thrown string');
+  assert.equal(all.data.errors.length, 3);
+  const many = Array.from({ length: 5 }, (_, i) => ({ name: 'Error', message: `synthetic ${i}`, at: null }));
+  assert.match(walk.pageErrorChecks(many)[0].reason, /^the page threw 5 uncaught error\(s\): Error: synthetic 0; Error: synthetic 1; Error: synthetic 2; \.\.\.$/);
+});
+
+test('release 4 (round 4, RL-r4-0-3): main() records every uncaught page error as the run check page.errors, which fails the run whatever the billing mode', async () => {
+  const standInWalk = walkWithStandInPlaywright();
+  // the stand-in page keeps the run's pageerror listeners, and its first page (the sign-in) throws `error` once loaded
+  const throwing = (server, error) => {
+    const handlers = [];
+    const goto = server.page.goto;
+    let pending = error;
+    server.page.on = (event, handler) => { if (event === 'pageerror') handlers.push(handler); };
+    server.page.goto = async (...args) => {
+      await goto(...args);
+      if (pending) for (const handler of handlers) handler(pending);
+      pending = null;
+    };
+    return { server, handlers };
+  };
+  const pageErrors = evidence => evidence.run_checks.filter(item => item.id === 'page.errors');
+  const funded = billingBlock({ state: 'ok', documents_left: 3, available_cents: 2400, balance_cents: 800 });
+  for (const [label, billing] of [['billing off', null], ['billing on', funded]]) {
+    const quiet = throwing(standInServer({ billing, ledger: () => [charged(1)] }), null);
+    const clean = await standInMain(quiet.server, standInWalk);
+    assert.equal(quiet.handlers.length, 1, label);  // the run's one listener
+    assert.deepEqual(pageErrors(clean.evidence).map(item => [item.status, item.reason]), [['pass', 'the page threw no uncaught error']], label);
+    assert.ok(!clean.evidence.summary.run_checks_failed.includes('page.errors'), label);
+    const refused = new SyntaxError('Identifier \'SLOTS\' has already been declared');
+    refused.stack = '';
+    const loud = throwing(standInServer({ billing, ledger: () => [charged(1)] }), refused);
+    const thrown = await standInMain(loud.server, standInWalk);
+    assert.deepEqual(pageErrors(thrown.evidence).map(item => [item.status, item.reason]),
+      [['fail', 'the page threw 1 uncaught error(s): SyntaxError: Identifier \'SLOTS\' has already been declared']], label);
+    // the error fails the run, beside what the clean run failed, and nothing else
+    assert.deepEqual(thrown.evidence.summary.run_checks_failed, [...clean.evidence.summary.run_checks_failed, 'page.errors'], label);
+    assert.equal(thrown.code, 1, label);
+  }
+});
+
+test('release 4 (round 4, RL-r4-0-3): in a browser, page.errors fails a page whose second script is refused at load or throws there, and passes one whose scripts both run', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { chromium } = require(walk.PLAYWRIGHT);
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const base = 'http://walk-page-errors.invalid';
+  const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The walk\'s page errors</title>'
+    + '<script defer src="/static/studio/app.js"></script><script defer src="/static/studio/billing.js"></script></head>'
+    + '<body><main id="main"></main></body></html>';
+  const APP = '\'use strict\';\nconst SLOTS = [\'billingLine\'];\nwindow.appRan = SLOTS.length === 1;\n';
+  const open = async billing => {
+    const context = await browser.newContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      const files = { '/': ['text/html; charset=utf-8', PAGE], '/static/studio/app.js': ['text/javascript', APP],
+        '/static/studio/billing.js': ['text/javascript', billing] };
+      const [type, body] = files[url.pathname] || ['text/plain', ''];
+      return route.fulfill({ status: files[url.pathname] ? 200 : 404, contentType: type, body });
+    });
+    const errors = walk.watchPageErrors(page);
+    await page.goto(`${base}/`, { waitUntil: 'load' });
+    await page.evaluate(() => new Promise(resolve => { setTimeout(resolve, 100); }));  // every error of the load reported
+    return { page, errors };
+  };
+  // two classic scripts declaring one top-level name, as lane CB's 5826fae54 met lane CU's app.js (NEEDS.md item 12):
+  // the browser refuses the second at load, with no stack - no script's address to tell it by - and it never runs
+  const clash = await open('\'use strict\';\nconst SLOTS = [\'uploadPrice\'];\nwindow.billingRan = true;\n');
+  assert.deepEqual(walk.pageErrorChecks(clash.errors).map(item => [item.status, item.reason]),
+    [['fail', 'the page threw 1 uncaught error(s): SyntaxError: Identifier \'SLOTS\' has already been declared']]);
+  assert.deepEqual(clash.errors.map(item => item.at), [null]);
+  assert.deepEqual(await clash.page.evaluate(() => [window.appRan === true, window.billingRan === true]), [true, false]);
+  // a script that throws at load names its place
+  const thrown = await open('\'use strict\';\nthrow new Error(\'synthetic RL-r4-0-3: billing.js failed at load\');\n');
+  assert.deepEqual(walk.pageErrorChecks(thrown.errors).map(item => [item.status, item.reason]), [['fail', 'the page threw 1 uncaught error(s): '
+    + `Error: synthetic RL-r4-0-3: billing.js failed at load (at ${base}/static/studio/billing.js:2:7)`]]);
+  // an unhandled rejection is an uncaught error too
+  const rejected = await open('\'use strict\';\nPromise.reject(new Error(\'synthetic RL-r4-0-3: a rejection nobody handles\'));\n');
+  assert.equal(walk.pageErrorChecks(rejected.errors)[0].status, 'fail');
+  // the second script in a block of its own (lane CB's file since ea272be3f): nothing thrown, both scripts ran
+  const scoped = await open('\'use strict\';\n{\n  const SLOTS = [\'uploadPrice\'];\n  window.billingRan = SLOTS.length === 1;\n}\n');
+  assert.deepEqual(walk.pageErrorChecks(scoped.errors).map(item => item.status), ['pass']);
+  assert.deepEqual(await scoped.page.evaluate(() => [window.appRan === true, window.billingRan === true]), [true, true]);
+});

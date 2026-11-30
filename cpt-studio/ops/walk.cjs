@@ -3410,6 +3410,30 @@ async function captureResponse(response, ctx) {
   remember(ctx, `${response.request().method()} ${where} (page)`, response.headers(), json, body, response.status());
 }
 
+// Release 4 (round 4 of lane RL, RL-r4-0-3): every uncaught error the customer page throws, as Playwright reports it
+// (pageerror: an exception nothing caught, an unhandled promise rejection among them; never a console message or a
+// failed request), from the run's first page, its sign-in, to its last. While billing is off lane CB's billing.js
+// draws nothing by design, so a billing.js the browser refused at load (two classic scripts declaring one top-level
+// name: "Identifier 'SLOTS' has already been declared", NEEDS.md item 12) draws what a working one draws, and no
+// check of the page told them apart - only the error does. Such a script reaches pageerror with an EMPTY stack
+// (Playwright 1.59.1, measured), so no error is told apart by its script's address: every one counts, whatever the
+// billing mode. Each is kept as {name, message, at}: `at` the stack's first frame, or null.
+function watchPageErrors(page) {
+  const errors = [];
+  page.on('pageerror', error => errors.push({ name: String(error?.name || 'Error'), message: String(error?.message ?? error),
+    at: String(error?.stack || '').split('\n')[1]?.trim() || null }));
+  return errors;
+}
+
+// The run check page.errors: it fails on any uncaught page error (watchPageErrors), naming the first three, each once
+// (the data lists up to twenty), and counting them all.
+function pageErrorChecks(errors) {
+  const listed = [...new Set((errors || []).map(item => `${item.name}: ${item.message.slice(0, 160)}${item.at ? ` (${item.at})` : ''}`))];
+  return [check('page.errors', listed.length === 0, listed.length
+    ? `the page threw ${errors.length} uncaught error(s): ${listed.slice(0, 3).join('; ')}${listed.length > 3 ? '; ...' : ''}`
+    : 'the page threw no uncaught error', listed.length ? { errors: listed.slice(0, 20) } : undefined)];
+}
+
 // Release 4: the run's billing reads through the member's session - GET /api/billing and its activity CSV, each naming
 // the page build - scanned with the run's context: the JSON's values and keys, every answer header, the CSV whole, and
 // the CSV's refusal (billing off's 404 among them) as an API answer is (readBillingCsv; round 4 of lane RL, RL-r4-0-0).
@@ -5636,6 +5660,7 @@ async function main(argv) {
   const ctx = { base: opts.baseUrl, admin: opts.adminUrl, out: opts.out, deadlineSeconds: opts.deadlineSeconds, scan: null,
     hits: null, session: null, idleStays: 0 };
   page.on('response', response => { captureResponse(response, ctx).catch(() => {}); });
+  const pageErrors = watchPageErrors(page);  // round 4 of lane RL (RL-r4-0-3): every uncaught error, from the sign-in on
   const anonymous = await playwrightRequest.newContext();
   const door = await playwrightRequest.newContext();  // the member at the admin door: no cookie of the customer session
   try {
@@ -5699,6 +5724,8 @@ async function main(argv) {
     await door.dispose().catch(() => {});
     await browser.close();
     evidence.idle_stays = ctx.idleStays;
+    // round 4 of lane RL (RL-r4-0-3): an uncaught page error fails the run, whatever the billing mode
+    evidence.run_checks.push(...pageErrorChecks(pageErrors));
     evidence.finished_at = isoNow();
     const passed = evidence.documents.filter(doc => doc.result === 'pass').length;
     evidence.summary = { documents: evidence.documents.length, selected: docs.length, passed,
@@ -5759,6 +5786,8 @@ module.exports = {
   BILLING_CSV_AMOUNT, csvAmountOf, csvRowProblems, csvCellNames, billingCsvChargeChecks, readBillingCsv,
   // round 3 of lane RL (RL-r3-0-0): the document's rows on every page of J2 back to its upload
   LEDGER_PAGES_MAX, documentRowsFor, ledgerReadProblem,
+  // round 4 of lane RL (RL-r4-0-3): the page's uncaught errors
+  watchPageErrors, pageErrorChecks,
 };
 
 if (require.main === module) {
