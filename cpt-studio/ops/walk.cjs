@@ -170,10 +170,14 @@ const UNSCANNED_HEADERS = new Set(['set-cookie', 'date', 'etag', 'last-modified'
   'cache-control', 'vary', 'connection', 'keep-alive', 'transfer-encoding', 'content-encoding', 'accept-ranges', 'age',
   'content-disposition', 'x-frame-options', 'referrer-policy', 'cross-origin-opener-policy', 'x-content-type-options']);
 // The console's controls (studio.console, owner direction 2026-11-22, D395) are probed too: 404 to the customer as well.
+// Release 4 (lane S0's contract, section R): the console's billing pages, its export and the spending export, and the
+// five billing acts on an account, among them - and the member's own practice's account page by its real id (probeOps).
 const OPS_GET_PATHS = id => ['/ops/', '/ops/encounters/', `/ops/encounters/${id}`, '/ops/people', '/ops/workspaces',
-  `/ops/workspaces/${id}`, '/ops/spending', '/ops/activity', '/ops/activity/sign-ins'];
+  `/ops/workspaces/${id}`, '/ops/spending', '/ops/activity', '/ops/activity/sign-ins',
+  '/ops/billing', '/ops/billing/export.csv', `/ops/billing/${id}`, '/ops/spending/export.csv'];
 const OPS_POST_PATHS = id => [`/ops/encounters/${id}/retry`, `/ops/encounters/${id}/reconcile`, `/ops/holds/${id}/release`,
-  '/ops/people/add', `/ops/people/${id}/role`, `/ops/people/${id}/password`, `/ops/people/${id}/access`, '/ops/workspaces/new'];
+  '/ops/people/add', `/ops/people/${id}/role`, `/ops/people/${id}/password`, `/ops/people/${id}/access`, '/ops/workspaces/new',
+  ...['bonus', 'refund', 'method', 'payment', 'credit-limit'].map(act => `/ops/billing/${id}/${act}`)];
 const DENYLIST_FILE = path.join(__dirname, 'verification', 'customer-denylist.json');
 // The customer contract (BUILD-SPEC section 6): read by ops/scan_customer.py, the Django suite and this walk, so a key
 // the server adds, drops or retypes fails all three until the file is consciously changed.
@@ -239,6 +243,15 @@ const EXPORT_SCANNED_TABLES = ['documents.csv', 'codes.csv', 'decisions.csv', 'a
 // switch-back pair. With the deployed site's hosts they are live, where the walk downloads no bundle (liveSite;
 // decisions-3 M-Q2).
 const LIVE_WEB_PORTS = [9150, 9151];
+// Release 4 (the lead's R4-2 and R4-3; lane S0's contract, J1 to J3): GET /api/billing's answer while billing is off,
+// the activity CSV's header row and its name; how long the walk waits for a document's billing row once its round has
+// settled - the charge is written after the round's commit (state.refresh's on_commit) and the maintenance sweep, every
+// 60 s, is its safety net; and the page's menu views, each measured at 390x844 (the phone drawer).
+const BILLING_OFF = { error: 'Not found.' };
+const BILLING_CSV_HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after'];
+const BILLING_CSV_NAME = /^attachment; filename="?cpt-studio-billing-\d{4}-\d{2}-\d{2}\.csv"?$/;
+const CHARGE_WAIT_MS = 90000;
+const MENU_VIEWS = ['#workspace', '#documents', '#queue', '#billing'];
 
 class UsageError extends Error {}
 
@@ -703,6 +716,7 @@ function contractFor(where) {
   if (!match) return null;
   if (match[1] === '/api/session') return 'session';
   if (match[1] === '/api/encounters') return 'list';
+  if (match[1] === '/api/billing') return 'billing';  // release 4 (J2)
   return /^\/api\/encounters\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(match[1]) ? 'encounter' : null;
 }
 
@@ -3025,6 +3039,174 @@ function stopRequested(outDir) {
   return fs.existsSync(path.join(outDir, 'STOP'));
 }
 
+// --- release 4: billing (the lead's R4-2, R4-3 and R4-6; lane S0's contract, J1 to J3, D and R) ----------------------
+
+// Whole cents as the page shows money (CB formats the server's figures): '$8.00', '-$8.00', '$2,000.00'.
+function dollarsOf(cents) {
+  if (!Number.isSafeInteger(cents)) return null;
+  const whole = String(Math.floor(Math.abs(cents) / 100)).replace(/\B(?=(\d{3})+$)/g, ',');
+  return `${cents < 0 ? '-' : ''}$${whole}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+}
+
+// RFC 4180 rows of a CSV: quoted cells, doubled quotation marks, CR LF or LF (ops/scan_customer.py csv_rows).
+function csvRows(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const value = String(text);
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quoted) {
+      if (ch === '"' && value[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') {
+        quoted = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      quoted = true;
+    } else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && value[i + 1] === '\n') i += 1;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+// The session's billing as the evidence keeps it: figures and fixed words only (J1); null while billing is off.
+function billingRecord(session) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (!isObject(block)) return block === null ? null : { unknown: true };
+  const keep = ['method', 'price_cents', 'balance_cents', 'held_cents', 'credit_limit_cents', 'credit_used_cents',
+    'available_cents', 'documents_left', 'state', 'paused', 'can_upload', 'can_act'];
+  return Object.fromEntries(keep.map(key => [key, block[key] ?? null]));
+}
+
+// The walk's practice can upload before anything is uploaded (J1's server state: the page never derives it): billing
+// off is a skip (release 3's uploads, never billed); a practice paused or unable to upload fails, and the walk refuses to
+// upload - fund it first, with the ruled manage billing-grant (ops/INSTALL.md, Release 4's billing).
+function billingFundedChecks(session) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === undefined) {
+    return [check('billing.funded', false, 'GET /api/session serves no billing key, so whether billing is on is not known')];
+  }
+  if (block === null) return [skip('billing.funded', 'billing is off (the session\'s billing is null): no upload is billed')];
+  const left = Number.isInteger(block.documents_left) ? `, ${block.documents_left} document(s) left` : '';
+  const ok = block.can_upload === true && block.state !== 'paused' && Number.isSafeInteger(block.price_cents) && block.price_cents > 0;
+  return [check('billing.funded', ok, ok ? `the practice can upload: ${block.method}, ${block.state}${left}, ${dollarsOf(block.price_cents)} a document`
+    : `the practice cannot upload (state ${block.state}${block.paused ? `, paused for ${block.paused}` : ''}, can_upload ${block.can_upload}${left}): fund it with manage billing-grant before the walk`)];
+}
+
+// GET /api/billing (J2): while billing is off, 404 {"error": "Not found."}; while on, the contract's billing answer for
+// the session's own practice.
+function billingApiChecks(session, answer) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === undefined) return [check('billing.api', false, 'the session serves no billing key, so GET /api/billing was not judged')];
+  if (block === null) {
+    const off = answer?.status === 404 && JSON.stringify(answer?.json) === JSON.stringify(BILLING_OFF);
+    return [check('billing.api', off, off ? 'billing is off: GET /api/billing answers 404 {"error": "Not found."}'
+      : `billing is off and GET /api/billing answered ${answer?.status} ${JSON.stringify(answer?.json)?.slice(0, 120)}`)];
+  }
+  const problems = answer?.status === 200 ? shapeProblems(answer.json, contract().billing) : [`HTTP ${answer?.status}`];
+  if (answer?.status === 200 && answer.json?.workspace !== session.workspace?.id) {
+    problems.push(`it reads the practice ${JSON.stringify(answer.json?.workspace)}, not the session's`);
+  }
+  return [check('billing.api', problems.length === 0, problems.length ? `GET /api/billing: ${describeProblems(problems)}`
+    : `GET /api/billing holds to customer-contract.json: ${answer.json.ledger.length} ledger row(s) on its first page`)];
+}
+
+// GET /api/billing/activity.csv (J3): while billing is off, 404; while on, a CSV download - text/csv,
+// cpt-studio-billing-<day>.csv - under the contract's header row, never Credit or Debit.
+function billingCsvChecks(session, answer) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === undefined) return [check('billing.csv', false, 'the session serves no billing key, so the activity CSV was not judged')];
+  if (block === null) {
+    return [check('billing.csv', answer?.status === 404, `billing is off: GET /api/billing/activity.csv answered ${answer?.status}`)];
+  }
+  const problems = answer?.status === 200 ? [] : [`HTTP ${answer?.status}`];
+  if (answer?.status === 200) {
+    if (String(answer.type || '').split(';')[0].trim().toLowerCase() !== 'text/csv') problems.push(`served as ${JSON.stringify(answer.type)}`);
+    if (!BILLING_CSV_NAME.test(String(answer.disposition || ''))) problems.push(`named ${JSON.stringify(answer.disposition)}`);
+    const header = csvRows(answer.text)[0] || [];
+    if (!sameList(header, BILLING_CSV_HEADER)) problems.push(`its header row is ${JSON.stringify(header)}`);
+  }
+  return [check('billing.csv', problems.length === 0, problems.length ? `GET /api/billing/activity.csv: ${problems.join('; ')}`
+    : `GET /api/billing/activity.csv: a CSV of ${Math.max(csvRows(answer.text).length - 1, 0)} row(s) under the contract's header`)];
+}
+
+// The upload dialog's price line (#uploadPrice, CB's slot in CU's dialog; CONTRACT D): while billing is on, it names
+// the price of one document as the page shows money; while off, it is empty (or the slot is not drawn).
+function priceLineChecks(session, line) {
+  const block = isObject(session) ? session.billing : undefined;
+  const shown = collapse(line ?? '');
+  if (!isObject(block)) {
+    return [check('billing.price_line', block === null && shown === '', block === null ? (shown === '' ? 'billing is off: the upload dialog shows no price'
+      : `billing is off and the upload dialog shows a price line: ${JSON.stringify(shown.slice(0, 120))}`) : 'the session serves no billing key')];
+  }
+  const price = dollarsOf(block.price_cents);
+  const ok = shown !== '' && price !== null && shown.includes(price);
+  return [check('billing.price_line', ok, ok ? `the upload dialog names the price, ${price}` : `the upload dialog's #uploadPrice reads ${JSON.stringify(shown.slice(0, 160))}, which does not name ${price}`)];
+}
+
+// A document's rows of the practice's ledger (J2's first page), once its first round has settled (the lead's R4-2):
+// a round written done charges the document once - one 'document_charge' row of minus the price stored at its upload,
+// naming the document by its title - and writes no 'not_charged' row; a round that failed or was stopped charges
+// nothing and writes one 'not_charged' row. `phase` is the round's settled phase.
+function chargeProblems(ledger, enc, priceCents, phase) {
+  if (!Array.isArray(ledger)) return ['GET /api/billing served no ledger'];
+  const rows = ledger.filter(row => isObject(row) && isObject(row.document) && row.document.id === enc.id);
+  const charges = rows.filter(row => row.kind === 'document_charge');
+  const unpaid = rows.filter(row => row.kind === 'not_charged');
+  const problems = [];
+  if (phase === 'done') {
+    if (charges.length !== 1) problems.push(`${charges.length} charge row(s) name the document, not one`);
+    for (const row of charges) {
+      if (row.amount_cents !== -priceCents) problems.push(`its charge is ${row.amount_cents} cents, not ${-priceCents}`);
+      if (row.text !== 'Document') problems.push(`its charge reads ${JSON.stringify(row.text)}, not "Document"`);
+      if (collapse(row.document.title) !== collapse(enc.title)) problems.push(`its charge names ${JSON.stringify(row.document.title)}, not the document's title`);
+    }
+    if (unpaid.length) problems.push(`${unpaid.length} not-charged row(s) name a document whose first round was written done`);
+  } else {
+    if (charges.length) problems.push(`${charges.length} charge row(s) name a document no round of which was written done`);
+    if (unpaid.length !== 1) problems.push(`${unpaid.length} not-charged row(s) name the document whose round ${phase === 'failed' ? 'failed' : 'was stopped'}, not one`);
+  }
+  const other = rows.filter(row => !['document_charge', 'not_charged', 'refund'].includes(row.kind));
+  if (other.length) problems.push(`rows of kinds ${[...new Set(other.map(row => row.kind))].join(', ')} name the document`);
+  return problems;
+}
+
+// The Billing view as the page draws it (#billing; CONTRACT D: the menu entry "Billing" for every role, the sidebar's
+// #billingLine, the view CB draws in the page's main region). While billing is on: the menu entry, a line in the
+// sidebar, and the view listing the document's charge by its title (J2's ledger, the server's figures). While off: skip.
+function billingViewChecks(session, view, enc) {
+  const block = isObject(session) ? session.billing : undefined;
+  if (block === null) return [skip('billing.view', 'billing is off: there is no balance to show')];
+  if (!isObject(block)) return [check('billing.view', false, 'the session serves no billing key')];
+  const problems = [];
+  if (!view?.menu) problems.push('no menu entry "Billing" links to #billing');
+  if (!collapse(view?.line ?? '')) problems.push('#billingLine is empty');
+  const text = collapse(view?.text ?? '');
+  if (!text) problems.push('the Billing view drew nothing');
+  else if (enc && !text.includes(collapse(enc.title))) problems.push('the Billing view does not list the document by its title');
+  return [check('billing.view', problems.length === 0, problems.length ? problems.join('; ')
+    : `the menu's Billing entry, the sidebar line and the Billing view listing the document${enc ? ` (${enc.title})` : ''}`)];
+}
+
 // --- browser steps -----------------------------------------------------------------------------------------------------
 
 // Runs in the page: every text node and the wording attributes of every element (scripts, styles and templates aside;
@@ -3137,6 +3319,89 @@ async function captureResponse(response, ctx) {
   remember(ctx, `${response.request().method()} ${where} (page)`, response.headers(), json, body, response.status());
 }
 
+// Release 4: the run's billing reads through the member's session - GET /api/billing and its activity CSV, each naming
+// the page build - scanned with the run's context: the JSON's values and keys, every answer header, the CSV whole.
+async function readBillingApi(page, ctx, scan) {
+  const hits = { json: [], header: [], file: [] };
+  const summary = await page.request.get(`${ctx.base}/api/billing`, { headers: { Accept: 'application/json', ...CLIENT_HEADERS },
+    maxRedirects: 0, timeout: UI_TIMEOUT_MS });
+  const body = await summary.text();
+  let json = null;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    json = null;
+  }
+  if (json !== null) scanJson(json, scan, 'GET /api/billing', hits.json);
+  else scanText(body.slice(0, 200000), scan, 'json', 'GET /api/billing', hits.json);
+  scanHeaders(summary.headers(), scan, 'GET /api/billing', hits.header);
+  etagHits(summary.headers(), 'GET /api/billing', hits.header);
+  const csv = await page.request.get(`${ctx.base}/api/billing/activity.csv`, { headers: { Accept: 'text/csv', ...CLIENT_HEADERS },
+    maxRedirects: 0, timeout: UI_TIMEOUT_MS });
+  const text = await csv.text();
+  scanHeaders(csv.headers(), scan, 'GET /api/billing/activity.csv', hits.header);
+  if (csv.status() === 200) scanFile(text, scan, 'billing.csv', hits.file);
+  return { summary: { status: summary.status(), json },
+    csv: { status: csv.status(), type: csv.headers()['content-type'] ?? null, disposition: csv.headers()['content-disposition'] ?? null, text },
+    hits };
+}
+
+// Release 4: the practice's ledger read until the document's rows are there (or CHARGE_WAIT_MS has passed), each read
+// scanned and held to the contract as every customer answer is (getJson); {ledger, status, waited_ms}.
+async function billingLedgerFor(page, ctx, enc, wanted = rows => rows.length > 0) {
+  const started = Date.now();
+  for (;;) {
+    const answer = await getJson(page, ctx, '/api/billing');
+    const ledger = Array.isArray(answer.json?.ledger) ? answer.json.ledger : null;
+    const rows = (ledger || []).filter(row => isObject(row?.document) && row.document.id === enc.id);
+    if (answer.status !== 200 || wanted(rows) || Date.now() - started > CHARGE_WAIT_MS) {
+      return { ledger, status: answer.status, waited_ms: Date.now() - started };
+    }
+    await stayIfAsked(page, ctx);
+    await new Promise(resolve => setTimeout(resolve, POLL_MS));
+  }
+}
+
+// Runs in the page: what the Billing view shows - whether a menu entry "Billing" links to #billing, the sidebar's
+// #billingLine, and the main region's text.
+function readBillingDom() {
+  const words = value => String(value || '').replace(/\s+/g, ' ').trim();
+  const menu = Array.from(document.querySelectorAll('a[href="#billing"]')).some(link => /\bBilling\b/.test(words(link.textContent)));
+  const line = document.querySelector('#billingLine');
+  const main = document.querySelector('#main');
+  return { menu, line: line ? words(line.textContent) : null, text: main ? words(main.innerText || main.textContent) : null };
+}
+
+// Release 4: the Billing view drawn (#billing), its words scanned as every page's are (readDom), waiting at most
+// UI_TIMEOUT_MS for the view to name the document when there is one to look for.
+async function readBillingView(page, ctx, enc) {
+  await page.goto(`${ctx.base}/#billing`, { waitUntil: 'domcontentloaded' });
+  if (enc) {
+    await page.waitForFunction(title => (document.querySelector('#main')?.innerText || '').includes(title), collapse(enc.title),
+      { timeout: UI_TIMEOUT_MS }).catch(() => {});
+  }
+  await readDom(page, ctx);
+  return page.evaluate(readBillingDom);
+}
+
+// Release 4: each of the page's menu views at 390x844, measured as the walk measures the document's page, its words
+// scanned; {view: {client_width, scroll_width}}.
+async function measureMenuViews(page, ctx) {
+  const measured = {};
+  await page.setViewportSize(VIEWPORTS.mobile);
+  try {
+    for (const view of MENU_VIEWS) {
+      await page.goto(`${ctx.base}/${view}`, { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(500);
+      measured[view] = await page.evaluate(measureViewport);
+      await readDom(page, ctx);
+    }
+  } finally {
+    await page.setViewportSize(VIEWPORTS.desktop);
+  }
+  return measured;
+}
+
 async function readDom(page, ctx) {
   for (const [where, value] of await page.evaluate(collectDomStrings)) scanText(value, ctx.scan, 'dom', where, ctx.hits.dom);
   return page.evaluate(readEncounterDom);
@@ -3150,6 +3415,13 @@ async function uploadDocument(page, ctx, doc) {
   await page.fill('#serviceDate', doc.serviceDate);
   await page.selectOption('#insurance', doc.insurance);
   await page.check('#syntheticAttestation');
+  // release 4 (CONTRACT D): the dialog's price line, CB's #uploadPrice, read before Start (filled from the session's
+  // billing while it is on; given a moment to be drawn, never waited on while billing is off)
+  if (isObject(ctx.session?.billing)) {
+    await page.waitForFunction(() => (document.querySelector('#uploadPrice')?.textContent || '').trim() !== '', null,
+      { timeout: 5000 }).catch(() => {});
+  }
+  const priceLine = await page.evaluate(() => document.querySelector('#uploadPrice')?.textContent ?? null);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === '/api/encounters', { timeout: 120000 }),
     page.click('#startReview'),
@@ -3160,7 +3432,7 @@ async function uploadDocument(page, ctx, doc) {
   } catch {
     json = null;
   }
-  return { status: response.status(), id: typeof json?.id === 'string' ? json.id : null };
+  return { status: response.status(), id: typeof json?.id === 'string' ? json.id : null, price_line: priceLine };
 }
 
 // Release 1 (B5): polls are not activity, so the page raises #idleDialog after about 13 minutes without input and signs
@@ -3495,7 +3767,11 @@ async function probeOps(page, ctx, anonymous, enc) {
   const session = await mine.json().catch(() => null);
   const own = { workspace: session && session.workspace && session.workspace.id, user: session && session.user && session.user.id };
   const realPaths = [];
-  if (typeof own.workspace === 'string' && /^[0-9a-f-]{36}$/.test(own.workspace)) realPaths.push([`/ops/workspaces/${own.workspace}`, '/ops/workspaces/<own workspace>']);
+  if (typeof own.workspace === 'string' && /^[0-9a-f-]{36}$/.test(own.workspace)) {
+    realPaths.push([`/ops/workspaces/${own.workspace}`, '/ops/workspaces/<own workspace>']);
+    // release 4 (section R): its billing account page, by the practice's own id
+    realPaths.push([`/ops/billing/${own.workspace}`, '/ops/billing/<own workspace>']);
+  }
   if (typeof own.user === 'string' && /^[0-9a-f-]{36}$/.test(own.user)) {
     for (const act of ['role', 'password', 'access']) realPaths.push([`/ops/people/${own.user}/${act}`, `/ops/people/<own account>/${act}`]);
   }
@@ -3653,6 +3929,10 @@ function healthChecks(found, base, release = null, digestExpected = undefined) {
   return checks;
 }
 
+// The probes by the member's own ids (probeOps): its workspace's page and, since release 4, its billing account page;
+// its account's three acts.
+const OWN_ID_PROBES = 5;
+
 function opsChecks(found) {
   const open = found.probes.filter(probe => probe.customer !== 404).map(probe => `${probe.method} ${probe.path} -> ${probe.customer}`);
   const anonymous = found.probes.filter(probe => probe.anonymous === 200).map(probe => `${probe.method} ${probe.path}`);
@@ -3663,8 +3943,8 @@ function opsChecks(found) {
     check('ops.csrf_token', !found.csrf || found.csrf.found === true, found.csrf && !found.csrf.found
       ? `the session holds no ${found.csrf.cookie} cookie, so the POST probes carried no CSRF token`
       : 'the POST probes carried the session\'s CSRF token'),
-    check('ops.own_ids_probed', !!found.ownIds && found.ownIds.session === 200 && found.ownIds.probed === 4,
-      found.ownIds ? `the member's session answered ${found.ownIds.session}; ${found.ownIds.probed} of 4 probes by the member's own workspace and account ids ran`
+    check('ops.own_ids_probed', !!found.ownIds && found.ownIds.session === 200 && found.ownIds.probed === OWN_ID_PROBES,
+      found.ownIds ? `the member's session answered ${found.ownIds.session}; ${found.ownIds.probed} of ${OWN_ID_PROBES} probes by the member's own workspace and account ids ran`
         : 'the probes by the member\'s own ids were not made'),
   ];
 }
@@ -4508,7 +4788,7 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     insurance: doc.insurance, encounter_id: null, mode, result: null, reasons: [], checks: [], phases: [], rounds: [],
     answered: null, answers_file: null, found_change: null, approved: null, diagnosis_approved: null, bundle: null,
     answering: null, diagnoses_seen: 0, document_reading: null, downloads: [], viewport: null, encounter: null, i7: null,
-    error: null, started_at: isoNow(), finished_at: null };
+    billing: null, views: null, error: null, started_at: isoNow(), finished_at: null };
   const add = (...items) => record.checks.push(...items);
   const step = async (name, run) => {
     try {
@@ -4542,6 +4822,7 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
       const uploaded = await uploadDocument(page, ctx, doc);
       record.encounter_id = uploaded.id;
       add(check('upload.created', uploaded.status === 201 && !!uploaded.id, `POST /api/encounters answered ${uploaded.status}`));
+      add(...priceLineChecks(ctx.session, uploaded.price_line));  // release 4 (CONTRACT D)
       if (!uploaded.id) throw new Error('no encounter was created');
       enc = await waitForRound(page, ctx, uploaded.id, record, null, watch);
       record.rounds.push(enc.round || null);
@@ -4599,6 +4880,21 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     add(...jsonChecks(enc, doc).map(entry => ({ ...entry, id: `round2.${entry.id}` })));
     add(...domChecks(enc, await viewFor(page, ctx, enc), ctx.base).map(entry => ({ ...entry, id: `round2.${entry.id}` })));
   };
+  // Release 4 (the lead's R4-2): the price stored at upload is the price charged; billing is on for this document when
+  // the session served a block as it was uploaded (an upload under billing off is never billable)
+  const billed = isObject(ctx.session?.billing) ? ctx.session.billing.price_cents : null;
+  if (enc && billed !== null && mode === 'upload') {
+    // release 4 (R4-2): the first round's row - one charge of the price when it was written done, else one not-charged row
+    await step('billing.charge', async () => {
+      const phase = enc.progress?.phase;
+      const read = await billingLedgerFor(page, ctx, enc);
+      const problems = read.status === 200 ? chargeProblems(read.ledger, enc, billed, phase) : [`GET /api/billing answered ${read.status}`];
+      record.billing = { price_cents: billed, phase, rows: (read.ledger || []).filter(row => row?.document?.id === enc.id).length,
+        waited_ms: read.waited_ms };
+      add(check('billing.charge', problems.length === 0, problems.length ? problems.join('; ')
+        : phase === 'done' ? `charged once, ${dollarsOf(-billed)}, when its first round finished` : `not charged: its round ${phase === 'failed' ? 'failed' : 'was stopped'}`));
+    });
+  }
   if (enc) {
     // release 3 (R3-18): the scorer's --document of a PDF, where --readings names a folder
     await step('reading', async () => {
@@ -4819,6 +5115,27 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
       add(check('viewport.390', record.viewport.scroll_width <= record.viewport.client_width + 1,
         `at 390x844 the page is ${record.viewport.scroll_width} px wide in a ${record.viewport.client_width} px viewport`));
     });
+    // Release 4 (R4-2: later rounds are free): after every round the walk made - and after the document's page was
+    // measured at 390 (the viewport step), as it always was - the document is still charged once (or, never written done,
+    // not at all), and the Billing view lists it
+    if (billed !== null && mode === 'upload') {
+      await step('billing.later', async () => {
+        const done = record.phases.includes('done');
+        const read = await billingLedgerFor(page, ctx, enc, () => true);
+        const rows = (read.ledger || []).filter(row => isObject(row?.document) && row.document.id === enc.id);
+        const charges = rows.filter(row => row.kind === 'document_charge').length;
+        add(check('billing.charge.once', read.status === 200 && charges === (done ? 1 : 0), read.status !== 200 ? `GET /api/billing answered ${read.status}`
+          : `${charges} charge row(s) after ${record.rounds.length} round(s): ${done ? 'one' : 'none'} wanted - later rounds are free`));
+        add(...billingViewChecks(ctx.session, await readBillingView(page, ctx, enc), enc));
+      });
+    }
+    // release 4: every menu view at 390x844 - the Billing view among them - with no sideways scroll
+    await step('views', async () => {
+      record.views = await measureMenuViews(page, ctx);
+      const wide = Object.entries(record.views).filter(([, size]) => size.scroll_width > size.client_width + 1)
+        .map(([view, size]) => `${view} is ${size.scroll_width} px wide in a ${size.client_width} px viewport`);
+      add(check('viewport.390.views', wide.length === 0, wide.length ? wide.join('; ') : `${MENU_VIEWS.join(', ')}: no sideways scroll at 390x844`));
+    });
     await step('ops', async () => add(...opsChecks(await probeOps(page, ctx, sessions.anonymous, enc))));
     record.encounter = summarize(enc);
   }
@@ -4905,7 +5222,7 @@ async function main(argv) {
     environment: { node: process.version, playwright: require(path.join(PLAYWRIGHT, 'package.json')).version, browser: null,
       denylist: denylist().schema, contract: contract().schema },
     credentials: { username: creds.username, file_mode: creds.mode },
-    session: null, health: null, control: null, idle_stays: 0, run_checks: [], documents: [], summary: null, run_error: null,
+    session: null, health: null, control: null, billing: null, idle_stays: 0, run_checks: [], documents: [], summary: null, run_error: null,
     // release 3, what the judge reads (judge.py format_pair.walk): A5 here; I7 only from the export mode's evidence, which
     // adds the practice export and the PDF scan (walk.cjs --practice-export)
     a5_found_answer_changed: false, i7: null, i7_passed: false,
@@ -4947,6 +5264,16 @@ async function main(argv) {
     const open = control.filter(item => item.status === 'fail').map(item => item.id);
     if (open.length) {
       throw new Error(`refusing to upload: the operator gate's control did not pass (${open.join(', ')}), so no 404 the customer is answered could be believed`);
+    }
+    // release 4 (the lead's R4-2 and R4-3; J1 to J3): the practice's billing as the session serves it, its summary and
+    // its CSV read and scanned, and no upload while the practice cannot pay for one
+    evidence.billing = billingRecord(ctx.session);
+    const funded = billingFundedChecks(ctx.session);
+    const billing = await readBillingApi(page, ctx, runScan);
+    evidence.run_checks.push(...funded, ...billingApiChecks(ctx.session, billing.summary), ...billingCsvChecks(ctx.session, billing.csv),
+      ...checkScan('scan.billing', [...billing.hits.json, ...billing.hits.header, ...billing.hits.file], 'the practice\'s billing answers and its CSV'));
+    if (funded.some(item => item.status === 'fail')) {
+      throw new Error(`refusing to upload: ${funded[0].reason}`);
     }
     for (const doc of docs) {
       if (stopRequested(opts.out)) {
@@ -5016,6 +5343,10 @@ module.exports = {
   verifyDocument, pageDrawsRound, ROUND_DRAWN_MS,
   // decisions-3 M-Q2: no bundle read on live
   LIVE_WEB_PORTS, liveSite, readBundle,
+  // release 4 (the lead's R4-2 and R4-3; lane S0's contract, J1 to J3, D and R)
+  BILLING_OFF, BILLING_CSV_HEADER, BILLING_CSV_NAME, CHARGE_WAIT_MS, MENU_VIEWS, OPS_GET_PATHS, OPS_POST_PATHS, OWN_ID_PROBES,
+  dollarsOf, csvRows, billingRecord, billingFundedChecks, billingApiChecks, billingCsvChecks, priceLineChecks, chargeProblems,
+  billingViewChecks, readBillingApi, billingLedgerFor, readBillingDom, readBillingView, measureMenuViews, probeOps,
 };
 
 if (require.main === module) {

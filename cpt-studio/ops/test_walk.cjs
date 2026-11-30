@@ -2013,7 +2013,10 @@ test('the readers that run in the page are self-contained functions', () => {
 
 test('every /ops/ path is 404 to the customer and never 200 to nobody, its POSTs with the session\'s CSRF token', () => {
   const probes = [{ method: 'GET', path: '/ops/', customer: 404, anonymous: 302 }, { method: 'POST', path: '/ops/x', customer: 404 }];
-  const ownIds = { session: 200, probed: 4 };
+  // release 4 (lane S0's contract, section R): five probes by the member's own ids - its workspace's page and its
+  // billing account page, its account's three acts
+  assert.equal(walk.OWN_ID_PROBES, 5);
+  const ownIds = { session: 200, probed: walk.OWN_ID_PROBES };
   const csrf = { cookie: '__Host-cptstudio_csrf', found: true };
   assert.deepEqual(failed(walk.opsChecks({ probes, ownIds, csrf })), []);
   assert.deepEqual(failed(walk.opsChecks({ probes: [{ ...probes[0], customer: 200 }], ownIds, csrf })), ['ops.customer_404']);
@@ -2023,7 +2026,8 @@ test('every /ops/ path is 404 to the customer and never 200 to nobody, its POSTs
   // a POST that carried no CSRF token proves nothing about the gate: its 404 could have been anything's
   assert.deepEqual(failed(walk.opsChecks({ probes, ownIds, csrf: { ...csrf, found: false } })), ['ops.csrf_token']);
   // the probes by the member's own ids must have run: a failed session read fails the check (refutation r3, r3-10)
-  for (const broken of [{ session: 409, probed: 0 }, { session: 200, probed: 1 }, { session: 500, probed: 4 }, undefined]) {
+  for (const broken of [{ session: 409, probed: 0 }, { session: 200, probed: 1 }, { session: 200, probed: 4 },
+    { session: 500, probed: 5 }, undefined]) {
     assert.deepEqual(failed(walk.opsChecks({ probes, ownIds: broken, csrf })), ['ops.own_ids_probed']);
   }
 });
@@ -3655,4 +3659,253 @@ test('release 4 (J4, J5): the preview answers an owner\'s request to add funds o
   // a reset forgets the requests
   assert.equal((await previewCall('POST', '/__preview__/reset')).status, 204);
   assert.equal(preview.billingRequests.size, 0);
+});
+
+// --- release 4: billing in the walk (the lead's R4-2, R4-3 and R4-6; lane S0's contract, J1 to J3, D and R) ----------
+
+// The billing block of a prepaid practice that can upload, as GET /api/session serves it (J1)
+function billingBlock(fields = {}) {
+  return { method: 'prepaid', price_cents: 800, balance_cents: 0, held_cents: 0, credit_limit_cents: 1600,
+    credit_used_cents: 0, available_cents: 1600, documents_left: 2, state: 'low', paused: null, can_upload: true,
+    can_act: false, bill: null, unpaid_bill: null, funds_request: null, ...fields };
+}
+
+function billingSession(block = billingBlock()) {
+  return { workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Gastroenterology', specialty: 'Gastroenterology' },
+    billing: block };
+}
+
+function ledgerEntry(kind, documentId, fields = {}) {
+  return { id: crypto.randomUUID(), at: '2026-11-30T09:00:00Z', kind, text: { document_charge: 'Document', not_charged: 'Not charged',
+    refund: 'Refund from CPT Studio', payment: 'Payment received' }[kind] || kind, detail: null,
+  document: documentId === null ? null : { id: documentId, title: 'Synthetic walk note' }, amount_cents: kind === 'document_charge' ? -800 : 0,
+  on_bill: false, bill_period: null, balance_after_cents: -800, ...fields };
+}
+
+test('release 4 (section R): the console\'s billing pages, its export, the spending export and the five billing acts are probed 404 to the customer', async () => {
+  const id = 'e5c1d3a2-1111-4222-8333-944455556666';
+  for (const where of ['/ops/billing', '/ops/billing/export.csv', `/ops/billing/${id}`, '/ops/spending/export.csv']) {
+    assert.ok(walk.OPS_GET_PATHS(id).includes(where), where);
+  }
+  for (const act of ['bonus', 'refund', 'method', 'payment', 'credit-limit']) {
+    assert.ok(walk.OPS_POST_PATHS(id).includes(`/ops/billing/${id}/${act}`), act);
+  }
+  // probeOps asks for the member's own practice's account page by its real id, beside its workspace's page and the
+  // three acts on its own account: five probes by own ids, each 404
+  const session = { workspace: { id: 'fa000000-0000-4000-8000-000000000002' }, user: { id: 'fa000000-0000-4000-8000-000000000001' } };
+  const asked = [];
+  const answer = (status, body = '') => ({ status: () => status, json: async () => JSON.parse(body || 'null'), text: async () => body });
+  const request = {
+    get: async url => {
+      asked.push(['GET', new URL(url).pathname]);
+      return new URL(url).pathname === '/api/session' ? answer(200, JSON.stringify(session)) : answer(404);
+    },
+    post: async url => {
+      asked.push(['POST', new URL(url).pathname]);
+      return answer(404);
+    },
+  };
+  const page = { request, context: () => ({ cookies: async () => [{ name: '__Host-cptstudio_csrf', value: 'synthetic-token' }] }) };
+  const found = await walk.probeOps(page, { base: BASE }, { get: async () => answer(404) }, { id });
+  assert.equal(found.ownIds.probed, walk.OWN_ID_PROBES);
+  assert.ok(found.probes.some(probe => probe.path === '/ops/billing/<own workspace>' && probe.customer === 404));
+  assert.ok(asked.some(([method, where]) => method === 'GET' && where === `/ops/billing/${session.workspace.id}`));
+  for (const act of ['bonus', 'refund', 'method', 'payment', 'credit-limit']) {
+    assert.ok(found.probes.some(probe => probe.method === 'POST' && probe.path === `/ops/billing/<unknown id>/${act}`), act);
+  }
+  assert.deepEqual(failed(walk.opsChecks(found)), []);
+  // a console billing page that answers the customer fails the check
+  const open = { ...found, probes: found.probes.map(probe => (probe.path === '/ops/billing' ? { ...probe, customer: 200 } : probe)) };
+  assert.deepEqual(failed(walk.opsChecks(open)), ['ops.customer_404']);
+});
+
+test('release 4 (J1): the walk uploads only for a practice that can pay - billing off goes on as release 3, a paused practice is refused', () => {
+  assert.deepEqual(walk.billingFundedChecks(billingSession(null)).map(item => [item.id, item.status]), [['billing.funded', 'skip']]);
+  const ok = walk.billingFundedChecks(billingSession());
+  assert.deepEqual(ok.map(item => [item.id, item.status]), [['billing.funded', 'pass']]);
+  assert.match(ok[0].reason, /prepaid, low, 2 document\(s\) left, \$8\.00 a document/);
+  for (const block of [billingBlock({ state: 'paused', paused: 'funds', can_upload: false, documents_left: 0 }),
+    billingBlock({ method: 'monthly', state: 'paused', paused: 'bill_overdue', can_upload: false, available_cents: null, documents_left: null }),
+    billingBlock({ can_upload: false }), billingBlock({ state: 'paused' }), billingBlock({ price_cents: 0 })]) {
+    const refused = walk.billingFundedChecks(billingSession(block));
+    assert.equal(refused[0].status, 'fail', JSON.stringify(block));
+    assert.match(refused[0].reason, /fund it with manage billing-grant before the walk/);
+  }
+  assert.equal(walk.billingFundedChecks({ workspace: {} })[0].status, 'fail');  // no billing key: not known, never off
+  assert.equal(walk.billingFundedChecks(null)[0].status, 'fail');
+  // the evidence keeps figures and fixed words only
+  assert.deepEqual(walk.billingRecord(billingSession(null)), null);
+  assert.deepEqual(Object.keys(walk.billingRecord(billingSession())), ['method', 'price_cents', 'balance_cents', 'held_cents',
+    'credit_limit_cents', 'credit_used_cents', 'available_cents', 'documents_left', 'state', 'paused', 'can_upload', 'can_act']);
+  assert.deepEqual(walk.billingRecord({}), { unknown: true });
+});
+
+test('release 4 (J2, J3): GET /api/billing and its CSV are judged by the session - 404 while off, the contract\'s answer and the CSV\'s header while on', () => {
+  const off = billingSession(null);
+  assert.deepEqual(failed(walk.billingApiChecks(off, { status: 404, json: { error: 'Not found.' } })), []);
+  assert.deepEqual(failed(walk.billingCsvChecks(off, { status: 404 })), []);
+  for (const answer of [{ status: 200, json: {} }, { status: 404, json: { error: 'Not found.', details: {} } }, { status: 501, json: null }]) {
+    assert.deepEqual(failed(walk.billingApiChecks(off, answer)), ['billing.api'], JSON.stringify(answer));
+  }
+  assert.deepEqual(failed(walk.billingCsvChecks(off, { status: 200 })), ['billing.csv']);
+  const on = billingSession();
+  const summary = { billing: billingBlock(), ledger: [ledgerEntry('document_charge', 'e1')], next: null, bills: [], funds_requests: [],
+    workspace: on.workspace.id };
+  assert.deepEqual(failed(walk.billingApiChecks(on, { status: 200, json: summary })), []);
+  for (const json of [{ ...summary, workspace: 'fa000000-0000-4000-8000-000000000003' }, { ...summary, credits: 2 },
+    { ...summary, ledger: [{ ...summary.ledger[0], kind: 'credit' }] }]) {
+    assert.deepEqual(failed(walk.billingApiChecks(on, { status: 200, json })), ['billing.api'], JSON.stringify(json).slice(0, 80));
+  }
+  assert.deepEqual(failed(walk.billingApiChecks(on, { status: 404, json: { error: 'Not found.' } })), ['billing.api']);
+  const csv = { status: 200, type: 'text/csv; charset=utf-8', disposition: 'attachment; filename="cpt-studio-billing-2026-11-30.csv"',
+    text: 'When,What,Document,Amount,On the monthly bill,Balance after\r\n2026-11-30 09:00 UTC,Document,"Synthetic, walk",-8.00,No,-8.00\r\n' };
+  const read = walk.billingCsvChecks(on, csv);
+  assert.deepEqual(failed(read), []);
+  assert.match(read[0].reason, /a CSV of 1 row\(s\)/);
+  for (const broken of [{ ...csv, status: 404 }, { ...csv, type: 'text/plain' }, { ...csv, disposition: 'inline' },
+    { ...csv, disposition: 'attachment; filename="billing.csv"' },
+    { ...csv, text: 'When,What,Document,Credit,Debit,Balance after\r\n' }, { ...csv, text: '' }]) {
+    assert.deepEqual(failed(walk.billingCsvChecks(on, broken)), ['billing.csv'], JSON.stringify(broken).slice(0, 90));
+  }
+  // a session with no billing key judges nothing: a failure, never read as off
+  assert.deepEqual(failed(walk.billingApiChecks({}, { status: 404, json: { error: 'Not found.' } })), ['billing.api']);
+  assert.deepEqual(failed(walk.billingCsvChecks({}, { status: 404 })), ['billing.csv']);
+  // the walk holds GET /api/billing's answer to the contract wherever it reads it (the page's own reads included)
+  assert.equal(walk.contractFor('GET /api/billing'), 'billing');
+  assert.equal(walk.contractFor('GET /api/billing (page)'), 'billing');
+  assert.equal(walk.contractFor('GET /api/billing/activity.csv'), null);
+});
+
+test('release 4 (R4-2): a document is charged once, minus its price, when its first round is written done, and never when it failed or was stopped', () => {
+  const enc = { id: 'e5c1d3a2-1111-4222-8333-944455556666', title: 'Synthetic walk note' };
+  const other = ledgerEntry('document_charge', 'e5c1d3a2-1111-4222-8333-000000000000');
+  assert.deepEqual(walk.chargeProblems([ledgerEntry('document_charge', enc.id), other], enc, 800, 'done'), []);
+  assert.deepEqual(walk.chargeProblems([ledgerEntry('document_charge', enc.id, { on_bill: true, bill_period: '2026-11-01',
+    balance_after_cents: null })], enc, 800, 'done'), []);  // on a monthly bill: the same one charge
+  const wrong = [
+    [[other], /0 charge row\(s\) name the document, not one/],
+    [[ledgerEntry('document_charge', enc.id), ledgerEntry('document_charge', enc.id)], /2 charge row\(s\)/],
+    [[ledgerEntry('document_charge', enc.id, { amount_cents: -700 })], /its charge is -700 cents, not -800/],
+    [[ledgerEntry('document_charge', enc.id, { amount_cents: 800 })], /its charge is 800 cents/],
+    [[ledgerEntry('document_charge', enc.id, { text: 'Charged' })], /its charge reads "Charged"/],
+    [[ledgerEntry('document_charge', enc.id, { document: { id: enc.id, title: 'Another note' } })], /not the document's title/],
+    [[ledgerEntry('document_charge', enc.id), ledgerEntry('not_charged', enc.id)], /1 not-charged row\(s\) name a document whose first round was written done/],
+    [[ledgerEntry('document_charge', enc.id), ledgerEntry('payment', enc.id)], /rows of kinds payment name the document/],
+  ];
+  for (const [ledger, said] of wrong) {
+    assert.match(walk.chargeProblems(ledger, enc, 800, 'done').join('; '), said);
+  }
+  // a refund of the document is an operator's act after its charge, never a second charge
+  assert.deepEqual(walk.chargeProblems([ledgerEntry('refund', enc.id, { amount_cents: 800 }), ledgerEntry('document_charge', enc.id)], enc, 800, 'done'), []);
+  for (const phase of ['failed', 'stopped']) {
+    assert.deepEqual(walk.chargeProblems([ledgerEntry('not_charged', enc.id)], enc, 800, phase), [], phase);
+    assert.match(walk.chargeProblems([ledgerEntry('not_charged', enc.id), ledgerEntry('document_charge', enc.id)], enc, 800, phase).join('; '),
+      /1 charge row\(s\) name a document no round of which was written done/);
+    assert.match(walk.chargeProblems([], enc, 800, phase).join('; '), /0 not-charged row\(s\)/);
+  }
+  assert.deepEqual(walk.chargeProblems(null, enc, 800, 'done'), ['GET /api/billing served no ledger']);
+  // the price is the one stored at upload (the session's), whatever it is
+  assert.deepEqual(walk.chargeProblems([ledgerEntry('document_charge', enc.id, { amount_cents: -1250 })], enc, 1250, 'done'), []);
+});
+
+test('release 4 (CONTRACT D): the upload dialog\'s price line names the price while billing is on, and is empty while off', () => {
+  const on = billingSession();
+  assert.deepEqual(failed(walk.priceLineChecks(on, 'The price of this document is $8.00. You are charged when the coding review finishes.')), []);
+  for (const line of [null, '', '   ', 'The price of this document is $8.', 'Free']) {
+    assert.deepEqual(failed(walk.priceLineChecks(on, line)), ['billing.price_line'], String(line));
+  }
+  assert.deepEqual(failed(walk.priceLineChecks(billingSession(billingBlock({ price_cents: 1250 })), 'The price of this document is $12.50.')), []);
+  const off = billingSession(null);
+  assert.deepEqual(failed(walk.priceLineChecks(off, null)), []);  // the slot not drawn
+  assert.deepEqual(failed(walk.priceLineChecks(off, '  ')), []);
+  assert.deepEqual(failed(walk.priceLineChecks(off, 'The price of this document is $8.00.')), ['billing.price_line']);
+  assert.deepEqual(failed(walk.priceLineChecks({}, '')), ['billing.price_line']);
+});
+
+test('release 4 (CONTRACT D): the Billing view - the menu entry, the sidebar line and the document listed - is read while billing is on', () => {
+  const enc = { title: 'Synthetic walk note' };
+  const view = { menu: true, line: 'Using credit: $8.00 of $16.00', text: 'Billing · Account activity · Document Synthetic walk note -$8.00' };
+  assert.deepEqual(failed(walk.billingViewChecks(billingSession(), view, enc)), []);
+  for (const [broken, said] of [[{ ...view, menu: false }, /no menu entry "Billing"/], [{ ...view, line: '' }, /#billingLine is empty/],
+    [{ ...view, line: null }, /#billingLine is empty/], [{ ...view, text: '' }, /drew nothing/],
+    [{ ...view, text: 'Billing · Account activity' }, /does not list the document/]]) {
+    const read = walk.billingViewChecks(billingSession(), broken, enc);
+    assert.deepEqual(failed(read), ['billing.view']);
+    assert.match(read[0].reason, said);
+  }
+  assert.equal(walk.billingViewChecks(billingSession(null), view, enc)[0].status, 'skip');
+  assert.equal(walk.billingViewChecks({}, view, enc)[0].status, 'fail');
+  // the page-side reader: a menu entry linking to #billing, the sidebar line, the main region's text
+  const page = ({ links = [], line = null, main = null } = {}) => {
+    const element = text => (text === null ? null : { textContent: text, innerText: text });
+    return { querySelectorAll: selector => (selector === 'a[href="#billing"]' ? links.map(text => ({ textContent: text })) : []),
+      querySelector: selector => ({ '#billingLine': element(line), '#main': element(main) }[selector] ?? null) };
+  };
+  assert.deepEqual(inPage(page({ links: ['  Billing\n'], line: ' $8.00  available ', main: 'Account activity:\n Synthetic walk note' }),
+    walk.readBillingDom), { menu: true, line: '$8.00 available', text: 'Account activity: Synthetic walk note' });
+  assert.deepEqual(inPage(page({ main: '' }), walk.readBillingDom), { menu: false, line: null, text: '' });
+  assert.equal(inPage(page({ links: ['Billing history'] }), walk.readBillingDom).menu, true);
+  assert.equal(inPage(page({ links: ['Bills'] }), walk.readBillingDom).menu, false);  // the word Billing, whole
+  assert.deepEqual(walk.MENU_VIEWS, ['#workspace', '#documents', '#queue', '#billing']);
+});
+
+test('release 4: money as the page shows it, and a CSV read as RFC 4180', () => {
+  for (const [cents, shown] of [[0, '$0.00'], [1, '$0.01'], [-1, '-$0.01'], [800, '$8.00'], [-800, '-$8.00'], [200000, '$2,000.00'],
+    [-123456789, '-$1,234,567.89']]) {
+    assert.equal(walk.dollarsOf(cents), shown, String(cents));
+  }
+  for (const bad of [8.5, '800', null, undefined, NaN]) assert.equal(walk.dollarsOf(bad), null, String(bad));
+  assert.deepEqual(walk.csvRows('a,b\r\n"c, d","e ""f"""\nlast'), [['a', 'b'], ['c, d', 'e "f"'], ['last']]);
+  assert.deepEqual(walk.csvRows(''), []);
+  assert.deepEqual(walk.csvRows('When,What\r\n'), [['When', 'What']]);
+  assert.deepEqual(walk.BILLING_CSV_HEADER, ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after']);
+});
+
+test('release 4: the run reads GET /api/billing and its CSV through the member\'s session, naming the build, and scans every word', async () => {
+  const asked = [];
+  const respond = (status, body, headers) => ({ status: () => status, text: async () => body, headers: () => headers });
+  const summary = { billing: billingBlock(), next: null, bills: [], funds_requests: [], workspace: 'fa000000-0000-4000-8000-000000000002',
+    ledger: [ledgerEntry('credit_limit_changed', null, { text: 'Credit limit changed by CPT Studio', detail: '$16.00' })] };
+  const make = ({ json = summary, csv = 'When,What,Document,Amount,On the monthly bill,Balance after\r\n', header = {} } = {}) => ({ request: {
+    get: async (url, options) => {
+      asked.push([new URL(url).pathname, options.headers]);
+      return new URL(url).pathname === '/api/billing'
+        ? respond(200, JSON.stringify(json), { 'content-type': 'application/json', ...header })
+        : respond(200, csv, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="cpt-studio-billing-2026-11-30.csv"' });
+    },
+  } });
+  const scan = walk.scanContext({});
+  const clean = await walk.readBillingApi(make(), { base: BASE }, scan);
+  assert.deepEqual(clean.hits, { json: [], header: [], file: [] });  // R4-3's own wording passes (S0-7)
+  assert.deepEqual([clean.summary.status, clean.csv.status, clean.csv.type], [200, 200, 'text/csv; charset=utf-8']);
+  assert.deepEqual(asked.map(([where]) => where), ['/api/billing', '/api/billing/activity.csv']);
+  for (const [, headers] of asked) assert.equal(headers['X-CPT-Studio-Client'], walk.CLIENT_HEADERS['X-CPT-Studio-Client']);
+  // a leak in the JSON, the phrase in a header, a word in the CSV: each a hit on its surface
+  const leaks = await walk.readBillingApi(make({ json: { ...summary, ledger: [{ ...summary.ledger[0], detail: '12 credits' }] },
+    csv: 'When,What\r\n2026-11-30,Using credits: 3\r\n', header: { 'x-note': 'Using credit: $8.00 of $16.00' } }), { base: BASE }, scan);
+  assert.deepEqual([leaks.hits.json.map(hit => hit.id), leaks.hits.header.map(hit => hit.id), leaks.hits.file.map(hit => hit.id)],
+    [['credit'], ['credit'], ['credit']]);
+});
+
+test('release 4 (R4-2): the walk reads the ledger until the document\'s rows are there, scanned and held to the contract', async () => {
+  const enc = { id: 'e5c1d3a2-1111-4222-8333-944455556666', title: 'Synthetic walk note' };
+  const answers = [{ ledger: [] }, { ledger: [ledgerEntry('document_charge', enc.id)] }];
+  const page = { request: { get: async () => {
+    const ledger = (answers.shift() || answers[answers.length - 1] || { ledger: [] }).ledger;
+    const body = JSON.stringify({ billing: billingBlock(), ledger, next: null, bills: [], funds_requests: [],
+      workspace: 'fa000000-0000-4000-8000-000000000002' });
+    return { status: () => 200, text: async () => body, headers: () => ({ 'content-type': 'application/json' }) };
+  } }, locator: () => ({ isVisible: async () => false }) };
+  const ctx = { base: BASE, scan: walk.scanContext({}), hits: { json: [], header: [], dom: [], file: [], bundle: [] }, contract: new Set() };
+  const read = await walk.billingLedgerFor(page, ctx, enc);
+  assert.equal(read.status, 200);
+  assert.equal(read.ledger.length, 1);  // the second read, once the charge row was written
+  assert.ok(read.waited_ms >= 2900, String(read.waited_ms));
+  assert.deepEqual([...ctx.contract], []);  // each read held to the contract, with no difference
+  assert.deepEqual(walk.chargeProblems(read.ledger, enc, 800, 'done'), []);
+  // an answer that is no 200 ends the wait at once
+  const refused = { request: { get: async () => ({ status: () => 404, text: async () => '{"error": "Not found."}', headers: () => ({}) }) },
+    locator: () => ({ isVisible: async () => false }) };
+  assert.deepEqual((await walk.billingLedgerFor(refused, ctx, enc)).status, 404);
+  assert.equal(walk.CHARGE_WAIT_MS, 90000);  // the sweep's 60 s net and a margin
 });
