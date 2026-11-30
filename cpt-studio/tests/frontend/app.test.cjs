@@ -10751,3 +10751,52 @@ test('R4 (CU): the record bundle, once made, is said ready and its button waits 
     assert.equal(bundle.disabled, false, 'and its bundle is not held by another\'s');
   });
 });
+
+test('R4 (CU): the record bundle\'s button, disabled while it is made, gets the focus back when nothing else holds it - refused at once, made once its wait ends - in its own open dialog only (CU-r2-1-1)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${ready.id}`;
+  const zip = { match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${ready.id}.zip"` } };
+  const refused = { match: (method, url) => url === `${address}/bundle`, status: 429, body: { error: 'rate_limited', retry_after: 300 } };
+  const read = () => ({ match: (method, url) => method === 'GET' && /^\/api\/encounters\/[^/]+$/.test(url), status: 200, body: ready });
+  for (const [what, answer, meanwhile, answered, released] of [['refused', refused, null, 'bundle', 'bundle'], ['made', zip, null, 'body', 'bundle'],
+    ['made, the dialog closed meanwhile', zip, 'closed', 'opener', 'opener'], ['made, the dialog opened again on another document', zip, 'other', 'closer', 'closer'],
+    ['refused, another document\'s dialog open and the focus lost there', refused, 'other, lost', 'body', 'body']]) {
+    await withPage({ answers: [answer, read(), read()] }, async ({ element }) => {
+      const dialog = element('#exportDialog');
+      const bundle = element('#exportDialog [data-action="bundle"]');
+      // where the browser puts the focus: the opener once a modal dialog closes, the first control once it opens
+      const named = { body: global.document.body, bundle, opener: fakeElement(), closer: fakeElement() };
+      // a button as Chromium's: disabled, it cannot hold the focus, which goes to the body; in a closed dialog it takes none
+      let disabled = false;
+      bundle.focus = function focus() { if (dialog.open) global.document.activeElement = this; };
+      Object.defineProperty(bundle, 'disabled', { configurable: true, get: () => disabled,
+        set(value) { disabled = Boolean(value); if (disabled && global.document.activeElement === bundle) global.document.activeElement = global.document.body; } });
+      Object.assign(app.state, { session, doc: ready, route: { name: 'doc', id: ready.id }, routeSerial: 621, docKey: '', viewerKey: app.viewerKey(ready) });
+      click('[data-action]', { action: 'export' });
+      const holds = holdReads(`${address}/bundle`);
+      bundle.focus();
+      const running = app.downloadBundle(bundle);
+      await settle(() => holds.length === 1);
+      assert.equal(global.document.activeElement, global.document.body, `${what}: disabled while it is made, it lost the focus`);
+      if (meanwhile) {
+        dialog.close();  // Escape
+        global.document.activeElement = named.opener;
+      }
+      if (meanwhile?.startsWith('other')) {
+        const other = fixture('encounter-reviewed.json');
+        Object.assign(app.state, { doc: other, route: { name: 'doc', id: other.id }, docKey: '', viewerKey: app.viewerKey(other) });
+        click('[data-action]', { action: 'export' });
+        global.document.activeElement = meanwhile === 'other' ? named.closer : global.document.body;
+      }
+      holds[0]();
+      await running;
+      assert.equal(global.document.activeElement, named[answered], `${what}: once answered, ${answered}`);
+      t.mock.timers.tick(app.MADE_HOLD_MS);
+      await settle(() => false);
+      assert.equal(global.document.activeElement, named[released], `${what}: once its wait has ended, ${released}`);
+      assert.equal(bundle.disabled, false, `${what}: offered again`);
+    });
+  }
+});

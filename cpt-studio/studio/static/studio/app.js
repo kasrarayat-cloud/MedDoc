@@ -4900,7 +4900,7 @@ function downloadBundle(button) {
         $('#exportStatus').textContent = readyText('zip', saved);
       } else if (state.exporting) showExportStatus(dialogDoc(state.exporting));
       if (saved) holdMade({ encounter, kind: 'bundle', fmt: 'zip' });
-      drawExportOptions();
+      drawExportOptions(state.exporting?.encounter === encounter && $('#exportDialog').open ? ['bundle', 'zip'] : null);  // CU-r2-1-1
     }
   });
 }
@@ -5058,9 +5058,9 @@ function dialogDoc(exporting) {
 }
 
 // Draws the export dialog's options from the read it shows (dialogDoc), with the file being made, if any; on another
-// document's dialog, that file makes every option wait without naming one. `focus` ([kind, fmt]) is the option to give
-// the focus once drawn when the focus was lost meanwhile (a disabled button cannot hold it); else an option that held
-// the focus keeps it, as drawn again.
+// document's dialog, that file makes every option wait without naming one. `focus` ([kind, fmt]; ['bundle', 'zip'] the
+// bundle's button, CU-r2-1-1) is the option to give the focus once drawn when the focus was lost meanwhile (a disabled
+// button cannot hold it); else an option that held the focus keeps it, as drawn again.
 // While the page loads the latest, every option waits without naming one; a file just made of this document makes its
 // option wait (state.made). Markup the same as drawn is not drawn again, so a read that changes nothing in the dialog
 // takes no option from under the focus.
@@ -5083,7 +5083,8 @@ function drawExportOptions(focus = null) {
   const bundle = $('#exportDialog [data-action="bundle"]');  // release 4: it waits with the options
   if (bundle) bundle.disabled = Boolean(waits) || made?.kind === 'bundle';
   const target = held || (lost ? focus : null);
-  if (target) $$('#exportOptions [data-export-kind]').find(item => item.dataset.exportKind === target[0] && item.dataset.exportFmt === target[1] && !item.disabled)?.focus({ preventScroll: true });
+  const chosen = target?.[0] === 'bundle' ? bundle : target && $$('#exportOptions [data-export-kind]').find(item => item.dataset.exportKind === target[0] && item.dataset.exportFmt === target[1]);
+  if (chosen && !chosen.disabled) chosen.focus({ preventScroll: true });
 }
 
 // Every read of the document the page shows draws an open export dialog again, from that read while it is of the coding
