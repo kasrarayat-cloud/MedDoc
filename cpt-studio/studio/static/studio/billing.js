@@ -74,6 +74,8 @@
   const PAUSED_BILL = 'A monthly bill is unpaid past its due date. Uploads stay paused while any bill past its pause date is not paid in full.';
   const ASK_FUNDS = "Only your practice's owners can add funds, and not while the practice is closed.";
   const ASK_BILL = "Ask one of your practice's owners about the bill, unless the practice is closed.";
+  // a switch to prepaid while a bill pauses uploads: BC keeps that pause, BS holds the switch back (CB-r4-0-3)
+  const SWITCH_KEEPS_PAUSE = 'Uploads stay paused while any bill past its pause date is not paid in full: switching does not change that, and you cannot switch back to pay as you go while uploads are paused.';
   // A payment CPT Studio records repays a balance below zero first (R4-3), then the bills still owed, oldest first, and
   // the rest goes into the balance (lane BC's record_payment)
   const NOTHING_PAID = 'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment '
@@ -634,7 +636,8 @@
     return `Switch to a prepaid balance? The price stays ${price} per document. It is then taken from your balance, and `
       + 'uploads pause when what is available is below the price of one document.'
       + (bill && bill.amount_cents > 0 && owed(bill)
-        ? ` This month's bill is ${money(bill.amount_cents)}, due on ${dayText(bill.due_on)}.${paidText(bill)}` : '');
+        ? ` This month's bill is ${money(bill.amount_cents)}, due on ${dayText(bill.due_on)}.${paidText(bill)}` : '')
+      + (pausedNow(block) && block.paused === 'bill_overdue' ? ` ${SWITCH_KEEPS_PAUSE}` : '');
   }
 
   // --- browser wiring: one instance per page, its registry and browser parts given ------------------------------------

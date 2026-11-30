@@ -1629,6 +1629,27 @@ test('a bill partly paid is never called still due in full beside its paid part'
   assert.match(billing.noticesMarkup(partPaid), /\$8\.00 of it is paid\. If it is still not paid in full on 30 December 2026 \(UTC\), uploads pause from that day while it is not\./);
 });
 
+test('the switch to a prepaid balance while a bill pauses uploads says the pause stays and the switch back is held', () => {
+  // lane BC pauses a practice for a bill past its pause date whatever its method, and lane BS holds an owner's switch to
+  // pay as you go while uploads are paused (CB-r4-0-3): the sentence agreed to names both, only while the server
+  // refuses uploads; the switch itself stays offered (the server makes it)
+  const bare = 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.';
+  const keeps = 'Uploads stay paused while any bill past its pause date is not paid in full: switching does not change that, and you cannot switch back to pay as you go while uploads are paused.';
+  const overdue = bill({ period: '2026-10-01', documents: 3, amount_cents: 2400, state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' });
+  const paused = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: overdue, bill: bill({ documents: 0, amount_cents: 0 }) });
+  assert.match(billing.methodsMarkup(paused), /data-billing-act="method" data-method="prepaid"/);
+  assert.equal(billing.methodConfirmText(paused, 'prepaid'), `${bare} ${keeps}`);
+  assert.equal(billing.methodConfirmText({ ...paused, bill: bill() }, 'prepaid'), `${bare} This month's bill is $16.00, due on 15 December 2026. ${keeps}`);
+  // a pause with no reason given, or another reason, is never called the bill's
+  for (const reason of [null, 'funds']) assert.equal(billing.methodConfirmText({ ...paused, paused: reason }, 'prepaid'), bare);
+  // under record nothing is refused (can_upload true) and BS holds nothing for a pause: the sentence is as before
+  assert.equal(billing.methodConfirmText({ ...paused, can_upload: true }, 'prepaid'), bare);
+  // a bill still due, before its pause date: nothing paused, nothing held
+  assert.equal(billing.methodConfirmText(monthly({ bill: bill({ documents: 0, amount_cents: 0 }), unpaid_bill: bill({ period: '2026-10-01', state: 'due' }) }), 'prepaid'), bare);
+  // the switch to pay as you go keeps its sentence
+  assert.doesNotMatch(billing.methodConfirmText(block({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: overdue }), 'monthly'), /switch back/);
+});
+
 // --- billing off: release 3's page -----------------------------------------------------------------------------------
 
 test('while billing is off nothing is drawn, asked, registered or watched', async () => {
