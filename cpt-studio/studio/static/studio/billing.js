@@ -66,6 +66,7 @@
   // (the server answers every act of a closed practice's members, its owners too, with can_act false)
   const READ_ONLY = "Only your practice's owners can add funds or change the method, and not while the practice is closed. "
     + 'You can read everything here.';
+  const READ_ONLY_MONTHLY = "Only your practice's owners can change how it pays, and not while the practice is closed. You can read everything here.";
   const PAUSED_HEAD = 'Uploads, and retries of documents not yet charged, are paused.';  // the plan's R4-14 notice
   const PAUSED_FUNDS = 'What is available is below the price of one document. Documents already charged go on as before.';
   // a rule, never a promise: paying the bill named need not end the pause
@@ -566,7 +567,7 @@
       + (prepaidOwner(block) ? '<button type="button" class="billing-button" data-billing-act="add-funds">Add funds</button>' : '')
       + '</div>'
       + noticesMarkup(block)
-      + (block.can_act === true ? '' : notice('info', escapeHtml(READ_ONLY), ' data-billing-notice="read-only"'))
+      + (block.can_act === true ? '' : notice('info', escapeHtml(block.method === 'monthly' ? READ_ONLY_MONTHLY : READ_ONLY), ' data-billing-notice="read-only"'))
       + requestNotice(block)
       + '<div class="billing-grid">'
       + (block.method === 'monthly' ? monthlySummary(block) : prepaidSummary(block))
@@ -1117,7 +1118,7 @@
       isBlock, answerText, parseDollars, fundsChoices, newClientKey, lineMarkup, noticesMarkup, priceMarkup, slotMarkup,
       prepaidSummary, monthlySummary, methodsMarkup, ledgerRow, activityMarkup, billsMarkup, requestsMarkup, viewMarkup,
       messageMarkup, fundsMarkup, methodConfirmText, createBilling, isRegistry, UNREADABLE, SLOTS, FUNDS_DOCUMENTS,
-      FUNDS_CHOSEN, BILLING_URL, CSV_URL, FUNDS_URL, METHOD_URL, VIEW, VIEW_TITLE, DIALOG_ID, KNOW, READ_ONLY, PAUSED_HEAD,
+      FUNDS_CHOSEN, BILLING_URL, CSV_URL, FUNDS_URL, METHOD_URL, VIEW, VIEW_TITLE, DIALOG_ID, KNOW, READ_ONLY, READ_ONLY_MONTHLY, PAUSED_HEAD,
       PAUSED_FUNDS, PAUSED_BILL, ASK_FUNDS, ASK_BILL, NOTHING_PAID, OFF_TEXT, LOADING_TEXT, UNREADABLE_TEXT,
       OTHER_PRACTICE_TEXT, UNCONFIRMED_TEXT, UNCONFIRMED_CHANGE_TEXT, AMOUNT_HELP, OFFLINE_TEXT, OUTDATED_TEXT, MINUS,
       SWITCH_STALE_TEXT, ANSWERED_TEXT, NEW_REQUEST_TEXT, receivedText,

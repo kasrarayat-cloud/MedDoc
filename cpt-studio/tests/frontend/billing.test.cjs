@@ -668,6 +668,14 @@ test('owners act and everyone else reads: the server\'s can_act decides, never t
   assert.doesNotMatch(reader, /data-billing-act="add-funds"|data-billing-act="method"/);
   assert.match(reader, /data-billing-notice="read-only"><p>Only your practice&#x27;s owners can add funds or change the method, and not while the practice is closed\. You can read everything here\.<\/p>/);
   // a monthly practice's owner switches but adds no funds (the server refuses a request for one: J4)
+  // a monthly practice's reader: no owner can add funds there (J4 answers 409), so the notice names only the method
+  // (CB-r3-1-5); the prepaid reader keeps the design's sentence
+  for (const one of [monthly({ can_act: false }), monthly({ can_act: false, state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) })]) {
+    const readOnly = /data-billing-notice="read-only"><p>([^<]*)<\/p>/.exec(billing.viewMarkup(billing.readPage(billingPage({ billing: one }))));
+    assert.equal(readOnly?.[1], billing.escapeHtml(billing.READ_ONLY_MONTHLY), JSON.stringify(one));
+    assert.doesNotMatch(readOnly[1], /add funds/i);
+  }
+  assert.equal(billing.READ_ONLY_MONTHLY, "Only your practice's owners can change how it pays, and not while the practice is closed. You can read everything here.");
   const monthlyOwner = billing.viewMarkup(billing.readPage(billingPage({ billing: monthly() })));
   assert.doesNotMatch(monthlyOwner, /data-billing-act="add-funds"/);
   assert.match(monthlyOwner, /data-method="prepaid">Switch to this/);
@@ -2054,6 +2062,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     // the Billing view's lead and read-only notice (C:290-291)
     'What your practice pays for CPT Studio: one flat price of', 'It covers every coding review of that document: the first one, and any after your answers, a retry or a date correction.',
     "Only your practice's owners can add funds or change the method, and not while the practice is closed. You can read everything here.",
+    "Only your practice's owners can change how it pays, and not while the practice is closed. You can read everything here.",
     // the prepaid card (C:292)
     'Available', 'enough for 6 documents', 'not enough for one document', 'Balance', 'Held for running reviews',
     'The price of a document is held when you upload it. It is taken the first time one of its coding reviews finishes, and released if a review cannot finish.',
