@@ -1,0 +1,507 @@
+"""Release 4, lane BS (PLAN 3.5; CONTRACT sections T, R and A): the operator console's billing pages, acts and fragments,
+studio.billing_console - every page recorded before it is built and naming documents by reference only; every act
+refused without a recent key, without "Requested by", with a reason outside its list, or with a nonce already used,
+and otherwise writing exactly its one row (lane BC's writer, which writes its audit event); a closed practice's account
+read-only; the workspace card and the document line in each of their forms; nothing at all while billing is off. Lane
+BC's part is played by tests.test_billing_api's FakeBilling (see that module).
+
+Synthetic data only; nothing is sent.
+"""
+from __future__ import annotations
+
+import csv
+import html
+import io
+import uuid
+from datetime import date, timedelta
+from unittest import mock
+
+from django.conf import settings
+from django.db import connection
+from django.template.loader import render_to_string
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+from studio import billing, billing_console, models, read_audit, request_meta
+from tests.support import operator as ops
+from tests.support import rounds as r
+from tests.test_billing_api import BillingCase, FakeAccount, FakeEntry, FakeRequest, utc
+from tests.test_frontend import PLAIN_STATIC
+
+Round = models.CodingRound
+CONSOLE_VIEWS = (read_audit.OPS_BILLING, read_audit.OPS_BILLING_ACCOUNT, read_audit.OPS_BILLING_EXPORT)
+WRITERS = ('request_funds', 'change_method', 'record_payment', 'give_bonus', 'refund_document', 'set_credit_limit')
+
+
+@override_settings(STORAGES=PLAIN_STATIC)  # the console's pages name their fonts by the static tag
+class ConsoleCase(BillingCase):
+    def setUp(self):
+        super().setUp()
+        self.operator = r.f.user('platform-operator')
+        self.console = ops.admin_client(self.operator)
+        self.url = f'/ops/billing/{self.ws.pk}'
+
+    def stale(self, client=None):
+        """The console client with its key touched an hour ago: every act asks for it again."""
+        client = client or self.console
+        session = client.session
+        session[request_meta.SESSION_SECOND_FACTOR_AT] = request_meta.epoch_seconds() - 3600
+        session.save()
+        return client
+
+    def act(self, name, client=None, **fields):
+        return (client or self.console).post(f'{self.url}/{name}', fields, secure=True,  # the form's own origin
+                                             HTTP_REFERER=f'https://{settings.ADMIN_HOST}{self.url}')
+
+    def page(self, url=None, **query):
+        response = self.console.get(url or self.url, query)
+        self.assertEqual(response.status_code, 200, response.content[:400])
+        return html.unescape(response.content.decode())
+
+    def console_reads(self, view):
+        return list(models.AccessRecord.objects.filter(view=view).order_by('created_at', 'pk'))
+
+    def writes(self):
+        return [call for call in self.fake.calls if call[0] in WRITERS]
+
+    def document(self, title='Synthetic colonoscopy note', workspace=None):
+        workspace = workspace or self.ws
+        return r.f.encounter(workspace, self.reviewer if workspace == self.ws else self.outsider, title=title)
+
+    def assertBack(self, response, key, code):
+        self.assertEqual(response.status_code, 303, response.content[:300])
+        self.assertEqual(response['Location'], f'{self.url}?{key}={code}')
+
+
+def payment_form(**changes):
+    form = {'amount': '80.00', 'paid_by': billing.BANK_TRANSFER, 'reference': 'WIRE 2026-1130',
+            'received_on': '2026-11-29', 'requested_by': 'Grace Mbeki, by phone', 'nonce': str(uuid.uuid4())}
+    form.update(changes)
+    return form
+
+
+def bonus_form(**changes):
+    form = {'amount': '1600', 'reason': 'service_down', 'note': 'With our apologies.',
+            'requested_by': 'Grace Mbeki, by phone', 'nonce': str(uuid.uuid4())}
+    form.update(changes)
+    return form
+
+
+def limit_form(**changes):
+    form = {'use': 'own', 'limit': '40.00', 'reason': 'practice_asked', 'requested_by': 'Grace Mbeki, ticket 1042',
+            'nonce': str(uuid.uuid4())}
+    form.update(changes)
+    return form
+
+
+class OffTests(ConsoleCase):
+    @override_settings(BILLING=billing.OFF)
+    def test_off_every_page_and_act_answers_an_operator_what_an_unknown_address_answers(self):
+        unknown = self.console.get('/ops/billing-nothing-here')
+        for method, url in ([('get', path) for path in ('/ops/billing', '/ops/billing/export.csv', self.url)]
+                            + [('post', f'{self.url}/{act}') for act in ('payment', 'bonus', 'refund', 'method',
+                                                                         'credit-limit')]):
+            for client in (self.console, self.stale(ops.admin_client(r.f.user()))):
+                with self.subTest(url=url):
+                    response = getattr(client, method)(url, payment_form() if method == 'post' else None)
+                    self.assertEqual((response.status_code, response.content), (404, unknown.content))
+        self.assertEqual(models.AccessRecord.objects.filter(view__in=CONSOLE_VIEWS).count(), 0)
+        self.assertEqual((self.fake.calls, FakeAccount.objects.count()), ([], 0))
+
+    @override_settings(BILLING=billing.OFF)
+    def test_off_the_workspace_and_document_pages_draw_no_billing(self):
+        enc = self.done()
+        for url in (f'/ops/workspaces/{self.ws.pk}', f'/ops/encounters/{enc.pk}'):
+            with self.subTest(url=url):
+                text = self.page(url)
+                self.assertNotIn('Billing account', text)
+                self.assertNotIn('Charged to the practice', text)
+        self.assertEqual(self.fake.calls, [])
+
+
+class IndexTests(ConsoleCase):
+    def test_every_practice_is_listed_by_its_figures_and_the_read_names_no_document(self):
+        account = self.account()
+        enc = self.document('Synthetic Quokka colonoscopy title')
+        self.fake.entry(account, billing.PAYMENT, amount=8000, paid_by=billing.CHECK, reference='CHK 1',
+                        received_on=date(2026, 11, 2), at=utc(2026, 11, 2, 9))
+        self.fake.charge(account, enc)
+        models.Workspace.objects.filter(pk=self.other_ws.pk).update(closed_at=timezone.now())
+        text = self.page('/ops/billing')
+        for words in (self.ws.name, self.other_ws.name, 'Closed', 'Prepaid balance', '$72.00', '2026-11-02', 'Never',
+                      'Export CSV', '$8.00 per document', 'Not measured yet', '$25.00'):
+            with self.subTest(words=words):
+                self.assertIn(words, text)
+        self.assertNotIn('Quokka', text)
+        record, = self.console_reads(read_audit.OPS_BILLING)
+        self.assertEqual((record.encounter_ids, record.count, record.actor_role, record.workspace_id),
+                         ([], 2, read_audit.OPERATOR_ROLE, None))
+
+    def test_the_tiles_and_the_practices_that_cannot_upload(self):
+        stuck = self.account()
+        FakeAccount.objects.filter(pk=stuck.pk).update(credit_limit_cents=0)  # nothing available: uploads pause
+        other = self.account(self.other_ws)
+        self.fake.entry(other, billing.PAYMENT, amount=40000, paid_by=billing.CHECK, reference='CHK 2',
+                        received_on=date(2026, 11, 1))
+        now = timezone.now()
+        self.fake.entry(other, billing.BONUS, amount=1600, reason='goodwill', at=now)
+        self.fake.entry(other, billing.BONUS, amount=800, reason='goodwill', at=now - timedelta(days=40))
+        refunded = self.fake.charge(other, self.document(workspace=self.other_ws), at=now)
+        self.fake.entry(other, billing.REFUND, amount=800, refund_of=refunded, encounter_id=refunded.encounter_id,
+                        reason='review_failed', at=now)
+        text = self.page('/ops/billing')
+        self.assertIn(f'1 open practice cannot upload: <a href="{self.url}">{self.ws.name}</a>.', text)
+        self.assertIn('$424.00', text)  # in balances: 400 + 16 - 8 + 8 + 8 (the older bonus, the other practice)
+        self.assertIn('$24.00', text)  # bonuses and refunds this month: the $16.00 bonus and the $8.00 refund
+        self.assertIn('Practices that cannot upload, of 2 open', text)
+
+    def test_a_read_that_cannot_be_recorded_shows_nothing(self):
+        with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded(read_audit.NOT_RECORDED)):
+            response = self.console.get('/ops/billing')
+        self.assertEqual((response.status_code, response.content.decode()), (503, read_audit.NOT_RECORDED))
+
+
+class AccountTests(ConsoleCase):
+    def test_documents_show_by_reference_never_by_title_and_the_read_names_them_first(self):
+        account = self.account()
+        first, second = self.document('Synthetic Quokka title one'), self.document('Synthetic Quokka title two')
+        self.fake.entry(account, billing.PAYMENT, amount=8000, paid_by=billing.CHECK, reference='CHK 1',
+                        received_on=date(2026, 11, 1), at=utc(2026, 11, 1, 1))
+        self.fake.charge(account, first, at=utc(2026, 11, 1, 2))
+        self.fake.charge(account, second, at=utc(2026, 11, 1, 3))
+        self.fake.not_charged(account, second, 2, 'failed', at=utc(2026, 11, 1, 4))
+        text = self.page()
+        self.assertNotIn('Quokka', text)
+        for enc in (first, second):
+            self.assertIn(f'href="/ops/encounters/{enc.pk}">{str(enc.pk)[:8]}</a>', text)
+        self.assertIn('Not charged', text)
+        self.assertIn('The coding review could not finish.', text)
+        self.assertIn('$64.00', text)  # the balance after the newest row
+        record, = self.console_reads(read_audit.OPS_BILLING_ACCOUNT)
+        self.assertEqual((record.workspace_id, record.count, record.filters), (self.ws.pk, 4, {'before': None}))
+        self.assertEqual(set(record.encounter_ids), {str(first.pk), str(second.pk)})
+        with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded(read_audit.NOT_RECORDED)):
+            refused = self.console.get(self.url)
+        self.assertEqual((refused.status_code, refused.content.decode()), (503, read_audit.NOT_RECORDED))
+
+    def test_the_operator_reads_who_acted_and_who_asked_and_a_closed_practice_offers_no_act(self):
+        self.act('bonus', **bonus_form())
+        self.fake.charge(self.account(), self.document())
+        text = self.page()
+        self.assertIn(f'{self.operator.label()} ({self.operator.username})', text)
+        self.assertIn('Requested by Grace Mbeki, by phone', text)
+        self.assertIn('CPT Studio', text)  # the charge, a row no person wrote
+        for act in ('payment', 'bonus', 'refund', 'method', 'credit-limit'):
+            self.assertIn(f'action="{self.url}/{act}"', text)
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        text = self.page()
+        self.assertIn('This practice is closed, so its account cannot be changed here.', text)
+        self.assertIn('no rule yet for paying back the balance of a closed practice', text)
+        self.assertNotIn('<form class="stack"', text)
+
+    def test_a_later_page_follows_the_cursor_and_an_unreadable_one_shows_the_newest(self):
+        account = self.account()
+        for number in range(55):
+            self.fake.charge(account, self.document(f'Synthetic note {number}'),
+                             at=utc(2026, 11, 1) + timedelta(minutes=number))
+        first = self.page()
+        self.assertIn('Older &rarr;'.replace('&rarr;', '→'), first)
+        cursor = self.fake.ledger_page(account)[1]
+        older = self.page(before=cursor)
+        self.assertIn('← Newest', older)
+        self.assertEqual(older.count('href="/ops/encounters/'), 5)
+        newest = self.page(before='not-a-cursor')
+        self.assertIn('could not be read, so its newest entries are shown', newest)
+        self.assertEqual([record.filters for record in self.console_reads(read_audit.OPS_BILLING_ACCOUNT)],
+                         [{'before': None}, {'before': cursor}, {'before': None}])
+
+
+class ActTests(ConsoleCase):
+    def test_each_act_writes_its_one_row_with_what_the_form_gave_and_answers_done(self):
+        account = self.account()
+        charged = self.document('Synthetic charged note')
+        charge = self.fake.charge(account, charged)
+        asked = FakeRequest.objects.create(account=account, amount_cents=8000, requested_by_id=self.owner.pk,
+                                           client_key=uuid.uuid4())
+        forms = {'payment': payment_form(funds_request=str(asked.pk)), 'bonus': bonus_form(),
+                 'credit-limit': limit_form(),
+                 'refund': {'document': str(charged.pk), 'reason': 'review_failed', 'requested_by': 'Grace',
+                            'nonce': str(uuid.uuid4())},
+                 'method': {'method': billing.MONTHLY, 'requested_by': 'Grace, owner, by email'}}
+        for act, form in forms.items():
+            with self.subTest(act=act):
+                self.assertBack(self.act(act, **form), 'done', act.replace('-', '_'))
+        writes = self.writes()
+        nonce = {name: uuid.UUID(form['nonce']) for name, form in forms.items() if 'nonce' in form}
+        self.assertEqual(writes, [
+            ('record_payment', account.pk, 8000, billing.BANK_TRANSFER, 'WIRE 2026-1130', date(2026, 11, 29),
+             'Grace Mbeki, by phone', self.operator.pk, nonce['payment'], asked.pk),
+            ('give_bonus', account.pk, 1600, 'service_down', 'With our apologies.', 'Grace Mbeki, by phone',
+             self.operator.pk, nonce['bonus']),
+            ('set_credit_limit', account.pk, 4000, 'practice_asked', 'Grace Mbeki, ticket 1042', self.operator.pk,
+             nonce['credit-limit']),
+            ('refund_document', account.pk, charge.pk, 'review_failed', 'Grace', self.operator.pk, nonce['refund']),
+            ('change_method', account.pk, billing.MONTHLY, self.operator.pk, 'Grace, owner, by email')])
+        self.assertEqual(sorted(FakeEntry.objects.exclude(kind=billing.DOCUMENT_CHARGE).values_list('kind', flat=True)),
+                         sorted([billing.PAYMENT, billing.BONUS, billing.CREDIT_LIMIT_CHANGED, billing.REFUND,
+                                 billing.METHOD_CHANGED]))
+        self.assertEqual(models.AuditEvent.objects.filter(event__in=(
+            'billing.payment_recorded', 'billing.bonus_given', 'billing.credit_limit_changed',
+            'billing.document_refunded', 'billing.method_changed')).count(), 5)
+        done = self.page(self.url, done='bonus')
+        self.assertIn(billing_console.DONE['bonus'], done)
+
+    def test_every_act_without_a_recent_key_is_sent_to_the_key_and_writes_nothing(self):
+        charged = self.document()
+        self.fake.charge(self.account(), charged)
+        stale = self.stale()
+        forms = {'payment': payment_form(), 'bonus': bonus_form(), 'credit-limit': limit_form(),
+                 'refund': {'document': str(charged.pk), 'reason': 'review_failed', 'requested_by': 'Grace',
+                            'nonce': str(uuid.uuid4())},
+                 'method': {'method': billing.MONTHLY, 'requested_by': 'Grace'}}
+        for act, form in forms.items():
+            with self.subTest(act=act):
+                response = self.act(act, client=stale, **form)
+                self.assertEqual(response.status_code, 303)
+                self.assertTrue(response['Location'].startswith('/login/second-factor?next='), response['Location'])
+                self.assertIn('%2Fops%2Fbilling%2F', response['Location'])
+        self.assertEqual(self.writes(), [])
+
+    def test_every_act_is_refused_without_requested_by_or_with_a_reason_outside_its_list(self):
+        charged = self.document()
+        self.fake.charge(self.account(), charged)
+        refund = {'document': str(charged.pk), 'reason': 'review_failed', 'nonce': str(uuid.uuid4())}
+        for act, form in (('payment', payment_form()), ('bonus', bonus_form()), ('credit-limit', limit_form()),
+                          ('refund', refund), ('method', {'method': billing.MONTHLY})):
+            for requested in ('', '   ', 'x' * 121, '​Grace', '...'):
+                with self.subTest(act=act, requested=requested):
+                    self.assertBack(self.act(act, **{**form, 'requested_by': requested}), 'error', 'requested_by')
+            if act != 'method':
+                for reason in ('', 'nope', 'Service_down', 'welcome' if act != 'bonus' else 'uploaded_by_mistake'):
+                    with self.subTest(act=act, reason=reason):
+                        form = {**form, 'requested_by': 'Grace', 'nonce': str(uuid.uuid4())}
+                        if act == 'payment':  # a payment's "reason" is how it was received
+                            self.assertBack(self.act(act, **{**form, 'paid_by': reason}), 'error', 'paid_by')
+                        elif act == 'credit-limit':
+                            self.assertBack(self.act(act, **{**form, 'reason': reason}), 'error', 'reason')
+                        else:
+                            self.assertBack(self.act(act, **{**form, 'reason': reason}), 'error', 'reason')
+        self.assertEqual(self.writes(), [])
+
+    def test_a_nonce_already_used_writes_nothing_more_whatever_the_form_asks(self):
+        for act, form, changed in (('payment', payment_form(), {'amount': '800.00'}),
+                                   ('bonus', bonus_form(), {'amount': '8000'}),
+                                   ('credit-limit', limit_form(), {'limit': '400.00'})):
+            with self.subTest(act=act):
+                self.assertBack(self.act(act, **form), 'done', act.replace('-', '_'))
+                self.assertBack(self.act(act, **form), 'error', 'reused')  # the form sent twice
+                self.assertBack(self.act(act, **{**form, **changed}), 'error', 'reused')  # and its nonce reused
+        self.assertEqual(sorted(FakeEntry.objects.values_list('kind', flat=True)),
+                         sorted([billing.PAYMENT, billing.BONUS, billing.CREDIT_LIMIT_CHANGED]))
+        self.assertEqual(len(self.writes()), 3)
+        for act, form in (('payment', payment_form(nonce='')), ('bonus', bonus_form(nonce='not-a-uuid')),
+                          ('credit-limit', limit_form(nonce=str(uuid.uuid4())[:-1]))):
+            with self.subTest(act=act):
+                self.assertBack(self.act(act, **form), 'error', 'form')
+        self.assertEqual(len(self.writes()), 3)
+
+    def test_a_refund_is_once_and_only_of_this_practices_charged_document(self):
+        account = self.account()
+        charged, uncharged = self.document('Synthetic charged'), self.document('Synthetic uncharged')
+        self.fake.charge(account, charged)
+        foreign = self.document('Synthetic foreign', workspace=self.other_ws)
+        self.fake.charge(self.account(self.other_ws), foreign)
+
+        def refund(document):
+            return self.act('refund', document=document, reason='uploaded_by_mistake', requested_by='Grace',
+                            nonce=str(uuid.uuid4()))
+        self.assertBack(refund(str(charged.pk)), 'done', 'refund')
+        self.assertBack(refund(str(charged.pk)), 'error', 'refunded')
+        for document in (str(uncharged.pk), str(foreign.pk), 'not-a-document', '', str(uuid.uuid4())):
+            with self.subTest(document=document):
+                self.assertBack(refund(document), 'error', 'not_charged')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.REFUND).count(), 1)
+
+    def test_amounts_are_read_as_exact_cents(self):
+        for typed, cents in (('80', 8000), ('80.00', 8000), ('0.01', 1), ('1234567.89', 123456789), (' 8.50 ', 850)):
+            with self.subTest(typed=typed):
+                self.assertBack(self.act('payment', **payment_form(amount=typed)), 'done', 'payment')
+                self.assertEqual(self.writes()[-1][2], cents)
+        for typed in ('0', '0.00', '-5', '8.5', '8.000', '1e3', '$8', '8,00', '', '12345678', '8.', '.50', '٨'):
+            with self.subTest(typed=typed):
+                self.assertBack(self.act('payment', **payment_form(amount=typed)), 'error', 'payment_amount')
+        self.assertBack(self.act('credit-limit', **limit_form(limit='0')), 'done', 'credit_limit')
+        self.assertEqual(self.writes()[-1][2], 0)
+        self.assertBack(self.act('credit-limit', **limit_form(use='tier', limit='garbage')), 'done', 'credit_limit')
+        self.assertIsNone(self.writes()[-1][2])
+        for form in (limit_form(limit='40.5'), limit_form(limit='-1'), limit_form(use=''), limit_form(use='both')):
+            with self.subTest(form=form):
+                self.assertBack(self.act('credit-limit', **form), 'error', 'limit')
+
+    def test_a_payments_reference_day_and_request_are_checked(self):
+        account = self.account()
+        mine = FakeRequest.objects.create(account=account, amount_cents=8000, requested_by_id=self.owner.pk,
+                                          client_key=uuid.uuid4())
+        theirs = FakeRequest.objects.create(account=self.account(self.other_ws), amount_cents=8000,
+                                            requested_by_id=self.outsider.pk, client_key=uuid.uuid4())
+        tomorrow = (timezone.now() + timedelta(days=1)).date().isoformat()
+        for changes, code in (({'reference': 'WIRE'}, 'reference'), ({'reference': 'A' * 60 + '1'}, 'reference'),
+                              ({'reference': 'Jane Doe <1>'}, 'reference'), ({'received_on': tomorrow}, 'received_on'),
+                              ({'received_on': '2026-02-30'}, 'received_on'), ({'received_on': '29/11/2026'},
+                                                                               'received_on'),
+                              ({'funds_request': str(theirs.pk)}, 'funds_request'),
+                              ({'funds_request': 'nope'}, 'funds_request')):
+            with self.subTest(changes=changes):
+                self.assertBack(self.act('payment', **payment_form(**changes)), 'error', code)
+        self.assertEqual(self.writes(), [])
+        self.assertBack(self.act('payment', **payment_form(funds_request=str(mine.pk), paid_by=billing.CHECK)),
+                        'done', 'payment')
+        self.assertEqual(self.writes()[-1][3], billing.CHECK)
+
+    def test_a_bonus_takes_only_a_listed_amount_and_a_short_visible_note(self):
+        for changes, code in (({'amount': '900'}, 'amount'), ({'amount': '800.00'}, 'amount'), ({'amount': ''}, 'amount'),
+                              ({'note': 'x' * 201}, 'note'), ({'note': 'Hidden​mark'}, 'note'),
+                              ({'note': '...'}, 'note')):
+            with self.subTest(changes=changes):
+                self.assertBack(self.act('bonus', **bonus_form(**changes)), 'error', code)
+        self.assertEqual(self.writes(), [])
+        for amount in billing.BONUS_AMOUNTS:
+            with self.subTest(amount=amount):
+                self.assertBack(self.act('bonus', **bonus_form(amount=str(amount), note='')), 'done', 'bonus')
+
+    def test_a_method_change_to_the_method_in_force_or_an_unknown_one_is_refused(self):
+        self.assertBack(self.act('method', method=billing.PREPAID, requested_by='Grace'), 'error', 'same_method')
+        self.assertBack(self.act('method', method='payg', requested_by='Grace'), 'error', 'method')
+        self.assertBack(self.act('method', method=billing.MONTHLY, requested_by='Grace'), 'done', 'method')
+        self.assertBack(self.act('method', method=billing.MONTHLY, requested_by='Grace'), 'error', 'same_method')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 1)
+
+    def test_a_closed_practices_account_is_refused_every_act_before_anything_is_read(self):
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        self.fake.calls.clear()
+        for act, form in (('payment', payment_form()), ('bonus', bonus_form()), ('credit-limit', limit_form()),
+                          ('refund', {'document': str(uuid.uuid4()), 'reason': 'review_failed', 'requested_by': 'G',
+                                      'nonce': str(uuid.uuid4())}),
+                          ('method', {'method': billing.MONTHLY, 'requested_by': 'Grace'})):
+            with self.subTest(act=act):
+                self.assertBack(self.act(act, **form), 'error', 'closed')
+        self.assertEqual(self.fake.calls, [])
+
+    def test_a_refusal_lane_bc_gives_is_answered_by_its_code(self):
+        for code in billing.ACT_REFUSALS:
+            with self.subTest(code=code), mock.patch.object(billing, 'give_bonus',
+                                                            side_effect=billing.ActRefused(code)):
+                self.assertBack(self.act('bonus', **bonus_form()), 'error', code)
+                self.assertIn(code, billing_console.ERRORS)
+        self.assertIn(billing_console.ERRORS['reused'], self.page(self.url, error='reused'))
+        self.assertNotIn('alert(1)', self.page(self.url, error='<script>alert(1)</script>'))  # never reflected
+
+
+class FragmentTests(ConsoleCase):
+    def test_the_workspace_card_in_each_of_its_forms(self):
+        account = self.account()
+        self.fake.entry(account, billing.PAYMENT, amount=8000, paid_by=billing.CHECK, reference='CHK 1',
+                        received_on=date(2026, 11, 1))
+        card = billing_console.workspace_card(self.ws)
+        self.assertEqual(card, {'url': self.url, 'chip': 'Can upload', 'tone': 'ok',
+                                'line': 'Prepaid balance, $8.00 a document. $120.00 available.'})
+        enc = self.started()
+        self.fake.billable(account, enc)
+        FakeEntry.objects.filter(kind=billing.PAYMENT).delete()
+        card = billing_console.workspace_card(self.ws)  # $8.00 held, nothing paid: credit in use
+        self.assertEqual((card['chip'], card['line']), ('Low balance', 'Prepaid balance, $8.00 a document. $8.00 '
+                                                        'available. Using credit: $8.00 of $16.00.'))
+        FakeAccount.objects.filter(pk=account.pk).update(method=billing.MONTHLY)
+        self.assertEqual(billing_console.workspace_card(self.ws)['line'],
+                         "Pay as you go, $8.00 a document. $0.00 on this month's bill.")
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        self.ws.refresh_from_db()
+        self.assertEqual(billing_console.workspace_card(self.ws)['chip'], 'Closed')
+        text = self.page(f'/ops/workspaces/{self.ws.pk}')
+        self.assertIn(f'<a href="{self.url}">Billing account</a>', text)
+        self.assertIn('<span class="chip ">Closed</span>', text)
+
+    def test_the_document_line_in_each_of_its_forms(self):
+        account = self.account()
+        before = self.done()
+        self.assertEqual(billing_console.encounter_line(before)['text'], 'Not charged: uploaded while billing was off')
+        running = self.started()
+        self.fake.billable(account, running)
+        self.assertEqual(billing_console.encounter_line(running)['text'], '$8.00 held until the coding review finishes')
+        monthly = self.started()
+        self.fake.billable(account, monthly, method=billing.MONTHLY)
+        self.assertEqual(billing_console.encounter_line(monthly)['text'],
+                         '$8.00, charged to the bill when the coding review finishes')
+        charged = self.done()
+        entry = self.fake.charge(account, charged)
+        self.assertEqual(billing_console.encounter_line(charged)['text'], '$8.00, from the balance')
+        self.fake.entry(account, billing.REFUND, amount=800, encounter_id=charged.pk, refund_of=entry,
+                        reason='review_failed')
+        self.assertEqual(billing_console.encounter_line(charged)['text'], '$8.00, from the balance, then refunded')
+        on_bill = self.done()
+        self.fake.charge(account, on_bill, on_bill=True, period=date(2026, 11, 1))
+        self.assertEqual(billing_console.encounter_line(on_bill)['text'], '$8.00, on the monthly bill')
+        for ended, words in (('failed', 'could not finish'), ('stopped', 'was stopped'),
+                             ('interrupted', 'was interrupted')):
+            with self.subTest(ended=ended):
+                failed = self.done()
+                Round.objects.filter(encounter=failed).update(state=Round.FAILED)
+                self.fake.not_charged(account, failed, 1, ended)
+                self.assertEqual(billing_console.encounter_line(failed)['text'],
+                                 f'Not charged: the coding review {words}')
+        pending = self.done()
+        Round.objects.filter(encounter=pending).update(state=Round.CANCELLED)
+        self.fake.billable(account, pending)
+        self.assertEqual(billing_console.encounter_line(pending)['text'], 'Not charged: the coding review did not finish')
+        text = self.page(f'/ops/encounters/{charged.pk}')
+        self.assertIn(f'<tr><th>Charged to the practice</th><td>$8.00, from the balance, then refunded · '
+                      f'<a href="{self.url}">Billing account</a></td></tr>', text)
+
+    def test_the_document_line_reads_of_a_round_its_state_alone(self):
+        account = self.account()
+        enc = self.started()
+        self.fake.billable(account, enc)
+        with CaptureQueriesContext(connection) as queries:
+            billing_console.encounter_line(enc)
+        rounds = [query['sql'] for query in queries.captured_queries if '"studio_codinground"' in query['sql']]
+        self.assertEqual(len(rounds), 1)
+        self.assertRegex(rounds[0], r'^SELECT "studio_codinground"\."state"(?: AS "state")? FROM ')  # one column
+
+    def test_the_fragments_render_their_context_and_nothing_for_none(self):
+        card = render_to_string('studio/ops_billing_card.html', {'billing_card': {
+            'url': self.url, 'chip': 'Can upload', 'tone': 'ok', 'line': 'Prepaid balance <b>x</b>'}})
+        self.assertIn('Prepaid balance &lt;b&gt;x&lt;/b&gt;', card)  # escaped
+        self.assertEqual(render_to_string('studio/ops_billing_card.html', {'billing_card': None}), '')
+        line = render_to_string('studio/ops_billing_line.html', {'billing_line': {'text': 'Not charged yet',
+                                                                                  'url': self.url}})
+        self.assertTrue(line.startswith('<tr><th>Charged to the practice</th>'), line)
+        self.assertEqual(render_to_string('studio/ops_billing_line.html', {}), '')
+
+
+class ExportTests(ConsoleCase):
+    def test_the_export_lists_every_practices_ledger_by_reference_and_is_recorded(self):
+        models.Workspace.objects.filter(pk=self.other_ws.pk).update(name='=HYPERLINK("x")')
+        mine, theirs = self.account(), self.account(self.other_ws)
+        first = self.document('Synthetic Quokka title')
+        self.fake.charge(mine, first, at=utc(2026, 11, 1, 2))
+        self.fake.entry(mine, billing.PAYMENT, amount=8000, paid_by=billing.CHECK, reference='CHK 1',
+                        received_on=date(2026, 11, 1), at=utc(2026, 11, 1, 1), requested_by='Grace',
+                        actor_id=self.operator.pk, actor_kind='human')
+        foreign = self.document('Synthetic other title', workspace=self.other_ws)
+        self.fake.charge(theirs, foreign, at=utc(2026, 11, 1, 3))
+        response = self.console.get('/ops/billing/export.csv')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertIn('attachment; filename="cpt-studio-billing-all-', response['Content-Disposition'])
+        text = response.content.decode('utf-8')
+        self.assertNotIn('Quokka', text)
+        self.assertNotIn('other title', text)
+        rows = list(csv.reader(io.StringIO(text, newline='')))
+        self.assertEqual(rows[0], list(billing_console.EXPORT_HEADER))
+        by_practice = {row[0]: row for row in rows[1:]}
+        self.assertEqual(by_practice["'=HYPERLINK(\"x\")"][4], str(foreign.pk)[:8])
+        self.assertIn([self.ws.name, str(self.ws.pk), '2026-11-01T01:00:00Z', 'Payment received: Check, CHK 1', '',
+                       f'{self.operator.label()} ({self.operator.username})', '80.00', '', '80.00', 'Grace'], rows)
+        record, = self.console_reads(read_audit.OPS_BILLING_EXPORT)
+        self.assertEqual((record.count, set(record.encounter_ids)), (3, {str(first.pk), str(foreign.pk)}))

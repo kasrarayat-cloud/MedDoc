@@ -1,1 +1,6 @@
-{# Release 4 (lane S0's slot in ops_workspace.html; lane BS draws it): the workspace page's Billing card from billing_card (studio.billing_console.workspace_card, CONTRACT T2) - nothing while it is None, and no newline at the end, so the page is byte-identical while billing is off. #}{% if billing_card %}{% endif %}
+{# Release 4 (lane S0's slot in ops_workspace.html; lane BS draws it, CONTRACT T2): the workspace page's Billing card from billing_card (studio.billing_console.workspace_card) - its status, how the practice pays, the price and what is available or on this month's bill, and the account's link - nothing while it is None, and no newline at the end, so the page is byte-identical while billing is off. #}{% if billing_card %}
+<section class="card" aria-labelledby="billing-card-title">
+  <div class="card-head"><h2 id="billing-card-title">Billing</h2><span class="chip {{ billing_card.tone }}">{{ billing_card.chip }}</span></div>
+  <p>{{ billing_card.line }}</p>
+  <p><a href="{{ billing_card.url }}">Billing account</a></p>
+</section>{% endif %}

@@ -302,15 +302,16 @@ def _top(account, figures, before) -> Top:
     return Top(found['balance'] or 0, method, found['limits'])
 
 
-def _ended(account, entries) -> dict:
-    """{(document id, round number): how it ended} for the not_charged rows among ``entries``, from billing.not_charged
-    (CONTRACT section A: its document, round and ended) - one statement, only when there are such rows."""
+def ended_of(workspace_id, entries) -> dict:
+    """{(document id, round number): how it ended} for the not_charged rows among ``entries`` of the practice
+    ``workspace_id``, from billing.not_charged (CONTRACT section A: its document, round and ended) - one statement, only
+    when there are such rows."""
     wanted = {entry.encounter_id for entry in entries if entry.kind == billing.NOT_CHARGED and entry.encounter_id}
     if not wanted:
         return {}
     found = {}
     for encounter_id, data in models.AuditEvent.objects.filter(
-            workspace_id=account.workspace_id, event=NOT_CHARGED_EVENT, encounter_id__in=wanted).values_list(
+            workspace_id=workspace_id, event=NOT_CHARGED_EVENT, encounter_id__in=wanted).values_list(
             'encounter_id', 'data'):
         if isinstance(data, dict) and type(data.get('round')) is int and data.get('ended') in ENDED:
             found[(str(encounter_id), data['round'])] = data['ended']
@@ -375,7 +376,8 @@ def _detail(entry, ended, asked, limits) -> Optional[str]:
 def describe(account, entries, top: Top) -> list:
     """``entries`` (one page of lane BC's ledger, or all of it, newest first) as Lines, from ``top`` (see _top)."""
     balance, method = top.balance, top.method
-    ended, asked, limits = _ended(account, entries), _asked(entries), _limits(account, entries, top.newer_limits)
+    ended = ended_of(account.workspace_id, entries)
+    asked, limits = _asked(entries), _limits(account, entries, top.newer_limits)
     lines = []
     for entry in entries:
         amount = cents(entry.amount_cents)

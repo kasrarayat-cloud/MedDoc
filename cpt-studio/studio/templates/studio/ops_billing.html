@@ -1,0 +1,49 @@
+{% extends "studio/ops_base.html" %}
+{# Release 4 (lane BS; CONTRACT T1): the console's Billing page - every practice's account by lane BC's figures, closed practices too, and the practices that cannot upload. No document is named here. Only class names today's console stylesheet defines, which lane OP's ops.css keeps. #}
+{% block title %}Billing{% endblock %}
+{% block content %}
+<h1>Billing</h1>
+<p class="lead">What practices pay: one flat price of {{ price }} per document, charged once, when the document's first coding review finishes. A practice pays before, from a prepaid balance that may use its credit limit, or after, on a monthly bill. Open a practice to record a payment, give a bonus, refund a document, or change its credit limit or how it pays.</p>
+<div class="actions"><a class="button secondary" href="/ops/billing/export.csv">Export CSV</a></div>
+{% if stuck %}<p class="notice warn" role="status">{{ stuck|length }} open practice{{ stuck|length|pluralize }} cannot upload: {% for row in stuck %}<a href="{{ row.url }}">{{ row.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+
+<div class="stats">
+  <div class="stat"><span class="value">{{ tiles.balances }}</span><span class="label">In balances, bonuses included, closed practices too</span></div>
+  <div class="stat"><span class="value">{{ tiles.bills }}</span><span class="label">On this month's bills (UTC), each due {{ due_days }} days after its month closes</span></div>
+  <div class="stat"><span class="value">{{ tiles.moved }}</span><span class="label">Bonuses and refunds this month (UTC)</span></div>
+  <div class="stat"><span class="value">{{ tiles.stuck }}</span><span class="label">Practices that cannot upload, of {{ tiles.open }} open</span></div>
+</div>
+
+<h2>Accounts</h2>
+<div class="table-card scroll"><table>
+  <thead><tr><th>Practice</th><th>How it pays</th><th class="num">Available</th><th class="num">Held</th><th class="num">On this month's bill</th><th>Status</th><th>Funds last added</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr><td><a href="{{ row.url }}">{{ row.name }}</a> <span class="muted">{{ row.specialty }}</span></td><td>{{ row.method }}</td><td class="num">{{ row.available }}{% if row.documents_left is not None %}<br><span class="muted">{{ row.documents_left }} document{{ row.documents_left|pluralize }}</span>{% endif %}</td><td class="num">{{ row.held }}</td><td class="num">{{ row.bill }}</td><td><span class="chip {{ row.tone }}">{{ row.chip }}</span></td><td>{{ row.last_paid }}</td></tr>
+  {% empty %}
+    <tr><td colspan="7" class="muted">No practice has been made yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<section class="card" aria-labelledby="price-title">
+  <h2 id="price-title">What a document brings in, and what the AI costs</h2>
+  <div class="scroll"><table class="kv"><tbody>
+    <tr><th>Price of one document</th><td>{{ price }}</td></tr>
+    <tr><th>AI cost of one document, on average over the last 30 days</th><td>{% if average %}${{ average }} <span class="muted">from recorded runs (Spending)</span>{% else %}<span class="muted">Not measured yet: Spending gives it from recorded runs.</span>{% endif %}</td></tr>
+    <tr><th>The most one document may cost in AI requests</th><td>${{ ceiling }}</td></tr>
+  </tbody></table></div>
+  <p class="muted">The limit is higher than the price: one very long document can cost more than it brings in. The practice never sees the AI cost.</p>
+</section>
+
+<section class="card" aria-labelledby="rules-title">
+  <h2 id="rules-title">The rules</h2>
+  <ul>
+    <li>A document is charged once, when its first coding review finishes, whatever it found. Later rounds - after answers, a retry, a date correction or a review again - are free.</li>
+    <li>A review that cannot finish, or that a member stops, is not charged. A document uploaded while billing was off is never charged.</li>
+    <li>A prepaid balance may go below zero down to the practice's credit limit, which grows with what it has paid in total. When what is available cannot pay for one more document, uploads pause until a payment is recorded or the limit is raised; reviews already running finish.</li>
+    <li>A monthly bill closes at the end of each month (UTC) and is due {{ due_days }} days later; {{ pause_days }} days after its due date an unpaid bill pauses the practice's uploads, until its payment is recorded.</li>
+    <li>Payments are recorded here when they are received, by bank transfer or check: no card is taken, and nothing is paid on this site. Every act needs your security key, a reason and who at the practice asked, and is recorded in Activity.</li>
+  </ul>
+</section>
+{% endblock %}
