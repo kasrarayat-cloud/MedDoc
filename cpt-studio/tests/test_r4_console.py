@@ -714,3 +714,15 @@ class BillingOffTests(ConsoleCase):
         self.assertEqual(source.count('{% include "studio/ops_billing_line.html" %}'), 1)
         table = source[source.index('<table class="kv">'):source.index('</table>')]
         self.assertIn('{% include "studio/ops_billing_line.html" %}', table)
+
+
+class WorkspacePageTests(ConsoleCase):
+    def test_a_closed_workspace_is_marked_and_says_todays_rule_reading_stays_on(self):
+        open_body = text(self.ops.get(f'/ops/workspaces/{self.ws.pk}'))
+        self.assertNotIn('<span class="chip">Closed</span>', open_body)
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        body = text(self.ops.get(f'/ops/workspaces/{self.ws.pk}'))
+        self.assertIn('<span class="chip">Closed</span>', body)
+        self.assertIn('Its people still read their documents until the practice confirms it received its data.', body)
+        self.assertNotIn('cannot sign in', body)  # the design's sentence contradicts today's rule (MA 4.6): never shown
+        self.assertIn('Add a person', body)  # today's add form stays, closed or not (R4-6 (2))
