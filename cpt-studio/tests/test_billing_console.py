@@ -605,13 +605,34 @@ class ActTests(ConsoleCase):
         self.assertEqual(self.fake.calls, [])
 
     def test_a_refusal_lane_bc_gives_is_answered_by_its_code(self):
-        for code in billing.ACT_REFUSALS:
-            with self.subTest(code=code), mock.patch.object(billing, 'give_bonus',
-                                                            side_effect=billing.ActRefused(code)):
-                self.assertBack(self.act('bonus', **bonus_form()), 'error', code)
-                self.assertIn(code, billing_console.ERRORS)
+        # each writer's refusal by its own code - and lane BC's 'amount' by the amount sentence of the act it refused
+        # (round 2, BS-r2-2-1): a payment's or a credit limit's free-text dollars are never answered with the bonus
+        # form's "Choose one of the amounts offered."
+        acts = {'record_payment': ('payment', payment_form, 'payment_amount'), 'give_bonus': ('bonus', bonus_form, 'amount'),
+                'set_credit_limit': ('credit-limit', limit_form, 'limit')}
+        for writer, (act, form, amount_code) in acts.items():
+            for code in billing.ACT_REFUSALS:
+                with self.subTest(writer=writer, code=code), mock.patch.object(billing, writer,
+                                                                               side_effect=billing.ActRefused(code)):
+                    self.assertBack(self.act(act, **form()), 'error', amount_code if code == 'amount' else code)
+                    self.assertIn(code, billing_console.ERRORS)
         self.assertIn(billing_console.ERRORS['reused'], self.page(self.url, error='reused'))
         self.assertNotIn('alert(1)', self.page(self.url, error='<script>alert(1)</script>'))  # never reflected
+
+    def test_an_amount_lane_bc_refuses_as_too_large_is_answered_with_the_figure_it_may_not_pass(self):
+        # round 2, BS-r2-2-1: lane BC refuses a payment and an own credit limit above its backstop ($100,000.00,
+        # billing_console.BACKSTOP_CENTS); the console's form takes up to $9,999,999.99, so the sentence the operator
+        # reads names the figure. S0's stub has no such constant: at the join, lane BC's own figure is the one named
+        cap = billing_console.money(billing_console.BACKSTOP_CENTS)
+        self.assertEqual(cap, '$100,000.00')
+        for code in ('payment_amount', 'limit'):
+            with self.subTest(code=code):
+                self.assertIn(cap, billing_console.ERRORS[code])
+                self.assertIn(billing_console.ERRORS[code], self.page(self.url, error=code))
+        for name in ('PAYMENT_MAX_CENTS', 'CREDIT_LIMIT_MAX_CENTS'):
+            with self.subTest(name=name):  # lane BC's backstops, once its module is joined: the same figure
+                self.assertEqual(getattr(billing, name, billing_console.BACKSTOP_CENTS), billing_console.BACKSTOP_CENTS)
+        self.assertNotIn(cap, billing_console.ERRORS['amount'])  # the bonus form's own sentence offers its amounts
 
 
 class FragmentTests(ConsoleCase):

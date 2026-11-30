@@ -80,6 +80,11 @@ NOT_CHARGED_LINE = {'failed': 'Not charged: the coding review could not finish',
                     'interrupted': 'Not charged: the coding review was interrupted',
                     None: 'Not charged: the coding review did not finish'}
 NOT_CHARGED_YET = 'Not charged yet'
+# Lane BC's backstop against a typed amount far beyond any real one: it refuses a payment, or an own credit limit,
+# above it as 'amount' (its PAYMENT_MAX_CENTS = CREDIT_LIMIT_MAX_CENTS; lane BC's NEEDS item 8 leaves it the lead's to
+# keep or drop). S0's stub names no such figure, so it is repeated here for the two sentences an operator reads, and
+# tests/test_billing_console.py pins it to lane BC's own at the join (round 2, BS-r2-2-1)
+BACKSTOP_CENTS = 10_000_000
 DONE = {
     'payment': 'The payment was recorded. The practice sees it in its account activity.',
     'bonus': 'The bonus was added. The practice sees it in its account activity, with its reason.',
@@ -98,7 +103,8 @@ ERRORS = {
                      'patient details.'),
     'reason': 'Choose a reason from the list.',
     'amount': 'Choose one of the amounts offered.',
-    'payment_amount': 'Give the amount received in dollars, such as 80.00: more than $0.00, with at most two decimals.',
+    'payment_amount': ('Give the amount received in dollars, such as 80.00: more than $0.00 and at most '
+                       f'{money(BACKSTOP_CENTS)}, with at most two decimals.'),
     'paid_by': 'Choose how the payment was received: a bank transfer or a check.',
     'reference': ("Give the payment's reference: at most 60 letters, digits, spaces and . _ : / # -, with at least "
                   "one digit - never patient details, and nothing the practice never reads (credit, token, cost, "
@@ -111,7 +117,8 @@ ERRORS = {
     'same_reference': ('A payment received that way with that reference is already recorded for this practice, so '
                        'nothing was done. If this is another payment with the same reference, tick "Another payment '
                        'with the same reference" and send it again.'),
-    'limit': ('Give the credit limit in dollars, such as 40.00 (0 or more), or choose the limit its payments give.'),
+    'limit': (f'Give the credit limit in dollars, such as 40.00 (0 to {money(BACKSTOP_CENTS)}), or choose the limit '
+              'its payments give.'),
     'note': ('The note for the practice can be at most 200 characters, with a letter or digit, no character that '
              "cannot be seen, and nothing the practice never reads (credit, token, cost, provider, an AI vendor's "
              'name, or a system detail such as a trace, a request id, an HTTP status or a console address).'),
@@ -375,10 +382,12 @@ def _back(workspace, key, code):
     return _see_other(f'/ops/billing/{workspace.pk}?{key}={code}')
 
 
-def _act(request, workspace_id, done, act):
+def _act(request, workspace_id, done, act, *, amount='refused'):
     """Run ``act(workspace)``: 303 back to the account's page with ?done=<the DONE code ``act`` answers, else
     ``done``>, or ?error=<code> for a refusal of this module's (Refusal) or of lane BC's rules (ActRefused) - a closed
-    practice's before anything is read."""
+    practice's before anything is read. Lane BC's 'amount' is answered by ``amount``, the act's own amount sentence (a
+    bonus's listed amounts, a payment's or a credit limit's dollars: round 2, BS-r2-2-1); an act with none reads the
+    general refusal, never another act's sentence."""
     workspace = console._workspace(workspace_id)
     try:
         if workspace.closed_at is not None:
@@ -387,7 +396,8 @@ def _act(request, workspace_id, done, act):
     except Refusal as refused:
         return _back(workspace, 'error', refused.code)
     except billing.ActRefused as refused:
-        return _back(workspace, 'error', refused.code if refused.code in ERRORS else 'refused')
+        code = amount if refused.code == 'amount' else refused.code
+        return _back(workspace, 'error', code if code in ERRORS else 'refused')
     return _back(workspace, 'done', answered if answered in DONE else done)
 
 
@@ -512,7 +522,7 @@ def payment(request, workspace_id):
             billing.record_payment(account, amount_cents=amount, paid_by=paid_by, reference=reference,
                                    received_on=received_on, requested_by=requested_by, by=request.user, nonce=nonce,
                                    funds_request=funds_request)
-    return _act(request, workspace_id, 'payment', act)
+    return _act(request, workspace_id, 'payment', act, amount='payment_amount')
 
 
 @operator_view
@@ -535,7 +545,7 @@ def bonus(request, workspace_id):
             _unused(nonce)
             billing.give_bonus(account, amount_cents=amount, reason=reason, note=note, requested_by=requested_by,
                                by=request.user, nonce=nonce)
-    return _act(request, workspace_id, 'bonus', act)
+    return _act(request, workspace_id, 'bonus', act, amount='amount')
 
 
 @operator_view
@@ -623,7 +633,7 @@ def credit_limit(request, workspace_id):
             billing.set_credit_limit(account, limit_cents=limit, reason=reason, requested_by=requested_by,
                                      by=request.user, nonce=nonce)
             return 'credit_limit_monthly' if account.method == billing.MONTHLY else None
-    return _act(request, workspace_id, 'credit_limit', act)
+    return _act(request, workspace_id, 'credit_limit', act, amount='limit')
 
 
 # --- the two fragments (CONTRACT T2, T3) -------------------------------------------------------------------------
