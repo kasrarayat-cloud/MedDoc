@@ -144,6 +144,12 @@
     return day ? `${day.day} ${MONTHS[day.month - 1]} ${day.year}` : '';
   }
 
+  // a day uploads pause from, with its zone: BC pauses from its first moment, 00:00 UTC - in the US the evening before
+  function pauseDayText(value) {
+    const day = dayText(value);
+    return day ? `${day} (UTC)` : '';
+  }
+
   function monthText(value) {
     const day = parseDay(value);
     return day ? `${MONTHS[day.month - 1]} ${day.year}` : '';
@@ -300,7 +306,7 @@
       ? `The bill for ${monthText(bill.period)}, ${money(bill.amount_cents)}, was due on ${dayText(bill.due_on)}.`
       : `The bill for ${monthText(bill.period)} is ${money(bill.amount_cents)}, due on ${dayText(bill.due_on)}.`;
     return head + paidText(bill)
-      + (paused ? '' : ` If it is still not paid in full on ${dayText(bill.pauses_on)}, uploads pause from that day while it is not.`);
+      + (paused ? '' : ` If it is still not paid in full on ${pauseDayText(bill.pauses_on)}, uploads pause from that day while it is not.`);
   }
 
   function notice(tone, inner, extra = '') {
@@ -430,7 +436,7 @@
       + (bill && owed(bill)
         ? `<p class="billing-small">On your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
           + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}`
-          + ` If it is still not paid in full on ${escapeHtml(dayText(bill.pauses_on))}, uploads pause from that day while it is not.</p>` : '')
+          + ` If it is still not paid in full on ${escapeHtml(pauseDayText(bill.pauses_on))}, uploads pause from that day while it is not.</p>` : '')
       + '</section>';
   }
 
@@ -443,7 +449,7 @@
       + (bill ? ` <span class="billing-muted">${escapeHtml(documentsText(bill.documents))}</span>` : '') + '</p>'
       + (bill && (bill.documents > 0 || bill.amount_cents !== 0)
         ? `<p class="billing-small">This month's bill closes at the end of the month (UTC) and is due on ${escapeHtml(dayText(bill.due_on))}.`
-          + escapeHtml(paidText(bill)) + (owed(bill) ? ` If it is still not paid in full on ${escapeHtml(dayText(bill.pauses_on))}, uploads `
+          + escapeHtml(paidText(bill)) + (owed(bill) ? ` If it is still not paid in full on ${escapeHtml(pauseDayText(bill.pauses_on))}, uploads `
           + 'pause from that day while it is not.' : '') + '</p>'
         : "<p class=\"billing-small\">No document is on this month's bill yet. A bill closes at the end of its month (UTC).</p>")
       + (block.balance_cents !== 0 || block.held_cents > 0 ? '<dl class="billing-figures">'
@@ -514,8 +520,8 @@
   function billState(bill) {
     if (bill.state === 'paid') return 'Paid';
     if (bill.state === 'open') return 'Open';
-    if (bill.state === 'overdue') return `Overdue: uploads pause from ${dayText(bill.pauses_on)} while it is not paid in full`;
-    return `Due: uploads pause from ${dayText(bill.pauses_on)} if it is still not paid in full`;
+    if (bill.state === 'overdue') return `Overdue: uploads pause from ${pauseDayText(bill.pauses_on)} while it is not paid in full`;
+    return `Due: uploads pause from ${pauseDayText(bill.pauses_on)} if it is still not paid in full`;
   }
 
   function billsMarkup(bills) {
