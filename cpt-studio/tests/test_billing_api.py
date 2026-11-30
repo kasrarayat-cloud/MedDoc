@@ -1199,6 +1199,42 @@ class MethodTests(BillingCase):
                                    by=None, nonce=uuid.uuid4())
         self.assertEqual(self.post(self.owner_client, self.URL, {'method': billing.MONTHLY}).status_code, 200)
 
+    def test_a_practice_that_already_pays_as_it_goes_is_told_so_never_that_its_switch_is_held(self):
+        # round 3, BS-r3-1-0 and BS-r3-2-1 (J5: 409 for the method in force): the hold is for a switch to pay as you go
+        # from a prepaid balance. A practice that already pays as it goes - a page drawn before the switch, a second
+        # tab - is answered with its method in force whatever CPT Studio's limit or its pause, never told to ask CPT
+        # Studio for a change it does not need; nothing is written either way
+        account = self.account()
+
+        def same():
+            rows = FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count()
+            refused = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
+            self.assertEqual((refused.status_code, refused.json()), (409, {'error': billing_api.METHOD_SAME,
+                                                                           'details': {}}))
+            self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), rows)
+        self.fake.set_credit_limit(account, limit_cents=0, reason='late_payments', requested_by='Ticket 4411', by=None,
+                                   nonce=uuid.uuid4())
+        self.held()  # the control: prepaid with CPT Studio's own limit, the switch is held
+        self.fake.change_method(account, method=billing.MONTHLY, by=None, requested_by='Grace Mbeki, by phone')
+        with self.subTest('CPT Studio set its limit, then switched the practice at an owner\'s request'):
+            same()
+        with self.subTest('the same under record'), override_settings(BILLING=billing.RECORD):
+            same()
+        self.fake.set_credit_limit(account, limit_cents=None, reason='payment_history', requested_by='Ticket 4412',
+                                   by=None, nonce=uuid.uuid4())
+        with self.subTest('paused for a bill unpaid past its pause day, under enforce'), mock.patch.object(
+                billing, 'figures', return_value=figures(method=billing.MONTHLY, state=billing.PAUSED,
+                                                         paused=billing.BILL_OVERDUE, available_cents=None,
+                                                         documents_left=None)):
+            same()
+        self.assertEqual(self.post(self.owner_client, self.URL, {'method': billing.PREPAID}).status_code, 200)
+        self.assertEqual(self.post(self.owner_client, self.URL, {'method': billing.MONTHLY}).status_code, 200)
+        self.fake.set_credit_limit(account, limit_cents=4000, reason='practice_asked', requested_by='Ticket 4413',
+                                   by=None, nonce=uuid.uuid4())
+        with self.subTest('the owner switched, then CPT Studio set its limit'):
+            same()
+        self.assertEqual(FakeAccount.objects.get(pk=account.pk).method, billing.MONTHLY)
+
 
 HOLD = 1.5  # seconds a read is held inside its first ledger page: what a long ledger costs
 COUPLING = 4.0  # the longest a held read waits for a writer's commit before it reads its page (a locked read: always)

@@ -634,8 +634,14 @@ class ActTests(ConsoleCase):
         held = self.post(self.owner_client, '/api/billing/method', {'method': billing.MONTHLY})
         self.assertEqual((held.status_code, held.json()['error']), (409, billing_api.METHOD_HELD))
         self.assertBack(self.act('method', **self.method_form(billing.MONTHLY)), 'done', 'method')
+        # round 3, BS-r3-1-0 and BS-r3-2-1: the owner's Billing view drawn before the operator's switch still offers pay
+        # as you go - its request reads the method in force, never the hold, whatever the limit
+        same = self.post(self.owner_client, '/api/billing/method', {'method': billing.MONTHLY})
+        self.assertEqual((same.status_code, same.json()['error']), (409, billing_api.METHOD_SAME))
         self.assertBack(self.act('credit-limit', **limit_form(limit='0', reason='late_payments')), 'done',
                         'credit_limit_monthly')
+        same = self.post(self.owner_client, '/api/billing/method', {'method': billing.MONTHLY})
+        self.assertEqual((same.status_code, same.json()['error']), (409, billing_api.METHOD_SAME))
         self.assertIn(billing_console.DONE['credit_limit_monthly'], self.page(self.url, done='credit_limit_monthly'))
         self.assertNotEqual(billing_console.DONE['credit_limit_monthly'], billing_console.DONE['credit_limit'])
         self.assertEqual(self.post(self.owner_client, '/api/billing/method', {'method': billing.PREPAID}).status_code,

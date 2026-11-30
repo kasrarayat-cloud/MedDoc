@@ -756,7 +756,9 @@ def method(request):
 
     Held (409 METHOD_HELD, round 2, BS-r2-0-0; R4-3): a switch to pay as you go - where no credit limit applies - while
     the practice's uploads are paused (enforce: what the block's can_upload says; under record nothing is paused) or
-    while CPT Studio has set its own limit. Each of those ends only by an operator's act, with the key (a payment
+    while CPT Studio has set its own limit. Only a switch is held: a practice that already pays as it goes is answered
+    with its method in force (409 METHOD_SAME, lane BC's same_method), whatever its limit or pause (round 3, BS-r3-1-0
+    and BS-r3-2-1). Each of those ends only by an operator's act, with the key (a payment
     recorded, a higher limit, the tier's limit again); an owner's switch would otherwise end it alone. The console's
     switch stays the operator's decision, and a switch to a prepaid balance is never held. Judged and made under the
     account's lock, the lock every writer of lane BC's takes first, so nothing lands between the check and the
@@ -775,8 +777,11 @@ def method(request):
             raise ApiError(403, OWNERS_METHOD)
         if membership.workspace.closed_at is not None:  # a closed practice's terms change by no act (lane BC's too)
             raise ApiError(409, CLOSED)
-        if wanted == billing.MONTHLY and (account.credit_limit_cents is not None or (
-                billing.enforced() and billing.figures(account).paused is not None)):
+        # only a real switch to pay as you go is held: a practice that already pays as it goes goes on to lane BC's
+        # same_method, J5's 409 for the method in force (round 3, BS-r3-1-0 and BS-r3-2-1)
+        if wanted == billing.MONTHLY and account.method != billing.MONTHLY and (
+                account.credit_limit_cents is not None
+                or (billing.enforced() and billing.figures(account).paused is not None)):
             raise ApiError(409, METHOD_HELD)
         try:
             billing.change_method(account, method=wanted, by=request.user)
