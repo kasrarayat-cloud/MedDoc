@@ -1053,3 +1053,96 @@ class MethodTests(BillingCase):
         response = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
         self.assertEqual((response.status_code, response.json()), (409, {'error': billing_api.CLOSED, 'details': {}}))
         self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 0)
+
+
+HOLD = 1.5  # seconds a read is held inside its first ledger page: what a long ledger costs
+COUPLING = 4.0  # the longest a held read waits for a writer's commit before it reads its page (a locked read: always)
+
+
+class ReadLockTests(ConcurrentCase):
+    """Round 1, BS-r1-0-2: a member's read of the account - a viewer's download of the whole ledger above all - takes
+    no row lock, so no writer waits for it (an upload's check, the worker's settle, a restart and an operator's act each
+    take the account's lock first), and the page it serves is still one moment's: one REPEATABLE READ snapshot."""
+
+    def setUp(self):
+        super().setUp()
+        self.account = self.fake.account_for(self.ws, create=True)
+        at = iter(utc(2026, 11, 1) + timedelta(minutes=minute) for minute in range(100))
+        self.fake.entry(self.account, billing.PAYMENT, amount=80000, at=next(at), paid_by=billing.CHECK,
+                        reference='CHK 1', received_on=date(2026, 11, 1))
+        for _ in range(30):
+            self.fake.entry(self.account, billing.DOCUMENT_CHARGE, amount=-800, at=next(at))
+
+    def held(self, url, writer, *, before_the_page=False):
+        """The viewer's GET of ``url`` in a thread of its own, held inside its first ledger page - after reading it
+        (HOLD s), or ``before_the_page`` until ``writer`` has committed (at most COUPLING s) - while ``writer()`` runs
+        on the test's own connection. Returns the read's answer and the moments that order the two."""
+        inside, committed, marks, page = threading.Event(), threading.Event(), {}, billing.ledger_page
+
+        def held_page(account, *, before=None, limit=billing.LEDGER_PAGE):
+            first = threading.current_thread().name == 'reader' and not inside.is_set()
+            if first and before_the_page:
+                inside.set()
+                marks['saw_the_commit'] = committed.wait(COUPLING)
+            rows = page(account, before=before, limit=limit)
+            if first and not before_the_page:
+                inside.set()
+                time.sleep(HOLD)
+                marks['read_left_the_page'] = time.monotonic()
+            return rows
+
+        def read():
+            return self.client_for(self.viewer).get(url)
+        with mock.patch.object(billing, 'ledger_page', held_page):
+            reader = threading.Thread(target=lambda: marks.update(answer=self.in_threads(('reader', read))['reader']))
+            reader.start()
+            self.assertTrue(inside.wait(30), 'the read never reached its ledger page')
+            started = time.monotonic()
+            try:
+                marks['writer'] = writer()
+            finally:
+                marks['writer_waited'] = time.monotonic() - started
+                marks['writer_done'] = time.monotonic()
+                committed.set()
+            reader.join(60)
+            self.assertFalse(reader.is_alive())
+        return marks
+
+    def lock_the_account(self, *, nowait):
+        def writer():
+            try:
+                with transaction.atomic():  # every writer's first statement: lane BC's _locked, check_upload, settle
+                    FakeAccount.objects.select_for_update(nowait=nowait).get(pk=self.account.pk)
+                return 'locked'
+            except DatabaseError:
+                return 'refused'
+        return writer
+
+    def test_a_viewers_download_of_the_whole_ledger_makes_no_writer_wait(self):
+        marks = self.held('/api/billing/activity.csv', self.lock_the_account(nowait=True))
+        self.assertEqual(marks['answer'].status_code, 200)
+        self.assertEqual(marks['writer'], 'locked')  # FOR UPDATE NOWAIT: the account's row is free
+        self.assertLess(marks['writer_done'], marks['read_left_the_page'])  # while the read was still inside
+
+    def test_a_writer_waiting_for_the_lock_is_not_kept_waiting_by_a_viewers_billing_page(self):
+        marks = self.held('/api/billing', self.lock_the_account(nowait=False))
+        self.assertEqual((marks['answer'].status_code, marks['writer']), (200, 'locked'))
+        self.assertLess(marks['writer_waited'], 0.5)
+        self.assertLess(marks['writer_done'], marks['read_left_the_page'])
+
+    def test_a_page_read_while_an_operators_bonus_commits_is_one_moments(self):
+        # the lock the read no longer takes was buying exactness: with neither the lock nor the snapshot, the page
+        # would list the bonus with balances counted from figures read before it (every row off by its amount)
+        def bonus():
+            return self.fake.give_bonus(self.account, amount_cents=800, reason='goodwill', note='',
+                                        requested_by='Synthetic', by=self.owner, nonce=uuid.uuid4())
+        marks = self.held('/api/billing', bonus, before_the_page=True)
+        page = marks['answer'].json()
+        truth, running = {}, 0
+        for row in FakeEntry.objects.filter(account=self.account).order_by('created_at', 'id'):
+            running += 0 if row.on_bill else row.amount_cents
+            truth[str(row.pk)] = running
+        self.assertEqual([(row['id'], row['balance_after_cents']) for row in page['ledger']],
+                         [(row['id'], truth[row['id']]) for row in page['ledger']])
+        self.assertEqual(page['ledger'][0]['balance_after_cents'], page['billing']['balance_cents'])
+        self.assertEqual(len(page['ledger']), 31)  # the page is the moment its figures were read: the bonus is newer

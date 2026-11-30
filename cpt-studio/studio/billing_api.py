@@ -28,8 +28,10 @@ in lane BS's NEEDS.md for the lead:
   the amounts not on a bill (R17), so the newest row's balance after is the account's balance and each older row's is
   the next newer one's less that newer row's amount. A first page starts from lane BC's balance; a later page from the
   sum of the not-on-bill amounts of the rows older than its cursor, which names the last row shown (studio.paging's
-  form). Both read under the account's row lock, the lock every one of lane BC's writers takes first, so no row lands
-  between the balance read and the page read. A row on a monthly bill moves no balance and shows none.
+  form). Both read one REPEATABLE READ snapshot, so no row lands between the balance read and the page read - under no
+  row lock (round 1, BS-r1-0-2): the account's lock is lane BC's writers' (an upload's check, the worker's settle, a
+  restart, an operator's act), and no member's read, a viewer's download of the whole ledger included, ever makes one
+  of them wait. A row on a monthly bill moves no balance and shows none.
 - Which method a method_changed row started (J2's "Pay as you go started" or "Prepaid balance started"): every account
   starts prepaid and a change to the method it already has is refused (same_method), so each such row switches the
   method; the newest one started the method in force, and each older one the other method of the next newer one.
@@ -465,11 +467,20 @@ def describe(account, entries, top: Top) -> list:
 
 
 def read_account(workspace, *, before=None, every_page=False) -> Read:
-    """One practice's account as a billing page reads it, under the account's row lock (see the module): lane BC's
-    account (made the first time it is read) and figures, one page of its ledger - every page with ``every_page`` - with
-    each row's words and balance after, its bills and its newest requests to add funds."""
+    """One practice's account as a billing page reads it, in one snapshot and under no row lock (see the module): lane
+    BC's account (made the first time it is read, under its own lock, before the snapshot, so the snapshot never meets
+    a row it cannot see) and figures, one page of its ledger - every page with ``every_page`` - with each row's words
+    and balance after, its bills and its newest requests to add funds. Production's views open no transaction (no
+    ATOMIC_REQUESTS; api_view and operator_view open none), so the read is always the outermost one there; inside a
+    caller's transaction (a test's) it takes the account's lock, as it did before, since the isolation of a transaction
+    already begun cannot change."""
+    billing.account_for(workspace, create=True)
+    outermost = not transaction.get_connection().in_atomic_block
     with transaction.atomic():
-        account = billing.account_for(workspace, create=True, lock=True)
+        if outermost:  # before any other statement: every statement below reads the snapshot the next one takes
+            with transaction.get_connection().cursor() as cursor:
+                cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+        account = billing.account_for(workspace, lock=not outermost)
         figures = billing.figures(account)
         top = _top(account, figures, None if every_page else before)
         entries, after = billing.ledger_page(account, before=None if every_page else before)
