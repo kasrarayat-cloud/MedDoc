@@ -112,7 +112,9 @@
   .billing-table, .billing-table tbody, .billing-table tr, .billing-table td { display: block; width: auto; }
   .billing-table tr { padding: 10px 0; border-bottom: 1px solid var(--line, #dfe3d8); }
   .billing-table tbody tr:last-child { border-bottom: 0; }
-  .billing-table td { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; border: 0; text-align: right; }
+  /* the label beside the value, its parts stacked (a flex row let a long detail squeeze its label: CB-r4-0-4) */
+  .billing-table td { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 16px; padding: 3px 0; border: 0; text-align: right; }
+  .billing-table td > * { grid-column: 2; }
   .billing-table td::before { content: attr(data-label); flex: none; color: var(--muted, #5b665f); font-size: .8125rem; text-align: left; }
   .billing-table td:empty { display: none; }
   .billing-card { padding: 16px; }

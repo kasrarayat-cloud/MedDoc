@@ -254,6 +254,18 @@ class StylesheetTests(SimpleTestCase):
         self.assertRegex(rules, r'(?m)^\.billing-table td \{[^}]*overflow-wrap: anywhere;[^}]*\}')
         self.assertIn('\n.billing-table td.billing-r { overflow-wrap: normal; }\n', rules)
         self.assertIn('\n.billing-amount { white-space: nowrap; }\n', rules)
+
+    def test_a_phone_row_stacks_each_part_of_a_value_beside_its_label(self):
+        # at 860 px and less a cell is its label (its ::before) and its value, and every part of the value - a ledger row's
+        # text and its detail, an amount and "on the monthly bill" - stacks in a grid's second column, as the desktop
+        # table stacks them. A flex row of the parts let `anywhere` squeeze "Bonus from CPT Studio" beside a long bonus
+        # note to a letter or three a line, "Bon/us/fro/m" (CB-r4-0-4, measured in Chromium)
+        phone = re.search(r'@media \(max-width: 860px\) \{(.*?)\n\}', source(STYLES), re.S).group(1)
+        phone = re.sub(r'/\*.*?\*/', '', phone, flags=re.S)
+        cell = re.search(r'(?m)^  \.billing-table td \{([^}]*)\}', phone).group(1)
+        self.assertIn('display: grid; grid-template-columns: max-content minmax(0, 1fr);', cell)
+        self.assertNotIn('flex', cell)
+        self.assertIn('\n  .billing-table td > * { grid-column: 2; }\n', phone)
         # the money cells the script draws are the ones these rules name: every amount and balance in its .billing-r cell
         script = source(SCRIPT)
         self.assertEqual(len(re.findall(r'<td data-label="(?:Amount|Balance after|Paid)" class="billing-r">', script)), 5)
