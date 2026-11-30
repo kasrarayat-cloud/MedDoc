@@ -1782,7 +1782,8 @@ test('every word the script draws passes the denylist, the word "credit" only in
 });
 
 test('the words no practice reads: no card, no payment company, no cost, no preview', () => {
-  const banned = /\bcards?\b|provider|payment service|checkout|\bcosts?\b|preview|test mode|sales tax is|1 Dec 2026|credits|tokens?\b|\bmodels?\b/i;
+  // a company is named by none (R4-5: no payment company exists), "payment company" among them (CB-r2-2-6)
+  const banned = /\bcards?\b|provider|payment service|\bcompan(?:y|ies)\b|checkout|\bcosts?\b|preview|test mode|sales tax is|1 Dec 2026|credits|tokens?\b|\bmodels?\b/i;
   const found = [];
   for (const markup of everyMarkup()) for (const text of domTexts(markup)) if (banned.test(text)) found.push(text);
   assert.deepEqual(found, []);
