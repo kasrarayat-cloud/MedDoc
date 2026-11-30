@@ -1712,8 +1712,8 @@ class LedgerEntry(ImmutableModel):
 
 class MonthlyBill(ImmutableModel):
     """A monthly bill's close (R4-4): written once by the billing sweep when its UTC month has ended, with what was on it
-    then. What is owed and paid on it is the ledger's, always; a charge settled after this row exists goes on the bill
-    of the month it is settled in, so a closed bill never grows."""
+    then. What is owed and paid on it is the ledger's, always; a charge written once its month has ended - or after this
+    row exists, whatever a clock says - goes on the bill of the month it is written in, so a closed bill never grows."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='monthly_bills')
     period = models.DateField()  # the month's first day

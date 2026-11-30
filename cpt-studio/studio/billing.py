@@ -56,8 +56,9 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   used = max(0, held - balance), never capped. A prepaid document's charge comes from the balance, which may go below
   zero.
 - **Monthly** (a document uploaded under pay as you go): its charge comes from the balance when what the balance holds
-  beyond the prepaid holds covers the price, else it goes on the bill of the UTC month its round finished in - or, if
-  that month's bill has already closed (a MonthlyBill row), of the month it is settled in, so a closed bill never grows.
+  beyond the prepaid holds covers the price, else it goes on the bill of the UTC month its round finished in while that
+  month runs - and once that month has ended (its bill closed by the clock, R4-4), or its bill's row is written, on the
+  bill of the month the charge is written in, at the charge's own moment: a closed bill never grows.
 - **Money moves only through the ledger.** balance = the amounts not on a bill; a bill = the amounts on it. A payment
   first repays the credit in use (a balance below zero, for either method: R4-3's "its next payment repays the credit
   first"), then goes against the account's bills still owed, oldest first (the current month's included), up to what
@@ -860,7 +861,9 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
     """Write what the document's rounds' ends owe: one not-charged row for each failed or cancelled round before its
     first round written done, and its one charge once a round is written done. Idempotent (the rows' keys); the account
     is locked first, then the encounter. Reads each round's number, state and finished_at, and the encounter's Stop
-    (whether a member stopped it: "stopped" or "interrupted"). {'charged': n, 'not_charged': n}."""
+    (whether a member stopped it: "stopped" or "interrupted"). ``now`` is the charge's moment, which decides a monthly
+    charge's bill - the clock read once the locks are held when it is None, as every caller leaves it (a sweep's own
+    start may be minutes before its writes: refutation BC-r1-1-3). {'charged': n, 'not_charged': n}."""
     counts = {'charged': 0, 'not_charged': 0}
     document = models.BillableDocument.objects.filter(encounter_id=encounter_id).first()
     if document is None:  # never billable: an earlier review, before billing, a switch-back's upload
@@ -888,14 +891,20 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
         key = f'charge:{encounter_id}'
         if done is not None and key not in written:
             number, finished = done
-            moment = _utc(now)
+            moment = _utc(now)  # the charge's own moment: the clock once its locks are held, unless given
             on_bill, period = False, None
             if document.method_at_upload == MONTHLY:
                 current = figures(account, now=moment)
                 if current.balance_cents - current.held_cents < document.price_cents:
-                    on_bill, period = True, bill_period(finished or moment)
-                    if models.MonthlyBill.objects.filter(account_id=account.pk, period=period).exists():
-                        period = bill_period(moment)  # that month's bill closed: a closed bill never grows
+                    # the bill of its round's UTC month while that month runs; once it has ended, that bill is closed
+                    # (R4-4) and never grows, so the month the charge is written in (refutations BC-r1-0-2, BC-r1-2-7:
+                    # a month with nothing else on its bill had no bill row, and a charge settled weeks late went on
+                    # it, already past its due and pause days)
+                    on_bill, period = True, max(bill_period(finished or moment), bill_period(moment))
+                    # and never onto a bill whose row is written, whatever a moment says (BC-r1-1-3: a sweep's start
+                    # before midnight, read after another sweep had closed the month)
+                    while models.MonthlyBill.objects.filter(account_id=account.pk, period=period).exists():
+                        period = _months_before(period, -1)
             entry = _write(account, kind=DOCUMENT_CHARGE, amount_cents=-document.price_cents, on_bill=on_bill,
                            bill_period=period, encounter=encounter, round_number=number, idem_key=key)
             audit.record(account.practice, 'billing.document_charged', encounter=encounter,
@@ -1074,7 +1083,7 @@ def sweep(now: Optional[datetime] = None) -> Optional[dict]:
     counts = {'documents': 0, 'charged': 0, 'not_charged': 0, 'failed': 0}
     for encounter_id in _unsettled(SWEEP_DOCUMENTS):
         try:
-            settled = _settle(encounter_id, now=now)
+            settled = _settle(encounter_id)  # its charge's moment is its own write's, never this sweep's start
         except Exception as exc:  # noqa: BLE001 - logged by its class; the next tick tries again
             log.error('billing could not settle a document in its sweep (%s)', type(exc).__name__)
             counts['failed'] += 1

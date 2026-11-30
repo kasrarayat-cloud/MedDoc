@@ -34,6 +34,10 @@ def at(*parts):
     return datetime(*parts, tzinfo=UTC)
 
 
+def now_at(*parts):
+    return mock.patch('django.utils.timezone.now', return_value=at(*parts))
+
+
 @override_settings(BILLING='enforce')
 class BillingCase(TestCase):
     def setUp(self):
@@ -388,12 +392,15 @@ class RestartTests(BillingCase):
 class MonthlyTests(BillingCase):
     def test_a_monthly_document_goes_on_the_bill_of_its_rounds_utc_month(self):
         self.monthly()
-        late, early = self.upload(), self.upload()
-        with mock.patch('django.utils.timezone.now', return_value=at(2026, 12, 1, 0, 0, 5)):
+        late, early, across = self.upload(), self.upload(), self.upload()
+        with now_at(2026, 11, 30, 23, 59, 59):  # settled at its done write's commit, as the hook settles it
             self.end(late, Round.DONE, finished=at(2026, 11, 30, 23, 59, 59))
+        with now_at(2026, 12, 1, 0, 0, 5):
             self.end(early, Round.DONE, finished=at(2026, 12, 1, 0, 0, 0))
-        self.assertEqual([row[4:] for row in self.rows(late) + self.rows(early)],
-                         [(True, date(2026, 11, 1)), (True, date(2026, 12, 1))])
+            # its round's month had ended when its charge was written: that bill closed (R4-4), so the next month's
+            self.end(across, Round.DONE, finished=at(2026, 11, 30, 23, 59, 59))
+        self.assertEqual([row[4:] for row in self.rows(late) + self.rows(early) + self.rows(across)],
+                         [(True, date(2026, 11, 1)), (True, date(2026, 12, 1)), (True, date(2026, 12, 1))])
         self.assertEqual((self.figs().balance_cents, self.figs().held_cents, self.figs().available_cents), (0, 0, None))
 
     def test_the_balance_beyond_the_holds_is_used_first(self):
@@ -463,20 +470,84 @@ class MonthlyTests(BillingCase):
     def test_a_charge_settled_after_its_months_bill_closed_goes_on_the_next_bill(self):
         self.monthly()
         first, late = self.upload(), self.upload()
-        with mock.patch('django.utils.timezone.now', return_value=at(2026, 12, 1, 0, 2)):
+        with now_at(2026, 11, 29):
             self.end(first, Round.DONE, finished=at(2026, 11, 29))
+        with now_at(2026, 12, 1, 0, 2):
             billing.sweep()  # November closes with one document
             self.round(late, 1, Round.DONE, finished=at(2026, 11, 30, 23))  # its settle was missed
             billing.sweep()
         self.assertEqual(models.MonthlyBill.objects.get().amount_cents, 800)
         self.assertEqual(self.rows(late)[0][4:], (True, date(2026, 12, 1)))
 
+    def late_charge(self, finished, back):
+        """A monthly document whose round was written done at ``finished`` while billing was off (a switch-back, a
+        stopped worker), so its charge is written by the worker's startup sweep at ``back``."""
+        with now_at(*finished):
+            enc = self.upload()
+            with override_settings(BILLING='off'):
+                self.end(enc, Round.DONE, finished=at(*finished))
+        with now_at(*back):
+            billing.worker_start()
+        return self.rows(enc)[0][4:]
+
+    def test_a_charge_written_weeks_after_its_months_end_never_makes_a_bill_already_past_its_pause_day(self):
+        # refutation BC-r1-0-2: October had nothing else on its bill, so no bill row; a charge settled on 5 December
+        # went on October's bill - due 15 November, pausing from 30 November - and uploads paused at once
+        self.monthly()
+        self.assertEqual(self.late_charge((2026, 10, 20, 13), (2026, 12, 5, 9)), (True, date(2026, 12, 1)))
+        self.assertFalse(models.MonthlyBill.objects.exists())  # October has nothing on it; December still runs
+        with now_at(2026, 12, 5, 9):
+            current = self.figs()
+            self.assertEqual((current.paused, current.unpaid_bill), (None, None))
+            billing.check_upload(self.membership())  # admitted
+            billing.sweep()
+        self.assertFalse(models.AuditEvent.objects.filter(event='billing.bill_overdue').exists())
+
+    def test_a_late_charge_goes_on_the_next_bill_though_its_month_had_nothing_on_its_bill(self):
+        # refutation BC-r1-2-7: "a closed bill never grows" held only for a month with something on its bill
+        self.monthly()
+        self.assertEqual(self.late_charge((2026, 11, 30, 23), (2026, 12, 20, 9)), (True, date(2026, 12, 1)))
+        self.assertFalse(models.MonthlyBill.objects.exists())
+        with now_at(2026, 12, 31):
+            self.assertEqual((self.figs().paused, self.figs().unpaid_bill), (None, None))
+
+    def test_a_late_charge_keeps_its_rounds_month_while_that_month_runs_and_takes_the_next_once_it_ended(self):
+        self.monthly()
+        self.assertEqual(self.late_charge((2026, 10, 25), (2026, 11, 3)), (True, date(2026, 11, 1)))
+        self.assertEqual(self.late_charge((2026, 11, 3), (2026, 11, 30, 23, 59)), (True, date(2026, 11, 1)))
+        with now_at(2026, 12, 1, 0, 1):
+            self.assertEqual(billing.sweep()['bills_closed'], 1)
+        closed = models.MonthlyBill.objects.get()
+        self.assertEqual((closed.period, closed.documents, closed.amount_cents), (date(2026, 11, 1), 2, 1600))
+
+    def test_a_late_charge_never_lands_on_a_bill_whose_row_is_written_whatever_its_moment_says(self):
+        # refutation BC-r1-1-3: a sweep that started before midnight settled a charge after another sweep had closed
+        # November - with its own start as the charge's moment, onto the closed bill
+        self.monthly()
+        first, late = self.upload(), self.upload()
+        with now_at(2026, 11, 30, 12):
+            self.end(first, Round.DONE)
+        self.round(late, 1, Round.DONE, finished=at(2026, 11, 30, 23, 59, 58))  # its settle was missed
+        with now_at(2026, 12, 1, 0, 0, 1), mock.patch.object(billing, '_unsettled', return_value=[]):
+            self.assertEqual(billing.sweep()['bills_closed'], 1)  # another sweep closes November without it
+        with now_at(2026, 12, 1, 0, 0, 2):
+            billing._settle(late.pk, now=at(2026, 11, 30, 23, 59, 59))  # the first sweep's start as its moment
+        self.assertEqual(self.rows(late)[0][4:], (True, date(2026, 12, 1)))
+        closed = models.MonthlyBill.objects.get()
+        november = billing.bills(self.account(), now=at(2026, 12, 2))[-1]
+        self.assertEqual((closed.documents, closed.amount_cents), (november.documents, november.amount_cents))
+
+    def test_a_sweep_writes_a_late_charge_at_its_own_moment_not_at_the_sweeps_start(self):
+        # refutation BC-r1-1-3: the charge's moment is the write's own, read once its locks are held
+        self.monthly()
+        late = self.upload()
+        self.round(late, 1, Round.DONE, finished=at(2026, 11, 30, 23, 59, 58))  # its settle was missed
+        with now_at(2026, 12, 1, 0, 0, 2):  # a sweep busy since before midnight writes it after
+            billing.sweep(now=at(2026, 11, 30, 23, 59, 59))
+        self.assertEqual(self.rows(late)[0][4:], (True, date(2026, 12, 1)))
+
 
 # --- where a payment goes: the credit in use first (R4-3), then the bills still owed, then the balance -----------------
-
-def now_at(*parts):
-    return mock.patch('django.utils.timezone.now', return_value=at(*parts))
-
 
 class PaymentOrderTests(BillingCase):
     """Refutation BC-r1-0-1 and BC-r1-2-2: a payment repaid a bill before the credit in use, so credit used before a
