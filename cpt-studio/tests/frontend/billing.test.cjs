@@ -218,6 +218,7 @@ function blocks() {
     list.push(monthly({ can_act: canAct, state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) }));
     list.push(monthly({ can_act: canAct, unpaid_bill: bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' }) }));
     list.push(block({ can_act: canAct, can_upload: false }));
+    list.push(monthly({ can_act: canAct, bill: bill({ paid_cents: 800 }) }), block({ can_act: canAct, bill: bill({ paid_cents: 800 }) }));
   }
   return list;
 }
@@ -464,7 +465,7 @@ test('an unpaid closed bill names its pause day while uploads are not paused, in
     /due on 15 December 2026\. \$8\.00 of it is paid\. If it is still unpaid on 30 December 2026, uploads pause/);
   // a prepaid practice's leftover bill (it switched from monthly): closed, and while its month still runs
   assert.match(billing.noticesMarkup(block({ unpaid_bill: bill({ state: 'due' }) })), /The bill for November 2026 is \$16\.00, due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause/);
-  assert.match(billing.prepaidSummary(block({ bill: bill() })), /Still on your monthly bill: \$16\.00, 2 documents, due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid\.<\/p>/);
+  assert.match(billing.prepaidSummary(block({ bill: bill() })), />On your monthly bill: \$16\.00, 2 documents, due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid\.<\/p>/);
   // once uploads are paused for the bill, no pause still to come is named
   const overdue = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) });
   assert.doesNotMatch(billing.noticesMarkup(overdue), /If it is still unpaid/);
@@ -1150,7 +1151,7 @@ test('the switch\'s sentences say what changes, from the server\'s figures', () 
   for (const balance of [-400, 0]) {
     assert.equal(billing.methodConfirmText(block({ balance_cents: balance }), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC).');
   }
-  assert.equal(billing.methodConfirmText(monthly(), 'prepaid'), "Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document. The $16.00 on this month's bill is still due on 15 December 2026.");
+  assert.equal(billing.methodConfirmText(monthly(), 'prepaid'), "Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document. This month's bill is $16.00, due on 15 December 2026.");
   assert.equal(billing.methodConfirmText(monthly({ bill: null }), 'prepaid'), 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.');
 });
 
@@ -1161,8 +1162,8 @@ test('this month\'s bill as the server serves it: what is paid on it is named, a
   const part = bill({ paid_cents: 800 });
   const zero = bill({ documents: 0, amount_cents: 0, paid_cents: 0 });
   // the prepaid summary's leftover bill (a practice that switched from monthly)
-  for (const one of [paid, zero]) assert.doesNotMatch(billing.prepaidSummary(block({ bill: one })), /Still on your monthly bill/);
-  assert.match(billing.prepaidSummary(block({ bill: part })), /Still on your monthly bill: \$16\.00, 2 documents, due on 15 December 2026\. \$8\.00 of it is paid\./);
+  for (const one of [paid, zero]) assert.doesNotMatch(billing.prepaidSummary(block({ bill: one })), /On your monthly bill/);
+  assert.match(billing.prepaidSummary(block({ bill: part })), />On your monthly bill: \$16\.00, 2 documents, due on 15 December 2026\. \$8\.00 of it is paid\./);
   // the monthly summary
   const fully = billing.monthlySummary(monthly({ bill: paid }));
   assert.match(fully, /and is due on 15 December 2026\. \$16\.00 of it is paid\.<\/p>/);
@@ -1178,7 +1179,21 @@ test('this month\'s bill as the server serves it: what is paid on it is named, a
   // the switch's sentence
   const bare = 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.';
   for (const one of [paid, zero]) assert.equal(billing.methodConfirmText(monthly({ bill: one }), 'prepaid'), bare);
-  assert.equal(billing.methodConfirmText(monthly({ bill: part }), 'prepaid'), `${bare} The $16.00 on this month's bill is still due on 15 December 2026. $8.00 of it is paid.`);
+  assert.equal(billing.methodConfirmText(monthly({ bill: part }), 'prepaid'), `${bare} This month's bill is $16.00, due on 15 December 2026. $8.00 of it is paid.`);
+});
+
+test('a bill partly paid is never called still due in full beside its paid part', () => {
+  // the server pays a recorded payment into the bills still owed, this month's open bill included, up to what each owes
+  // (CB-r2-0-2, CB-r2-2-2): a check of $8.00 on a $16.00 bill is served as an open bill with paid_cents 800, and the
+  // words name the bill and what is paid on it, never its whole amount as still due
+  const part = bill({ paid_cents: 800 });
+  const confirm = billing.methodConfirmText(monthly({ bill: part }), 'prepaid');
+  assert.ok(confirm.endsWith(" This month's bill is $16.00, due on 15 December 2026. $8.00 of it is paid."), confirm);
+  const summary = billing.prepaidSummary(block({ bill: part }));
+  assert.ok(summary.includes('>On your monthly bill: $16.00, 2 documents, due on 15 December 2026. $8.00 of it is paid.'), summary);
+  for (const markup of [confirm, summary]) assert.doesNotMatch(markup, /still due|Still on/);
+  // no sentence the page draws ties "still" to a bill's amount, paid in part or not
+  assert.deepEqual(everyMarkup().filter(markup => /still due|Still on/.test(markup)), []);
 });
 
 // --- billing off: release 3's page -----------------------------------------------------------------------------------
@@ -1583,7 +1598,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     // the lead's R4-3 and R4-4
     'Using credit: $8.00 of $0.00.', 'Your credit limit', 'There is no sales tax: the price is the whole price.',
     // the rewordings BUILD.md section 4 names, each as the page writes it
-    'Documents already charged go on as before.', 'Still on your monthly bill:',
+    'Documents already charged go on as before.', 'On your monthly bill:',
     "This month's bill closes at the end of the month (UTC) and is due on 15 December 2026.",
     'If it is still unpaid on 30 December 2026, uploads pause from that day while it is unpaid.',
     'Uploads stay paused while any bill past its pause date is not paid in full.',
@@ -1594,7 +1609,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Nothing is paid on this site: CPT Studio records each payment it receives, by bank transfer or check.',
     'Each payment it records goes first to any monthly bill still owed, and the rest to your balance.',
     'Each payment CPT Studio records goes first to any monthly bill still owed, and the rest to your balance.',
-    "The $16.00 on this month's bill is still due on 15 December 2026.", 'Document',
+    "This month's bill is $16.00, due on 15 December 2026.", 'Document',
   ];
   const missing = covered.filter(sentence => !all.includes(sentence));
   assert.deepEqual(missing, []);

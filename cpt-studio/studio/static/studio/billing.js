@@ -407,7 +407,7 @@ function prepaidSummary(block) {
     + 'credit limit grows with what your practice has paid in total, unless CPT Studio sets a limit of its own for your '
     + 'practice.</p>'
     + (bill && owed(bill)
-      ? `<p class="billing-small">Still on your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
+      ? `<p class="billing-small">On your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
         + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}`
         + ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads pause from that day while it is unpaid.</p>` : '')
     + '</section>';
@@ -602,7 +602,7 @@ function methodConfirmText(block, method) {
   return `Switch to a prepaid balance? The price stays ${price} per document. It is then taken from your balance, and `
     + 'uploads pause when what is available is below the price of one document.'
     + (bill && bill.amount_cents > 0 && owed(bill)
-      ? ` The ${money(bill.amount_cents)} on this month's bill is still due on ${dayText(bill.due_on)}.${paidText(bill)}` : '');
+      ? ` This month's bill is ${money(bill.amount_cents)}, due on ${dayText(bill.due_on)}.${paidText(bill)}` : '');
 }
 
 // --- browser wiring: one instance per page, its registry and browser parts given ------------------------------------
