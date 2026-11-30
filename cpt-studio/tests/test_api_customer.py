@@ -972,14 +972,17 @@ class CountsByStateTests(EveryStateMixin, ApiCase):
         self.assertEqual(counts, {'documents': 0, 'queue': 0, 'states': dict.fromkeys(customer.COUNT_STATES, 0)})
 
     def test_a_stored_state_none_of_todays_is_counted_under_no_state_as_the_queue_leaves_it_out(self):
-        # R2-19's recorded risk, read as the queue reads it: the row is drawn computed, no state counts or finds it
-        enc = self.encounter(title='Synthetic note with an old stored state')
-        r.write_round(enc, codes=[r.row('45385', 'ready')])
-        models.Encounter.objects.filter(pk=enc.pk).update(state='ready_for_review')
+        # R2-19's recorded risk, read as the queue reads it: the row is drawn computed, no state counts or finds it -
+        # 'earlier' among those words: no document with a round shows it, so a round's document stored as 'earlier' is
+        # counted under no state, as the state filter finds it under none (lane SV's repair of its own count)
+        for stored in ('ready_for_review', customer.EARLIER):
+            enc = self.encounter(title=f'Synthetic note with an old stored state {stored}')
+            r.write_round(enc, codes=[r.row('45385', 'ready')])
+            models.Encounter.objects.filter(pk=enc.pk).update(state=stored)
         counts = self.get_json('/api/session')['counts']
-        self.assertEqual(counts, {'documents': 1, 'queue': 0, 'states': dict.fromkeys(customer.COUNT_STATES, 0)})
-        (row,) = self.get_json('/api/encounters')['encounters']
-        self.assertEqual(row['state'], state.READY)  # computed, as release 1 draws it
+        self.assertEqual(counts, {'documents': 2, 'queue': 0, 'states': dict.fromkeys(customer.COUNT_STATES, 0)})
+        rows = self.get_json('/api/encounters')['encounters']
+        self.assertEqual([row['state'] for row in rows], [state.READY, state.READY])  # computed, as release 1 draws it
 
     def test_the_counts_by_state_cost_one_statement_and_read_nothing_else(self):
         self.documents()

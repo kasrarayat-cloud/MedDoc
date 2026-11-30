@@ -242,9 +242,10 @@ def live(queryset):
 # document with no coding round, else its stored state - for the session's counts by state (state_counts), the
 # documents list's state filter (with_state) and its sort by state (_state_place), each testing the round with one
 # probe (_round_probe), so a count is the number of rows its filter pages through. A document with a round whose stored
-# state is none of today's (R2-19's recorded risk: the list draws it computed, the queue and the search read its stored
-# word, and the app phase recomputes every stored state at each install, so none exists afterwards) is counted under
-# none of the states and found by no state filter, as the queue leaves it out; the state sort puts it last.
+# state is none of today's - 'earlier' among them, a word no document with a round shows - (R2-19's recorded risk: the
+# list draws it computed, the queue and the search read its stored word, and the app phase recomputes every stored state
+# at each install, so none exists afterwards) is counted under none of the states and found by no state filter, as the
+# queue leaves it out; the state sort puts it last.
 COUNT_STATES = tuple(STATE_LABELS)  # processing ... no_codes, then earlier: the contract vocabulary's states, in its order
 
 
@@ -258,7 +259,9 @@ def _round_probe():
 def state_counts(encounters) -> dict:
     """{state: how many of ``encounters`` show it} for each of COUNT_STATES, 0 when none (CONTRACT J7: the session's
     counts.states): one statement, grouped by the stored state and whether a round exists - the probe read once per
-    document, by the rounds' encounter index alone - then 'earlier' for every group with no round. Measured at one
+    document, by the rounds' encounter index alone - then 'earlier' for every group with no round, and for a group with
+    a round its stored state when that is one of today's (state.LABELS): a stored word none of today's, 'earlier' among
+    them (no document with a round shows it), is counted under none, as with_state finds it under none. Measured at one
     practice of 18,000 documents among 20,000 (tests/test_lists.py PlanAtEighteenThousandTests, best of five): about 35
     ms, against about 55 to 64 ms grouped by the shown state itself, which the planner sorts."""
     found = dict.fromkeys(COUNT_STATES, 0)
@@ -266,9 +269,10 @@ def state_counts(encounters) -> dict:
                 .annotate(no_round=Case(When(state_round__isnull=True, then=Value(True)), default=Value(False),
                                         output_field=BooleanField()))
                 .order_by().values('state', 'no_round').annotate(documents=Count('pk'))):
-        name = EARLIER if row['no_round'] else row['state']
-        if name in found:  # a stored state none of today's is counted under none (see above)
-            found[name] += row['documents']
+        if row['no_round']:
+            found[EARLIER] += row['documents']
+        elif row['state'] in state.LABELS:  # a stored word none of today's is counted under none (see above)
+            found[row['state']] += row['documents']
     return found
 
 

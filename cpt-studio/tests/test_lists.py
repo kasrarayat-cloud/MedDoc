@@ -1673,15 +1673,33 @@ class StateFilterTests(ListCase):
         self.assertEqual((Record.objects.count(), models.RateWindow.objects.count()), before)
 
     def test_a_stored_state_none_of_todays_is_found_by_no_state_as_the_queue_leaves_it_out(self):
-        enc = f.encounter(self.ws, self.reviewer, title='Synthetic note with an old stored state')
-        rev = revision(enc, self.reviewer, 'paste')
-        Round.objects.create(encounter=enc, revision=rev, number=1, trigger=Round.UPLOAD, context={}, state=Round.DONE,
-                             codes=[{'line': 'L1', 'code': '45385', 'status': 'ready'}])
-        models.Encounter.objects.filter(pk=enc.pk).update(state='ready_for_review')
+        # 'earlier' among those words: no document with a round shows it, so one stored as 'earlier' with a round is
+        # found by no state filter, counted under none (test_api_customer) and placed last by the state sort
+        odd = []
+        for stored in ('ready_for_review', customer.EARLIER):
+            enc = f.encounter(self.ws, self.reviewer, title=f'Synthetic note with an old stored state {stored}')
+            rev = revision(enc, self.reviewer, 'paste')
+            Round.objects.create(encounter=enc, revision=rev, number=1, trigger=Round.UPLOAD, context={},
+                                 state=Round.DONE, codes=[{'line': 'L1', 'code': '45385', 'status': 'ready'}])
+            models.Encounter.objects.filter(pk=enc.pk).update(state=stored)
+            odd.append(str(enc.pk))
+        today = f.encounter(self.ws, self.reviewer, title='Synthetic note with a state of today')
+        revision(today, self.reviewer, 'paste')
+        today.refresh_from_db()
+        finished_round(today, timezone.now())  # stored 'ready', as its row shows it
+        self.assertEqual(models.Encounter.objects.get(pk=today.pk).state, 'ready')
         for name in customer.COUNT_STATES:
             with self.subTest(state=name):
-                self.assertEqual(self.member.get(f'{LIST}?list=documents&state={name}').json()['encounters'], [])
-        self.assertEqual(self.page()['encounters'][0]['state'], 'ready')  # drawn computed, as release 1 draws it
+                answer = self.member.get(f'{LIST}?list=documents&state={name}').json()
+                wanted = [str(today.pk)] if name == 'ready' else []
+                self.assertEqual([row['id'] for row in answer['encounters']], wanted)
+        shown = {row['id']: row['state'] for row in self.page()['encounters']}
+        self.assertEqual([shown[pk] for pk in odd], ['ready', 'ready'])  # drawn computed, as release 1 draws it
+        for sort in ('state', '-state'):  # last, either way: after every state of today
+            with self.subTest(sort=sort):
+                answer = self.member.get(f'{LIST}?list=documents&sort={sort}').json()
+                # today's state first, then the two odd ones, newest first
+                self.assertEqual([row['id'] for row in answer['encounters']], [str(today.pk)] + odd[::-1])
 
 
 class SortTests(ListCase):
