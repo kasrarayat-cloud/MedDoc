@@ -1486,12 +1486,14 @@ function listPage(data) {
   return { rows: objects(rows), next: next || null, total, workspace };
 }
 
-// The list's description for `count` documents.
-function listDescription(name, count) {
+// The list's description for `count` documents; under a status filter (`view`, as listAddress reads it) the count is
+// that status's, never the workspace's.
+function listDescription(name, count, view = null) {
   if (name === 'queue') {
     return count ? `${count === 1 ? 'One document waits' : `${count} documents wait`} on you: questions to answer, or codes to review or approve.` : 'No document waits on you for an answer or a decision.';
   }
-  return `${plural(count, 'synthetic document', 'synthetic documents')} in this workspace.`;
+  const status = name === 'documents' ? lookup(STATE_LABELS, record(view).state, null) : null;
+  return `${plural(count, 'synthetic document', 'synthetic documents')} ${status === null ? 'in this workspace' : `with the status ${status}`}.`;
 }
 
 function inviteMarkup(rows) {
@@ -2531,7 +2533,7 @@ async function showList(name, serial) {
   state.viewHints = new Map();
   hintRows(page.rows);
   $('#documentsTable').innerHTML = listBody(name, page.rows, state.listView, state.session?.counts?.states);
-  if ($('#listDescription')) $('#listDescription').textContent = listDescription(name, page.total ?? listRows(name, page.rows).length);
+  if ($('#listDescription')) $('#listDescription').textContent = listDescription(name, page.total ?? listRows(name, page.rows).length, state.listView);
   if ($('#recentInvite')) $('#recentInvite').innerHTML = inviteMarkup(page.rows);
   if (page.total !== null && name !== 'workspace' && list.address === LIST_ADDRESS[name]) setCount(name === 'queue' ? '#queueCount' : '#documentsCount', page.total);
   watchListEnd(list);
@@ -2629,9 +2631,12 @@ async function loadMore(list, why) {
     if (source === list.browse && !source.next) {
       list.refused = '';
       if (list.found) {
-        const newer = new Map(list.found.rows.map(row => [row.id, row]));
+        // release 4: under a status filter only that state's rows of the answer join the list (the search reads every state)
+        const only = list.name === 'documents' ? state.listView.state : '';
+        const found = list.found.rows.filter(row => !only || row.state === only);
+        const newer = new Map(found.map(row => [row.id, row]));
         source.rows = source.rows.map(row => newer.get(row.id) || row);
-        source.rows.unshift(...list.found.rows.filter(row => !source.rows.includes(row)));
+        source.rows.unshift(...found.filter(row => !source.rows.includes(row)));
         list.found = null;
         $('#documentsTable').innerHTML = listBody(list.name, source.rows, state.listView, state.session?.counts?.states);
       }
@@ -2800,7 +2805,8 @@ async function searchDocuments(list) {
     hintRows(page.rows);
     // release 4: under a status filter, its state's rows only
     const kept = state.listView.state ? page.rows.filter(row => row.state === state.listView.state) : page.rows;
-    $('#documentsTable').innerHTML = listHeader(list.name, state.listView) + kept.map(row => documentRow(row)).join('');
+    // in the search's own order, newest first: under the header that claims no sort
+    $('#documentsTable').innerHTML = LIST_HEADER + kept.map(row => documentRow(row)).join('');
     relook(list);
   } else {
     list.refused = failure;
@@ -5599,6 +5605,13 @@ function onClick(event) {
   const sorted = target.closest('[data-sort]');
   if (sorted) {
     setListView({ sort: nextSort(state.listView.sort, sorted.dataset.sort) });
+    return;
+  }
+  // an Overview link into Documents opens it at its own status - a tile's, or every one (View all) - never at one
+  // chosen earlier; the browser follows the link itself
+  const into = target.closest('a.state-tile[href="#documents"], .list-card a[href="#documents"]');
+  if (into) {
+    setListView({ state: into.dataset.tile || '' });
     return;
   }
   const quote = target.closest('[data-quote]');

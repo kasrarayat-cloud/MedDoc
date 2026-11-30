@@ -7819,7 +7819,10 @@ function pagedServer(rows, { release1 = false, refuse = null } = {}) {
       const which = where.searchParams.get('list') || 'documents';
       const before = where.searchParams.get('before');
       if (which === 'recent') return { status: 200, body: { encounters: rows.slice(0, 5), next: null, total: null } };
-      const list = which === 'queue' ? rows.filter(row => ['awaiting_answer', 'needs_review', 'ready'].includes(row.state)) : rows;
+      // release 4 (J7): a status filter answers that state's rows, the total theirs
+      const wanted = where.searchParams.get('state');
+      const list = which === 'queue' ? rows.filter(row => ['awaiting_answer', 'needs_review', 'ready'].includes(row.state))
+        : rows.filter(row => !wanted || row.state === wanted);
       return pageOf(list, before ? Number(before.slice(1)) : 0, !before);
     }
     if (method === 'POST' && where.pathname === '/api/encounters/search') {
@@ -7931,6 +7934,15 @@ test('R2-22: the list addresses; listPage reads either server\'s answer and refu
   assert.equal(app.listDescription('queue', 0), 'No document waits on you for an answer or a decision.');
   assert.equal(app.listDescription('documents', 117), '117 synthetic documents in this workspace.');
   assert.equal(app.listDescription('documents', 1), '1 synthetic document in this workspace.');
+  // round 1's CU-r1-0-1: under a status filter the count is that status's, never the workspace's; a sort alone, or a
+  // status the list's address does not send, is the whole list
+  assert.equal(app.listDescription('documents', 7, { state: 'reviewed', sort: '-uploaded' }), '7 synthetic documents with the status Reviewed.');
+  assert.equal(app.listDescription('documents', 1, { state: 'ready', sort: 'title' }), '1 synthetic document with the status Ready for approval.');
+  assert.equal(app.listDescription('documents', 0, { state: 'failed', sort: '-uploaded' }), '0 synthetic documents with the status Could not finish.');
+  for (const whole of [{ state: '', sort: 'title' }, { state: '__proto__', sort: '-uploaded' }, { state: 'nonsense' }, null]) {
+    assert.equal(app.listDescription('documents', 117, whole), '117 synthetic documents in this workspace.', JSON.stringify(whole));
+  }
+  assert.equal(app.listDescription('queue', 6, { state: 'reviewed' }), '6 documents wait on you: questions to answer, or codes to review or approve.');
   assert.match(app.documentsView('documents'), /<\/div><div class="list-more" id="listMore" hidden><\/div><p class="checks-disclaimer">/, 'the list\'s end follows the table');
   const css = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
   assert.match(css, /\.list-more\{[^}]*min-height:1px/, 'kept in the layout while empty, so it can be seen nearing the window');
@@ -10249,12 +10261,14 @@ test('R4 (CU): a filtered list\'s total is never written as the practice\'s coun
       app.state.routeSerial = 34;
       await app.showList('documents', 34);
       assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=ready']);
-      assert.equal(element('#listDescription').textContent, '117 synthetic documents in this workspace.', 'the list\'s own total, as served');
+      assert.equal(element('#listDescription').textContent, '59 synthetic documents with the status Ready for approval.',
+        'the list\'s own total, as served, said as that status\'s (CU-r1-0-1)');
       assert.equal(element('#documentsCount').textContent, '', 'the menu keeps the session\'s number');
       app.state.listView = { state: '', sort: 'title' };
       app.state.routeSerial = 35;
       await app.showList('documents', 35);
       assert.equal(element('#documentsCount').textContent, '', 'a sort is not the practice\'s list either');
+      assert.equal(element('#listDescription').textContent, '117 synthetic documents in this workspace.', 'a sort alone is the whole list');
     } finally {
       app.state.listView = saved;
     }
@@ -10291,6 +10305,114 @@ test('R4 (CU): under a status filter a search\'s later page keeps that state\'s 
       assert.deepEqual(appended, rows.map(hrefOf), 'with no filter every row, as release 3');
     } finally {
       app.state.listView = saved;
+    }
+  });
+});
+
+
+// --- release 4, lane CU's round 1 repair: the documents list under a status filter and a sort --------------------------
+
+// A click on `element` (an El of dom()) as the page's own handler receives it: the target's closest(selector) walks up
+// from the element, trying each selector of a list, and answers one whose dataset is the element's data-* attributes.
+function clickOn(element) {
+  const datasetOf = el => Object.fromEntries(Object.entries(el.attrs).filter(([name]) => name.startsWith('data-'))
+    .map(([name, value]) => [name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
+  const closest = selector => {
+    const alternatives = selector.split(',').map(part => selectorSteps(part.trim()));
+    for (let up = element; up instanceof El && up.tag !== '#root'; up = up.parent) {
+      if (alternatives.some(steps => matchSteps(up, steps))) return fakeElement({ dataset: datasetOf(up), closest });
+    }
+    return null;
+  };
+  app.onClick({ target: { closest }, detail: 1 });
+}
+
+test('R4 (CU): under a status filter a search answered while the list\'s last page loads leaves that state\'s rows only, a row the search read newer included (CU-r1-0-0)', async () => {
+  const rows = listRowsOf(450);  // 225 reviewed: the filtered total is above LOCAL_SEARCH_MAX, so the search is the server's
+  const reviewed = rows.filter(row => row.state === 'reviewed');
+  // the search reads row 6 - reviewed on the list's pages - as ready for approval: its state changed meanwhile
+  const searched = rows.map(row => (row.id === rows[5].id ? { ...row, state: 'ready', state_label: 'Ready for approval' } : row));
+  const pages = pagedServer(rows);
+  const server = holding((method, url, body) => (method === 'POST' ? pagedServer(searched)(method, url, body) : pages(method, url, body)));
+  server.holdWhen((method, url) => method === 'GET' && url.endsWith('&before=c200'));
+  await withListPage(server.answer, async ({ near, type, shown, calls }) => {
+    const saved = app.state.listView;
+    try {
+      app.state.listView = { state: 'reviewed', sort: '-uploaded' };
+      app.state.routeSerial = 40;
+      await app.showList('documents', 40);
+      const list = app.state.list;
+      assert.equal(list.local, false, 'above LOCAL_SEARCH_MAX the search is the server\'s');
+      for (let page = 0; page < 3; page += 1) {
+        near();
+        await settle(() => !list.loading);
+      }
+      app.moreDocuments();  // the last page, held
+      await settle(() => server.waiting.length === 1);
+      assert.equal(calls.at(-1).url, '/api/encounters?list=documents&state=reviewed&before=c200');
+      type('polyp');
+      await new Promise(resolve => setTimeout(resolve, app.SEARCH_PAUSE_MS + 50));
+      await settle(() => Boolean(list.found));
+      assert.ok(list.found.rows.some(row => row.state !== 'reviewed'), 'the search answers every state');
+      assert.deepEqual(shown().filter(row => !/Reviewed/.test(row.textContent)), [], 'its own draw: Reviewed rows only');
+      server.waiting.splice(0).forEach(held => held.release());
+      await settle(() => !list.loading && list.found === null);
+      assert.deepEqual(shown().filter(row => /Ready for approval/.test(row.textContent)).map(row => row.href), [], 'none drawn with the words');
+      assert.ok(list.browse.rows.every(row => row.state === 'reviewed'), 'none joins the list');
+      type('');
+      assert.deepEqual(shown().map(row => row.href), reviewed.map(hrefOf), 'the box cleared: the Reviewed list, in its order');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
+
+test('R4 (CU): a server search\'s answer is drawn under a header that claims no sort; the box cleared, the list\'s sort is shown again (CU-r1-0-3)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withListPage(pagedServer(listRowsOf(260)), async ({ table, type }) => {
+    const saved = app.state.listView;
+    try {
+      app.state.listView = { state: '', sort: 'title' };
+      app.state.routeSerial = 41;
+      await app.showList('documents', 41);
+      const pressed = () => dom(table.innerHTML).all('button.sort-button[aria-pressed="true"]').map(button => button.attr('aria-label'));
+      assert.deepEqual(pressed(), ['Document, sorted ascending']);
+      type('polyp');
+      t.mock.timers.tick(app.SEARCH_PAUSE_MS);
+      await settle(() => app.state.list.found?.query === 'polyp');
+      assert.ok(table.innerHTML.startsWith(app.LIST_HEADER), 'the search\'s own order, newest first: no column claims a sort');
+      assert.deepEqual(pressed(), []);
+      type('');
+      assert.deepEqual(pressed(), ['Document, sorted ascending'], 'the list\'s rows again, under its sort');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
+
+test('R4 (CU): an Overview tile opens Documents at its own status and View all at every status, never at one chosen earlier (CU-r1-0-7)', async () => {
+  const rows = listRowsOf(11);  // 5 reviewed, 6 ready
+  const counts = { processing: 0, stopped: 0, failed: 0, awaiting_answer: 0, needs_review: 0, ready: 6, reviewed: 5, no_codes: 0, earlier: 0 };
+  await withListPage(pagedServer(rows), async ({ calls, table }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    try {
+      Object.assign(app.state, { listView: { state: 'failed', sort: 'title' }, route: { name: 'workspace' } });  // chosen earlier
+      const tiles = dom(app.stateTiles(counts));
+      clickOn(tiles.one('a.state-tile[data-tile="reviewed"]'));
+      assert.deepEqual(app.state.listView, { state: 'reviewed', sort: 'title' }, 'the tile\'s own status; the sort kept');
+      assert.equal(calls.length, 0, 'nothing asked: the browser follows the link itself');
+      global.location.hash = '#documents';
+      app.route();
+      await settle(() => table.rows.length > 0);
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=reviewed&sort=title']);
+      assert.ok(table.rows.length && table.rows.every(row => /Reviewed/.test(row.textContent)), 'the rows the tile counted');
+      Object.assign(app.state, { listView: { state: 'failed', sort: 'title' }, route: { name: 'workspace' } });
+      clickOn(tiles.one('a.state-tile[data-tile="ready"]'));
+      assert.deepEqual(app.state.listView, { state: 'failed', sort: 'title' }, 'a queue tile opens the queue, choosing nothing here');
+      clickOn(dom(app.overviewView()).one('.list-card a[href="#documents"]'));
+      assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, 'View all: every status');
+    } finally {
+      Object.assign(app.state, saved);
     }
   });
 });
