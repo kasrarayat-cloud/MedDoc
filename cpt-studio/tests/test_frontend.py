@@ -1175,6 +1175,7 @@ def contrast(foreground, background, opacity=1.0):
     high, low = sorted((luminance(blended), luminance(back)), reverse=True)
     return (high + 0.05) / (low + 0.05)
 
+
 # the phone drawer's buttons, each with the classes index.html draws it with (found repairing CU-r3-1-0)
 DRAWER_BUTTONS = (('menuButton', ('icon-button', 'mobile-menu')), ('closeNavigation', ('icon-button', 'drawer-close')))
 
@@ -1343,7 +1344,6 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         self.assertEqual([found.get('white-space') for found in badge], ['nowrap'], 'the top bar\'s badge keeps its one line')
         self.assertIn('<span class="preview-badge"><span></span>Synthetic only</span>', (TEMPLATES / 'index.html').read_text(encoding='utf-8'))
 
-
     def test_the_viewer_toolbar_keeps_the_file_name_above_release_threes_step(self):
         # CU-r3-0-1: release 3 hid the toolbar's file name only in a window of 440 px or less; the new look hid it at 520 px
         # and less, so in a 441-520 px window the name was shown nowhere (R4-6 (2): today's behaviour is kept where the
@@ -1357,7 +1357,6 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         # the control: the reader sees the head's shape
         self.assertEqual([block for block, selector, found in css_rules('@media(max-width:520px){.a{b:c}\n.viewer-name{display:none}\n}')
                           if found.get('display') == 'none'], ['@media(max-width:520px)'])
-
 
     def test_the_drawers_buttons_show_only_where_the_menu_is_a_drawer(self):
         # Found repairing CU-r3-1-0: the menu button (class "icon-button mobile-menu") was hidden by a rule written before
@@ -1392,7 +1391,6 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
                          '@media(max-width:860px){.mobile-menu{display:inline-flex}\n}')
         self.assertEqual(display(head, 'menuButton', ('icon-button', 'mobile-menu'), 1440), 'inline-flex')
 
-
     def test_the_open_drawer_has_its_own_close_button_outside_the_part_made_inert(self):
         # CU-r3-1-0: while the drawer is open .main-shell is inert (CU-r2-1-4), and the menu button - the only control that
         # toggled the drawer - is in it, so the open drawer offered no control that closes it without leaving the view (a
@@ -1409,7 +1407,6 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         self.assertIn('id="menuButton"', shell[:shell.index('</header>')], 'the menu button is in the part made inert')
         self.assertTrue("$('#closeNavigation').addEventListener('click', closeNavigation);" in (STATIC / 'app.js').read_text(encoding='utf-8'),
                         'app.js binds the close button')
-
 
     def test_the_export_dialogs_bundle_button_wraps_so_the_dialog_fits_320_px(self):
         # CU-r3-1-1 (WCAG 2.2 SC 1.4.10): "Download the record bundle" is a .button (white-space:nowrap), 300 px wide with the

@@ -10900,7 +10900,7 @@ test('R4 (CU): the export dialog that offers the record bundle never says nothin
 
 test('R4 (CU): the open drawer closes from its own button, from the entry of the view already shown and from the skip link, without leaving the view; another view\'s entry still closes it by its route (CU-r3-1-0)', () => {
   // the menu button is in the part made inert while the drawer is open (CU-r2-1-4) and a touch screen reader has no
-  // Escape: the drawer itself offers a named way out that keeps the view - typed answers not sent included
+  // Escape: the drawer itself offers named ways out that keep the view (and with it an answer typed and not sent)
   const page = bootDrawerPage();
   const { fire, element, document, location } = page;
   const isOpen = () => element('sidebar').classList.contains('open');
