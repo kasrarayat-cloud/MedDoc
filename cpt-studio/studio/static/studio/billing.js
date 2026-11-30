@@ -51,6 +51,7 @@ const UNREADABLE_TEXT = 'The billing figures could not be read. Reload the page 
 const OTHER_PRACTICE_TEXT = 'This page shows another practice than the one you are signed in to. Reload the page to see its billing.';
 const UNCONFIRMED_TEXT = 'The server did not confirm the request. Try again: the same request is never sent twice.';
 const UNCONFIRMED_CHANGE_TEXT = 'The server did not confirm the change. The Billing view shows what it says now.';
+const SWITCH_STALE_TEXT = 'Nothing was changed: the Billing view changed while you were asked. Read what it shows now, then choose again.';
 const AMOUNT_HELP = 'Type the amount in dollars, for example 80, or choose one of the amounts above.';
 const SENDING_TEXT = 'Sending your request…';
 // The words for a member the server's can_act does not let act: true whether the role or a closed practice is why
@@ -900,15 +901,24 @@ function createBilling({ registry, document: page, location: address, Observer, 
     if (state.method.busy || !isBlock(block) || block.can_act !== true || !METHODS.includes(method) || method === block.method) return;
     state.method.busy = true;
     setBusy(button, true);
+    const practice = state.practice;
     let agreed = false;
     try {
       agreed = (await state.registry.confirm(methodConfirmText(block, method))) === true;
     } catch {
       agreed = false;
     }
-    if (!agreed) {
+    // the confirm does not block the page: once the page moved on while the member was asked (another practice, or
+    // another block - billing off, another role or method, other figures), the sentence agreed to may no longer say what
+    // changes, so nothing is sent and the view is read again
+    const stale = state.practice !== practice || state.block !== block;
+    if (!agreed || stale) {
       state.method.busy = false;
       setBusy(button, false);
+      if (agreed) {
+        state.registry.toast(SWITCH_STALE_TEXT);
+        await refreshView();
+      }
       return;
     }
     const answer = await ask(METHOD_URL, { method: 'POST', json: { method } });
@@ -988,6 +998,7 @@ if (typeof module !== 'undefined' && module.exports) {
     FUNDS_CHOSEN, BILLING_URL, CSV_URL, FUNDS_URL, METHOD_URL, VIEW, VIEW_TITLE, DIALOG_ID, KNOW, READ_ONLY, PAUSED_HEAD,
     PAUSED_FUNDS, PAUSED_BILL, ASK_FUNDS, ASK_BILL, NOTHING_PAID, OFF_TEXT, LOADING_TEXT, UNREADABLE_TEXT,
     OTHER_PRACTICE_TEXT, UNCONFIRMED_TEXT, UNCONFIRMED_CHANGE_TEXT, AMOUNT_HELP, OFFLINE_TEXT, OUTDATED_TEXT, MINUS,
+    SWITCH_STALE_TEXT,
   };
 }
 

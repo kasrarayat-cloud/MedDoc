@@ -234,7 +234,8 @@ function everyMarkup() {
   markups.push(billing.viewMarkup(billing.readPage(billingPage({ ledger: [] }))));
   for (const text of [billing.OFF_TEXT, billing.LOADING_TEXT, billing.UNREADABLE_TEXT, billing.OTHER_PRACTICE_TEXT]) markups.push(billing.messageMarkup(text, true));
   for (const status of [0, 400, 401, 403, 404, 409, 429, 500, 503]) markups.push(billing.answerText(status, null));
-  markups.push(billing.answerText(409, { error_code: 'client_outdated' }), billing.UNCONFIRMED_TEXT, billing.AMOUNT_HELP);
+  markups.push(billing.answerText(409, { error_code: 'client_outdated' }), billing.UNCONFIRMED_TEXT, billing.AMOUNT_HELP,
+    billing.SWITCH_STALE_TEXT);
   return markups;
 }
 
@@ -834,6 +835,39 @@ test('a double click on Switch asks once and sends once; the same method or an u
     await ui.instance.switchMethod(method, fakeElement());
   }
   assert.deepEqual([ui.confirms.length, ui.calls.length], [1, 1]);
+});
+
+test('a switch agreed to after the page moved on (another practice, billing off, another role or figure) is never sent', async () => {
+  // the confirm does not block the page: a session that arrives while it is open can name another practice - whose block
+  // may be alike - or change the block (CB-r1-1-0). The sentence agreed to was written for what the page showed then
+  const alike = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
+  for (const next of [alike, session(null), session(block({ can_act: false })), session(block({ balance_cents: 100 }))]) {
+    let agree;
+    const ui = harness({ hash: '#billing', agree: () => new Promise(resolve => { agree = resolve; }),
+      answers: Array.from({ length: 4 }, () => ({ status: 200, body: billingPage() })) });
+    ui.instance.start();
+    await ui.views.get('billing').render(fakeElement());
+    const button = fakeElement();
+    const switching = ui.instance.switchMethod('monthly', button);
+    await settle();
+    ui.setSession(next);
+    ui.push(next);
+    agree(true);
+    await switching;
+    await settle();
+    assert.equal(ui.calls.filter(call => call.url === billing.METHOD_URL).length, 0, JSON.stringify(next.billing));
+    assert.deepEqual(ui.toasts, [billing.SWITCH_STALE_TEXT], JSON.stringify(next.billing));
+    assert.equal(button.disabled, false);
+  }
+  // nothing moved: the switch agreed to is sent; declined, nothing is said
+  const ui = harness({ answers: [{ status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }] });
+  ui.instance.start();
+  await ui.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual(ui.calls.map(call => call.url), [billing.METHOD_URL]);
+  const declined = harness({ agree: false });
+  declined.instance.start();
+  await declined.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual([declined.calls.length, declined.toasts.length], [0, 0]);
 });
 
 test('a refused switch shows the server\'s sentence and changes nothing on the page', async () => {
