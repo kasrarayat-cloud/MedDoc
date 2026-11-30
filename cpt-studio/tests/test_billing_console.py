@@ -77,6 +77,15 @@ class ConsoleCase(BillingCase):
         self.assertEqual(response.status_code, 303, response.content[:300])
         self.assertEqual(response['Location'], f'{self.url}?{key}={code}')
 
+    def method_form(self, method, **changes):
+        """The method form as the account page draws it now, with its hidden fields (round 1, BS-r1-0-1: the number of
+        changes of the method the page was drawn after), choosing ``method``."""
+        drawn = re.search(rf'action="{self.url}/method">(.*?)</form>', self.page(), re.S).group(1)
+        form = dict(re.findall(r'<input type="hidden" name="(?!csrfmiddlewaretoken)([a-z_]+)" value="([^"]*)">', drawn))
+        form.update({'method': method, 'requested_by': 'Grace Mbeki, owner, by phone'})
+        form.update(changes)
+        return form
+
 
 def payment_form(**changes):
     form = {'amount': '80.00', 'paid_by': billing.BANK_TRANSFER, 'reference': 'WIRE 2026-1130',
@@ -232,7 +241,7 @@ class ActTests(ConsoleCase):
                  'credit-limit': limit_form(),
                  'refund': {'document': str(charged.pk), 'reason': 'review_failed', 'requested_by': 'Grace',
                             'nonce': str(uuid.uuid4())},
-                 'method': {'method': billing.MONTHLY, 'requested_by': 'Grace, owner, by email'}}
+                 'method': self.method_form(billing.MONTHLY, requested_by='Grace, owner, by email')}
         for act, form in forms.items():
             with self.subTest(act=act):
                 self.assertBack(self.act(act, **form), 'done', act.replace('-', '_'))
@@ -474,11 +483,46 @@ class ActTests(ConsoleCase):
                           if hit['severity'] == 'hard'], [])
 
     def test_a_method_change_to_the_method_in_force_or_an_unknown_one_is_refused(self):
-        self.assertBack(self.act('method', method=billing.PREPAID, requested_by='Grace'), 'error', 'same_method')
-        self.assertBack(self.act('method', method='payg', requested_by='Grace'), 'error', 'method')
-        self.assertBack(self.act('method', method=billing.MONTHLY, requested_by='Grace'), 'done', 'method')
-        self.assertBack(self.act('method', method=billing.MONTHLY, requested_by='Grace'), 'error', 'same_method')
+        self.assertBack(self.act('method', **self.method_form(billing.PREPAID)), 'error', 'same_method')
+        self.assertBack(self.act('method', **self.method_form('payg')), 'error', 'method')
+        form = self.method_form(billing.MONTHLY)
+        self.assertBack(self.act('method', **form), 'done', 'method')
+        self.assertBack(self.act('method', **form), 'error', 'form')  # the same form again: drawn before the change
+        self.assertBack(self.act('method', **self.method_form(billing.MONTHLY)), 'error', 'same_method')
         self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 1)
+
+    def test_a_method_form_sent_again_after_the_owner_switched_back_changes_nothing(self):
+        # round 1, BS-r1-0-1 and BS-r1-1-1: the operator switches the practice to the monthly bill at an owner's
+        # request, the owner switches it back, and the operator's form is sent again (Back, then Send): refused as out
+        # of date, so the owner's latest choice stands
+        form = self.method_form(billing.MONTHLY)
+        self.assertBack(self.act('method', **form), 'done', 'method')
+        switched = self.post(self.owner_client, '/api/billing/method', {'method': billing.PREPAID})
+        self.assertEqual(switched.status_code, 200, switched.content)
+        self.assertBack(self.act('method', **form), 'error', 'form')
+        self.assertEqual(FakeAccount.objects.get(workspace_id=self.ws.pk).method, billing.PREPAID)
+        self.assertEqual(list(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).order_by('created_at', 'id')
+                              .values_list('requested_by', flat=True)), ['Grace Mbeki, owner, by phone', ''])
+        self.assertEqual(models.AuditEvent.objects.filter(event='billing.method_changed').count(), 2)
+        self.assertEqual(form.get('changes'), '0')  # the page drew the number of changes it was drawn after
+
+    def test_a_method_form_drawn_before_another_change_or_carrying_no_count_is_refused(self):
+        # a second tab drawn before the owner's switches is as out of date as the form sent again; the count is read
+        # as the page writes it, and a form without it (or with any other text) is refused, writing nothing
+        stale_tab = self.method_form(billing.MONTHLY)
+        for wanted in (billing.MONTHLY, billing.PREPAID):  # the owner switches, and back
+            self.assertEqual(self.post(self.owner_client, '/api/billing/method', {'method': wanted}).status_code, 200)
+        self.assertBack(self.act('method', **stale_tab), 'error', 'form')
+        for token in ('', 'x', '-1', '1.0', '+2', '٢', '0' * 10, None):
+            with self.subTest(token=token):
+                form = self.method_form(billing.MONTHLY)
+                form.pop('changes', None) if token is None else form.update(changes=token)
+                self.assertBack(self.act('method', **form), 'error', 'form')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 2)  # the owner's two
+        fresh = self.method_form(billing.MONTHLY)
+        self.assertEqual(fresh['changes'], '2')
+        self.assertBack(self.act('method', **fresh), 'done', 'method')
+        self.assertEqual(FakeAccount.objects.get(workspace_id=self.ws.pk).method, billing.MONTHLY)
 
     def test_a_closed_practices_account_is_refused_every_act_before_anything_is_read(self):
         models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())

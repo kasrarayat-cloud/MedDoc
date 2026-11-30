@@ -22,11 +22,14 @@ release 3 had no such address), reading and recording nothing, and both fragment
 
 Every act: POST, the console's CSRF check, studio.second_factor.requires_recent_second_factor() (the key within five
 minutes; the step-up redirect, the form not sent again), "Requested by" (studio.console's rule: at most 120 characters,
-never shown to the practice), a reason from its fixed list (none exists for a change of method), and - for a payment, a
-bonus and a credit limit - the form's nonce, which lane BC's writer keys its row by (CONTRACT section M: nonce:<uuid>):
-a nonce that already has a row is refused here as "already sent" and writes nothing. A refund is once per charge (lane
-BC's 'refunded'); a change of method to the method in force is refused ('same_method'). A closed practice's account is
-read-only. Each act answers 303 back to the account's page with ?done=<code> or ?error=<code> - fixed words, never text
+never shown to the practice), a reason from its fixed list for a bonus, a refund and a credit limit (a payment's is
+how it was received; a change of method has none - CONTRACT P2 gives none, nor does the design), and a guard against
+the form sent again. For a payment, a bonus and a credit limit that guard is the form's nonce, which lane BC's writer
+keys its row by (CONTRACT section M: nonce:<uuid>): a nonce that already has a row is refused here as "already sent"
+and writes nothing. A refund is once per charge (lane BC's 'refunded'). A change of method carries the number of
+changes of the method its page was drawn after: a form sent again once the method has changed since - its owner
+switching back meanwhile included - is refused as out of date ('form'; round 1, BS-r1-0-1), and a change to the method
+in force is refused ('same_method'). A closed practice's account is read-only. Each act answers 303 back to the account's page with ?done=<code> or ?error=<code> - fixed words, never text
 in an address. Lane BC's writers write each act's row and its audit event (CONTRACT P2); this module writes none itself.
 
 Every page is recorded before it is built (studio.read_audit; the console's _fail_closed answers 503 when it cannot be),
@@ -115,6 +118,7 @@ EXPORT_HEADER = ('Practice', 'Practice id', 'When', 'What', 'Document', 'Who', '
                  'Balance after', 'Requested by')
 DOLLARS = re.compile(r'([0-9]{1,7})(?:\.([0-9]{2}))?')
 DAY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+CHANGES = re.compile(r'[0-9]{1,9}')  # the method form's count of changes, as the page writes it
 ROUND_RUNNING = (models.CodingRound.QUEUED, models.CodingRound.RUNNING, models.CodingRound.DONE)
 
 
@@ -220,6 +224,15 @@ def month_start():
     return datetime.combine(date(now.year, now.month, 1), dt_time(0), tzinfo=dt_timezone.utc)
 
 
+def method_changes(account) -> int:
+    """How many times the account's method has changed - its method_changed rows, which only grow (CONTRACT M: the
+    ledger is append-only) - or 0 for a practice with no account yet: what the method form carries as drawn, and what
+    the act compares it with (round 1, BS-r1-0-1)."""
+    if account is None:
+        return 0
+    return models.LedgerEntry.objects.filter(account_id=account.pk, kind=billing.METHOD_CHANGED).count()
+
+
 def refundable(account) -> list:
     """The account's newest charged documents (at most REFUNDS_LISTED) with no refund yet: the refund form's choice."""
     refunded = models.LedgerEntry.objects.filter(refund_of_id=OuterRef('pk'))
@@ -281,6 +294,7 @@ def account(request, workspace_id):
     workspace = console._workspace(workspace_id)
     raw = request.GET.get('before', '')
     before = raw if raw and billing_api.cursor_readable(raw) else None
+    drawn = method_changes(billing.account_for(workspace))  # before the read: a change meanwhile makes the form stale
     read = billing_api.read_account(workspace, before=before)
     closed = workspace.closed_at is not None
     charges = [] if closed else refundable(read.account)
@@ -307,7 +321,8 @@ def account(request, workspace_id):
                        for amount in billing.BONUS_AMOUNTS],
         bonus_reasons=list(billing.BONUS_REASONS.items()), refund_reasons=list(billing.REFUND_REASONS.items()),
         limit_reasons=list(billing.CREDIT_LIMIT_REASONS.items()), paid_by=list(billing.PAID_BY.items()),
-        methods=list(METHODS.items()), method=figures.method, today=billing_api.utc_today().isoformat(),
+        methods=list(METHODS.items()), method=figures.method, method_changes=drawn,
+        today=billing_api.utc_today().isoformat(),
         nonces={name: str(uuid.uuid4()) for name in ('payment', 'bonus', 'refund', 'limit')},
         done=DONE.get(request.GET.get('done', '')), error=ERRORS.get(request.GET.get('error', ''))))
 
@@ -530,13 +545,24 @@ def refund(request, workspace_id):
 @requires_recent_second_factor()
 def method(request, workspace_id):
     """How the practice pays, changed on an owner's request (the practice can switch by itself): prepaid or monthly,
-    and Requested by. A change to the method in force is refused ('same_method'), so a form sent twice changes it
-    once."""
+    Requested by, and the number of changes of the method the page was drawn after (its hidden 'changes'). No reason
+    list exists for a change of method (CONTRACT P2; the design shows none), and P2's change_method takes no nonce - M
+    keys its row by a fresh one - so the form's guard against being sent again is that count (round 1, BS-r1-0-1 and
+    BS-r1-1-1): compared under the account's lock with the method_changed rows as they now stand, it refuses as out of
+    date ('form') a form sent again once the method has changed since the page was drawn - the practice's owner
+    switching back meanwhile included - and a second tab drawn before such a change, writing nothing. A change to the
+    method in force is refused ('same_method'). The contract's "a reason key, a form nonce" for this act is NEEDS 20."""
     def act(workspace):
         requested_by = _requested_by(request)
         wanted = _choice(request, 'method', METHODS, 'method')
-        account = billing.account_for(workspace, create=True)
-        billing.change_method(account, method=wanted, by=request.user, requested_by=requested_by)
+        drawn = request.POST.get('changes', '')
+        if not isinstance(drawn, str) or not CHANGES.fullmatch(drawn):
+            raise Refusal('form')
+        with transaction.atomic():  # the account's lock first (CONTRACT P2): a change made meanwhile is counted
+            account = billing.account_for(workspace, create=True, lock=True)
+            if method_changes(account) != int(drawn):
+                raise Refusal('form')
+            billing.change_method(account, method=wanted, by=request.user, requested_by=requested_by)
     return _act(request, workspace_id, 'method', act)
 
 
