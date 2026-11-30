@@ -1807,6 +1807,37 @@ class SortTests(ListCase):
                     for name in ('enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan'):
                         cursor.execute(f'RESET {name}')
 
+    def test_equal_times_across_the_oldest_first_page_edge_appear_once_each_in_id_order_whatever_the_plan(self):
+        # lane SV's refutation round 1 (SV-r1-0-1): a later page of sort=uploaded starts at its cursor's time and leaves
+        # out the cursor's tie by id (customer._after) - so here the tie straddles that sort's own page edge, as the
+        # test above has it straddle today's: 47 older documents, then six made in one microsecond - rows 48 to 53,
+        # oldest first - then four newer
+        moment = timezone.now() - timedelta(days=1)
+        made = {}
+        for index in range(57):
+            enc = models.Encounter.objects.create(id=uuid.UUID(int=index + 1), workspace=self.ws,
+                                                  created_by=self.reviewer, title='Synthetic tied note')
+            made[enc.pk] = (moment - timedelta(seconds=100 - index) if index < 47 else
+                            moment if index < 53 else moment + timedelta(seconds=index))
+            models.Encounter.objects.filter(pk=enc.pk).update(created_at=made[enc.pk])
+        expected = sorted(made, key=lambda pk: (made[pk], pk))
+        self.assertEqual(len({made[pk] for pk in expected[47:53]}), 1)  # the tie straddles the page edge
+        for plan in ('the index', 'a sort'):
+            with connection.cursor() as cursor:
+                for name in ('enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan'):
+                    cursor.execute(f'SET {name} = {"on" if plan == "the index" else "off"}')
+            try:
+                with self.subTest(plan=plan):
+                    joined, pages = self.walk_sorted('uploaded')
+                    self.assertEqual([row['id'] for row in joined], [str(pk) for pk in expected])
+                    self.assertEqual([len(page['encounters']) for page in pages], [50, 7])
+                    self.assertEqual(customer.read_sorted_cursor('uploaded', pages[0]['next'])[1:],
+                                     (moment, expected[49]))  # the first page ends inside the tie
+            finally:
+                with connection.cursor() as cursor:
+                    for name in ('enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan'):
+                        cursor.execute(f'RESET {name}')
+
     def test_a_document_that_changes_state_between_pages_moves_alone(self):
         # the state sort's cursor carries the place of its last row, so when that row changes state the next page
         # still starts where the first ended: every document whose state stayed is listed once
@@ -1972,7 +2003,8 @@ class NewListStatementTests(TestCase):
 class NewListPlanTests(TestCase):
     """At 20,000 documents (one practice of 2,000 among them), each statement of a finished, filtered or sorted page
     reads the practice by an index, and none scans studio_encounter, studio_codinground or studio_sourcefile - the
-    sorted pages included, which read the whole practice and sort it."""
+    sorted pages included, which read the whole practice and sort it. A later page of the oldest-first sort reads the
+    index from its cursor, whatever its depth (lane SV's refutation round 1, SV-r1-0-1)."""
 
     @classmethod
     def setUpTestData(cls):
@@ -2020,3 +2052,40 @@ class NewListPlanTests(TestCase):
                                                 r'studio_enc')
                     if which == 'finished' or asked.get('sort') == 'uploaded':
                         self.assertTrue('studio_enc_ws_time' in rows_plan, rows_plan[:1500])
+
+    def test_a_later_page_of_the_oldest_first_sort_reads_the_index_from_its_cursor_at_every_depth(self):
+        """Lane SV's refutation round 1, SV-r1-0-1: a later page of sort=uploaded read studio_enc_ws_time from the
+        practice's oldest document and filtered away every one older than its cursor (page 100 of 6,000 removed 4,950
+        rows; a walk of the sort read the practice once a page), as page 2 - all the tests above read - cannot show.
+        customer._after now bounds created_at, so the index starts at the cursor, and excludes the cursor's tie rather
+        than ORing it, so the planner does not count the bound twice and read the rest of the practice to sort it (the
+        bound-then-OR form, measured by the verifier here: bitmaps of 1,501, 1,001 and 501 rows at depths 500, 1,000
+        and 1,500). At each depth the page is the next 50 oldest, and its rows statement, by EXPLAIN ANALYZE, is an
+        Index Scan of studio_enc_ws_time bounded by created_at, with no Sort, reading at most 52 index entries: the
+        page, the one that says a next page exists, and the cursor's own row."""
+        membership = membership_of(self.user)
+        oldest_first = list(models.Encounter.objects.filter(workspace=self.ws).order_by('created_at', 'pk')
+                            .values_list('created_at', 'pk'))
+        self.assertEqual(len(oldest_first), 2000)
+        for depth in (50, 100, 500, 1000, 1500, 1900, 1950):
+            with self.subTest(depth=depth):
+                before = 'uploaded~' + paging.cursor_of(*oldest_first[depth - 1])
+                with CaptureQueriesContext(connection) as seen:
+                    page = customer.list_page(membership, 'documents', before, sort='uploaded')
+                self.assertEqual([row['id'] for row in page['encounters']],
+                                 [str(pk) for _moment, pk in oldest_first[depth:depth + 50]])
+                (rows_sql,) = [item['sql'] for item in seen.captured_queries if 'LIMIT 51' in item['sql']]
+                with connection.cursor() as cursor:
+                    cursor.execute('EXPLAIN (ANALYZE, TIMING OFF) ' + rows_sql)
+                    lines = [row[0] for row in cursor.fetchall()]
+                plan = '\n'.join(lines)
+                (scan,) = [line for line in lines if ' on studio_encounter' in line]
+                self.assertIn('Index Scan using studio_enc_ws_time on studio_encounter', scan, plan)
+                self.assertRegex(plan, r'Index Cond: \(\(workspace_id = [^)]*\) AND \(created_at >= ', plan)
+                self.assertNotIn('Sort', plan, plan)
+                actual = re.search(r'\(actual (?:time=\S+ )?rows=(\d+(?:\.\d+)?) loops=(\d+)\)', scan)
+                self.assertIsNotNone(actual, plan)
+                self.assertEqual(actual.group(2), '1', plan)
+                read = float(actual.group(1)) + sum(
+                    float(n) for n in re.findall(r'Rows Removed by Filter: (\d+(?:\.\d+)?)', plan))
+                self.assertLessEqual(read, 52, plan)

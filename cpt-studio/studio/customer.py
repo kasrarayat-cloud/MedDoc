@@ -578,9 +578,12 @@ def _after(queryset, sort, position):
     key, moment, pk = position
     descending, name = sort.startswith('-'), sort.lstrip('-')
     if name == 'uploaded':  # created_at itself, then the id, in the sort's direction
-        if descending:
+        if descending:  # never reached: '-uploaded' is DEFAULT_SORT, which list_page reads through paging.older_than
             return queryset.filter(Q(created_at__lt=moment) | Q(created_at=moment, pk__lt=pk))
-        return queryset.filter(Q(created_at__gt=moment) | Q(created_at=moment, pk__gt=pk))
+        # lane SV's refutation round 1 (SV-r1-0-1): the bound alone lets studio_enc_ws_time start at the cursor, and the
+        # cursor's tie is left out rather than ORed in, so the planner does not count the bound twice and read the rest
+        # of the practice to sort it - the same rows, as created_at and the id are never null
+        return queryset.filter(created_at__gte=moment).exclude(created_at=moment, pk__lte=pk)
     later = Q(created_at__lt=moment) | Q(created_at=moment, pk__lt=pk)  # after the cursor's row in today's order
     if name == 'state':
         # a place, ascending in either direction, written once - each place probes the document's rounds - as one
