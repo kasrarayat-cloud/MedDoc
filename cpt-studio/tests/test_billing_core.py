@@ -480,6 +480,27 @@ class RestartTests(BillingCase):
         self.assertEqual((self.figs().available_cents, self.figs().state), (1000, 'low'))
         self.refused_by_its_own_rule(failed)
 
+    def test_a_restart_is_refused_while_a_bill_is_overdue_whatever_the_documents_method(self):
+        # refutation BC-r1-3-3: only the funds arm was tested; the overdue arm could be deleted with every test green
+        account = self.monthly()
+        with now_at(2026, 11, 20, 12):
+            self.end(self.upload(), Round.DONE)  # November's bill: $8.00, never paid
+            monthly = self.upload()
+            self.end(monthly, Round.FAILED)
+            billing.change_method(account, method=billing.PREPAID, by=self.owner)
+            self.bonus(8000)  # what is available covers a prepaid document: only the bill pauses its restart
+            prepaid = self.upload()
+            self.end(prepaid, Round.FAILED)
+        with now_at(2026, 12, 30):
+            self.assertEqual((self.figs().paused, self.figs().available_cents), ('bill_overdue', 9600))
+            for enc in (monthly, prepaid):
+                with self.subTest(method=enc.billable.method_at_upload):
+                    with self.assertRaises(billing.Refused) as refused, billing.restart_guard(enc):
+                        self.round(enc, 2, Round.QUEUED)
+                    self.assertEqual((refused.exception.message, refused.exception.code),
+                                     (billing.RESTART_PAUSED, 'bill_overdue'))
+                    self.assertFalse(Round.objects.filter(encounter=enc, number=2).exists())
+
     def test_a_closed_practices_restart_answers_its_closed_sentence_before_any_money_rule(self):
         # refutation BC-r1-2-1: a closed and paused practice read the funds pause, whose every remedy is refused
         # 'closed'; the call's own refusal (jobs.CLOSED_MESSAGE) answers it, as intake answers a closed upload first
