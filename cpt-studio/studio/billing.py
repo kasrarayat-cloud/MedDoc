@@ -74,8 +74,13 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   may refuse it while uploads are open (a prepaid document after a switch to pay as you go, or a price change), with
   its own sentence, RESTART_PREPAID_SHORT, and code 'funds'. A closed practice's restart meets the coding path's own
   closed refusal first.
-- **Lock order**: the account's row first, then the encounter's; never inside the coding path (the charge runs after
-  the round's commit).
+- **Lock order**: the account's row first, then the encounter's, and - at the commit - the practice's row (KEY SHARE:
+  an audit row's workspace key is deferred); never inside the coding path (the charge runs after the round's commit).
+  The practice's row stays last because decisions._locked takes the encounter, then the practice: a settle that took
+  the practice before the encounter deadlocked every member's decision on the document it settled (refutation
+  BC-r2-1-1). A whole-practice destruction (the practice, then its encounters) can still meet a settle of that
+  practice in a deadlock; Postgres then rolls one of them back whole - the destruction (NotDestroyed: run it again)
+  or the settle (logged; the sweep settles it, a destroyed document from its kept audit row).
 
 D358 and D461: nothing here reads a note's meaning or changes a code a coding review returned. Billing reads three
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
@@ -931,8 +936,9 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
 def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
     """Write what the document's rounds' ends owe: one not-charged row for each failed or cancelled round before its
     first round written done, and its one charge once a round is written done. Idempotent (the rows' keys); the account
-    is locked first, then the encounter. Reads each round's number, state and finished_at, and when the encounter's
-    code jobs carrying a stop request were made (whether a member stopped that round: "stopped", else "interrupted").
+    is locked first, then the encounter, and the practice's row at the commit (the module's Lock order). Reads each
+    round's number, state and finished_at, and when the encounter's code jobs carrying a stop request were made
+    (whether a member stopped that round: "stopped", else "interrupted").
     ``now`` is the charge's moment, which decides a monthly charge's bill - the clock read once the locks are held when
     it is None, as every caller leaves it (a sweep's own start may be minutes before its writes: refutation
     BC-r1-1-3). {'charged': n, 'not_charged': n}."""
@@ -1013,8 +1019,8 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
 
 def settle_soon(encounter_id) -> None:
     """studio.state.refresh's hook (transaction.on_commit, while billing is on): settle the document's charge or its
-    not-charged rows - the account locked first, then the encounter; idempotent; never raises into its caller (it logs
-    the error's class and leaves the work to the sweep)."""
+    not-charged rows - the account locked first, then the encounter, the practice's row at the commit; idempotent;
+    never raises into its caller (it logs the error's class and leaves the work to the sweep)."""
     if not enabled():
         return None
     try:

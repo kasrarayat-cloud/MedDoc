@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from studio import audit, billing, decisions, disposal, intake, models
 from tests.support import coding as f
+from tests.support import rounds as r
 
 Round = models.CodingRound
 
@@ -298,3 +299,56 @@ class RaceTests(TransactionTestCase):
         self.assertEqual(list(models.LedgerEntry.objects.filter(encounter=enc).values_list('kind', 'amount_cents')),
                          [('document_charge', -800)])
         self.assertEqual(billing.figures(account).held_cents, 0)
+
+    def test_a_settle_paused_before_its_encounter_lock_never_deadlocks_a_members_decision(self):
+        # refutation BC-r2-1-1: the settle takes the practice's row only at its commit (KEY SHARE, for the audit row's
+        # deferred workspace key) - after the encounter, as decisions._locked needs: the encounter, then the practice
+        # FOR UPDATE. The finding's proposed fix (the practice right after the account, before the encounter) made a
+        # member's decision on the document being settled deadlock; here it is recorded and nothing raises
+        enc = self.upload(self.reviewer)
+        now = timezone.now()
+        Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=now,
+                                                   codes=[r.row('45385', 'ready', line='L1')])
+        models.Job.objects.filter(encounter=enc).update(state=models.Job.SUCCEEDED, finished_at=now)
+        billing.settle_soon(enc.pk)  # charged: from here a settle of it locks and reads, and writes nothing
+        membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+        ready, go, out = threading.Event(), threading.Event(), {}
+
+        def before_the_encounter(execute, sql, params, many, context):
+            flat = ' '.join(sql.split()).upper()
+            if (not ready.is_set() and flat.startswith('SELECT') and 'FROM "STUDIO_ENCOUNTER"' in flat
+                    and flat.endswith(' FOR UPDATE')):
+                ready.set()
+                go.wait(25)
+            return execute(sql, params, many, context)
+
+        def settle():
+            try:
+                with connection.execute_wrapper(before_the_encounter):
+                    out['settle'] = billing._settle(enc.pk)
+            except Exception as exc:  # noqa: BLE001 - the race's outcome, compared below
+                out['settle'] = exc
+            finally:
+                connection.close()
+
+        def decide():
+            try:
+                out['decide'] = decisions.record(enc, self.reviewer, membership, round_number=1, line='L1',
+                                                 code='45385', action=decisions.REJECT, note='Synthetic reject').action
+            except Exception as exc:  # noqa: BLE001
+                out['decide'] = exc
+            finally:
+                connection.close()
+        settler = threading.Thread(target=settle)
+        settler.start()
+        self.assertTrue(ready.wait(25), 'the settle never reached its encounter lock')
+        decider = threading.Thread(target=decide)
+        decider.start()
+        decider.join(timeout=5)  # the account's lock alone is held: the decision never waits on the settle
+        go.set()
+        settler.join(timeout=60)
+        decider.join(timeout=60)
+        close_old_connections()
+        self.assertEqual((out.get('decide'), out.get('settle')), (decisions.REJECT, {'charged': 0, 'not_charged': 0}))
+        self.assertEqual(list(models.CodeDecision.objects.filter(encounter=enc).values_list('action', flat=True)),
+                         [decisions.REJECT])
