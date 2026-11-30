@@ -1,0 +1,1036 @@
+'use strict';
+// Lane CB's tests of the customer page's billing (studio/static/studio/billing.js; CONTRACT sections D and J, PLAN
+// section 3.2). The page's registry, its places and the browser's parts are fakes made here (lane CU builds the real
+// registry); the server's answers are hand-made, synthetic, and shaped exactly as ops/verification/customer-contract.json
+// holds them - the first test checks every sample against that file. Run: node --test tests/frontend/billing.test.cjs
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.join(__dirname, '..', '..');
+const billing = require('../../studio/static/studio/billing.js');
+const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'ops', 'verification', 'customer-contract.json'), 'utf8'));
+const DENYLIST = JSON.parse(fs.readFileSync(path.join(ROOT, 'ops', 'verification', 'customer-denylist.json'), 'utf8'));
+
+const WORKSPACE = 'fa000000-0000-4000-8000-000000000002';  // tests/fixtures/customer/session.json's practice
+const OTHER_WORKSPACE = 'fa000000-0000-4000-8000-0000000000ff';
+const DOC_ID = '9d2c1f0e-0000-4000-8000-000000000003';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+// --- samples, each as the contract file gives its type ------------------------------------------------------------
+
+function block(changes = {}) {
+  return { method: 'prepaid', price_cents: 800, balance_cents: 4000, held_cents: 800, credit_limit_cents: 1600,
+    credit_used_cents: 0, available_cents: 4800, documents_left: 6, state: 'ok', paused: null, can_upload: true,
+    can_act: true, bill: null, unpaid_bill: null, funds_request: null, ...changes };
+}
+
+function monthly(changes = {}) {
+  return block({ method: 'monthly', balance_cents: 0, held_cents: 0, credit_limit_cents: 0, available_cents: null,
+    documents_left: null, bill: bill(), ...changes });
+}
+
+function bill(changes = {}) {
+  return { period: '2026-11-01', documents: 2, amount_cents: 1600, paid_cents: 0, state: 'open', due_on: '2026-12-15',
+    pauses_on: '2026-12-30', ...changes };
+}
+
+function request(changes = {}) {
+  return { id: '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f', amount_cents: 8000, at: '2026-11-30T10:00:00Z', by: 'Dr. Owner',
+    answered: false, ...changes };
+}
+
+function row(changes = {}) {
+  return { id: '1', at: '2026-11-30T10:05:00Z', kind: 'document_charge', text: 'Document', detail: null,
+    document: { id: DOC_ID, title: 'Synthetic colonoscopy note' }, amount_cents: -800, on_bill: false, bill_period: null,
+    balance_after_cents: 3200, ...changes };
+}
+
+// Every kind of ledger row, with the text and detail the server writes for it (CONTRACT J2)
+function everyRow() {
+  return [
+    row(),
+    row({ id: '2', kind: 'not_charged', text: 'Not charged', detail: 'The coding review could not finish.', amount_cents: 0, balance_after_cents: null }),
+    row({ id: '3', kind: 'not_charged', text: 'Not charged', detail: 'The coding review was stopped.', amount_cents: 0, balance_after_cents: null }),
+    row({ id: '4', kind: 'not_charged', text: 'Not charged', detail: 'The coding review was interrupted.', amount_cents: 0, balance_after_cents: null }),
+    row({ id: '5', kind: 'payment', text: 'Payment received', detail: 'Bank transfer, 2026-1130-A', document: null, amount_cents: 8000, balance_after_cents: 4000 }),
+    row({ id: '6', kind: 'payment', text: 'Payment received', detail: 'Check, 10442', document: null, amount_cents: 4000, balance_after_cents: 12000 }),
+    row({ id: '7', kind: 'bonus', text: 'Bonus from CPT Studio', detail: 'A welcome bonus for a new practice. Thank you for joining.', document: null, amount_cents: 1600, balance_after_cents: 13600 }),
+    row({ id: '8', kind: 'refund', text: 'Refund from CPT Studio', detail: 'The service was down or slow.', amount_cents: 800, balance_after_cents: 14400 }),
+    row({ id: '9', kind: 'method_changed', text: 'Pay as you go started', document: null, amount_cents: 0, balance_after_cents: null }),
+    row({ id: '10', kind: 'method_changed', text: 'Prepaid balance started', document: null, amount_cents: 0, balance_after_cents: null }),
+    row({ id: '11', kind: 'funds_requested', text: 'Funds requested', detail: '$80.00, asked by Dr. Owner', document: null, amount_cents: 0, balance_after_cents: null }),
+    row({ id: '12', kind: 'credit_limit_changed', text: 'Credit limit changed by CPT Studio', detail: '$40.00', document: null, amount_cents: 0, balance_after_cents: null }),
+    row({ id: '13', kind: 'credit_limit_changed', text: 'Credit limit changed by CPT Studio', detail: 'Back to the limit your payments give', document: null, amount_cents: 0, balance_after_cents: null }),
+    row({ id: '14', kind: 'document_charge', text: 'Document', document: { id: null, title: 'A destroyed document' }, on_bill: true, bill_period: '2026-11-01', balance_after_cents: null }),
+  ];
+}
+
+function billingPage(changes = {}) {
+  return { billing: block(), ledger: [row()], next: null, bills: [], funds_requests: [], workspace: WORKSPACE, ...changes };
+}
+
+function session(billingValue = block(), changes = {}) {
+  return { user: { id: 'fa000000-0000-4000-8000-000000000001', label: 'Dr. Owner', initials: 'DO', actor_kind: 'human' },
+    workspace: { id: WORKSPACE, name: 'Gastroenterology', specialty: 'Gastroenterology' }, role: 'owner', can_review: true,
+    can_manage_team: true, acknowledgement: 'x', diagnosis_acknowledgement: 'x', counts: { documents: 1, queue: 0 },
+    billing: billingValue, ...changes };
+}
+
+// --- the page's parts: a place the page draws (its markup as written, its first element read from it), the
+// registry, the document, the location, a change watcher -------------------------------------------------------------
+
+function fakeElement(extra = {}) {
+  let html = '';
+  const element = {
+    writes: [], isConnected: true, open: false, attributes: {}, listeners: {}, dataset: {}, disabled: false, hidden: false,
+    textContent: '', focused: false,
+    get innerHTML() { return html; },
+    set innerHTML(value) { html = String(value); element.writes.push(html); },
+    get firstElementChild() {
+      const match = /^<([a-z]+)((?:\s[^>]*)?)>/i.exec(html);
+      if (!match) return null;
+      return { getAttribute: name => { const found = new RegExp(`\\s${name}="([^"]*)"`).exec(match[2]); return found ? found[1] : null; } };
+    },
+    setAttribute(name, value) { element.attributes[name] = String(value); },
+    toggleAttribute(name, on) { if (on) element.attributes[name] = ''; else delete element.attributes[name]; },
+    addEventListener(type, fn) { (element.listeners[type] ||= []).push(fn); },
+    showModal() { element.open = true; },
+    close() { element.open = false; },
+    focus() { element.focused = true; },
+    querySelector: () => null,
+    ...extra,
+  };
+  return element;
+}
+
+function harness({ start = session(), answers = [], agree = true, hash = '' } = {}) {
+  const calls = [];
+  const toasts = [];
+  const confirms = [];
+  const views = new Map();
+  const listeners = [];
+  const slots = new Map(billing.SLOTS.map(name => [name, fakeElement()]));
+  let current = start;
+  const registry = {
+    api: async (url, options) => {
+      calls.push({ url, options });
+      const answer = answers.shift();
+      if (!answer) throw new Error(`no answer was given for ${url}`);
+      if (answer.wait) await answer.wait;
+      if (answer.offline) throw new TypeError('Failed to fetch');
+      return { status: answer.status, body: answer.body };
+    },
+    session: () => current,
+    onSession: fn => listeners.push(fn),
+    registerView: (name, view) => views.set(name, view),
+    slot: name => slots.get(name) ?? null,
+    toast: text => toasts.push(text),
+    confirm: async text => { confirms.push(text); return typeof agree === 'function' ? agree(text) : agree; },
+  };
+  const appended = [];
+  const pageListeners = {};
+  const doc = {
+    body: { appendChild: element => appended.push(element) },
+    createElement: tag => Object.assign(fakeElement(), { tag }),
+    addEventListener: (type, fn) => { (pageListeners[type] ||= []).push(fn); },
+  };
+  const location = { hash };
+  const observers = [];
+  class Observer {
+    constructor(fn) { this.fn = fn; this.observing = false; observers.push(this); }
+    observe(target, options) { this.target = target; this.options = options; this.observing = true; }
+    disconnect() { this.observing = false; }
+  }
+  let byte = 0;
+  const random = count => Uint8Array.from({ length: count }, () => { byte = (byte + 37) & 0xff; return byte; });
+  const instance = billing.createBilling({ registry, document: doc, location, Observer, random });
+  const push = value => { current = value; listeners.forEach(fn => fn(value)); };
+  const changed = () => observers.filter(observer => observer.observing).forEach(observer => observer.fn([]));
+  return { instance, registry, calls, toasts, confirms, views, listeners, slots, page: doc, location, observers, appended,
+    pageListeners, push, changed, setSession: value => { current = value; } };
+}
+
+const settle = async (turns = 8) => { for (let turn = 0; turn < turns; turn += 1) await new Promise(resolve => setImmediate(resolve)); };
+
+// A form of the Add funds dialog: the typed amount, the amount ticked, and the parts the script writes to
+function fakeForm({ other = '', ticked = '8000' } = {}) {
+  const parts = {
+    'input[name="billingOther"]': { value: other },
+    'input[name="billingAmount"]:checked': ticked === null ? null : { value: ticked },
+    '.billing-error': fakeElement(),
+    '.billing-status': fakeElement(),
+    'button[type="submit"]': fakeElement(),
+  };
+  const form = { parts, querySelector: selector => (selector in parts ? parts[selector] : null) };
+  form.closest = selector => (selector === '[data-billing-form="funds"]' ? form : null);
+  return form;
+}
+
+function clickOn(dataset, { closest = '[data-billing-act]' } = {}) {
+  const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  const act = fakeElement({ dataset });
+  event.target = { closest: wanted => (wanted === closest ? act : null) };
+  return { event, act };
+}
+
+const funds = (body = {}) => ({ funds_request: request(), message: 'CPT Studio received your request for $80.00. It will send your practice the payment details.', ...body });
+
+// The text of markup as the walk's DOM scan reads it: every text node and the attributes it reads, entities undone
+const ATTRIBUTES = /\s(aria-[\w-]+|data-[\w-]+|title|alt|placeholder|value|label|href|src|action|download)="([^"]*)"/g;
+function unescape(text) {
+  return text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#x60;/g, '`').replace(/&amp;/g, '&');
+}
+function domTexts(markup) {
+  const texts = markup.replace(/<[^>]*>/g, '\n').split('\n').map(unescape).map(part => part.trim()).filter(Boolean);
+  for (const match of markup.matchAll(ATTRIBUTES)) texts.push(unescape(match[2]));
+  return texts;
+}
+
+// The phrases CONTRACT S0-7 allows the word in (lane RL adds them to the denylist's allowed list): the page's own two, and
+// the ledger row text the server writes for a credit limit change, shown as served
+const CREDIT_PHRASES = ['Credit limit changed by CPT Studio', 'Using credit:', 'credit limit'];
+function domHits(text) {
+  let cleaned = text;
+  for (const allowed of [...DENYLIST.allowed, ...CREDIT_PHRASES].sort((a, b) => b.length - a.length)) cleaned = cleaned.split(allowed).join(' ');
+  const hits = [];
+  for (const pattern of DENYLIST.patterns) {
+    if (!pattern.surfaces.includes('dom')) continue;
+    const regex = new RegExp(pattern.source, pattern.case_sensitive === true ? 'g' : 'gi');
+    for (const match of cleaned.matchAll(regex)) hits.push(`${pattern.id}: ${match[0]} in "${text}"`);
+  }
+  return hits;
+}
+
+// Every block the matrix below draws: each method, state, pause, role, credit in use, bills and requests
+function blocks() {
+  const list = [];
+  for (const canAct of [true, false]) {
+    list.push(block({ can_act: canAct }));
+    list.push(block({ can_act: canAct, state: 'low', documents_left: 1, available_cents: 1200, credit_used_cents: 400, balance_cents: 400 }));
+    list.push(block({ can_act: canAct, state: 'paused', paused: 'funds', available_cents: 400, documents_left: 0, can_upload: false, balance_cents: -1200, credit_used_cents: 2000 }));
+    list.push(block({ can_act: canAct, state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue', paid_cents: 800 }) }));
+    list.push(block({ can_act: canAct, credit_limit_cents: 0, credit_used_cents: 800, funds_request: request(), bill: bill({ state: 'open' }) }));
+    list.push(block({ can_act: canAct, funds_request: request({ answered: true }), unpaid_bill: bill({ state: 'due' }) }));
+    list.push(monthly({ can_act: canAct }));
+    list.push(monthly({ can_act: canAct, balance_cents: 1600, bill: null }));
+    list.push(monthly({ can_act: canAct, state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) }));
+    list.push(monthly({ can_act: canAct, unpaid_bill: bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' }) }));
+    list.push(block({ can_act: canAct, can_upload: false }));
+  }
+  return list;
+}
+
+function everyMarkup() {
+  const markups = [];
+  for (const one of blocks()) {
+    for (const name of billing.SLOTS) markups.push(billing.slotMarkup(name, one));
+    const read = billing.readPage(billingPage({ billing: one, ledger: everyRow(), next: 'c1', bills: [bill(), bill({ period: '2026-10-01', state: 'paid', paid_cents: 1600 }), bill({ state: 'overdue' }), bill({ state: 'due' })], funds_requests: [request(), request({ answered: true })] }));
+    markups.push(billing.viewMarkup(read), billing.viewMarkup(read, read.ledger, read.next, 'The server could not be reached. Check the connection and try again.'));
+    if (one.method === 'prepaid') markups.push(billing.fundsMarkup(one, null));
+    for (const method of ['prepaid', 'monthly']) markups.push(billing.methodConfirmText(one, method));
+  }
+  markups.push(billing.viewMarkup(billing.readPage(billingPage({ ledger: [] }))));
+  for (const text of [billing.OFF_TEXT, billing.LOADING_TEXT, billing.UNREADABLE_TEXT, billing.OTHER_PRACTICE_TEXT]) markups.push(billing.messageMarkup(text, true));
+  for (const status of [0, 400, 401, 403, 404, 409, 429, 500, 503]) markups.push(billing.answerText(status, null));
+  markups.push(billing.answerText(409, { error_code: 'client_outdated' }), billing.UNCONFIRMED_TEXT, billing.AMOUNT_HELP);
+  return markups;
+}
+
+// --- the contract ---------------------------------------------------------------------------------------------------
+
+test('every sample carries exactly the keys the contract file gives its type', () => {
+  const keys = type => Object.keys(type.keys).sort();
+  assert.deepEqual(Object.keys(block()).sort(), keys(CONTRACT.types.billing_session));
+  assert.deepEqual(Object.keys(monthly()).sort(), keys(CONTRACT.types.billing_session));
+  assert.deepEqual(Object.keys(bill()).sort(), keys(CONTRACT.types.bill));
+  assert.deepEqual(Object.keys(request()).sort(), keys(CONTRACT.types.funds_request));
+  for (const one of everyRow()) assert.deepEqual(Object.keys(one).sort(), keys(CONTRACT.types.ledger_row));
+  assert.deepEqual(Object.keys(row().document).sort(), keys(CONTRACT.types.ledger_document));
+  assert.deepEqual(Object.keys(billingPage()).sort(), keys(CONTRACT.billing));
+  assert.deepEqual(Object.keys(funds()).sort(), keys(CONTRACT.billing_funds_request));
+  assert.deepEqual(Object.keys({ billing: block(), message: 'x' }).sort(), keys(CONTRACT.billing_method));
+  assert.deepEqual(Object.keys(session()).sort(), keys(CONTRACT.session));
+  assert.deepEqual(CONTRACT.session.keys.billing, { ref: 'billing_session', nullable: true });
+  // the enumerations the script reads are the contract's own
+  assert.deepEqual(CONTRACT.types.billing_session.keys.method.enum, ['prepaid', 'monthly']);
+  assert.deepEqual(CONTRACT.types.billing_session.keys.state.enum, ['ok', 'low', 'paused']);
+  assert.deepEqual(CONTRACT.types.billing_session.keys.paused.enum, ['funds', 'bill_overdue']);
+  assert.deepEqual(CONTRACT.types.bill.keys.state.enum, ['open', 'due', 'overdue', 'paid']);
+  assert.deepEqual(CONTRACT.billing_refused.keys.details.keys.billing.enum, ['funds', 'bill_overdue']);
+});
+
+// --- money as the page shows it -------------------------------------------------------------------------------------
+
+test('money: zero, negative, $2,000.00, one cent and large figures format correctly', () => {
+  const cases = [[0, '$0.00'], [-0, '$0.00'], [1, '$0.01'], [-1, '−$0.01'], [99, '$0.99'], [100, '$1.00'], [800, '$8.00'],
+    [-800, '−$8.00'], [-2400, '−$24.00'], [100000, '$1,000.00'], [200000, '$2,000.00'], [123456789, '$1,234,567.89'],
+    [-123456789, '−$1,234,567.89'], [Number.MAX_SAFE_INTEGER, '$90,071,992,547,409.91'], [Number.MIN_SAFE_INTEGER, '−$90,071,992,547,409.91']];
+  for (const [cents, shown] of cases) assert.equal(billing.money(cents), shown, String(cents));
+  assert.equal(billing.MINUS, '−');
+});
+
+test('money: a value that is not a whole number of cents is never shown as a figure', () => {
+  for (const value of ['800', '8.00', 8.5, 0.1, NaN, Infinity, -Infinity, 2 ** 53, -(2 ** 53), null, undefined, true, [800], { cents: 800 }]) {
+    assert.equal(billing.money(value), '', String(value));
+    assert.equal(billing.signedMoney(value), '', String(value));
+  }
+});
+
+test('a ledger amount reads with its sign, "none" for nothing, and "on the monthly bill" when it is on a bill', () => {
+  assert.equal(billing.signedMoney(8000), '+$80.00');
+  assert.equal(billing.signedMoney(-800), '−$8.00');
+  assert.equal(billing.signedMoney(0), '');
+  const charge = billing.ledgerRow(row());
+  assert.match(charge, /<span class="billing-amount">−\$8\.00<\/span>/);
+  assert.match(charge, /data-label="Balance after" class="billing-r">\$32\.00</);
+  const payment = billing.ledgerRow(row({ amount_cents: 8000, document: null }));
+  assert.match(payment, /<span class="billing-amount billing-plus">\+\$80\.00<\/span>/);
+  const nothing = billing.ledgerRow(row({ kind: 'not_charged', amount_cents: 0, balance_after_cents: null }));
+  assert.match(nothing, /<span class="billing-muted">none<\/span>/);
+  assert.match(nothing, /data-label="Balance after" class="billing-r"><\/td>/);
+  const onBill = billing.ledgerRow(row({ on_bill: true, bill_period: '2026-11-01', balance_after_cents: null }));
+  assert.match(onBill, /−\$8\.00<\/span><span class="billing-sub">on the monthly bill<\/span>/);
+  assert.doesNotMatch(billing.ledgerRow(row()), /on the monthly bill/);
+  // an amount that is not a figure is left blank - never "none", never a number of the page's own
+  const unreadable = billing.ledgerRow(row({ amount_cents: '-800', balance_after_cents: 1.5 }));
+  assert.doesNotMatch(unreadable, /none|\$/);
+});
+
+test('the documents count, the days and the times read as the page writes them', () => {
+  assert.deepEqual([0, 1, 2, 50].map(billing.documentsText), ['0 documents', '1 document', '2 documents', '50 documents']);
+  for (const value of [-1, 1.5, '3', null]) assert.equal(billing.documentsText(value), '');
+  assert.equal(billing.dayText('2026-12-15'), '15 December 2026');
+  assert.equal(billing.monthText('2026-11-01'), 'November 2026');
+  assert.equal(billing.whenText('2026-11-30T10:05:00Z'), '30 Nov 2026, 10:05 UTC');
+  for (const value of ['2026-02-30', '2026-13-01', 'today', null]) assert.equal(billing.dayText(value), '');
+  assert.equal(billing.whenText('not a time'), '');
+});
+
+// --- the server's figures and states, never the page's -------------------------------------------------------------
+
+test('a block is read strictly: one that is not shaped as the contract gives draws no figure', () => {
+  assert.equal(billing.readBlock(null), null);
+  assert.equal(billing.readBlock(undefined), null);
+  for (const good of [block(), monthly(), block({ bill: bill(), unpaid_bill: bill({ state: 'overdue' }), funds_request: request() })]) {
+    assert.equal(billing.readBlock(good), good);
+  }
+  const broken = [
+    'a block', [block()], block({ method: 'card' }), block({ state: 'warning' }), block({ paused: 'card' }),
+    block({ price_cents: '800' }), block({ price_cents: 0 }), block({ balance_cents: 40.5 }), block({ held_cents: null }),
+    block({ credit_limit_cents: undefined }), block({ credit_used_cents: '0' }), block({ available_cents: 4800.5 }),
+    block({ documents_left: -1 }), block({ documents_left: '6' }), block({ can_upload: 'yes' }), block({ can_act: 1 }),
+    block({ bill: { period: '2026-11-01' } }), block({ unpaid_bill: bill({ state: 'late' }) }),
+    block({ funds_request: request({ answered: 'no' }) }), block({ bill: bill({ due_on: '15 December' }) }),
+    // a prepaid practice is always shown what is available and how many documents it is: both are its figures
+    block({ available_cents: null }), block({ documents_left: null }),
+  ];
+  for (const value of broken) {
+    const read = billing.readBlock(value);
+    assert.equal(read, billing.UNREADABLE, JSON.stringify(value));
+    for (const name of billing.SLOTS) assert.doesNotMatch(billing.slotMarkup(name, read), /\$|document|paused/i, name);
+  }
+});
+
+test('the page never computes a figure: available, documents left, balance, held and limit are the server\'s own', () => {
+  // figures that do not add up (balance - held + limit is $17.00, not $9,999.99; $9,999.99 is 1,249 documents, not 7):
+  // the page shows what the server says, and never a figure of its own
+  const odd = block({ balance_cents: 100, held_cents: 0, credit_limit_cents: 1600, available_cents: 999999, documents_left: 7, credit_used_cents: 0 });
+  const shown = [billing.slotMarkup('billingLine', odd), billing.slotMarkup('uploadPrice', odd), billing.prepaidSummary(odd)].join('\n');
+  assert.match(shown, /\$9,999\.99/);
+  assert.match(shown, /7 documents/);
+  assert.match(billing.prepaidSummary(odd), /data-billing-figure="balance">\$1\.00</);
+  assert.match(billing.prepaidSummary(odd), /data-billing-figure="held">\$0\.00</);
+  assert.match(billing.prepaidSummary(odd), /data-billing-figure="limit">\$16\.00</);
+  assert.doesNotMatch(shown, /\$17\.00|1,249|1249/);
+  // a monthly bill's amount and documents are the bill's own, never price x documents
+  const monthlyOdd = monthly({ bill: bill({ documents: 3, amount_cents: 1700 }) });
+  assert.match(billing.monthlySummary(monthlyOdd), /data-billing-figure="bill">\$17\.00<\/b> <span class="billing-muted">3 documents at \$8\.00/);
+  assert.doesNotMatch(billing.monthlySummary(monthlyOdd), /\$24\.00/);
+});
+
+test('the low and paused states follow the server\'s state key, never a page threshold', () => {
+  // one document left, but the server says ok: no low notice, no warning colour
+  const ok = block({ documents_left: 1, available_cents: 800, state: 'ok' });
+  assert.equal(billing.noticesMarkup(ok), '');
+  assert.doesNotMatch(billing.lineMarkup(ok), /billing-warn|billing-bad/);
+  // forty documents left, and the server says low: the low notice, with its figure
+  const low = block({ documents_left: 40, available_cents: 32000, state: 'low' });
+  assert.match(billing.noticesMarkup(low), /data-billing-notice="low"><p><b>What is available is low: 40 documents left\.<\/b>/);
+  assert.match(billing.lineMarkup(low), /class="billing-line billing-warn"/);
+  // plenty available, and the server says paused for funds: paused
+  const paused = block({ state: 'paused', paused: 'funds', available_cents: 5000, documents_left: 6, can_upload: false });
+  assert.match(billing.noticesMarkup(paused), /data-billing-notice="paused"/);
+  assert.match(billing.lineMarkup(paused), /class="billing-line billing-bad".*no upload possible/);
+  assert.match(billing.priceMarkup(paused), /<b>Uploads are paused\.<\/b>/);
+  // nothing available, and the server says ok: no pause is claimed
+  const empty = block({ available_cents: 0, documents_left: 0, state: 'ok' });
+  assert.doesNotMatch([billing.noticesMarkup(empty), billing.lineMarkup(empty), billing.priceMarkup(empty)].join(''), /paused|no upload possible|billing-bad/);
+  // can_upload false while the server's state is ok: the price only, and no reason the page made up
+  const notAdmitted = block({ can_upload: false });
+  assert.equal(billing.priceMarkup(notAdmitted), '<p class="billing-price"><b>The price of this document is $8.00.</b></p>');
+});
+
+test('why uploads are paused follows the server\'s pause reason', () => {
+  const funds = block({ state: 'paused', paused: 'funds', available_cents: 400, documents_left: 0, can_upload: false });
+  const notice = billing.noticesMarkup(funds);
+  assert.match(notice, /<b>Uploads, and retries of documents not yet charged, are paused\.<\/b> What is available is below the price of one document\./);
+  assert.match(billing.priceMarkup(funds), /What is available is <b class="billing-figure" data-billing-figure="available">\$4\.00<\/b>, and the price of one document is <b class="billing-figure" data-billing-figure="price">\$8\.00<\/b>\./);
+  const bills = block({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) });
+  assert.match(billing.noticesMarkup(bills), /A monthly bill is unpaid past its due date\. Uploads start again once CPT Studio records its payment\. The bill for November 2026, \$16\.00, was due on 15 December 2026\./);
+  assert.doesNotMatch(billing.noticesMarkup(bills), /below the price/);
+  // already paused: no pause still to come is named; overdue and not yet paused: the day it would pause
+  assert.doesNotMatch(billing.noticesMarkup(bills), /If it is still unpaid/);
+  assert.match(billing.noticesMarkup(monthly({ unpaid_bill: bill({ state: 'overdue' }) })), /data-billing-notice="bill"><p>The bill for November 2026, \$16\.00, was due on 15 December 2026\. If it is still unpaid on 30 December 2026, uploads pause until CPT Studio records its payment\./);
+  assert.match(billing.billsMarkup([bill({ state: 'overdue' })]), /Overdue: uploads pause from 30 December 2026 while it is unpaid/);
+  assert.match(billing.priceMarkup(bills), /A monthly bill is unpaid past its due date/);
+  assert.match(billing.lineMarkup(bills), /<b>Uploads paused<\/b>: a monthly bill is unpaid/);
+  // the plan's R4-14 sentence heads every paused notice
+  assert.equal(billing.PAUSED_HEAD, 'Uploads, and retries of documents not yet charged, are paused.');
+});
+
+test('"Using credit: $X of $Y" shows while the server\'s credit in use is above zero, never capped at the limit', () => {
+  const lowered = block({ credit_limit_cents: 0, credit_used_cents: 800, balance_cents: 0, held_cents: 800, available_cents: -800, documents_left: 0, state: 'paused', paused: 'funds', can_upload: false });
+  for (const markup of [billing.noticesMarkup(lowered), billing.prepaidSummary(lowered)]) assert.match(markup, /Using credit: \$8\.00 of \$0\.00\./);
+  const over = block({ credit_limit_cents: 1600, credit_used_cents: 2400 });
+  assert.match(billing.prepaidSummary(over), /Using credit: \$24\.00 of \$16\.00\./);
+  assert.match(billing.priceMarkup(block({ credit_used_cents: 400 })), /Using credit: \$4\.00 of \$16\.00\./);
+  for (const used of [0, -100]) {
+    const none = block({ credit_used_cents: used });
+    assert.doesNotMatch([billing.noticesMarkup(none), billing.prepaidSummary(none), billing.priceMarkup(none)].join(''), /Using credit/);
+  }
+});
+
+test('the sidebar line says what the server says: available and documents, pay as you go, or paused', () => {
+  assert.equal(billing.lineMarkup(block()), '<a class="billing-line" href="#billing" data-billing-state="ok"><b class="billing-figure" data-billing-figure="available">$48.00</b> available, 6 documents</a>');
+  assert.equal(billing.lineMarkup(monthly()), '<a class="billing-line" href="#billing" data-billing-state="ok">Pay as you go, <b class="billing-figure" data-billing-figure="price">$8.00</b> a document</a>');
+  assert.match(billing.lineMarkup(block({ available_cents: -400, documents_left: 0, state: 'paused', paused: 'funds' })), />−\$4\.00<\/b> available, no upload possible</);
+});
+
+test('the upload price line names the price, how it is paid, and the server\'s figures', () => {
+  assert.equal(billing.priceMarkup(block()), '<p class="billing-price"><b>The price of this document is $8.00.</b> It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish. Available: <b class="billing-figure" data-billing-figure="available">$48.00</b>, enough for 6 documents.</p>');
+  assert.equal(billing.priceMarkup(monthly()), "<p class=\"billing-price\"><b>The price of this document is $8.00.</b> It is added to this month's bill when its first coding review finishes.</p>");
+  assert.match(billing.priceMarkup(monthly({ balance_cents: 1600 })), /Your balance of <b class="billing-figure" data-billing-figure="balance">\$16\.00<\/b> is used first when it covers the price\./);
+  assert.match(billing.priceMarkup(block({ documents_left: 0, available_cents: 0, state: 'ok' })), /not enough for one document/);
+  // the owner is told to add funds, anyone else to ask an owner; neither line is a link inside the upload dialog
+  const paused = { state: 'paused', paused: 'funds', available_cents: 0, documents_left: 0, can_upload: false };
+  assert.match(billing.priceMarkup(block({ ...paused, can_act: true })), /Add funds in Billing first\./);
+  assert.match(billing.priceMarkup(block({ ...paused, can_act: false })), /Ask one of your practice&#x27;s owners to add funds\./);
+  assert.doesNotMatch(billing.priceMarkup(block({ ...paused, can_act: true })), /<a /);
+});
+
+// --- who acts -------------------------------------------------------------------------------------------------------
+
+test('owners act and everyone else reads: the server\'s can_act decides, never the page\'s role', () => {
+  const read = can => billing.viewMarkup(billing.readPage(billingPage({ billing: block({ can_act: can }) })));
+  const owner = read(true);
+  assert.match(owner, /data-billing-act="add-funds">Add funds<\/button>/);
+  assert.match(owner, /data-billing-act="method" data-method="monthly">Switch to this<\/button>/);
+  assert.doesNotMatch(owner, /data-billing-notice="read-only"/);
+  const reader = read(false);
+  assert.doesNotMatch(reader, /data-billing-act="add-funds"|data-billing-act="method"/);
+  assert.match(reader, /data-billing-notice="read-only"><p>Only your practice&#x27;s owners can add funds or change the method\. You can read everything here\.<\/p>/);
+  // a monthly practice's owner switches but adds no funds (the server refuses a request for one: J4)
+  const monthlyOwner = billing.viewMarkup(billing.readPage(billingPage({ billing: monthly() })));
+  assert.doesNotMatch(monthlyOwner, /data-billing-act="add-funds"/);
+  assert.match(monthlyOwner, /data-method="prepaid">Switch to this/);
+  // the low notice's fix: the owner's link, or the sentence to everyone else
+  assert.match(billing.noticesMarkup(block({ state: 'low', documents_left: 2 })), /<a href="#billing" data-billing-act="add-funds">Add funds<\/a>/);
+  assert.match(billing.noticesMarkup(block({ state: 'low', documents_left: 2, can_act: false })), /Ask one of your practice&#x27;s owners to add funds\./);
+  assert.match(billing.noticesMarkup(monthly({ state: 'low', documents_left: 2 })), /Ask one of your practice&#x27;s owners to add funds\./);
+});
+
+test('a session whose role is owner but whose block says can_act false acts on nothing', async () => {
+  const ui = harness({ start: session(block({ can_act: false }), { role: 'owner', can_manage_team: true }) });
+  ui.instance.start();
+  assert.equal(ui.instance.openFunds(), false);
+  assert.equal(ui.appended.length, 0);
+  await ui.instance.switchMethod('monthly', fakeElement());
+  await ui.instance.submitFunds(fakeForm());
+  assert.deepEqual([ui.calls.length, ui.confirms.length], [0, 0]);
+  // and a viewer's session whose block says can_act true: the server's word stands
+  const viewer = harness({ start: session(block({ can_act: true }), { role: 'viewer', can_review: false }) });
+  viewer.instance.start();
+  assert.equal(viewer.instance.openFunds(), true);
+});
+
+// --- adding funds ---------------------------------------------------------------------------------------------------
+
+test('the four amounts are whole documents at the server\'s price, ten chosen first', () => {
+  assert.deepEqual(billing.fundsChoices(800), [{ documents: 5, cents: 4000 }, { documents: 10, cents: 8000 }, { documents: 25, cents: 20000 }, { documents: 50, cents: 40000 }]);
+  assert.deepEqual(billing.fundsChoices(1000).map(choice => choice.cents), [5000, 10000, 25000, 50000]);
+  assert.deepEqual(billing.fundsChoices('800'), []);
+  const markup = billing.fundsMarkup(block(), null);
+  assert.deepEqual([...markup.matchAll(/value="(\d+)"( checked)?/g)].map(match => [match[1], Boolean(match[2])]),
+    [['4000', false], ['8000', true], ['20000', false], ['40000', false]]);
+  assert.match(markup, /<b>\$40\.00<\/b><small>5 documents<\/small>/);
+  assert.match(markup, /<p class="billing-kicker">Prepaid balance, \$8\.00 per document<\/p>/);
+  assert.match(markup, /placeholder="A multiple of \$8\.00"/);
+  assert.match(billing.fundsMarkup(block({ price_cents: 1000 }), null), /value="10000" checked/);
+  assert.match(billing.fundsMarkup(block(), 20000), /value="20000" checked/);
+  assert.doesNotMatch(billing.fundsMarkup(block(), 20000), /value="8000" checked/);
+});
+
+test('an amount typed in dollars is read as cents, and anything else is not an amount', () => {
+  const cases = [['80', 8000], ['$80', 8000], [' 80 ', 8000], ['80.5', 8050], ['80.05', 8005], ['1,000', 100000], ['$2,000.00', 200000], ['0', 0], ['8', 800]];
+  for (const [typed, cents] of cases) assert.equal(billing.parseDollars(typed), cents, typed);
+  for (const typed of ['', 'eighty', '-8', '8.123', '1e3', '0x50', '80$', '1,00', '12345678', '8.']) assert.equal(billing.parseDollars(typed), null, typed);
+});
+
+test('a double click starts one request, and the request carries a fresh version-4 client key', async () => {
+  let release;
+  const ui = harness({ answers: [{ status: 201, body: funds(), wait: new Promise(resolve => { release = resolve; }) }, { status: 200, body: billingPage() }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  const form = fakeForm();
+  const first = ui.instance.submitFunds(form);
+  const second = ui.instance.submitFunds(form);
+  await settle();
+  assert.equal(ui.calls.length, 1, 'the second click started nothing');
+  assert.equal(form.parts['button[type="submit"]'].disabled, true);
+  release();
+  await Promise.all([first, second]);
+  await settle();
+  const post = ui.calls[0];
+  assert.deepEqual([post.url, post.options.method], [billing.FUNDS_URL, 'POST']);
+  assert.deepEqual(Object.keys(post.options.json), ['amount_cents', 'client_key']);
+  assert.equal(post.options.json.amount_cents, 8000);
+  assert.match(post.options.json.client_key, UUID);
+});
+
+
+test('a request sent again after its answer was lost carries the same client key; any answer the server gives ends it', async () => {
+  const ui = harness({ answers: [{ offline: true }, { status: 502, body: null }, { status: 201, body: funds() }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  const form = fakeForm();
+  await ui.instance.submitFunds(form);
+  assert.equal(form.parts['.billing-error'].textContent, billing.OFFLINE_TEXT);
+  await ui.instance.submitFunds(form);
+  await ui.instance.submitFunds(form);
+  const keys = ui.calls.map(call => call.options.json.client_key);
+  assert.equal(new Set(keys).size, 1, 'the same request each time');
+  assert.equal(ui.toasts.at(-1), funds().message);
+  // the next request is a new one
+  const next = harness({ answers: [{ status: 400, body: { error: 'Give an amount between $8 and $2,000, a multiple of $8.' } }, { status: 201, body: funds() }] });
+  next.instance.start();
+  next.instance.openFunds();
+  const form2 = fakeForm();
+  await next.instance.submitFunds(form2);
+  assert.equal(form2.parts['.billing-error'].textContent, 'Give an amount between $8 and $2,000, a multiple of $8.');
+  await next.instance.submitFunds(form2);
+  assert.notEqual(next.calls[0].options.json.client_key, next.calls[1].options.json.client_key, 'a refused request ends; the next is new');
+});
+
+test('another amount is another request: a new client key', async () => {
+  const ui = harness({ answers: [{ offline: true }, { offline: true }, { offline: true }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+  await ui.instance.submitFunds(fakeForm({ ticked: '20000' }));
+  await ui.instance.submitFunds(fakeForm({ other: '1,000' }));
+  const sent = ui.calls.map(call => call.options.json);
+  assert.deepEqual(sent.map(item => item.amount_cents), [8000, 20000, 100000]);
+  assert.equal(new Set(sent.map(item => item.client_key)).size, 3);
+});
+
+test('an answer of 2xx that does not confirm the request keeps its key, so a resend reaches the same request', async () => {
+  const ui = harness({ answers: [{ status: 201, body: { message: 'x' } }, { status: 200, body: funds() }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  const form = fakeForm();
+  await ui.instance.submitFunds(form);
+  assert.equal(form.parts['.billing-error'].textContent, billing.UNCONFIRMED_TEXT);
+  assert.equal(ui.toasts.length, 0);
+  await ui.instance.submitFunds(form);
+  assert.equal(ui.calls[0].options.json.client_key, ui.calls[1].options.json.client_key);
+});
+
+test('an amount that cannot be read is not sent', async () => {
+  const ui = harness();
+  ui.instance.start();
+  ui.instance.openFunds();
+  for (const form of [fakeForm({ other: 'eighty' }), fakeForm({ ticked: null }), fakeForm({ ticked: '8001' })]) {
+    await ui.instance.submitFunds(form);
+    assert.equal(form.parts['.billing-error'].textContent, billing.AMOUNT_HELP);
+  }
+  assert.equal(ui.calls.length, 0);
+});
+
+test('the server\'s refusal sentence is shown as served', async () => {
+  const sentences = [[403, "Only your practice's owners can add funds."], [400, 'Give an amount between $8 and $2,000, a multiple of $8.'],
+    [409, 'A practice that pays by monthly bill does not add funds.'], [503, 'This could not be recorded, so nothing was shown.']];
+  for (const [status, error] of sentences) {
+    const ui = harness({ answers: [{ status, body: { error, details: {} } }] });
+    ui.instance.start();
+    ui.instance.openFunds();
+    const form = fakeForm();
+    await ui.instance.submitFunds(form);
+    assert.equal(form.parts['.billing-error'].textContent, error, String(status));
+    assert.equal(form.parts['.billing-error'].hidden, false);
+    assert.equal(ui.toasts.length, 0);
+  }
+  // a code meant for the page, never a sentence, is not shown
+  assert.equal(billing.answerText(429, { error: 'rate_limited', retry_after: 30 }), 'Too many requests in a short time. Wait a moment and try again.');
+  assert.equal(billing.answerText(409, { error_code: 'client_outdated' }), billing.OUTDATED_TEXT);
+});
+
+test('a confirmed request closes the dialog, shows the server\'s message and reads the view again', async () => {
+  const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 201, body: funds() }, { status: 200, body: billingPage({ billing: block({ funds_request: request() }) }) }] });
+  ui.instance.start();
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  ui.instance.openFunds();
+  const dialog = ui.appended[0];
+  assert.equal(dialog.open, true);
+  await ui.instance.submitFunds(fakeForm());
+  assert.equal(dialog.open, false);
+  assert.deepEqual(ui.toasts, [funds().message]);
+  assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, billing.FUNDS_URL, billing.BILLING_URL]);
+  assert.match(slot.innerHTML, /data-billing-notice="request"><p>CPT Studio received your request for \$80\.00 on 30 Nov 2026, 10:00 UTC\./);
+});
+
+test('the dialog is made once, named, and cannot be closed while a request is being sent', async () => {
+  let release;
+  const ui = harness({ answers: [{ status: 201, body: funds(), wait: new Promise(resolve => { release = resolve; }) }] });
+  ui.instance.start();
+  assert.equal(ui.instance.openFunds(), true);
+  assert.equal(ui.instance.openFunds(), true);
+  assert.equal(ui.appended.length, 1);
+  const dialog = ui.appended[0];
+  assert.deepEqual([dialog.tag, dialog.id, dialog.attributes['aria-labelledby']], ['dialog', billing.DIALOG_ID, 'billingFundsTitle']);
+  assert.match(dialog.innerHTML, /<h2 id="billingFundsTitle">Add funds<\/h2>/);
+  const sending = ui.instance.submitFunds(fakeForm());
+  const cancel = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+  dialog.listeners.cancel[0](cancel);
+  assert.equal(cancel.defaultPrevented, true, 'Escape does not close it mid-request');
+  ui.instance.closeFunds();
+  assert.equal(dialog.open, true);
+  release();
+  await sending;
+  assert.equal(dialog.open, false);
+});
+
+test('an open Add funds dialog closes once a new block no longer lets this member add funds', () => {
+  for (const next of [block({ can_act: false }), monthly(), null, 'broken']) {
+    const ui = harness();
+    ui.instance.start();
+    ui.instance.openFunds();
+    assert.equal(ui.appended[0].open, true);
+    ui.push(session(next));
+    assert.equal(ui.appended[0].open, false, JSON.stringify(next));
+  }
+  // a new block that still lets the owner add funds leaves it open
+  const ui = harness();
+  ui.instance.start();
+  ui.instance.openFunds();
+  ui.push(session(block({ balance_cents: 100 })));
+  assert.equal(ui.appended[0].open, true);
+});
+
+test('only a prepaid practice\'s owner opens Add funds', () => {
+  for (const [value, opens] of [[block(), true], [block({ can_act: false }), false], [monthly(), false], [null, false], ['broken', false]]) {
+    const ui = harness({ start: session(value) });
+    ui.instance.start();
+    assert.equal(ui.instance.openFunds(), opens, JSON.stringify(value));
+  }
+});
+
+// --- the method ---------------------------------------------------------------------------------------------------
+
+test('the method switches only after the member agrees, and shows the server\'s message', async () => {
+  const declined = harness({ agree: false });
+  declined.instance.start();
+  await declined.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual([declined.confirms.length, declined.calls.length], [1, 0]);
+  const switched = monthly();
+  const agreed = harness({ answers: [{ status: 200, body: { billing: switched, message: 'Your method is now pay as you go.' } }] });
+  agreed.instance.start();
+  await agreed.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual(agreed.calls.map(call => [call.url, call.options]), [[billing.METHOD_URL, { method: 'POST', json: { method: 'monthly' } }]]);
+  assert.deepEqual(agreed.toasts, ['Your method is now pay as you go.']);
+  // the places are drawn from the answer's block
+  assert.match(agreed.slots.get('billingLine').innerHTML, /Pay as you go/);
+});
+
+test('a double click on Switch asks once and sends once; the same method or an unknown one is never sent', async () => {
+  let agree;
+  const ui = harness({ agree: () => new Promise(resolve => { agree = resolve; }), answers: [{ status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }] });
+  ui.instance.start();
+  const button = fakeElement();
+  const first = ui.instance.switchMethod('monthly', button);
+  const second = ui.instance.switchMethod('monthly', button);
+  await settle();
+  assert.equal(ui.confirms.length, 1);
+  assert.equal(button.disabled, true);
+  agree(true);
+  await Promise.all([first, second]);
+  assert.equal(ui.calls.length, 1);
+  assert.equal(button.disabled, false);
+  for (const method of ['monthly', 'card', '']) {
+    await ui.instance.switchMethod(method, fakeElement());
+  }
+  assert.deepEqual([ui.confirms.length, ui.calls.length], [1, 1]);
+});
+
+test('a refused switch shows the server\'s sentence and changes nothing on the page', async () => {
+  const ui = harness({ answers: [{ status: 409, body: { error: 'This practice is closed, so its account cannot be changed.', details: {} } }] });
+  ui.instance.start();
+  const before = ui.slots.get('billingLine').innerHTML;
+  await ui.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual(ui.toasts, ['This practice is closed, so its account cannot be changed.']);
+  assert.equal(ui.slots.get('billingLine').innerHTML, before);
+});
+
+test('the switch\'s sentences say what changes, from the server\'s figures', () => {
+  assert.equal(billing.methodConfirmText(block(), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC). Your balance of $40.00 is used first when it covers the price.');
+  assert.equal(billing.methodConfirmText(block({ balance_cents: -400 }), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC).');
+  assert.equal(billing.methodConfirmText(monthly(), 'prepaid'), "Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document. The $16.00 on this month's bill is still due on 15 December 2026.");
+  assert.equal(billing.methodConfirmText(monthly({ bill: null }), 'prepaid'), 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.');
+});
+
+// --- billing off: release 3's page -----------------------------------------------------------------------------------
+
+test('while billing is off nothing is drawn, asked, registered or watched', async () => {
+  // the session's billing null, undefined, or absent (a session of release 3's server), or no session yet
+  const absent = session(null);
+  delete absent.billing;
+  for (const start of [session(null), { ...session(null), billing: undefined }, absent, null]) {
+    const ui = harness({ start });
+    assert.equal(ui.instance.start(), true);
+    ui.push(start);
+    ui.changed();
+    await settle();
+    assert.equal(ui.views.size, 0, 'no view registered');
+    assert.equal(ui.calls.length, 0, 'nothing asked');
+    assert.equal(ui.observers.length, 0, 'nothing watched');
+    assert.equal(ui.appended.length, 0, 'nothing added to the page');
+    for (const [name, slot] of ui.slots) assert.deepEqual(slot.writes, [], `${name} untouched`);
+    const { event } = clickOn({ billingAct: 'add-funds' });
+    ui.pageListeners.click[0](event);
+    assert.deepEqual([ui.appended.length, ui.location.hash, event.defaultPrevented], [0, '', false], 'a click is the page\'s own');
+  }
+});
+
+test('billing turned on draws every place, and turned off again takes away what it drew', async () => {
+  const ui = harness({ start: session(null) });
+  ui.instance.start();
+  ui.push(session(block()));
+  assert.deepEqual([...ui.views.keys()], ['billing']);
+  assert.equal(ui.views.get('billing').title, 'Billing');
+  assert.equal(ui.observers.length, 1);
+  assert.equal(ui.observers[0].observing, true);
+  assert.deepEqual(ui.observers[0].options, { childList: true, subtree: true });
+  for (const [name, slot] of ui.slots) assert.match(slot.innerHTML, new RegExp(`^<(span|div) class="billing-slot" data-billing-slot="${name}"`), name);
+  ui.push(session(null));
+  for (const [name, slot] of ui.slots) assert.equal(slot.innerHTML, '', name);
+  assert.equal(ui.observers[0].observing, false);
+  // the view, reached while off, asks nothing
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /Billing is not on for this practice\./);
+  assert.equal(ui.calls.length, 0);
+});
+
+test('a place the page draws again, or empties, is drawn again; one already drawn is left alone', () => {
+  const ui = harness();
+  ui.instance.start();
+  const overview = ui.slots.get('overviewBilling');
+  const writes = overview.writes.length;
+  ui.changed();
+  ui.changed();
+  assert.equal(overview.writes.length, writes, 'drawn once for this block');
+  // the page drew the Overview again: a new, empty place
+  const fresh = fakeElement();
+  ui.slots.set('overviewBilling', fresh);
+  ui.changed();
+  assert.match(fresh.innerHTML, /data-billing-slot="overviewBilling"/);
+  // the page emptied the place it had
+  fresh.innerHTML = '';
+  ui.changed();
+  assert.match(fresh.innerHTML, /data-billing-slot="overviewBilling"/);
+  // a new block draws every place again
+  const before = ui.slots.get('billingLine').writes.length;
+  ui.push(session(block({ state: 'low', documents_left: 2, available_cents: 1600 })));
+  assert.equal(ui.slots.get('billingLine').writes.length, before + 1);
+  assert.match(ui.slots.get('billingLine').innerHTML, /2 documents/);
+  // the same block again draws nothing
+  ui.push(session(block({ state: 'low', documents_left: 2, available_cents: 1600 })));
+  assert.equal(ui.slots.get('billingLine').writes.length, before + 1);
+});
+
+test('a block that cannot be read draws no figure in any place', () => {
+  const ui = harness({ start: session(block({ price_cents: '800' })) });
+  ui.instance.start();
+  for (const [name, slot] of ui.slots) {
+    assert.match(slot.innerHTML, /hidden><\/(span|div)>$/, name);
+    assert.doesNotMatch(slot.innerHTML, /\$/, name);
+  }
+});
+
+test('the script does nothing without the page\'s registry', () => {
+  for (const registry of [undefined, null, {}, { api() {}, session() {} }]) {
+    const instance = billing.createBilling({ registry, document: { addEventListener() { throw new Error('touched'); } }, location: { hash: '' } });
+    assert.equal(instance.start(), false);
+  }
+});
+
+// --- the Billing view -----------------------------------------------------------------------------------------------
+
+test('the view reads GET /api/billing and draws the server\'s summary, ledger, bills and requests', async () => {
+  const answer = billingPage({ ledger: everyRow(), bills: [bill({ state: 'paid', paid_cents: 1600 })], funds_requests: [request({ answered: true })] });
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: answer }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  const drawing = shown.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /Loading billing…/);
+  await drawing;
+  assert.deepEqual(shown.calls.map(call => [call.url, call.options]), [[billing.BILLING_URL, undefined]]);
+  const html = slot.innerHTML;
+  assert.match(html, /<h1>Billing<\/h1><p class="billing-lead">What your practice pays for CPT Studio: one flat price of <b>\$8\.00<\/b> per document\. It covers every coding review of that document: the first one, and any after your answers, a retry or a date correction\.<\/p>/);
+  assert.match(html, /data-billing-figure="available">\$48\.00</);
+  assert.equal((html.match(/<tr>/g) || []).length, 1 + everyRow().length + 1 + 1 + 1 + 1, 'header rows and one row for each entry');
+  assert.match(html, /<a class="billing-button billing-quiet" href="\/api\/billing\/activity\.csv" download>Download<\/a>/);
+  assert.match(html, /<td data-label="Month">November 2026<\/td>/);
+  assert.match(html, /<td data-label="Payment">Recorded<\/td>/);
+  assert.match(html, /<a href="#doc\/9d2c1f0e-0000-4000-8000-000000000003">Synthetic colonoscopy note<\/a>/);
+  assert.match(html, /<td data-label="Document">A destroyed document<\/td>/);
+  for (const line of billing.KNOW) assert.ok(html.includes(billing.escapeHtml(line)), line);
+});
+
+test('an empty ledger says so', async () => {
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ ledger: [] }) }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /<p class="billing-empty">Nothing yet\. Your first upload or payment shows here\.<\/p>/);
+});
+
+test('an answer that arrives after the member left the view is never drawn', async () => {
+  let release;
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage(), wait: new Promise(resolve => { release = resolve; }) }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  const drawing = shown.views.get('billing').render(slot);
+  shown.location.hash = '#documents';
+  release();
+  await drawing;
+  assert.deepEqual(slot.writes.map(markup => /Loading billing/.test(markup)), [true]);
+  // and a second render supersedes the first
+  let releaseFirst;
+  const twice = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ billing: block({ available_cents: 100 }) }), wait: new Promise(resolve => { releaseFirst = resolve; }) }, { status: 200, body: billingPage() }] });
+  twice.instance.start();
+  const place = fakeElement();
+  const first = twice.views.get('billing').render(place);
+  await twice.views.get('billing').render(place);
+  releaseFirst();
+  await first;
+  assert.match(place.innerHTML, /\$48\.00/);
+  assert.doesNotMatch(place.innerHTML, /\$1\.00/);
+});
+
+test('an answer naming another practice than the page shows is never drawn', async () => {
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /This page shows another practice than the one you are signed in to\./);
+  assert.doesNotMatch(slot.innerHTML, /\$/);
+});
+
+test('the view says why it could not be drawn: billing off, the server\'s sentence, or an answer it cannot read', async () => {
+  const cases = [[{ status: 404, body: { error: 'Not found.' } }, /Billing is not on for this practice\./, false],
+    [{ status: 503, body: { error: 'This could not be recorded, so nothing was shown.' } }, /This could not be recorded, so nothing was shown\./, true],
+    [{ offline: true }, /The server could not be reached\./, true],
+    [{ status: 200, body: { billing: block(), ledger: 'rows' } }, /The billing figures could not be read\./, true],
+    [{ status: 200, body: billingPage({ billing: block({ state: 'great' }) }) }, /The billing figures could not be read\./, true]];
+  for (const [answer, sentence, again] of cases) {
+    const shown = harness({ hash: '#billing', answers: [answer] });
+    shown.instance.start();
+    const slot = fakeElement();
+    await shown.views.get('billing').render(slot);
+    assert.match(slot.innerHTML, sentence);
+    assert.equal(/data-billing-act="reload"/.test(slot.innerHTML), again);
+    assert.doesNotMatch(slot.innerHTML, /\$\d/);
+  }
+});
+
+test('Show more reads the next page by its cursor and appends it; a row already shown is not drawn twice', async () => {
+  const first = billingPage({ ledger: [row({ id: 'a' }), row({ id: 'b' })], next: 'c/1+2 =' });
+  const second = billingPage({ ledger: [row({ id: 'b' }), row({ id: 'c', text: 'Payment received', amount_cents: 8000, document: null })], next: null });
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: first }, { status: 200, body: second }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /data-billing-act="more">Show more activity/);
+  const { event, act } = clickOn({ billingAct: 'more' });
+  shown.pageListeners.click[0](event);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(act.disabled, true);
+  await settle();
+  assert.equal(shown.calls[1].url, '/api/billing?before=c%2F1%2B2%20%3D');
+  assert.equal((slot.innerHTML.match(/<tr>/g) || []).length, 1 + 3);
+  assert.match(slot.innerHTML, /Payment received/);
+  assert.doesNotMatch(slot.innerHTML, /data-billing-act="more"/);
+});
+
+test('a later page of another practice than the first page\'s is never drawn', async () => {
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ next: 'c1' }) }, { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE, ledger: [row({ id: 'x', text: 'Other practice row' })] }) }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  await shown.instance.moreActivity(fakeElement());
+  assert.doesNotMatch(slot.innerHTML, /Other practice row/);
+  assert.match(slot.innerHTML, /another practice/);
+});
+
+test('a later page that fails keeps the rows shown and says why', async () => {
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ next: 'c1' }) }, { status: 429, body: { error: 'rate_limited', retry_after: 20 } }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  await shown.instance.moreActivity(fakeElement());
+  assert.match(slot.innerHTML, /Synthetic colonoscopy note/);
+  assert.match(slot.innerHTML, /<p class="billing-error" role="alert">Too many requests in a short time\. Wait a moment and try again\.<\/p>/);
+  assert.match(slot.innerHTML, /data-billing-act="more"/);
+});
+
+test('a session with a newer block reads the view again once for that block, never for its own answer', async () => {
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 200, body: billingPage({ billing: block({ balance_cents: 3200, available_cents: 4000, documents_left: 5 }) }) }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  assert.equal(shown.calls.length, 1, 'the view\'s own answer reads nothing again');
+  const newer = block({ balance_cents: 3200, available_cents: 4000, documents_left: 5 });
+  shown.push(session(newer));
+  await settle();
+  assert.equal(shown.calls.length, 2);
+  assert.match(slot.innerHTML, /\$40\.00/);
+  shown.push(session(newer));
+  await settle();
+  assert.equal(shown.calls.length, 2, 'the same block reads nothing more');
+  // a session whose block differs from the view's answer again and again reads the view once for each block
+  shown.push(session(block({ balance_cents: 3100 })));
+  shown.push(session(newer));
+  await settle(12);
+  assert.ok(shown.calls.length <= 3, `bounded: ${shown.calls.length}`);
+});
+
+test('a session with a new block while another view is shown reads nothing', async () => {
+  const shown = harness({ hash: '#workspace' });
+  shown.instance.start();
+  shown.push(session(block({ balance_cents: 100 })));
+  await settle();
+  assert.equal(shown.calls.length, 0);
+});
+
+// --- the page's clicks and forms ------------------------------------------------------------------------------------
+
+test('Add funds from the Overview opens the Billing view and the dialog; other clicks are not the script\'s', () => {
+  const ui = harness({ hash: '#workspace' });
+  ui.instance.start();
+  const { event } = clickOn({ billingAct: 'add-funds' });
+  ui.pageListeners.click[0](event);
+  assert.equal(event.defaultPrevented, true);
+  assert.equal(ui.location.hash, 'billing');
+  assert.equal(ui.appended[0].open, true);
+  const close = clickOn({ billingAct: 'close' });
+  ui.pageListeners.click[0](close.event);
+  assert.equal(ui.appended[0].open, false);
+  const other = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, target: { closest: () => null } };
+  ui.pageListeners.click[0](other);
+  assert.equal(other.defaultPrevented, false);
+  // a form that is not the script's (the upload form) is left to the page
+  const upload = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, target: { closest: () => null } };
+  ui.pageListeners.submit[0](upload);
+  assert.equal(upload.defaultPrevented, false);
+});
+
+test('the Add funds form, submitted, sends its request and never posts the page anywhere', async () => {
+  const ui = harness({ answers: [{ status: 201, body: funds() }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  const form = fakeForm({ other: '200' });
+  const event = { defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, target: form };
+  ui.pageListeners.submit[0](event);
+  assert.equal(event.defaultPrevented, true);
+  await settle();
+  assert.deepEqual(ui.calls.map(call => [call.url, call.options.json.amount_cents]), [[billing.FUNDS_URL, 20000]]);
+  assert.match(billing.fundsMarkup(block(), null), /^<form class="billing-dialog-form" method="dialog" data-billing-form="funds" novalidate>/);
+  assert.doesNotMatch(billing.fundsMarkup(block(), null), /action=|formaction|target=/);
+});
+
+// --- what reaches the page ------------------------------------------------------------------------------------------
+
+test('text from the server is escaped wherever it is drawn, and only a document id that is a UUID is linked', () => {
+  const evil = '<img src=x onerror=alert(1)>"\'`&';
+  const html = billing.ledgerRow(row({ text: evil, detail: evil, document: { id: 'javascript:alert(1)', title: evil } }))
+    + billing.requestsMarkup([request({ by: evil })])
+    + billing.noticesMarkup(block({ funds_request: request({ by: evil }) }));
+  assert.doesNotMatch(html, /<img|onerror=alert\(1\)>|javascript:/);
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;&quot;&#x27;&#x60;&amp;'));
+  assert.doesNotMatch(billing.ledgerRow(row({ document: { id: `${DOC_ID}"><b>`, title: 'x' } })), /<a /);
+  assert.match(billing.ledgerRow(row({ document: { id: DOC_ID.toUpperCase(), title: 'x' } })), new RegExp(`<a href="#doc/${DOC_ID}">`));
+});
+
+test('every word the script draws passes the denylist, the word "credit" only in its two phrases', () => {
+  const hits = [];
+  const credit = [];
+  for (const markup of everyMarkup()) {
+    for (const text of domTexts(markup)) {
+      hits.push(...domHits(text));
+      const rest = CREDIT_PHRASES.reduce((value, phrase) => value.split(phrase).join(' '), text);
+      if (/credit/i.test(rest)) credit.push(text);
+    }
+  }
+  assert.deepEqual(hits, []);
+  assert.deepEqual(credit, []);
+});
+
+test('the words no practice reads: no card, no payment company, no cost, no preview', () => {
+  const banned = /\bcards?\b|provider|payment service|checkout|\bcosts?\b|preview|test mode|sales tax is|1 Dec 2026|credits|tokens?\b|\bmodels?\b/i;
+  const found = [];
+  for (const markup of everyMarkup()) for (const text of domTexts(markup)) if (banned.test(text)) found.push(text);
+  assert.deepEqual(found, []);
+});
+
+test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing-spec Appendix A, R4-5, R4-7)', () => {
+  const all = everyMarkup().map(markup => domTexts(markup).join(' ')).join('\n');
+  const covered = [
+    // the sidebar (C:227)
+    'Pay as you go, $8.00 a document', 'available, 6 documents', 'available, no upload possible',
+    // the notices (C:280-282), as the plan's R4-14 words them
+    'Uploads, and retries of documents not yet charged, are paused.', 'What is available is low: 1 document left.',
+    "Ask one of your practice's owners to add funds.",
+    // the Billing view's lead and read-only notice (C:290-291)
+    'What your practice pays for CPT Studio: one flat price of', 'It covers every coding review of that document: the first one, and any after your answers, a retry or a date correction.',
+    "Only your practice's owners can add funds or change the method. You can read everything here.",
+    // the prepaid card (C:292)
+    'Available', 'enough for 6 documents', 'not enough for one document', 'Balance', 'Held for running reviews',
+    'The price of a document is held when you upload it. It is taken when its first coding review finishes, and released if the review cannot finish.',
+    // the pay-as-you-go card (C:293)
+    "On this month's bill", '2 documents at $8.00', 'is used first when it covers the price, before anything is added to the bill.',
+    // how you pay (C:295)
+    'How you pay', 'The price is the same with both. You choose when you pay.', 'Your method', 'Switch to this',
+    'You pay before.', 'You pay after. Each document is added to a monthly bill',
+    // the account activity (C:296-299)
+    'Account activity', 'Download', 'When', 'What', 'Amount', 'Balance after', 'on the monthly bill', 'none',
+    'Nothing yet. Your first upload or payment shows here.',
+    // what to know (C:300)
+    'You are charged once per document, when its first coding review finishes', 'You are not charged when a coding review cannot finish',
+    'A bonus or a refund from CPT Studio shows in the list above, with its reason.',
+    // Add funds (C:303-307)
+    'Add funds', 'Prepaid balance, $8.00 per document', 'Or another amount, in dollars', 'A multiple of $8.00',
+    'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment details.',
+    // the upload (C:432-433)
+    'The price of this document is $8.00.', "It is added to this month's bill when its first coding review finishes.",
+    'Add funds in Billing first.',
+    // the switch (C:471)
+    'Switch to pay as you go? The price stays $8.00 per document.', 'Switch to a prepaid balance? The price stays $8.00 per document.',
+    // the lead's R4-3 and R4-4
+    'Using credit: $8.00 of $0.00.', 'Your credit limit', 'There is no sales tax: the price is the whole price.',
+  ];
+  const missing = covered.filter(sentence => !all.includes(sentence));
+  assert.deepEqual(missing, []);
+});
