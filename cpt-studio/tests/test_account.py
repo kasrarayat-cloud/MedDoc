@@ -212,11 +212,52 @@ class ForcedChangeTests(TestCase):
             console = ops.admin_client(operator)
             self.assertEqual(console.get('/ops/')['Location'], sessions.FORCED_CHANGE_PAGE)
             self.assertEqual(console.get('/login/second-factor?next=/account/').status_code, 200)  # the step-up stays
-            # the change clears the flag and opens everything again
-            self.assertEqual(change(client)['Location'], '/account/?done=changed')
+            # the change clears the flag and opens everything again, and goes on to it (owner 2026-11-30)
+            self.assertEqual(change(client)['Location'], '/')
             self.member.refresh_from_db()
             self.assertIsNone(self.member.password_change_required_at)
             self.assertEqual(client.get('/api/session').status_code, 200)
+            self.assertEqual(client.get('/').status_code, 200)
+
+    def test_a_made_forced_change_goes_on_to_the_dashboard_and_a_refused_one_stays_with_its_reason(self):
+        """Owner 2026-11-30: a new member signed in with the password staff set, chose their own, and was left on the
+        account page's form again - the change was made (a 302), but the page it led to drew the same form, so it looked
+        as if nothing had happened. The forced change, once made, goes on to what it opened: the doctors' dashboard. A
+        refused one stays on the page with its reason and the gate still holds; a change nobody required still lands on
+        the account page's confirmation."""
+        with Clock() as clock:
+            self.flag(self.member, clock.moment)
+            client = signed_in(self.member)
+            self.assertEqual(client.get('/')['Location'], sessions.FORCED_CHANGE_PAGE)
+            refused = change(client, again=NEW + 'x')  # the two new passwords differ
+            self.assertEqual(refused.status_code, 400)
+            self.assertIn(views.NOT_THE_SAME, refused.content.decode())
+            self.assertIn('Choose your own password.', refused.content.decode())
+            self.assertEqual(client.get('/')['Location'], sessions.FORCED_CHANGE_PAGE)  # nothing opened
+            made = change(client)
+            self.assertEqual((made.status_code, made['Location']), (302, '/'))
+            dashboard = client.get(made['Location'])
+            self.assertEqual(dashboard.status_code, 200)  # the dashboard itself, never the gate's redirect back
+            self.assertIn('href="/account/">Account and password</a>', dashboard.content.decode())
+            self.member.refresh_from_db()
+            self.assertIsNone(self.member.password_change_required_at)
+            self.assertTrue(self.member.check_password(NEW))
+            later = change(client, current=NEW, new=NEW + ' again')  # the member's own change, nobody requiring it
+            self.assertEqual((later.status_code, later['Location']), (302, '/account/?done=changed'))
+            self.assertIn(views.CHANGED, client.get(later['Location']).content.decode())
+
+    def test_an_operator_s_forced_change_on_the_console_goes_on_to_the_console(self):
+        with Clock() as clock:
+            operator = f.user('flagged-console-operator')
+            self.flag(operator, clock.moment)
+            console = ops.admin_client(operator)
+            self.assertEqual(console.get('/ops/')['Location'], sessions.FORCED_CHANGE_PAGE)
+            made = change(console)
+            self.assertEqual((made.status_code, made['Location']), (302, '/ops/'))
+            self.assertEqual(console.get('/ops/').status_code, 200)
+            operator.refresh_from_db()
+            self.assertIsNone(operator.password_change_required_at)
+            self.assertTrue(operator.check_password(NEW))
 
     def test_a_staff_set_password_older_than_72_hours_is_refused_exactly_like_a_wrong_password(self):
         with Clock() as clock:
@@ -252,7 +293,7 @@ class ForcedChangeTests(TestCase):
             clock.advance(71 * 60 * 60)
             client = signed_in(self.member)
             self.assertEqual(client.get('/')['Location'], sessions.FORCED_CHANGE_PAGE)
-            self.assertEqual(change(client)['Location'], '/account/?done=changed')
+            self.assertEqual(change(client)['Location'], '/')
             clock.advance(30 * 24 * 60 * 60)
             signed_in(self.member, password=NEW)  # a password the member chose never expires
 

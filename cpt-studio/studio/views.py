@@ -339,6 +339,7 @@ def account_security(request):
     user = request.user
     on_console = request_meta.host_kind(request) == request_meta.ADMIN
     operator = is_operator(user)
+    home = '/ops/' if on_console else '/'
     error = ''
     if request.method == 'POST':
         if operator and not on_console:
@@ -348,17 +349,21 @@ def account_security(request):
             response.status_code = 303  # the change is not made; the operator submits it again after the key
             return response
         else:
+            required = user.password_change_required_at is not None  # read before the change clears it
             try:
                 error = _change_password(request, user)
             except sessions.Refused as refused:
                 error = str(refused)
             if not error:
-                return redirect(f'{sessions.ACCOUNT_PATH}?done=changed')
+                # the forced change made (a password staff set, B4) goes on to what it opened - the doctors' dashboard,
+                # or the console - never back to the form just sent, which looked as if nothing had changed (owner
+                # 2026-11-30); a change nobody required lands on the page's confirmation, as before
+                return redirect(home if required else f'{sessions.ACCOUNT_PATH}?done=changed')
     context = {
         'error': error, 'done': CHANGED if request.GET.get('done') == 'changed' and not error else '',
         'required': user.password_change_required_at is not None, 'on_console': on_console,
         'can_change': not (operator and not on_console), 'operator_on_console': OPERATOR_ON_CONSOLE,
-        'min_length': settings.PASSWORD_MIN_LENGTH, 'home': '/ops/' if on_console else '/',
+        'min_length': settings.PASSWORD_MIN_LENGTH, 'home': home,
         'idle_minutes': sessions.limits(request_meta.ADMIN if on_console else request_meta.CPT)[0] // 60,
         # the page's session tag, which session_news.js names to this browser's app tabs (integrated refutation round 1,
         # session-0): a tab of another session asks the server which session it is in, and leaves
