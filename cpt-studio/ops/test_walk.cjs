@@ -4004,13 +4004,18 @@ test('release 4 (CONTRACT D): the upload dialog\'s price line names the price wh
 });
 
 test('release 4 (CONTRACT D): the Billing view - the menu entry, the sidebar line and the document listed - is read while billing is on', () => {
-  const enc = { title: 'Synthetic walk note' };
-  const view = { menu: true, line: 'Using credit: $8.00 of $16.00', text: 'Billing · Account activity · Document Synthetic walk note -$8.00' };
+  const enc = { id: 'f1000000-0000-4000-8000-0000000000cc', title: 'Synthetic walk note' };
+  // round 3 of lane RL (RL-r3-0-1): the document is listed by its own row - its link, seen, reading its title (`row`)
+  const view = { menu: true, line: 'Using credit: $8.00 of $16.00', text: 'Billing · Account activity · Document Synthetic walk note -$8.00',
+    row: 'Synthetic walk note' };
   assert.deepEqual(failed(walk.billingViewChecks(billingSession(), view, enc)), []);
   for (const [broken, said] of [[{ ...view, menu: false }, /no menu entry "Billing"/], [{ ...view, line: '' }, /#billingLine is empty/],
     [{ ...view, line: null }, /#billingLine is empty/], [{ ...view, text: '' }, /drew nothing/],
     [{ ...view, text: null }, /the route fell back/],
-    [{ ...view, text: 'Billing · Account activity' }, /does not list the document/]]) {
+    [{ ...view, row: null }, /does not list the document: it draws no row linking to it/],
+    [(({ row, ...rest }) => rest)(view), /does not list the document: it draws no row linking to it/],
+    [{ ...view, row: '' }, /does not list the document: its row linking to it is not seen/],
+    [{ ...view, row: 'Another synthetic note' }, /does not list the document: its row linking to it does not read its title/]]) {
     const read = walk.billingViewChecks(billingSession(), broken, enc);
     assert.deepEqual(failed(read), ['billing.view']);
     assert.match(read[0].reason, said);
@@ -4046,6 +4051,33 @@ test('release 4 (CONTRACT D): the Billing view - the menu entry, the sidebar lin
   assert.equal(inPage(page({ links: ['Billing history'] }), walk.readBillingDom).menu, true);
   assert.equal(inPage(page({ links: ['Bills'] }), walk.readBillingDom).menu, false);  // the word Billing, whole
   assert.deepEqual(walk.MENU_VIEWS, ['#workspace', '#documents', '#queue', '#billing']);
+  // round 3 of lane RL (RL-r3-0-1): given the document's id, the reader reads its own row - the first seen link to its
+  // page inside the view's root, a[href="#doc/<id>"] - and never one of another document, whatever its title
+  const rowLink = (id, text, fields) => ({ id, element: seenElement(text, fields) });
+  const rowsPage = (rows, drawn = 'Billing · Account activity · Document Synthetic walk note -$8.00') => {
+    const base = page({ links: ['Billing'], line: '$8.00 available', view: drawn });
+    return { ...base, querySelectorAll: selector => {
+      const linked = /^#main #billing a\[href="#doc\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"\]$/.exec(selector);
+      if (linked) return rows.filter(item => item.id === linked[1]).map(item => item.element);
+      // a selector built from anything but a document's id is refused, as a browser refuses a broken one
+      if (selector.startsWith('#main #billing')) throw new Error(`a selector this page cannot answer: ${selector}`);
+      return base.querySelectorAll(selector);
+    } };
+  };
+  const OTHER = 'f2000000-0000-4000-8000-0000000000dd';
+  const rowOf = (rows, id = enc.id) => inPage(rowsPage(rows), () => walk.readBillingDom(id)).row;
+  assert.equal(rowOf([rowLink(enc.id, ' Synthetic walk  note\n')]), 'Synthetic walk note');
+  assert.equal(rowOf([rowLink(OTHER, 'Synthetic walk note')]), null);  // an earlier document's row of the same title
+  assert.equal(rowOf([rowLink(enc.id, 'Synthetic walk note', { opacity: 0 }), rowLink(OTHER, 'Synthetic walk note')]), '');
+  assert.equal(rowOf([rowLink(enc.id, 'Synthetic walk note', { shown: false }), rowLink(enc.id, 'Synthetic walk note')]), 'Synthetic walk note');
+  assert.equal(rowOf([rowLink('#doc/x" i], a[href', 'Synthetic walk note')], '#doc/x" i], a[href'), null);  // no selector from a non-id
+  assert.equal(rowOf([rowLink(enc.id.toUpperCase(), 'Synthetic walk note')], enc.id.toUpperCase()), null);
+  assert.ok(!('row' in inPage(rowsPage([rowLink(enc.id, 'Synthetic walk note')]), walk.readBillingDom)));  // no id: no row
+  for (const [rows, status] of [[[rowLink(enc.id, 'Synthetic walk note')], 'pass'], [[rowLink(OTHER, 'Synthetic walk note')], 'fail'],
+    [[rowLink(enc.id, 'Synthetic walk note', { box: [10, 10, 1, 1] }), rowLink(OTHER, 'Synthetic walk note')], 'fail']]) {
+    const read = inPage(rowsPage(rows), () => walk.readBillingDom(enc.id));
+    assert.equal(walk.billingViewChecks(billingSession(), read, enc)[0].status, status, JSON.stringify(read));
+  }
 });
 
 test('release 4 (round 1, RL-r1-0-2): every menu view is measured only once its route drew it - #billing its own root, and only while billing is on', async () => {
@@ -4115,7 +4147,8 @@ async function standInRun({ billing = null, sidebarLine = '', priceLine = '' } =
     evaluate: async fn => {
       evaluated.push(fn.name);
       return { readPriceLine: priceLine, collectDomStrings: [], measureViewport: { width: 390, client_width: 390, scroll_width: 390 },
-        readBillingDom: { menu: billing !== null, line: sidebarLine, text: billing === null ? null : `Billing Document ${title} -$8.00` },
+        readBillingDom: { menu: billing !== null, line: sidebarLine, text: billing === null ? null : `Billing Document ${title} -$8.00`,
+          ...(billing === null ? {} : { row: title }) },
         billingViewDrawn: billing !== null, readEncounterDom: {} }[fn.name] ?? null;
     },
     request: {
@@ -4180,19 +4213,21 @@ function j3Csv(ledger) {
 // cursor of the page after (null on the last), `?before=<cursor>` that page - every cursor read kept in `s.reads` (null
 // for a first page) and every billing read and send, in order, in `s.log`; the encounter carries its upload time
 // (`created`) and its round's served times (`times(s)`: by default a round finished an hour ago; null serves none) and
-// its round 1 the `phase` given.
+// its round 1 the `phase` given. Round 3 (RL-r3-0-1): what each page function was waited for and evaluated with, by
+// name and argument, in `s.waits` and `s.evaluated`.
 const STAND_IN_ID = '11111111-2222-4333-8444-555555555555';
 const STAND_IN_PAGE = 50;  // J2's LEDGER_PAGE (lane BC's billing.py)
 const STAND_IN_CREATED = '2026-11-30T00:30:00Z';  // the stand-in document's upload: before every row charged(n) writes
 const anHourAgo = () => ({ finished_at: new Date(Date.now() - 3600000).toISOString(), server_time: new Date().toISOString() });
 function standInServer({ billing = billingBlock({ balance_cents: 800, available_cents: 2400, documents_left: 3, state: 'ok' }),
-  ledger = () => [], csv = null, view = { menu: true, line: '$16.00 available, 2 documents', text: 'Billing · Account activity · Document Synthetic walk note -$8.00' },
+  ledger = () => [], csv = null, view = { menu: true, line: '$16.00 available, 2 documents', text: 'Billing · Account activity · Document Synthetic walk note -$8.00',
+    row: 'Synthetic walk note' },
   drawn = true, noBillingKey = false, created = STAND_IN_CREATED, times = anHourAgo, phase = 'done' } = {}) {
   const base = 'http://127.0.0.1:9';
   const admin = 'http://127.0.0.2:9';
   const title = 'Synthetic walk note';
   const question = { id: 'q1', text: 'Was a polyp removed?' };
-  const s = { round: 1, typed: null, url: `${base}/`, gets: [], posts: [], contexts: 0, reads: [], log: [] };
+  const s = { round: 1, typed: null, url: `${base}/`, gets: [], posts: [], contexts: 0, reads: [], log: [], waits: [], evaluated: [] };
   const encounter = () => {
     const common = { id: STAND_IN_ID, title, created_at: created,
       progress: { phase: s.round === 1 ? phase : 'done', busy: false, ...(times ? times(s) : {}) }, codes: [], diagnoses: [] };
@@ -4248,8 +4283,8 @@ function standInServer({ billing = billingBlock({ balance_cents: 800, available_
   const page = {
     url: () => s.url, goto: async to => { s.url = to; }, reload: async () => {}, locator, keyboard: { press: async () => {} },
     setInputFiles: async () => {}, fill: async () => {}, selectOption: async () => {}, check: async () => {}, click: async () => {},
-    waitForFunction: async () => true, waitForTimeout: async () => {}, setViewportSize: async () => {},
-    setDefaultTimeout: () => {}, on: () => {}, waitForURL: async () => { s.url = `${base}/`; },
+    waitForFunction: async (fn, arg) => { s.waits.push([fn.name, arg]); return true; }, waitForTimeout: async () => {},
+    setViewportSize: async () => {}, setDefaultTimeout: () => {}, on: () => {}, waitForURL: async () => { s.url = `${base}/`; },
     waitForResponse: async predicate => {
       const found = responses().find(response => predicate(response));
       if (!found) throw new Error('the stand-in page: no response matches the wait');
@@ -4260,7 +4295,7 @@ function standInServer({ billing = billingBlock({ balance_cents: 800, available_
       else if (where.endsWith('/answers')) s.round += 1;  // the answers round: a new round, done
       return found;
     },
-    evaluate: async fn => ({ readPriceLine: 'The price of this document is $8.00.', collectDomStrings: [],
+    evaluate: async (fn, arg) => (s.evaluated.push([fn.name, arg]), { readPriceLine: 'The price of this document is $8.00.', collectDomStrings: [],
       measureViewport: { width: 390, client_width: 390, scroll_width: 390 }, readBillingDom: view, billingViewDrawn: drawn,
       readEncounterDom: {} }[fn.name] ?? null),
     request: { get, post: async to => { s.posts.push(new URL(to).pathname); return reply(404, { error: 'Not found.' }, to, { method: 'POST' }); } },
@@ -4314,17 +4349,18 @@ const charged = n => ledgerEntry('document_charge', STAND_IN_ID, { id: `fc000000
   balance_after_cents: 1600 - 800 * n });
 
 test('release 4 (round 2, RL-r2-0-1): the answers-file run judges the later round it makes - never a second charge, the Billing view listing the document the ledger names', async () => {
-  const VIEW = { menu: true, line: '$16.00 available, 2 documents', text: 'Billing · Account activity · Document Synthetic walk note -$8.00' };
+  const VIEW = { menu: true, line: '$16.00 available, 2 documents', text: 'Billing · Account activity · Document Synthetic walk note -$8.00',
+    row: 'Synthetic walk note' };  // round 3 of lane RL (RL-r3-0-1): the document's own row, read by its link
   const cases = [
     ['charged once by round 1', () => [charged(1)], VIEW, { 'billing.charge.once': 'pass', 'billing.view': 'pass' }],
     ['charged again when the answers round settles', s => (s.round >= 2 ? [charged(2), charged(1)] : [charged(1)]), VIEW,
       { 'billing.charge.once': 'fail', 'billing.view': 'pass' }],
     // R4-2: a document uploaded while billing was off is never billable - no row names it, the view lists it nowhere
-    ['never billable (uploaded while billing was off)', () => [], { ...VIEW, text: 'Billing · Account activity' },
+    ['never billable (uploaded while billing was off)', () => [], { ...VIEW, text: 'Billing · Account activity', row: null },
       { 'billing.charge.once': 'pass', 'billing.view': 'pass' }],
     ['a view drawn without its menu entry, sidebar line or document', () => [charged(1)], { menu: false, line: '', text: 'Billing · Account activity' },
       { 'billing.charge.once': 'pass', 'billing.view': 'fail' }],
-    ['a view that does not list the charged document', () => [charged(1)], { ...VIEW, text: 'Billing · Account activity' },
+    ['a view that does not list the charged document', () => [charged(1)], { ...VIEW, text: 'Billing · Account activity', row: null },
       { 'billing.charge.once': 'pass', 'billing.view': 'fail' }],
   ];
   for (const [label, ledger, view, want] of cases) {
@@ -4465,6 +4501,50 @@ test('release 4 (round 3, RL-r3-0-0): before it counts, the answers-file run wai
   assert.deepEqual(failedRound.record.rounds.map(round => round && round.number), [1]);
   assert.equal(failedRound.once.status, 'pass', failedRound.once.reason);
   assert.ok(failedRound.record.billing.waited_before_ms < 1000, JSON.stringify(failedRound.record.billing));
+});
+
+test('release 4 (round 3, RL-r3-0-1): the Billing view lists the walk\'s document only by its own row - a row of an earlier document of the same title, drawn where this one\'s is not, fails billing.view', async () => {
+  // every install's walk uploads the same synthetic files, so an earlier walk document's charge row reads the same
+  // title: the view names the title (that row) and draws no row linking to this upload - round 2's reading passed it
+  const earlierOnly = { menu: true, line: '$16.00 available, 2 documents', row: null,
+    text: 'Billing · Account activity · Document Synthetic walk note -$8.00 · Document Synthetic walk note -$8.00' };
+  const uploaded = s => s.posts.includes('/api/encounters');
+  const upload = async view => {
+    const server = standInServer({ ledger: s => (uploaded(s) ? [charged(1)] : []), view });
+    const record = await standInVerify(server, { mode: 'upload', holdAnswers: true });
+    return { server, record, view: record.checks.find(item => item.id === 'billing.view') };
+  };
+  const c = await upload(earlierOnly);
+  assert.equal(c.view.status, 'fail', c.view.reason);
+  assert.match(c.view.reason, /the Billing view does not list the document: it draws no row linking to it/);
+  // the server's rows are right, so the checks that find its row by id or by count still pass
+  assert.deepEqual(['billing.charge', 'billing.charge.once', 'billing.csv.charge'].map(id => billingStatuses(c.record)[id]), ['pass', 'pass', 'pass']);
+  // the view was waited for and read with the document's own id
+  assert.deepEqual(c.server.s.waits.filter(([name]) => name === 'billingViewDrawn'), [['billingViewDrawn', STAND_IN_ID]]);
+  assert.deepEqual(c.server.s.evaluated.filter(([name]) => name === 'readBillingDom'), [['readBillingDom', STAND_IN_ID]]);
+  for (const [label, row, status] of [['its row not seen', '', 'fail'], ['its row reading another title', 'Other synthetic note 7', 'fail'],
+    ['its own row drawn', 'Synthetic walk note', 'pass']]) {
+    const read = await upload({ ...earlierOnly, row });
+    assert.equal(read.view.status, status, `${label}: ${read.view.reason}`);
+  }
+  // the answers-file run alike, while J2's first page names the document
+  const later = await standInVerify(standInServer({ ledger: () => [charged(1)], view: earlierOnly }));
+  assert.equal(later.checks.find(item => item.id === 'billing.view').status, 'fail');
+  // readBillingView asks the page with the id in lower case, as the page links it, and with no id when there is no
+  // document to look for
+  const asked = [];
+  const fake = { goto: async () => {}, waitForFunction: async (fn, arg, options) => { asked.push(['wait', fn.name, arg, options.timeout]); },
+    evaluate: async (fn, arg) => {
+      asked.push(['evaluate', fn.name, arg]);
+      return { collectDomStrings: [], readEncounterDom: {}, readBillingDom: { menu: true, line: '$8.00 available', text: 'Billing', row: null } }[fn.name];
+    } };
+  const ctx = { base: 'http://127.0.0.1:9', scan: walk.scanContext(), hits: { json: [], header: [], dom: [], file: [], bundle: [] } };
+  const lettered = 'fa1b2c3d-0000-4000-8000-00000000abcd';  // hex letters, so its capitals differ (STAND_IN_ID is all digits)
+  await walk.readBillingView(fake, ctx, { id: lettered.toUpperCase(), title: 'Synthetic walk note' });
+  await walk.readBillingView(fake, ctx, null);
+  assert.deepEqual(asked.filter(([kind, name]) => kind === 'wait' || name === 'readBillingDom'), [
+    ['wait', 'billingViewDrawn', lettered, 30000], ['evaluate', 'readBillingDom', lettered],
+    ['wait', 'billingViewDrawn', null, walk.VIEW_SEEN_MS], ['evaluate', 'readBillingDom', null]]);
 });
 
 // A second copy of walk.cjs whose Playwright (CPT_VERIFY_PLAYWRIGHT) is a module of this test's own: no browser; its
@@ -4735,9 +4815,17 @@ test('release 4 (round 2, RL-r2-0-2): a line, an entry or a view is read only as
   const root = element => ({ querySelector: selector => (selector === '#main #billing' ? element : null) });
   assert.equal(inPage(root(seenElement(VIEW)), () => walk.billingViewDrawn()), true);
   assert.equal(inPage(root(seenElement(VIEW, { opacity: 0 })), () => walk.billingViewDrawn()), false);  // an entrance fade's first frame
-  assert.equal(inPage(root(seenElement(VIEW)), () => walk.billingViewDrawn('Synthetic walk note')), true);
-  assert.equal(inPage(root(seenElement(VIEW)), () => walk.billingViewDrawn('Another note')), false);
-  assert.equal(inPage(root(seenElement(VIEW, { rendered: 'Billing' })), () => walk.billingViewDrawn('Synthetic walk note')), false);
+  // round 3 of lane RL (RL-r3-0-1): given a document's id, the wait is for its own row - a link to its page, seen
+  const ROW_ID = 'f1000000-0000-4000-8000-0000000000ee';
+  const linkTo = id => `#main #billing a[href="#doc/${id}"]`;
+  const rooted = (element, links = {}) => ({ querySelector: selector => (selector === '#main #billing' ? element : null),
+    querySelectorAll: selector => links[selector] || [] });
+  const drawnWith = (view, links, id = ROW_ID) => inPage(rooted(view, links), () => walk.billingViewDrawn(id));
+  assert.equal(drawnWith(seenElement(VIEW), { [linkTo(ROW_ID)]: [seenElement('Synthetic walk note')] }), true);
+  assert.equal(drawnWith(seenElement(VIEW), { [linkTo('f2000000-0000-4000-8000-0000000000dd')]: [seenElement('Synthetic walk note')] }), false);
+  assert.equal(drawnWith(seenElement(VIEW), { [linkTo(ROW_ID)]: [seenElement('Synthetic walk note', { opacity: 0 })] }), false);
+  assert.equal(drawnWith(seenElement(VIEW, { opacity: 0 }), { [linkTo(ROW_ID)]: [seenElement('Synthetic walk note')] }), false);
+  assert.equal(drawnWith(seenElement(VIEW), { [linkTo(ROW_ID)]: [seenElement('Synthetic walk note')] }, 'Synthetic walk note'), false);
   assert.equal(inPage(priced(seenElement(PRICE)), walk.priceLineShown), true);
   assert.equal(inPage(priced(seenElement('  ')), walk.priceLineShown), false);
   assert.equal(inPage(priced(seenElement(PRICE, { opacity: 0 })), walk.priceLineShown), false);  // a dialog's open animation
@@ -4750,7 +4838,8 @@ test('release 4 (round 2, RL-r2-0-2): a line, an entry or a view is read only as
   assert.equal(fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8').split('const seen = element => {').length - 1, 4);
   // and the steps wait with them: the upload step for the line seen, the Billing view for its root seen
   assert.ok(walk.uploadDocument.toString().includes('page.waitForFunction(priceLineShown, null,'));
-  assert.ok(walk.readBillingView.toString().includes('page.waitForFunction(billingViewDrawn, enc ? collapse(enc.title) : null,'));
+  assert.ok(walk.readBillingView.toString().includes('page.waitForFunction(billingViewDrawn, id,'));
+  assert.ok(walk.readBillingView.toString().includes('return page.evaluate(readBillingDom, id);'));
 });
 
 // A page of the test's own, served by page.route (no server): the upload dialog with the price line drawn as `line`
@@ -4842,14 +4931,14 @@ test('release 4 (round 1, RL-r1-0-2, -0-5 and -0-6): in a browser, the walk read
     assert.equal(walk.priceLineChecks(session, uploaded.price_line)[0].status, verdict, `${label}: ${JSON.stringify(uploaded.price_line)}`);
   }
   // RL-r1-0-2 and -0-5: the Billing view read where its own root is drawn, shown; a fallback, or one hidden, fails
-  const VIEW = 'Billing · Account activity · Document Synthetic walk note −$8.00';
+  const VIEW = `Billing · Account activity · Document <a href="#doc/${id}">${enc.title}</a> −$8.00`;  // its own row (RL-r3-0-1)
   const SIDEBAR = '<span class="billing-slot"><a href="#billing">$32.00 available</a></span>';
   for (const [label, page, said] of [
     ['drawn and shown', { view: VIEW, sidebar: SIDEBAR }, null],
     ['the route fell back', { sidebar: SIDEBAR }, /the route fell back/],
     ['the view hidden', { view: VIEW, sidebar: SIDEBAR, css: '#billing { display: none; }' }, /drew nothing/],
-    ['the document hidden in the view', { view: `Billing · Account activity <span hidden>${enc.title}</span>`, sidebar: SIDEBAR },
-      /does not list the document/],
+    ['the document hidden in the view', { view: `Billing · Account activity <span hidden><a href="#doc/${id}">${enc.title}</a></span>`,
+      sidebar: SIDEBAR }, /does not list the document/],
     ['the menu entry hidden', { view: VIEW, sidebar: SIDEBAR, menu: '<a href="#billing" hidden>Billing</a>' }, /no menu entry "Billing"/],
     ['the sidebar line hidden', { view: VIEW, sidebar: '<span class="billing-slot" hidden>$32.00 available</span>' }, /#billingLine is empty/]]) {
     const pageOn = await open(billingReadersPage(page));
@@ -4883,7 +4972,7 @@ test('release 4 (round 1, RL-r1-0-2, -0-5 and -0-6): in a browser, the walk read
 // root), and the upload dialog with the price line - each part's markup given whole, so a hiding can sit on the element
 // the walk reads or on a wrapper around it.
 function seenPage({ css = '', menu = '<a href="#billing">Billing</a>', sidebar = '<div id="billingLine">$32.00 available, 4 documents</div>',
-  view = '<section id="billing">Billing · Account activity · Document Synthetic walk note −$8.00</section>',
+  view = '<section id="billing">Billing · Account activity · Document <a href="#doc/f1000000-0000-4000-8000-0000000000bb">Synthetic walk note</a> −$8.00</section>',
   price = '<div id="uploadPrice"><p>The price of this document is $8.00.</p></div>', around = ['', ''], extraNav = '' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The walk's SEEN reading</title><style>
 body { margin: 0; font: 16px/1.4 sans-serif; color: #111; }
@@ -5020,6 +5109,57 @@ test('release 4 (round 2, RL-r2-0-2): in a browser, a price line, sidebar line, 
   const offPage = await open(seenPage({ sidebar: '<div id="billingLine" style="opacity: 0">$0.00 available</div>' }));
   await offPage.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
   assert.equal(walk.billingViewChecks(off, await offPage.evaluate(walk.readBillingDom), enc)[0].status, 'pass');
+});
+
+test('release 4 (round 3, RL-r3-0-1): in a browser, the Billing view lists the walk\'s document only by its own row - a seen link to #doc/<id> reading its title - never by an earlier document\'s row of the same title', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { chromium } = require(walk.PLAYWRIGHT);
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const base = 'http://walk-billing-rows.invalid';
+  const id = 'f1000000-0000-4000-8000-0000000000ff';
+  const earlier = 'f2000000-0000-4000-8000-0000000000ff';  // an earlier walk's document, uploaded from the same file
+  const enc = { id, title: 'Synthetic walk note' };
+  const open = async html => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/' && route.request().method() === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+      }
+      return route.fulfill({ status: 404, contentType: 'text/plain', body: '' });
+    });
+    return page;
+  };
+  const on = billingSession(billingBlock({ balance_cents: 1600, available_cents: 3200, documents_left: 4, state: 'ok' }));
+  const ctx = () => ({ base, session: on, scan: walk.scanContext({ allowed: [new URL(base).host] }),
+    hits: { json: [], header: [], dom: [], file: [], bundle: [] } });
+  const SIDEBAR = '<span class="billing-slot"><a href="#billing">$32.00 available</a></span>';
+  // the activity table as lane CB's ledgerRow draws it: each row's document a link to its page, its title the text
+  const row = (doc, attributes = '') => `<tr${attributes}><td>30 Nov</td><td><b>Document</b></td><td><a href="#doc/${doc}">Synthetic walk note</a></td>`
+    + '<td>-$8.00</td><td>$8.00</td></tr>';
+  const table = rows => `<h2>Account activity</h2><table><tbody>${rows.join('')}</tbody></table>`;
+  for (const [label, rows, said] of [
+    ['its own row drawn, an earlier one beside it', [row(id), row(earlier)], null],
+    ['its own row twice, the first not shown', [row(id, ' hidden'), row(id), row(earlier)], null],
+    ['only an earlier document\'s row of the same title', [row(earlier)], /it draws no row linking to it/],
+    ['its own row hidden, the earlier one shown', [row(id, ' hidden'), row(earlier)], /its row linking to it is not seen/],
+    ['its own row at opacity 0, the earlier one shown', [row(id, ' style="opacity: 0"'), row(earlier)], /its row linking to it is not seen/]]) {
+    const read = await walk.readBillingView(await open(billingReadersPage({ view: table(rows), sidebar: SIDEBAR })), ctx(), enc);
+    const [result] = walk.billingViewChecks(on, read, enc);
+    assert.equal(result.status, said === null ? 'pass' : 'fail', `${label}: ${result.reason} ${JSON.stringify(read)}`);
+    if (said) assert.match(result.reason, said, label);
+  }
+  // an id served in capitals is read as the page links it, in lower case
+  const upper = await walk.readBillingView(await open(billingReadersPage({ view: table([row(id)]), sidebar: SIDEBAR })), ctx(),
+    { ...enc, id: id.toUpperCase() });
+  assert.equal(walk.billingViewChecks(on, upper, enc)[0].status, 'pass', JSON.stringify(upper));
 });
 
 test('release 4: money as the page shows it, and a CSV read as RFC 4180', () => {

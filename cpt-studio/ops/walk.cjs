@@ -3268,9 +3268,12 @@ function chargeProblems(ledger, enc, priceCents, phase) {
 
 // The Billing view as the page draws it (#billing; CONTRACT D: the menu entry "Billing" for every role, the sidebar's
 // #billingLine, the view CB draws in the page's main region). While billing is on: the menu entry, a line in the
-// sidebar, and the view listing the document's charge by its title (J2's ledger, the server's figures). While off (G1):
-// the sidebar line is empty, or its slot not drawn, as the upload dialog's price line is (priceLineChecks; round 1,
-// RL-r1-0-6: it was skipped, so money drawn in the sidebar of a page that bills nothing passed).
+// sidebar, and the view listing the document by its own row (J2's ledger, the server's figures) - a link to the
+// document's page, #doc/<id>, that is seen and reads its title (`view.row`, readBillingDom given the document's id;
+// round 3 of lane RL, RL-r3-0-1: by its title alone, a row of an earlier document of the same title - every install's
+// walk uploads the same synthetic files - listed it). While off (G1): the sidebar line is empty, or its slot not drawn,
+// as the upload dialog's price line is (priceLineChecks; round 1, RL-r1-0-6: it was skipped, so money drawn in the
+// sidebar of a page that bills nothing passed).
 function billingViewChecks(session, view, enc) {
   const block = isObject(session) ? session.billing : undefined;
   if (block === null) {
@@ -3287,7 +3290,10 @@ function billingViewChecks(session, view, enc) {
   // another view - which may name the document too (the Overview's newest list), so it is never read as the Billing view
   if (view && view.text === null) problems.push('#billing drew no Billing view (#billing in #main): the route fell back');
   else if (!text) problems.push('the Billing view drew nothing');
-  else if (enc && !text.includes(collapse(enc.title))) problems.push('the Billing view does not list the document by its title');
+  else if (enc && collapse(view?.row ?? '') !== collapse(enc.title)) {
+    problems.push(`the Billing view does not list the document: ${view?.row === null || view?.row === undefined ? 'it draws no row linking to it'
+      : view.row === '' ? 'its row linking to it is not seen, or reads nothing' : 'its row linking to it does not read its title'}`);
+  }
   return [check('billing.view', problems.length === 0, problems.length ? problems.join('; ')
     : `the menu's Billing entry, the sidebar line and the Billing view${enc ? ` listing the document (${enc.title})` : ''}`)];
 }
@@ -3503,7 +3509,11 @@ function ledgerReadProblem(status) {
 // text: a route that fell back fills #main with another view, which may name the document too (round 1, RL-r1-0-2).
 // Each is read as rendered (round 1, RL-r1-0-5): '' when drawn but not seen, else its innerText, which leaves out what is
 // hidden inside it - textContent reads hidden text, and innerText alone reads an element that is not rendered as its
-// textContent.
+// textContent. Given a document's `id` (round 3 of lane RL, RL-r3-0-1), also `row`: the document's own row in the view -
+// the first link to its page, a[href="#doc/<id>"] inside #main #billing (lane CB's ledger row draws each row's document
+// so, with its title as the text; lane RL's NEEDS.md asks the lead to freeze it in CONTRACT D), that is seen, as its
+// text; '' when such a link is drawn and none is seen; null when none is drawn - and none ever for an id that is not a
+// lower-case UUID, which no selector is built from. Without an id there is no `row`.
 //
 // SEEN (round 2 of lane RL, RL-r2-0-2; the same block in every reader that runs in the page - readBillingDom,
 // readPriceLine, priceLineShown, billingViewDrawn - held identical by a test, because a page function carries nothing
@@ -3518,7 +3528,7 @@ function ledgerReadProblem(status) {
 // colour or clip-path on its contents), clip-path or mask on a full-size box, the deprecated clip property on a
 // full-size box, text the colour of its background, text moved out of its box (text-indent), a box drawn over it; and,
 // failing closed, a box positioned out of a clipping ancestor it does not belong to reads as clipped.
-function readBillingDom() {
+function readBillingDom(id = null) {
   const words = value => String(value || '').replace(/\s+/g, ' ').trim();
   const seen = element => {
     if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -3549,7 +3559,12 @@ function readBillingDom() {
   };
   const shown = element => (element ? (seen(element) ? words(element.innerText) : '') : null);
   const menu = Array.from(document.querySelectorAll('a[href="#billing"]')).some(link => /\bBilling\b/.test(shown(link)));
-  return { menu, line: shown(document.querySelector('#billingLine')), text: shown(document.querySelector('#main #billing')) };
+  const read = { menu, line: shown(document.querySelector('#billingLine')), text: shown(document.querySelector('#main #billing')) };
+  if (id === null || id === undefined) return read;
+  const links = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(id))
+    ? Array.from(document.querySelectorAll(`#main #billing a[href="#doc/${id}"]`)) : [];
+  const row = links.find(link => seen(link));
+  return { ...read, row: links.length ? (row ? words(row.innerText) : '') : null };
 }
 
 // Runs in the page: the upload dialog's price line (#uploadPrice, CB's slot in CU's dialog) as the doctor sees it before
@@ -3625,9 +3640,11 @@ function priceLineShown() {
 }
 
 // Runs in the page: whether the Billing view's own root, #billing in #main, is drawn and seen (round 1, RL-r1-0-2;
-// SEEN) - and, given a `title`, whether its rendered text names it (round 2 of lane RL, RL-r2-0-2: what readBillingView
-// waits for; a first view's entrance fade reads opacity 0 at its first frame).
-function billingViewDrawn(title = null) {
+// SEEN) - and, given a document's `id`, whether a link to its page inside the root (readBillingDom's `row`) is seen too
+// (round 3 of lane RL, RL-r3-0-1; round 2, RL-r2-0-2, waited for the view's text to name the title, which an earlier
+// document's row of the same title met at once): what readBillingView waits for; a first view's entrance fade reads
+// opacity 0 at its first frame.
+function billingViewDrawn(id = null) {
   const seen = element => {
     if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
     if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
@@ -3656,17 +3673,23 @@ function billingViewDrawn(title = null) {
     return wide();
   };
   const view = document.querySelector('#main #billing');
-  return Boolean(view && seen(view) && (title === null || title === undefined || view.innerText.includes(title)));
+  if (!(view && seen(view))) return false;
+  if (id === null || id === undefined) return true;
+  const links = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(id))
+    ? Array.from(document.querySelectorAll(`#main #billing a[href="#doc/${id}"]`)) : [];
+  return links.some(link => seen(link));
 }
 
 // Release 4: the Billing view drawn (#billing), its words scanned as every page's are (readDom), waiting for the view's
 // own root to be seen (round 2 of lane RL, RL-r2-0-2: an entrance fade starts at opacity 0) - at most VIEW_SEEN_MS, or
-// UI_TIMEOUT_MS for it to name the document when there is one to look for.
+// UI_TIMEOUT_MS for the document's own row (its link) to be seen when there is a document to look for (round 3 of lane
+// RL, RL-r3-0-1) - then read with the document's id in lower case, as the page links it.
 async function readBillingView(page, ctx, enc) {
+  const id = enc ? String(enc.id).toLowerCase() : null;
   await page.goto(`${ctx.base}/#billing`, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(billingViewDrawn, enc ? collapse(enc.title) : null, { timeout: enc ? UI_TIMEOUT_MS : VIEW_SEEN_MS }).catch(() => {});
+  await page.waitForFunction(billingViewDrawn, id, { timeout: enc ? UI_TIMEOUT_MS : VIEW_SEEN_MS }).catch(() => {});
   await readDom(page, ctx);
-  return page.evaluate(readBillingDom);
+  return page.evaluate(readBillingDom, id);
 }
 
 // Release 4: each of the page's menu views at 390x844, measured as the walk measures the document's page, its words
