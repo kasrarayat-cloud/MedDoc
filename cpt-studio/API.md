@@ -325,7 +325,12 @@ round).
   since (CPT Studio's withdrawal, which starts no round), another release installed for a round whose notes are checked
   again on reading, or the answer step switched on or off for a draft whose round offers answers found, or for such an
   approved report, makes it earlier. States are compared by what was committed, never by time: a withdrawal or an
-  install in flight while the report was made marks it earlier once it commits.
+  install in flight while the report was made marks it earlier once it commits. Release 3.1 (R4-7; its refutation,
+  complete-0 and -1): the state also names the AMA's line the report was drawn with, so a report made before release
+  3.1 - which records no line, or no state at all, and prints none - or before the line's words changed (the AMA's own
+  wording, another year) is earlier, and asking for that report again makes it again with the line as it is now; the
+  TXT and CSV exports of an earlier release are earlier for the same reason. The page's sentence for an earlier report
+  is unchanged ("made before a later decision or coding review").
 - `activity` is a fixed set of sentences (uploaded, answered, finished, approved, stopped, ...), oldest first; a
   decision names its line with its code ("Reviewer approved L2 45380.").
 
@@ -394,7 +399,9 @@ once, as made: an immutable export and its `export.created` audit row. Making on
 decision, round or state and sends nothing to the coding service. Format `cpt-studio-customer-export@3`, or `@4` for a
 report that carries release 3's content (below); a report with none of it - no diagnosis and no answer found in the
 document, as for every document coded only with both features off (no round coded with ICD-10 on, no answer found) - is
-release 2's, byte for byte (the lead's U-Q4); turning the features off later does not make an earlier document's
+release 2's report with release 3.1's AMA line on every page and its ® marks, and nothing else changed (the lead's
+U-Q4; R4-7: `tests/test_physician_report_r3.py` holds it to release 2's own modules with exactly those changes,
+`RELEASE_31_PDF` and `RELEASE_31_REPORT`), still `@3`; turning the features off later does not make an earlier document's
 report release 2's (a round coded with ICD-10 on keeps its diagnoses; answers found stay listed). The draft lists what
 the latest round offers of the answers found only with the answer step on for the workspace, as the page shows it:
 
@@ -472,7 +479,8 @@ unchanged by it.
 
 The stored export, byte for byte, as an attachment with its format's content type, `Cache-Control: no-store` and no
 hash header; `404` outside the caller's workspaces. An export is never made again on download: one made from an earlier
-round, or before a later decision, is served exactly as it was made and listed with `current: false`.
+round, or before a later decision - or before release 3.1's AMA line, which it then does not carry -, is served exactly
+as it was made and listed with `current: false`.
 
 ### `GET /api/members` (owners only)
 

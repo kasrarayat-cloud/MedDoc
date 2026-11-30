@@ -80,6 +80,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+const { readAmaLine } = require('./ama_line.cjs');
+
 const ROOT = path.resolve(__dirname, '..');
 const TEMPLATES = path.join(ROOT, 'studio', 'templates', 'studio');
 const STATIC = path.join(ROOT, 'studio', 'static', 'studio');
@@ -447,11 +449,22 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' }[ch]));
 }
 
+// Release 3.1 (R4-7): the AMA's line, as the site's {% ama_line %} prints it (studio/templatetags/ama_line.py) - read from
+// its one constant, studio/ama.py, as written there (one plain string literal on one line), never copied here, by the
+// reader the walk shares (ops/ama_line.cjs); read when a template first asks for it, so a require of this module reads
+// nothing more.
+let amaLineRead = null;
+function amaLine() {
+  if (amaLineRead === null) amaLineRead = readAmaLine(path.join(ROOT, 'studio', 'ama.py'));
+  return amaLineRead;
+}
+
 function renderTemplate(name, context = {}) {
   const html = fs.readFileSync(path.join(TEMPLATES, name), 'utf8')
-    .replace(/\{%\s*load\s+static\s*%\}/g, '')
+    .replace(/\{%\s*load\s+static(?:\s+ama_line)?\s*%\}/g, '')
     .replace(/\{%\s*static\s+'([^']+)'\s*%\}/g, (_, file) => `/static/${file}`)
     .replace(/\{%\s*csrf_token\s*%\}/g, `<input type="hidden" name="csrfmiddlewaretoken" value="${CSRF}">`)
+    .replace(/\{%\s*ama_line\s*%\}/g, () => escapeHtml(amaLine()))
     .replace(/\{%\s*if\s+(\w+)\s*%\}([\s\S]*?)\{%\s*endif\s*%\}/g, (_, key, body) => (context[key] ? body : ''))
     .replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => escapeHtml(context[key]));
   if (/\{[%{]/.test(html)) throw new Error(`${name}: template syntax the preview renderer does not support`);
@@ -1245,4 +1258,4 @@ if (require.main === module) {
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
   viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
   answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays,
-  retryAnswer, withContractKeys, contractRoundKeys };
+  retryAnswer, withContractKeys, contractRoundKeys, renderTemplate };

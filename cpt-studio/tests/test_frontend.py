@@ -1,7 +1,8 @@
 """Frontend shell: templates render under the CSP, the approved stylesheet is intact, the customer page's synthetic
 fixtures carry the customer contract (client contract customer-2026-11-30, the build specification's section 6 with the
 fix passes' line identity, decision ids and download rounds, as ops/verification/customer-contract.json holds it), and
-the browser logic's own tests pass (node)."""
+the browser logic's own tests pass (node). Release 3.1 (R4-7): the footer under every view prints the AMA's line from its
+one constant (studio.ama.AMA_LINE), and the page names the CPT® code set with its mark wherever it names it."""
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import tempfile
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
 from urllib.parse import urljoin
 
 from django.conf import settings
@@ -21,7 +23,7 @@ from django.core.management import call_command
 from django.template.loader import render_to_string
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
-from studio import customer, decisions, views
+from studio import ama, customer, decisions, views
 from studio.access import SecurityHeadersMiddleware
 
 ROOT = Path(settings.BASE_DIR)
@@ -86,6 +88,16 @@ LIST_ROW_PDF_MEDIA_TYPE = 'application/pdf'  # a document block's media_type of 
 # customer copy never uses.
 FORBIDDEN = re.compile(r'(?<![a-z0-9])(?:corti|astra|fable|openai|anthropic|claude|gemini|google)(?![a-z0-9])'
                        r'|\b(?:providers?|models?|tokens?|credits?|vendors?|sha-?256)\b|/ops/', re.IGNORECASE)
+# Release 3.1 (R4-7): "CPT" naming the code set without its mark - never "CPT Studio", the product's name, nor a name
+# joined to it (X-CPT-Poll, CPT-Studio-draft-...), nor the AMA's own "CPT © 2026"
+UNMARKED_CPT = re.compile(r'(?<![\w-])CPT(?![®\w-]|\s+(?:Studio|STUDIO|©))')
+# The files of every surface that prints the AMA's line, each of which reads it from studio.ama and none of which holds
+# a copy (the one constant, one place: R4-7) - with the code that judges a report by it (studio/customer.py, the
+# refutation's complete-0) and the readers that hold the deployed site to it (ops/ama_line.cjs, ops/walk.cjs: regress-2)
+AMA_READERS = ('studio/templates/studio/index.html', 'studio/templates/studio/ops_base.html',
+               'studio/templatetags/ama_line.py', 'studio/static/studio/app.js', 'studio/static/studio/styles.css',
+               'studio/physician_pdf.py', 'studio/physician_report.py', 'studio/record_bundle.py',
+               'ops/dev_preview_server.cjs', 'studio/customer.py', 'ops/ama_line.cjs', 'ops/walk.cjs')
 INSURANCE = [('medicare', 'Medicare'), ('medicaid', 'Medicaid'), ('commercial', 'Commercial or other'),
              ('unknown', 'Not sure')]
 # The server's sentences for a line the second check added (studio/customer.py, FIX-SPEC-2 section 3): with the status
@@ -199,6 +211,65 @@ class ShellTemplateTests(SimpleTestCase):
         self.assertRegex(html, r'<select id="specialty" disabled><option>Gastroenterology</option></select>')
         for family in ('EGD', 'Colonoscopy', 'ERCP', 'Endoscopic ultrasound', 'Sigmoidoscopy'):
             self.assertNotIn(f'<option>{family}', html, 'service families are internal, never a required choice')
+
+    def test_the_footer_under_every_view_prints_the_ama_line_from_its_one_constant(self):
+        # release 3.1 (R4-7): the shell's footer sits under every view (the codes, the review dialog, History and the
+        # toasts are drawn above it) and prints studio.ama.AMA_LINE through its template tag, read when the page is drawn
+        self.assertEqual(ama.AMA_LINE, 'CPT® is a registered trademark of the American Medical Association. CPT © 2026 '
+                                       'American Medical Association. All rights reserved.')
+        html = self.render_index()
+        footer = re.findall(r'<footer class="app-footer">(.*?)</footer>', html, re.S)
+        self.assertEqual(footer, ['<span>Original documentation. Clearer decisions.</span><span>Synthetic documents only · '
+                                  f'Not for billing</span><p class="ama-line">{ama.AMA_LINE}</p>'])
+        self.assertLess(html.index('<main id="main"'), html.index('<footer class="app-footer">'))
+        with mock.patch.object(ama, 'AMA_LINE', 'A changed line.'):
+            self.assertIn('<p class="ama-line">A changed line.</p>', self.render_index())
+        source = (TEMPLATES / 'index.html').read_text(encoding='utf-8')
+        self.assertIn('<p class="ama-line">{% ama_line %}</p></footer>', source)
+        self.assertTrue(source.startswith('{% load static ama_line %}<!doctype html>'))
+
+    def test_the_review_dialog_prints_the_ama_line_under_the_code_it_shows(self):
+        # the refutation of release 3.1, complete-5: the review dialog is a modal - while it shows a code and its reason,
+        # the footer's line sits blurred and inert behind its backdrop - so it prints the line itself, under its buttons,
+        # from the same constant through the same tag; no other dialog shows a code
+        def review_dialog(html):
+            return re.search(r'<dialog id="reviewDialog".*?</dialog>', html, re.S).group(0)
+        html = self.render_index()
+        dialog = review_dialog(html)
+        self.assertIn('id="reviewCode"', dialog)
+        self.assertEqual(re.findall(r'<p class="ama-line">(.*?)</p>', dialog), [ama.AMA_LINE])
+        self.assertLess(dialog.index('id="saveReview"'), dialog.index('<p class="ama-line">'))
+        self.assertEqual(html.count('<p class="ama-line">'), 2)  # the footer's and the review dialog's
+        with mock.patch.object(ama, 'AMA_LINE', 'A changed line.'):
+            self.assertIn('<p class="ama-line">A changed line.</p>', review_dialog(self.render_index()))
+
+    def test_the_ama_line_is_written_once_and_every_surface_reads_it(self):
+        # release 3.1 (R4-7): one constant, one place - no file of a surface that prints the line holds its words
+        # one plain string literal on one line, as the dev preview and the walk read it (ops/ama_line.cjs, the reader
+        # both share: its pattern is this one)
+        written = re.findall(r'^AMA_LINE = ([\'"])((?:(?!\1)[^\\\n])+)\1$', (ROOT / 'studio' / 'ama.py').read_text(encoding='utf-8'),
+                             re.M)
+        self.assertEqual([text for _, text in written], [ama.AMA_LINE])
+        reader = (ROOT / 'ops' / 'ama_line.cjs').read_text(encoding='utf-8')
+        self.assertIn(r'''const LITERAL = /^AMA_LINE = (['"])((?:(?!\1)[^\\\n])+)\1$/m;''', reader)
+        for name in ('ops/dev_preview_server.cjs', 'ops/walk.cjs'):  # each reads it through that reader, never its own
+            with self.subTest(reads=name):
+                source = (ROOT / name).read_text(encoding='utf-8')
+                self.assertIn("require('./ama_line.cjs')", source)
+                self.assertNotIn('AMA_LINE = ', source)
+        for name in AMA_READERS:
+            with self.subTest(name):
+                text = (ROOT / name).read_text(encoding='utf-8')
+                self.assertNotIn('registered trademark', text)
+                self.assertNotIn('American Medical Association', text)
+
+    def test_the_page_names_the_cpt_code_set_with_its_mark(self):
+        # release 3.1 (R4-7): "CPT" names the code set as "CPT®" wherever the shell says it; "CPT Studio" is the product
+        html = self.render_index()
+        self.assertEqual(UNMARKED_CPT.findall(html), [])
+        self.assertEqual(html.count('suggested CPT® codes'), 2)  # the page's description and the About dialog
+        self.assertGreaterEqual(html.count('CPT Studio'), 5)  # the control: the product's name, unmarked
+        self.assertEqual(UNMARKED_CPT.findall('suggested CPT codes · CPT ONLY'), ['CPT', 'CPT'])  # the pattern reads both
 
     def test_upload_asks_for_the_insurance_with_four_fixed_choices(self):
         html = self.render_index()
@@ -660,6 +731,8 @@ class StaticHeaderTests(SimpleTestCase):
                 shell = answer.read().decode('utf-8')
             self.assertIn('<select id="specialty" disabled><option>Gastroenterology</option></select>', shell)
             self.assertIn('data-specialty="Gastroenterology"', shell)
+            # release 3.1 (R4-7): the preview prints the AMA's line as the site does, read from studio/ama.py
+            self.assertIn(f'<p class="ama-line">{ama.AMA_LINE}</p></footer>', shell)
             listed = [item['path'] for item in json.loads((PDF_LIB / 'MANIFEST.json').read_text(encoding='utf-8'))['files']]
             for name in listed:
                 with self.subTest(name):

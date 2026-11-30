@@ -4,7 +4,10 @@ Held here:
 - flags-off identity (U-Q4): a round with no release-3 content - no diagnosis, no answer found in the document - gives
   release 2's snapshot and release 2's PDF, byte for byte, @3. "Release 2's" is release 2's own exports.py,
   physician_report.py and physician_pdf.py, vendored under tests/fixtures/release-2/ and each checked against its git
-  blob before it is loaded, so the comparison runs wherever the tests run (lane C's tests/support/release2.py pattern);
+  blob before it is loaded, so the comparison runs wherever the tests run (lane C's tests/support/release2.py pattern).
+  Release 3.1 (R4-7) changed every report in two ways - the AMA's line on every page and the ® mark where the report
+  names the CPT® code set - so the oracle is release 2's own modules with exactly those changes applied, as written
+  here (RELEASE_31_PDF, RELEASE_31_REPORT): the parity holds today's report to release 2's bytes and those changes;
 - what a report adds, @4: the Diagnoses section (letters A.. in the coding review's order; the approved report lists the
   approved diagnoses only, re-lettered among themselves, and prints "not approved" for a pointer to one that is not), each
   code line's letters with the second check's where they differ and its CPT-line fact, the official-list note as the page
@@ -40,7 +43,8 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from pypdf import PdfReader
 
-from studio import audit, customer, decisions, exports, jobs, models, operator, physician_report, security_events, state
+from studio import (ama, audit, customer, decisions, exports, jobs, models, operator, physician_report, security_events,
+                    state)
 from studio.reference import icd10cm_import
 from tests.support import coding as f
 from tests.support import found_answers as fa
@@ -56,6 +60,28 @@ BLOBS = {'exports.py': 'f991f23f2f3bf39c819e8408e87a87201d6d0b64',
          'physician_report.py': '57e5334f424e8f4b594f9b283aa3e266effca03c',
          'physician_pdf.py': '7d1b9720404b8019eb25efee389196fd38e21e46'}
 _ORACLES: dict = {}
+# Release 3.1 (R4-7): what release 3.1 changed in every report, applied to release 2's own modules - each anchor read
+# exactly once, so a release 2 module that no longer reads as these expect fails loudly instead of comparing nothing:
+# the AMA's line drawn after the running footer on every page, and the ® after "CPT" where the report names the code
+# set (its Subject, its title, the draft's heading, row caption and no-code sentence). The place, face, size and colour
+# are written here, never read from today's modules (only the words are the one constant's, studio.ama.AMA_LINE), so a
+# change to any of them fails the parity below until it is made here too, in the open.
+RELEASE_31_PDF = (
+    ("subject='CPT coding summary',", "subject='CPT® coding summary',"),
+    ("                   SECONDARY, align='right')\n        canv.restoreState()\n",
+     "                   SECONDARY, align='right')\n"
+     "        _draw_text(canv, MARGIN_X, FOOTER_RULE_Y - 25, AMA_LINE, BODY, 7, SECONDARY)\n"
+     "        canv.restoreState()\n"),
+)
+RELEASE_31_REPORT = (
+    ("caption='CPT suggestion',", "caption='CPT® suggestion',"),
+    ("'CPT suggestions', 'Status and saved decision of each line'",
+     "'CPT® suggestions', 'Status and saved decision of each line'"),
+    ("'The coding review found no CPT code to report for this document.'",
+     "'The coding review found no CPT® code to report for this document.'"),
+    ("title='Approved CPT codes' if kind == APPROVED else 'CPT coding summary',",
+     "title='Approved CPT® codes' if kind == APPROVED else 'CPT® coding summary',"),
+)
 
 
 # --- release 2's report, as the oracle ---------------------------------------------------------------------------------
@@ -78,6 +104,15 @@ def _replaced(text: str, anchor: str) -> str:
     return text.replace(anchor, '\n')
 
 
+def _release_31(text: str, changes) -> str:
+    """``text`` (a release 2 module) with release 3.1's ``changes``, each anchor found exactly once."""
+    for old, new in changes:
+        if text.count(old) != 1:
+            raise AssertionError(f"release 2's module no longer reads {old.strip()!r} once, as release 3.1's changes expect")
+        text = text.replace(old, new)
+    return text
+
+
 def _exec(name: str, text: str, names: dict) -> types.ModuleType:
     module_name = f'laneu_release_2_{name}'
     module = types.ModuleType(module_name)
@@ -88,26 +123,31 @@ def _exec(name: str, text: str, names: dict) -> types.ModuleType:
     return module
 
 
-def oracle(name: str) -> types.ModuleType:
+def oracle(name: str, *, release_31: bool = True) -> types.ModuleType:
     """Release 2's studio module ``name`` - 'physician_pdf', 'physician_report' or 'exports' - loaded once from its pinned
     fixture. Its relative imports are answered by today's customer, decisions, models, audit and state (which keep
     release 2's behaviour for a round with no release-3 content: the point under test), except that release 2's report
-    draws with release 2's physician_pdf and release 2's exports names release 2's physician_report."""
-    if name in _ORACLES:
-        return _ORACLES[name]
+    draws with release 2's physician_pdf and release 2's exports names release 2's physician_report. The report and the
+    drawing carry release 3.1's changes (RELEASE_31_PDF, RELEASE_31_REPORT); ``release_31`` False loads release 2's own
+    two, as they were, for the control that the changes are there and are the only ones."""
+    key = name if release_31 or name == 'exports' else f'{name}_without_31'
+    if key in _ORACLES:
+        return _ORACLES[key]
     if name == 'physician_pdf':
-        loaded = _exec(name, _source('physician_pdf.py'), {})
+        text = _source('physician_pdf.py')
+        loaded = _exec(key, _release_31(text, RELEASE_31_PDF) if release_31 else text, {'AMA_LINE': ama.AMA_LINE})
     elif name == 'physician_report':
         text = _replaced(_source('physician_report.py'), 'from . import customer, decisions, models\n')
         text = _replaced(text, 'from . import physician_pdf as pdf\n')
-        loaded = _exec(name, text, {'customer': customer, 'decisions': decisions, 'models': models,
-                                    'pdf': oracle('physician_pdf')})
+        loaded = _exec(key, _release_31(text, RELEASE_31_REPORT) if release_31 else text,
+                       {'customer': customer, 'decisions': decisions, 'models': models,
+                        'pdf': oracle('physician_pdf', release_31=release_31)})
     else:
         text = _replaced(_source('exports.py'),
                          'from . import audit, customer, decisions, models, physician_report, state\n')
         loaded = _exec(name, text, {'audit': audit, 'customer': customer, 'decisions': decisions, 'models': models,
                                     'physician_report': oracle('physician_report'), 'state': state})
-    _ORACLES[name] = loaded
+    _ORACLES[key] = loaded
     return loaded
 
 
@@ -162,8 +202,9 @@ ROUND_ICD10 = getattr(jobs, 'round_icd10', None) or round_icd10_double
 # --- flags-off identity (U-Q4) ---------------------------------------------------------------------------------------------
 
 class ReleaseTwoParityTests(TestCase):
-    """A round with no release-3 content: the snapshot's release-2 keys and the PDF are release 2's, byte for byte, and
-    the report says @3. The round doubles carry release 2's context (no ICD-10 mode) and the encounter no found answer."""
+    """A round with no release-3 content: the snapshot's release-2 keys and the PDF are release 2's, byte for byte - with
+    release 3.1's line and marks (RELEASE_31_PDF, RELEASE_31_REPORT) and nothing else - and the report says @3. The round
+    doubles carry release 2's context (no ICD-10 mode) and the encounter no found answer."""
 
     def rounds(self):
         quote = 'A 9 mm polyp in the sigmoid colon was removed with a cold snare.'
@@ -206,12 +247,40 @@ class ReleaseTwoParityTests(TestCase):
         self.assertNotIn('release_3_snapshot', oracle('exports').snapshot.__code__.co_names)
         self.assertIn('release_3_snapshot', exports.snapshot.__code__.co_names)
 
+    def test_the_oracle_carries_release_31s_changes_and_release_2s_own_report_differs_by_them_alone(self):
+        # release 3.1 (R4-7), the control of the parity above: release 2's own two modules, as they were, draw no AMA
+        # line and no mark, so today's report is not their bytes; with RELEASE_31_* applied it is, and the two read the
+        # same, page for page, once the line and the marks are set aside - nothing else changed
+        r2_exports = oracle('exports')
+        own = oracle('physician_report', release_31=False)
+        self.assertIsNot(own, oracle('physician_report'))
+        now = T0 + timedelta(hours=1)
+        _name, round_, current = self.rounds()[0]
+        for kind in (DRAFT, APPROVED):
+            with self.subTest(kind=kind), mock.patch.object(jobs, 'round_icd10', ROUND_ICD10, create=True):
+                encounter = encounter_double()
+                expected = r2_exports.snapshot(encounter, round_, current, kind, USER, now)
+                made = physician_report.render(exports.snapshot(encounter, round_, current, kind, USER, now),
+                                               encounter=encounter, round_=round_)
+                theirs = own.render(expected, encounter=encounter, round_=round_)
+                self.assertNotEqual(made, theirs)
+                self.assertEqual(made, oracle('physician_report').render(expected, encounter=encounter, round_=round_))
+                today = [page.extract_text() for page in PdfReader(io.BytesIO(made)).pages]
+                then = [page.extract_text() for page in PdfReader(io.BytesIO(theirs)).pages]
+                self.assertEqual(len(today), len(then))
+                self.assertTrue(all(page.count(ama.AMA_LINE) == 1 for page in today))
+                self.assertFalse(any('American Medical Association' in page or '®' in page for page in then))
+                for now_page, then_page in zip(today, then):
+                    self.assertEqual(now_page.replace(f'\n{ama.AMA_LINE}', '').replace('CPT®', 'CPT'), then_page)
+                self.assertEqual(PdfReader(io.BytesIO(theirs)).metadata['/Subject'], 'CPT coding summary')
+                self.assertEqual(PdfReader(io.BytesIO(made)).metadata['/Subject'], 'CPT® coding summary')
+
 
 class ReleaseTwoParityStoredRowsTests(r.CustomerCase, TestCase):
     """Refutation round 1, bytes-2 (U-Q4 over stored rows): a typed answer beside found answers the page never shows is
-    release 2's content - the draft and the approved report are release 2's snapshot and bytes, @3 - where the doubles
-    above could not reach exports' rule (no found row, so the typed answers were never read). The control: a found
-    answer in force is release 3's, @4."""
+    release 2's content - the draft and the approved report are release 2's snapshot and bytes, @3 (with release 3.1's
+    line and marks: the oracle's RELEASE_31_* changes) - where the doubles above could not reach exports' rule (no found
+    row, so the typed answers were never read). The control: a found answer in force is release 3's, @4."""
     Q = 'Were biopsies taken?'
     NONE = dict(answer='', value='', quotes=[], verdict='', alone=None, accepted=False, reason='not_answered')
     UNSEEN = {'not in the document': dict(NONE, outcome='not_in_document'),
@@ -701,9 +770,11 @@ def recorded_state(export_id):
 class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
     """D-X-84: every report made records on its export.created row the state it was made from - the acts on the
     document's found answers (how many, the newest one's id), the installed ICD-10-CM releases' versions and, for a
-    draft, whether it listed what its round offers of the answers found (None when the round offers none) - and is
-    answered again only while that is still the state. A report stored before D-X-84 carries none and is judged by
-    refutation round 1's time marks; a state that cannot be read makes the report again."""
+    draft, whether it listed what its round offers of the answers found (None when the round offers none); release 3.1
+    (R4-7; its refutation, complete-0), the AMA's line it was drawn with - and is answered again only while that is
+    still the state. A report stored before D-X-84 carries none: it was made before release 3.1, without the line, so it
+    is made again (refutation round 1's time marks judged it until release 3.1); a state that cannot be read makes the
+    report again."""
 
     def stored_without_state(self, enc, state_=None):
         """A draft of the latest round stored as a build before D-X-84 stored it - its export.created row with no state -,
@@ -733,22 +804,31 @@ class ReportStateTests(FoundAnswersMixin, r.CustomerCase, TestCase):
             with self.subTest(report=kind):
                 status, made, _text = report_request(self.client, enc, kind)
                 self.assertEqual(status, 201)
-                # round 2 offers no found answer of its own: the answer step changes nothing its draft prints
-                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None})
+                # round 2 offers no found answer of its own: the answer step changes nothing its draft prints; release
+                # 3.1 (R4-7; its refutation, complete-0): the AMA's line it was drawn with
+                self.assertEqual(recorded_state(made), {'acts': [1, used.pk], 'lists': ['FY2027'], 'offers': None,
+                                                        'notice': ama.AMA_LINE})
         self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('approved', True)])
 
-    def test_a_report_stored_before_its_state_was_recorded_is_judged_by_its_time(self):
+    def test_a_report_stored_before_its_state_was_recorded_is_made_again_with_the_line(self):
+        # release 3.1 (R4-7; its refutation, complete-0): a report stored before D-X-84 was made before release 3.1, so
+        # without the AMA's line - nothing since, yet it is listed earlier and the next request makes it again (until
+        # release 3.1, refutation round 1's time marks judged it current here and the request answered it: 200)
         enc, _first, row = self.searched()
         self.members_round(enc, row)
         earlier = self.stored_without_state(enc)
-        self.assertEqual(listed_reports(self.client, enc), [('draft', True)])
-        self.assertEqual(self.post(enc), (200, str(earlier.pk)), 'nothing since: answered again')
-        found_act(row, Action.WITHDRAWN, actor=f.user('platform-operator'),
-                  at=earlier.created_at + timedelta(seconds=1))
-        self.assertEqual(listed_reports(self.client, enc), [('draft', False)], "refutation round 1's time mark")
+        self.assertEqual(listed_reports(self.client, enc), [('draft', False)], 'it carries no line')
         status, made = self.post(enc)
         self.assertEqual(status, 201)
-        self.assertEqual(recorded_state(made)['acts'], [2, Action.objects.filter(found_answer=row).latest('pk').pk])
+        self.assertNotEqual(made, str(earlier.pk))
+        self.assertEqual(recorded_state(made)['notice'], ama.AMA_LINE)
+        self.assertEqual(recorded_state(made)['acts'], [1, Action.objects.filter(found_answer=row).latest('pk').pk])
+        self.assertEqual(listed_reports(self.client, enc), [('draft', True), ('draft', False)])
+        self.assertEqual(self.post(enc), (200, made), 'the fresh copy carries the line: answered again')
+        served = self.client.get(f'/api/reports/{earlier.pk}/download')
+        self.assertEqual((served.status_code, served.content), (200, b'%PDF-1.4 synthetic\n%%EOF'))  # as stored
+        found_act(row, Action.WITHDRAWN, actor=f.user('platform-operator'))  # and D-X-84's state still decides
+        self.assertEqual(listed_reports(self.client, enc), [('draft', False), ('draft', False)])
 
     def test_a_state_that_cannot_be_read_makes_the_report_again(self):
         for written in ('not a state', ['acts', 1], 7):

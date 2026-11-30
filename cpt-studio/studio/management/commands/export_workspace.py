@@ -3,10 +3,11 @@ the installer's --phase manage with a committed declaration (A6).
 
     export_workspace --workspace <id> --out <new folder> --by <name> --reason-file F [--authorization-ref R]
 
-Writes one folder per document - its original, its converted PDF, every stored report, record.json and manifest.json -
-and the practice's manifest in JSON and CSV (documents, codes, decisions with who and when, answers, the audit trail,
-the sha256 of every file; release 3, R3-17: the diagnoses with their official-list notes and decisions, and the answers
-found in the document with their passages, readings and acts) and SHA256SUMS, into a folder that must not exist yet:
+Writes one folder per document - its original, its converted PDF, every stored report, record.json, NOTICE.txt and
+manifest.json - and the practice's manifest in JSON and CSV (documents, codes, decisions with who and when, answers, the
+audit trail, the sha256 of every file; release 3, R3-17: the diagnoses with their official-list notes and decisions, and
+the answers found in the document with their passages, readings and acts), NOTICE.txt (release 3.1, R4-7: the AMA's
+line, which the manifest and every record.json carry too) and SHA256SUMS, into a folder that must not exist yet:
 made 0700, every file 0600, written once. One DisposalEvent 'exported' records the documents, the counts and the
 manifest's sha256. The output is counts and digests only, never a title or a file name. An export never stays without its record: one that fails, and one whose
 DisposalEvent cannot be written, is removed (record_bundle.discard_export) and the command says nothing was kept - or, when

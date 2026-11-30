@@ -1,11 +1,11 @@
-{% load static %}<!doctype html>
+{% load static ama_line %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#183d35">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="A synthetic-only workspace for reviewing suggested CPT codes beside the original clinical documentation.">
+  <meta name="description" content="A synthetic-only workspace for reviewing suggested CPT® codes beside the original clinical documentation.">
   <title>CPT Studio — A clearer view of every code</title>
   <link rel="icon" href="{% static 'studio/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'studio/styles.css' %}">
@@ -59,7 +59,7 @@
         <div class="topbar-right"><span class="preview-badge"><span></span>Synthetic only</span><button class="top-help icon-button" data-action="about" aria-label="About CPT Studio"><svg aria-hidden="true"><use href="#i-info"/></svg></button><span class="top-avatar" id="topAvatar" aria-hidden="true"></span></div>
       </header>
       <main id="main" tabindex="-1" data-entrance><noscript><p class="empty-state">CPT Studio needs JavaScript enabled in this browser.</p></noscript></main>
-      <footer class="app-footer"><span>Original documentation. Clearer decisions.</span><span>Synthetic documents only · Not for billing</span></footer>
+      <footer class="app-footer"><span>Original documentation. Clearer decisions.</span><span>Synthetic documents only · Not for billing</span><p class="ama-line">{% ama_line %}</p></footer>
     </div>
   </div>
   <dialog id="uploadDialog" class="dialog upload-dialog" aria-labelledby="uploadTitle">
@@ -91,6 +91,7 @@
       <div class="preview-notice"><svg aria-hidden="true"><use href="#i-info"/></svg><span id="reviewNotice"></span></div>
       <p class="form-error" id="reviewError" role="alert" hidden></p>
       <div class="dialog-actions"><button type="button" class="button secondary" data-close>Cancel</button><button type="submit" class="button primary" id="saveReview" disabled><span id="saveReviewLabel">Approve code</span> <svg aria-hidden="true"><use href="#i-check"/></svg></button></div>
+      <p class="ama-line">{% ama_line %}</p>
     </form>
   </dialog>
   <dialog id="exportDialog" class="dialog" aria-labelledby="exportTitle">
@@ -103,7 +104,7 @@
   </dialog>
   <dialog id="aboutDialog" class="dialog" aria-labelledby="aboutTitle">
     <div class="dialog-header"><div><span class="eyebrow">SYNTHETIC DEMONSTRATION</span><h2 id="aboutTitle">Meet CPT Studio.</h2></div><button type="button" class="icon-button" data-close aria-label="Close information"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <p class="dialog-copy">A standalone workspace for reviewing suggested CPT codes against the original clinical documentation.</p>
+    <p class="dialog-copy">A standalone workspace for reviewing suggested CPT® codes against the original clinical documentation.</p>
     <ul class="about-list"><li><svg aria-hidden="true"><use href="#i-check"/></svg>Original PDF, Word document or pasted text kept beside every code</li><li><svg aria-hidden="true"><use href="#i-check"/></svg>Every code read from the whole document and checked a second time</li><li><svg aria-hidden="true"><use href="#i-check"/></svg>Every decision recorded with reviewer and time</li></ul>
     <p class="about-footnote">Synthetic documents only. Not for billing, claims or clinical use. No accuracy percentage, payer acceptance or regulatory certification is asserted.</p>
     <div class="dialog-actions"><button type="button" class="button primary" data-close>Continue <svg aria-hidden="true"><use href="#i-arrow"/></svg></button></div>

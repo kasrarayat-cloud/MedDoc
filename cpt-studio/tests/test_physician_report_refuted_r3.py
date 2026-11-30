@@ -12,7 +12,7 @@ import json
 
 from django.test import TestCase, override_settings
 
-from studio import customer, physician_pdf, state
+from studio import ama, customer, physician_pdf, state
 from tests.support import rounds as r
 from tests.test_physician_report import flat, text_of
 
@@ -157,7 +157,11 @@ class RoundThreeCase(r.CustomerCase, TestCase):
                     if 'DOCUMENTATION NOTES' not in previous or 'DOCUMENTATION NOTES' in page:
                         continue
                     lines = [line.strip() for line in page.splitlines() if line.strip()]
-                    body = lines[next(i for i, line in enumerate(lines) if line.endswith(f'of {len(pages):02d}')) + 1:]
+                    # the body starts under the running block, which ends - since release 3.1 (R4-7) - with the AMA's
+                    # line, drawn after the footer's page number on every page
+                    footer = next(i for i, line in enumerate(lines) if line.endswith(f'of {len(pages):02d}'))
+                    self.assertEqual(lines[footer + 1], ama.AMA_LINE)
+                    body = lines[footer + 2:]
                     if 'REVIEW SCOPE' in body and body.index('REVIEW SCOPE') > 0:
                         continued += 1
                         self.assertGreaterEqual(body.index('REVIEW SCOPE'), 2, (cited, reasoned, body[:3]))

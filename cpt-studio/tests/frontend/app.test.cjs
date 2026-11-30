@@ -2554,7 +2554,7 @@ test('documentation notes are listed as written once the review is done, and nev
 test('empty code lists say why, in the review\'s own state', () => {
   assert.equal(app.emptyCodesText(fixture('encounter-reading.json')), 'Codes appear here when the coding review finishes.');
   assert.equal(app.emptyCodesText(fixture('encounter-failed.json')), 'No codes: the coding review could not finish.');
-  assert.equal(app.emptyCodesText(fixture('encounter-no-codes.json')), 'The coding review found no CPT code to report for this document.');
+  assert.equal(app.emptyCodesText(fixture('encounter-no-codes.json')), 'The coding review found no CPT® code to report for this document.');
   assert.equal(app.emptyCodesText(fixture('encounter-earlier.json')), 'Codes appear here once the document is reviewed again with the current version.');
   const page = dom(render(fixture('encounter-no-codes.json')));
   assert.equal(page.one('ol#codesList').attr('hidden'), '');
@@ -2602,7 +2602,7 @@ test('the page offers a download whenever the server allows one: a finished revi
   assert.deepEqual(page.all('[data-action="export"]').map(button => button.text.trim()), ['Download', 'Review and download']);
   assert.equal(page.one('.review-tally').text, 'No codes found');
   assert.equal(page.one('.review-readiness').text, 'You can download the draft report as a PDF. Approve codes to download the approved report.');
-  assert.equal(page.one('.results-empty').text, 'The coding review found no CPT code to report for this document.');
+  assert.equal(page.one('.results-empty').text, 'The coding review found no CPT® code to report for this document.');
   // the dialog it opens offers the draft, and the approved download stays closed until a code is approved
   assert.deepEqual(dom(app.exportOptions(doc)).all('[data-export-kind]').map(option => [option.attr('data-export-kind'), option.attr('data-export-fmt'), option.attr('disabled') === null]),
     [['draft', 'pdf', true], ['approved', 'pdf', false]]);
@@ -5007,7 +5007,7 @@ test('the PDF library is named on the page as same-origin static modules, and no
 test('the overview, the documents list and How it works speak of the coding review and the second check', () => {
   const how = dom(app.howItWorksView()).text;
   assert.match(how, /A second check then reviews every code on its own/);
-  assert.match(how, /Licensed CPT descriptors are not shown/);
+  assert.match(how, /Licensed CPT® descriptors are not shown/);
   assert.match(how, /no accuracy percentage or payment guarantee is claimed/);
   assert.doesNotMatch(how, /independent checks|coding validation|document review|Four plain/);
   const overview = dom(app.overviewView()).text;
@@ -5016,6 +5016,54 @@ test('the overview, the documents list and How it works speak of the coding revi
   const about = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
   assert.match(about, /Every code read from the whole document and checked a second time/);
   assert.doesNotMatch(about, /independent checks and coding validation/);
+});
+
+// --- release 3.1 (R4-7): the AMA's line under every view, and the ® mark where "CPT" names the code set -----------------
+
+// "CPT" naming the code set without its mark: never "CPT Studio", the product's name, nor a name joined to it
+// (X-CPT-Poll, CPT-Studio-draft-...), nor the AMA's own "CPT © 2026" (tests/test_frontend.py's UNMARKED_CPT)
+const UNMARKED_CPT = /(?<![\w-])CPT(?![®\w-]|\s+(?:Studio|STUDIO|©))/g;
+
+test('R3.1 (R4-7): every view the page draws names the CPT® code set with its mark, and the shell\'s footer under them prints the AMA line', () => {
+  const ready = fixture('encounter-ready.json');
+  const views = {
+    overview: app.overviewView(), invite: app.inviteMarkup([]), how: app.howItWorksView(), queue: app.documentsView('queue'),
+    documents: app.documentsView('documents'), page: render(ready), codes: app.codesSection(ready),
+    none: app.codesSection(fixture('encounter-no-codes.json')),
+  };
+  for (const [name, html] of Object.entries(views)) {
+    assert.deepEqual(html.match(UNMARKED_CPT) || [], [], name);
+  }
+  assert.equal(dom(views.codes).one('h2#codesTitle').text, 'CPT® codes');
+  assert.equal(dom(views.codes).one('ol#codesList').attr('aria-label'), 'CPT® codes');
+  assert.match(dom(views.overview).one('.only-tag').text, /^CPT® ONLY$/);
+  assert.match(dom(views.overview).text, /suggests CPT® codes, each with its reason/);
+  assert.match(dom(views.invite).text, /see its CPT® codes beside the source/);
+  assert.match(dom(views.how).text, /A standalone CPT® workspace/);
+  assert.equal(dom(views.none).one('.results-empty').text, 'The coding review found no CPT® code to report for this document.');
+  assert.match(dom(views.how).text, /About CPT Studio$/, 'the control: the product\'s name keeps no mark');
+  assert.deepEqual('suggests CPT codes · CPT ONLY'.match(UNMARKED_CPT), ['CPT', 'CPT'], 'the pattern reads an unmarked one');
+  // the footer sits in the shell, after <main> - under the overview, the lists, the document page with its codes, the
+  // export dialog, History and the toasts - and prints the line from studio/ama.py (the dev preview reads it there, as
+  // the site's template tag does); the review dialog, a modal over the page that shows a code while the footer sits
+  // blurred and inert behind it, prints its own (the refutation's complete-5)
+  const template = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
+  assert.ok(template.startsWith('{% load static ama_line %}<!doctype html>'));
+  assert.match(template, /<\/main>\n\s*<footer class="app-footer"><span>Original documentation\. Clearer decisions\.<\/span><span>Synthetic documents only · Not for billing<\/span><p class="ama-line">\{% ama_line %\}<\/p><\/footer>/);
+  const line = /^AMA_LINE = (['"])((?:(?!\1)[^\\\n])+)\1$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'))[2];
+  assert.equal(line, 'CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical Association. All rights reserved.');
+  // a customer surface may carry it: no word the page never uses, nothing the shipped denylist forbids anywhere
+  assert.deepEqual([...forbidden(line), ...['dom', 'json', 'file', 'bundle'].flatMap(surface => shippedHits(line, surface))], []);
+  const shell = dom(preview.renderTemplate('index.html', { specialty: 'Gastroenterology', session_json: '{}' }));
+  assert.equal(shell.one('footer.app-footer p.ama-line').text, line);
+  assert.equal(shell.one('dialog#reviewDialog form#reviewForm p.ama-line').text, line);
+  assert.deepEqual(shell.all('p.ama-line').length, 2);
+  assert.match(template, /<div class="dialog-actions"><button type="button" class="button secondary" data-close>Cancel<\/button>[^\n]*<\/div>\n\s*<p class="ama-line">\{% ama_line %\}<\/p>\n\s*<\/form>\n\s*<\/dialog>/);
+  // its look: its own row of the footer, in the footer's size, darker than the footer's grey (#53645e: 5.7:1 on the
+  // canvas); in the dialog, under its buttons in the footer's size
+  const styles = fs.readFileSync(STYLES, 'utf8');
+  assert.ok(styles.endsWith('.app-footer{flex-wrap:wrap;row-gap:6px}\n.ama-line{flex-basis:100%;margin:0;color:#53645e}\n'
+    + '.dialog .ama-line{margin-top:16px;font-size:9px;line-height:1.6}\n'));
 });
 
 test('the page drops a question only where the server also calls it blank', () => {

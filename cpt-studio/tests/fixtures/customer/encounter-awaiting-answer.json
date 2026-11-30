@@ -53,7 +53,7 @@
    "modifiers": [],
    "status": "needs_answer",
    "status_label": "Needs your answer",
-   "reason": "A 12 mm polyp in the descending colon was removed, but the note does not say how. Removal with a snare is coded 45385; removal with forceps is coded 45380.",
+   "reason": "A 12 mm polyp in the descending colon was removed, but the note does not say how.",
    "second_check": {
     "agrees": true,
     "reason": "The removal technique is not documented, so the question is needed before a code can be chosen."

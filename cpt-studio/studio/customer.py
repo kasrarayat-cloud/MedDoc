@@ -61,13 +61,13 @@ from typing import NamedTuple, Optional
 
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db import DatabaseError, connection, transaction
-from django.db.models import CharField, Count, Exists, JSONField, Max, OuterRef, Q, Subquery
+from django.db.models import CharField, Count, JSONField, Max, OuterRef, Q, Subquery
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from . import decisions, jobs, models, paging, state
+from . import ama, decisions, jobs, models, paging, state
 from .fable import CONVERT, DOCUMENT
 from .fable import result as fable_result
 from .storage import ALLOWED_SUFFIXES, read_own_original
@@ -990,7 +990,8 @@ def export_current(export, latest_round_id, last_decision_at=None, step=None) ->
     """Whether ``export`` is current: made from the latest round, and no decision on that round recorded after it - and
     (release 3) nothing else it prints changed since: the state it carries is the state now (changed_since, the lead's
     D-X-84; with_changed_after reads both in the same statement as the export, and an export read without them is judged
-    as before). ``step``: whether the answer step is on now for the document's workspace (answer_step), which a report's
+    as before; release 3.1: the AMA's line it was drawn with is part of that state). ``step``: whether the answer step
+    is on now for the document's workspace (answer_step), which a report's
     state is checked against - read by the caller only when a report needs it (wants_step). A decision locks the
     document's row, as making a report does, so the two never overlap and their times order them. The page's rule, and
     the rule a request for the same report reuses a stored copy by (release 1, C5: studio.exports)."""
@@ -1009,6 +1010,9 @@ def export_current(export, latest_round_id, last_decision_at=None, step=None) ->
 # change committed between the two only makes the next request make it again.
 EXPORT_MADE = 'export.created'  # the audit row exports.create writes beside the export, in its transaction
 MADE_FROM = 'made_from'  # the key of that row's data holding the state (report_state; a report adds 'offers')
+# Release 3.1 (R4-7; its refutation, complete-0 and -1): the state names the AMA's line the report was drawn with
+# (report_state's 'notice'), so a report made before the line - or before its words changed - is never answered again
+# as current: release 1's reuse rule (C5) would otherwise hand out a PDF without the line from the main download button.
 
 
 def report_state(encounter_id) -> dict:
@@ -1021,6 +1025,10 @@ def report_state(encounter_id) -> dict:
                 no decision (R3-13), yet both reports print it (R3-17)
         lists   the installed ICD-10-CM releases' versions, sorted: a release is never changed or removed
                 (DiagnosisRelease), so one committed later changes the set, whenever its row was inserted
+        notice  the AMA's line every page of the report is drawn with (release 3.1, R4-7: studio.ama.AMA_LINE, read
+                now - the code's own constant, so it moves only with a release): a report made before release 3.1
+                carries none, and one made before the line's words changed (the AMA's own wording, another year)
+                carries the earlier words, so either is made again (changed_since)
 
     Two statements; [0, None] and [] on a tree without lane A's or lane R's model."""
     action_model, release_model = getattr(models, 'FoundAnswerAction', None), getattr(models, 'DiagnosisRelease', None)
@@ -1029,7 +1037,7 @@ def report_state(encounter_id) -> dict:
         acts = action_model.objects.filter(found_answer__round__encounter_id=encounter_id).aggregate(
             n=Count('pk'), newest=Max('pk'))
     lists = sorted(release_model.objects.values_list('version', flat=True)) if release_model is not None else []
-    return {'acts': [acts['n'], acts['newest']], 'lists': lists}
+    return {'acts': [acts['n'], acts['newest']], 'lists': lists, 'notice': ama.AMA_LINE}
 
 
 def answer_step(workspace) -> bool:
@@ -1057,16 +1065,20 @@ def changed_since(export, step=None) -> bool:
     whose round offers answers found in the document, the answer step switched on or off (``step``: the draft lists
     them only with it on, as the page shows them - refutation round 2, repairs-1; a switch between 'show' and 'auto'
     changes nothing it prints), and likewise for an approved report whose answers were all typed (it names the kinds
-    the step gives only with it on: INT-PREP's refutation of 2ba08eb7e, finding 2). A state that cannot be read makes
-    the report again. A report stored before D-X-84
-    carries none and is judged by refutation round 1's time marks (answered_after, loaded_after). False for an export
-    read without the marks: judged as before."""
+    the step gives only with it on: INT-PREP's refutation of 2ba08eb7e, finding 2). Release 3.1 (R4-7; its refutation,
+    complete-0 and -1): the AMA's line it was drawn with is not the line now (report_state's notice against
+    studio.ama.AMA_LINE) - a report made before release 3.1 records none, so the next request makes it again with the
+    line, and every report is made again once the line's words change; the stored copy stays listed, earlier, and is
+    served as stored. A state that cannot be read makes the report again, and so does a report stored before D-X-84,
+    which carries no state at all: it was made before release 3.1, so without the line (refutation round 1's time marks,
+    which judged it before, can no longer make it current). False for an export read without the marks: judged as
+    before."""
     if not hasattr(export, 'made_from'):
         return False
     made = export.made_from
-    if made is None:  # stored before D-X-84 (or by a path that records no state): refutation round 1's time marks
-        return bool(getattr(export, 'answered_after', False) or getattr(export, 'loaded_after', False))
-    if not isinstance(made, dict):
+    if not isinstance(made, dict):  # stored before D-X-84 (None) - so before release 3.1, without the line - or unreadable
+        return True
+    if made.get('notice') != ama.AMA_LINE:  # release 3.1 (R4-7): drawn without the AMA's line, or with other words
         return True
     if hasattr(export, 'acts_now') and made.get('acts') != [export.acts_now or 0, export.act_now]:
         return True
@@ -1338,10 +1350,11 @@ def with_changed_after(exports_, round_):
     the latest round, read in the same statement as the exports, so no statement is added (D-F-23): ``made_from``, the
     state each report carries (its export.created row's, D-X-84); the state now - ``acts_now`` and ``act_now``, how many
     acts there are on the document's found answers and the newest one's id, and, for a round whose notes are checked
-    again on reading (rechecked_on_read), ``lists_now``, the installed ICD-10-CM releases' versions; and, for a report
-    stored before D-X-84, refutation round 1's time marks (bytes-0): ``answered_after``, an act on a found answer of the
-    document recorded after it, and ``loaded_after``, a release loaded after it. A member's own acts start a new round
-    anyway. ``exports_`` as given for no done round; a tree without lane A's or lane R's model reads none of its marks."""
+    again on reading (rechecked_on_read), ``lists_now``, the installed ICD-10-CM releases' versions. A member's own acts
+    start a new round anyway. The AMA's line a report's state names is compared with the code's own constant, which no
+    statement reads (changed_since). A report stored before D-X-84 carries no state and is made again (release 3.1: it
+    carries no line), so refutation round 1's time marks for it (bytes-0: answered_after, loaded_after) are no longer
+    read. ``exports_`` as given for no done round; a tree without lane A's or lane R's model reads none of its marks."""
     if round_ is None or round_.state != Round.DONE:
         return exports_
     made = (models.AuditEvent.objects.filter(encounter_id=round_.encounter_id, event=EXPORT_MADE)
@@ -1355,11 +1368,8 @@ def with_changed_after(exports_, round_):
         marks['acts_now'] = Subquery(acts.order_by().values('found_answer__round__encounter_id')
                                      .annotate(n=Count('pk')).values('n')[:1])  # no act: no row, read as 0
         marks['act_now'] = Subquery(acts.order_by('-pk').values('pk')[:1])
-        marks['answered_after'] = Exists(action_model.objects.filter(
-            found_answer__round__encounter_id=OuterRef('encounter_id'), created_at__gt=OuterRef('created_at')))
     if release_model is not None and rechecked_on_read(round_):
         marks['lists_now'] = ArraySubquery(release_model.objects.order_by('version').values('version'))
-        marks['loaded_after'] = Exists(release_model.objects.filter(loaded_at__gt=OuterRef('created_at')))
     return exports_.annotate(**marks)
 
 
