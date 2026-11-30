@@ -35,7 +35,11 @@ DENYLIST = json.loads((ROOT / 'ops' / 'verification' / 'customer-denylist.json')
 # its figures in its commit. Moved once, by round 1's repair (2026-11-30): billing.js measured 14,145 B at the build's
 # head, 14,956 B after its first ten repairs and 15,158 B with the eleventh; the seven repairs still to come add about
 # 1,000 B more, so its budget is 17,000 B, which leaves the next round's repairs about 800 B. billing.css is unchanged.
-BUDGETS = {'billing.js': 17000, 'billing.css': 3000}
+# Moved again, by round 2's repair (2026-11-30): billing.js measured 16,354 B at round 1's head and 16,936 B after round
+# 2's seventeen findings; its names kept in a block of their own (the page's one global scope: CU's guard) add about
+# 140 B more, past 17,000 B, so its budget is 18,000 B, which leaves the next round about 900 B. billing.css is
+# unchanged (2,676 B).
+BUDGETS = {'billing.js': 18000, 'billing.css': 3000}
 # tests/test_frontend.py's reading of what a customer surface never names (vendor and model names, the words the
 # customer copy never uses), the same words; "credit" is read once the two phrases CONTRACT S0-7 allows are taken out
 FORBIDDEN = re.compile(r'(?<![a-z0-9])(?:corti|astra|fable|openai|anthropic|claude|gemini|google)(?![a-z0-9])'
