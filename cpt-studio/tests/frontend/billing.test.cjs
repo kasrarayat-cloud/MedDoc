@@ -956,6 +956,26 @@ test('a refused amount ends its own key only: an amount sent again after another
   }
 });
 
+test('an unconfirmed request asks to be sent again now, and promises nothing after a confirmed other amount', async () => {
+  // the kept key makes the resend the sentence asks for reach the same request; a confirmed new request of another
+  // amount ends every key (C17), so the lost amount sent after it is a new request - which no sentence may deny (CB-r3-2-3)
+  assert.doesNotMatch(billing.UNCONFIRMED_TEXT, /\bnever\b|twice/);
+  const ui = harness({ answers: [{ status: 200, body: { message: 'CPT Studio received your request.' } },
+    { status: 201, body: funds({ funds_request: request({ amount_cents: 4000 }) }) }, { status: 201, body: funds() }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  const lost = fakeForm();
+  await ui.instance.submitFunds(lost);
+  assert.equal(lost.parts['.billing-error'].textContent, billing.UNCONFIRMED_TEXT);
+  await ui.instance.submitFunds(fakeForm({ ticked: '4000' }));
+  assert.equal(ui.appended[0].open, false, 'the confirmed $40.00 request closed the dialog');
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm());
+  const keys = ui.calls.filter(call => call.url === billing.FUNDS_URL).map(call => call.options.json.client_key);
+  assert.equal(keys.length, 3);
+  assert.notEqual(keys[2], keys[0], 'after a confirmed other amount the lost amount is a new request (C17)');
+});
+
 test('an answer of 2xx that does not confirm the request keeps its key, so a resend reaches the same request', async () => {
   const ui = harness({ answers: [{ status: 201, body: { message: 'x' } }, { status: 200, body: funds() }] });
   ui.instance.start();
@@ -2114,8 +2134,9 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Nothing is paid on this site: CPT Studio records each payment it receives, by bank transfer or check.',
     `Each payment it records ${REPAY}`, `Each payment CPT Studio records ${REPAY}`, `Your next payment ${REPAY}`,
     "This month's bill is $16.00, due on 15 December 2026.", 'Document',
-    // a request sent again with its kept key IS sent twice, and reaches the same request: it is never made twice
-    'The server did not confirm the request. Try again: the same request is never made twice.',
+    // a request sent again at once, with its kept key, reaches the same request; a confirmed new request, a move or a
+    // reload ends the key (C17), so the sentence promises only the resend it asks for (CB-r3-2-3)
+    'The server did not confirm the request. Send it again now: it reaches the same request.',
   ];
   const missing = covered.filter(sentence => !all.includes(sentence));
   assert.deepEqual(missing, []);

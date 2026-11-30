@@ -52,7 +52,7 @@
   const OFF_TEXT = 'Billing is not on for this practice.';
   const UNREADABLE_TEXT = 'The billing figures could not be read. Reload the page and try again.';
   const OTHER_PRACTICE_TEXT = 'This page shows another practice than the one you are signed in to. Reload the page to see its billing.';
-  const UNCONFIRMED_TEXT = 'The server did not confirm the request. Try again: the same request is never made twice.';
+  const UNCONFIRMED_TEXT = 'The server did not confirm the request. Send it again now: it reaches the same request.';
   const UNCONFIRMED_CHANGE_TEXT = 'The server did not confirm the change. The Billing view shows what it says now.';
   const SWITCH_STALE_TEXT = 'Nothing was changed: the Billing view changed while you were asked. Read what it shows now, then choose again.';
   const ANSWERED_TEXT = 'Your earlier request for this amount is already answered: CPT Studio recorded its payment. Send the request '
@@ -952,7 +952,8 @@
 
     // One request to add funds: a second click while one is sent starts nothing; a key is kept for each amount while its
     // answer is not known (no answer, a limit, or the server's own failure), so the request sent again - another amount
-    // tried in between or not - is the same request; any other answer ends its own amount's key
+    // refused or unanswered in between or not - is the same request; a refusal ends its amount's key, and a confirmed
+    // new request every key
     async function submitFunds(form) {
       const funds = state.funds;
       if (funds.busy) return;
