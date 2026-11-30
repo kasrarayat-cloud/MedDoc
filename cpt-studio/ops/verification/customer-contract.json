@@ -74,7 +74,8 @@
     "funds_request": {"keys": {"id": "string", "amount_cents": "integer", "at": "iso", "by": "string", "answered": "boolean"}},
     "ledger_document": {"nullable": true, "keys": {"id": "string?", "title": "string"}},
     "ledger_row": {"keys": {"id": "string", "at": "iso",
-                            "kind": {"enum": ["document_charge", "not_charged", "payment", "bonus", "refund", "method_changed"]},
+                            "kind": {"enum": ["document_charge", "not_charged", "payment", "bonus", "refund", "method_changed",
+                                              "funds_requested", "credit_limit_changed"]},
                             "text": "string", "detail": "string?", "document": {"ref": "ledger_document"},
                             "amount_cents": "integer", "on_bill": "boolean", "bill_period": "date?",
                             "balance_after_cents": "integer?"}}

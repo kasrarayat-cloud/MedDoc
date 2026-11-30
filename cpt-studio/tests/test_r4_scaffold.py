@@ -583,8 +583,9 @@ class ContractTests(SimpleTestCase):
         self.assertEqual(block['paused']['enum'], list(billing.PAUSE_REASONS))
         self.assertEqual(contract['billing_refused']['keys']['details']['keys']['billing']['enum'],
                          list(billing.PAUSE_REASONS))
-        self.assertEqual(contract['types']['ledger_row']['keys']['kind']['enum'], [
-            'document_charge', 'not_charged', 'payment', 'bonus', 'refund', 'method_changed'])
+        self.assertEqual(contract['types']['ledger_row']['keys']['kind']['enum'], list(billing.LEDGER_KINDS))
+        self.assertEqual(billing.LEDGER_KINDS, ('document_charge', 'not_charged', 'payment', 'bonus', 'refund',
+                                                'method_changed', 'funds_requested', 'credit_limit_changed'))
 
     def test_a_sample_of_each_answer_holds_and_a_key_left_out_or_added_is_a_difference(self):
         sc = r.scan_customer()

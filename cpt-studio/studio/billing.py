@@ -246,10 +246,13 @@ def bill_pauses_on(period: date) -> date:
 # earlier call with the same key wrote. A rule's refusal is ActRefused with one of ACT_REFUSALS.
 
 LEDGER_PAGE = 50  # ledger rows a page: GET /api/billing and the console's account page
-# LedgerEntry.kind, and CONTRACT J2's ledger_row.kind
+# LedgerEntry.kind, and CONTRACT J2's ledger_row.kind. "Every act is audited and listed in the ledger" (R4-5): a
+# request to add funds and a credit limit change are each a row too, of amount 0 (CONTRACT S0-8)
 DOCUMENT_CHARGE, NOT_CHARGED, PAYMENT, BONUS, REFUND, METHOD_CHANGED = (
     'document_charge', 'not_charged', 'payment', 'bonus', 'refund', 'method_changed')
-LEDGER_KINDS = (DOCUMENT_CHARGE, NOT_CHARGED, PAYMENT, BONUS, REFUND, METHOD_CHANGED)
+FUNDS_REQUESTED, CREDIT_LIMIT_CHANGED = 'funds_requested', 'credit_limit_changed'
+LEDGER_KINDS = (DOCUMENT_CHARGE, NOT_CHARGED, PAYMENT, BONUS, REFUND, METHOD_CHANGED, FUNDS_REQUESTED,
+                CREDIT_LIMIT_CHANGED)
 # How a recorded payment was received (R4-5): no card, no payment company
 BANK_TRANSFER, CHECK = 'bank_transfer', 'check'
 PAID_BY = {BANK_TRANSFER: 'Bank transfer', CHECK: 'Check'}
@@ -343,8 +346,9 @@ def funds_requests(account, *, limit: int = 10) -> list:
 
 
 def request_funds(account, *, amount_cents: int, by, client_key) -> Any:
-    """An owner's request to add funds (R4-5): a FundsRequest row, idempotent by (by, client_key); ActRefused('amount')
-    outside funds_request_bounds or not a multiple of the price, ('not_prepaid') for a monthly account, ('closed')."""
+    """An owner's request to add funds (R4-5): a FundsRequest row and its funds_requested ledger row (amount 0),
+    idempotent by (by, client_key); ActRefused('amount') outside funds_request_bounds or not a multiple of the price,
+    ('not_prepaid') for a monthly account, ('closed')."""
     _lane_bc('request_funds')
 
 
@@ -378,7 +382,8 @@ def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce
 
 def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, requested_by: str, by, nonce) -> Any:
     """An operator sets the practice's own credit limit (R4-3; 0 or more cents, or None for its tier's again), with a
-    CREDIT_LIMIT_REASONS key; audited as billing.credit_limit_changed. ActRefused('amount'), ('reason'), ('closed')."""
+    CREDIT_LIMIT_REASONS key: its credit_limit_changed ledger row (amount 0), audited as billing.credit_limit_changed;
+    idempotent by ``nonce``. ActRefused('amount'), ('reason'), ('closed')."""
     _lane_bc('set_credit_limit')
 
 
