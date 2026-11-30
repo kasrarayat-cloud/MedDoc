@@ -70,9 +70,12 @@ from .second_factor import requires_recent_second_factor
 
 money = billing_api.money
 METHODS = {billing.PREPAID: 'Prepaid balance', billing.MONTHLY: 'Pay as you go'}
-# The status chip (the design's A:165, without its card): the key, its words and its tone (the console's chip classes)
+# The status chip (the design's A:165, without its card): the key, its words and its tone (the console's chip classes).
+# 'unrefused': under record lane BC's figures still read a practice paused, but nothing is refused (CONTRACT section 9),
+# as the session block's can_upload reads it - so the practice uploads, and is never said to be unable to (round 3,
+# BS-r3-2-3)
 CHIPS = {'closed': ('Closed', ''), billing.PAUSED: ('Cannot upload', 'bad'), billing.LOW: ('Low balance', 'warn'),
-         billing.OK: ('Can upload', 'ok')}
+         billing.OK: ('Can upload', 'ok'), 'unrefused': ('Would be paused', 'warn')}
 SYSTEM = 'CPT Studio'  # who a row with no actor reads as (lane BC's settle and sweep, a ruled act)
 REFUNDS_LISTED = 100  # the newest charged documents with no refund yet the refund form offers
 BEFORE_BILLING = 'Not charged: uploaded while billing was off'
@@ -163,7 +166,15 @@ def _billing_on(view):
 # --- what a page shows ------------------------------------------------------------------------------------------
 
 def chip(workspace, figures) -> dict:
-    text, tone = CHIPS['closed' if workspace.closed_at is not None else figures.state]
+    """The status chip: a closed practice's; else, under record, a practice its figures read paused is one that would be
+    paused once billing refuses, never one that cannot upload (round 3, BS-r3-2-3); else its state's."""
+    if workspace.closed_at is not None:
+        key = 'closed'
+    elif figures.state == billing.PAUSED and not billing.enforced():
+        key = 'unrefused'
+    else:
+        key = figures.state
+    text, tone = CHIPS[key]
     return {'text': text, 'tone': tone}
 
 
@@ -197,6 +208,10 @@ def summary(workspace, account, figures) -> dict:
 
 
 def paused_sentence(figures) -> str:
+    """Why the practice cannot upload, for the account page's notice; none under record, where nothing is refused and
+    the practice uploads (CONTRACT section 9; round 3, BS-r3-2-3)."""
+    if not billing.enforced():
+        return ''
     if figures.paused == billing.NO_FUNDS:
         return ('What it has available, credit included, is below the price of one document. A payment recorded, a '
                 'bonus or a higher credit limit lets it upload again.')
@@ -290,7 +305,8 @@ def index(request):
                'chip': state['text'], 'tone': state['tone'],
                'last_paid': _day_text(paid[account.pk].date()) if account.pk in paid else 'Never'}
         rows.append(row)
-        if workspace.closed_at is None and figures.state == billing.PAUSED:
+        # cannot upload: paused while billing refuses - under record nothing is refused (round 3, BS-r3-2-3)
+        if workspace.closed_at is None and figures.state == billing.PAUSED and billing.enforced():
             stuck.append(row)
     open_count = sum(1 for workspace, _account, _figures in accounts if workspace.closed_at is None)
     # money held is the balances above zero; a balance below zero is owed, and the two are never netted (round 2,

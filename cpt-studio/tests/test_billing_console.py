@@ -871,6 +871,62 @@ class FragmentTests(ConsoleCase):
         self.assertEqual(render_to_string('studio/ops_billing_line.html', {}), '')
 
 
+STUCK_TILE = '<span class="value">{}</span><span class="label">Practices that cannot upload, of 2 open</span>'
+
+
+class RecordModeTests(ConsoleCase):
+    """Round 3, BS-r3-2-3 (CONTRACT section 9: under record every row is written and nothing is refused): lane BC's
+    figures still read a practice paused, but its uploads are admitted - its own block reads can_upload true - so the
+    console says of no practice that it cannot upload: not its chip on the index, the account page or the workspace
+    card, not the index's notice or its tile, not the account page's notice. Under enforce the same practice reads
+    exactly as before."""
+
+    @override_settings(BILLING=billing.RECORD)
+    def test_under_record_no_practice_is_said_to_be_unable_to_upload(self):
+        account = self.account()
+        for number in range(2):  # two documents charged, nothing paid: the tier's $16.00 used, $0.00 available
+            self.fake.charge(account, self.document(f'Synthetic note {number}'))
+        state = billing.figures(account)
+        self.assertEqual((state.state, state.paused, state.available_cents), (billing.PAUSED, billing.NO_FUNDS, 0))
+        self.assertTrue(self.client_for(self.reviewer).get('/api/session').json()['billing']['can_upload'])
+        pages = ('/ops/billing', self.url, f'/ops/workspaces/{self.ws.pk}')
+        index, page, card = (self.page(url) for url in pages)
+        for text in (index, page, card):
+            self.assertNotIn('Cannot upload', text)
+            self.assertIn('<span class="chip warn">Would be paused</span>', text)
+        self.assertNotIn('open practice cannot upload', index)
+        self.assertIn(STUCK_TILE.format(0), index)
+        self.assertNotIn('This practice cannot upload', page)
+        with override_settings(BILLING=billing.ENFORCE):  # the same practice while billing refuses: as before
+            index, page, card = (self.page(url) for url in pages)
+            for text in (index, page, card):
+                self.assertIn('<span class="chip bad">Cannot upload</span>', text)
+                self.assertNotIn('Would be paused', text)
+            self.assertIn(f'1 open practice cannot upload: <a href="{self.url}">{self.ws.name}</a>.', index)
+            self.assertIn(STUCK_TILE.format(1), index)
+            self.assertIn('This practice cannot upload. What it has available, credit included, is below the price '
+                          'of one document.', page)
+
+    def test_under_record_a_bill_overdue_holds_no_practice_either(self):
+        # a monthly practice whose bill is unpaid past its pause day: the same under record, and as before under enforce
+        overdue = billing.Figures(method=billing.MONTHLY, price_cents=800, balance_cents=0, held_cents=0,
+                                  credit_limit_cents=1600, credit_used_cents=0, available_cents=None,
+                                  documents_left=None, state=billing.PAUSED, paused=billing.BILL_OVERDUE,
+                                  open_bill=None, unpaid_bill=None, paid_total_cents=0)
+        unpaid = f'A monthly bill is unpaid {billing.bill_pause_days()} days past its due date.'
+        with mock.patch.object(billing, 'figures', return_value=overdue):
+            with override_settings(BILLING=billing.RECORD):
+                index, page = self.page('/ops/billing'), self.page()
+                for text in (index, page):
+                    self.assertNotIn('Cannot upload', text)
+                self.assertNotIn(unpaid, page)
+                self.assertNotIn('open practices cannot upload', index)
+            index, page = self.page('/ops/billing'), self.page()  # enforce, the case's own setting
+            self.assertIn('<span class="chip bad">Cannot upload</span>', page)
+            self.assertIn(f'This practice cannot upload. {unpaid}', page)
+            self.assertIn('2 open practices cannot upload', index)
+
+
 class ExportTests(ConsoleCase):
     def test_the_export_lists_every_practices_ledger_by_reference_and_is_recorded(self):
         models.Workspace.objects.filter(pk=self.other_ws.pk).update(name='=HYPERLINK("x")')
