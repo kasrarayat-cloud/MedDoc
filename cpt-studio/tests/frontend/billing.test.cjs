@@ -973,6 +973,43 @@ test('a switch agreed to after the page moved on (another practice, billing off,
   assert.deepEqual([declined.calls.length, declined.toasts.length], [0, 0]);
 });
 
+test('a refusal answered to figures the page held from before reads the view again', async () => {
+  // another tab switched the method, or the role was lowered (CB-r1-1-5): a refused act is followed by one read of the
+  // view, whose block the page then follows - it stops offering the act, and a dialog that closes has its sentence toasted
+  for (const [status, error, after] of [[409, 'Your practice already pays that way.', monthly()], [403, "Only your practice's owners can change the method.", block({ can_act: false })]]) {
+    const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status, body: { error } }, { status: 200, body: billingPage({ billing: after }) }] });
+    ui.instance.start();
+    const slot = fakeElement();
+    await ui.views.get('billing').render(slot);
+    await ui.instance.switchMethod('monthly', fakeElement());
+    assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, billing.METHOD_URL, billing.BILLING_URL], String(status));
+    assert.deepEqual(ui.toasts, [error]);
+    assert.doesNotMatch(slot.innerHTML, /data-method="monthly">Switch to this/);
+  }
+  const monthlyNow = 'Your practice pays on a monthly bill, so it has no prepaid balance to add funds to.';
+  const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 409, body: { error: monthlyNow } },
+    { status: 200, body: billingPage({ billing: monthly() }) }] });
+  ui.instance.start();
+  await ui.views.get('billing').render(fakeElement());
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm());
+  assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, billing.FUNDS_URL, billing.BILLING_URL]);
+  assert.equal(ui.appended[0].open, false);
+  assert.deepEqual(ui.toasts, [monthlyNow]);
+  // a refusal whose view read keeps the right: the dialog stays with its sentence, and nothing is toasted
+  const closed = 'This practice is closed, so its billing cannot change. Its documents can still be read.';
+  const kept = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 409, body: { error: closed } }, { status: 200, body: billingPage() }] });
+  kept.instance.start();
+  await kept.views.get('billing').render(fakeElement());
+  kept.instance.openFunds();
+  const form = fakeForm();
+  await kept.instance.submitFunds(form);
+  assert.equal(kept.calls.length, 3);
+  assert.equal(kept.appended[0].open, true);
+  assert.equal(form.parts['.billing-error'].textContent, closed);
+  assert.deepEqual(kept.toasts, []);
+});
+
 test('a refused switch shows the server\'s sentence and changes nothing on the page', async () => {
   const ui = harness({ answers: [{ status: 409, body: { error: 'This practice is closed, so its account cannot be changed.', details: {} } }] });
   ui.instance.start();

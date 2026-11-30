@@ -908,8 +908,15 @@ function createBilling({ registry, document: page, location: address, Observer, 
     // by a move to another practice, or by a second Escape (a cancel the browser lets no page refuse) - cannot show its
     // answer, which is then the page's toast
     closeFundsIfBarred();
-    if (funds.dialog?.open) showFormText(form, '.billing-error', text);
+    const inForm = Boolean(funds.dialog?.open);
+    if (inForm) showFormText(form, '.billing-error', text);
     else state.registry.toast(text);
+    // a refusal (403, 409) may answer figures this page holds from before: the view is read again, and a block that no
+    // longer lets this member add funds closes the dialog (setBlock) - its sentence is then the toast
+    if (answer.status === 403 || answer.status === 409) {
+      await refreshView();
+      if (inForm && !funds.dialog?.open) state.registry.toast(text);
+    }
   }
 
   // The method: an owner's switch, only after the member agrees to the sentence that says what changes
@@ -945,9 +952,10 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const served = accepted && isBlock(readBlock(answer.body?.billing)) && typeof answer.body?.message === 'string'
       && answer.body.message.trim() !== '';
     if (!served) {
-      // an answer of success the page cannot read may still be a change made: never "something went wrong" for it
+      // an answer of success the page cannot read may still be a change made: never "something went wrong" for it. It,
+      // and a refusal (403, 409) that may answer figures this page holds from before, read the view again
       state.registry.toast(accepted ? UNCONFIRMED_CHANGE_TEXT : answerText(answer.status, answer.body));
-      if (accepted) await refreshView();
+      if (accepted || answer.status === 403 || answer.status === 409) await refreshView();
       return;
     }
     state.registry.toast(answer.body.message);
