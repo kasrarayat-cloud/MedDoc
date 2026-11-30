@@ -1417,12 +1417,38 @@ test('a switch the server answers with success the page cannot read is never cal
 });
 
 test('the switch\'s sentences say what changes, from the server\'s figures', () => {
-  assert.equal(billing.methodConfirmText(block(), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC). Your balance of $40.00 is used first when it covers the price.');
+  // block() holds $8.00 for a running review: the hold stays after the switch, and only the balance beyond it is used
+  // first (CB-r3-0-1)
+  assert.equal(billing.methodConfirmText(block(), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC). Your balance of $40.00, less the $8.00 held for running reviews, is used first when that covers the price.');
+  assert.equal(billing.methodConfirmText(block({ held_cents: 0 }), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC). Your balance of $40.00 is used first when it covers the price.');
   for (const balance of [-400, 0]) {
     assert.equal(billing.methodConfirmText(block({ balance_cents: balance }), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC).');
   }
   assert.equal(billing.methodConfirmText(monthly(), 'prepaid'), "Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document. This month's bill is $16.00, due on 15 December 2026.");
   assert.equal(billing.methodConfirmText(monthly({ bill: null }), 'prepaid'), 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.');
+});
+
+test('a pay-as-you-go block that still holds a prepaid document names the hold beside the balance', () => {
+  // lane BC after a switch with a prepaid review still running (or a retry of one): the hold stays, and a monthly
+  // document's price comes from the balance only when what it holds beyond the holds covers it - BC's
+  // MonthlyTests.test_a_monthly_charge_never_takes_what_a_prepaid_document_holds (CB-r3-0-1). The page names the hold
+  // and never subtracts it
+  const holding = monthly({ balance_cents: 800, held_cents: 800, bill: bill({ documents: 0, amount_cents: 0 }) });
+  const rule = /Your balance of <b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b>, less the <b class="billing-figure" data-billing-figure="held">\$8\.00<\/b> held for running reviews, is used first when that covers the price\./;
+  assert.match(billing.priceMarkup(holding), rule);
+  const summary = billing.monthlySummary(holding);
+  assert.match(summary, /<dt>Held for running reviews<\/dt><dd><b class="billing-figure" data-billing-figure="held">\$8\.00<\/b><\/dd>/);
+  assert.match(summary, /Your balance of \$8\.00, less the \$8\.00 held for running reviews, is used first when that covers the price, before anything is added to the bill\./);
+  for (const markup of [billing.priceMarkup(holding), summary]) assert.doesNotMatch(markup, /\$8\.00<\/b> is used first|\$8\.00 is used first/);
+  // two prepaid reviews on credit, then the switch: nothing to use first, the hold is still named
+  const onCredit = monthly({ balance_cents: 0, held_cents: 1600, credit_used_cents: 1600, bill: bill({ documents: 0, amount_cents: 0 }) });
+  assert.match(billing.monthlySummary(onCredit), /<dl class="billing-figures"><dt>Held for running reviews<\/dt><dd><b class="billing-figure" data-billing-figure="held">\$16\.00<\/b><\/dd><\/dl>/);
+  assert.doesNotMatch(billing.monthlySummary(onCredit), /used first|<dt>Balance<\/dt>/);
+  // nothing held: the sentence and the figures are as before
+  const plain = monthly({ balance_cents: 800, held_cents: 0 });
+  assert.match(billing.priceMarkup(plain), /Your balance of <b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b> is used first when it covers the price\./);
+  assert.match(billing.monthlySummary(plain), /<dl class="billing-figures"><dt>Balance<\/dt><dd><b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b><\/dd><\/dl><p class="billing-small">Your balance of \$8\.00 is used first when it covers the price, before anything is added to the bill\.<\/p>/);
+  assert.doesNotMatch(billing.monthlySummary(plain), /Held for running reviews|less the/);
 });
 
 test('this month\'s bill as the server serves it: what is paid on it is named, and a bill paid, or of nothing, is owed nothing', () => {

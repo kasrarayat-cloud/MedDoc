@@ -355,6 +355,12 @@
     return `<a class="billing-line${toneOf(block)}" href="#billing" data-billing-state="${escapeHtml(block.state)}">${words}</a>`;
   }
 
+  // the balance is used first beyond a prepaid document's hold, kept by a switch (BC's settle; CB-r3-0-1)
+  function usedFirst(block, show) {
+    return `Your balance of ${show('balance', block.balance_cents)}${block.held_cents > 0 ? `, less the ${show('held', block.held_cents)}`
+      + ' held for running reviews, is used first when that covers' : ' is used first when it covers'} the price`;
+  }
+
   // The upload dialog's price line, or - while the server says uploads are paused - why, with its figures
   function priceMarkup(block) {
     const price = money(block.price_cents);
@@ -372,7 +378,7 @@
     if (block.can_upload !== true) return `<p class="billing-price">${inner}</p>`;
     if (block.method === 'monthly') {
       inner += ' It is added to your monthly bill the first time one of its coding reviews finishes.';
-      if (block.balance_cents > 0) inner += ` Your balance of ${figure('balance', block.balance_cents)} is used first when it covers the price.`;
+      if (block.balance_cents > 0) inner += ` ${usedFirst(block, figure)}.`;
     } else {
       inner += ' It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish.';
       const left = block.documents_left === 0 ? 'not enough for one document' : documentsText(block.documents_left);
@@ -438,10 +444,11 @@
           + escapeHtml(paidText(bill)) + (owed(bill) ? ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads `
           + 'pause from that day while it is unpaid.' : '') + '</p>'
         : "<p class=\"billing-small\">No document is on this month's bill yet. A bill closes at the end of its month (UTC).</p>")
-      + (block.balance_cents !== 0 ? `<dl class="billing-figures"><dt>Balance</dt><dd>${figure('balance', block.balance_cents)}</dd></dl>` : '')
+      + (block.balance_cents !== 0 || block.held_cents > 0 ? '<dl class="billing-figures">'
+        + (block.balance_cents !== 0 ? `<dt>Balance</dt><dd>${figure('balance', block.balance_cents)}</dd>` : '')
+        + (block.held_cents > 0 ? `<dt>Held for running reviews</dt><dd>${figure('held', block.held_cents)}</dd>` : '') + '</dl>' : '')
       + (block.balance_cents > 0
-        ? `<p class="billing-small">Your balance of ${escapeHtml(money(block.balance_cents))} is used first when it covers `
-          + 'the price, before anything is added to the bill.</p>' : '')
+        ? `<p class="billing-small">${usedFirst(block, (name, cents) => escapeHtml(money(cents)))}, before anything is added to the bill.</p>` : '')
       + '</section>';
   }
 
@@ -609,7 +616,7 @@
     if (method === 'monthly') {
       return `Switch to pay as you go? The price stays ${price} per document. Each document is then added to a monthly bill, `
         + 'which closes at the end of each month (UTC).'
-        + (block.balance_cents > 0 ? ` Your balance of ${money(block.balance_cents)} is used first when it covers the price.` : '');
+        + (block.balance_cents > 0 ? ` ${usedFirst(block, (name, cents) => money(cents))}.` : '');
     }
     const bill = readBill(block.bill);
     return `Switch to a prepaid balance? The price stays ${price} per document. It is then taken from your balance, and `
