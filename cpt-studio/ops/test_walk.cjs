@@ -3838,7 +3838,17 @@ test('release 4 (CONTRACT D): the Billing view - the menu entry, the sidebar lin
     assert.deepEqual(failed(read), ['billing.view']);
     assert.match(read[0].reason, said);
   }
-  assert.equal(walk.billingViewChecks(billingSession(null), view, enc)[0].status, 'skip');
+  // billing off (G1; round 1, RL-r1-0-6): the sidebar line empty or not drawn passes; any line there fails, money or not,
+  // as the upload dialog's price line does (priceLineChecks)
+  for (const line of [null, '', '   ']) {
+    assert.deepEqual(failed(walk.billingViewChecks(billingSession(null), { ...view, line }, enc)), [], String(line));
+    assert.equal(walk.billingViewChecks(billingSession(null), { ...view, line }, enc)[0].status, 'pass', String(line));
+  }
+  for (const line of ['$0.00 available', view.line]) {
+    const read = walk.billingViewChecks(billingSession(null), { ...view, line }, enc);
+    assert.deepEqual(failed(read), ['billing.view'], line);
+    assert.match(read[0].reason, /billing is off and the sidebar's #billingLine reads/);
+  }
   assert.equal(walk.billingViewChecks({}, view, enc)[0].status, 'fail');
   // the page-side reader: a menu entry linking to #billing, the sidebar line, and the text of the view's own root #billing
   // in #main (CONTRACT D) - never #main's own, which a route that fell back fills with another view (round 1, RL-r1-0-2)
@@ -3895,6 +3905,80 @@ test('release 4 (round 1, RL-r1-0-2): every menu view is measured only once its 
   assert.equal(inPage(root(true), walk.billingViewDrawn), true);
   assert.equal(inPage(root(false), walk.billingViewDrawn), false);
   assert.equal(inPage({ querySelector: () => null }, walk.billingViewDrawn), false);
+});
+
+// verifyDocument's whole run on a page stood in for (no browser): each reader the walk evaluates answers what the test
+// says the page draws - the sidebar's #billingLine (`sidebarLine`) and the dialog's price line among them - and each
+// request what the server would (one document, its round done with nothing to review; the billing routes 404 while off).
+async function standInRun({ billing = null, sidebarLine = '', priceLine = '' } = {}) {
+  const base = 'http://127.0.0.1:9';
+  const id = '11111111-2222-4333-8444-555555555555';
+  const title = 'Synthetic walk note';
+  const reply = (status, json, url) => {
+    const body = json === undefined ? '' : JSON.stringify(json);
+    return { status: () => status, ok: () => status < 400, text: async () => body, json: async () => JSON.parse(body),
+      headers: () => ({ 'content-type': 'application/json' }), url: () => url, request: () => ({ method: () => 'POST' }) };
+  };
+  const locator = () => {
+    const self = { first: () => self, nth: () => self, last: () => self, locator: () => self, filter: () => self, click: async () => {},
+      waitFor: async () => {}, isVisible: async () => false, count: async () => 0, check: async () => {}, fill: async () => {},
+      textContent: async () => '', getAttribute: async () => null, all: async () => [] };
+    return self;
+  };
+  const enc = { id, title, progress: { phase: 'done' }, round: { number: 1 }, codes: [], questions: [], answers: [], diagnoses: [] };
+  const ledger = [{ id: 'fb000000-0000-4000-8000-000000000001', at: '2026-11-30T00:00:00Z', kind: 'document_charge', text: 'Document',
+    detail: null, document: { id, title }, amount_cents: -800, on_bill: false, bill_period: null, balance_after_cents: 800 }];
+  const evaluated = [];
+  let url = `${base}/`;
+  const page = {
+    url: () => url, goto: async to => { url = to; }, reload: async () => {}, locator, keyboard: { press: async () => {} },
+    setInputFiles: async () => {}, fill: async () => {}, selectOption: async () => {}, check: async () => {}, click: async () => {},
+    waitForFunction: async () => {}, waitForTimeout: async () => {}, setViewportSize: async () => {},
+    waitForResponse: async () => reply(201, { id }, `${base}/api/encounters`),
+    evaluate: async fn => {
+      evaluated.push(fn.name);
+      return { readPriceLine: priceLine, collectDomStrings: [], measureViewport: { width: 390, client_width: 390, scroll_width: 390 },
+        readBillingDom: { menu: billing !== null, line: sidebarLine, text: billing === null ? null : `Billing Document ${title} -$8.00` },
+        billingViewDrawn: billing !== null, readEncounterDom: {} }[fn.name] ?? null;
+    },
+    request: {
+      get: async to => {
+        const where = new URL(to).pathname;
+        if (where === `/api/encounters/${id}`) return reply(200, enc, to);
+        if (where === '/api/billing' && billing !== null) {
+          return reply(200, { billing, ledger, next: null, bills: [], funds_requests: [], workspace: 'fa000000-0000-4000-8000-000000000002' }, to);
+        }
+        return reply(404, { error: 'Not found.' }, to);
+      },
+      post: async () => { throw new Error('the stand-in page posts nothing'); },
+    },
+  };
+  const out = scratch();
+  const ctx = { base, admin: 'http://127.0.0.1:10', out, docDir: out, deadlineSeconds: 1, scan: null, hits: null, idleStays: 0,
+    session: { billing, user: { label: 'Walk Member' }, workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Walk practice' } } };
+  const doc = { name: 'walk.pdf', ext: '.pdf', sha256: '0'.repeat(64), size: 1, serviceDate: '2026-11-01', insurance: 'medicare',
+    file: path.join(out, 'walk.pdf'), text: 'Synthetic walk note text', title };
+  const anonymous = { get: async to => reply(404, { error: 'Not found.' }, to), post: async to => reply(404, { error: 'Not found.' }, to) };
+  const record = await walk.verifyDocument(page, ctx, { anonymous }, doc, {});
+  return { record, evaluated };
+}
+
+test('release 4 (round 1, RL-r1-0-6): while billing is off a run reads the sidebar line where the page stands, and money there fails billing.view', async () => {
+  for (const [line, status] of [['', 'pass'], [null, 'pass'], ['$0.00 available', 'fail'], ['$8.00 available, 1 document', 'fail']]) {
+    const { record, evaluated } = await standInRun({ billing: null, sidebarLine: line });
+    const view = record.checks.filter(item => item.id === 'billing.view');
+    assert.equal(view.length, 1, `${line}: ${record.checks.map(item => item.id).join(' ')}`);
+    assert.equal(view[0].status, status, `${line}: ${view[0].reason}`);
+    assert.equal(evaluated.filter(name => name === 'readBillingDom').length, 1, String(line));
+    // the billing steps ran whole (the stand-in page fails the bundle's and the ops probes' own steps: not billing's)
+    assert.deepEqual(record.checks.filter(item => /^billing\./.test(item.id) && item.status === 'fail' && item.id !== 'billing.view'), []);
+  }
+  // billing on: the Billing view is read on its own route as before, once - never twice in one run
+  const { record, evaluated } = await standInRun({ billing: billingBlock(), sidebarLine: '$24.00 available, 3 documents',
+    priceLine: 'The price of this document is $8.00.' });
+  assert.equal(record.checks.filter(item => item.id === 'billing.view').length, 1);
+  assert.equal(record.checks.find(item => item.id === 'billing.view').status, 'pass', JSON.stringify(record.checks.find(item => item.id === 'billing.view')));
+  assert.equal(evaluated.filter(name => name === 'readBillingDom').length, 1);
 });
 
 // An element as a page-side reader meets it: textContent all its words, innerText what is rendered (`rendered`), and
@@ -3972,7 +4056,7 @@ document.getElementById('uploadForm').addEventListener('submit', event => {
 </script></body></html>`;
 }
 
-test('release 4 (round 1, RL-r1-0-2 and -0-5): in a browser, the walk reads the price line, the sidebar line and the Billing view as a doctor sees them', async t => {
+test('release 4 (round 1, RL-r1-0-2, -0-5 and -0-6): in a browser, the walk reads the price line, the sidebar line and the Billing view as a doctor sees them', async t => {
   if (playwrightMissing()) {
     t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
     return;
@@ -4050,6 +4134,14 @@ test('release 4 (round 1, RL-r1-0-2 and -0-5): in a browser, the walk reads the 
   assert.match(walk.menuViewsChecks(fell)[0].reason, /#billing drew no view of its own: the route fell back/);
   const offViews = await walk.measureMenuViews(await open(billingReadersPage({})), ctxOf(off));
   assert.deepEqual(Object.keys(offViews), ['#workspace', '#documents', '#queue']);
+  // RL-r1-0-6: billing off - the sidebar read where the page stands; money drawn there fails billing.view
+  for (const [label, sidebar, status] of [['no line', '', 'pass'], ['CB\'s empty root hidden', '<span class="billing-slot" hidden></span>', 'pass'],
+    ['money hidden', '<span class="billing-slot" hidden>$0.00 available</span>', 'pass'], ['money drawn', '<span>$0.00 available</span>', 'fail']]) {
+    const pageOff = await open(billingReadersPage({ sidebar }));
+    await pageOff.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+    const [result] = walk.billingViewChecks(off, await pageOff.evaluate(walk.readBillingDom), enc);
+    assert.equal(result.status, status, `${label}: ${result.reason}`);
+  }
 });
 
 test('release 4: money as the page shows it, and a CSV read as RFC 4180', () => {

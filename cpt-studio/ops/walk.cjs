@@ -3194,10 +3194,16 @@ function chargeProblems(ledger, enc, priceCents, phase) {
 
 // The Billing view as the page draws it (#billing; CONTRACT D: the menu entry "Billing" for every role, the sidebar's
 // #billingLine, the view CB draws in the page's main region). While billing is on: the menu entry, a line in the
-// sidebar, and the view listing the document's charge by its title (J2's ledger, the server's figures). While off: skip.
+// sidebar, and the view listing the document's charge by its title (J2's ledger, the server's figures). While off (G1):
+// the sidebar line is empty, or its slot not drawn, as the upload dialog's price line is (priceLineChecks; round 1,
+// RL-r1-0-6: it was skipped, so money drawn in the sidebar of a page that bills nothing passed).
 function billingViewChecks(session, view, enc) {
   const block = isObject(session) ? session.billing : undefined;
-  if (block === null) return [skip('billing.view', 'billing is off: there is no balance to show')];
+  if (block === null) {
+    const shown = collapse(view?.line ?? '');
+    return [check('billing.view', shown === '', shown === '' ? 'billing is off: the sidebar shows no billing line'
+      : `billing is off and the sidebar's #billingLine reads ${JSON.stringify(shown.slice(0, 120))}`)];
+  }
   if (!isObject(block)) return [check('billing.view', false, 'the session serves no billing key')];
   const problems = [];
   if (!view?.menu) problems.push('no menu entry "Billing" links to #billing');
@@ -5172,6 +5178,10 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
           : `${charges} charge row(s) after ${record.rounds.length} round(s): ${done ? 'one' : 'none'} wanted - later rounds are free`));
         add(...billingViewChecks(ctx.session, await readBillingView(page, ctx, enc), enc));
       });
+    } else if (ctx.session?.billing === null) {
+      // billing off (G1; round 1, RL-r1-0-6): the sidebar draws no billing line - read where the page stands, the
+      // frame's sidebar on the document's page (there is no Billing view to visit)
+      await step('billing.later', async () => add(...billingViewChecks(ctx.session, await page.evaluate(readBillingDom), enc)));
     }
     // release 4: every menu view at 390x844 - the Billing view among them - with no sideways scroll
     await step('views', async () => {
