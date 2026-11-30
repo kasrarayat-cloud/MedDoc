@@ -70,6 +70,8 @@
   const PAUSED_HEAD = 'Uploads, and retries of documents not yet charged, are paused.';  // the plan's R4-14 notice
   const PAUSED_HEAD_FUNDS = 'Uploads are paused, and so are retries of documents uploaded on your prepaid balance and not yet charged.';
   const PAUSED_FUNDS = 'What is available is below the price of one document. Documents already charged go on as before.';
+  // lane BS holds an owner's switch to pay as you go while uploads are paused (409 METHOD_HELD): CB-r4-1-2
+  const METHOD_HELD_TEXT = 'Your practice cannot switch to pay as you go while its uploads are paused. Ask CPT Studio to change how it pays.';
   // a rule, never a promise: paying the bill named need not end the pause
   const PAUSED_BILL = 'A monthly bill is unpaid past its due date. Uploads stay paused while any bill past its pause date is not paid in full.';
   const ASK_FUNDS = "Only your practice's owners can add funds, and not while the practice is closed.";
@@ -462,14 +464,18 @@
       + '</section>';
   }
 
+  // the server's own pause (its state and can_upload) holds a switch to pay as you go; never a rule of the page's
+  const switchHeld = (block, method) => method === 'monthly' && pausedNow(block);
+
   function methodsMarkup(block) {
     const card = (method, words) => {
       const on = block.method === method;
+      const held = !on && block.can_act === true && switchHeld(block, method);
       const act = on ? '<span class="billing-chip">Your method</span>'
-        : block.can_act === true ? `<button type="button" class="billing-button billing-quiet" data-billing-act="method" data-method="${method}">Switch to this</button>` : '';
+        : block.can_act === true && !held ? `<button type="button" class="billing-button billing-quiet" data-billing-act="method" data-method="${method}">Switch to this</button>` : '';
       return `<div class="billing-method${on ? ' billing-on' : ''}" data-billing-method="${method}"><div class="billing-method-head">`
         + `<h3>${METHOD_NAMES[method]}</h3>${act}</div><p class="billing-price-tag">${figure('price', block.price_cents)} per document</p>`
-        + `<p class="billing-small">${words}</p></div>`;
+        + `<p class="billing-small">${words}</p>${held ? `<p class="billing-small">${escapeHtml(METHOD_HELD_TEXT)}</p>` : ''}</div>`;
     };
     return '<section class="billing-methods" aria-labelledby="billingMethodsTitle"><h2 id="billingMethodsTitle">How you pay</h2>'
       + '<p class="billing-small">The price is the same with both. You choose when you pay.</p>'
@@ -1038,7 +1044,7 @@
     async function switchMethod(method, button) {
       const block = state.block;
       if (state.method.busy || state.elsewhere !== null || !isBlock(block) || block.can_act !== true || !METHODS.includes(method)
-        || method === block.method) return;
+        || method === block.method || switchHeld(block, method)) return;
       state.method.busy = true;
       setBusy(button, true);
       const practice = state.practice;

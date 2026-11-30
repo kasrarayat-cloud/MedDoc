@@ -1433,6 +1433,37 @@ test('a switch agreed to after a billing answer named another practice is never 
   assert.match(back.slots.get('billingLine').innerHTML, /Pay as you go/);
 });
 
+test('a switch to pay as you go the server would hold is not offered while uploads are paused, and never sent', async () => {
+  // lane BS holds an owner's switch to pay as you go while uploads are paused (409 METHOD_HELD), and under enforce the
+  // block's own pause says so - its state, and can_upload false - for funds, or for a bill left from before (CB-r4-1-2):
+  // the card says why instead of offering it, and a click on a button drawn before the pause is never asked
+  const held = '<p class="billing-small">Your practice cannot switch to pay as you go while its uploads are paused. Ask CPT Studio to change how it pays.</p></div>';
+  const funds = block({ state: 'paused', paused: 'funds', available_cents: 0, documents_left: 0, can_upload: false, balance_cents: -1600, held_cents: 0, credit_used_cents: 1600 });
+  const bills = block({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' }) });
+  for (const one of [funds, bills]) {
+    const markup = billing.methodsMarkup(one);
+    assert.doesNotMatch(markup, /data-method="monthly"/, one.paused);
+    assert.ok(/data-billing-method="monthly">.*<\/div>/.exec(markup)[0].endsWith(held), markup);
+    const ui = harness({ start: session(one) });
+    ui.instance.start();
+    await ui.instance.switchMethod('monthly', fakeElement());
+    assert.deepEqual([ui.confirms.length, ui.calls.length], [0, 0], one.paused);
+  }
+  // the server never holds the switch to a prepaid balance: a monthly practice paused for its bill is offered it
+  const monthlyPaused = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) });
+  assert.match(billing.methodsMarkup(monthlyPaused), /data-billing-act="method" data-method="prepaid">Switch to this/);
+  // under "record" (uploads admitted, BS holds nothing for a pause) and with nothing paused, the switch is offered as
+  // before; a reader is offered none and told nothing of it
+  for (const one of [{ ...funds, can_upload: true }, block(), monthlyPaused, { ...funds, can_act: false }]) {
+    assert.doesNotMatch(billing.methodsMarkup(one), /cannot switch/, JSON.stringify(one));
+  }
+  for (const one of [{ ...funds, can_upload: true }, block()]) assert.match(billing.methodsMarkup(one), /data-method="monthly">Switch to this/);
+  const recorded = harness({ start: session({ ...funds, can_upload: true }), answers: [{ status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }] });
+  recorded.instance.start();
+  await recorded.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual([recorded.confirms.length, recorded.calls.length], [1, 1], 'under record the switch is asked and sent');
+});
+
 test('a refusal answered to figures the page held from before reads the view again', async () => {
   // another tab switched the method, or the role was lowered (CB-r1-1-5): a refused act is followed by one read of the
   // view, whose block the page then follows - it stops offering the act, and a dialog that closes has its sentence toasted
