@@ -11,15 +11,24 @@ hold the two readers to each other), apart from one choice for display: a reserv
 non-negative amount reads as the whole ceiling, where _held_cost would pass it on.
 
 Nothing here writes, and nothing on the coding path reads this module.
+
+Release 4 (lane OP): the window a figure reads (window_start, window_runs: the Spending page's UTC days), each
+document's known cost in it (document_costs), their mean (average_document_cost, which lane BS's console Billing page
+reads) and a true median (median).
 """
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
+from datetime import datetime, time as dt_time, timedelta, timezone as dt_timezone
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+from django.db.models import Q
+from django.utils import timezone
 
 from . import jobs, models
 
 Run = models.ProviderRun
 SETTLED = (Run.SUCCEEDED, Run.FAILED)
+MILLIONTH = Decimal('0.000001')
 
 
 def reserve(run) -> Decimal:
@@ -48,9 +57,70 @@ def run_spend(run):
     return None, reserve(run)
 
 
-def average_document_cost(days):
-    """Release 4 (lane S0's stub; lane OP makes it real, lane BS's console Billing page reads it, CONTRACT section P): the
-    AI cost of one document on average over the last ``days`` days, from recorded runs only (R4-11 of the plan), as a
-    Decimal of US dollars - or None when nothing recorded gives it (and always None in this stub). Never shown to a
-    practice; never a billing figure."""
-    return None
+def window_start(days, now=None):
+    """The first UTC day of a window of ``days`` days ending today (UTC), as the Spending page counts its days; None for
+    a window with no start (every run). ValueError for anything but a whole number of days, at least 1, or None."""
+    if days is None:
+        return None
+    if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+        raise ValueError('days is a whole number of days, at least 1, or None for every run.')
+    now = now or timezone.now()
+    return now.astimezone(dt_timezone.utc).date() - timedelta(days=days - 1)
+
+
+def run_day(run):
+    """The UTC day a run counts on: the day it was sent (started), else the day it was made - the Spending page's own."""
+    return (run.started_at or run.created_at).astimezone(dt_timezone.utc).date()
+
+
+def window_runs(days, now=None):
+    """The coding runs (jobs.PURPOSES) that were sent, are being sent or have an unknown outcome - the runs the Spending
+    page reads - whose day (run_day) falls in the window of ``days`` days ending today (UTC; None: every run). One
+    statement when iterated; the document is read by its id alone, never its title."""
+    first = window_start(days, now)
+    runs = Run.objects.filter(Q(sent=True) | Q(state__in=(Run.SENDING, Run.UNKNOWN)), purpose__in=jobs.PURPOSES)
+    if first is not None:
+        # a run's day is its start's, else its creation's: both bounds read, so no run of the window is missed
+        start = datetime.combine(first, dt_time.min, tzinfo=dt_timezone.utc)
+        runs = runs.filter(Q(started_at__gte=start) | Q(started_at__isnull=True, created_at__gte=start))
+    return runs.only('id', 'usage', 'scope', 'state', 'http_status', 'sent', 'endpoint', 'created_at', 'started_at',
+                     'encounter').order_by('created_at', 'pk')
+
+
+def document_costs(days, now=None) -> list:
+    """The AI cost of each document with a coding run in the window of ``days`` days ending today (UTC; None: every run),
+    from recorded runs only: the sum of the known costs of its runs in the window (run_spend), for the documents every one
+    of whose runs there has a known cost - a document with a run of unknown cost is left out, never counted as less
+    than it may cost. A list of Decimals, in no order."""
+    known, unknown = {}, set()
+    for run in window_runs(days, now).iterator(chunk_size=500):
+        cost, _worst = run_spend(run)
+        if cost is None:
+            unknown.add(run.encounter_id)
+        else:
+            known[run.encounter_id] = known.get(run.encounter_id, Decimal(0)) + cost
+    return [cost for key, cost in known.items() if key not in unknown]
+
+
+def average_document_cost(days, now=None):
+    """Release 4 (lane S0's stub, made real by lane OP; lane BS's console Billing page reads it, CONTRACT section P3): the
+    AI cost of one document on average over the last ``days`` days (UTC days, ending today, as the Spending page counts
+    them), from recorded runs only (R4-11): the mean of document_costs - each document's known cost of its runs in those
+    days, a document with a run of unknown cost there left out - as a Decimal of US dollars to the millionth, or None
+    when no document gives one. Never shown to a practice; never a billing figure."""
+    costs = document_costs(days, now)
+    if not costs:
+        return None
+    return (sum(costs, Decimal(0)) / len(costs)).quantize(MILLIONTH, rounding=ROUND_HALF_UP)
+
+
+def median(values):
+    """The median of ``values`` (Decimals): the middle one, or the mean of the two middle ones for an even count - a
+    true median, never a total divided by a count; None for none."""
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2

@@ -4,8 +4,10 @@ entry BS's pages are marked by), the stylesheet that replaced the inline style b
 use, the sign-in pages' own layout, the admin host's 404 page, the Encounters list's search, filters and pages (no
 content searched, no typed word recorded), the document total against the per-document limit, the diagnoses table
 behind the content gate and the round card's diagnosis count. Synthetic data only; nothing is sent."""
+import csv
 import json
 import re
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
@@ -409,3 +411,165 @@ class AccountPageTests(ConsoleCase):
         self.assertIn('Choose your own password.', body)
         self.assertIn('id="requiredNotice"', body)
         self.assertNotIn('Back to the console', body)
+
+
+# --- Spending: the range, the chart, the cost of one upload, the CSV, average_document_cost ---------------------------
+
+class SpendingRangeTests(ConsoleCase):
+    def age(self, encounter, days):
+        moment = timezone.now() - timezone.timedelta(days=days)
+        Run.objects.filter(encounter=encounter).update(created_at=moment, started_at=moment)
+
+    def test_the_range_sets_the_first_tile_the_chart_and_by_day_and_the_rest_stay_since_the_start(self):
+        from studio import console
+        recent, old = self.done(title='Synthetic recent note'), self.done(title='Synthetic old note')
+        self.age(old, 45)
+        default = console.spending()
+        self.assertEqual(default, console.spending(range_='30d'))
+        self.assertEqual(default['recent']['runs'], Run.objects.filter(encounter=recent).count())
+        wide = console.spending(range_='90d')
+        self.assertEqual(wide['recent']['runs'], Run.objects.filter(sent=True).count())
+        self.assertEqual(console.spending(range_='all')['recent'], wide['recent'])
+        self.assertEqual(console.spending(range_='7d')['recent']['runs'], default['recent']['runs'])
+        for figures in (default, wide):  # By workspace and By document read since the start
+            self.assertEqual({row['encounter'].pk for row in figures['documents']}, {recent.pk, old.pk})
+        self.assertEqual(len(default['chart']['bars']), 30)
+        self.assertEqual(len(console.spending(range_='7d')['chart']['bars']), 7)
+        self.assertEqual(len(wide['chart']['bars']), 90)
+        # the page asked with no range records what release 3 recorded; with one, the range
+        self.ops.get('/ops/spending')
+        self.ops.get('/ops/spending?range=90d')
+        self.ops.get('/ops/spending?range=everything')  # an unknown range is the default, recorded as asked for none
+        rows = list(models.AccessRecord.objects.filter(view=read_audit.OPS_SPENDING).order_by('created_at'))
+        self.assertEqual([row.filters for row in rows], [{}, {'range': '90d'}, {'range': '30d'}])
+
+    def test_the_chart_is_inline_svg_a_bar_a_day_its_height_the_days_known_cost(self):
+        self.done(title='Synthetic charted note')
+        body = text(self.ops.get('/ops/spending?range=7d'))
+        figure = body[body.index('<figure class="card chart"'):body.index('</figure>')]
+        bars = re.findall(r'<rect class="bar( unpriced)?" x="(\d+)" y="([0-9.]+)" width="10" height="([0-9.]+)">', figure)
+        self.assertEqual(len(bars), 7)
+        self.assertEqual(Decimal(bars[-1][3]), Decimal(100))  # today is the highest (the only) day
+        self.assertTrue(all(Decimal(height) == 0 for _u, _x, _y, height in bars[:-1]))
+        self.assertIn('<svg viewBox="0 0 82 100" preserveAspectRatio="none" role="img"', figure)
+        self.assertNotIn('<script', figure)
+        self.assertIn('<nav class="range" aria-label="Range">', body)
+        self.assertIn('<a href="?range=7d" aria-current="true">7 days</a>', body)
+        self.assertEqual(body.count(' aria-current="page">'), 1)  # the menu's alone
+
+    def test_the_cost_of_one_upload_is_a_true_median_over_rounds_with_every_run_priced(self):
+        from studio import console, spend
+        documents = [self.done(title=f'Synthetic median note {n}') for n in range(3)]
+        costs = [sum((jobs.run_cost(run) for run in Run.objects.filter(encounter=enc)), Decimal(0)) for enc in documents]
+        figures = console.spending()['upload']
+        self.assertEqual(figures['first_pass']['count'], 3)
+        self.assertEqual(figures['first_pass']['median'], console.dollars(sorted(costs)[1]))
+        self.assertEqual(figures['first_pass']['low'], console.dollars(min(costs)))
+        self.assertEqual(figures['first_pass']['high'], console.dollars(max(costs)))
+        self.assertEqual(figures['document']['count'], 3)
+        # a round with a run of unknown cost leaves its round and its document out, never counted as less
+        run = Run.objects.filter(encounter=documents[0]).first()
+        Run.objects.filter(pk=run.pk).update(state=Run.UNKNOWN)
+        figures = console.spending()['upload']
+        self.assertEqual((figures['first_pass']['count'], figures['left_out'], figures['documents_left_out']), (2, 1, 1))
+        self.assertEqual(spend.median([Decimal(1), Decimal(4), Decimal(2), Decimal(10)]), Decimal(3))  # (2 + 4) / 2
+        self.assertEqual(spend.median([Decimal(5), Decimal(1), Decimal(3)]), Decimal(3))
+        self.assertIsNone(spend.median([]))
+
+    def test_average_document_cost_is_the_mean_of_the_documents_whose_runs_are_all_priced(self):
+        from studio import spend
+        self.assertIsNone(spend.average_document_cost(30))
+        first, second = self.done(title='Synthetic mean one'), self.done(title='Synthetic mean two')
+        cost = {enc.pk: sum((jobs.run_cost(run) for run in Run.objects.filter(encounter=enc)), Decimal(0))
+                for enc in (first, second)}
+        expected = ((cost[first.pk] + cost[second.pk]) / 2).quantize(Decimal('0.000001'))
+        self.assertEqual(spend.average_document_cost(30), expected)
+        self.age(second, 45)
+        self.assertEqual(spend.average_document_cost(30), cost[first.pk].quantize(Decimal('0.000001')))
+        self.assertEqual(spend.average_document_cost(90), expected)
+        run = Run.objects.filter(encounter=first).first()
+        Run.objects.filter(pk=run.pk).update(state=Run.UNKNOWN)
+        self.assertIsNone(spend.average_document_cost(30))  # its one document has a run of unknown cost: none given
+        for days in (0, -1, 1.5, '30', True):
+            with self.subTest(days=days), self.assertRaises(ValueError):
+                spend.average_document_cost(days)
+
+    def test_the_csv_is_the_pages_figures_recorded_before_it_is_built_and_every_cell_inert(self):
+        from studio import console
+        enc = self.done(title='Synthetic exported note')
+        models.Workspace.objects.filter(pk=self.ws.pk).update(name='=HYPERLINK practice')
+        response = self.ops.get('/ops/spending/export.csv?range=7d')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertRegex(response['Content-Disposition'], r'^attachment; filename="cpt-studio-spending-7d-\d{4}-\d{2}-\d{2}\.csv"$')
+        lines = response.content.decode('utf-8').split('\r\n')
+        self.assertEqual(next(csv.reader([lines[0]])), list(console.SPENDING_CSV_HEADER))
+        self.assertEqual(lines[0], 'Section,Day,Workspace,Document,Runs,"Cost (USD, estimated)",Not priced,At most (USD)')
+        self.assertTrue(lines[1].startswith('Range 7 days,,,,'))
+        self.assertIn(f"Document,,'=HYPERLINK practice,{str(enc.pk)[:8]},", response.content.decode('utf-8'))
+        self.assertNotIn('Synthetic exported note', response.content.decode('utf-8'))
+        row = models.AccessRecord.objects.get(view=read_audit.OPS_SPENDING)
+        self.assertEqual((row.encounter_ids, row.filters), ([str(enc.pk)], {'range': '7d', 'format': 'csv'}))
+        for value, cell in (('=1+1', "'=1+1"), ('+1', "'+1"), ('-2', "'-2"), ('@x', "'@x"), ('\tx', "'\tx"),
+                            ('\rx', "'\rx"), ('Plain', 'Plain'), (3, '3'), (None, '')):
+            with self.subTest(value=value):
+                self.assertEqual(console.csv_cell(value), cell)
+        # a read that cannot be recorded serves nothing
+        with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded()):
+            refused = self.ops.get('/ops/spending/export.csv')
+        self.assertEqual((refused.status_code, refused.content.decode()), (503, read_audit.NOT_RECORDED))
+
+
+# --- People and Activity: their searches ---------------------------------------------------------------------------
+
+class PeopleSearchTests(ConsoleCase):
+    def test_the_people_list_is_narrowed_by_words_and_a_practice_and_nothing_is_recorded(self):
+        models.User.objects.filter(pk=self.viewer.pk).update(display_name='Dr. Maya Rivera')
+        before = models.AccessRecord.objects.count()
+        body = text(self.ops.get('/ops/people?q=maya  rivera'))
+        self.assertIn('Dr. Maya Rivera', body)
+        self.assertNotIn(self.reviewer.username, body.split('<h2 id="operators-title">')[0].split('Workspace members')[1])
+        body = text(self.ops.get(f'/ops/people?workspace={self.other_ws.pk}'))
+        members = body.split('<h2 id="operators-title">')[0].split('Workspace members')[1]
+        self.assertIn(self.outsider.username, members)
+        self.assertNotIn(self.reviewer.username, members)
+        self.assertIn('memberships shown for this choice', members)
+        self.assertEqual(models.AccessRecord.objects.count(), before)
+
+
+class ActivitySearchTests(ConsoleCase):
+    def record(self):
+        return models.AccessRecord.objects.filter(view=read_audit.OPS_ACTIVITY).latest('created_at')
+
+    def test_the_search_reads_a_person_a_reference_or_a_day_and_records_search_true_only(self):
+        enc = self.done(title='Synthetic activity note')
+        events = models.AuditEvent.objects.filter(encounter=enc)
+        self.assertTrue(events.exists())
+        reference = str(enc.pk)[:8]
+        body = text(self.ops.get(f'/ops/activity?q={reference}'))
+        self.assertEqual(set(re.findall(r'<a class="mono" href="/ops/encounters/([0-9a-f-]{36})">', body)), {str(enc.pk)})
+        self.assertEqual(self.record().filters, {'workspace': None, 'kind': None, 'before': None, 'search': True})
+        self.assertNotIn(reference, json.dumps(self.record().filters))
+        body = text(self.ops.get(f'/ops/activity?q={self.reviewer.username}'))
+        self.assertIn(self.reviewer.username, body)
+        day = timezone.now().astimezone(dt_timezone.utc).date().isoformat()
+        self.assertIn(reference, text(self.ops.get(f'/ops/activity?q={day}')))
+        self.assertNotIn(reference, text(self.ops.get('/ops/activity?q=1999-01-01')))
+        self.ops.get('/ops/activity')  # no search: release 3's filters
+        self.assertEqual(self.record().filters, {'workspace': None, 'kind': None, 'before': None})
+        # no document's content is searched: a word of its title finds none of its events
+        body = text(self.ops.get('/ops/activity?q=Synthetic activity note'))
+        self.assertNotIn(reference, body.split('<tbody>')[1])
+        self.assertEqual(self.record().encounter_ids, [])
+
+    def test_a_billing_events_values_show_beside_it_and_no_other_events_data_changes(self):
+        from studio import audit, console
+        audit.record(self.ws, 'billing.bonus_given', actor=self.operator_user, amount_cents=1600, reason='goodwill',
+                     note=True, requested_by='Synthetic contact, ticket 77')
+        audit.record(self.ws, 'operator.role_changed', actor=self.operator_user, amount_cents=99, reason='not shown',
+                     requested_by='Synthetic contact')
+        body = text(self.ops.get('/ops/activity?kind=billing'))
+        self.assertIn('Operator gave a bonus', body)
+        self.assertIn('requested_by Synthetic contact, ticket 77 · amount_cents 1600 · reason goodwill · note True', body)
+        described = console.describe(models.AuditEvent.objects.get(event='operator.role_changed'))
+        self.assertEqual(described['details'], 'requested_by Synthetic contact')

@@ -11,7 +11,9 @@
 </nav>
 
 {% if tab == "actions" %}
-<form class="inline" method="get" action="/ops/activity">
+<form class="inline" method="get" action="/ops/activity" role="search">
+  {# release 4 (lane OP): the search reads a person's username or name, a document's reference or a day; its words are never recorded #}
+  <label class="grow">Person, document reference or day <input type="search" name="q" value="{{ typed }}" maxlength="120" autocomplete="off" spellcheck="false"></label>
   <label>Workspace
     <select name="workspace"><option value="">Every workspace</option>{% for item in workspaces %}<option value="{{ item.pk }}"{% if chosen_workspace and item.pk == chosen_workspace.pk %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
   </label>
@@ -32,7 +34,7 @@
         <td>{% if row.reference and row.destroyed %}<span class="mono">{{ row.reference }}</span> <span class="flag">destroyed</span>{% elif row.reference %}<a class="mono" href="/ops/encounters/{{ row.event.encounter_id }}">{{ row.reference }}</a>{% else %}<span class="muted">-</span>{% endif %}</td>
         <td class="mono">{{ row.details }}</td></tr>
   {% empty %}
-    <tr><td colspan="6" class="muted">Nothing recorded{% if chosen_workspace or kind %} for this choice{% endif %}.</td></tr>
+    <tr><td colspan="6" class="muted">Nothing recorded{% if chosen_workspace or kind or typed %} for this choice{% endif %}.</td></tr>
   {% endfor %}
   </tbody>
 </table>

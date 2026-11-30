@@ -37,12 +37,15 @@ reads alike no other workspace's.
 """
 from __future__ import annotations
 
+import csv
 import importlib
+import io
 import re
 import secrets
 import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone as dt_timezone
+from urllib.parse import quote
 from decimal import ROUND_HALF_UP, Context, Decimal, InvalidOperation, Overflow, localcontext
 
 from django.conf import settings
@@ -185,6 +188,11 @@ DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.
 # (studio.operator, C2), and this list is every practice's, read with no reason.
 DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username', 'role', 'from', 'to', 'name', 'category',
                'view', 'scope', 'sessions_ended', 'requested_by', 'by')
+# Release 4 (lane OP; CONTRACT section A): a billing.* event's own small values - ids, cents, dates and fixed words, never
+# a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
+# only, so no other event's data shows anything it did not before.
+BILLING_DETAIL_KEYS = ('amount_cents', 'on_bill', 'bill_period', 'round', 'ended', 'paid_by', 'received_on', 'reason',
+                       'note', 'refund_of', 'from_cents', 'to_cents', 'period', 'documents', 'request')
 
 
 # --- reading -------------------------------------------------------------------------------------------------------
@@ -215,12 +223,40 @@ def _context(section, **values) -> dict:
             'done': None, **values}
 
 
-def _people_context(**extra) -> dict:
+PEOPLE_SEARCH_CHARS = 120
+
+
+def people_choices(request) -> dict:
+    """What the People list is narrowed by (release 4, lane OP; the console design's People search): ``q``, words of a
+    person's name or username (at most PEOPLE_SEARCH_CHARS, white space made single, case aside), and ``workspace``, a
+    practice chosen from the list. The page is no read of PHI and records nothing; the words stay in this request."""
+    typed = request.GET.get('q', '')
+    typed = ' '.join(typed.split())[:PEOPLE_SEARCH_CHARS] if isinstance(typed, str) else ''
+    return {'q': typed, 'workspace': _chosen(Workspace, request.GET.get('workspace', ''))}
+
+
+def people_rows_of(queryset, choices):
+    """``queryset`` (memberships) narrowed by people_choices' ``choices``: every word found in the person's name or
+    username, and the practice."""
+    for word in choices['q'].split():
+        queryset = queryset.filter(Q(user__username__icontains=word) | Q(user__display_name__icontains=word))
+    if choices['workspace'] is not None:
+        queryset = queryset.filter(workspace=choices['workspace'])
+    return queryset
+
+
+def _people_context(request=None, **extra) -> dict:
     operators = operator_ids()
     members = set(Membership.objects.values_list('user_id', flat=True))
+    choices = people_choices(request) if request is not None else {'q': '', 'workspace': None}
     return _context(
         'people',
-        rows=membership_rows(Membership.objects.all(), operators),
+        rows=membership_rows(people_rows_of(Membership.objects.all(), choices), operators),
+        people_total=Membership.objects.count(), choices=choices,
+        searched=bool(choices['q'] or choices['workspace']),
+        # the search's practices: the open ones, as the add form's (a closed practice drops out of the routine lists,
+        # D1 step 1); a closed practice's members stay listed, marked, and are found by their names
+        every_workspace=list(Workspace.objects.filter(closed_at__isnull=True).order_by('name', 'pk')),
         unplaced=list(User.objects.exclude(pk__in=members).exclude(pk__in=operators).order_by('username')),
         operators=operator_rows(),
         # the add form's choice: open practices only (a closed one drops out of the routine lists, D1 step 1)
@@ -392,7 +428,7 @@ def _workspaces_of(memberships) -> list:
 @operator_view
 @methods('GET')
 def people(request):
-    return render(request, 'studio/ops_people.html', _people_context(done=DONE.get(request.GET.get('done', ''))))
+    return render(request, 'studio/ops_people.html', _people_context(request, done=DONE.get(request.GET.get('done', ''))))
 
 
 @operator_view
@@ -762,13 +798,106 @@ def _shown(bucket) -> dict:
     return {**bucket, 'cost_text': dollars(bucket['cost']), 'worst_text': dollars(bucket['worst'])}
 
 
-def spending(now=None) -> dict:
+# Release 4 (lane OP; the console design's Spending, MA 4.7; R4-11): the range the first tile, the chart and By day read
+# - 7, 30 or 90 days ending today (UTC), or every run; 30 when none is asked, as before - while By workspace and By
+# document stay since the start. The chart is inline SVG drawn here (no library, no script). The cost of one upload,
+# one answers round and one document come from recorded runs only, a run of unknown cost leaving its round or document
+# out; each median is a true median (studio.spend.median). The CSV is the same figures, recorded as ops.spending with
+# the range and format csv and the documents it names.
+RANGES = (('7d', 7), ('30d', 30), ('90d', 90), ('all', None))
+RANGE_DAYS = dict(RANGES)
+RANGE_LABELS = {'7d': '7 days', '30d': '30 days', '90d': '90 days', 'all': 'Since the start'}
+DEFAULT_RANGE = '30d'
+CHART_HEIGHT, CHART_BAR, CHART_GAP = 100, 10, 2
+
+
+def spending_range(request) -> str:
+    """The range a Spending request asks for (RANGES' word), else DEFAULT_RANGE."""
+    asked = request.GET.get('range', '')
+    return asked if asked in RANGE_DAYS else DEFAULT_RANGE
+
+
+def chart(days_rows, first, last) -> dict:
+    """The By day chart as inline SVG parts: one bar per day from ``first`` to ``last`` (days with no run at zero), each
+    bar's height its known cost against the highest day's, a bar of a day with runs of unknown cost marked; the viewBox's
+    width and height, and the highest day's cost for the axis."""
+    by_day = {row['day']: row for row in days_rows}
+    count = (last - first).days + 1 if first is not None and last is not None and last >= first else 0
+    highest = max((row['cost'] for row in days_rows), default=Decimal(0))
+    bars = []
+    for index in range(count):
+        day = first + timedelta(days=index)
+        row = by_day.get(day)
+        cost = row['cost'] if row else Decimal(0)
+        height = (cost / highest * CHART_HEIGHT) if highest > 0 else Decimal(0)
+        height = max(height, Decimal(1)) if row else Decimal(0)
+        bars.append({'x': index * (CHART_BAR + CHART_GAP), 'y': f'{CHART_HEIGHT - height:.2f}', 'height': f'{height:.2f}',
+                     'width': CHART_BAR, 'day': day, 'cost_text': dollars(cost), 'runs': row['runs'] if row else 0,
+                     'unpriced': row['unpriced'] if row else 0, 'worst_text': row['worst_text'] if row else '0.00'})
+    return {'bars': bars, 'width': max(count * (CHART_BAR + CHART_GAP) - CHART_GAP, 1), 'height': CHART_HEIGHT,
+            'highest_text': dollars(highest), 'first': first, 'last': last}
+
+
+def _uuid_text(value) -> bool:
+    """Whether ``value`` reads as a UUID (a run's scope names its round by id; anything else names no round)."""
+    try:
+        uuid.UUID(str(value))
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return True
+
+
+def _figure(values) -> dict:
+    """A list of costs as the page shows it: how many, the lowest, the highest and the median, to the cent."""
+    if not values:
+        return {'count': 0}
+    return {'count': len(values), 'low': dollars(min(values)), 'high': dollars(max(values)),
+            'median': dollars(spend.median(values))}
+
+
+def upload_figures(runs) -> dict:
+    """The cost of one coding round by how it started, and of one document, from ``runs`` (the range's): each round's
+    known cost is the sum of its runs' known costs, a round with a run of unknown cost left out (counted in
+    ``left_out``); a first pass is a round its upload started, an answers round one that answers (or a date correction)
+    started, a retry one a retry started. One statement for the rounds' triggers."""
+    rounds, unknown, documents, unknown_documents = {}, set(), {}, set()
+    for run, spent in runs:
+        cost = spent[0]
+        scope = run.scope if isinstance(run.scope, dict) else {}
+        key = scope.get('round') if isinstance(scope.get('round'), str) else None
+        if cost is None:
+            unknown_documents.add(run.encounter_id)
+            if key:
+                unknown.add(key)
+            continue
+        documents[run.encounter_id] = documents.get(run.encounter_id, Decimal(0)) + cost
+        if key:
+            rounds[key] = rounds.get(key, Decimal(0)) + cost
+    triggers = {}
+    ids = [key for key in set(rounds) | unknown if _uuid_text(key)]
+    if ids:
+        triggers = {str(pk): trigger for pk, trigger in models.CodingRound.objects.filter(pk__in=ids).values_list(
+            'pk', 'trigger')}
+    by = {models.CodingRound.UPLOAD: [], models.CodingRound.ANSWERS: [], models.CodingRound.RETRY: []}
+    for key, cost in rounds.items():
+        if key not in unknown and triggers.get(key) in by:
+            by[triggers[key]].append(cost)
+    return {'first_pass': _figure(by[models.CodingRound.UPLOAD]), 'answers': _figure(by[models.CodingRound.ANSWERS]),
+            'retry': _figure(by[models.CodingRound.RETRY]),
+            'document': _figure([cost for key, cost in documents.items() if key not in unknown_documents]),
+            'left_out': len(unknown), 'documents_left_out': len(unknown_documents)}
+
+
+def spending(now=None, range_=DEFAULT_RANGE) -> dict:
     """Every coding run (the reader's and the checker's: jobs.PURPOSES) that was sent, is being sent or has an unknown
     outcome, its known cost or its worst case (studio.spend.run_spend, the reading every console page shares), summed by
-    day (UTC, the day it was sent), workspace and document. A run whose cost is not known is counted apart, never as
-    zero."""
+    day (UTC, the day it was sent) over ``range_`` (RANGES: 7, 30 or 90 days ending today, or every run), and since the
+    start by workspace and document. A run whose cost is not known is counted apart, never as zero. Release 4 (lane OP):
+    the range, the chart, and the cost of one upload, one answers round and one document over the range."""
     now = now or timezone.now()
-    first_day = now.astimezone(dt_timezone.utc).date() - timedelta(days=SPENDING_DAYS - 1)
+    days_window = RANGE_DAYS.get(range_, RANGE_DAYS[DEFAULT_RANGE])
+    first_day = spend.window_start(days_window, now)
+    today = now.astimezone(dt_timezone.utc).date()
     runs = (Run.objects.filter(Q(sent=True) | Q(state__in=IN_FLIGHT), purpose__in=jobs.PURPOSES)
             .select_related('encounter', 'encounter__workspace', 'encounter__workspace__category')
             # the document by its id alone: no title is read (release 1, C2), the page names it by its reference
@@ -777,18 +906,23 @@ def spending(now=None) -> dict:
                   'encounter__workspace__category', 'encounter__workspace__category__name')
             .order_by('created_at', 'pk'))
     total, recent = _bucket(), _bucket()
-    days, workspaces_seen, documents = {}, {}, {}
+    days, workspaces_seen, documents, in_range = {}, {}, {}, []
+    recent_documents = set()
+    earliest = None
     # sums that never raise: an absurd stored figure becomes Infinity, which dollars() shows as not known (r2, figures-2)
     with localcontext(WIDE) as context:
         context.traps[Overflow] = False
         context.traps[InvalidOperation] = False
         for run in runs.iterator(chunk_size=500):
             spent = spend.run_spend(run)
-            day = (run.started_at or run.created_at).astimezone(dt_timezone.utc).date()
+            day = spend.run_day(run)
+            earliest = day if earliest is None or day < earliest else earliest
             _add(total, spent)
-            if day >= first_day:
+            if first_day is None or day >= first_day:
                 _add(recent, spent)
                 _add(days.setdefault(day, _bucket()), spent)
+                recent_documents.add(run.encounter_id)
+                in_range.append((run, spent))
             workspace = run.encounter.workspace
             entry = workspaces_seen.setdefault(workspace.pk, {'workspace': workspace, 'documents': set(), **_bucket()})
             entry['documents'].add(run.encounter_id)
@@ -802,15 +936,26 @@ def spending(now=None) -> dict:
                                                                    str(item['encounter'].pk)))
         by_workspace = sorted(workspaces_seen.values(), key=lambda item: (-(item['cost'] + item['worst']),
                                                                           item['workspace'].name))
+        day_rows = [{'day': day, **_shown(days[day])} for day in sorted(days, reverse=True)]
+        figures = upload_figures(in_range)
     other = Run.objects.filter(sent=True).exclude(purpose__in=jobs.PURPOSES).count()
     return {
-        'total': _shown(total), 'recent': _shown(recent), 'days_window': SPENDING_DAYS,
-        'days': [{'day': day, **_shown(days[day])} for day in sorted(days, reverse=True)],
+        'total': _shown(total), 'recent': _shown(recent), 'days_window': days_window,
+        'days': day_rows,
         'workspaces': [{**_shown(entry), 'documents': len(entry['documents'])} for entry in by_workspace],
         'documents': [_shown(item) for item in by_document[:TOP_DOCUMENTS]], 'documents_total': len(by_document),
         'top_documents': TOP_DOCUMENTS, 'other_runs': other,
         'ceiling': dollars(jobs.ceiling_usd()), 'concurrent': settings.CONCURRENT_DOCUMENTS,
         'exact_total': pricing.usd(total['cost']),
+        # release 4 (lane OP)
+        'range': range_, 'range_label': RANGE_LABELS.get(range_, RANGE_LABELS[DEFAULT_RANGE]),
+        'ranges': [(key, RANGE_LABELS[key]) for key, _days in RANGES], 'recent_documents': len(recent_documents),
+        'chart': chart(day_rows, first_day if first_day is not None else earliest, today if days or first_day else None),
+        'upload': figures, 'first_day': first_day, 'earliest': earliest,
+        'upload_rows': [('First pass: the round an upload starts', figures['first_pass']),
+                        ('Each answers round: after answers or a date correction', figures['answers']),
+                        ('A retry', figures['retry']),
+                        ('One document: its rounds in this range', figures['document'])],
     }
 
 
@@ -819,20 +964,66 @@ def spending(now=None) -> dict:
 @read_audit.phi_read(read_audit.OPS_SPENDING)
 def spending_page(request):
     """The coding runs' estimated cost by day, practice and document - recorded as ops.spending with the documents
-    shown."""
-    figures = spending()
+    shown, and the range when one was asked for (release 4: a page asked for with no range records what release 3
+    recorded)."""
+    range_ = spending_range(request)
+    figures = spending(range_=range_)
     shown = [item['encounter'].pk for item in figures['documents']]
-    read_audit.record(request, view=read_audit.OPS_SPENDING, encounter_ids=shown, count=len(shown))
+    read_audit.record(request, view=read_audit.OPS_SPENDING, encounter_ids=shown, count=len(shown),
+                      filters={'range': range_} if 'range' in request.GET else None)
     return render(request, 'studio/ops_spending.html', _context('spending', **figures))
 
 
-# R4 stub: lane OP replaces this
+CSV_FORMULA_STARTS = ('=', '+', '-', '@', '\t', '\r')
+SPENDING_CSV_HEADER = ('Section', 'Day', 'Workspace', 'Document', 'Runs', 'Cost (USD, estimated)', 'Not priced',
+                       'At most (USD)')
+
+
+def csv_cell(value) -> str:
+    """A CSV cell that a spreadsheet reads as text: a value beginning with = + - @, a tab or a carriage return gets an
+    apostrophe in front, so it is never taken for a formula (the workspace names this page writes may begin with a
+    hyphen)."""
+    text = '' if value is None else str(value)
+    return "'" + text if text.startswith(CSV_FORMULA_STARTS) else text
+
+
+def spending_rows(figures) -> list:
+    """The Spending page's figures as CSV rows (SPENDING_CSV_HEADER): the range's total, each day of it with a run, each
+    workspace and each listed document (by reference) since the start - the page's own rows, nothing more."""
+    rows = [('Range ' + figures['range_label'], '', '', '', figures['recent']['runs'], figures['recent']['cost_text'],
+             figures['recent']['unpriced'], figures['recent']['worst_text']),
+            ('Since the start', '', '', '', figures['total']['runs'], figures['total']['cost_text'],
+             figures['total']['unpriced'], figures['total']['worst_text'])]
+    rows += [('Day', row['day'].isoformat(), '', '', row['runs'], row['cost_text'], row['unpriced'], row['worst_text'])
+             for row in figures['days']]
+    rows += [('Workspace', '', row['workspace'].name, '', row['runs'], row['cost_text'], row['unpriced'], row['worst_text'])
+             for row in figures['workspaces']]
+    rows += [('Document', '', row['encounter'].workspace.name, row['reference'], row['runs'], row['cost_text'],
+              row['unpriced'], row['worst_text']) for row in figures['documents']]
+    return rows
+
+
 @operator_view
 @methods('GET')
+@read_audit.phi_read(read_audit.OPS_SPENDING)
 def spending_export(request):
-    """Release 4 (lane S0's route; lane OP's view): GET /ops/spending/export.csv, the Spending page's figures as a CSV,
-    recorded as ops.spending with the documents it names (CONTRACT section T). A stub answering 501 until lane OP lands."""
-    return HttpResponse('Not available yet.', status=501, content_type='text/plain; charset=utf-8')
+    """Release 4 (lane S0's route; lane OP's view): GET /ops/spending/export.csv, the Spending page's figures as a CSV
+    (spending_rows) for the range asked for, recorded as ops.spending with the documents it names, the range and the
+    format csv before a byte is built (CONTRACT section R); every text cell made inert (csv_cell)."""
+    range_ = spending_range(request)
+    figures = spending(range_=range_)
+    shown = [item['encounter'].pk for item in figures['documents']]
+    read_audit.record(request, view=read_audit.OPS_SPENDING, encounter_ids=shown, count=len(shown),
+                      filters={'range': range_, 'format': 'csv'})
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator='\r\n')
+    writer.writerow(SPENDING_CSV_HEADER)
+    for row in spending_rows(figures):
+        writer.writerow([csv_cell(value) for value in row])
+    response = HttpResponse(buffer.getvalue(), content_type='text/csv; charset=utf-8')
+    day = timezone.now().astimezone(dt_timezone.utc).date().isoformat()
+    response['Content-Disposition'] = f'attachment; filename="cpt-studio-spending-{range_}-{day}.csv"'
+    return response
 
 
 # --- activity ----------------------------------------------------------------------------------------------------------
@@ -863,7 +1054,8 @@ def describe(event) -> dict:
     else:
         what = EVENT_LABELS.get(event.event, event.event)
     details = []
-    for key in DETAIL_KEYS:
+    keys = DETAIL_KEYS + BILLING_DETAIL_KEYS if event.event.startswith('billing.') else DETAIL_KEYS
+    for key in keys:
         value = data.get(key)
         if value is None or value == '' or not isinstance(value, (str, int, float)):
             continue
@@ -873,13 +1065,41 @@ def describe(event) -> dict:
             'reference': str(event.encounter_id)[:8] if event.encounter_id else ''}
 
 
+ACTIVITY_SEARCH_CHARS = 120
+ACTIVITY_REFERENCE_RE = re.compile(r'[0-9a-f][0-9a-f-]{0,35}')
+
+
+def activity_search(events, typed):
+    """``events`` narrowed by the Activity search (release 4, lane OP; the console design's "Person, document reference
+    or day"): the words found in the acting person's username or name, or - when they read as one - a document's
+    reference (its id's first characters) or a day (YYYY-MM-DD, UTC). The words are never recorded: ops.activity's
+    filters say only that a search narrowed the page (search: true)."""
+    word = typed.lower()
+    found = Q(actor__username__icontains=typed) | Q(actor__display_name__icontains=typed)
+    if ACTIVITY_REFERENCE_RE.fullmatch(word):
+        found |= Q(encounter__id__startswith=word)
+    if DATE_RE.fullmatch(typed):
+        try:
+            start = datetime.strptime(typed, '%Y-%m-%d').replace(tzinfo=dt_timezone.utc)
+        except ValueError:
+            start = None
+        if start is not None:
+            found |= Q(created_at__gte=start, created_at__lt=start + timedelta(days=1))
+    return events.filter(found)
+
+
 @operator_view
 @methods('GET')
 @read_audit.phi_read(read_audit.OPS_ACTIVITY)
 def activity(request):
     """Every audit event of every practice, newest first, by practice and kind, in pages - recorded as ops.activity
-    with the documents its rows name, its filters and its cursor."""
+    with the documents its rows name, its filters and its cursor (release 4: and search true when the search narrowed
+    it, never its words)."""
     events = models.AuditEvent.objects.select_related('workspace', 'actor')  # the document by its id alone (C2)
+    typed = request.GET.get('q', '')
+    typed = ' '.join(typed.split())[:ACTIVITY_SEARCH_CHARS] if isinstance(typed, str) else ''
+    if typed:
+        events = activity_search(events, typed)
     chosen_workspace = None
     wanted = request.GET.get('workspace', '')
     if wanted:
@@ -898,7 +1118,8 @@ def activity(request):
     events, before = _older_than(events, request)
     window = list(events.order_by('-created_at', '-pk')[:PAGE_SIZE + 1]) if events is not None else []
     query = '&'.join(part for part in (f'workspace={chosen_workspace.pk}' if chosen_workspace else '',
-                                       f'kind={kind}' if kind else '') if part)
+                                       f'kind={kind}' if kind else '',
+                                       f'q={quote(typed)}' if typed else '') if part)
     rows = window[:PAGE_SIZE]
     destroyed = set(models.Encounter.objects.filter(
         pk__in={row.encounter_id for row in rows if row.encounter_id}, destroyed_at__isnull=False).values_list(
@@ -907,9 +1128,11 @@ def activity(request):
                       workspace_id=chosen_workspace.pk if chosen_workspace else None,
                       encounter_ids=list(dict.fromkeys(row.encounter_id for row in rows if row.encounter_id)),
                       count=len(rows), filters={'workspace': chosen_workspace.pk if chosen_workspace else None,
-                                                'kind': kind or None, 'before': before or None})
+                                                'kind': kind or None, 'before': before or None,
+                                                **({'search': True} if typed else {})})
     return render(request, 'studio/ops_activity.html', _context(
         'activity', rows=[{**describe(event), 'destroyed': event.encounter_id in destroyed} for event in rows],
+        typed=typed,
         earlier=bool(before), unreadable=events is None,
         older=cursor_of(rows[-1]) if len(window) > PAGE_SIZE else '', query=query,
         kinds=[(key, label) for key, (label, _names) in KINDS.items()], kind=kind, chosen_workspace=chosen_workspace,
