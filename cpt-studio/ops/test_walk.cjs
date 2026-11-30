@@ -5354,11 +5354,11 @@ test('release 4 (round 4, RL-r4-0-4): the credit phrases take node\'s own white 
   // now reads it - and a header, the plural, a word between, still hit
   const ctx = walk.scanContext({});
   for (const surface of ['dom', 'json', 'file']) {
-    assert.deepEqual(walk.scanText('Using  \t credit: $8.00 of $16.00', ctx, surface), [], surface);
-    assert.deepEqual(walk.scanText('Credit　﻿ limit changed by CPT Studio', ctx, surface), [], surface);
+    assert.deepEqual(walk.scanText('Using \u00a0\t\u2028credit: $8.00 of $16.00', ctx, surface), [], surface);
+    assert.deepEqual(walk.scanText('Credit\u3000\ufeff limit changed by CPT Studio', ctx, surface), [], surface);
   }
   const ids = (text, surface) => [...new Set(walk.scanText(text, ctx, surface).map(hit => hit.id))];
-  assert.deepEqual(ids('Credit limit changed by CPT Studio', 'header'), ['credit']);
-  assert.deepEqual(ids('Using credits: 12', 'json'), ['credit']);
+  assert.deepEqual(ids('Credit\u00a0limit changed by CPT Studio', 'header'), ['credit']);
+  assert.deepEqual(ids('Using\u00a0credits: 12', 'json'), ['credit']);
   assert.deepEqual(ids('Using no credit: 3', 'json'), ['credit']);
 });

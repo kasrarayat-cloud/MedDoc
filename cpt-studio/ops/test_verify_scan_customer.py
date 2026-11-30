@@ -876,11 +876,11 @@ class ReleaseFourReaderTests(unittest.TestCase):
         ctx = sc.scan_context()
         # a run of it, mixed, as one: no hit where the walk finds none; a header still hits; the plural still hits
         for surface in ('dom', 'json', 'file'):
-            self.assertEqual(sc.scan_text('Using  \t credit: $8.00 of $16.00', ctx, surface), [], surface)
-            self.assertEqual(sc.scan_text('Credit　﻿ limit changed by CPT Studio', ctx, surface), [], surface)
-        self.assertEqual({hit['id'] for hit in sc.scan_text('Credit limit changed by CPT Studio', ctx, 'header')},
+            self.assertEqual(sc.scan_text('Using \u00a0\t\u2028credit: $8.00 of $16.00', ctx, surface), [], surface)
+            self.assertEqual(sc.scan_text('Credit\u3000\ufeff limit changed by CPT Studio', ctx, surface), [], surface)
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Credit\u00a0limit changed by CPT Studio', ctx, 'header')},
                          {'credit'})
-        self.assertEqual({hit['id'] for hit in sc.scan_text('Using credits: 12', ctx, 'json')}, {'credit'})
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Using\u00a0credits: 12', ctx, 'json')}, {'credit'})
         # a word between the two is no white space: 'Using no credit:' and 'credit_limit' keep their readings
         self.assertEqual({hit['id'] for hit in sc.scan_text('Using no credit: 3', ctx, 'json')}, {'credit'})
         self.assertEqual(sc.scan_text('credit_limit_cents', ctx, 'json'), [])
