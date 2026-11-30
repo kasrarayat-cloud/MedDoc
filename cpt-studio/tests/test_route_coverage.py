@@ -132,7 +132,7 @@ def r4_stub_lane(callback):
     return stub.group(1) if stub else None
 
 
-# The release 4 stub reader's own cases (S0's repair of its review's finding 1): views made here, never a view a lane
+# The release 4 stub reader's own cases (S0's repair of its review's finding 2): views made here, never a view a lane
 # replaces - the reader shown on S0's stubs would fail the day a lane replaced one, forcing that lane into this frozen
 # file. Each is decorated as a stub is; only the first stands under a stub's comment alone.
 
