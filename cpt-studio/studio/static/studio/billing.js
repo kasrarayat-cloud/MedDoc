@@ -570,7 +570,7 @@ function setBusy(button, busy) {
 function createBilling({ registry, document: page, location: address, Observer, random } = {}) {
   const state = {
     registry: isRegistry(registry) ? registry : null,
-    block: null, blockKey: 'off', version: 0, drawn: new WeakMap(), observer: null, registered: false,
+    block: null, blockKey: 'off', version: 0, drawn: new WeakMap(), observer: null, registered: false, practice: null,
     view: { serial: 0, slot: null, page: null, rows: [], next: null, workspace: null, more: false, drawnFor: null, reloadedFor: null },
     funds: { dialog: null, busy: false, key: null, keyCents: null, chosen: null },
     method: { busy: false },
@@ -659,8 +659,25 @@ function createBilling({ registry, document: page, location: address, Observer, 
     }
   }
 
+  // A session of another practice than the one the page showed (the member's access moved in another tab): a request
+  // being written for the first is never sent for the second, and the Billing view is read again even when the two
+  // practices' blocks are alike
   function applySession(session) {
+    const id = isObject(session) && isObject(session.workspace) ? session.workspace.id : null;
+    const practice = typeof id === 'string' && id ? id : null;
+    const moved = Boolean(practice && state.practice && practice !== state.practice);
+    if (practice) state.practice = practice;
+    if (moved) leavePractice();
+    const serial = state.view.serial;
     setBlock(isObject(session) ? session.billing : null);
+    if (moved && viewShown() && state.view.serial === serial) renderView(state.view.slot);
+  }
+
+  function leavePractice() {
+    const funds = state.funds;
+    if (funds.busy) return;
+    Object.assign(funds, { key: null, keyCents: null, chosen: null });
+    if (funds.dialog?.open) funds.dialog.close();
   }
 
   async function ask(path, options) {

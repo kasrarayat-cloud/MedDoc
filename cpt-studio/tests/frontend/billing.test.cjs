@@ -647,6 +647,38 @@ test('an open Add funds dialog closes once a new block no longer lets this membe
   assert.equal(ui.appended[0].open, true);
 });
 
+test('a session of another practice closes a request being written, and the next request is a new one', async () => {
+  const other = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
+  const ui = harness({ answers: [{ offline: true }, { offline: true }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm());  // the answer is lost: its key would be kept
+  ui.push(other);  // the same block, another practice
+  assert.equal(ui.appended[0].open, false, 'the dialog written for the first practice is gone');
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm());
+  assert.notEqual(ui.calls[0].options.json.client_key, ui.calls[1].options.json.client_key);
+  // the same practice again leaves a dialog open
+  const same = harness();
+  same.instance.start();
+  same.instance.openFunds();
+  same.push(session(block()));
+  assert.equal(same.appended[0].open, true);
+});
+
+test('a session of another practice reads the Billing view again, even when the two blocks are alike', async () => {
+  const other = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
+  const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE, ledger: [row({ text: 'The other practice' })] }) }] });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  shown.setSession(other);
+  shown.push(other);
+  await settle();
+  assert.equal(shown.calls.length, 2, 'read once more, not twice');
+  assert.match(slot.innerHTML, /The other practice/);
+});
+
 test('only a prepaid practice\'s owner opens Add funds', () => {
   for (const [value, opens] of [[block(), true], [block({ can_act: false }), false], [monthly(), false], [null, false], ['broken', false]]) {
     const ui = harness({ start: session(value) });
