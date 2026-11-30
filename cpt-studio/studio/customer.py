@@ -232,7 +232,10 @@ def live(queryset):
 
 def session_json(user, membership) -> dict:
     """GET /api/session: who is signed in, the workspace, the role, the approval attestation and the counts (every
-    document, and those waiting on a member: questions to answer, codes to review or to approve)."""
+    document, and those waiting on a member: questions to answer, codes to review or to approve). Release 4 (lane S0's
+    hook): the practice's billing as the page shows it (lane BS's studio.billing_api.session_block), null while billing
+    is off."""
+    from . import billing_api  # here, not at the top: studio.billing_api reads this module (lane BS's)
     workspace = membership.workspace
     encounters = live(workspace.encounters.all())
     queue = in_queue(encounters).count()
@@ -245,7 +248,9 @@ def session_json(user, membership) -> dict:
             'acknowledgement': decisions.acknowledgement_for(user),
             # release 3 (R3-9, R3-15): the exact text a diagnosis's approval carries (lane C's)
             'diagnosis_acknowledgement': diagnosis_acknowledgement(user),
-            'counts': {'documents': encounters.count(), 'queue': queue}}
+            'counts': {'documents': encounters.count(), 'queue': queue},
+            # release 4 (lane S0's hook; CONTRACT section J1): the billing block, or None - nothing read - while off
+            'billing': billing_api.session_block(membership)}
 
 
 # --- the team (release 1, C4) -----------------------------------------------------------------------------------------

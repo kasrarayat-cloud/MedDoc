@@ -21,7 +21,7 @@
       {% endif %}
     </td></tr>
     <tr><th>Decisions</th><td>{{ decision_total }}{% for action, count in decision_counts %} · {{ action }} {{ count }}{% endfor %}</td></tr>
-    <tr><th>Answers given</th><td>{{ answer_total }}</td></tr>
+    <tr><th>Answers given</th><td>{{ answer_total }}</td></tr>{% include "studio/ops_billing_line.html" %}
   </tbody>
 </table></div></section>
 

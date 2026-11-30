@@ -2,7 +2,11 @@
 studio.read_audit.phi_read(kind) with the kind this file expects - and records it (tests/test_read_audit.py holds each
 kind's row) - or is listed in NO_PHI_ROUTES with the reason it reads no PHI. A route whose view is neither fails here,
 so a new route cannot reach main unclassified. Lane 4's bundle (D2) is listed as Lane 4's: its stub answers 404 to
-everyone until studio/bundle_api.py replaces it, and from then on it must carry its mark. Synthetic data only."""
+everyone until studio/bundle_api.py replaces it, and from then on it must carry its mark. Release 4 (lane S0) adds its
+routes the same way, in R4_ROUTES, each with the lane that replaces its stub: a stub (the comment '# R4 stub: lane <ID>
+replaces this' directly above its decorators) answers 501 and carries no mark; once its lane replaces it, a read carries
+the kind named here and records it, and an act carries no mark. This file is frozen after S0 (the plan's 3.9): every
+release 4 route is classified here, finally, now. Synthetic data only."""
 import inspect
 import re
 
@@ -37,6 +41,24 @@ PHI_ROUTES = {
 OTHER_LANES = {
     'studio.bundle_api.encounter_bundle': (read_audit.MEMBER_BUNDLE_DOWNLOAD, 4, 'D2'),
 }
+# Release 4's routes (lane S0; /home/claude/cpt-r4-20261130/s0/CONTRACT.md): (the kind its view records once its lane
+# replaces the stub, or None for an act that reads nothing and answers its own result, the lane). A stub carries no mark.
+R4_ROUTES = {
+    'studio.billing_api.summary': (read_audit.MEMBER_BILLING, 'BS'),
+    'studio.billing_api.activity_csv': (read_audit.MEMBER_BILLING_DOWNLOAD, 'BS'),
+    'studio.billing_api.funds_request': (None, 'BS'),  # an owner's act: it answers the request it recorded
+    'studio.billing_api.method': (None, 'BS'),  # an owner's act: it answers the practice's billing block
+    'studio.billing_console.index': (read_audit.OPS_BILLING, 'BS'),
+    'studio.billing_console.export_csv': (read_audit.OPS_BILLING_EXPORT, 'BS'),
+    'studio.billing_console.account': (read_audit.OPS_BILLING_ACCOUNT, 'BS'),
+    'studio.billing_console.bonus': (None, 'BS'),  # each act answers a redirect (303) to the account's page
+    'studio.billing_console.refund': (None, 'BS'),
+    'studio.billing_console.method': (None, 'BS'),
+    'studio.billing_console.payment': (None, 'BS'),
+    'studio.billing_console.credit_limit': (None, 'BS'),
+    'studio.console.spending_export': (read_audit.OPS_SPENDING, 'OP'),  # the Spending page's figures as a CSV
+}
+R4_LANES = {'BS', 'OP'}
 ACT = 'an act: it changes something and answers a redirect, a status or the act\'s own result, never a document'
 NO_PHI_ROUTES = {
     # the doctors' host
@@ -86,6 +108,7 @@ NO_PHI_ROUTES = {
     'studio.second_factor_views.recovery': 'a recovery code at sign-in (Lane 2, B2)',
 }
 STUB_COMMENT = re.compile(r'# R1 stub: Lane (\d) replaces this \(([A-Z]\d+)\)\n')
+R4_STUB_COMMENT = re.compile(r'# R4 stub: lane ([A-Z]{2}) replaces this\n')
 RECORDING = re.compile(r'\b(?:_recorded|_record|read_audit\.record)\(')
 
 
@@ -100,6 +123,12 @@ def chain(callback):
 def mark_of(callback):
     """The phi_read kind anywhere in ``callback``'s chain, or None."""
     return next((read_audit.read_kind(layer) for layer in chain(callback) if read_audit.read_kind(layer)), None)
+
+
+def r4_stub_lane(callback):
+    """The lane named by the release 4 stub comment directly above the view's decorators, or None once replaced."""
+    stub = R4_STUB_COMMENT.fullmatch(inspect.getcomments(inspect.unwrap(callback)) or '')
+    return stub.group(1) if stub else None
 
 
 def routes():
@@ -129,6 +158,14 @@ class RouteCoverageTests(SimpleTestCase):
                     else:
                         self.assertEqual((int(stub.group(1)), stub.group(2)), (lane, item))
                         self.assertIsNone(mark)
+                elif name in R4_ROUTES:
+                    kind, lane = R4_ROUTES[name]
+                    stub = r4_stub_lane(callback)
+                    if stub is None:  # replaced by its lane: a read carries its kind, an act none
+                        self.assertEqual(mark, kind)
+                    else:
+                        self.assertEqual(stub, lane)
+                        self.assertIsNone(mark, 'a release 4 stub carries no phi_read mark')
                 else:
                     self.assertIn(name, NO_PHI_ROUTES, 'a route that is neither marked phi_read nor listed in '
                                                        'NO_PHI_ROUTES with a reason')
@@ -137,9 +174,14 @@ class RouteCoverageTests(SimpleTestCase):
         self.assertEqual(set(PHI_ROUTES) - seen, set())
         self.assertEqual(set(NO_PHI_ROUTES) - seen, set())
         self.assertEqual(set(OTHER_LANES) - seen, set())
+        self.assertEqual(set(R4_ROUTES) - seen, set())
+        # one classification per view
+        self.assertEqual(set(R4_ROUTES) & (set(PHI_ROUTES) | set(NO_PHI_ROUTES) | set(OTHER_LANES)), set())
+        self.assertLessEqual({lane for _kind, lane in R4_ROUTES.values()}, R4_LANES)
 
     def test_every_kind_is_routed_and_every_reason_is_a_sentence(self):
         kinds = set(PHI_ROUTES.values()) | {kind for kind, _lane, _item in OTHER_LANES.values()} | {
+            kind for kind, _lane in R4_ROUTES.values() if kind is not None} | {
             read_audit.MEMBER_INLINE}  # api.original's view=1
         self.assertEqual(kinds, set(read_audit.VIEW_KINDS))
         for name, reason in NO_PHI_ROUTES.items():
@@ -150,7 +192,8 @@ class RouteCoverageTests(SimpleTestCase):
         # the marks are honest: each marked view's own code writes its row (each kind's row is held behaviourally in
         # tests/test_read_audit.py; this catches a view marked and never recording)
         for _urlconf, route, name, callback in routes():
-            if name in PHI_ROUTES:
+            replaced_read = name in R4_ROUTES and R4_ROUTES[name][0] is not None and r4_stub_lane(callback) is None
+            if name in PHI_ROUTES or replaced_read:
                 with self.subTest(route=route, view=name):
                     self.assertRegex(inspect.getsource(inspect.unwrap(callback)), RECORDING)
 
@@ -168,3 +211,11 @@ class RouteCoverageTests(SimpleTestCase):
         self.assertEqual(mark_of(require_GET(read_audit.phi_read(read_audit.MEMBER_DETAIL)(fresh()))),
                          read_audit.MEMBER_DETAIL)
         self.assertIsNone(mark_of(signed_out_to_sign_in(operator_view(_methods('GET')(fresh())))))
+
+    def test_the_release_4_stub_reader_reads_only_its_own_comment(self):
+        # the detector is shown to read a stub's comment, and to read none on a view that carries no stub comment
+        from studio import billing_api, console
+        self.assertEqual(r4_stub_lane(billing_api.summary), 'BS')
+        self.assertEqual(r4_stub_lane(console.spending_export), 'OP')
+        self.assertIsNone(r4_stub_lane(console.spending_page))
+        self.assertIsNone(R4_STUB_COMMENT.fullmatch('# R4 stub: lane BS replaces this (an item)\n'))

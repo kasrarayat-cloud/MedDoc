@@ -46,3 +46,11 @@ def run_spend(run):
         if run.state == Run.FAILED and (run.http_status or 0) >= 400 and not run.usage:
             return Decimal(0), None
     return None, reserve(run)
+
+
+def average_document_cost(days):
+    """Release 4 (lane S0's stub; lane OP makes it real, lane BS's console Billing page reads it, CONTRACT section P): the
+    AI cost of one document on average over the last ``days`` days, from recorded runs only (R4-11 of the plan), as a
+    Decimal of US dollars - or None when nothing recorded gives it (and always None in this stub). Never shown to a
+    practice; never a billing figure."""
+    return None

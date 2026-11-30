@@ -63,7 +63,8 @@ def session_json() -> dict:
             'acknowledgement': 'I read the whole source document. This synthetic review is not clinical approval.',
             'diagnosis_acknowledgement': ('I read the whole source document, and it supports this diagnosis. This '
                                           'synthetic review is not clinical approval.'),
-            'counts': {'documents': 1, 'queue': 0}}
+            'counts': {'documents': 1, 'queue': 0},
+            'billing': None}  # release 4 (lane S0): null while billing is off
 
 
 def encounter_json() -> dict:

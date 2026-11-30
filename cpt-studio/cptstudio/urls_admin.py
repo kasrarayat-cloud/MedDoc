@@ -17,6 +17,8 @@ OPEN_ROUTES = ('', 'health/', 'login/', 'logout/', 'ops', 'account/', 'logout/ev
 # the full urlconf's, for an error a view of this host raises (studio.db_unavailable; integrated refutation round 1,
 # avail-0)
 handler500 = customer_urls.handler500
+# release 4 (lane S0): this host's own 404 page, from lane OP's template (studio.views.admin_not_found)
+handler404 = 'studio.views.admin_not_found'
 
 urlpatterns = [
     path('', views.admin_home),

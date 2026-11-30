@@ -18,5 +18,6 @@
  "counts": {
   "documents": 12,
   "queue": 6
- }
+ },
+ "billing": null
 }

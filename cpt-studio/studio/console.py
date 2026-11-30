@@ -50,7 +50,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, Q
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 
@@ -123,6 +123,8 @@ KINDS = {
     'downloads': ('Reports made', ('export.created',)),
     'operator': ('Operator acts', 'operator.'),
     'team': ("Owners' team changes", 'member.'),
+    # release 4 (lane S0; the events are lanes BC's and BS's, CONTRACT section A): every billing.* event
+    'billing': ('Billing', 'billing.'),
 }
 EVENT_LABELS = {
     'encounter.created': 'Document added',
@@ -163,6 +165,17 @@ EVENT_LABELS = {
     'report.generated': 'Report made (earlier version)',
     'revision.addendum': 'Addendum added (earlier version)',
     'revision.extracted': 'Document text read (earlier version)',
+    # release 4 (lane S0; written by lanes BC and BS, CONTRACT section A): billing's events - ids, cents and fixed words
+    'billing.document_charged': 'Charged a document',
+    'billing.not_charged': 'Not charged: the coding review did not finish',
+    'billing.funds_requested': 'Funds requested by the practice',
+    'billing.payment_recorded': 'Payment recorded',
+    'billing.bonus_given': 'Operator gave a bonus',
+    'billing.document_refunded': 'Operator refunded a document',
+    'billing.method_changed': 'How the practice pays changed',
+    'billing.credit_limit_changed': 'Credit limit changed',
+    'billing.bill_closed': 'Monthly bill closed',
+    'billing.bill_overdue': 'Monthly bill overdue: uploads paused',
 }
 DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected',
                    models.CodeDecision.REVOKE: 'Decision undone'}
@@ -232,8 +245,11 @@ def operator_rows(today=None) -> list:
 
 
 def _workspace_context(workspace, **extra) -> dict:
+    from . import billing_console  # here, not at the top: studio.billing_console reads this module (lane BS's)
     return _context('workspaces', workspace=workspace, rows=membership_rows(workspace.memberships.all(), operator_ids()),
-                    documents=workspace.encounters.filter(destroyed_at__isnull=True).count(), **extra)
+                    documents=workspace.encounters.filter(destroyed_at__isnull=True).count(),
+                    # release 4 (lane S0's slot; lane BS's fragment ops_billing_card.html): the Billing card, or None
+                    billing_card=billing_console.workspace_card(workspace), **extra)
 
 
 def _workspace(workspace_id):
@@ -810,6 +826,15 @@ def spending_page(request):
     return render(request, 'studio/ops_spending.html', _context('spending', **figures))
 
 
+# R4 stub: lane OP replaces this
+@operator_view
+@methods('GET')
+def spending_export(request):
+    """Release 4 (lane S0's route; lane OP's view): GET /ops/spending/export.csv, the Spending page's figures as a CSV,
+    recorded as ops.spending with the documents it names (CONTRACT section T). A stub answering 501 until lane OP lands."""
+    return HttpResponse('Not available yet.', status=501, content_type='text/plain; charset=utf-8')
+
+
 # --- activity ----------------------------------------------------------------------------------------------------------
 # Pages are read by position (keyset), not by number: "older" names the last row shown, and the next page holds the rows
 # strictly older than it, so rows arriving meanwhile never repeat a row or skip one (refutation r1, money-6). The helpers
@@ -947,6 +972,10 @@ READ_KINDS = {
     read_audit.OPS_SPENDING: 'Console: spending', read_audit.OPS_ACTIVITY: 'Console: activity',
     read_audit.OPS_DETAIL: "Console: a document's page", read_audit.OPS_CONTENT_OPEN: "Console: a document's content opened",
     read_audit.OPS_ORIGINAL: 'Console: an original downloaded', read_audit.OPS_READS: 'Console: these reads',
+    # release 4 (lane S0; read by lane BS's billing views)
+    read_audit.MEMBER_BILLING: 'Billing', read_audit.MEMBER_BILLING_DOWNLOAD: 'Billing activity downloaded',
+    read_audit.OPS_BILLING: 'Console: billing', read_audit.OPS_BILLING_ACCOUNT: "Console: a practice's billing",
+    read_audit.OPS_BILLING_EXPORT: 'Console: billing exported',
 }
 DATE_RE = re.compile(r'\d{4}-\d{2}-\d{2}')
 DOCUMENTS_SHOWN = 8  # a row names at most this many documents by reference, and counts the rest

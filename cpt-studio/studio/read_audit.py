@@ -50,8 +50,14 @@ MEMBER_LIST, MEMBER_DETAIL, MEMBER_INLINE, MEMBER_DOWNLOAD = 'member.list', 'mem
 MEMBER_REPORT_DOWNLOAD, MEMBER_BUNDLE_DOWNLOAD = 'member.report_download', 'member.bundle_download'
 OPS_LIST, OPS_WORKSPACE, OPS_SPENDING, OPS_ACTIVITY = 'ops.list', 'ops.workspace', 'ops.spending', 'ops.activity'
 OPS_DETAIL, OPS_CONTENT_OPEN, OPS_ORIGINAL, OPS_READS = 'ops.detail', 'ops.content_open', 'ops.original', 'ops.reads'
+# Release 4 (lane S0; lane BS's views record them): a member's read of the practice's billing - its page names the
+# documents whose titles its ledger shows - and of its ledger's CSV; the console's billing page, one practice's account
+# and the export, each naming documents by reference only
+MEMBER_BILLING, MEMBER_BILLING_DOWNLOAD = 'member.billing', 'member.billing_download'
+OPS_BILLING, OPS_BILLING_ACCOUNT, OPS_BILLING_EXPORT = 'ops.billing', 'ops.billing_account', 'ops.billing_export'
 VIEW_KINDS = (MEMBER_LIST, MEMBER_DETAIL, MEMBER_INLINE, MEMBER_DOWNLOAD, MEMBER_REPORT_DOWNLOAD, MEMBER_BUNDLE_DOWNLOAD,
-              OPS_LIST, OPS_WORKSPACE, OPS_SPENDING, OPS_ACTIVITY, OPS_DETAIL, OPS_CONTENT_OPEN, OPS_ORIGINAL, OPS_READS)
+              OPS_LIST, OPS_WORKSPACE, OPS_SPENDING, OPS_ACTIVITY, OPS_DETAIL, OPS_CONTENT_OPEN, OPS_ORIGINAL, OPS_READS,
+              MEMBER_BILLING, MEMBER_BILLING_DOWNLOAD, OPS_BILLING, OPS_BILLING_ACCOUNT, OPS_BILLING_EXPORT)
 SERVED, REFUSED = AccessRecord.SERVED, AccessRecord.REFUSED
 OPERATOR_ROLE = 'operator'  # the actor_role of every ops.* read: the console is an operator's alone
 NOT_RECORDED = 'This could not be recorded, so nothing was shown.'  # the 503's sentence

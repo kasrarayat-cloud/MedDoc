@@ -25,7 +25,8 @@ from tests.support import rounds as r
 
 Round = models.CodingRound
 SESSION_KEYS = {'user', 'workspace', 'role', 'can_review', 'can_manage_team', 'acknowledgement', 'counts',
-                'diagnosis_acknowledgement'}  # release 3 (R3-15)
+                'diagnosis_acknowledgement',  # release 3 (R3-15)
+                'billing'}  # release 4 (lane S0): null while billing is off
 ROW_KEYS = {'id', 'title', 'state', 'state_label', 'service_date', 'insurance', 'created_at', 'kind', 'opens_pdf'}
 # release 2 (R2-19, R2-24): one page, its next cursor, the list's total, and the practice it was read in (I1-2)
 LIST_KEYS = {'encounters', 'next', 'total', 'workspace'}

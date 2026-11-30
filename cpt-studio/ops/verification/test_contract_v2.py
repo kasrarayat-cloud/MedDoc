@@ -62,7 +62,10 @@ class ContractTests(unittest.TestCase):
                 for value in node:
                     yield from refs(value)
         named = set(refs({key: CONTRACT[key] for key in ('types', 'session', 'list', 'encounter', 'members',
-                                                          'member_access', 'rate_limited')}))
+                                                          'member_access', 'rate_limited',
+                                                          # release 4 (lane S0)
+                                                          'billing', 'billing_funds_request', 'billing_method',
+                                                          'billing_refused')}))
         self.assertTrue(named)
         self.assertLessEqual(named, set(CONTRACT['types']))
 
@@ -176,6 +179,23 @@ class ContractTests(unittest.TestCase):
                     'service_date_corrected', 'can_correct_date', 'automatic', 'found_used', 'diagnosis_acknowledgement',
                     'date'}
         self.assertFalse(new_keys & set(denylist['forbidden_keys']))
+
+    def test_release_four_adds_the_billing_block_null_while_off_and_its_three_answers(self):
+        # release 4 (lane S0's contract freeze; /home/claude/cpt-r4-20261130/s0/CONTRACT.md section J): the session's
+        # billing is always present - null while billing is off - and the billing answers are exactly these keys
+        self.assertEqual(CONTRACT['session']['keys']['billing'], {'ref': 'billing_session', 'nullable': True})
+        self.assertEqual(sorted(CONTRACT['billing']['keys']), sorted(['billing', 'ledger', 'next', 'bills',
+                                                                       'funds_requests', 'workspace']))
+        self.assertEqual(CONTRACT['billing_funds_request'], {'keys': {'funds_request': {'ref': 'funds_request'},
+                                                                      'message': 'string'}})
+        self.assertEqual(CONTRACT['billing_method'], {'keys': {'billing': {'ref': 'billing_session'},
+                                                               'message': 'string'}})
+        refused = {'error': 'Uploads, and retries of documents not yet charged, are paused.',
+                   'details': {'billing': 'funds'}}
+        self.assertEqual(sc.shape_problems(refused, CONTRACT['billing_refused']), [])
+        self.assertTrue(sc.shape_problems({**refused, 'details': {}}, CONTRACT['billing_refused']))
+        self.assertTrue(sc.shape_problems({**refused, 'details': {'billing': 'cost'}}, CONTRACT['billing_refused']))
+        self.assertIn('GET /api/billing', CONTRACT['about'])
 
     def test_a_vendor_or_a_machinery_key_in_a_customer_payload_is_a_hit(self):
         # the denylist reads every key and every value of what the contract serves

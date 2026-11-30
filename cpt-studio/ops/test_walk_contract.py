@@ -112,7 +112,8 @@ def session():
             'can_review': True, 'can_manage_team': False,
             'acknowledgement': 'I reviewed this code against the document.',
             'diagnosis_acknowledgement': 'I reviewed this diagnosis against the document.',
-            'counts': {'documents': 1, 'queue': 0}}
+            'counts': {'documents': 1, 'queue': 0},
+            'billing': None}  # release 4 (lane S0): null while billing is off
 
 
 def listing():

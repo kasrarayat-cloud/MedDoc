@@ -60,8 +60,8 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_protect
 
-from . import (audit, customer, hosts, jobs, models, read_audit, request_meta, second_factor, security_events, sessions,
-               spend, state)
+from . import (audit, billing, customer, hosts, jobs, models, read_audit, request_meta, second_factor, security_events,
+               sessions, spend, state)
 from .fable import pricing
 from .fable import result as fable_result
 from .storage import OriginalCorrupted
@@ -543,6 +543,7 @@ ERRORS = {
     'reason': 'Choose why the content is opened.',
     'reference': REFERENCE_RULE,
     'refused': 'That could not be done. Reload the page and try again.',
+    'billing': billing.OPERATOR_RESTART_REFUSED,  # release 4 (S0): the retry of a document not yet charged, paused
 }
 REFUSED_ELSE = 'refused'
 
@@ -678,9 +679,12 @@ def encounter_page(request, encounter_id):
     encounter = _encounter(encounter_id)
     open_until = content_open_until(request, encounter.pk)
     _record(request, read_audit.OPS_DETAIL, encounter, filters={'content': open_until is not None})
+    from . import billing_console  # here, not at the top: studio.billing_console reads this module (lane BS's)
     return render(request, 'studio/ops_encounter.html', encounter_view(
         encounter, open_until=open_until, done=DONE.get(request.GET.get('done', '')),
-        error=ERRORS.get(request.GET.get('error', ''))))
+        error=ERRORS.get(request.GET.get('error', '')),
+        # release 4 (lane S0's slot; lane BS's fragment ops_billing_line.html): "Charged to the practice", or None
+        billing_line=billing_console.encounter_line(encounter)))
 
 
 @operator_view
@@ -758,9 +762,12 @@ def retry(request, encounter_id):
     """A new round of the encounter's failed latest round (jobs.retry), requested by the operator."""
     encounter = _encounter(encounter_id)
     try:
-        jobs.retry(encounter, request.user)
+        with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
+            jobs.retry(encounter, request.user)
     except jobs.Refused as exc:
         return _refused(encounter, _error_code(str(exc)))
+    except billing.Refused:
+        return _refused(encounter, 'billing')
     return _see_other(f'/ops/encounters/{encounter.pk}?done=retried')
 
 

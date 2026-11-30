@@ -1,10 +1,12 @@
 from django.urls import path
 
-from studio import api, bundle_api, console, operator, second_factor_views, views
+from studio import api, billing_api, billing_console, bundle_api, console, operator, second_factor_views, views
 
 # integrated refutation round 1, avail-0: a database that cannot be reached answers 503 wherever the request was, the
 # middleware's own frames included (studio.db_unavailable); any other error is Django's own 500
 handler500 = 'studio.db_unavailable.server_error'
+# release 4 (lane S0): this host's 404 page, from lane CU's template (studio.views.not_found)
+handler404 = 'studio.views.not_found'
 
 urlpatterns = [
     path('', views.index, name='index'),
@@ -32,6 +34,12 @@ urlpatterns = [
     path('api/encounters/<uuid:encounter_id>/bundle', bundle_api.encounter_bundle),  # R1: D2
     path('api/members', api.members),  # R1: C4
     path('api/members/<uuid:user_id>/access', api.member_access),  # R1: C4
+    # Release 4 (the lead's R4-1 to R4-6; lane S0's routes): billing, each view a stub answering 501 until its lane
+    # replaces it (tests/test_route_coverage.py R4_ROUTES): the customer's (lane BS's studio.billing_api)
+    path('api/billing', billing_api.summary),  # R4: member.billing
+    path('api/billing/activity.csv', billing_api.activity_csv),  # R4: member.billing_download
+    path('api/billing/funds-request', billing_api.funds_request),  # R4: an owner's act
+    path('api/billing/method', billing_api.method),  # R4: an owner's act
     # The platform-operator console (BUILD-SPEC 9; studio.operator): every URL answers Django's 404 to anyone without an
     # operator grant.
     path('ops/', operator.index),
@@ -56,6 +64,16 @@ urlpatterns = [
     path('ops/workspaces/new', console.create_workspace),
     path('ops/workspaces/<uuid:workspace_id>', console.workspace_page),
     path('ops/spending', console.spending_page),
+    path('ops/spending/export.csv', console.spending_export),  # R4: lane OP's, ops.spending
+    # release 4: the console's billing (lane BS's studio.billing_console)
+    path('ops/billing', billing_console.index),  # R4: ops.billing
+    path('ops/billing/export.csv', billing_console.export_csv),  # R4: ops.billing_export
+    path('ops/billing/<uuid:workspace_id>', billing_console.account),  # R4: ops.billing_account
+    path('ops/billing/<uuid:workspace_id>/bonus', billing_console.bonus),  # R4: an act
+    path('ops/billing/<uuid:workspace_id>/refund', billing_console.refund),  # R4: an act
+    path('ops/billing/<uuid:workspace_id>/method', billing_console.method),  # R4: an act
+    path('ops/billing/<uuid:workspace_id>/payment', billing_console.payment),  # R4: an act (R4-5)
+    path('ops/billing/<uuid:workspace_id>/credit-limit', billing_console.credit_limit),  # R4: an act (R4-3)
     path('ops/activity', console.activity),
     path('ops/activity/sign-ins', console.sign_ins),
     path('ops/activity/reads', console.reads),  # R1: C1

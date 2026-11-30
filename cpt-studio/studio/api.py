@@ -46,8 +46,8 @@ from django.utils.crypto import salted_hmac
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET, require_POST
 
-from . import audit, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models, paging, rate
-from . import read_audit, request_meta, security_events, session_store, sessions
+from . import audit, billing, client_contract, customer, db_unavailable, decisions, exports, intake, jobs, models
+from . import paging, rate, read_audit, request_meta, security_events, session_store, sessions
 from .access import active_membership, scoped_encounter
 from .fable.document import STORAGE_TEXT
 from .storage import OriginalCorrupted
@@ -152,6 +152,8 @@ def api_view(view=None, *, contract=True):
         except jobs.Refused as exc:
             message = str(exc) if str(exc) in job_refusals() else NOT_SAVED
             return JsonResponse({'error': message, 'details': {}}, status=409)
+        except billing.Refused as exc:  # release 4 (S0): uploads, or a retry of a document not yet charged, paused
+            return JsonResponse({'error': exc.message, 'details': {'billing': exc.code}}, status=409)
         except Http404:
             return JsonResponse({'error': 'Not found.'}, status=404)
         except PermissionDenied as exc:
@@ -497,7 +499,9 @@ def stop(request, encounter_id):
 def resume(request, encounter_id):
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    if jobs.resume(encounter, request.user) is None:
+    with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
+        job = jobs.resume(encounter, request.user)
+    if job is None:
         raise ApiError(409, 'There is no stopped coding review to resume.')
     return JsonResponse({'resumed': True}, status=201)
 
@@ -509,7 +513,8 @@ def retry(request, encounter_id):
     encounter with no round) - decisions.retry."""
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
-    round_ = decisions.retry(encounter, request.user)
+    with billing.restart_guard(encounter):  # release 4 (lane S0's hook): nothing while billing is off
+        round_ = decisions.retry(encounter, request.user)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
 
 

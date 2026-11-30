@@ -37,7 +37,8 @@ from django.http import HttpResponse, HttpResponseNotAllowed, HttpResponseRedire
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
+from django.views import defaults
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie, requires_csrf_token
 from django.views.decorators.http import require_GET
 
 from . import audit, customer, rate, request_meta, second_factor, security_events, sessions, throttle
@@ -399,3 +400,23 @@ def activity_ping(request):
     return JsonResponse({'idle_seconds': idle, 'cap_seconds': cap,
                          'warning_seconds': settings.SESSION_IDLE_WARNING_SECONDS,
                          'session': sessions.session_tag(request)})
+
+
+# --- release 4 (lane S0): each host's 404 page, from a template its lane restyles -------------------------------------
+# The urlconfs' handler404 (cptstudio/urls.py, cptstudio/urls_admin.py; studio.hosts chooses the urlconf by the host):
+# studio/error_404.html on cpt.quillmd.com (lane CU's), studio/ops_error_404.html on admin.quillmd.com (lane OP's).
+# Until its lane restyles it each answers exactly Django's own page_not_found page, so an unknown address and a console
+# address refused to anyone who may not use the console (studio.operator.operator_view) answer the same bytes, on each
+# host, as in release 3 (tests/test_r4_scaffold.py holds both). A lane restyles its template only: a page that reads
+# the session or names the console would tell a non-operator what an unknown address does not.
+
+@requires_csrf_token
+def not_found(request, exception):
+    """cpt.quillmd.com's handler404."""
+    return defaults.page_not_found(request, exception, template_name='studio/error_404.html')
+
+
+@requires_csrf_token
+def admin_not_found(request, exception):
+    """admin.quillmd.com's handler404."""
+    return defaults.page_not_found(request, exception, template_name='studio/ops_error_404.html')
