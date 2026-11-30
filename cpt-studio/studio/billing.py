@@ -67,7 +67,10 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   for once a later bill is due, and no cent is lost or made.
 - **Paused**: a bill closed, unpaid, from its pause day (any method), or a prepaid account whose available is below the
   price. Under enforce an upload is refused while paused; so is a restart of a document not yet charged (none of its
-  rounds written done), judged by the rules of its own method and without its own hold.
+  rounds written done), judged by the rules of its own method at its stored price and without its own hold - which
+  may refuse it while uploads are open (a prepaid document after a switch to pay as you go, or a price change), with
+  its own sentence, RESTART_PREPAID_SHORT, and code 'funds'. A closed practice's restart meets the coding path's own
+  closed refusal first.
 - **Lock order**: the account's row first, then the encounter's; never inside the coding path (the charge runs after
   the round's commit).
 
@@ -125,15 +128,23 @@ UPLOAD_PAUSED_FUNDS_MEMBER = ("Uploads are paused: what is available is below th
 UPLOAD_PAUSED_BILL = ('Uploads are paused: a monthly bill is unpaid past its due date. They start again once CPT Studio '
                       'records its payment.')
 RESTART_PAUSED = 'Uploads, and retries of documents not yet charged, are paused.'  # PLAN R4-14's own sentence
-# The operator's retry of such a document (studio.operator.ERRORS['billing'])
-OPERATOR_RESTART_REFUSED = ("Not retried: this practice's uploads, and retries of documents not yet charged, are paused "
-                            "until a payment is recorded or its credit limit is raised.")
+# A restart refused by the document's own rule while the practice's uploads are open (refutation BC-r1-2-0): a document
+# uploaded on a prepaid balance is judged at its stored price by its prepaid rules, after a switch to pay as you go or
+# a price change too - so the practice-wide "are paused" would be untrue beside its own figures
+RESTART_PREPAID_SHORT = ('This document was uploaded on a prepaid balance, and what is available there is below the '
+                         'price it was uploaded at. It can be retried once CPT Studio records a payment.')
+# The operator's retry of such a document (studio.operator.ERRORS['billing']): true whichever rule refused it
+OPERATOR_RESTART_REFUSED = ("Not retried: this practice's uploads are paused, or what its prepaid balance has available "
+                            "is below the price this document was uploaded at, until a payment is recorded or its credit "
+                            "limit is raised.")
 
 
 class Refused(Exception):
     """A billing refusal: ``message``, the sentence the member (or the operator) reads, and ``code``, why - one of
-    PAUSE_REASONS. studio.api.api_view answers it 409 {"error": message, "details": {"billing": code}}; studio.operator's
-    retry answers it by its refusal code 'billing'. Raised only under enforce."""
+    PAUSE_REASONS (the session block's 'paused' for an upload's refusal; a restart refused by its document's own rule
+    while uploads are open carries 'funds' with RESTART_PREPAID_SHORT). studio.api.api_view answers it 409 {"error":
+    message, "details": {"billing": code}}; studio.operator's retry answers it by its refusal code 'billing'. Raised
+    only under enforce."""
 
     def __init__(self, message: str, *, code: str):
         if code not in PAUSE_REASONS:
@@ -976,19 +987,24 @@ def record_billable(encounter, admission: Optional[Admission]) -> None:
     return None
 
 
-def _restart_pause(document) -> Optional[str]:
-    """Why a restart of ``document`` - billable, not yet charged, its account locked - is paused, or None: its
-    practice's bill overdue (any method), or, for a document uploaded under prepaid, what is available without the
-    document's own hold below its price - so its restart is checked as its upload was."""
+def _restart_pause(document) -> Optional[tuple]:
+    """Why a restart of ``document`` - billable, not yet charged, its account locked - is refused, or None: (the code,
+    the sentence). Its practice's bill overdue (any method); or, for a document uploaded under prepaid, what is
+    available without the document's own hold below its stored price - so its restart is checked as its upload was.
+    The sentence is RESTART_PAUSED while the practice's own figures say uploads are paused, else the document's own
+    rule's, RESTART_PREPAID_SHORT (refutation BC-r1-2-0: after a switch to pay as you go, or a price change, the
+    practice-wide sentence was untrue beside its figures)."""
     account = document.account
     current = figures(account)
     if current.paused == BILL_OVERDUE:
-        return BILL_OVERDUE
+        return BILL_OVERDUE, RESTART_PAUSED
     if document.method_at_upload != PREPAID:
         return None
     own = document.price_cents if _held_documents(account.pk).filter(pk=document.pk).exists() else 0
     available = current.balance_cents - (current.held_cents - own) + current.credit_limit_cents
-    return NO_FUNDS if available < document.price_cents else None
+    if available >= document.price_cents:
+        return None
+    return NO_FUNDS, RESTART_PAUSED if current.paused else RESTART_PREPAID_SHORT
 
 
 @contextlib.contextmanager
@@ -996,14 +1012,17 @@ def _guarded_restart(encounter):
     with transaction.atomic():
         document = models.BillableDocument.objects.filter(encounter_id=encounter.pk).first()
         if document is not None:  # never billable: never held, never charged, never refused
-            document.account = models.BillingAccount.objects.select_for_update().get(pk=document.account_id)
+            document.account = _locked(document.account_id)  # the account locked, with its practice's closed_at
             uncharged = not (Round.objects.filter(encounter_id=encounter.pk, state=Round.DONE).exists()
                              or models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE,
                                                                   encounter_id=encounter.pk).exists())
-            if enforced() and uncharged:
-                reason = _restart_pause(document)
-                if reason:
-                    raise Refused(RESTART_PAUSED, code=reason)
+            # a closed practice starts no coding: the call's own refusal (jobs.CLOSED_MESSAGE) answers it, as intake
+            # answers a closed practice's upload before check_upload (refutation BC-r1-2-1; a practice never reopens)
+            if enforced() and uncharged and not _closed(document.account):
+                refused = _restart_pause(document)
+                if refused:
+                    code, sentence = refused
+                    raise Refused(sentence, code=code)
         yield
 
 
@@ -1013,11 +1032,13 @@ def restart_guard(encounter):
     record_changes), studio.api.resume, studio.api.retry and studio.operator.retry: a context manager.
     contextlib.nullcontext() while billing is off - no transaction, nothing read. Else a transaction holding the
     practice's account lock across the restart's commit (the account first, then the encounter, which the restart
-    locks inside it), and under enforce Refused (RESTART_PAUSED) for a billable document not yet charged - none of its
-    rounds written done - while uploads are paused, so its restart is checked as its upload was; a document one of
-    whose rounds was written done is charged (or its charge row is on its way), and its later rounds are never
-    refused. Review again of an earlier review is never billable, so it is never refused. A refusal of the call's own
-    (decisions.Refused, jobs.Refused) passes through the guard unchanged."""
+    locks inside it), and under enforce Refused for a billable document not yet charged - none of its rounds written
+    done - while uploads are paused (RESTART_PAUSED), or while its own prepaid rule at its stored price refuses it with
+    uploads open (RESTART_PREPAID_SHORT), so its restart is checked as its upload was; a document one of whose rounds
+    was written done is charged (or its charge row is on its way), and its later rounds are never refused. Review again
+    of an earlier review is never billable, so it is never refused. A closed practice's restart is not judged for money:
+    the call's own refusal (jobs.CLOSED_MESSAGE) answers it. A refusal of the call's own (decisions.Refused,
+    jobs.Refused) passes through the guard unchanged."""
     if not enabled():
         return contextlib.nullcontext()
     return _guarded_restart(encounter)

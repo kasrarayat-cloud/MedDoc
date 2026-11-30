@@ -386,6 +386,41 @@ class RestartTests(BillingCase):
         self.assertTrue(any('FOR UPDATE' in query['sql'] and 'studio_billingaccount' in query['sql']
                             for query in queries.captured_queries))
 
+    def refused_by_its_own_rule(self, enc):
+        """The restart of ``enc`` refused while the practice's own figures say uploads are open: the document's own
+        prepaid rule, with its own sentence (refutation BC-r1-2-0: the practice-wide "are paused" was untrue)."""
+        with self.assertRaises(billing.Refused) as refused, billing.restart_guard(enc):
+            self.round(enc, 2, Round.QUEUED)
+        self.assertEqual((refused.exception.message, refused.exception.code), (billing.RESTART_PREPAID_SHORT, 'funds'))
+        self.assertFalse(Round.objects.filter(encounter=enc, number=2).exists())
+        self.assertIsNone(self.figs().paused)
+        billing.check_upload(self.membership())  # an upload is admitted meanwhile
+
+    def test_a_prepaid_documents_retry_after_a_switch_to_monthly_says_its_own_rule_not_that_uploads_are_paused(self):
+        failed = self.paused_with_a_failed_document()
+        for enc in Round.objects.filter(state=Round.QUEUED).values_list('encounter_id', flat=True):
+            self.end(models.Encounter.objects.get(pk=enc), Round.DONE)  # the $16 of credit used
+        billing.change_method(self.account(), method=billing.MONTHLY, by=self.owner)
+        self.refused_by_its_own_rule(failed)
+
+    def test_a_retry_of_a_document_stored_at_a_higher_price_says_its_own_rule_not_that_uploads_are_paused(self):
+        with override_settings(DOCUMENT_PRICE_CENTS=1200):
+            failed = self.upload()
+        self.end(failed, Round.FAILED)
+        billing.set_credit_limit(self.account(), limit_cents=200, reason='practice_asked', **self.acts())
+        self.bonus(800)
+        self.assertEqual((self.figs().available_cents, self.figs().state), (1000, 'low'))
+        self.refused_by_its_own_rule(failed)
+
+    def test_a_closed_practices_restart_answers_its_closed_sentence_before_any_money_rule(self):
+        # refutation BC-r1-2-1: a closed and paused practice read the funds pause, whose every remedy is refused
+        # 'closed'; the call's own refusal (jobs.CLOSED_MESSAGE) answers it, as intake answers a closed upload first
+        failed = self.paused_with_a_failed_document()
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        with self.assertRaisesMessage(jobs.Refused, jobs.CLOSED_MESSAGE), billing.restart_guard(failed):
+            jobs.retry(failed, self.operator)
+        self.assertFalse(Round.objects.filter(encounter=failed, number=2).exists())
+
 
 # --- the monthly bill (R4-4, BL S1) -------------------------------------------------------------------------------------
 
@@ -983,3 +1018,15 @@ class PipelineTests(r.CustomerCase, TestCase):
         self.assertEqual(Round.objects.filter(encounter=failed).count(), 1)
         self.assertEqual([(row.kind, row.reason) for row in Ledger.objects.filter(encounter=failed)],
                          [('not_charged', 'failed')])
+        # the $16 of credit used, then pay as you go: uploads are open, and the prepaid document's own rule says so
+        # (refutation BC-r1-2-0)
+        with self.captureOnCommitCallbacks(execute=True):
+            for round_ in Round.objects.filter(encounter__workspace=self.ws, state=Round.QUEUED):
+                Round.objects.filter(pk=round_.pk).update(state=Round.DONE, finished_at=timezone.now())
+                models.Job.objects.filter(encounter_id=round_.encounter_id).update(state=models.Job.SUCCEEDED)
+                state.refresh(round_.encounter)
+        billing.change_method(billing.account_for(self.ws), method=billing.MONTHLY, by=self.reviewer)
+        response = self.client_for(self.reviewer).post(f'/api/encounters/{failed.pk}/retry')
+        self.assertEqual((response.status_code, response.json()), (409, {'error': billing.RESTART_PREPAID_SHORT,
+                                                                         'details': {'billing': 'funds'}}))
+        self.assertEqual(self.upload().status_code, 201)
