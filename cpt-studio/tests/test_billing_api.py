@@ -43,6 +43,10 @@ OWNER = models.Membership.OWNER
 # CONTRACT S0-7: until lane RL's denylist allows R4-3's phrases, its 'credit' pattern hits this row's text - the one
 # hit a billing answer may carry, and only at a credit_limit_changed row's text
 S0_7_PHRASE = 'Credit limit changed by CPT Studio'
+# ... and once it does - its allowed_phrases (lane RL's, PLAN 3.8; CONTRACT S0-7's "allowed" list), "credit limit" on
+# dom, json and file - no hit at all. Each pin expects exactly the state the denylist of this tree is in, so lane BS's
+# suite is green on both sides of lane RL's join and stays exact on each (round 4, BS-r4-2-3)
+S0_7_ALLOWED = 'allowed_phrases' in r.denylist()
 
 
 def utc(*parts):
@@ -688,7 +692,8 @@ class ConformanceTests(SimpleTestCase):
         for text in sentences:
             hit += [(text, found['id']) for found in sc.scan_text(text, sc.scan_context(), 'json')
                     if found['severity'] == 'hard']
-        self.assertEqual(hit, [(S0_7_PHRASE, 'credit')])  # S0-7's one, until lane RL's denylist allows it
+        # S0-7's one, until lane RL's denylist allows it; then none (round 4, BS-r4-2-3)
+        self.assertEqual(hit, [] if S0_7_ALLOWED else [(S0_7_PHRASE, 'credit')])
 
 
 class FakeTablesTests(FakeTables, TestCase):
@@ -905,8 +910,8 @@ class SummaryTests(BillingCase):
         self.assertNotIn('Grace', body)
         self.assertEqual(self.hard_hits(page, allowance=(S0_7_PHRASE,)), [])
         hits = self.hard_hits(page)
-        self.assertEqual({(hit['id'], hit['where']) for hit in hits},
-                         {('credit', '$.ledger[0].text'), ('credit', '$.ledger[1].text')})
+        self.assertEqual({(hit['id'], hit['where']) for hit in hits},  # S0-7's, until lane RL allows it (BS-r4-2-3)
+                         set() if S0_7_ALLOWED else {('credit', '$.ledger[0].text'), ('credit', '$.ledger[1].text')})
 
     def test_a_payment_or_a_refund_lane_bc_writes_in_parts_reads_as_parts_of_one_act(self):
         # round 4, BS-r4-2-0: lane BC writes one payment received, or one document's refund, as a row a part - each bill

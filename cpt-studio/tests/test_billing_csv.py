@@ -18,7 +18,7 @@ from django.test import Client, SimpleTestCase, override_settings
 
 from studio import billing, billing_api, client_contract, models, read_audit
 from tests.support import rounds as r
-from tests.test_billing_api import S0_7_PHRASE, BillingCase, utc
+from tests.test_billing_api import S0_7_ALLOWED, S0_7_PHRASE, BillingCase, utc
 
 URL = '/api/billing/activity.csv'
 HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after']
@@ -277,7 +277,8 @@ class ActivityCsvTests(BillingCase):
         text = self.owner_client.get(URL).content.decode('utf-8')
         hits = [hit for hit in self.sc.scan_file(text, self.sc.scan_context(), 'billing.csv', 'csv')
                 if hit['severity'] == 'hard']
-        self.assertEqual([(hit['id'], hit['where']) for hit in hits], [('credit', 'billing.csv row 2 cell 2')])
+        self.assertEqual([(hit['id'], hit['where']) for hit in hits],  # S0-7's, until lane RL allows it (BS-r4-2-3)
+                         [] if S0_7_ALLOWED else [('credit', 'billing.csv row 2 cell 2')])
         allowed = self.sc.scan_context(allowed=(S0_7_PHRASE,))
         self.assertEqual([hit for hit in self.sc.scan_file(text, allowed, 'billing.csv', 'csv')
                           if hit['severity'] == 'hard'], [])
