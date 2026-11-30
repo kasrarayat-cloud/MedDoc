@@ -57,6 +57,8 @@ const ANSWERED_TEXT = 'Your earlier request for this amount is already answered:
 const NEW_REQUEST_TEXT = 'A request you send now is a new one.';
 const AMOUNT_HELP = 'Type the amount in dollars, for example 80, or choose one of the amounts above.';
 const SENDING_TEXT = 'Sending your request…';
+// a refusal that may answer figures the page holds from before (another role, billing turned off, another method)
+const REREAD = [403, 404, 409];
 // The words for a member the server's can_act does not let act: true whether the role or a closed practice is why
 // (the server answers every act of a closed practice's members, its owners too, with can_act false)
 const READ_ONLY = "Only your practice's owners can add funds or change the method, and not while the practice is closed. "
@@ -952,9 +954,9 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const inForm = Boolean(funds.dialog?.open);
     if (inForm) showFormText(form, '.billing-error', text);
     else state.registry.toast(text);
-    // a refusal (403, 409) may answer figures this page holds from before: the view is read again, and a block that no
-    // longer lets this member add funds closes the dialog (setBlock) - its sentence is then the toast
-    if (answer.status === 403 || answer.status === 409) {
+    // such a refusal reads the view again, and a block that no longer lets this member add funds closes the dialog
+    // (setBlock) - its sentence is then the toast
+    if (REREAD.includes(answer.status)) {
       await refreshView();
       if (inForm && !funds.dialog?.open) state.registry.toast(text);
     }
@@ -994,9 +996,9 @@ function createBilling({ registry, document: page, location: address, Observer, 
       && answer.body.message.trim() !== '';
     if (!served) {
       // an answer of success the page cannot read may still be a change made: never "something went wrong" for it. It,
-      // and a refusal (403, 409) that may answer figures this page holds from before, read the view again
+      // and a refusal of REREAD's, read the view again
       state.registry.toast(accepted ? UNCONFIRMED_CHANGE_TEXT : answerText(answer.status, answer.body));
-      if (accepted || answer.status === 403 || answer.status === 409) await refreshView();
+      if (accepted || REREAD.includes(answer.status)) await refreshView();
       return;
     }
     state.registry.toast(answer.body.message);

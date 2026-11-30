@@ -1246,6 +1246,32 @@ test('a refusal answered to figures the page held from before reads the view aga
   assert.deepEqual(kept.toasts, []);
 });
 
+test('an act answered 404 (billing turned off) reads the view again, which then says so and offers no act', async () => {
+  // a same-revision restart with billing off answers every billing address 404 {"error": "Not found."} (CB-r2-1-4): the
+  // act shows the server's sentence as served (C18 - the same 404 answers a member whose membership ended, for whom
+  // "billing is not on" would be untrue), and the view's own read then says what the server says now
+  const off = { status: 404, body: { error: 'Not found.' } };
+  for (const act of ['funds', 'method']) {
+    const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, off, off] });
+    ui.instance.start();
+    const slot = fakeElement();
+    await ui.views.get('billing').render(slot);
+    assert.match(slot.innerHTML, /data-billing-act="add-funds"/);
+    if (act === 'funds') {
+      ui.instance.openFunds();
+      const form = fakeForm();
+      await ui.instance.submitFunds(form);
+      assert.equal(form.parts['.billing-error'].textContent, 'Not found.');
+    } else {
+      await ui.instance.switchMethod('monthly', fakeElement());
+      assert.deepEqual(ui.toasts, ['Not found.']);
+    }
+    assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, act === 'funds' ? billing.FUNDS_URL : billing.METHOD_URL, billing.BILLING_URL], act);
+    assert.match(slot.innerHTML, /Billing is not on for this practice\./, act);
+    assert.doesNotMatch(slot.innerHTML, /data-billing-act="(?:add-funds|method)"|data-billing-figure=/, act);
+  }
+});
+
 test('a refused switch shows the server\'s sentence and changes nothing on the page', async () => {
   const ui = harness({ answers: [{ status: 409, body: { error: 'This practice is closed, so its account cannot be changed.', details: {} } }] });
   ui.instance.start();
