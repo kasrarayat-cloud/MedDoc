@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import re
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
@@ -1102,7 +1103,7 @@ class SourceRuleTests(TestCase):
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 used.add(node.value)
             elif isinstance(node, ast.keyword) and node.arg:
-                used.add(node.arg.split('__')[0])
+                used.update(node.arg.split('__'))  # every segment: a lookup through a relation names content too
         return imported, used
 
     def test_billing_imports_nothing_of_the_coding_path_and_names_no_rounds_content(self):
@@ -1111,9 +1112,43 @@ class SourceRuleTests(TestCase):
         self.assertEqual(used & self.FORBIDDEN, set())
         # the reader on its own cases: a round's codes read three ways, and an import of the coding path
         imported, used = self.names("from .fable import client\nimport studio.jobs\nx = r.codes\n"
-                                    "y = Round.objects.values('questions')\nz = Round.objects.filter(diagnoses__len=1)\n")
+                                    "y = Round.objects.values('questions')\nz = Round.objects.filter(diagnoses__len=1)\n"
+                                    "w = Round.objects.filter(encounter__rounds__citations__isnull=False)\n")
         self.assertEqual((imported - self.IMPORTS, used & self.FORBIDDEN),
-                         ({'.fable', 'studio.jobs'}, {'codes', 'questions', 'diagnoses'}))
+                         ({'.fable', 'studio.jobs'}, {'codes', 'questions', 'diagnoses', 'citations'}))
+
+
+class RoundColumnsTests(BillingCase):
+    """D358 at run time (refutation BC-r1-3-5): every statement billing sends names no column of a coding round but
+    number, state and finished_at (and the encounter_id it filters by). A query that loads whole rounds names none of
+    their content in billing's source, so SourceRuleTests' scan of names cannot see it."""
+    COLUMN = re.compile(r'"studio_codinground"\."(\w+)"')  # a top-level statement names the table by its own name
+
+    def test_billing_selects_three_fields_of_a_round_and_nothing_else(self):
+        named = set()
+
+        def read(call):
+            with CaptureQueriesContext(connection) as queries:
+                call()
+            for query in queries.captured_queries:
+                named.update(self.COLUMN.findall(query['sql']))
+
+        def restart(enc):
+            with billing.restart_guard(enc):
+                pass
+
+        failed, done = self.upload(), self.upload()
+        self.round(failed, 1, Round.FAILED)
+        self.round(done, 1, Round.DONE)
+        read(lambda: billing.settle_soon(failed.pk))  # its not-charged row
+        read(lambda: restart(failed))  # not yet charged, under enforce
+        read(billing.sweep)  # the safety net settles the other: its charge
+        read(lambda: billing.check_upload(self.membership()))
+        read(lambda: (billing.figures(self.account()), billing.figures_for(self.ws)))
+        self.assertEqual(sorted(Ledger.objects.filter(encounter__in=(failed, done)).values_list('kind', flat=True)),
+                         [billing.DOCUMENT_CHARGE, billing.NOT_CHARGED])
+        self.assertIn('number', named)  # the capture saw billing read rounds
+        self.assertLessEqual(named, {'number', 'state', 'finished_at', 'encounter_id'}, sorted(named))
 
 
 # --- the real pipeline (studio.intake, studio.jobs, studio.api) ----------------------------------------------------------
