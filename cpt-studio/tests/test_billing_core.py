@@ -294,6 +294,27 @@ class ChargeTests(BillingCase):
             self.assertEqual(self.figs().balance_cents, -3200)
             self.assertEqual(models.BillableDocument.objects.filter(mode='record').count(), 4)
 
+    def test_a_row_written_late_carries_its_writes_time_never_its_rounds(self):
+        # refutation BC-r2-2-2, a deviation from CONTRACT P2 and BL R3 ("at that round's finished_at") recorded for the
+        # lead (NEEDS 2.4): a ledger row's one time is its write's - LedgerEntry.created_at, which orders the ledger,
+        # each row's balance after and the page cursor, so it is never backdated. Its own settle writes it milliseconds
+        # after its round; a row written late (a billing-off window or a switch-back caught by the worker's startup
+        # sweep, a failed settle caught by the next tick) carries the late write's time
+        done, failed = self.upload(), self.upload()
+        with override_settings(BILLING='off'), now_at(2026, 11, 30, 10):
+            self.end(done, Round.DONE)
+            self.end(failed, Round.FAILED)
+        with now_at(2026, 11, 30, 18):
+            billing.worker_start()  # billing back eight hours later
+        rows = {row.kind: row for row in Ledger.objects.filter(encounter__in=(done, failed))}
+        self.assertEqual((rows['document_charge'].created_at, rows['not_charged'].created_at),
+                         (at(2026, 11, 30, 18), at(2026, 11, 30, 18)))
+        self.assertEqual(Round.objects.get(encounter=done).finished_at, at(2026, 11, 30, 10))
+        on_time = self.upload()
+        self.end(on_time, Round.DONE)  # its own settle, right after its round
+        written = Ledger.objects.get(encounter=on_time, kind='document_charge').created_at
+        self.assertLess(abs(written - Round.objects.get(encounter=on_time).finished_at), timedelta(seconds=1))
+
     def test_settle_never_raises_into_its_caller_and_the_sweep_settles_later(self):
         enc = self.upload()
         self.round(enc, 1, Round.DONE)
