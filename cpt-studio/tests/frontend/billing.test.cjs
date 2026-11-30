@@ -105,7 +105,9 @@ function fakeElement(extra = {}) {
   return element;
 }
 
-function harness({ start = session(), answers = [], agree = true, hash = '' } = {}) {
+// drawsAtOnce: a registry that draws a view as it is registered while the page is on its address, and calls a
+// session listener at once, as CU's app.js does
+function harness({ start = session(), answers = [], agree = true, hash = '', drawsAtOnce = false } = {}) {
   const calls = [];
   const toasts = [];
   const confirms = [];
@@ -123,8 +125,8 @@ function harness({ start = session(), answers = [], agree = true, hash = '' } = 
       return { status: answer.status, body: answer.body };
     },
     session: () => current,
-    onSession: fn => listeners.push(fn),
-    registerView: (name, view) => views.set(name, view),
+    onSession: fn => { listeners.push(fn); if (drawsAtOnce && current) fn(current); },
+    registerView: (name, view) => { views.set(name, view); if (drawsAtOnce && location.hash === `#${name}`) view.render(viewPlace); },
     slot: name => slots.get(name) ?? null,
     toast: text => toasts.push(text),
     confirm: async text => { confirms.push(text); return typeof agree === 'function' ? agree(text) : agree; },
@@ -137,6 +139,7 @@ function harness({ start = session(), answers = [], agree = true, hash = '' } = 
     addEventListener: (type, fn) => { (pageListeners[type] ||= []).push(fn); },
   };
   const location = { hash };
+  const viewPlace = fakeElement();
   const observers = [];
   class Observer {
     constructor(fn) { this.fn = fn; this.observing = false; observers.push(this); }
@@ -148,7 +151,7 @@ function harness({ start = session(), answers = [], agree = true, hash = '' } = 
   const instance = billing.createBilling({ registry, document: doc, location, Observer, random });
   const push = value => { current = value; listeners.forEach(fn => fn(value)); };
   const changed = () => observers.filter(observer => observer.observing).forEach(observer => observer.fn([]));
-  return { instance, registry, calls, toasts, confirms, views, listeners, slots, page: doc, location, observers, appended,
+  return { instance, registry, calls, toasts, confirms, views, viewPlace, listeners, slots, page: doc, location, observers, appended,
     pageListeners, push, changed, setSession: value => { current = value; } };
 }
 
@@ -1634,6 +1637,35 @@ test('a session block that the view\'s own answer keeps disagreeing with reads t
     await settle();
   }
   assert.equal(shown.calls.length, 2, `one read for the view, one for A: ${shown.calls.length}`);
+});
+
+test('a page loaded at #billing reads the view once, when the registry draws a view at once on its own address', async () => {
+  // CU's registry may draw a view as it is registered while the page is on its address, and call a session listener at
+  // once (CONTRACT D; app.js's registerView and onSession): that render inside setBlock reads the block, and setBlock
+  // reads nothing more for it (CB-r2-1-2) - else two member.billing read records for one load, the first answer dropped
+  const k = block();
+  const k2 = block({ held_cents: 0, available_cents: 5600, documents_left: 7 });
+  const page = (text, billingValue = k) => ({ status: 200, body: billingPage({ billing: billingValue, ledger: [row({ text })] }) });
+  const shown = harness({ hash: '#billing', drawsAtOnce: true, answers: [page('first answer'), page('second answer')] });
+  shown.instance.start();
+  await settle();
+  assert.deepEqual(shown.calls.map(call => call.url), [billing.BILLING_URL]);
+  assert.match(shown.viewPlace.innerHTML, /first answer/);
+  // the shell says K and the view's answer K2: a later session of K reads the view once more, then not again (C29)
+  const later = harness({ hash: '#billing', drawsAtOnce: true, start: session(k), answers: Array.from({ length: 4 }, () => page('K2', k2)) });
+  later.instance.start();
+  await settle();
+  const atLoad = later.calls.length;
+  for (let turn = 0; turn < 3; turn += 1) {
+    later.push(session(k));
+    await settle();
+  }
+  assert.deepEqual([atLoad, later.calls.length - atLoad], [1, 1]);
+  // a page loaded at the Overview reads nothing
+  const overview = harness({ hash: '#workspace', drawsAtOnce: true });
+  overview.instance.start();
+  await settle();
+  assert.equal(overview.calls.length, 0);
 });
 
 test('a session with a new block while another view is shown reads nothing', async () => {

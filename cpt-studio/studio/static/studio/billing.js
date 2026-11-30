@@ -701,6 +701,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
     state.block = block;
     state.blockKey = key;
     state.version += 1;
+    const serial = state.view.serial;  // a render begun in this call (the registry may draw at once) reads this block
     if (block === null) {
       unwatch();
       clearSlots();
@@ -710,7 +711,8 @@ function createBilling({ registry, document: page, location: address, Observer, 
       fillSlots();
     }
     closeFundsIfBarred();
-    if (!fromView && viewShown() && state.view.drawnFor !== key && state.view.reloadedFor !== key) {
+    if (!fromView && viewShown() && state.view.serial === serial && state.view.drawnFor !== key
+      && state.view.reloadedFor !== key) {
       state.view.reloadedFor = key;
       renderView(state.view.slot);
     }
