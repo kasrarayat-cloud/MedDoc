@@ -177,6 +177,18 @@ class ActivityCsvTests(BillingCase):
         self.assertIn("Colonoscopy;'=cmd|' /C calc'!A0;note", text)  # the control: the vector is in the file, inert
         self.assertIn('Synthetic note; plain;x', [row[2] for row in table(response)])  # a plain ';' is left as it was
 
+    def test_a_payment_or_a_refund_in_parts_reads_as_parts_of_one_act_in_the_file(self):
+        # round 4, BS-r4-2-0: the file's What reads each part of an act lane BC writes in parts as the page does - what
+        # of the act's whole it is and where it went - and its amounts and balances after as before
+        self.plant_parts()
+        rows = table(self.owner_client.get(URL))[1:]
+        self.assertEqual([row[1] for row in rows],
+                         [text if detail is None else f'{text}: {detail}' for _kind, text, detail in self.PARTS_READ])
+        self.assertEqual([(row[3], row[4], row[5]) for row in rows],
+                         [('16.00', '', '25.00'), ('5.00', '', '9.00'), ('3.00', '2026-11', ''),
+                          ('-8.00', '2026-11', ''), ('4.00', '', '4.00'), ('8.00', '2026-11', ''),
+                          ('8.00', '2026-10', ''), ('-8.00', '2026-11', ''), ('-8.00', '2026-10', '')])
+
     def test_a_note_or_a_whole_cell_that_opens_with_a_formula_is_inert(self):
         account = self.account()
         enc = self.document('Synthetic note')

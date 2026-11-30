@@ -21,7 +21,7 @@ one, because every read is scoped through the caller's own active membership, as
 
 Every figure is lane BC's (studio.billing, CONTRACT section P2): the block, the ledger page, the bills and the acts.
 This module adds only what a page shows of them - never a balance, a hold, a state or a documents-left figure computed
-again - with three readings the contract's functions leave to it, each exact by the contract's own rules and each named
+again - with four readings the contract's functions leave to it, each exact by the contract's own rules and each named
 in lane BS's NEEDS.md for the lead:
 
 - A ledger row's balance after it (J2's balance_after_cents): the ledger is append-only and the balance is the sum of
@@ -43,6 +43,11 @@ in lane BS's NEEDS.md for the lead:
   (section A: billing.not_charged's round and ended, by its document and round). The limit is read from
   billing.credit_limit_changed's to_cents, the k-th newest event for the k-th newest row, only while the two counts
   agree - else no detail rather than a wrong one.
+- Which rows are parts of one act (round 4, BS-r4-2-0): lane BC writes one payment received, or one document's refund,
+  as a row a part - each bill it goes to, then the rest into the balance - keyed by the payment's form nonce
+  (nonce:<n>, then nonce:<n>:<k>) or naming the refund's charge (refund_of). A part's detail says what of the act's
+  whole it is and where it went ("$8.00 of $80.00, to the November 2026 bill"), the whole summed over every row of the
+  act, on any page, in the page's snapshot; an act of one row reads as before.
 
 Never on a customer answer: an AI cost, a username (a member who asked to add funds reads by their own name, or as
 UNNAMED_ASKER when they have none of their own: round 1, BS-r1-1-3), an operator's name (an operator's act reads as
@@ -66,6 +71,7 @@ from typing import Any, NamedTuple, Optional
 
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
+from django.db.models.functions import Substr
 from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
@@ -109,6 +115,17 @@ LIMIT_SET = 'The new limit is {amount}'
 LIMIT_TIER = 'Back to the limit your payments give'
 DESTROYED = 'A destroyed document'
 ASKED_BY = '{amount}, asked by {who}'
+# A payment received or a document's refund that lane BC writes as more than one row - its record_payment writes a part
+# for each bill still owed, oldest first, and the rest into the balance; its refund_document the part off the charge's
+# bill and the rest into the balance - reads as one act: each part says what of the act's whole it is and where it went,
+# never as a whole act of its own (round 4, BS-r4-2-0: one check read as two payments received, one refund as two
+# refunds). An act of one row reads as before.
+PART_OF = '{part} of {whole}, {where}'
+PART_WHERE = {billing.PAYMENT: 'to the {month} bill', billing.REFUND: 'off the {month} bill'}
+PART_A_BILL = {billing.PAYMENT: 'to a monthly bill', billing.REFUND: 'off a monthly bill'}  # a bill with no month
+PART_BALANCE = 'into the balance'
+NONCE_KEY = 'nonce:'  # a payment's rows are keyed nonce:<the form's nonce>, then nonce:<the nonce>:<k> (lane BC)
+NONCE_CHARS = 36  # a nonce as a key spells it: a UUID's canonical text
 # J1's 'by' for an asker with no name of their own - no display name, or one that is the username (manage.py provision's
 # default): never a username on the practice's surfaces (round 1, BS-r1-1-3). The console keeps the label: in its
 # Requests table, its Who, and its own reading of the ledger's "asked by" detail (read_account's console; round 3,
@@ -468,21 +485,72 @@ def _limits(account, entries, newer) -> dict:
     return found
 
 
-def _detail(entry, ended, asked, limits) -> Optional[str]:
+def _act_of(entry):
+    """The act a payment's or a refund's row is a part of: a payment's form nonce (lane BC keys the first part
+    nonce:<nonce> and each later one nonce:<nonce>:<k>, as its record_payment reads them back), a refund's charge
+    (refund_of: lane BC's refund:<charge> and refund:<charge>:balance, once per charge); None for any other row, and
+    for a payment keyed otherwise (round 4, BS-r4-2-0)."""
+    if entry.kind == billing.PAYMENT:
+        key = entry.idem_key or ''
+        return (billing.PAYMENT, key[len(NONCE_KEY):len(NONCE_KEY) + NONCE_CHARS]) if key.startswith(NONCE_KEY) else None
+    if entry.kind == billing.REFUND and entry.refund_of_id is not None:
+        return (billing.REFUND, entry.refund_of_id)
+    return None
+
+
+def _wholes(account, entries) -> dict:
+    """{act: (its whole in cents, how many rows it has)} for the payments and refunds ``entries`` hold a row of - every
+    row of each, on this page or any other: one statement over the account's rows, only when there are such rows (inside
+    the page's snapshot, so its parts are the page's own moment). Round 4, BS-r4-2-0."""
+    acts = {act for act in map(_act_of, entries) if act is not None}
+    if not acts:
+        return {}
+    nonces = sorted(key for kind, key in acts if kind == billing.PAYMENT)
+    charges = sorted(key for kind, key in acts if kind == billing.REFUND)
+    rows = (models.LedgerEntry.objects.filter(account_id=account.pk)
+            .annotate(bs_act=Substr('idem_key', len(NONCE_KEY) + 1, NONCE_CHARS))
+            .filter(Q(kind=billing.PAYMENT, idem_key__startswith=NONCE_KEY, bs_act__in=nonces)
+                    | Q(kind=billing.REFUND, refund_of_id__in=charges))
+            .values_list('kind', 'idem_key', 'refund_of_id', 'amount_cents', named=True))
+    found = {}
+    for row in rows:
+        act = _act_of(row)
+        whole, count = found.get(act, (0, 0))
+        found[act] = (whole + cents(row.amount_cents), count + 1)
+    return found
+
+
+def _part(entry, wholes) -> str:
+    """What of its act a payment's or a refund's row is - '$8.00 of $80.00, to the November 2026 bill', '$72.00 of
+    $80.00, into the balance' - or '' for an act of one row (round 4, BS-r4-2-0)."""
+    whole, count = wholes.get(_act_of(entry), (0, 1))
+    if count < 2:
+        return ''
+    if entry.on_bill:
+        where = (PART_WHERE[entry.kind].format(month=entry.bill_period.strftime('%B %Y')) if entry.bill_period
+                 else PART_A_BILL[entry.kind])
+    else:
+        where = PART_BALANCE
+    return PART_OF.format(part=money(entry.amount_cents), whole=money(whole), where=where)
+
+
+def _detail(entry, ended, asked, limits, wholes) -> Optional[str]:
     kind = entry.kind
     if kind == billing.NOT_CHARGED:
         how = ended_by(entry, ended)
         return ENDED[how] if how else DID_NOT_FINISH
     if kind == billing.PAYMENT:
         how = billing.PAID_BY.get(entry.paid_by)
-        return ', '.join(part for part in (how, customer.shown(entry.reference)) if part) or None
+        said = ', '.join(part for part in (how, customer.shown(entry.reference)) if part)
+        return ': '.join(part for part in (said, _part(entry, wholes)) if part) or None  # a part says so (BS-r4-2-0)
     if kind == billing.BONUS:
         reason = billing.BONUS_REASONS.get(entry.reason)
         note = customer.shown(entry.note or '')
         return ' '.join(part for part in (sentence(reason) if reason else '', note) if part) or None
     if kind == billing.REFUND:
         reason = billing.REFUND_REASONS.get(entry.reason)
-        return sentence(reason) if reason else None
+        said = (sentence(reason) if reason else '', sentence(_part(entry, wholes)))  # a part says so (BS-r4-2-0)
+        return ' '.join(part for part in said if part) or None
     if kind == billing.FUNDS_REQUESTED:
         found = asked.get(entry.funds_request_id)
         return ASKED_BY.format(amount=money(found[0]), who=found[1]) if found else None
@@ -497,6 +565,7 @@ def describe(account, entries, top: Top, *, console=False) -> list:
     balance, method = top.balance, top.method
     ended = ended_of(account.workspace_id, entries)
     asked, limits = _asked(entries, console=console), _limits(account, entries, top.newer_limits)
+    wholes = _wholes(account, entries)  # the acts lane BC writes in parts (round 4, BS-r4-2-0)
     lines = []
     for entry in entries:
         amount = cents(entry.amount_cents)
@@ -507,7 +576,7 @@ def describe(account, entries, top: Top, *, console=False) -> list:
             text, detail = METHOD_STARTED[method], (BY_CPT_STUDIO if entry.requested_by else None)
             method = OTHER_METHOD[method]
         else:
-            text, detail = TEXTS[entry.kind], _detail(entry, ended, asked, limits)
+            text, detail = TEXTS[entry.kind], _detail(entry, ended, asked, limits, wholes)
         lines.append(Line(entry, text, detail, after))
     return lines
 

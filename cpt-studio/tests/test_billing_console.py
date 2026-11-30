@@ -354,6 +354,20 @@ class AccountTests(ConsoleCase):
         for username in labels.values():
             self.assertNotIn(username, practice_csv)
 
+    def test_the_console_reads_a_payment_or_a_refund_in_parts_as_parts_of_one_act(self):
+        # round 4, BS-r4-2-0: the account page's activity and the export's What read each part of an act lane BC writes
+        # in parts as the practice reads it - what of the act's whole it is and where it went
+        self.plant_parts()
+        page = self.page()
+        for _kind, _text, detail in self.PARTS_READ:
+            if detail:
+                with self.subTest(detail=detail):
+                    self.assertIn(detail, page)
+        export = list(csv.reader(io.StringIO(self.console.get('/ops/billing/export.csv').content.decode('utf-8'),
+                                             newline='')))
+        self.assertEqual([row[3] for row in export[1:] if row[1] == str(self.ws.pk)],
+                         [text if detail is None else f'{text}: {detail}' for _kind, text, detail in self.PARTS_READ])
+
     def test_a_later_page_follows_the_cursor_and_an_unreadable_one_shows_the_newest(self):
         account = self.account()
         for number in range(55):

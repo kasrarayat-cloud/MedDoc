@@ -488,6 +488,47 @@ class BillingCase(FakeTables, r.CustomerCase, TestCase):
         context = self.sc.scan_context(allowed=allowance)
         return [hit for hit in self.sc.scan_json(value, context) if hit['severity'] == 'hard']
 
+    # round 4, BS-r4-2-0: what the practice reads of acts lane BC writes in parts, newest first (plant_parts)
+    PARTS_READ = [
+        ('payment', 'Payment received', 'Bank transfer, WIRE 2001'),  # the control: an act of one row reads as before
+        ('refund', 'Refund from CPT Studio', 'A coding review failed or was wrong. $5.00 of $8.00, into the balance.'),
+        ('refund', 'Refund from CPT Studio',
+         'A coding review failed or was wrong. $3.00 of $8.00, off the November 2026 bill.'),
+        ('document_charge', 'Document', None),
+        ('payment', 'Payment received', 'Check, CHK 1001: $4.00 of $20.00, into the balance'),
+        ('payment', 'Payment received', 'Check, CHK 1001: $8.00 of $20.00, to the November 2026 bill'),
+        ('payment', 'Payment received', 'Check, CHK 1001: $8.00 of $20.00, to the October 2026 bill'),
+        ('document_charge', 'Document', None),
+        ('document_charge', 'Document', None),
+    ]
+
+    def plant_parts(self):
+        """Rows in the shapes lane BC's writers give an act in parts (round 4, BS-r4-2-0; lane BC 08ecab4d8): its
+        record_payment writes one payment row a part - each bill still owed, oldest first, up to what it owes, then the
+        rest into the balance - the first keyed nonce:<n>, each later one nonce:<n>:<k>; its refund_document writes the
+        part off the charge's bill keyed refund:<charge> and the rest into the balance refund:<charge>:balance; the parts
+        of one act at one moment. Beside them, the control: a payment of one row. What the practice reads of them is
+        PARTS_READ."""
+        account = self.account()
+        october, november = date(2026, 10, 1), date(2026, 11, 1)
+        documents = [r.f.encounter(self.ws, self.reviewer, title=f'Synthetic parts note {number}') for number in range(3)]
+        self.fake.charge(account, documents[0], at=utc(2026, 10, 20, 1), on_bill=True, period=october)
+        self.fake.charge(account, documents[1], at=utc(2026, 11, 2, 1), on_bill=True, period=november)
+        nonce, paid = uuid.uuid4(), dict(paid_by=billing.CHECK, reference='CHK 1001', received_on=date(2026, 11, 2),
+                                         requested_by='Grace, by phone')
+        for key, amount, period in ((f'nonce:{nonce}', 800, october), (f'nonce:{nonce}:2', 800, november),
+                                    (f'nonce:{nonce}:3', 400, None)):
+            self.fake.entry(account, billing.PAYMENT, amount=amount, at=utc(2026, 11, 2, 2), on_bill=period is not None,
+                            bill_period=period, idem_key=key, **paid)
+        charge = self.fake.charge(account, documents[2], at=utc(2026, 11, 2, 3), on_bill=True, period=november)
+        for key, amount, period in ((f'refund:{charge.pk}', 300, november), (f'refund:{charge.pk}:balance', 500, None)):
+            self.fake.entry(account, billing.REFUND, amount=amount, at=utc(2026, 11, 2, 4), on_bill=period is not None,
+                            bill_period=period, encounter_id=documents[2].pk, round_number=1, refund_of=charge,
+                            reason='review_failed', requested_by='Grace, by phone', idem_key=key)
+        self.fake.entry(account, billing.PAYMENT, amount=1600, at=utc(2026, 11, 2, 5), paid_by=billing.BANK_TRANSFER,
+                        reference='WIRE 2001', received_on=date(2026, 11, 2), idem_key=f'nonce:{uuid.uuid4()}')
+        return account
+
 
 class CommittedFakeTables:
     """The fake's tables for a TransactionTestCase: made and committed for the class, so every thread's own connection
@@ -636,7 +677,8 @@ class ConformanceTests(SimpleTestCase):
         sentences = [value for name, value in vars(billing_api).items()
                      if name.isupper() and isinstance(value, str) and ' ' in value]
         sentences += [*billing_api.TEXTS.values(), *billing_api.METHOD_STARTED.values(), *billing_api.ENDED.values(),
-                      *billing_api.METHOD_DONE.values(), billing_api.amount_rule()]
+                      *billing_api.METHOD_DONE.values(), billing_api.amount_rule(),
+                      *billing_api.PART_WHERE.values(), *billing_api.PART_A_BILL.values()]  # round 4, BS-r4-2-0
         self.assertGreater(len(sentences), 25)
         hit = []
         for text in sentences:
@@ -861,6 +903,40 @@ class SummaryTests(BillingCase):
         hits = self.hard_hits(page)
         self.assertEqual({(hit['id'], hit['where']) for hit in hits},
                          {('credit', '$.ledger[0].text'), ('credit', '$.ledger[1].text')})
+
+    def test_a_payment_or_a_refund_lane_bc_writes_in_parts_reads_as_parts_of_one_act(self):
+        # round 4, BS-r4-2-0: lane BC writes one payment received, or one document's refund, as a row a part - each bill
+        # it goes to, then the rest into the balance - and each part read as the whole act: one check read as two (or
+        # three) payments received, one refund as two refunds. Each part now says what of the act's whole it is and
+        # where it went; every row's cents and balance after are as before, and an act of one row reads as before
+        self.plant_parts()
+        page = self.page()
+        self.assertEqual([(row['kind'], row['text'], row['detail']) for row in page['ledger']], self.PARTS_READ)
+        self.assertEqual([row['balance_after_cents'] for row in page['ledger']],
+                         [2500, 900, None, None, 400, None, None, None, None])
+        self.assertEqual(page['billing']['balance_cents'], 2500)
+        self.assertEqual(self.sc.shape_problems(page, self.sc.CONTRACT['billing']), [])
+        self.assertEqual(self.hard_hits(page), [])
+        self.assertNotIn('Grace', json.dumps(page))
+
+    def test_a_part_on_another_page_reads_the_whole_of_its_act(self):
+        # round 4, BS-r4-2-0: a page that ends between two parts of one payment - each part, on its own page, reads the
+        # whole of its act: every part is counted, on any page, in the page's own snapshot
+        account = self.account()
+        nonce, paid = uuid.uuid4(), dict(paid_by=billing.CHECK, reference='CHK 1001', received_on=date(2026, 11, 2))
+        self.fake.entry(account, billing.PAYMENT, amount=800, at=utc(2026, 11, 2, 1), on_bill=True,
+                        bill_period=date(2026, 11, 1), idem_key=f'nonce:{nonce}', **paid)
+        self.fake.entry(account, billing.PAYMENT, amount=7200, at=utc(2026, 11, 2, 1), idem_key=f'nonce:{nonce}:2',
+                        **paid)
+        for number in range(billing.LEDGER_PAGE - 1):
+            self.fake.charge(account, self.document(f'Synthetic note {number}'),
+                             at=utc(2026, 11, 3) + timedelta(minutes=number))
+        first = self.page()
+        second = self.page(before=first['next'])
+        self.assertEqual((len(first['ledger']), len(second['ledger']), second['next']), (billing.LEDGER_PAGE, 1, None))
+        self.assertEqual((first['ledger'][-1]['detail'], second['ledger'][0]['detail']),
+                         ('Check, CHK 1001: $72.00 of $80.00, into the balance',
+                          'Check, CHK 1001: $8.00 of $80.00, to the November 2026 bill'))
 
     def test_two_not_charged_rows_of_one_round_each_read_their_own_ending(self):
         # round 2, BS-r2-1-3 and BS-r2-2-4: lane BC writes a round stopped (or interrupted), resumed and then failed as
