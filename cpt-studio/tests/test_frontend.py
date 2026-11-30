@@ -1421,6 +1421,28 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         button = [found.get('white-space') for block, selector, found in self.rules if block == '' and selector == '.button']
         self.assertEqual(button, ['nowrap'], 'the other buttons keep their one line')
 
+    def test_a_team_members_username_and_label_wrap_so_the_row_fits_and_nothing_covers_them(self):
+        # CU-r4-1-0 (WCAG 2.2 SC 1.4.10): a member's detail line - role, kind and username, the one thing that tells two
+        # accounts of one label apart - is the <small> of .doc-row-main, whose text span is a flex item (min-width:auto).
+        # A username the console allows (40 characters, studio/console.py's USERNAME_RE) holds no break, so the span grew
+        # past its cell: #teamList (overflow:hidden) cut the line's end, and the label's, at 320-360 px, and at 861-1100 px
+        # the Access column's badges painted over it (measured in Chromium). The line breaks anywhere, as the label does;
+        # break-word would not do: it leaves the span's narrowest width the whole username
+        app = (STATIC / 'app.js').read_text(encoding='utf-8')
+        self.assertIn("<span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(detail)}</small></span></span>", app)
+        self.assertIn("'Person', text(member.username)]\n    .filter(Boolean).join(' · ');", app, 'the line ends with the username')
+        for part in ('strong', 'small'):
+            with self.subTest(part):
+                wraps = [(block, found['overflow-wrap']) for block, selector, found in self.rules if 'overflow-wrap' in found
+                         and any(re.fullmatch(rf'\.doc-row-main\b.*\b{part}', item.strip()) for item in selector.split(','))]
+                self.assertEqual(wraps, [('', 'anywhere')])
+        kept = [(block, selector) for block, selector, found in self.rules if re.search(r'\.(?:doc-row-main|team-row)\b', selector)
+                and (found.get('white-space', 'normal') != 'normal' or found.get('word-break') == 'keep-all')]
+        self.assertEqual(kept, [], 'nothing keeps a row\'s text on one line')
+        # the control: the reader sees the head's rule, which breaks no word
+        head = css_rules('.doc-row-main small{display:block;margin-top:2px;font-size:.8125rem;color:var(--muted)}')
+        self.assertEqual(head, [('', '.doc-row-main small', {'display': 'block', 'margin-top': '2px', 'font-size': '.8125rem', 'color': 'var(--muted)'})])
+
 
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):
