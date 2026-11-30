@@ -693,7 +693,8 @@ class StubSite:
             session = session_json()
             if self.leak.get('billing_on') or self.leak.get('billing_leak') or self.leak.get('billing_csv_leak') \
                     or self.leak.get('billing_csv_header') or self.leak.get('credit_header') \
-                    or self.leak.get('billing_csv_cents') or self.leak.get('billing_csv_short'):
+                    or self.leak.get('billing_csv_cents') or self.leak.get('billing_csv_short') \
+                    or self.leak.get('billing_on_csv_refused_leak'):
                 session['billing'] = billing_session_json()
             if self.leak.get('no_billing_key'):
                 del session['billing']
@@ -755,7 +756,8 @@ class StubSite:
             leaked = text.replace('\nLimitations', '\nUSAGE\n  claude-fable-5-2: 12,000 tokens\n\nLimitations', 1) if self.leak.get('report_leak') else text
             return self.send(request, 200, leaked, CONTENT_TYPES[listed['fmt']], headers)
         on = any(self.leak.get(name) for name in ('billing_on', 'billing_leak', 'billing_csv_leak', 'billing_csv_header',
-                                                  'credit_header', 'billing_csv_cents', 'billing_csv_short'))
+                                                  'credit_header', 'billing_csv_cents', 'billing_csv_short',
+                                                  'billing_on_csv_refused_leak'))
         if route == ('GET', '/api/billing'):
             if not on and not self.leak.get('billing_off_open'):
                 return self.send(request, 404, {'error': 'Not found.'})
@@ -765,6 +767,13 @@ class StubSite:
             headers = [('X-Billing-Note', 'Using credit: $8.00 of $16.00')] if self.leak.get('credit_header') else []
             return self.send(request, 200, summary, headers=headers)
         if route == ('GET', '/api/billing/activity.csv'):
+            # round 4 of lane RL (RL-r4-0-0): a refusal of the CSV whose body leaks - billing off's 404 carrying a
+            # provider's model in its JSON, or a text body naming the provider and tokens; and, billing on, a refused CSV
+            # that leaks the same way - each body read and never scanned before
+            if self.leak.get('billing_off_csv_leak') or self.leak.get('billing_on_csv_refused_leak'):
+                return self.send(request, 404, {'error': 'Not found.', 'detail': 'claude-fable-5-2'})
+            if self.leak.get('billing_off_csv_text_leak'):
+                return self.send(request, 404, 'Not found. Anthropic answered with 12000 tokens.', 'text/plain')
             # round 4 of lane RL (RL-r4-0-1): billing off, and the activity CSV served 200 anyway (lane BS's _on() guard
             # missing on activity_csv alone)
             if not on and not self.leak.get('billing_csv_off_open'):
@@ -985,6 +994,11 @@ class ScanRunTests(unittest.TestCase):
             # round 4 of lane RL (RL-r4-0-1): billing off, and the activity CSV served 200 anyway - no scanner test held
             # 'while billing is off, the CSV answers 404' (billing_off_open opens GET /api/billing alone)
             ({'billing_csv_off_open': True}, ['billing.csv']),
+            # round 4 of lane RL (RL-r4-0-0): the CSV's refusal is scanned as every API answer is, whatever its status and
+            # whatever billing's state - its 404 while billing is off (a JSON body and a text one) and a refused CSV while on
+            ({'billing_off_csv_leak': True}, ['scan.json']),
+            ({'billing_off_csv_text_leak': True}, ['scan.json']),
+            ({'billing_on_csv_refused_leak': True}, ['billing.csv', 'scan.json']),
             ({'credit_header': True}, ['scan.header']),
             ({'ops_billing_open': True}, ['authorization.billing']),
             ({'no_billing_key': True}, ['billing.read', 'session.contract']),

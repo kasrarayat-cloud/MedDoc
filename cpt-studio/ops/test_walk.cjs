@@ -5222,3 +5222,112 @@ test('release 4 (R4-2): the walk reads the ledger until the document\'s rows are
   assert.deepEqual((await walk.billingLedgerFor(refused, ctx, enc)).status, 404);
   assert.equal(walk.CHARGE_WAIT_MS, 90000);  // the sweep's 60 s net and a margin
 });
+
+// --- release 4, round 4 of lane RL -------------------------------------------------------------------------------------
+
+// A stand-in answer, as far as the walk reads Playwright's APIResponse.
+function standInAnswer(to, status, body, type) {
+  return { status: () => status, ok: () => status < 400, text: async () => body, json: async () => JSON.parse(body),
+    headers: () => ({ 'content-type': type }), url: () => to, request: () => ({ method: () => 'GET', postDataJSON: () => null }) };
+}
+
+// main() run whole on a stand-in server, through `standInWalk` (walkWithStandInPlaywright's copy of walk.cjs: no browser
+// is started), in the answers-file mode (it uploads nothing): {code, evidence, server}.
+async function standInMain(server, standInWalk) {
+  const dir = scratch();
+  const creds = privateFile(dir, 'synthetic-login.json', { username: 'walk-member-synthetic', password: 'synthetic-not-a-secret-7' });
+  const docs = path.join(dir, 'synthetic-walk-note.txt');
+  fs.writeFileSync(docs, 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT\nDate of service: 2026-11-05\nColonoscopy with polypectomy.\n');
+  const answers = path.join(dir, 'answers.json');
+  fs.writeFileSync(answers, JSON.stringify({ schema: walk.ANSWERS_SCHEMA, encounter: STAND_IN_ID, round: 1, use_all_found: false,
+    service_date: null, answers: [{ question_id: 'q1', text: 'Yes, one polyp was removed.' }] }));
+  const out = path.join(dir, 'out');
+  const argv = ['--base-url', server.base, '--admin-url', server.admin, '--credentials', creds, '--docs', docs, '--out', out,
+    '--allow-live-provider', '--deadline-seconds', '60', '--encounter', STAND_IN_ID, '--answers', answers];
+  const original = [process.stdout.write, process.stderr.write];
+  const debug = process.env.DEBUG;
+  delete process.env.DEBUG;
+  globalThis.__WALK_STAND_IN__ = server;
+  process.stdout.write = () => true;
+  process.stderr.write = () => true;
+  let code;
+  try {
+    code = await standInWalk.main(argv);
+  } finally {
+    [process.stdout.write, process.stderr.write] = original;
+    if (debug !== undefined) process.env.DEBUG = debug;
+    delete globalThis.__WALK_STAND_IN__;
+  }
+  return { code, evidence: JSON.parse(fs.readFileSync(path.join(out, 'evidence.json'), 'utf8')), server };
+}
+
+const RL_R4_LEAK = JSON.stringify({ error: 'Not found.', detail: 'claude-fable-5-2 answered req_abcdef123456 with 12000 tokens' });
+
+test('release 4 (round 4, RL-r4-0-0): the activity CSV\'s answer is scanned whatever its status - a refusal\'s body as an API answer is, so a leak in billing off\'s 404 fails scan.billing as one in GET /api/billing\'s does', async () => {
+  const OFF = JSON.stringify({ error: 'Not found.' });
+  const make = answers => ({ request: { get: async url => standInAnswer(url, ...answers[new URL(url).pathname]) } });
+  const read = (summary, csv) => walk.readBillingApi(make({ '/api/billing': summary, '/api/billing/activity.csv': csv }), { base: BASE },
+    walk.scanContext({}));
+  // the run's three checks of these reads, composed as main() composes them
+  const judged = (session, api) => Object.fromEntries([...walk.billingApiChecks(session, api.summary),
+    ...walk.billingCsvChecks(session, api.csv),
+    ...walk.checkScan('scan.billing', [...api.hits.json, ...api.hits.header, ...api.hits.file], 'the practice\'s billing answers and its CSV')]
+    .map(item => [item.id, item.status]));
+  const off = billingSession(null);
+  // billing off, both answers as the server writes them: all three pass
+  const clean = await read([404, OFF, 'application/json'], [404, OFF, 'application/json']);
+  assert.deepEqual(clean.hits, { json: [], header: [], file: [] });
+  assert.deepEqual(judged(off, clean), { 'billing.api': 'pass', 'billing.csv': 'pass', 'scan.billing': 'pass' });
+  // billing off and the CSV's 404 leaking, in JSON and in plain text: scan.billing fails - the body read as an API answer
+  // is, its hits on the json surface, named by the CSV's address and status - while billing.csv passes on its 404
+  for (const [label, body, type] of [['JSON', RL_R4_LEAK, 'application/json'],
+    ['text', 'Not found. Anthropic answered with 12000 tokens.', 'text/plain']]) {
+    const leak = await read([404, OFF, 'application/json'], [404, body, type]);
+    assert.deepEqual(judged(off, leak), { 'billing.api': 'pass', 'billing.csv': 'pass', 'scan.billing': 'fail' }, label);
+    assert.ok(leak.hits.file.length > 0, label);
+    for (const hit of leak.hits.file) {
+      assert.equal(hit.surface, 'json', label);
+      assert.match(hit.where, /^GET \/api\/billing\/activity\.csv \(404\)/, label);
+    }
+  }
+  // the control: the same body on GET /api/billing fails billing.api and scan.billing, as it always did
+  const control = await read([404, RL_R4_LEAK, 'application/json'], [404, OFF, 'application/json']);
+  assert.deepEqual(judged(off, control), { 'billing.api': 'fail', 'billing.csv': 'pass', 'scan.billing': 'fail' });
+  // billing on and the CSV refused with a leak: billing.csv fails on its status, scan.billing on its body
+  const on = billingSession();
+  const summary = JSON.stringify({ billing: billingBlock(), ledger: [], next: null, bills: [], funds_requests: [], workspace: on.workspace.id });
+  const refused = await read([200, summary, 'application/json'], [404, RL_R4_LEAK, 'application/json']);
+  assert.deepEqual(judged(on, refused), { 'billing.api': 'pass', 'billing.csv': 'fail', 'scan.billing': 'fail' });
+  // a CSV that answers 200 is still read as a file, line by line: its leak a file hit
+  const file = await read([200, summary, 'application/json'],
+    [200, 'When,What,Document,Amount,On the monthly bill,Balance after\r\n2026-11-30,Using credits: 3,,0.00,No,0.00\r\n', 'text/csv; charset=utf-8']);
+  assert.deepEqual(file.hits.file.map(hit => [hit.id, hit.surface]), [['credit', 'file']]);
+});
+
+test('release 4 (round 4, RL-r4-0-0): main() fails scan.billing when billing is off and the activity CSV\'s 404 leaks, and passes it when the 404 is the server\'s', async () => {
+  const standInWalk = walkWithStandInPlaywright();
+  const leaking = (server, body, type) => {
+    const get = server.page.request.get;
+    server.page.request.get = async (to, options) => (new URL(to).pathname === '/api/billing/activity.csv'
+      ? standInAnswer(to, 404, body, type) : get(to, options));
+    return server;
+  };
+  const statuses = evidence => Object.fromEntries(evidence.run_checks.filter(item => /^(billing\.(api|csv)|scan\.billing)$/.test(item.id))
+    .map(item => [item.id, item.status]));
+  const clean = await standInMain(standInServer({ billing: null }), standInWalk);
+  assert.deepEqual(statuses(clean.evidence), { 'billing.api': 'pass', 'billing.csv': 'pass', 'scan.billing': 'pass' });
+  assert.equal(clean.evidence.run_error, null);
+  // (the stand-in's session is not the contract's whole - contract.session fails in every stand-in run - so the leak is
+  // judged against the clean run: the same run checks fail, and scan.billing besides)
+  const before = clean.evidence.summary.run_checks_failed;
+  assert.ok(!before.includes('scan.billing'), JSON.stringify(before));
+  for (const [label, body, type] of [['JSON', RL_R4_LEAK, 'application/json'],
+    ['text', 'Not found. Anthropic answered with 12000 tokens.', 'text/plain']]) {
+    const leak = await standInMain(leaking(standInServer({ billing: null }), body, type), standInWalk);
+    assert.deepEqual(statuses(leak.evidence), { 'billing.api': 'pass', 'billing.csv': 'pass', 'scan.billing': 'fail' }, label);
+    assert.match(leak.evidence.run_checks.find(item => item.id === 'scan.billing').reason, /GET \/api\/billing\/activity\.csv \(404\)/, label);
+    assert.deepEqual(leak.evidence.summary.run_checks_failed, [...before, 'scan.billing'], label);
+    assert.equal(leak.evidence.run_error, null, label);
+    assert.equal(leak.code, 1, label);
+  }
+});

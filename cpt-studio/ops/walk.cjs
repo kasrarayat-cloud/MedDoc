@@ -3411,7 +3411,8 @@ async function captureResponse(response, ctx) {
 }
 
 // Release 4: the run's billing reads through the member's session - GET /api/billing and its activity CSV, each naming
-// the page build - scanned with the run's context: the JSON's values and keys, every answer header, the CSV whole.
+// the page build - scanned with the run's context: the JSON's values and keys, every answer header, the CSV whole, and
+// the CSV's refusal (billing off's 404 among them) as an API answer is (readBillingCsv; round 4 of lane RL, RL-r4-0-0).
 async function readBillingApi(page, ctx, scan) {
   const hits = { json: [], header: [], file: [] };
   const summary = await page.request.get(`${ctx.base}/api/billing`, { headers: { Accept: 'application/json', ...CLIENT_HEADERS },
@@ -3435,7 +3436,11 @@ async function readBillingApi(page, ctx, scan) {
 
 // Release 4: the practice's activity CSV through the member's session, naming the page build, its headers and the file
 // scanned; {status, type, disposition, text, hits: {header, file}}. Read for the run (readBillingApi) and, round 2 of
-// lane RL (RL-r2-0-3), right before each upload and again once its first round settled (billingCsvChargeChecks).
+// lane RL (RL-r2-0-3), right before each upload and again once its first round settled (billingCsvChargeChecks). Round 4
+// of lane RL (RL-r4-0-0): its body is scanned whatever its status and whatever billing's state - a 200 as the file it
+// is, line by line; a refusal (billing off's 404 among them) as an API answer is, on the json surface - its hits kept
+// in `file` with the file's, so every check that reads the CSV's hits (scan.billing, scan.billing.later) reads them.
+// It was scanned only on a 200, so a leak in billing off's 404 passed where the same body on GET /api/billing failed.
 async function readBillingCsv(page, ctx, scan) {
   const hits = { header: [], file: [] };
   const csv = await page.request.get(`${ctx.base}/api/billing/activity.csv`, { headers: { Accept: 'text/csv', ...CLIENT_HEADERS },
@@ -3443,6 +3448,17 @@ async function readBillingCsv(page, ctx, scan) {
   const text = await csv.text();
   scanHeaders(csv.headers(), scan, 'GET /api/billing/activity.csv', hits.header);
   if (csv.status() === 200) scanFile(text, scan, 'billing.csv', hits.file);
+  else {
+    let refused = null;
+    try {
+      refused = JSON.parse(text);
+    } catch {
+      refused = null;
+    }
+    const where = `GET /api/billing/activity.csv (${csv.status()})`;
+    if (refused !== null) scanJson(refused, scan, where, hits.file);
+    else scanText(text.slice(0, 200000), scan, 'json', where, hits.file);
+  }
   return { status: csv.status(), type: csv.headers()['content-type'] ?? null, disposition: csv.headers()['content-disposition'] ?? null,
     text, hits };
 }

@@ -23,7 +23,8 @@ links, retrieval logs and rule ids out of every customer screen, API response an
                                 serves a billing block; 404 {"error": "Not found."} while it is null (billing off)
   GET /api/billing/activity.csv release 4 (J3): a CSV download - text/csv, cpt-studio-billing-<day>.csv, the header row
                                 When, What, Document, Amount, On the monthly bill, Balance after - scanned cell by cell,
-                                while billing is on; 404 while it is off
+                                while billing is on; 404 while it is off. A body that is not a 200 - that 404 among them -
+                                is scanned as an API answer is, whatever billing's state (round 4 of lane RL, RL-r4-0-0)
   GET every console billing URL each must answer 404 to this session (/ops/billing, its export, the practice's account
                                 page, the spending export: lane S0's contract, section R)
   GET /api/encounters           the list's first page, against the contract's list keys, scanned; with --all also its
@@ -921,9 +922,11 @@ class Scanner:
         its billing is null (billing off) GET /api/billing answers 404 {"error": "Not found."} and its CSV 404; while
         it is a block, GET /api/billing is the contract's billing answer and GET /api/billing/activity.csv a CSV
         download - text/csv, cpt-studio-billing-<day>.csv, the contract's header row - scanned cell by cell. Every
-        answer's body and headers are scanned. Then every console billing page (OPS_BILLING_PATHS) answers 404 to this
-        session, as every console page does. A session that was not read leaves billing unknown: a failure, never read
-        as off."""
+        answer's body and headers are scanned: the CSV's, whatever its status and whatever billing's state, a 200 as a
+        file and a refusal - billing off's 404 among them - as an API answer, on the json surface (round 4 of lane RL,
+        RL-r4-0-0: that body was read and never scanned). Then every console billing page (OPS_BILLING_PATHS) answers
+        404 to this session, as every console page does. A session that was not read leaves billing unknown: a failure,
+        never read as off."""
         if not isinstance(session, dict) or 'billing' not in session:
             self.checks.append(login.check('billing.read', 'hard', False, f'GET {login.SESSION_PATH} served no billing key, '
                                            'so whether billing is on is not known; nothing of billing was judged'))
@@ -941,6 +944,19 @@ class Scanner:
                                            f'{BILLING_PATH} answered HTTP {answer.status}'))
         csv = self.get(BILLING_CSV_PATH, 'text/csv')
         scan_headers(csv.headers, ctx, f'GET {BILLING_CSV_PATH}', self.hits['header'])
+        # round 4 of lane RL (RL-r4-0-0): the CSV's body is scanned whatever its status and whatever billing's state - a
+        # 200 as the file it is, cell by cell; a refusal (billing off's 404 among them) as every API answer is
+        # (json_get), on the json surface. It was scanned only while billing was on and it answered 200, so a leak in
+        # billing off's 404 passed where the same body on GET /api/billing failed.
+        if csv.status == 200:
+            scan_file(csv.body.decode('utf-8', 'replace'), ctx, 'billing.csv', 'csv', self.hits['file'])
+        else:
+            refused = csv.json()
+            if refused is None:
+                scan_text(csv.body.decode('utf-8', 'replace'), ctx, 'json', f'GET {BILLING_CSV_PATH} ({csv.status})',
+                          self.hits['json'])
+            else:
+                scan_json(refused, ctx, f'GET {BILLING_CSV_PATH} ({csv.status})', self.hits['json'])
         if block is None:
             self.checks.append(login.check('billing.csv', 'hard', csv.status == 404,
                                            f'billing is off: GET {BILLING_CSV_PATH} answered HTTP {csv.status}'))
@@ -963,7 +979,6 @@ class Scanner:
                     if wrong:
                         problems.append(f'{len(wrong)} row(s) not as J3 writes them: ' + '; '.join(wrong[:3])
                                         + ('; ...' if len(wrong) > 3 else ''))
-                scan_file(text, ctx, 'billing.csv', 'csv', self.hits['file'])
             self.checks.append(login.check('billing.csv', 'hard', not problems,
                                            f'GET {BILLING_CSV_PATH}: ' + '; '.join(problems) if problems else
                                            f'GET {BILLING_CSV_PATH}: a CSV of {max(len(rows) - 1, 0)} row(s) under the '
