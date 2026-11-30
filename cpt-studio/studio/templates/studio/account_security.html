@@ -22,7 +22,7 @@
     </symbol>
   </svg>
   <main class="login-card" id="main">
-    <div class="login-top"><a class="brand" href="{{ home }}" aria-label="QuillMD CPT Studio, home"><svg class="brand-mark" viewBox="0 0 120 120" aria-hidden="true"><use href="#logoMark"/></svg><svg class="brand-name" viewBox="0 0 302 120" aria-hidden="true"><use href="#logoName"/></svg><span class="brand-sep" aria-hidden="true"></span><span class="brand-product">CPT Studio</span></a></div>
+    <div class="login-top">{% if required %}<div class="brand" role="img" aria-label="QuillMD CPT Studio">{% else %}<a class="brand" href="{{ home }}" aria-label="QuillMD CPT Studio, home">{% endif %}<svg class="brand-mark" viewBox="0 0 120 120" aria-hidden="true"><use href="#logoMark"/></svg><svg class="brand-name" viewBox="0 0 302 120" aria-hidden="true"><use href="#logoName"/></svg><span class="brand-sep" aria-hidden="true"></span><span class="brand-product">CPT Studio</span>{% if required %}</div>{% else %}</a>{% endif %}</div>
     <div><span class="eyebrow">ACCOUNT AND PASSWORD</span>
     <h1>{% if required %}Choose your own password.{% else %}Your password.{% endif %}</h1>
     {% if required %}<p class="dialog-copy" id="requiredNotice">The password you were given was set by staff. Choose a new one only you know to continue: until you do, nothing else opens, and the password you were given stops working 72 hours after it was set.</p>

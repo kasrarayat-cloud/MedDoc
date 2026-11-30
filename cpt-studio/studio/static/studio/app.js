@@ -2095,7 +2095,7 @@ function uploadForm(fields, key) {
   if (!INSURANCE_VALUES.has(insurance)) return 'Choose the insurance, or Not sure.';
   if (!fields.attested) return 'Confirm that the document is synthetic and contains no real patient information.';
   if (fields.serviceDate) form.append('service_date', fields.serviceDate);
-  // release 4: the title, when given (the server keeps 160 characters; else the file's name)
+  // release 4: the title, when given (the server keeps 160 characters; else the file's name, or "Pasted note" and the date)
   if (text(fields.title)) form.append('title', text(fields.title));
   form.append('insurance', insurance);
   form.append('synthetic_attestation', 'yes');
@@ -4762,6 +4762,7 @@ function setPasteMode(paste) {
   forgetAttemptKey();
   $('#fileFields').hidden = paste;
   $('#pasteField').hidden = !paste;
+  $('#documentTitle').placeholder = paste ? 'Named "Pasted note" and the date if empty' : 'Taken from the file name if empty';
   $('#pasteToggle').textContent = paste ? 'Upload a file instead' : 'Paste text instead';
   $('#pasteToggle').setAttribute('aria-expanded', String(paste));
   hideError('uploadError');
@@ -5816,7 +5817,7 @@ if (typeof module === 'object' && module.exports) {
     // release 4
     routeTitle, themeCookie, listHeader, nextSort, listAddress, queueBody, stateTiles, finishedMarkup, stateFilter,
     tally, reviewBar, drawStateTiles, showView, appendRows, loadFinished, setListView, effectiveTheme, toggleTheme,
-    startTheme, downloadBundle, jumpTo, apiPath, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
+    startTheme, setPasteMode, downloadBundle, jumpTo, apiPath, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
     STATE_TILES, QUEUE_GROUPS, FINISHED_URL, LIST_SORTS, SORT_COLUMNS, THEME_COOKIE, SLOTS, DESCRIPTOR_NOTE, DESCRIPTOR_LABEL,
     REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
   };

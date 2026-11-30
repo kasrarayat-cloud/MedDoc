@@ -213,6 +213,10 @@ class ShellTemplateTests(SimpleTestCase):
         # release 4 (the plan's R4-7): the footer's words no longer contradict the Billing view
         self.assertIn('Synthetic documents only. The codes are not for insurance claims.', html)
         self.assertNotIn('Not for billing</span>', html)
+        # round 1's CU-r1-1-6: neither dialog says an export is not for billing, under the upload's price line
+        self.assertNotRegex(html, r'(?i)not for billing')
+        self.assertIn('Every export is marked synthetic, not for insurance claims.', html)
+        self.assertIn('Every report is marked as synthetic data, not for insurance claims.', html)
         self.assertIn('This document is synthetic and contains no real patient information.', html)
         self.assertIn('Start coding review', html)
         for preview_only in ('Design preview', 'Explore sample results', 'Northside Practice', 'Fictional examples · No AI processing'):
@@ -950,6 +954,16 @@ class ReleaseFourShellTests(SimpleTestCase):
         audit = _audit(html)
         self.assertEqual((audit.inline_script, audit.handlers, audit.external), (False, [], []))
         self.assertEqual(audit.script_sources, ['/static/studio/session_news.js'])
+        # round 1's CU-r1-1-8: the forced change offers nothing else to open - no link at all, the brand included
+        # (the page says nothing else opens until the change is made); a change nobody required keeps the brand and
+        # Back, both to the host's home (the lead's R4-8)
+        self.assertEqual(re.findall(r'<a\b[^>]*>', html), [])
+        self.assertIn('<div class="brand" role="img" aria-label="QuillMD CPT Studio">', html)
+        unforced = render_to_string('studio/account_security.html', {'required': False, 'can_change': True, 'min_length': 15,
+                                                                      'idle_minutes': 15, 'home': '/', 'session': 's1'},
+                                    request=RequestFactory().get('/account/'))
+        self.assertEqual(re.findall(r'<a\b[^>]*>', unforced),
+                         ['<a class="brand" href="/" aria-label="QuillMD CPT Studio, home">', '<a class="meta-link" href="/">'])
 
     def test_the_404_page_is_restyled_and_never_names_the_address(self):
         source = (TEMPLATES / 'error_404.html').read_text(encoding='utf-8')

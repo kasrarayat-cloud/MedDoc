@@ -79,7 +79,7 @@
       <div class="dialog-header"><div><span class="eyebrow">NEW DOCUMENT</span><h2 id="uploadTitle">Start with the source.</h2></div><button type="button" class="icon-button" data-close aria-label="Close upload"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <p class="dialog-copy">One encounter at a time: the original document stays beside every code and the passages it rests on.</p>
       <div class="upload-price" id="uploadPrice"></div>
-      <div class="preview-notice"><svg aria-hidden="true"><use href="#i-info"/></svg><span>Synthetic documents only. Do not upload or paste real patient information. Every export is marked SYNTHETIC — NOT FOR BILLING.</span></div>
+      <div class="preview-notice"><svg aria-hidden="true"><use href="#i-info"/></svg><span>Synthetic documents only. Do not upload or paste real patient information. Every export is marked synthetic, not for insurance claims.</span></div>
       <div id="fileFields">
         <label class="drop-zone compact" id="dialogDrop"><input type="file" id="uploadFile" accept=".pdf,.docx,.txt"><span class="upload-icon"><svg aria-hidden="true"><use href="#i-upload"/></svg></span><strong>Choose a document</strong><span>or drop it here · PDF, DOCX, TXT · up to 15 MB</span></label>
         <div class="selected-file" id="selectedFile" hidden><svg aria-hidden="true"><use href="#i-file"/></svg><span id="selectedFileName"></span><button type="button" class="icon-button" id="clearFile" aria-label="Remove selected file"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
@@ -110,7 +110,7 @@
   </dialog>
   <dialog id="exportDialog" class="dialog wide" aria-labelledby="exportTitle">
     <div class="dialog-header"><div><span class="eyebrow">EXPORT</span><h2 id="exportTitle">A clear record to take away.</h2></div><button type="button" class="icon-button" data-close aria-label="Close export"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <p class="dialog-copy">The PDF is the report for the doctor, made on the server from the saved codes and decisions: the draft report lists every code and what still needs a decision; the approved report lists approved codes only. Every report is marked as synthetic data, not for billing.</p>
+    <p class="dialog-copy">The PDF is the report for the doctor, made on the server from the saved codes and decisions: the draft report lists every code and what still needs a decision; the approved report lists approved codes only. Every report is marked as synthetic data, not for insurance claims.</p>
     <div class="export-status" id="exportStatus" role="status"></div>
     <div id="exportOptions"></div>
     <p class="form-error" id="exportError" role="alert" hidden></p>

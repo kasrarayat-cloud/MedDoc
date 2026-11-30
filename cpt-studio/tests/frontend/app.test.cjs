@@ -2716,7 +2716,8 @@ test('the export dialog\'s copy presents the PDF as the doctor\'s report, the on
   // it promises no data file beside the PDF (owner direction 2026-11-21: no TXT or CSV is made), and says every report is
   // marked synthetic
   assert.doesNotMatch(copy, /CSV|TXT|data files?/);
-  assert.match(copy, /Every report is marked as synthetic data, not for billing\.$/);
+  // round 1's CU-r1-1-6: as the footer and About say it, never "not for billing" beside a price
+  assert.match(copy, /Every report is marked as synthetic data, not for insurance claims\.$/);
   assert.deepEqual([dialog.one('#exportStatus').attr('role'), dialog.one('#exportError').attr('role')], ['status', 'alert']);
   assert.ok(dialog.one('div#exportOptions'));
   // the review bar and the dialog's status say "report"
@@ -10080,6 +10081,23 @@ test('R4 (CU): the upload sends a title when one is given; changing it is a new 
       app.state.upload = saved;
     }
   });
+});
+
+test('R4 (CU): the title field says what an empty title becomes in each mode - the file\'s name, or "Pasted note" and the date (CU-r1-1-7)', async () => {
+  await withPage({}, async ({ element }) => {
+    const saved = app.state.upload;
+    try {
+      app.state.upload = { file: null, paste: false, busy: false, key: '' };
+      app.setPasteMode(true);
+      assert.equal(element('#documentTitle').placeholder, 'Named "Pasted note" and the date if empty', 'a paste has no file name');
+      app.setPasteMode(false);
+      assert.equal(element('#documentTitle').placeholder, 'Taken from the file name if empty');
+    } finally {
+      app.state.upload = saved;
+    }
+  });
+  // the dialog opens in file mode: the template's own placeholder is file mode's
+  assert.match(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'), /<input id="documentTitle" maxlength="160" autocomplete="off" placeholder="Taken from the file name if empty">/);
 });
 
 test('R4 (CU): each CPT® row keeps an empty place for its descriptor and labels the reason as the coding review\'s; a pointer to a diagnosis row is a button to it', () => {
