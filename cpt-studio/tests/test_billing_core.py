@@ -434,10 +434,12 @@ class RestartTests(BillingCase):
 
     def test_the_guard_holds_the_accounts_lock_inside_one_transaction(self):
         enc = self.upload()
+        outside = len(connection.atomic_blocks)  # the TestCase's own blocks: in_atomic_block is always True here
         with CaptureQueriesContext(connection) as queries, billing.restart_guard(enc):
-            self.assertTrue(connection.in_atomic_block)
+            self.assertGreater(len(connection.atomic_blocks), outside)  # the guard's own block (BC-r1-3-0)
         self.assertTrue(any('FOR UPDATE' in query['sql'] and 'studio_billingaccount' in query['sql']
                             for query in queries.captured_queries))
+        # the lock held until the restart's own commit is held in tests.test_billing_races (autocommit, as a view)
 
     def refused_by_its_own_rule(self, enc):
         """The restart of ``enc`` refused while the practice's own figures say uploads are open: the document's own

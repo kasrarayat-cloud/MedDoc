@@ -6,11 +6,11 @@ from __future__ import annotations
 import threading
 import uuid
 
-from django.db import close_old_connections, connection
+from django.db import OperationalError, close_old_connections, connection, transaction
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
-from studio import billing, intake, models
+from studio import billing, decisions, intake, models
 from tests.support import coding as f
 
 Round = models.CodingRound
@@ -146,3 +146,42 @@ class RaceTests(TransactionTestCase):
                 self.assertIsNone(between.error)
                 self.assertNotEqual(before, after)  # the charge did land between the two statements
                 self.assertIn(seen, (before, after))
+
+    def lock_seen_from_another_connection(self, account_id):
+        """Whether the account's row is locked, as a second connection in a thread of its own finds it (FOR UPDATE
+        NOWAIT). Never together() inside a guard: its close_old_connections() would close this connection mid-
+        transaction."""
+        answer = []
+
+        def probe():
+            try:
+                with transaction.atomic(), connection.cursor() as cursor:
+                    cursor.execute(f'SELECT id FROM {models.BillingAccount._meta.db_table} WHERE id = %s '
+                                   'FOR UPDATE NOWAIT', [account_id])
+                    answer.append('free' if cursor.fetchone() else 'missing')
+            except OperationalError as exc:
+                answer.append('locked' if getattr(exc.__cause__, 'sqlstate', None) == '55P03' else repr(exc))
+            finally:
+                connection.close()
+        thread = threading.Thread(target=probe)
+        thread.start()
+        thread.join(30)
+        return answer[0] if answer else 'timeout'
+
+    def test_a_restart_holds_the_accounts_lock_until_its_own_commit(self):
+        # refutation BC-r1-1-1 / BC-r1-3-0: C9's only test asserted in_atomic_block inside a TestCase, always True; a
+        # guard that opened no transaction, released its lock before the restart, or split the two passed every test.
+        # Here, as a view runs it (autocommit; studio.api.retry's own call inside the guard):
+        enc = self.upload(self.reviewer)
+        now = timezone.now()
+        Round.objects.filter(encounter=enc).update(state=Round.FAILED, finished_at=now)
+        models.Job.objects.filter(encounter=enc).update(state=models.Job.FAILED, finished_at=now)
+        account_id = billing.account_for(self.ws).pk
+        before, outside = self.lock_seen_from_another_connection(account_id), connection.in_atomic_block
+        with billing.restart_guard(enc):
+            inside = connection.in_atomic_block
+            decisions.retry(enc, self.reviewer)
+            during = self.lock_seen_from_another_connection(account_id)  # the restart written, not yet committed
+        after = self.lock_seen_from_another_connection(account_id)
+        self.assertEqual((before, outside, inside, during, after), ('free', False, True, 'locked', 'free'))
+        self.assertTrue(Round.objects.filter(encounter=enc, number=2).exists())
