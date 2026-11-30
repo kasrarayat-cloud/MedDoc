@@ -352,3 +352,274 @@ class RaceTests(TransactionTestCase):
         self.assertEqual((out.get('decide'), out.get('settle')), (decisions.REJECT, {'charged': 0, 'not_charged': 0}))
         self.assertEqual(list(models.CodeDecision.objects.filter(encounter=enc).values_list('action', flat=True)),
                          [decisions.REJECT])
+
+
+# --- an act and the practice's close, ordered (refutation BC-r3-1-0) ----------------------------------------------------
+
+REQUESTED = 'Dr Synthetic, by phone'
+# an act's first write, by statement: just before it, every writer holds the account's lock and has read the practice
+WRITES = ('INSERT INTO "studio_ledgerentry"', 'INSERT INTO "studio_fundsrequest"', 'UPDATE "studio_billingaccount"')
+WRITERS = ('request_funds', 'change_method', 'record_payment', 'give_bonus', 'refund_document', 'set_credit_limit')
+
+
+class Held:
+    """An execute wrapper for one actor's connection: at the first statement ``match`` accepts (the statement's text,
+    whitespace folded) - just before it is sent (``before``), or once it returned - ``reached`` is set and the actor
+    waits for ``release`` (at most 40 s), its transaction open and its locks held."""
+
+    def __init__(self, match, *, before):
+        self.match, self.before = match, before
+        self.reached, self.release = threading.Event(), threading.Event()
+
+    def __call__(self, execute, sql, params, many, context):
+        hit = not self.reached.is_set() and self.match(' '.join(sql.split()))
+        if hit and self.before:
+            self.reached.set()
+            self.release.wait(40)
+        result = execute(sql, params, many, context)
+        if hit and not self.before:
+            self.reached.set()
+            self.release.wait(40)
+        return result
+
+
+def started(out, name, act, wrapper=None):
+    """``act`` begun in a thread of its own (its own connection, closed after it), under ``wrapper`` when given: its
+    answer, or the exception it raised, in out[name]. The thread."""
+    def run():
+        try:
+            if wrapper is None:
+                out[name] = act()
+            else:
+                with connection.execute_wrapper(wrapper):
+                    out[name] = act()
+        except Exception as exc:  # noqa: BLE001 - the race's outcome, judged by the test
+            out[name] = exc
+        finally:
+            connection.close()
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
+
+
+def lock_waits(thread, timeout=8):
+    """The statements of this test database's connections that wait on a lock, as soon as one does - or [] when none
+    did before ``thread`` ended (or ``timeout`` seconds passed)."""
+    deadline = time.monotonic() + timeout
+    with connection.cursor() as cursor:
+        while time.monotonic() < deadline and thread.is_alive():
+            cursor.execute('SELECT pg_stat_clear_snapshot()')
+            cursor.execute("SELECT query FROM pg_stat_activity WHERE datname = current_database() "
+                           "AND wait_event_type = 'Lock'")
+            waiting = [' '.join(row[0].split())[:80] for row in cursor.fetchall()]
+            if waiting:
+                return waiting
+            time.sleep(0.01)
+    return []
+
+
+@override_settings(BILLING='enforce')
+class ClosedPracticeRaceTests(TransactionTestCase):
+    """Refutation BC-r3-1-0: "a closed practice's account changes by no act" (CONTRACT P2; C13) at the edge of a
+    concurrent close. studio.disposal.close locks the practice's row FOR UPDATE, sets closed_at and never takes the
+    billing account's lock, and every writer read closed_at with a plain SELECT under the account's lock only - so an
+    act whose read came before the close's commit wrote its rows and audit events into the closed practice, after its
+    closed_at. An act and a close are ordered: the act is refused 'closed' and writes nothing, or it wrote before the
+    practice closed - the close waited for its commit. Each of the six writers in both interleavings, one actor held at
+    the database boundary, nothing in studio.billing or studio.disposal patched. A writer's rows are judged by its
+    audit events too: a ledger row's time (auto_now_add) is stamped as its INSERT is built, before a hold on it."""
+
+    def setUp(self):
+        self.ws = f.workspace('Synthetic closing practice')
+        self.owner = f.member(self.ws, role=models.Membership.OWNER)
+        self.reviewer = f.member(self.ws)
+        self.operator = f.user('synthetic-closing-operator')
+        self.account = billing.account_for(self.ws, create=True)
+
+    def charged(self, codes=()):
+        """A document of the practice, its round 1 written done (``codes`` on it) and charged: (it, its charge row)."""
+        membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+        enc = intake.create_encounter(membership=membership, user=self.reviewer, title='Synthetic closing note',
+                                      text=f.NOTE, client_key=str(uuid.uuid4()))
+        now = timezone.now()
+        Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=now, codes=list(codes))
+        models.Job.objects.filter(encounter=enc).update(state=models.Job.SUCCEEDED, finished_at=now)
+        billing.settle_soon(enc.pk)
+        return enc, models.LedgerEntry.objects.get(kind=billing.DOCUMENT_CHARGE, encounter=enc)
+
+    def act(self, name):
+        """The writer ``name`` as lane BS calls it (a refund's charge made first, before the race)."""
+        account, operator, owner = self.account, self.operator, self.owner
+        if name == 'refund_document':
+            charge = self.charged()[1]
+            return lambda: billing.refund_document(account, entry=charge, reason='review_failed',
+                                                   requested_by=REQUESTED, by=operator, nonce=str(uuid.uuid4()))
+        return {
+            'request_funds': lambda: billing.request_funds(account, amount_cents=4000, by=owner,
+                                                           client_key=str(uuid.uuid4())),
+            'change_method': lambda: billing.change_method(account, method=billing.MONTHLY, by=owner),
+            'record_payment': lambda: billing.record_payment(
+                account, amount_cents=4000, paid_by=billing.CHECK, reference='Check 4004',
+                received_on=timezone.now().date(), requested_by=REQUESTED, by=operator, nonce=str(uuid.uuid4())),
+            'give_bonus': lambda: billing.give_bonus(account, amount_cents=800, reason='goodwill', note='',
+                                                     requested_by=REQUESTED, by=operator, nonce=str(uuid.uuid4())),
+            'set_credit_limit': lambda: billing.set_credit_limit(account, limit_cents=0, reason='closing',
+                                                                 requested_by=REQUESTED, by=operator,
+                                                                 nonce=str(uuid.uuid4())),
+        }[name]
+
+    def close(self):
+        return disposal.close(self.ws.pk, by='Synthetic Operator',
+                              reason='Synthetic: the practice asked to close.').stage
+
+    def written(self, since):
+        """What the act wrote for the practice since ``since``, each (what, when): its ledger rows (never the setup's
+        charge), its funds requests and its audit events."""
+        rows = [(row.kind, row.created_at) for row in models.LedgerEntry.objects.filter(
+            account_id=self.account.pk, created_at__gte=since).exclude(kind=billing.DOCUMENT_CHARGE)]
+        rows += [('funds request', made) for made in models.FundsRequest.objects.filter(
+            account_id=self.account.pk, created_at__gte=since).values_list('created_at', flat=True)]
+        return rows + list(models.AuditEvent.objects.filter(workspace_id=self.ws.pk, created_at__gte=since,
+                                                            event__startswith='billing.')
+                           .exclude(event='billing.document_charged').values_list('event', 'created_at'))
+
+    def judge(self, order, out, waits, since):
+        close_old_connections()
+        closed_at = models.Workspace.objects.get(pk=self.ws.pk).closed_at
+        written = self.written(since)
+        late = sorted(what for what, when in written if when >= closed_at)
+        report = {'order': order, 'close': out.get('close'), 'act': repr(out.get('act'))[:80], 'waits': waits,
+                  'written at or after the close': late}
+        self.assertEqual(out.get('close'), models.DisposalEvent.CLOSED, report)
+        if isinstance(out.get('act'), billing.ActRefused):
+            self.assertEqual((out['act'].code, written), ('closed', []), report)
+        else:
+            self.assertNotIsInstance(out.get('act'), Exception, report)
+            self.assertTrue(written, report)
+            # an act that wrote committed before the close: never once the close held the practice first, and a close
+            # begun while the act held its account waited for the act's commit
+            self.assertEqual((order, bool(waits)), ('act_first', True), report)
+        self.assertEqual(late, [], report)  # nothing of the act at or after the practice's close
+
+    def close_first(self, name):
+        """The close held right after its UPDATE of closed_at (the practice's row FOR UPDATE, not committed); the act
+        begun beside it; then the close commits. The act must be refused 'closed', having written nothing."""
+        act, out = self.act(name), {}
+        since = timezone.now()
+        held = Held(lambda flat: flat.startswith('UPDATE "studio_workspace" SET "closed_at"'), before=False)
+        closer = started(out, 'close', self.close, held)
+        self.assertTrue(held.reached.wait(30), 'the close never set closed_at')
+        actor = started(out, 'act', act)
+        waits = lock_waits(actor)  # the act waits on the practice's row (with the defect: only its commit did)
+        held.release.set()
+        closer.join(60)
+        actor.join(60)
+        self.judge('close_first', out, waits, since)
+
+    def act_first(self, name):
+        """The act held just before its first write (the account's lock held, the practice read open); the close begun
+        beside it; then the act goes on. The close must wait for the act's commit."""
+        act, out = self.act(name), {}
+        since = timezone.now()
+        held = Held(lambda flat: flat.startswith(WRITES), before=True)
+        actor = started(out, 'act', act, held)
+        self.assertTrue(held.reached.wait(30), 'the act never reached its first write')
+        closer = started(out, 'close', self.close)
+        waits = lock_waits(closer)  # the close waits for the act (with the defect: it never waited)
+        held.release.set()
+        actor.join(60)
+        closer.join(60)
+        self.judge('act_first', out, waits, since)
+
+    def test_a_funds_request_beside_a_close_holding_the_practice_is_refused_closed(self):
+        self.close_first('request_funds')
+
+    def test_a_funds_request_holding_its_lock_makes_a_close_wait_for_its_commit(self):
+        self.act_first('request_funds')
+
+    def test_a_method_change_beside_a_close_holding_the_practice_is_refused_closed(self):
+        self.close_first('change_method')
+
+    def test_a_method_change_holding_its_lock_makes_a_close_wait_for_its_commit(self):
+        self.act_first('change_method')
+
+    def test_a_payment_beside_a_close_holding_the_practice_is_refused_closed(self):
+        self.close_first('record_payment')
+
+    def test_a_payment_holding_its_lock_makes_a_close_wait_for_its_commit(self):
+        self.act_first('record_payment')
+
+    def test_a_bonus_beside_a_close_holding_the_practice_is_refused_closed(self):
+        self.close_first('give_bonus')
+
+    def test_a_bonus_holding_its_lock_makes_a_close_wait_for_its_commit(self):
+        self.act_first('give_bonus')
+
+    def test_a_refund_beside_a_close_holding_the_practice_is_refused_closed(self):
+        self.close_first('refund_document')
+
+    def test_a_refund_holding_its_lock_makes_a_close_wait_for_its_commit(self):
+        self.act_first('refund_document')
+
+    def test_a_credit_limit_beside_a_close_holding_the_practice_is_refused_closed(self):
+        self.close_first('set_credit_limit')
+
+    def test_a_credit_limit_holding_its_lock_makes_a_close_wait_for_its_commit(self):
+        self.act_first('set_credit_limit')
+
+    def test_the_controls_each_act_after_the_close_is_refused_closed_and_alone_writes_its_rows(self):
+        acts = {name: self.act(name) for name in WRITERS}
+        for name, act in acts.items():  # alone, each writes (a second of each: the first's own key replays)
+            with self.subTest(alone=name):
+                self.assertNotIsInstance(act(), Exception)
+        others = {name: self.act(name) for name in WRITERS if name != 'change_method'}
+        others['change_method'] = lambda: billing.change_method(self.account, method=billing.PREPAID, by=self.owner)
+        self.assertEqual(self.close(), models.DisposalEvent.CLOSED)
+        since = timezone.now()
+        for name, act in others.items():
+            with self.subTest(after_the_close=name), self.assertRaises(billing.ActRefused) as refused:
+                act()
+            self.assertEqual(refused.exception.code, 'closed')
+        self.assertEqual(self.written(since), [])
+
+    def against_a_decision(self, act, enc):
+        """``act`` held right after its practice lock (the FOR NO KEY UPDATE read of closed_at), and a member's decision
+        on ``enc`` begun beside it (decisions._locked: the encounter and the practice FOR UPDATE, in that order): the
+        decision waits, and once the act goes on both finish - neither is aborted for a deadlock."""
+        held = Held(lambda flat: (flat.startswith('SELECT "studio_workspace"."id", "studio_workspace"."closed_at"')
+                                  and flat.endswith('FOR NO KEY UPDATE')), before=False)
+        out = {}
+        writer = started(out, 'act', act, held)
+        reached = held.reached.wait(20)
+        if not reached:
+            held.release.set()
+            writer.join(60)
+        self.assertTrue(reached, 'the writer took no lock on the practice')
+        membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+        decider = started(out, 'decide', lambda: decisions.record(
+            enc, self.reviewer, membership, round_number=1, line='L1', code='45385', action=decisions.REJECT,
+            note='Synthetic reject').action)
+        waits = lock_waits(decider)
+        held.release.set()
+        writer.join(60)
+        decider.join(60)
+        close_old_connections()
+        report = {'act': repr(out.get('act'))[:100], 'decide': repr(out.get('decide'))[:100], 'waits': waits}
+        self.assertTrue(waits, report)
+        self.assertNotIsInstance(out.get('act'), Exception, report)
+        self.assertEqual(out.get('decide'), decisions.REJECT, report)
+
+    def test_a_refund_holding_the_practices_row_never_deadlocks_a_decision_on_the_refunded_document(self):
+        # the refund's commit takes its document's KEY SHARE (the ledger row's and the audit row's encounter keys): it
+        # locks that encounter before the practice, as decisions._locked takes them - the practice first deadlocked
+        # every member's decision on the document being refunded (Postgres aborted one of the two)
+        enc, charge = self.charged(codes=[r.row('45385', 'ready', line='L1')])
+        self.against_a_decision(lambda: billing.refund_document(
+            self.account, entry=charge, reason='review_failed', requested_by=REQUESTED, by=self.operator,
+            nonce=str(uuid.uuid4())), enc)
+
+    def test_a_bonus_holding_the_practices_row_never_deadlocks_a_decision_on_a_document_of_the_practice(self):
+        enc, _charge = self.charged(codes=[r.row('45385', 'ready', line='L1')])
+        self.against_a_decision(lambda: billing.give_bonus(
+            self.account, amount_cents=800, reason='goodwill', note='', requested_by=REQUESTED, by=self.operator,
+            nonce=str(uuid.uuid4())), enc)

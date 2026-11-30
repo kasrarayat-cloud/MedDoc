@@ -80,7 +80,10 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   the practice before the encounter deadlocked every member's decision on the document it settled (refutation
   BC-r2-1-1). A whole-practice destruction (the practice, then its encounters) can still meet a settle of that
   practice in a deadlock; Postgres then rolls one of them back whole - the destruction (NotDestroyed: run it again)
-  or the settle (logged; the sweep settles it, a destroyed document from its kept audit row).
+  or the settle (logged; the sweep settles it, a destroyed document from its kept audit row). The six writers (an
+  operator's or an owner's act) read a practice found open again under its row's lock, taken after the account's -
+  FOR NO KEY UPDATE, a refund its charge's encounter first (_closed_now) - so an act and the practice's close are
+  ordered (refutation BC-r3-1-0).
 
 D358 and D461: nothing here reads a note's meaning or changes a code a coding review returned. Billing reads three
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
@@ -608,8 +611,28 @@ def _closed(locked) -> bool:
     return locked.practice.closed_at is not None
 
 
+def _closed_now(locked, encounter_id=None) -> bool:
+    """A writer's closed check (refutation BC-r3-1-0), after the plain one of _locked found the practice open: its
+    closed_at read again under the practice's row lock, taken after the account's. disposal.close locks that row FOR
+    UPDATE and never takes the account's lock, so a writer that read closed_at plainly before the close's commit wrote
+    into the closed practice. FOR NO KEY UPDATE: a close begun first is waited for and its closed_at read here (READ
+    COMMITTED re-reads the row it waited for), a close begun later waits for this act's commit, and a commit's KEY SHARE
+    (a row written with a foreign key to the practice) is never blocked by it. A refund names its charge's encounter,
+    locked first, as decisions._locked takes the two (the encounter, then the practice): its commit takes that
+    encounter's KEY SHARE, so the practice locked first deadlocked a member's decision on the refunded document. The six
+    writers only; the settle, the restart guard and the sweep keep the module's lock order (the practice's row last, at
+    the commit). A practice closed earlier is refused by the plain check first, before any of these locks."""
+    if encounter_id is not None:
+        list(models.Encounter.objects.select_for_update(no_key=True).filter(pk=encounter_id)
+             .values_list('pk', flat=True))
+    locked.practice = (models.Workspace.objects.select_for_update(no_key=True).only('id', 'closed_at')
+                       .get(pk=locked.workspace_id))
+    return _closed(locked)
+
+
 # --- lane BC's figures and writers, which lane BS calls (CONTRACT section P2) ------------------------------------------
-# Every writer runs in its own transaction, takes the practice's account lock first, is idempotent through its row's
+# Every writer runs in its own transaction, takes the practice's account lock first (and reads a practice found open
+# again under the practice's row lock: _closed_now), is idempotent through its row's
 # unique key (a nonce, a client key or the document), writes its audit event (CONTRACT section A) and answers the row it
 # wrote - or the row an earlier call with the same key wrote, marked ``replayed`` True. A rule's refusal is ActRefused
 # with one of ACT_REFUSALS; an input of the wrong shape (a key that is no UUID, a Requested by missing or too long, a
@@ -716,7 +739,7 @@ def request_funds(account, *, amount_cents: int, by, client_key) -> Any:
                 raise ValueError('That key names another act.')
             earlier.replayed = True
             return earlier
-        if _closed(locked):
+        if _closed(locked) or _closed_now(locked):
             raise ActRefused('closed')
         if locked.method != PREPAID:
             raise ActRefused('not_prepaid')
@@ -742,7 +765,7 @@ def change_method(account, *, method: str, by, requested_by: str = '') -> Any:
     requested_by = _requested_by(requested_by, required=False)
     with transaction.atomic():
         locked = _locked(account)
-        if _closed(locked):
+        if _closed(locked) or _closed_now(locked):
             raise ActRefused('closed')
         if locked.method == method:
             raise ActRefused('same_method')
@@ -786,7 +809,7 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
             if sum(part.amount_cents for part in earlier.parts) != amount_cents:  # its first row is one part only
                 raise ValueError('That key names another act.')
             return earlier
-        if _closed(locked):
+        if _closed(locked) or _closed_now(locked):
             raise ActRefused('closed')
         if not (_whole(amount_cents, least=1) and amount_cents <= PAYMENT_MAX_CENTS):
             raise ActRefused('amount')
@@ -837,7 +860,7 @@ def give_bonus(account, *, amount_cents: int, reason: str, note: str, requested_
                             requested_by=requested_by, actor_id=getattr(by, 'pk', None))
         if earlier is not None:
             return earlier
-        if _closed(locked):
+        if _closed(locked) or _closed_now(locked):
             raise ActRefused('closed')
         if not (_whole(amount_cents) and amount_cents in BONUS_AMOUNTS):
             raise ActRefused('amount')
@@ -874,7 +897,7 @@ def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce
                                        key=lambda row: row.idem_key != f'refund:{charge.pk}')  # in the order written
                 return earlier
             raise ActRefused('refunded')
-        if _closed(locked):
+        if _closed(locked) or _closed_now(locked, charge.encounter_id):
             raise ActRefused('closed')
         if reason not in REFUND_REASONS:
             raise ActRefused('reason')
@@ -911,7 +934,7 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
                             requested_by=requested_by, actor_id=getattr(by, 'pk', None))
         if earlier is not None:
             return earlier
-        if _closed(locked):
+        if _closed(locked) or _closed_now(locked):
             raise ActRefused('closed')
         if limit_cents is not None and not (_whole(limit_cents) and limit_cents <= CREDIT_LIMIT_MAX_CENTS):
             raise ActRefused('amount')
