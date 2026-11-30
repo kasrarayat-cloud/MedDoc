@@ -387,7 +387,7 @@ function memberRow(member, selfId) {
   return `<div class="document-row team-row" data-member-row="${id}"><span class="doc-row-main"><span class="doc-file-icon">${icon('shield')}</span><span><strong>${escapeHtml(label)}</strong><small>${escapeHtml(detail)}</small></span></span><span>${access}${password}</span><span class="doc-row-date">${escapeHtml(signIn)}</span><span>${action}</span></div>`;
 }
 
-const TEAM_HEADER = '<div class="list-header"><span>PERSON</span><span>ACCESS</span><span class="date-header">LAST SIGN-IN</span><span></span></div>';
+const TEAM_HEADER = '<div class="list-header"><span>Person</span><span>Access</span><span class="date-header">Last sign-in</span><span></span></div>';
 
 function teamList(members, selfId) {
   if (members === null) return `${TEAM_HEADER}<p class="empty-state">Loading the team…</p>`;
@@ -2657,7 +2657,8 @@ function appendRows(list, rows) {
   if (!table) return;
   $('#searchEmpty')?.remove();
   const template = document.createElement('template');
-  for (const row of listRows(list.name, rows)) {
+  const only = list.name === 'documents' ? state.listView.state : '';  // release 4: a search's later page, under a filter
+  for (const row of listRows(list.name, rows).filter(item => !only || item.state === only)) {
     // release 4: a queue row goes into its state's group
     const group = list.name === 'queue' ? table.querySelector?.(`[data-group="${row.state}"]`) : null;
     template.innerHTML = documentRow(row);
@@ -4853,9 +4854,16 @@ function jumpTo(id) {
   target.focus?.({ preventScroll: true });
 }
 
-// The registry (CONTRACT D). Its api answers {status, body} for any status, the page's ends kept; /api/ only.
+// The registry (CONTRACT D). Its api answers {status, body} for any status, the page's ends kept; a path of the
+// customer API only, as written: one the browser would rewrite (a dot segment, an encoded dot, a fragment, a
+// backslash, an empty segment) is refused.
+function apiPath(path) {
+  if (typeof path !== 'string' || !path.startsWith('/api/') || /\/\/|\\|#/.test(path)) return false;
+  return !path.split('?')[0].split('/').some(segment => /^(?:\.|%2e){1,2}$/i.test(segment));
+}
+
 function registryApi(path, { method = 'GET', json } = {}) {
-  if (typeof path !== 'string' || !path.startsWith('/api/') || path.includes('//')) return Promise.resolve({ status: 0, body: null });
+  if (!apiPath(path)) return Promise.resolve({ status: 0, body: null });
   return api(path, { method, json, whole: true });
 }
 
@@ -5808,7 +5816,7 @@ if (typeof module === 'object' && module.exports) {
     // release 4
     routeTitle, themeCookie, listHeader, nextSort, listAddress, queueBody, stateTiles, finishedMarkup, stateFilter,
     tally, reviewBar, drawStateTiles, showView, appendRows, loadFinished, setListView, effectiveTheme, toggleTheme,
-    startTheme, downloadBundle, jumpTo, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
+    startTheme, downloadBundle, jumpTo, apiPath, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
     STATE_TILES, QUEUE_GROUPS, FINISHED_URL, LIST_SORTS, SORT_COLUMNS, THEME_COOKIE, SLOTS, DESCRIPTOR_NOTE, DESCRIPTOR_LABEL,
     REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
   };

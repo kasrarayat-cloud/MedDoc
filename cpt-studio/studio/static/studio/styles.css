@@ -191,7 +191,8 @@ select:disabled{opacity:.75}
 .queue-group+.queue-group{border-top:1px solid var(--line)}
 .queue-group .section-heading{padding-bottom:10px}
 .queue-group .section-heading p{flex:1 1 100%;font-size:.875rem;color:var(--muted)}
-.team-row{grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto;cursor:default}
+.team-row,#teamList .list-header{grid-template-columns:minmax(0,2fr) minmax(0,1.2fr) minmax(0,1fr) auto}
+.team-row{cursor:default}
 .card-empty{font-size:.875rem;color:var(--muted)}
 /* ---- How it works ---- */
 .flow-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:22px}
@@ -464,12 +465,12 @@ dialog::backdrop{background:var(--scrim)}
 .top-about{width:44px;padding:0}
 .list-header{display:none}
 .document-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"main main" "status arrow" "date date" "up up";gap:6px 12px;padding:12px 14px}
-.document-row>.doc-row-main{grid-area:main}
-.document-row>span:nth-child(2){grid-area:status}
-.document-row>.doc-row-date{grid-area:date}
-.document-row>.doc-row-uploaded{grid-area:up}
-.document-row>.row-arrow{grid-area:arrow;justify-self:end}
-.team-row{grid-template-columns:1fr;grid-template-areas:none}
+.document-row:not(.team-row)>.doc-row-main{grid-area:main}
+.document-row:not(.team-row)>span:nth-child(2){grid-area:status}
+.document-row:not(.team-row)>.doc-row-date{grid-area:date}
+.document-row:not(.team-row)>.doc-row-uploaded{grid-area:up}
+.document-row:not(.team-row)>.row-arrow{grid-area:arrow;justify-self:end}
+.document-row.team-row{grid-template-columns:1fr;grid-template-areas:none}
 .form-grid.three{grid-template-columns:1fr 1fr}
 .code-actions .button,.questions-actions .button{flex:1 1 auto}
 .viewer-frame.pdf-viewer{padding:8px}

@@ -2798,7 +2798,9 @@ test('no customer page names a vendor, a model or the machinery, in text or attr
 });
 
 test('the customer bundle, stylesheet and templates pass the shipped bundle scan and name no vendor, model or machinery', () => {
-  const files = [BUNDLE, STYLES, path.join(TEMPLATES, 'index.html'), path.join(TEMPLATES, 'login.html')];
+  // release 4 (lane CU): every page CU draws, the account page and the 404 page among them
+  const files = [BUNDLE, STYLES, path.join(TEMPLATES, 'index.html'), path.join(TEMPLATES, 'login.html'),
+    path.join(TEMPLATES, 'account_security.html'), path.join(TEMPLATES, 'error_404.html')];
   for (const file of files) {
     const source = fs.readFileSync(file, 'utf8');
     assert.deepEqual(shippedHits(source, 'bundle'), [], file);
@@ -10235,6 +10237,37 @@ test('R4 (CU): a filtered list\'s total is never written as the practice\'s coun
       app.state.routeSerial = 35;
       await app.showList('documents', 35);
       assert.equal(element('#documentsCount').textContent, '', 'a sort is not the practice\'s list either');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
+
+test('R4 (CU): the registry\'s api asks a path of the customer API as written; one a URL would rewrite is refused (mutation M20)', () => {
+  for (const path of ['/api/billing', '/api/billing?before=c50', '/api/billing/funds-request', '/api/billing/activity.csv']) {
+    assert.equal(app.apiPath(path), true, path);
+  }
+  for (const path of ['/api/../logout/', '/api/billing/../../session/activity', '/api/%2e%2e/ops/billing', '/api/%2E%2E/logout/', '/api/./billing',
+    '/api/billing#x', '/api//billing', '/api\\billing', '//api/billing', 'api/billing', '/ops/billing', 'https://page.invalid/api/billing', '', null, 7]) {
+    assert.equal(app.apiPath(path), false, String(path));
+  }
+});
+
+test('R4 (CU): under a status filter a search\'s later page keeps that state\'s rows only (mutation M21)', async () => {
+  const rows = listRowsOf(6);
+  const appended = [];
+  const table = { querySelector: () => null, append: content => appended.push(...content.rows) };
+  await withPage({ elements: { documentsTable: table, searchEmpty: fakeElement({ remove() {} }) } }, async () => {
+    global.document.createElement = () => ({ set innerHTML(value) { this.content = { rows: dom(value).all('a.document-row').map(row => row.attr('href')) }; } });
+    const saved = app.state.listView;
+    try {
+      app.state.listView = { state: 'reviewed', sort: '-uploaded' };
+      app.appendRows({ name: 'documents' }, rows);
+      assert.deepEqual(appended, rows.filter(row => row.state === 'reviewed').map(hrefOf));
+      appended.length = 0;
+      app.state.listView = { state: '', sort: '-uploaded' };
+      app.appendRows({ name: 'documents' }, rows);
+      assert.deepEqual(appended, rows.map(hrefOf), 'with no filter every row, as release 3');
     } finally {
       app.state.listView = saved;
     }
