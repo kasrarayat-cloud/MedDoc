@@ -508,14 +508,15 @@ function requestsMarkup(requests) {
       + `<td data-label="When">${escapeHtml(whenText(item.at))}</td>`
       + `<td data-label="Amount" class="billing-r">${escapeHtml(money(item.amount_cents))}</td>`
       + `<td data-label="Asked by">${escapeHtml(item.by)}</td>`
-      + `<td data-label="Payment">${item.answered ? 'Recorded' : 'Waiting for the payment'}</td></tr>`).join('')
+      // the server knows only whether a payment it recorded names the request: one may be recorded naming none
+      + `<td data-label="Payment">${item.answered ? 'Recorded' : 'No payment recorded for it yet'}</td></tr>`).join('')
     + '</tbody></table></section>';
 }
 
 function requestNotice(block) {
   const request = readRequest(block.funds_request);
   if (!request || request.answered) return '';
-  return notice('info', escapeHtml(`CPT Studio received your request for ${money(request.amount_cents)} on ${whenText(request.at)}. `
+  return notice('info', escapeHtml(`CPT Studio received your practice's request for ${money(request.amount_cents)} on ${whenText(request.at)}. `
     + 'It sends your practice the payment details. Each payment it records shows in Account activity.'),
   ' data-billing-notice="request"');
 }

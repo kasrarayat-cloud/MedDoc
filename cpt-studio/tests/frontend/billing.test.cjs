@@ -718,7 +718,7 @@ test('a confirmed request closes the dialog, shows the server\'s message and rea
   assert.equal(dialog.open, false);
   assert.deepEqual(ui.toasts, [funds().message]);
   assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, billing.FUNDS_URL, billing.BILLING_URL]);
-  assert.match(slot.innerHTML, /data-billing-notice="request"><p>CPT Studio received your request for \$80\.00 on 30 Nov 2026, 10:00 UTC\./);
+  assert.match(slot.innerHTML, /data-billing-notice="request"><p>CPT Studio received your practice&#x27;s request for \$80\.00 on 30 Nov 2026, 10:00 UTC\./);
 });
 
 test('the dialog is made once, named, and cannot be closed while a request is being sent', async () => {
@@ -1007,13 +1007,29 @@ test('the view reads GET /api/billing and draws the server\'s summary, ledger, b
   assert.match(html, /<a href="#doc\/9d2c1f0e-0000-4000-8000-000000000003">Synthetic colonoscopy note<\/a>/);
   assert.match(html, /<td data-label="Document">A destroyed document<\/td>/);
   for (const line of billing.KNOW) assert.ok(html.includes(billing.escapeHtml(line)), line);
-  // a request the server says is answered draws no "received your request" notice; one waiting does
+  // a request the server says is answered draws no "received your practice's request" notice; one not answered does
   assert.doesNotMatch(html, /data-billing-notice="request"/);
-  assert.match(billing.requestsMarkup([request()]), /<td data-label="Payment">Waiting for the payment<\/td>/);
+  assert.match(billing.requestsMarkup([request()]), /<td data-label="Payment">No payment recorded for it yet<\/td>/);
   const waiting = billing.viewMarkup(billing.readPage(billingPage({ billing: block({ funds_request: request() }) })));
-  assert.match(waiting, /data-billing-notice="request"><p>CPT Studio received your request for \$80\.00 on 30 Nov 2026, 10:00 UTC\. It sends your practice the payment details\. Each payment it records shows in Account activity\.<\/p>/);
+  assert.match(waiting, /data-billing-notice="request"><p>CPT Studio received your practice&#x27;s request for \$80\.00 on 30 Nov 2026, 10:00 UTC\. It sends your practice the payment details\. Each payment it records shows in Account activity\.<\/p>/);
   const answered = billing.viewMarkup(billing.readPage(billingPage({ billing: block({ funds_request: request({ answered: true }) }) })));
   assert.doesNotMatch(answered, /data-billing-notice="request"/);
+});
+
+test('a request that no recorded payment names is never said to be waiting for its payment', () => {
+  // an operator may record a payment that names no request (the console's choice is optional), and the request stays
+  // unanswered beside the payment it led to (CB-r1-2-6): the page states only what the server knows, to every role
+  const page = billing.readPage(billingPage({ billing: block({ balance_cents: 8000, funds_request: request() }),
+    ledger: [row({ id: '2', kind: 'payment', text: 'Payment received', detail: 'Bank transfer, 2026-1130-A', document: null, amount_cents: 8000, balance_after_cents: 8000 }),
+      row({ id: '1', kind: 'funds_requested', text: 'Funds requested', detail: '$80.00, asked by Dr. Owner', document: null, amount_cents: 0, balance_after_cents: null })],
+    funds_requests: [request()] }));
+  for (const canAct of [true, false]) {
+    const view = billing.viewMarkup({ ...page, billing: { ...page.billing, can_act: canAct } });
+    assert.doesNotMatch(view, /Waiting for the payment|once it records the payment|balance changes once/);
+    assert.match(view, /<td data-label="Payment">No payment recorded for it yet<\/td>/);
+    assert.match(view, /data-billing-notice="request"><p>CPT Studio received your practice&#x27;s request for \$80\.00 on 30 Nov 2026, 10:00 UTC\. It sends your practice the payment details\. Each payment it records shows in Account activity\.<\/p>/);
+  }
+  assert.match(billing.requestsMarkup([request({ answered: true })]), /<td data-label="Payment">Recorded<\/td>/);
 });
 
 test('an empty ledger says so', async () => {
