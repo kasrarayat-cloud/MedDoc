@@ -7,6 +7,7 @@ import os
 import threading
 import time
 import uuid
+from datetime import date, datetime, timezone as dt_timezone
 from unittest import mock
 
 from django.db import OperationalError, close_old_connections, connection, transaction
@@ -18,6 +19,10 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 Round = models.CodingRound
+
+
+def at(*parts):
+    return datetime(*parts, tzinfo=dt_timezone.utc)
 
 
 def together(*acts):
@@ -352,6 +357,167 @@ class RaceTests(TransactionTestCase):
         self.assertEqual((out.get('decide'), out.get('settle')), (decisions.REJECT, {'charged': 0, 'not_charged': 0}))
         self.assertEqual(list(models.CodeDecision.objects.filter(encounter=enc).values_list('action', flat=True)),
                          [decisions.REJECT])
+
+    # --- the sweep's bill close and overdue record under the account's lock (refutation BC-r3-1-1) ------------------
+
+    def paused_at_its_first_insert(self, table, carrying=None):
+        """An execute wrapper for the first actor's connection, and its two events: just before its first INSERT into
+        ``table`` (one whose parameters carry ``carrying``, when given) it sets ``ready`` and waits for ``go`` - its
+        transaction open and its locks held."""
+        ready, go = threading.Event(), threading.Event()
+        head = f'INSERT INTO "{table}"'.upper()
+
+        def wrapper(execute, sql, params, many, context):
+            if (not ready.is_set() and ' '.join(sql.split()).upper().startswith(head)
+                    and (carrying is None or carrying in [str(value) for value in params or ()])):
+                ready.set()
+                go.wait(25)
+            return execute(sql, params, many, context)
+        return wrapper, ready, go
+
+    def test_a_bill_closing_beside_a_settle_holding_the_accounts_lock_closes_with_its_charge(self):
+        # refutation BC-r3-1-1 (a): a monthly charge's settle holds the account's lock and has read that October's bill
+        # has no row; a sweep's close of October beside it that read the ledger before taking the lock closed it at one
+        # document, and the settle's charge then grew the closed bill (C10: a closed bill never grows)
+        october = date(2026, 10, 1)
+        account = billing.account_for(self.ws, create=True)
+        billing.change_method(account, method=billing.MONTHLY, by=self.owner)
+        first, second = self.upload(self.reviewer), self.upload(self.owner)
+        Round.objects.filter(encounter=first).update(state=Round.DONE, finished_at=at(2026, 10, 20, 12))
+        billing._settle(first.pk, now=at(2026, 10, 20, 12))  # October's bill: one $8 charge
+        Round.objects.filter(encounter=second).update(state=Round.DONE, finished_at=at(2026, 10, 31, 23, 59, 59))
+        wrapper, ready, go = self.paused_at_its_first_insert(models.LedgerEntry._meta.db_table)
+        out = {}
+
+        def settle():
+            with connection.execute_wrapper(wrapper):
+                out['settle'] = billing._settle(second.pk, now=at(2026, 10, 31, 23, 59, 59, 900000))
+
+        def close():
+            out['close'] = billing._close_bills(at(2026, 11, 1, 0, 0, 0, 100000))
+        settler = in_a_thread(settle)
+        self.assertTrue(ready.wait(25), 'the settle never reached its charge')
+        closer = in_a_thread(close)
+        waiting_on_a_lock(1, timeout=5)  # the close waits on the account's lock
+        go.set()
+        settler.join(timeout=60)
+        closer.join(timeout=60)
+        close_old_connections()
+        closed = models.MonthlyBill.objects.get(account=account, period=october)
+        on_october = next(bill for bill in billing.bills(account, now=at(2026, 11, 2)) if bill.period == october)
+        self.assertEqual((out.get('settle'), out.get('close')), ({'charged': 1, 'not_charged': 0}, 1))
+        self.assertEqual((on_october.documents, on_october.amount_cents), (2, 1600))  # the charge went on October
+        self.assertEqual((closed.documents, closed.amount_cents), (2, 1600))
+        self.assertEqual(models.AuditEvent.objects.get(event='billing.bill_closed').data,
+                         {'period': '2026-10-01', 'documents': 2, 'amount_cents': 1600})
+
+    def test_two_sweeps_at_once_record_one_overdue_bill(self):
+        # refutation BC-r3-1-1 (b): an old worker's tick paused after it read that September's bill has no overdue
+        # event; a new worker's startup sweep beside it that read before taking the account's lock recorded it too
+        # (C11: the overdue record is written once)
+        account = billing.account_for(self.ws, create=True)
+        billing.change_method(account, method=billing.MONTHLY, by=self.owner)
+        enc = self.upload(self.reviewer)
+        Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=at(2026, 9, 20, 12))
+        billing._settle(enc.pk, now=at(2026, 9, 20, 12))
+        self.assertEqual(billing._close_bills(at(2026, 10, 1, 0, 1)), 1)  # September closed: $8, unpaid
+        wrapper, ready, go = self.paused_at_its_first_insert(models.AuditEvent._meta.db_table,
+                                                             carrying='billing.bill_overdue')
+        out = {}
+
+        def tick():
+            with connection.execute_wrapper(wrapper):
+                out['tick'] = billing.sweep(at(2026, 10, 30, 0, 0, 30))  # September's pause day
+
+        def start():
+            out['start'] = billing.sweep(at(2026, 10, 30, 0, 0, 31))
+        ticker = in_a_thread(tick)
+        self.assertTrue(ready.wait(25), 'the tick never reached its overdue record')
+        starter = in_a_thread(start)
+        waiting_on_a_lock(1, timeout=5)  # the startup sweep waits on the account's lock
+        go.set()
+        ticker.join(timeout=60)
+        starter.join(timeout=60)
+        close_old_connections()
+        self.assertEqual(sorted((out['tick']['bills_overdue'], out['start']['bills_overdue'])), [0, 1])
+        self.assertEqual(list(models.AuditEvent.objects.filter(event='billing.bill_overdue')
+                              .values_list('data', flat=True)), [{'period': '2026-09-01', 'amount_cents': 800}])
+
+    # --- each writer's own lock (refutation BC-r3-1-2: only the settle's, the payment's and the bonus's were held) ----
+
+    def test_a_method_change_posted_twice_at_once_is_one_change_and_one_same_method(self):
+        account, out = billing.account_for(self.ws, create=True), []
+
+        def post():
+            try:
+                out.append(billing.change_method(billing.account_for(self.ws), method=billing.MONTHLY,
+                                                 by=self.owner).pk)
+            except billing.ActRefused as exc:
+                out.append(exc.code)
+        self.held_while_both_start(account, post, post)
+        self.assertEqual((models.LedgerEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), len(out),
+                          out.count('same_method')), (1, 2, 1), out)
+
+    def test_a_funds_request_posted_twice_at_once_with_one_client_key_answers_one_request(self):
+        account, key, out = billing.account_for(self.ws, create=True), str(uuid.uuid4()), []
+
+        def post():
+            out.append(billing.request_funds(billing.account_for(self.ws), amount_cents=4000, by=self.owner,
+                                             client_key=key).pk)
+        self.held_while_both_start(account, post, post)
+        self.assertEqual((len(out), len(set(out)), models.FundsRequest.objects.count()), (2, 1, 1), out)
+
+    def test_a_credit_limit_posted_twice_at_once_with_one_nonce_is_one_row(self):
+        account, nonce, out = billing.account_for(self.ws, create=True), str(uuid.uuid4()), []
+
+        def post():
+            out.append(billing.set_credit_limit(billing.account_for(self.ws), limit_cents=4000,
+                                                reason='practice_asked', requested_by='Dr Synthetic, by phone',
+                                                by=self.operator, nonce=nonce).pk)
+        self.held_while_both_start(account, post, post)
+        self.assertEqual((len(out), len(set(out)),
+                          models.LedgerEntry.objects.filter(kind=billing.CREDIT_LIMIT_CHANGED).count()), (2, 1, 1),
+                         out)
+
+    def test_a_refund_posted_twice_while_both_wait_on_the_lock_answers_one_refund_to_both(self):
+        # the test above (together) holds one refund row - which the unique key alone gives; here both posts wait on
+        # the account's lock, and the second answers the first's refund (the same operator, reason and Requested by)
+        enc = self.upload(self.reviewer)
+        Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=timezone.now())
+        billing.settle_soon(enc.pk)
+        account, out = billing.account_for(self.ws), []
+        charge = models.LedgerEntry.objects.get(kind=billing.DOCUMENT_CHARGE)
+
+        def post():
+            out.append(billing.refund_document(billing.account_for(self.ws), entry=charge.pk, reason='review_failed',
+                                               requested_by='Dr Synthetic, by phone', by=self.operator,
+                                               nonce=str(uuid.uuid4())).pk)
+        self.held_while_both_start(account, post, post)
+        self.assertEqual((len(out), len(set(out)), models.LedgerEntry.objects.filter(kind=billing.REFUND).count()),
+                         (2, 1, 1), out)
+
+    def test_a_payment_and_then_a_refund_on_one_bill_at_once_never_pay_it_beyond_what_it_asks(self):
+        # the race above with the payment first: a refund that read what its bill owes before its own lock reads $16
+        # owed while the payment pays all $16 - the bill then paid $16 for $8 asked, and the balance $8 short
+        account = billing.account_for(self.ws, create=True)
+        billing.change_method(account, method=billing.MONTHLY, by=self.owner)
+        documents = [self.upload(self.reviewer), self.upload(self.owner)]
+        Round.objects.filter(encounter__in=documents).update(state=Round.DONE, finished_at=timezone.now())
+        for enc in documents:
+            billing.settle_soon(enc.pk)  # $16 on this month's bill
+        charge = models.LedgerEntry.objects.filter(kind='document_charge').first()
+        acts = dict(by=self.operator, requested_by='Dr Synthetic, by phone')
+        self.held_while_both_start(
+            account,
+            lambda: billing.record_payment(account, amount_cents=1600, paid_by=billing.CHECK, reference='Check 3003',
+                                           received_on=timezone.now().date(), nonce=str(uuid.uuid4()), **acts),
+            lambda: billing.refund_document(account, entry=charge.pk, reason='review_failed', nonce=str(uuid.uuid4()),
+                                            **acts))
+        rows = list(models.LedgerEntry.objects.filter(on_bill=True))
+        asked = -sum(row.amount_cents for row in rows if row.kind in ('document_charge', 'refund'))
+        paid = sum(row.amount_cents for row in rows if row.kind == 'payment')
+        self.assertLessEqual(paid, asked)
+        self.assertEqual(billing.figures(account).balance_cents, 800)
 
 
 # --- an act and the practice's close, ordered (refutation BC-r3-1-0) ----------------------------------------------------
