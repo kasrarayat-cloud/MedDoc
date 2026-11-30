@@ -665,7 +665,10 @@ test('the upload price line names the price, how it is paid, and the server\'s f
   // bill has closed (CB-r2-2-1): an upload on 30 November whose review finishes on 1 December is on December's bill, so
   // the line names no month
   for (const one of [monthly(), monthly({ balance_cents: 1600 })]) assert.doesNotMatch(billing.priceMarkup(one), /this month/);
-  assert.match(billing.priceMarkup(monthly({ balance_cents: 1600 })), /Your balance of <b class="billing-figure" data-billing-figure="balance">\$16\.00<\/b> is used first when it covers the price\./);
+  // a balance above zero: one rule, never "It is added to your monthly bill" beside a balance that covers the price,
+  // which BC's settle then takes from the balance (CB-r4-2-2)
+  assert.equal(billing.priceMarkup(monthly({ balance_cents: 1600 })), '<p class="billing-price"><b>The price of this document is $8.00.</b> The first time one of its coding reviews finishes, it is taken from your balance of <b class="billing-figure" data-billing-figure="balance">$16.00</b> when that covers the price, and otherwise added to your monthly bill.</p>');
+  for (const balance of [1, 800, 1600]) assert.doesNotMatch(billing.priceMarkup(monthly({ balance_cents: balance })), /It is added to your monthly bill/);
   assert.match(billing.priceMarkup(block({ documents_left: 0, available_cents: 0, state: 'ok' })), /not enough for one document/);
   // the owner is told to add funds, anyone else to ask an owner; neither line is a link inside the upload dialog
   const paused = { state: 'paused', paused: 'funds', available_cents: 0, documents_left: 0, can_upload: false };
@@ -1699,7 +1702,7 @@ test('a pay-as-you-go block that still holds a prepaid document names the hold b
   // MonthlyTests.test_a_monthly_charge_never_takes_what_a_prepaid_document_holds (CB-r3-0-1). The page names the hold
   // and never subtracts it
   const holding = monthly({ balance_cents: 800, held_cents: 800, bill: bill({ documents: 0, amount_cents: 0 }) });
-  const rule = /Your balance of <b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b>, less the <b class="billing-figure" data-billing-figure="held">\$8\.00<\/b> held for running reviews, is used first when that covers the price\./;
+  const rule = /it is taken from your balance of <b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b>, less the <b class="billing-figure" data-billing-figure="held">\$8\.00<\/b> held for running reviews, when that covers the price, and otherwise added to your monthly bill\./;
   assert.match(billing.priceMarkup(holding), rule);
   const summary = billing.monthlySummary(holding);
   assert.match(summary, /<dt>Held for running reviews<\/dt><dd><b class="billing-figure" data-billing-figure="held">\$8\.00<\/b><\/dd>/);
@@ -1711,7 +1714,7 @@ test('a pay-as-you-go block that still holds a prepaid document names the hold b
   assert.doesNotMatch(billing.monthlySummary(onCredit), /used first|<dt>Balance<\/dt>/);
   // nothing held: the sentence and the figures are as before
   const plain = monthly({ balance_cents: 800, held_cents: 0 });
-  assert.match(billing.priceMarkup(plain), /Your balance of <b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b> is used first when it covers the price\./);
+  assert.match(billing.priceMarkup(plain), /it is taken from your balance of <b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b> when that covers the price, and otherwise added to your monthly bill\./);
   assert.match(billing.monthlySummary(plain), /<dl class="billing-figures"><dt>Balance<\/dt><dd><b class="billing-figure" data-billing-figure="balance">\$8\.00<\/b><\/dd><\/dl><p class="billing-small">Your balance of \$8\.00 is used first when it covers the price, before anything is added to the bill\.<\/p>/);
   assert.doesNotMatch(billing.monthlySummary(plain), /Held for running reviews|less the/);
 });

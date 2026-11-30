@@ -389,8 +389,12 @@
     let inner = `<b>The price of this document is ${escapeHtml(price)}.</b>`;
     if (block.can_upload !== true) return `<p class="billing-price">${inner}</p>`;
     if (block.method === 'monthly') {
-      inner += ' It is added to your monthly bill the first time one of its coding reviews finishes.';
-      if (block.balance_cents > 0) inner += ` ${usedFirst(block, figure)}.`;
+      // one rule, as BC's settle applies it: the balance beyond the holds when that covers the price, else the bill
+      inner += block.balance_cents > 0
+        ? ` The first time one of its coding reviews finishes, it is taken from your balance of ${figure('balance', block.balance_cents)}`
+          + (block.held_cents > 0 ? `, less the ${figure('held', block.held_cents)} held for running reviews,` : '')
+          + ' when that covers the price, and otherwise added to your monthly bill.'
+        : ' It is added to your monthly bill the first time one of its coding reviews finishes.';
     } else {
       inner += ' It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish.';
       const left = block.documents_left === 0 ? 'not enough for one document' : documentsText(block.documents_left);
