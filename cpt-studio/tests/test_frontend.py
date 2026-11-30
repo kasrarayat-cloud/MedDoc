@@ -1411,6 +1411,20 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
                         'app.js binds the close button')
 
 
+    def test_the_export_dialogs_bundle_button_wraps_so_the_dialog_fits_320_px(self):
+        # CU-r3-1-1 (WCAG 2.2 SC 1.4.10): "Download the record bundle" is a .button (white-space:nowrap), 300 px wide with the
+        # host's fallback font and 265 px with Inter, in an export dialog whose content box is 246 px in a 320 px window, so
+        # the dialog scrolled sideways (36 px and 1 px; 76 and 41 at 280 px); release 3's dialog, without the bundle, fit.
+        # There its label wraps; every other button keeps its one line
+        index = (TEMPLATES / 'index.html').read_text(encoding='utf-8')
+        self.assertTrue('<div class="export-bundle"><p>' in index and '<button type="button" class="button secondary" data-action="bundle">' in index,
+                        'the export dialog draws the bundle button in .export-bundle')
+        wraps = [found for block, selector, found in self.rules if selector == '.export-bundle .button']
+        self.assertEqual(wraps, [{'white-space': 'normal'}])
+        button = [found.get('white-space') for block, selector, found in self.rules if block == '' and selector == '.button']
+        self.assertEqual(button, ['nowrap'], 'the other buttons keep their one line')
+
+
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):
         self.node = shutil.which('node')

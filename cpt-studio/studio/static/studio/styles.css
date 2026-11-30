@@ -433,6 +433,7 @@ dialog::backdrop{background:var(--scrim)}
 .report-item.earlier small{color:var(--warn-ink)}
 .export-bundle{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding-top:14px;border-top:1px solid var(--line)}
 .export-bundle p{flex:1 1 260px;font-size:.875rem;color:var(--muted)}
+.export-bundle .button{white-space:normal}
 .about-list{display:grid;gap:10px;padding:0;list-style:none}
 .about-list li{display:flex;gap:10px;align-items:flex-start}
 .about-list svg{margin-top:2px;color:var(--ok-ink)}
