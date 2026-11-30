@@ -9968,10 +9968,12 @@ GRANT_REF_PREFIX = 'R4 grant '
 
 
 def billing_grant_ref(ctx, args) -> str:
-    """The --grant-ref of a grant: GRANT_REF_PREFIX and its nonce (billing_grant_nonce). Lane BS's command keys the
-    practice's bonus by it (uuid5 of '<reference>:<practice>'), so the approval line fixes the bonus as it fixes the
-    nonce, and the console shows "Ruled act R4 grant <nonce>" as who asked. The declaration and its commit stay in the
-    receipt (the door): '<declaration>@<commit>' is no reference the command's rule keeps ('@', and over 60)."""
+    """The --grant-ref of a grant: GRANT_REF_PREFIX and its nonce (billing_grant_nonce). Lane BS's command folds it
+    (billing_grant.folded: upper case, every space removed; its round 3, BS-r3-1-3) and keys the practice's bonus by the
+    folded form (uuid5 of '<folded reference>:<practice>'), so the approval line fixes the bonus as it fixes the nonce,
+    and the console shows "Ruled act R4GRANT<NONCE>" (the nonce upper-cased) as who asked; the receipt's grant_ref is
+    the reference as given (round 4 of lane RL, RL-r4-0-6). The declaration and its commit stay in the receipt (the
+    door): '<declaration>@<commit>' is no reference the command's rule keeps ('@', and over 60)."""
     return f'{GRANT_REF_PREFIX}{billing_grant_nonce(ctx, args)}'
 
 

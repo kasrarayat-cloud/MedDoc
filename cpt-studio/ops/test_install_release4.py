@@ -770,10 +770,11 @@ class BillingGrantTests(TemporaryDirectoryTest):
         self.assertNotIn('synthetic-secret', repr(details))
         self.assertIn('billing-grant', details['summary'])
         # the same act again under the same declaration: the same nonce, so the command writes no second bonus - lane
-        # BS's command answers the reference's bonus as already granted, exit 0 (round 3, RL-r3-0-3: its real answer)
+        # BS's command answers the reference's bonus as already granted, exit 0 (round 3, RL-r3-0-3: its real answer -
+        # round 4, RL-r4-0-6: naming the reference as it folds it, upper case with no space; nothing parses this output)
         again = GrantWorld(self.tmp, declared=self.APPROVED, output=(
-            f'Billing grant R4 grant {nonce}: a bonus of $40.00 recorded for 0 practice(s); 1 already granted by this '
-            f'reference: {WORKSPACE}.\n').encode())
+            f'Billing grant R4GRANT{nonce.upper()}: a bonus of $40.00 recorded for 0 practice(s); 1 already granted by '
+            f'this reference: {WORKSPACE}.\n').encode())
         again.run(*self.GRANT)
         self.assertEqual(again.acts(), world.acts())
         # round 1, RL-r1-0-0: nor with another reason, after an amendment moved the declaration's commit - the line
@@ -1031,6 +1032,21 @@ class InstallMdSaysTests(unittest.TestCase):
             self.assertIn(phrase, self.said)
         self.assertNotIn('so the act run again - with another reason, or after the declaration was amended and committed '
                          'again - writes no second bonus', self.said)
+
+    def test_the_console_shows_the_grant_reference_as_lane_bss_command_folds_it(self):
+        # round 4, RL-r4-0-6: lane BS's command reads --grant-ref case and spaces aside (its BS-r3-1-3) and keys,
+        # records and shows that one spelling, so the console shows "Ruled act R4GRANT<NONCE>" - never the "Ruled act R4
+        # grant <nonce>" this file and billing_grant_ref's docstring said - while the receipt keeps the reference as given
+        for phrase in ("the command reads it case and spaces aside (lane BS's round 3, BS-r3-1-3: upper case, every "
+                       "space removed) and keys the practice's bonus by that one spelling",
+                       'show that spelling, with the nonce upper-cased: "Ruled act R4GRANT<NONCE>" as who asked',
+                       'The receipt keeps the reference as given, with the nonce in lower case'):
+            self.assertIn(phrase, self.said)
+        self.assertNotIn('console shows "Ruled act R4 grant <nonce>" as who asked', self.said)
+        said = ' '.join(install.billing_grant_ref.__doc__.split())
+        self.assertIn('the console shows "Ruled act R4GRANT<NONCE>" (the nonce upper-cased) as who asked', said)
+        self.assertIn("uuid5 of '<folded reference>:<practice>'", said)
+        self.assertNotIn('Ruled act R4 grant <nonce>', said)
 
     def test_the_migration_gate_reads_only_the_plain_shape_makemigrations_writes(self):
         # round 4, RL-r4-0-2: the image phase's gate passed over every statement of a migration file but its plain
