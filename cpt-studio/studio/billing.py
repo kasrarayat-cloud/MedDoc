@@ -454,16 +454,22 @@ def _replayed(idem_key: str, account, kind: str, **act):
     return found
 
 
-def _ledger_groups(account_id) -> list:
+def _ledger_groups(account_id, *, held: bool = False) -> list:
     """One statement: the account's ledger summed by (on a bill, the bill's month) - each group's total, its payments,
     its charges' stored prices and the stored prices of the charges its refund rows refund, and its charge and refund
-    rows counted."""
-    return list(models.LedgerEntry.objects.filter(account_id=account_id).order_by().values('on_bill', 'bill_period')
-                .annotate(total=Sum('amount_cents'), paid=Sum('amount_cents', filter=Q(kind=PAYMENT)),
-                          charged=Sum('amount_cents', filter=Q(kind=DOCUMENT_CHARGE)),
-                          refunded=Sum('refund_of__amount_cents', filter=Q(kind=REFUND)),
-                          charges=Count('id', filter=Q(kind=DOCUMENT_CHARGE)),
-                          refunds=Count('id', filter=Q(kind=REFUND))))
+    rows counted; with ``held``, each group also carries the account's hold ('held'), read in this same statement - one
+    snapshot, so a charge committed between two reads is never counted both held and charged, nor neither
+    (refutation BC-r1-1-2)."""
+    query = (models.LedgerEntry.objects.filter(account_id=account_id).order_by().values('on_bill', 'bill_period')
+             .annotate(total=Sum('amount_cents'), paid=Sum('amount_cents', filter=Q(kind=PAYMENT)),
+                       charged=Sum('amount_cents', filter=Q(kind=DOCUMENT_CHARGE)),
+                       refunded=Sum('refund_of__amount_cents', filter=Q(kind=REFUND)),
+                       charges=Count('id', filter=Q(kind=DOCUMENT_CHARGE)),
+                       refunds=Count('id', filter=Q(kind=REFUND))))
+    if held:
+        query = query.annotate(held=Subquery(_held_documents(account_id).order_by().values('account_id')
+                                             .annotate(total=Sum('price_cents')).values('total')))
+    return list(query)
 
 
 def _held_documents(account_id):
@@ -482,6 +488,13 @@ def _held_documents(account_id):
 
 def _held_cents(account_id) -> int:
     return _held_documents(account_id).aggregate(total=Sum('price_cents'))['total'] or 0
+
+
+def _held_with(groups, held_before: int) -> int:
+    """The hold read in the ledger's own statement (_ledger_groups(held=True)); for a ledger with no row yet, the hold
+    read in the statement before it - a ledger row is never updated or deleted, so a ledger empty at the second read
+    was empty at the first: nothing was charged between the two."""
+    return (groups[0]['held'] or 0) if groups else held_before
 
 
 def _bill(period: date, documents: int, amount: int, paid: int, now: datetime) -> Bill:
@@ -586,17 +599,21 @@ def account_for(workspace, *, create: bool = False, lock: bool = False):
 
 
 def figures(account, *, now: Optional[datetime] = None) -> Figures:
-    """The account's Figures at ``now``, in at most two statements (the session block's budget). ``account`` None, or
-    never saved, is a practice with no account yet: a prepaid account with nothing on it, read in no statement."""
+    """The account's Figures at ``now``, in at most two statements (the session block's budget) - the hold, then the
+    ledger with the hold again, so every figure is the ledger statement's one snapshot. ``account`` None, or never
+    saved, is a practice with no account yet: a prepaid account with nothing on it, read in no statement."""
     now = _utc(now)
     if _new(account):
         return _figures(account, [], 0, now)
-    return _figures(account, _ledger_groups(account.pk), _held_cents(account.pk), now)
+    held = _held_cents(account.pk)  # the hold first; the ledger's statement reads it again, in its own snapshot
+    groups = _ledger_groups(account.pk, held=True)
+    return _figures(account, groups, _held_with(groups, held), now)
 
 
 def figures_for(workspace, *, now: Optional[datetime] = None) -> tuple:
     """(the practice's BillingAccount or None, its Figures) in at most two statements - the account with its hold, then
-    its ledger - for a caller holding only the practice (the session block). Reads nothing more for no account."""
+    its ledger with the hold again, so the money figures are the second statement's one snapshot - for a caller
+    holding only the practice (the session block). Reads nothing more for no account."""
     now = _utc(now)
     held = (_held_documents(OuterRef('pk')).order_by().values('account_id').annotate(total=Sum('price_cents'))
             .values('total'))
@@ -604,7 +621,8 @@ def figures_for(workspace, *, now: Optional[datetime] = None) -> tuple:
                .annotate(held_total=Subquery(held)).first())
     if account is None:
         return None, _figures(None, [], 0, now)
-    return account, _figures(account, _ledger_groups(account.pk), account.held_total or 0, now)
+    groups = _ledger_groups(account.pk, held=True)  # the hold again, in the ledger's own snapshot
+    return account, _figures(account, groups, _held_with(groups, account.held_total or 0), now)
 
 
 def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PAGE) -> tuple:

@@ -37,6 +37,30 @@ def together(*acts):
     return results
 
 
+class Between:
+    """An execute wrapper for the reader's connection: just before the reader's statement number ``at`` is sent,
+    ``act`` runs in a thread of its own (its own connection) and is waited for - a write committed between two of
+    the reader's statements, forced at the database boundary with nothing in studio.billing patched."""
+
+    def __init__(self, at, act):
+        self.at, self.act, self.sent, self.error = at, act, 0, None
+
+    def __call__(self, execute, sql, params, many, context):
+        self.sent += 1
+        if self.sent == self.at:
+            def run():
+                try:
+                    self.act()
+                except Exception as exc:  # noqa: BLE001 - reported by the test
+                    self.error = exc
+                finally:
+                    connection.close()
+            thread = threading.Thread(target=run)
+            thread.start()
+            thread.join(30)
+        return execute(sql, params, many, context)
+
+
 @override_settings(BILLING='enforce')
 class RaceTests(TransactionTestCase):
     def setUp(self):
@@ -102,3 +126,23 @@ class RaceTests(TransactionTestCase):
         together(post, post)
         self.assertEqual(models.LedgerEntry.objects.filter(kind='refund').count(), 1)
         self.assertEqual(billing.figures(account).balance_cents, 0)
+
+    def test_a_read_of_the_figures_is_one_state_though_a_charge_commits_between_its_two_statements(self):
+        # refutation BC-r1-1-2: the hold and the ledger were two snapshots, so a charge committed between them was
+        # counted held and charged at once (the session block read "paused"), or neither
+        account = billing.account_for(self.ws, create=True)
+        fields = ('balance_cents', 'held_cents', 'credit_used_cents', 'available_cents', 'state', 'paused')
+        shown = lambda figures: tuple(getattr(figures, name) for name in fields)  # noqa: E731
+        for name, read in (('figures_for', lambda: billing.figures_for(self.ws)[1]),
+                           ('figures', lambda: billing.figures(account))):
+            enc = self.upload(self.reviewer)
+            Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=timezone.now())
+            before = shown(billing.figures(account))
+            between = Between(2, lambda: billing.settle_soon(enc.pk))
+            with connection.execute_wrapper(between):
+                seen = shown(read())
+            after = shown(billing.figures(account))
+            with self.subTest(read=name):
+                self.assertIsNone(between.error)
+                self.assertNotEqual(before, after)  # the charge did land between the two statements
+                self.assertIn(seen, (before, after))
