@@ -50,7 +50,8 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   is written done, whatever its number or what it holds (codes, questions or none found). Every failed or cancelled
   round before that writes one not-charged row (amount 0: failed, stopped by a member, or interrupted) - a round
   cancelled and then resumed keeps its first run's end, from the code jobs made in its life, whenever its settle ran
-  and whatever the round is now (refutation BC-r3-2-0). Later rounds are free and write nothing. A document with no BillableDocument is never charged. A document destroyed before its
+  and whatever the round is now (refutation BC-r3-2-0). Later rounds are free and write nothing. A document with no
+  BillableDocument is never charged. A document destroyed before its
   charge row was written is charged all the same, from the coding.round_done audit row its disposal kept
   (refutations BC-r2-0-0, BC-r2-1-0, BC-r2-3-2); a not-charged row it never got stays unwritten (its ending went
   with its rounds and jobs - amount 0, no money).
@@ -700,8 +701,8 @@ def _with_document(query, keep=DOCUMENT_COLUMNS):
 
 def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PAGE) -> tuple:
     """(one page of the account's ledger, newest first - LedgerEntry rows with the funds request and the encounter
-    loaded, of the encounter only PAGE_DOCUMENT_COLUMNS, each with ``balance_after_cents``: the balance once that row was
-    written - and the cursor of the next page or None); ``before`` is a cursor this function gave (studio.paging's
+    loaded, of the encounter only PAGE_DOCUMENT_COLUMNS, each with ``balance_after_cents``: the balance once that row
+    was written - and the cursor of the next page or None); ``before`` is a cursor this function gave (studio.paging's
     form): an unreadable one reads nothing."""
     from . import paging  # here: the import list at the top is the contract's
 

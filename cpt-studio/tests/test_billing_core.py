@@ -1782,8 +1782,8 @@ class ResumedBeforeItsSettleTests(r.CustomerCase, TestCase):
 
     def resume(self, enc):
         self.post(enc, 'resume', 201)
-        self.assertEqual((Round.objects.get(encounter=enc, number=1).state, Round.objects.filter(encounter=enc).count()),
-                         (Round.QUEUED, 1))
+        self.assertEqual((Round.objects.get(encounter=enc, number=1).state,
+                          Round.objects.filter(encounter=enc).count()), (Round.QUEUED, 1))
 
     def stop(self, enc):
         self.post(enc, 'stop', 200)
@@ -1818,8 +1818,8 @@ class ResumedBeforeItsSettleTests(r.CustomerCase, TestCase):
         self.resume(on_time)
         self.finish(on_time)
         self.billing_returns()
-        self.assertEqual(self.ledger(on_time), ([('not_charged', 0, 'interrupted', 1), ('document_charge', -800, '', 1)],
-                                                ['interrupted']))
+        self.assertEqual(self.ledger(on_time), ([('not_charged', 0, 'interrupted', 1),
+                                                 ('document_charge', -800, '', 1)], ['interrupted']))
         off = self.uploaded()  # the cancel and the Resume in a billing-off window, done once billing is back
         with override_settings(BILLING='off'):
             self.worker_stops_mid_stage(off)
