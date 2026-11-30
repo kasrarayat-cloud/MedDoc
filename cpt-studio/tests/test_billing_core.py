@@ -685,6 +685,48 @@ class ActTests(BillingCase):
             with self.assertRaises(ValueError):
                 shape()
 
+    def test_a_nonce_already_used_for_one_act_is_refused_for_another_and_writes_nothing(self):
+        # refutation BC-r1-0-5: a second payment, bonus or limit under an earlier act's nonce, with other money or
+        # terms, was answered as the earlier act replayed - and the money received never entered the ledger
+        account = billing.account_for(self.ws, create=True)
+        self.monthly()
+        with now_at(2026, 11, 20, 12):
+            for _ in range(2):
+                self.end(self.upload(), Round.DONE)  # $16 on November's bill: a payment of $20 splits
+        payment_nonce, bonus_nonce, limit_nonce = (str(uuid.uuid4()) for _ in range(3))
+        with now_at(2026, 11, 21, 9):
+            first = self.pay(2000, nonce=payment_nonce)
+            self.assertEqual(len(first.parts), 2)
+            self.assertTrue(self.pay(2000, nonce=payment_nonce).replayed)  # the same act again: its rows
+            self.assertTrue(self.pay(2000, nonce=payment_nonce, reference='  Check 1001 ').replayed)  # padded alike
+            billing.give_bonus(account, amount_cents=800, reason='goodwill', note='', by=self.operator,
+                               requested_by='Dr Synthetic, by phone', nonce=bonus_nonce)
+            billing.set_credit_limit(account, limit_cents=0, reason='late_payments', by=self.operator,
+                                     requested_by='Dr Synthetic, by phone', nonce=limit_nonce)
+            rows, events = Ledger.objects.count(), models.AuditEvent.objects.count()
+            others = [
+                lambda: self.pay(40000, nonce=payment_nonce),
+                lambda: self.pay(2000, nonce=payment_nonce, paid_by=billing.BANK_TRANSFER),
+                lambda: self.pay(2000, nonce=payment_nonce, reference='Check 2002'),
+                lambda: self.pay(2000, nonce=payment_nonce, received_on=date(2026, 11, 20)),
+                lambda: self.pay(2000, nonce=payment_nonce, requested_by='Someone else'),
+                lambda: billing.give_bonus(account, amount_cents=8000, reason='goodwill', note='', by=self.operator,
+                                           requested_by='Dr Synthetic, by phone', nonce=bonus_nonce),
+                lambda: billing.give_bonus(account, amount_cents=800, reason='service_down', note='', by=self.operator,
+                                           requested_by='Dr Synthetic, by phone', nonce=bonus_nonce),
+                lambda: billing.give_bonus(account, amount_cents=900, reason='trial', note='', by=self.operator,
+                                           requested_by='Dr Synthetic, by phone', nonce=bonus_nonce),
+                lambda: billing.set_credit_limit(account, limit_cents=40000, reason='late_payments', by=self.operator,
+                                                 requested_by='Dr Synthetic, by phone', nonce=limit_nonce),
+                lambda: billing.set_credit_limit(account, limit_cents=None, reason='late_payments', by=self.operator,
+                                                 requested_by='Dr Synthetic, by phone', nonce=limit_nonce),
+            ]
+            for index, act in enumerate(others):
+                with self.subTest(other=index), self.assertRaisesMessage(ValueError, 'That key names another act.'):
+                    act()
+            self.assertEqual((Ledger.objects.count(), models.AuditEvent.objects.count()), (rows, events))
+            self.assertEqual(self.figs().credit_limit_cents, 0)
+
     def test_a_closed_practice_changes_by_no_act_and_reads_on(self):
         account = billing.account_for(self.ws, create=True)
         self.bonus(800)

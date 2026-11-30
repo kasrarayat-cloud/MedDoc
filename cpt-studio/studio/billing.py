@@ -428,11 +428,14 @@ def _write(account, *, kind: str, amount_cents: int, idem_key: str, actor=None, 
                                              **fields)
 
 
-def _replayed(idem_key: str, account, kind: str):
+def _replayed(idem_key: str, account, kind: str, **act):
     """The row an earlier call with this key wrote (the same act posted twice), or None. A key that names another
-    account's or another kind's row is no replay: ValueError."""
+    account's or another kind's row, or a row whose fields are not ``act``'s - the key reused for another act: another
+    amount, way, reference, day, reason, note, limit, request, Requested by or operator (refutation BC-r1-0-5: it was
+    answered as the earlier act, and the money of the second never entered the ledger) - is no replay: ValueError."""
     found = models.LedgerEntry.objects.filter(idem_key=idem_key).first()
-    if found is not None and (found.account_id != account.pk or found.kind != kind):
+    if found is not None and (found.account_id != account.pk or found.kind != kind
+                              or any(getattr(found, name) != value for name, value in act.items())):
         raise ValueError('That key names another act.')
     if found is not None:
         found.replayed = True
@@ -713,10 +716,14 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
         locked = _locked(account)
-        earlier = _replayed(key, locked, PAYMENT)
+        earlier = _replayed(key, locked, PAYMENT, paid_by=paid_by, reference=text, received_on=received_on,
+                            requested_by=requested_by, funds_request_id=getattr(funds_request, 'pk', None),
+                            actor_id=getattr(by, 'pk', None))
         if earlier is not None:  # the same payment posted again: its rows, as the first call wrote them
             earlier.parts = sorted(models.LedgerEntry.objects.filter(Q(idem_key=key) | Q(idem_key__startswith=f'{key}:')),
                                    key=lambda row: 1 if row.idem_key == key else int(row.idem_key.rsplit(':', 1)[1]))
+            if sum(part.amount_cents for part in earlier.parts) != amount_cents:  # its first row is one part only
+                raise ValueError('That key names another act.')
             return earlier
         if _closed(locked):
             raise ActRefused('closed')
@@ -765,7 +772,8 @@ def give_bonus(account, *, amount_cents: int, reason: str, note: str, requested_
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
         locked = _locked(account)
-        earlier = _replayed(key, locked, BONUS)
+        earlier = _replayed(key, locked, BONUS, amount_cents=amount_cents, reason=reason, note=note,
+                            requested_by=requested_by, actor_id=getattr(by, 'pk', None))
         if earlier is not None:
             return earlier
         if _closed(locked):
@@ -838,7 +846,8 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
         locked = _locked(account)
-        earlier = _replayed(key, locked, CREDIT_LIMIT_CHANGED)
+        earlier = _replayed(key, locked, CREDIT_LIMIT_CHANGED, limit_cents=limit_cents, reason=reason,
+                            requested_by=requested_by, actor_id=getattr(by, 'pk', None))
         if earlier is not None:
             return earlier
         if _closed(locked):
