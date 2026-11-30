@@ -127,6 +127,19 @@ class ScriptRuleTests(SimpleTestCase):
         addresses = set(re.findall(r"""['"`](/[^'"`$\s]*)""", script))
         self.assertEqual(addresses - {'/'}, BILLING_ADDRESSES)
 
+    def test_the_script_declares_no_name_in_the_pages_global_scope(self):
+        # app.js and billing.js are classic scripts sharing one global scope (CONTRACT D): CU's guard (tests.test_frontend,
+        # "the billing script declares none of the page's top-level names") reads a declaration at the start of a line
+        # as one in that scope. Every name here stays in one block, under 'use strict' (so its functions stay in it too):
+        # the only lines at the left margin are the directive, the header's comments and the block's two braces
+        script = source(SCRIPT)
+        self.assertEqual(re.findall(r'(?m)^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)', script), [])
+        self.assertTrue(script.startswith("'use strict';\n"))
+        self.assertEqual(re.findall(r'(?m)^[^\s/].*$', script), ["'use strict';", '{', '}'])
+        # the reader is shown on its own cases: a declaration at the margin is read, one indented in a block is not
+        self.assertEqual(re.findall(r'(?m)^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)',
+                                    'const SLOTS = 1;\nasync function setBusy() {}\n{\n  const kept = 1;\n}\n'), ['SLOTS', 'setBusy'])
+
     def test_the_script_keeps_nothing_in_the_browser(self):
         script = source(SCRIPT)
         for store in ('localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'caches.', 'openDatabase', 'serviceWorker'):

@@ -1432,6 +1432,27 @@ test('a block that cannot be read draws no figure in any place', () => {
   }
 });
 
+test('the script declares no name in the page\'s one global scope, so it runs beside app.js', () => {
+  // app.js and billing.js are classic scripts sharing one global scope (CONTRACT D): a name of the page declared again at
+  // this file's top level is a SyntaxError that stops it before it runs, and a function declared again in sloppy code
+  // replaces the page's own. CU's guard (tests.test_frontend) found eleven of app.js's names declared here, and the
+  // verifier of CB-r2-1-3 saw Chromium refuse the file ("Identifier 'SLOTS' has already been declared")
+  const vm = require('node:vm');
+  const read = name => fs.readFileSync(path.join(ROOT, 'studio', 'static', 'studio', name), 'utf8');
+  const topLevel = text => [...text.matchAll(/^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)/gm)].map(match => match[1]);
+  // the page's own names: every one app.js declares at its top level, and SLOTS (lane CU's app.js declares it too)
+  const names = [...new Set([...topLevel(read('app.js')), 'SLOTS'])];
+  assert.ok(names.length > 300 && names.includes('escapeHtml') && names.includes('UUID'), names.length);
+  const page = vm.createContext({});
+  vm.runInContext(names.map(name => `var ${name} = 'page';`).join('\n'), page, { filename: 'the page' });
+  vm.runInContext(read('billing.js'), page, { filename: 'billing.js' });
+  assert.deepEqual(vm.runInContext(`[${names.join(', ')}].filter(value => value !== 'page').length`, page), 0, 'every name of the page is its own still');
+  // and none of its own is left in that scope, so a later script may declare any of them
+  for (const name of ['createBilling', 'BILLING_URL', 'money', 'readBlock', 'noticesMarkup', 'KNOW']) {
+    assert.equal(vm.runInContext(`typeof ${name}`, page), 'undefined', name);
+  }
+});
+
 test('the script does nothing without the page\'s registry', () => {
   for (const registry of [undefined, null, {}, { api() {}, session() {} }]) {
     const instance = billing.createBilling({ registry, document: { addEventListener() { throw new Error('touched'); } }, location: { hash: '' } });
