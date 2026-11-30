@@ -635,7 +635,8 @@
     const state = {
       registry: isRegistry(registry) ? registry : null,
       block: null, blockKey: 'off', version: 0, drawn: new WeakMap(), observer: null, registered: false, practice: null,
-      lastSession: null,
+      // elsewhere: a practice a billing answer named that the page does not show (CB-r3-1-1)
+      lastSession: null, elsewhere: null,
       view: { serial: 0, slot: null, page: null, rows: [], next: null, workspace: null, more: false, drawnFor: null, reloadedFor: null, bills: false },
       funds: { dialog: null, busy: false, key: null, keys: new Map(), chosen: null },
       method: { busy: false },
@@ -738,6 +739,7 @@
       const practice = typeof id === 'string' && id ? id : null;
       const moved = Boolean(practice && state.practice && practice !== state.practice);
       if (practice) state.practice = practice;
+      if (practice && practice === state.elsewhere) state.elsewhere = null;
       if (moved) leavePractice();
       const serial = state.view.serial;
       setBlock(isObject(session) ? session.billing : null);
@@ -757,6 +759,12 @@
     function forgetKeys() {
       state.funds.key = null;
       state.funds.keys.clear();
+    }
+
+    // an answer naming another practice: the server serves that one now (C22)
+    function movedAway(practice) {
+      state.elsewhere = practice;
+      leavePractice();
     }
 
     function leavePractice() {
@@ -814,9 +822,11 @@
       }
       const shown = shownPractice();
       if (typeof shown === 'string' && shown && pageRead.workspace !== shown) {
+        movedAway(pageRead.workspace);
         drawView(messageMarkup(OTHER_PRACTICE_TEXT));
         return;
       }
+      state.elsewhere = null;
       Object.assign(view, { page: pageRead, rows: pageRead.ledger, next: pageRead.next, workspace: pageRead.workspace, more: false });
       setBlock(pageRead.billing, { fromView: true });
       view.drawnFor = state.blockKey;
@@ -851,6 +861,7 @@
       }
       const pageRead = readPage(answer.body);
       if (!pageRead || pageRead.workspace !== view.workspace) {
+        if (pageRead) movedAway(pageRead.workspace);
         drawView(messageMarkup(pageRead ? OTHER_PRACTICE_TEXT : UNREADABLE_TEXT, !pageRead));
         return;
       }
@@ -882,7 +893,7 @@
     // Add funds: an owner of a prepaid practice only, as the server's block says
     function openFunds() {
       const block = state.block;
-      if (!isBlock(block) || !prepaidOwner(block)) return false;
+      if (state.elsewhere || !isBlock(block) || !prepaidOwner(block)) return false;
       const dialog = fundsDialog();
       if (!dialog) return false;
       const funds = state.funds;
@@ -933,7 +944,7 @@
       const funds = state.funds;
       if (funds.busy) return;
       const block = state.block;
-      if (!isBlock(block) || !prepaidOwner(block)) return;
+      if (state.elsewhere || !isBlock(block) || !prepaidOwner(block)) return;
       const cents = chosenCents(form, block);
       if (cents === null) {
         showFormText(form, '.billing-error', AMOUNT_HELP);
@@ -955,7 +966,7 @@
       showFormText(form, '.billing-status', '');
       // the page moved to another practice while the request was sent (the move waited for its answer): what was written
       // for the first practice is forgotten and its dialog closed, so nothing of it is ever sent for the second
-      if (state.practice !== practice) leavePractice();
+      if (state.practice !== practice || state.elsewhere) leavePractice();
       const request = answer.body?.funds_request;
       const confirmed = (answer.status === 201 || answer.status === 200) && readRequest(request) !== null
         && typeof answer.body?.message === 'string' && answer.body.message.trim() !== '';

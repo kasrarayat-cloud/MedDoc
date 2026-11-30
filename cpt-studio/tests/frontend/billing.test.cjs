@@ -1167,6 +1167,84 @@ test('a session of another practice reads the Billing view again, even when the 
   assert.match(slot.innerHTML, /The other practice/);
 });
 
+test('an answer naming another practice closes a request being written and forgets its keys: nothing more is opened or sent', async () => {
+  // the member's access moved on the server (it serves another of their practices now) while the page still shows the
+  // first: GET /api/billing names the other practice, and a request written for the first is never sent for it, with
+  // a kept key or a new one (CB-r3-1-1)
+  const other = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
+  const ui = harness({ hash: '#billing', answers: [{ offline: true }, { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) },
+    { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm());  // its answer is lost: its key is kept
+  assert.equal(ui.instance.state.funds.keys.size, 1);
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /This page shows another practice than the one you are signed in to\./);
+  assert.equal(ui.appended[0].open, false, 'the dialog written for the practice shown is closed');
+  assert.deepEqual([ui.instance.state.funds.keys.size, ui.instance.state.funds.key], [0, null]);
+  assert.equal(ui.instance.openFunds(), false, 'not opened again');
+  await ui.instance.submitFunds(fakeForm());
+  assert.equal(ui.calls.filter(call => call.options?.method === 'POST').length, 1, 'nothing more is sent');
+  // a session of the practice served ends it at once: the page shows that practice, whose owner may then ask
+  ui.setSession(other);
+  ui.push(other);
+  assert.equal(ui.instance.openFunds(), true, 'opened before the view is read again');
+  await settle();
+});
+
+test('the server\'s 409 for a key of another practice, its re-read naming that practice, closes the dialog with the sentence; Send sends nothing', async () => {
+  const sentence = 'That request was made for another practice. Reload the page and try again.';
+  const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { offline: true },
+    { status: 409, body: { error: sentence, details: {} } }, { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+  ui.instance.start();
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  ui.instance.openFunds();
+  const form = fakeForm();
+  await ui.instance.submitFunds(form);  // lost: the key is kept
+  await ui.instance.submitFunds(form);  // the kept key, after the member's access moved: 409, and the view is read again
+  const posts = () => ui.calls.filter(call => call.options?.method === 'POST');
+  assert.equal(posts()[1].options.json.client_key, posts()[0].options.json.client_key);
+  assert.match(slot.innerHTML, /This page shows another practice/);
+  assert.equal(ui.appended[0].open, false);
+  assert.deepEqual(ui.toasts, [sentence], 'the sentence is the toast once the dialog closed');
+  await ui.instance.submitFunds(fakeForm());
+  assert.equal(posts().length, 2, 'no third request, with a new key or any');
+});
+
+test('a later page naming another practice closes the dialog too, one learned mid-send closes it at the answer, and an answer naming the page\'s practice ends it', async () => {
+  const later = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ next: 'c1' }) }, { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) },
+    { status: 200, body: billingPage() }] });
+  later.instance.start();
+  const slot = fakeElement();
+  await later.views.get('billing').render(slot);
+  later.instance.openFunds();
+  await later.instance.moreActivity(fakeElement());
+  assert.equal(later.appended[0].open, false);
+  assert.equal(later.instance.openFunds(), false);
+  // the server serves the page's practice again (the member's access to it was turned on again): the view says so
+  await later.instance.renderView(slot);
+  assert.equal(later.instance.openFunds(), true);
+  // a re-read of the view while a request is sent: the request is not closed under it, its answer closes the dialog
+  let release;
+  const sent = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { offline: true, wait: new Promise(resolve => { release = resolve; }) },
+    { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+  sent.instance.start();
+  const place = fakeElement();
+  await sent.views.get('billing').render(place);
+  sent.instance.openFunds();
+  const sending = sent.instance.submitFunds(fakeForm());
+  await settle();
+  await sent.instance.renderView(place);
+  assert.equal(sent.appended[0].open, true, 'a request being sent is not closed under it');
+  release();
+  await sending;
+  assert.equal(sent.appended[0].open, false);
+  assert.equal(sent.instance.state.funds.keys.size, 0);
+  assert.equal(sent.toasts.length, 1, 'its answer is the toast');
+});
+
 test('only a prepaid practice\'s owner opens Add funds', () => {
   for (const [value, opens] of [[block(), true], [block({ can_act: false }), false], [monthly(), false], [null, false], ['broken', false]]) {
     const ui = harness({ start: session(value) });
