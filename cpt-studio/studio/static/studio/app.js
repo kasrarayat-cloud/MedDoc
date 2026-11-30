@@ -2537,7 +2537,7 @@ async function showList(name, serial) {
   drawTable(listBody(name, page.rows, state.listView, state.session?.counts?.states));
   if ($('#listDescription')) $('#listDescription').textContent = listDescription(name, page.total ?? listRows(name, page.rows).length, state.listView);
   if ($('#recentInvite')) $('#recentInvite').innerHTML = inviteMarkup(page.rows);
-  if (page.total !== null && name !== 'workspace' && list.address === LIST_ADDRESS[name]) setCount(name === 'queue' ? '#queueCount' : '#documentsCount', page.total);
+  if (page.total !== null && name !== 'workspace' && listAddress(name, { state: state.listView.state }) === LIST_ADDRESS[name]) setCount(name === 'queue' ? '#queueCount' : '#documentsCount', page.total);
   watchListEnd(list);
   drawListMore();
   applySearch();

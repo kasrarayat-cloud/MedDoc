@@ -10198,8 +10198,21 @@ test('R4 (CU): a filtered list\'s total is never written as the practice\'s coun
       app.state.listView = { state: '', sort: 'title' };
       app.state.routeSerial = 35;
       await app.showList('documents', 35);
-      assert.equal(element('#documentsCount').textContent, '', 'a sort is not the practice\'s list either');
+      // CU-r2-0-1: a sort changes the order only, so its total is the whole list's - the menu's number, as the
+      // description says (round 2 moved this pin: it had held the menu at the session's number beside it)
+      assert.equal(element('#documentsCount').textContent, '117', 'a sort alone is the whole list: its total is the menu\'s number');
       assert.equal(element('#listDescription').textContent, '117 synthetic documents in this workspace.', 'a sort alone is the whole list');
+      // a status filter with a sort is still that status's: the menu keeps its number
+      element('#documentsCount').textContent = '';
+      app.state.listView = { state: 'ready', sort: 'title' };
+      app.state.routeSerial = 36;
+      await app.showList('documents', 36);
+      assert.equal(element('#documentsCount').textContent, '', 'a filter and a sort');
+      // the queue's total is the queue's menu number, whatever the documents list holds chosen (kept across routes)
+      element('#queueCount').textContent = '';
+      app.state.routeSerial = 37;
+      await app.showList('queue', 37);
+      assert.equal(element('#queueCount').textContent, String(many.filter(app.inQueue).length), 'the queue, a documents filter held');
     } finally {
       app.state.listView = saved;
     }
