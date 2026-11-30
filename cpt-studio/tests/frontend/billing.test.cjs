@@ -2084,6 +2084,36 @@ test('the words no practice reads: no card, no payment company, no cost, no prev
   assert.deepEqual(found, []);
 });
 
+test('the two method cards state the rules the server applies: below zero on credit, and the balance first', () => {
+  // the lead's R4-3: a prepaid balance may go below zero, down to its credit limit; lane BC: a pay-as-you-go document
+  // is taken from the balance when what it holds beyond the holds covers the price, else added to the bill
+  // (CB-r3-2-4, CB-r3-0-1). The cards say so beside the summary that does, never an absolute "You pay before."
+  const words = (one, method) => new RegExp(`data-billing-method="${method}">.*?<p class="billing-small">([^<]*)</p>`)
+    .exec(billing.methodsMarkup(one))[1];
+  const credit = 'You pay before, though your balance may go below zero, down to your credit limit. ';
+  const first = 'Each document is added to a monthly bill, which closes at the end of each month (UTC). Your balance, less anything held for running reviews, is used first when that covers the price, before anything is added to the bill.';
+  // (a) a new prepaid practice, nothing paid: $16.00 available on the tier's limit, and after both documents -$16.00
+  const fresh = block({ balance_cents: 0, held_cents: 0, credit_limit_cents: 1600, available_cents: 1600, documents_left: 2, state: 'low' });
+  const spent = block({ balance_cents: -1600, held_cents: 0, credit_limit_cents: 1600, credit_used_cents: 1600, available_cents: 0,
+    documents_left: 0, state: 'paused', paused: 'funds', can_upload: false });
+  for (const one of [fresh, spent, block()]) assert.ok(words(one, 'prepaid').startsWith(credit), words(one, 'prepaid'));
+  // an own $0 limit (no document admitted under it goes below zero, C52), and a monthly practice (shown no limit, C8)
+  for (const one of [block({ held_cents: 0, credit_limit_cents: 0, available_cents: 4000, documents_left: 5 }), monthly(), monthly({ balance_cents: 1600 })]) {
+    assert.ok(words(one, 'prepaid').startsWith('You pay before. Each payment'), words(one, 'prepaid'));
+    assert.doesNotMatch(words(one, 'prepaid'), /may go below zero|credit/);
+  }
+  // (b) a monthly practice with a $16.00 bonus, one still holding a prepaid document, and every other block
+  for (const one of [monthly({ balance_cents: 1600, bill: bill({ documents: 0, amount_cents: 0 }) }), monthly({ balance_cents: 800, held_cents: 800 }),
+    monthly(), fresh, block()]) assert.equal(words(one, 'monthly'), `You pay after. ${first}`);
+  // in the views the finding names, the card and the summary beside it now say one rule
+  const view = one => domTexts(billing.viewMarkup(billing.readPage(billingPage({ billing: one })))).join(' ');
+  assert.match(view(fresh), /Your balance may go below zero, down to your credit limit[^]*You pay before, though your balance may go below zero/);
+  const bonus = view(monthly({ balance_cents: 1600, bill: bill({ documents: 0, amount_cents: 0 }) }));
+  assert.match(bonus, /Your balance of \$16\.00 is used first when it covers the price, before anything is added to the bill\./);
+  assert.ok(bonus.includes(first), bonus);
+  assert.doesNotMatch(bonus, /each month \(UTC\)\.(?! Your balance, less anything held)/);
+});
+
 test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing-spec Appendix A, R4-5, R4-7)', () => {
   const all = everyMarkup().map(markup => domTexts(markup).join(' ')).join('\n');
   const covered = [

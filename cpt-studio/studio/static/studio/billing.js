@@ -465,10 +465,14 @@
     };
     return '<section class="billing-methods" aria-labelledby="billingMethodsTitle"><h2 id="billingMethodsTitle">How you pay</h2>'
       + '<p class="billing-small">The price is the same with both. You choose when you pay.</p>'
-      + card('prepaid', 'You pay before. Each payment CPT Studio records first repays what your balance is below zero, then any '
+      // the prepaid summary's rule: below zero only while prepaid with a limit above $0 (no limit is shown a monthly one)
+      + card('prepaid', 'You pay before' + (block.method === 'prepaid' && block.credit_limit_cents > 0
+        ? ', though your balance may go below zero, down to your credit limit' : '') + '. Each payment CPT Studio records first repays what your balance is below zero, then any '
         + 'monthly bill still owed, and the rest goes to your balance. Each document takes its price from the balance. Uploads '
         + 'pause when what is available is below the price of one document.')
-      + card('monthly', 'You pay after. Each document is added to a monthly bill, which closes at the end of each month (UTC).')
+      + card('monthly', 'You pay after. Each document is added to a monthly bill, which closes at the end of each month (UTC). '
+        + 'Your balance, less anything held for running reviews, is used first when that covers the price, before anything is '
+        + 'added to the bill.')
       + '</section>';
   }
 
