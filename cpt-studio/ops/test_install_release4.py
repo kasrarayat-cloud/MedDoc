@@ -15,8 +15,9 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
   Config.Env by name alone (the env-file's secrets are there too); verify refuses a pair whose two containers differ.
 - manage billing-grant gives one bonus (one of the bonus amounts, one of its reasons) into one practice, only when the
   committed declaration approves it ("Approved: --billing-grant <workspace> <amount-cents>") and the serving pair runs
-  billing (record or enforce) in one mode, which its one-shot is given; its nonce is fixed by the declaration, the
-  practice and the bonus, so the same act run again writes no second bonus. Every refusal comes before anything runs.
+  billing (record or enforce) in one mode, which its one-shot is given; its nonce is fixed by what the approval line
+  names - the declaration's path, the practice and the amount - so the act run again, with another reason or after an
+  amendment of the declaration, writes no second bonus. Every refusal comes before anything runs.
 - The vhost (deploy/nginx/cpt-quillmd-https.conf, which release 4 does not change: the plan's R4-10) admits billing's
   routes as they are: each is served by the one proxied location with the 64 KiB body limit, a POST counted in the
   write zone and nothing else, a read in the site-wide zone.
@@ -481,7 +482,8 @@ class GrantWorld(r1.ManageWorld):
 
 class BillingGrantTests(TemporaryDirectoryTest):
     """manage billing-grant: approved by the committed declaration, into a balance billing reads, in the serving pair's
-    mode, with a nonce the declaration, the practice and the bonus fix - every refusal before anything runs."""
+    mode, with a nonce the approval line fixes (the declaration's path, the practice, the amount) - every refusal before
+    anything runs."""
 
     GRANT = ('--command', 'billing-grant', '--workspace-id', WORKSPACE, '--amount-cents', '4000', '--bonus-reason',
              'welcome', '--reason-file', 'REASON', '--by', 'Ada Lovelace')
@@ -491,7 +493,7 @@ class BillingGrantTests(TemporaryDirectoryTest):
         world = GrantWorld(self.tmp, declared=self.APPROVED)
         details = world.run(*self.GRANT)
         nonce = str(uuid.uuid5(install.GRANT_NONCE_NAMESPACE, '\n'.join(
-            ('billing-grant', f'{r1.DECLARATION}@{r1.COMMIT}', WORKSPACE, '4000', 'welcome'))))
+            ('billing-grant', r1.DECLARATION, WORKSPACE, '4000'))))
         self.assertEqual(world.acts(), [['manage', 'billing_grant', '--workspace', WORKSPACE, '--amount-cents', '4000',
                                          '--bonus-reason', 'welcome', '--nonce', nonce, '--reason-file',
                                          '/run/cpt-manage/reason', '--by', 'Ada Lovelace', '--authorization-ref',
@@ -508,8 +510,14 @@ class BillingGrantTests(TemporaryDirectoryTest):
         again = GrantWorld(self.tmp, declared=self.APPROVED)
         again.run(*self.GRANT)
         self.assertEqual(again.acts(), world.acts())
+        # round 1, RL-r1-0-0: nor with another reason, after an amendment moved the declaration's commit - the line
+        # approves one bonus, so the act runs with the one nonce (the reason is the command's, the nonce the line's)
+        other = GrantWorld(self.tmp, declared=self.APPROVED)
+        with mock.patch.object(r1, 'COMMIT', 'e' * 40):
+            other.run(*['goodwill' if part == 'welcome' else part for part in self.GRANT])
+        self.assertEqual(other.acts()[0][other.acts()[0].index('--nonce') + 1], nonce)
 
-    def test_the_nonce_follows_the_declaration_the_practice_and_the_bonus(self):
+    def test_the_nonce_is_what_the_approval_line_names_and_nothing_else(self):
         def nonce(declaration=r1.DECLARATION, commit=r1.COMMIT, workspace=WORKSPACE, amount=4000, reason='welcome'):
             ctx = SimpleNamespace(door={'declaration': declaration, 'declaration_commit': commit})
             return install.billing_grant_nonce(ctx, SimpleNamespace(workspace_id=workspace, amount_cents=amount,
@@ -517,13 +525,48 @@ class BillingGrantTests(TemporaryDirectoryTest):
         first = nonce()
         self.assertEqual(nonce(), first)
         self.assertTrue(re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', first))
-        others = {nonce(commit='e' * 40), nonce(declaration='docs/foundation/mutations/y.md'),
-                  nonce(workspace='fa000000-0000-4000-8000-000000000003'), nonce(amount=8000), nonce(reason='goodwill')}
-        self.assertEqual(len(others), 5)
+        self.assertEqual(first, str(uuid.uuid5(install.GRANT_NONCE_NAMESPACE, '\n'.join(
+            ('billing-grant', r1.DECLARATION, WORKSPACE, '4000')))))
+        # what the approval line names moves it: the declaration (its path), the practice, the amount
+        others = {nonce(declaration='docs/foundation/mutations/y.md'),
+                  nonce(workspace='fa000000-0000-4000-8000-000000000003'), nonce(amount=8000)}
+        self.assertEqual(len(others), 3)
         self.assertNotIn(first, others)
+        # what it does not name never does (round 1, RL-r1-0-0): an amendment's commit, or another bonus reason
+        self.assertEqual({nonce(commit='e' * 40), *(nonce(reason=key) for key in install.GRANT_REASONS)}, {first})
         with self.assertRaises(install.InstallError):  # no declaration known: no grant, never a made-up nonce
             install.billing_grant_nonce(SimpleNamespace(door=None), SimpleNamespace(
                 workspace_id=WORKSPACE, amount_cents=4000, bonus_reason='welcome'))
+
+    def test_one_approval_line_is_one_nonce_under_the_real_declaration_reader(self):
+        """Round 1, RL-r1-0-0: the REAL declaration_names on a declaration file (GrantWorld's reads `words in
+        declared`): its one line approves the grant with every bonus reason, before and after an amendment moves the
+        declaration's commit - and every one of those runs is one nonce, so the ledger keeps one bonus for the line
+        (it held 8 distinct nonces, $320 against an approved $40, before the repair)."""
+        name = 'docs/foundation/mutations/x.md'
+        path = self.tmp / 'repo' / name
+        path.parent.mkdir(parents=True)
+        line = f'Approved: --billing-grant {WORKSPACE} 4000\n'
+        serving = {'web': {'CPT_STUDIO_BILLING': 'enforce'}, 'worker': {'CPT_STUDIO_BILLING': 'enforce'},
+                   'mode': 'enforce'}
+        nonces, runs = set(), 0
+        with mock.patch.object(install, 'ROOT', self.tmp / 'repo'):
+            for text, commit in ((f'# Release 4\n\n{line}', 'd' * 40),
+                                 (f'# Release 4\n\n{line}\nAmended: one more practice joins.\n', 'e' * 40)):
+                path.write_text(text, encoding='utf-8')
+                for reason in install.GRANT_REASONS:
+                    args = SimpleNamespace(command='billing-grant', workspace_id=WORKSPACE, amount_cents=4000,
+                                           bonus_reason=reason)
+                    ctx = SimpleNamespace(args=args, door={'declaration': name, 'declaration_commit': commit})
+                    self.assertEqual(install.billing_grant_problem(ctx, serving), '')  # approved, every time
+                    nonces.add(install.billing_grant_nonce(ctx, args))
+                    runs += 1
+            # the control: it is the file that is read - the same line approves no other amount, nor another practice
+            for amount, workspace in ((8000, WORKSPACE), (4000, 'fa000000-0000-4000-8000-000000000003')):
+                ctx.args = SimpleNamespace(command='billing-grant', workspace_id=workspace, amount_cents=amount,
+                                           bonus_reason='welcome')
+                self.assertIn('does not approve this grant', install.billing_grant_problem(ctx, serving))
+        self.assertEqual((runs, len(nonces)), (8, 1))
 
     def test_a_grant_the_declaration_does_not_approve_is_refused_before_anything_runs(self):
         for declared in ((), (f'--billing-grant {WORKSPACE} 8000',), ('--billing-grant fa000000-0000-4000-8000-000000000003 4000',),

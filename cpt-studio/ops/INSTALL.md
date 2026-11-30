@@ -1413,11 +1413,17 @@ funded across installs.
 - **Only into a balance billing reads**: the serving web and worker must run
   billing `record` or `enforce`, in one mode (`serving_billing`), which the
   grant's one-shot is given; `off`, two modes or no pair refuses, nothing run.
-- **Once per declaration**: the command is given a nonce, uuid5 of the
-  declaration and its commit, the practice, the amount and the reason
-  (`billing_grant_nonce`), and lane BC's ledger keeps one row a nonce
-  (`idem_key` `nonce:<uuid>`), so the same act run again under the same
-  declaration writes no second bonus; a new declaration's grant is a new one.
+- **Once per approval line**: the command is given a nonce, uuid5 of what the
+  approval line names - the declaration's repository path, the practice and
+  the amount (`billing_grant_nonce`) - and never of what it does not: not the
+  declaration's commit (an amendment moves it while the line stays) nor the
+  bonus reason (the line names none). Lane BC's ledger keeps one row a nonce
+  (`idem_key` `nonce:<uuid>`), so the act run again - with another reason, or
+  after the declaration was amended and committed again - writes no second
+  bonus; the first run's reason is the one the practice reads. A line in
+  another declaration is another grant: renaming the declaration's file
+  (`git mv`) makes it a new one, so an approved line is never moved to a new
+  path to run it twice.
 - The command line it runs: `manage billing_grant --workspace <uuid>
   --amount-cents <n> --bonus-reason <key> --nonce <uuid> --reason-file
   /run/cpt-manage/reason --by <person> --authorization-ref <declaration>@<commit>`

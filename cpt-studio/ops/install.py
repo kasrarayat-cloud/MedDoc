@@ -9424,7 +9424,8 @@ MANAGE_COMMANDS = {
     # release 4 (lane S0's contract, section 10; the plan's R4-18 read with the lead's R4-5): one bonus into one
     # practice's balance - test money for a synthetic practice, the walk's included - which the committed declaration
     # approves by its line "Approved: --billing-grant <workspace> <amount-cents>", run in the serving pair's billing
-    # mode with a nonce the declaration, the practice and the bonus fix (billing_grant_problem, billing_grant_nonce)
+    # mode with a nonce that line fixes - the declaration's path, the practice and the amount - so one line is one
+    # bonus (billing_grant_problem, billing_grant_nonce)
     'billing-grant': {'command': 'billing_grant', 'needs': ('workspace_id', 'amount_cents', 'bonus_reason',
                                                             'reason_file', 'by')},
 }
@@ -9695,7 +9696,8 @@ def manage_argv(ctx, args, entry) -> list:
         return [*command, *who, *reason, '--by', args.by]
     if args.command == 'billing-grant':
         # release 4 (lane BS's command; the installer's half of its contract: lane RL's NEEDS.md): one bonus, its nonce
-        # fixed by the declaration, the practice and the bonus, so the same act run again writes no second one
+        # fixed by the approval line (billing_grant_nonce), so the act run again - with any reason, after any amendment
+        # of the declaration - writes no second one
         return [*command, '--workspace', args.workspace_id, '--amount-cents', str(args.amount_cents),
                 '--bonus-reason', args.bonus_reason, '--nonce', billing_grant_nonce(ctx, args), *reason,
                 '--by', args.by, '--authorization-ref', authorization_of(ctx)]
@@ -9800,16 +9802,22 @@ def read_ledger_file(path) -> bytes:
     return data
 
 
-# Release 4: the namespace of a grant's nonce (uuid5), so the same declaration, practice and bonus give the same nonce
+# Release 4: the namespace of a grant's nonce (uuid5), so one approval line of a declaration gives one nonce
 GRANT_NONCE_NAMESPACE = uuid.UUID('6f1d7c2e-4b8a-5e3f-9c0d-1a2b3c4d5e6f')
 
 
 def billing_grant_nonce(ctx, args) -> str:
-    """A grant's nonce (lane S0's contract, M: a ledger row's idem_key 'nonce:<uuid>'): uuid5 of the declaration this
-    run is bound to (authorization_of: '<declaration>@<its commit>'), the practice, the amount and the reason - so the
-    same act run again under the same declaration writes no second bonus, and a new declaration's grant is a new one."""
+    """A grant's nonce (lane S0's contract, M: a ledger row's idem_key 'nonce:<uuid>'): uuid5 of what the committed
+    declaration's approval line names - the declaration's path (check_door's repository path), the practice and the
+    amount ("Approved: --billing-grant <workspace> <amount-cents>", billing_grant_problem) - and of nothing the line
+    does not fix: not the declaration's commit, which an amendment moves while the line stays, and not the bonus
+    reason, which the line does not name (round 1, RL-r1-0-0: one line let eight distinct nonces run, four reasons
+    under each of two commits). So one approval line is one bonus, whatever reason it is run with and under whichever
+    of the declaration's commits; a line in another declaration (another path, a renamed file included) is another
+    grant. With no declaration known, no grant (authorization_of refuses)."""
+    authorization_of(ctx)
     return str(uuid.uuid5(GRANT_NONCE_NAMESPACE, '\n'.join(
-        ('billing-grant', authorization_of(ctx), args.workspace_id, str(args.amount_cents), args.bonus_reason))))
+        ('billing-grant', door_of(ctx)['declaration'], args.workspace_id, str(args.amount_cents)))))
 
 
 def container_billing(container) -> dict | None:
