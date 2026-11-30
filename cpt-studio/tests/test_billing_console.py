@@ -311,7 +311,7 @@ class ActTests(ConsoleCase):
         charged, uncharged = self.document('Synthetic charged'), self.document('Synthetic uncharged')
         self.fake.charge(account, charged)
         foreign = self.document('Synthetic foreign', workspace=self.other_ws)
-        self.fake.charge(self.account(self.other_ws), foreign)
+        foreign_charge = self.fake.charge(self.account(self.other_ws), foreign)
 
         def refund(document):
             return self.act('refund', document=document, reason='uploaded_by_mistake', requested_by='Grace',
@@ -322,6 +322,9 @@ class ActTests(ConsoleCase):
             with self.subTest(document=document):
                 self.assertBack(refund(document), 'error', 'not_charged')
         self.assertEqual(FakeEntry.objects.filter(kind=billing.REFUND).count(), 1)
+        # another practice's charge is never handed to lane BC (whose own rule is a second guard)
+        self.assertEqual([call for call in self.writes() if call[0] == 'refund_document' and call[2] == foreign_charge.pk],
+                         [])
 
     def test_amounts_are_read_as_exact_cents(self):
         for typed, cents in (('80', 8000), ('80.00', 8000), ('0.01', 1), ('1234567.89', 123456789), (' 8.50 ', 850)):

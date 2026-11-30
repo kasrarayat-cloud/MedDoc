@@ -880,6 +880,8 @@ class FundsRequestTests(BillingCase):
                 response = self.ask(amount_cents=amount)
                 self.assertEqual((response.status_code, response.json()),
                                  (400, {'error': billing_api.amount_rule(), 'details': {}}))
+        # lane BS refuses them itself, before lane BC is asked (lane BC's own rule is a second guard)
+        self.assertEqual([call for call in self.fake.calls if call[0] == 'request_funds'], [])
         for amount in (800, 200000):  # the bounds themselves are admitted
             with self.subTest(amount=amount):
                 self.assertEqual(self.ask(amount_cents=amount).status_code, 201)
