@@ -1,0 +1,934 @@
+"""Release 4, lane BS (PLAN 3.5; CONTRACT J1-J5): the customer's billing API, studio.billing_api - the session's block,
+the billing page and its ledger, and an owner's two acts - held to the frozen contract
+(/home/claude/cpt-r4-20261130/s0/CONTRACT.md and ops/verification/customer-contract.json).
+
+Lane BC's part (studio.billing's figures and writers, CONTRACT section P2, over the tables of section M) is played here
+by FakeBilling: the same names and signatures (a test holds them to S0's stubs), the same rules for what lane BS reads -
+the account's row lock first, idempotency by a nonce or a client key, one audit event per new row (section A), the act
+refusals of ACT_REFUSALS - over tables of its own, made in the test database by schema_editor for each test class and
+rolled back with it (lane BC's migration is not in this lane's tree, and a test never edits lane BC's files). The fake's
+models live in a registry of their own (FAKE_APPS), so no other test sees them: studio's model graph, its migrations and
+the disposal graph are untouched. Their fields are section M's, by name; a field naming one of studio's models (the
+workspace, a document, an account) is that model's id column, which is all lane BS's code reads of it (it filters by
+<name>_id and loads what it shows in bulk), so the fake needs no foreign key into studio's tables.
+
+Synthetic data only; nothing is sent.
+"""
+from __future__ import annotations
+
+import inspect
+import json
+import uuid
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from unittest import mock
+
+from django.apps.registry import Apps
+from django.db import connection, models as dj, transaction
+from django.db.models import Sum
+from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+from studio import audit, billing, billing_api, customer, models, paging, read_audit
+from tests.support import rounds as r
+
+Round = models.CodingRound
+ORIGINAL = {name: getattr(billing, name) for name in (
+    'account_for', 'figures', 'ledger_page', 'bills', 'funds_requests', 'request_funds', 'change_method',
+    'record_payment', 'give_bonus', 'refund_document', 'set_credit_limit')}
+FAKE_APPS = Apps()
+OWNER = models.Membership.OWNER
+# CONTRACT S0-7: until lane RL's denylist allows R4-3's phrases, its 'credit' pattern hits this row's text - the one
+# hit a billing answer may carry, and only at a credit_limit_changed row's text
+S0_7_PHRASE = 'Credit limit changed by CPT Studio'
+
+
+def utc(*parts):
+    return datetime(*parts, tzinfo=dt_timezone.utc)
+
+
+def _now():
+    """The fake's created_at default: the clock read when the row is made (a test that patches timezone.now orders
+    rows by it, as auto_now_add orders lane BC's)."""
+    return timezone.now()
+
+
+# --- lane BC's tables, as CONTRACT section M names their fields ------------------------------------------------------
+
+class FakeAccount(dj.Model):
+    id = dj.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    workspace_id = dj.UUIDField(unique=True)
+    method = dj.CharField(max_length=10, default=billing.PREPAID)
+    method_changed_at = dj.DateTimeField(null=True)
+    credit_limit_cents = dj.BigIntegerField(null=True)
+    credit_limit_set_at = dj.DateTimeField(null=True)
+    credit_limit_set_by_id = dj.UUIDField(null=True)
+    created_at = dj.DateTimeField(default=_now)
+
+    class Meta:
+        apps, app_label, db_table = FAKE_APPS, 'r4bs_fake', 'r4bs_fake_account'
+
+    @property
+    def workspace(self):
+        return models.Workspace.objects.get(pk=self.workspace_id)
+
+
+class FakeBillable(dj.Model):
+    id = dj.BigAutoField(primary_key=True)
+    encounter_id = dj.UUIDField(unique=True)
+    account = dj.ForeignKey(FakeAccount, on_delete=dj.PROTECT, related_name='+')
+    price_cents = dj.IntegerField()
+    method_at_upload = dj.CharField(max_length=10)
+    mode = dj.CharField(max_length=10, default=billing.ENFORCE)
+    created_at = dj.DateTimeField(default=_now)
+
+    class Meta:
+        apps, app_label, db_table = FAKE_APPS, 'r4bs_fake', 'r4bs_fake_billable'
+
+
+class FakeRequest(dj.Model):
+    id = dj.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = dj.ForeignKey(FakeAccount, on_delete=dj.PROTECT, related_name='+')
+    amount_cents = dj.BigIntegerField()
+    requested_by_id = dj.UUIDField()
+    client_key = dj.UUIDField()
+    created_at = dj.DateTimeField(default=_now)
+
+    class Meta:
+        apps, app_label, db_table = FAKE_APPS, 'r4bs_fake', 'r4bs_fake_request'
+        constraints = [dj.UniqueConstraint(fields=['requested_by_id', 'client_key'], name='r4bs_fake_request_key')]
+
+
+class FakeEntry(dj.Model):
+    id = dj.BigAutoField(primary_key=True)
+    account = dj.ForeignKey(FakeAccount, on_delete=dj.PROTECT, related_name='+')
+    kind = dj.CharField(max_length=24)
+    amount_cents = dj.BigIntegerField(default=0)
+    on_bill = dj.BooleanField(default=False)
+    bill_period = dj.DateField(null=True)
+    encounter_id = dj.UUIDField(null=True)
+    round_number = dj.IntegerField(null=True)
+    refund_of = dj.ForeignKey('self', null=True, on_delete=dj.PROTECT, related_name='+')
+    reason = dj.CharField(max_length=40, default='', blank=True)
+    note = dj.CharField(max_length=200, default='', blank=True)
+    requested_by = dj.CharField(max_length=120, default='', blank=True)
+    paid_by = dj.CharField(max_length=20, default='', blank=True)
+    received_on = dj.DateField(null=True)
+    reference = dj.CharField(max_length=60, default='', blank=True)
+    funds_request = dj.ForeignKey(FakeRequest, null=True, on_delete=dj.PROTECT, related_name='+')
+    actor_id = dj.UUIDField(null=True)
+    actor_kind = dj.CharField(max_length=8, default='system')
+    idem_key = dj.CharField(max_length=80, unique=True)
+    created_at = dj.DateTimeField(default=_now)
+
+    class Meta:
+        apps, app_label, db_table = FAKE_APPS, 'r4bs_fake', 'r4bs_fake_entry'
+
+    @property
+    def encounter(self):
+        """The document, as lane BC's ledger_page answers rows "with the encounter loaded"."""
+        if '_loaded_encounter' not in self.__dict__:
+            self.__dict__['_loaded_encounter'] = (models.Encounter.objects.filter(pk=self.encounter_id).first()
+                                                  if self.encounter_id else None)
+        return self.__dict__['_loaded_encounter']
+
+
+class FakeBill(dj.Model):
+    id = dj.BigAutoField(primary_key=True)
+    account = dj.ForeignKey(FakeAccount, on_delete=dj.PROTECT, related_name='+')
+    period = dj.DateField()
+    documents = dj.IntegerField(default=0)
+    amount_cents = dj.BigIntegerField(default=0)
+    paid_cents = dj.BigIntegerField(default=0)  # the fake's own: lane BC reads a bill's paid state from the ledger
+    closed_at = dj.DateTimeField(null=True)
+
+    class Meta:
+        apps, app_label, db_table = FAKE_APPS, 'r4bs_fake', 'r4bs_fake_bill'
+        constraints = [dj.UniqueConstraint(fields=['account', 'period'], name='r4bs_fake_bill_period')]
+
+
+FAKE_MODELS = (FakeAccount, FakeBillable, FakeRequest, FakeEntry, FakeBill)
+FAKE_NAMES = {'BillingAccount': FakeAccount, 'BillableDocument': FakeBillable, 'FundsRequest': FakeRequest,
+              'LedgerEntry': FakeEntry, 'MonthlyBill': FakeBill}
+FAKE_TABLES = tuple(model._meta.db_table for model in FAKE_MODELS)
+
+
+class FakeBilling:
+    """Lane BC's functions of CONTRACT section P2 over the fake tables, for lane BS's tests. ``calls`` lists each call
+    with the arguments lane BS passed (no figures)."""
+
+    def __init__(self):
+        self.calls = []
+
+    def functions(self) -> dict:
+        return {name: getattr(self, name) for name in ORIGINAL}
+
+    # --- reading ---
+    def account_for(self, workspace, *, create=False, lock=False):
+        self.calls.append(('account_for', workspace.pk, create, lock))
+        query = FakeAccount.objects.filter(workspace_id=workspace.pk)
+        if create and not query.exists():
+            FakeAccount.objects.create(workspace_id=workspace.pk)
+        return (query.select_for_update() if lock else query).first()
+
+    def _held(self, account):
+        held = 0
+        for document in FakeBillable.objects.filter(account=account, method_at_upload=billing.PREPAID):
+            if FakeEntry.objects.filter(encounter_id=document.encounter_id, kind=billing.DOCUMENT_CHARGE).exists():
+                continue
+            latest = (Round.objects.filter(encounter_id=document.encounter_id).order_by('-number')
+                      .values_list('state', flat=True).first())
+            if latest in (Round.QUEUED, Round.RUNNING, Round.DONE):
+                held += document.price_cents
+        return held
+
+    def _bill(self, row, now):
+        due, pauses = billing.bill_due_on(row.period), billing.bill_pauses_on(row.period)
+        today = now.astimezone(dt_timezone.utc).date()
+        if row.closed_at is None:
+            state = 'open'
+        elif row.paid_cents >= row.amount_cents:
+            state = 'paid'
+        else:
+            state = 'overdue' if today >= pauses else 'due'
+        return billing.Bill(row.period, row.documents, row.amount_cents, row.paid_cents, state, due, pauses)
+
+    def bills(self, account, *, limit=12):
+        self.calls.append(('bills', account.pk, limit))
+        now = timezone.now()
+        return [self._bill(row, now) for row in FakeBill.objects.filter(account=account).order_by('-period')[:limit]]
+
+    def figures(self, account, *, now=None):
+        self.calls.append(('figures', account.pk))
+        now = now or timezone.now()
+        account = FakeAccount.objects.get(pk=account.pk)
+        price = billing.price_cents()
+        entries = FakeEntry.objects.filter(account=account)
+        balance = entries.filter(on_bill=False).aggregate(total=Sum('amount_cents'))['total'] or 0
+        paid = entries.filter(kind=billing.PAYMENT).aggregate(total=Sum('amount_cents'))['total'] or 0
+        held = self._held(account) if account.method == billing.PREPAID else 0
+        limit = (account.credit_limit_cents if account.credit_limit_cents is not None
+                 else billing.credit_limit_for(max(paid, 0)))
+        bills = [self._bill(row, now) for row in FakeBill.objects.filter(account=account).order_by('period')]
+        period = billing.bill_period(now)
+        open_bill = next((bill for bill in bills if bill.period == period), None)
+        if open_bill is None and account.method == billing.MONTHLY:
+            on_bill = entries.filter(on_bill=True, bill_period=period)
+            open_bill = billing.Bill(period, on_bill.filter(kind=billing.DOCUMENT_CHARGE).count(),
+                                     -(on_bill.aggregate(total=Sum('amount_cents'))['total'] or 0), 0, 'open',
+                                     billing.bill_due_on(period), billing.bill_pauses_on(period))
+        unpaid = next((bill for bill in bills if bill.state in ('due', 'overdue')), None)
+        if account.method == billing.PREPAID:
+            available = balance - held + limit
+            left = max(available, 0) // price
+            paused = billing.NO_FUNDS if available < price else None
+            used = max(0, held - balance)
+        else:
+            available = left = None
+            used = 0
+            paused = billing.BILL_OVERDUE if unpaid is not None and unpaid.state == 'overdue' else None
+        state = (billing.PAUSED if paused else billing.LOW
+                 if account.method == billing.PREPAID and left < billing.low_balance_documents() else billing.OK)
+        return billing.Figures(account.method, price, balance, held, limit, used, available, left, state, paused,
+                               open_bill, unpaid, paid)
+
+    def ledger_page(self, account, *, before=None, limit=billing.LEDGER_PAGE):
+        self.calls.append(('ledger_page', account.pk, before, limit))
+        query, _ = paging.older_than(FakeEntry.objects.filter(account=account).order_by('-created_at', '-pk'), before,
+                                     integer_pk=True)
+        if query is None:
+            raise ValueError('That is no cursor of this ledger.')
+        rows = list(query[:limit + 1])
+        after = paging.cursor_of(rows[limit - 1].created_at, rows[limit - 1].pk) if len(rows) > limit else None
+        rows = rows[:limit]
+        documents = models.Encounter.objects.in_bulk({row.encounter_id for row in rows if row.encounter_id})
+        for row in rows:
+            row.__dict__['_loaded_encounter'] = documents.get(row.encounter_id)
+        return rows, after
+
+    def funds_requests(self, account, *, limit=10):
+        self.calls.append(('funds_requests', account.pk, limit))
+        return list(FakeRequest.objects.filter(account=account).order_by('-created_at', '-pk')[:limit])
+
+    # --- writing: the account's lock first, the rule, idempotency, the row, its audit event ---
+    @staticmethod
+    def _locked(account):
+        account = FakeAccount.objects.select_for_update().get(pk=account.pk)
+        if models.Workspace.objects.get(pk=account.workspace_id).closed_at is not None:
+            raise billing.ActRefused('closed')
+        return account
+
+    @staticmethod
+    def _actor(by):
+        return (None, 'system') if by is None else (by.pk, by.actor_kind)
+
+    def request_funds(self, account, *, amount_cents, by, client_key):
+        self.calls.append(('request_funds', account.pk, amount_cents, by.pk, client_key))
+        with transaction.atomic():
+            account = self._locked(account)
+            if account.method != billing.PREPAID:
+                raise billing.ActRefused('not_prepaid')
+            least, most = billing.funds_request_bounds()
+            if (isinstance(amount_cents, bool) or not isinstance(amount_cents, int)
+                    or not least <= amount_cents <= most or amount_cents % billing.price_cents()):
+                raise billing.ActRefused('amount')
+            earlier = FakeRequest.objects.filter(requested_by_id=by.pk, client_key=client_key).first()
+            if earlier is not None:
+                return earlier
+            row = FakeRequest.objects.create(account=account, amount_cents=amount_cents, requested_by_id=by.pk,
+                                             client_key=client_key)
+            actor_id, actor_kind = self._actor(by)
+            FakeEntry.objects.create(account=account, kind=billing.FUNDS_REQUESTED, funds_request=row,
+                                     actor_id=actor_id, actor_kind=actor_kind, idem_key=f'request:{row.pk}')
+            audit.record(account.workspace, 'billing.funds_requested', actor=by, amount_cents=amount_cents,
+                         request=str(row.pk))
+            return row
+
+    def change_method(self, account, *, method, by, requested_by=''):
+        self.calls.append(('change_method', account.pk, method, getattr(by, 'pk', None), requested_by))
+        with transaction.atomic():
+            account = self._locked(account)
+            if method == account.method:
+                raise billing.ActRefused('same_method')
+            before = account.method
+            FakeAccount.objects.filter(pk=account.pk).update(method=method, method_changed_at=timezone.now())
+            actor_id, actor_kind = self._actor(by)
+            entry = FakeEntry.objects.create(account=account, kind=billing.METHOD_CHANGED, requested_by=requested_by,
+                                             actor_id=actor_id, actor_kind=actor_kind, idem_key=f'nonce:{uuid.uuid4()}')
+            audit.record(account.workspace, 'billing.method_changed', actor=by, requested_by=requested_by,
+                         **{'from': before, 'to': method})
+            return entry
+
+    def _nonce(self, nonce):
+        return FakeEntry.objects.filter(idem_key=f'nonce:{nonce}').first()
+
+    def record_payment(self, account, *, amount_cents, paid_by, reference, received_on, requested_by, by, nonce,
+                       funds_request=None):
+        self.calls.append(('record_payment', account.pk, amount_cents, paid_by, reference, received_on, requested_by,
+                           getattr(by, 'pk', None), nonce, getattr(funds_request, 'pk', None)))
+        with transaction.atomic():
+            account = self._locked(account)
+            if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or amount_cents <= 0:
+                raise billing.ActRefused('amount')
+            earlier = self._nonce(nonce)
+            if earlier is not None:
+                return earlier
+            actor_id, actor_kind = self._actor(by)
+            entry = FakeEntry.objects.create(
+                account=account, kind=billing.PAYMENT, amount_cents=amount_cents, paid_by=paid_by, reference=reference,
+                received_on=received_on, requested_by=requested_by, funds_request=funds_request, actor_id=actor_id,
+                actor_kind=actor_kind, idem_key=f'nonce:{nonce}')
+            audit.record(account.workspace, 'billing.payment_recorded', actor=by, amount_cents=amount_cents,
+                         paid_by=paid_by, received_on=received_on.isoformat(), on_bill=False, bill_period=None,
+                         request=str(funds_request.pk) if funds_request else None, requested_by=requested_by)
+            return entry
+
+    def give_bonus(self, account, *, amount_cents, reason, note, requested_by, by, nonce):
+        self.calls.append(('give_bonus', account.pk, amount_cents, reason, note, requested_by,
+                           getattr(by, 'pk', None), nonce))
+        with transaction.atomic():
+            account = self._locked(account)
+            if amount_cents not in billing.BONUS_AMOUNTS:
+                raise billing.ActRefused('amount')
+            if reason not in billing.BONUS_REASONS:
+                raise billing.ActRefused('reason')
+            earlier = self._nonce(nonce)
+            if earlier is not None:
+                return earlier
+            actor_id, actor_kind = self._actor(by)
+            entry = FakeEntry.objects.create(account=account, kind=billing.BONUS, amount_cents=amount_cents,
+                                             reason=reason, note=note, requested_by=requested_by, actor_id=actor_id,
+                                             actor_kind=actor_kind, idem_key=f'nonce:{nonce}')
+            audit.record(account.workspace, 'billing.bonus_given', actor=by, amount_cents=amount_cents, reason=reason,
+                         note=bool(note), requested_by=requested_by)
+            return entry
+
+    def refund_document(self, account, *, entry, reason, requested_by, by, nonce):
+        self.calls.append(('refund_document', account.pk, entry.pk, reason, requested_by, getattr(by, 'pk', None),
+                           nonce))
+        with transaction.atomic():
+            account = self._locked(account)
+            if entry.kind != billing.DOCUMENT_CHARGE or entry.account_id != account.pk:
+                raise billing.ActRefused('not_charged')
+            if reason not in billing.REFUND_REASONS:
+                raise billing.ActRefused('reason')
+            if FakeEntry.objects.filter(refund_of=entry).exists():
+                raise billing.ActRefused('refunded')
+            actor_id, actor_kind = self._actor(by)
+            refund = FakeEntry.objects.create(
+                account=account, kind=billing.REFUND, amount_cents=-entry.amount_cents, on_bill=entry.on_bill,
+                bill_period=entry.bill_period, encounter_id=entry.encounter_id, refund_of=entry, reason=reason,
+                requested_by=requested_by, actor_id=actor_id, actor_kind=actor_kind, idem_key=f'refund:{entry.pk}')
+            audit.record(account.workspace, 'billing.document_refunded', actor=by,
+                         encounter=models.Encounter.objects.get(pk=entry.encounter_id),
+                         amount_cents=-entry.amount_cents, reason=reason, on_bill=entry.on_bill,
+                         refund_of=str(entry.pk), requested_by=requested_by)
+            return refund
+
+    def set_credit_limit(self, account, *, limit_cents, reason, requested_by, by, nonce):
+        self.calls.append(('set_credit_limit', account.pk, limit_cents, reason, requested_by,
+                           getattr(by, 'pk', None), nonce))
+        with transaction.atomic():
+            account = self._locked(account)
+            if limit_cents is not None and (isinstance(limit_cents, bool) or not isinstance(limit_cents, int)
+                                            or limit_cents < 0):
+                raise billing.ActRefused('amount')
+            if reason not in billing.CREDIT_LIMIT_REASONS:
+                raise billing.ActRefused('reason')
+            earlier = self._nonce(nonce)
+            if earlier is not None:
+                return earlier
+            previous = account.credit_limit_cents
+            FakeAccount.objects.filter(pk=account.pk).update(credit_limit_cents=limit_cents,
+                                                              credit_limit_set_at=timezone.now(),
+                                                              credit_limit_set_by_id=getattr(by, 'pk', None))
+            actor_id, actor_kind = self._actor(by)
+            entry = FakeEntry.objects.create(account=account, kind=billing.CREDIT_LIMIT_CHANGED, reason=reason,
+                                             requested_by=requested_by, actor_id=actor_id, actor_kind=actor_kind,
+                                             idem_key=f'nonce:{nonce}')
+            audit.record(account.workspace, 'billing.credit_limit_changed', actor=by, from_cents=previous,
+                         to_cents=limit_cents, reason=reason, requested_by=requested_by)
+            return entry
+
+    # --- the tests' own rows (what lane BC's settle and sweep write) ---
+    @staticmethod
+    def entry(account, kind, *, amount=0, at=None, **fields):
+        fields.setdefault('idem_key', f'test:{uuid.uuid4()}')
+        return FakeEntry.objects.create(account=account, kind=kind, amount_cents=amount,
+                                        created_at=at or timezone.now(), **fields)
+
+    @staticmethod
+    def billable(account, encounter, *, price=800, method=billing.PREPAID):
+        return FakeBillable.objects.get_or_create(encounter_id=encounter.pk, defaults={
+            'account': account, 'price_cents': price, 'method_at_upload': method})[0]
+
+    def charge(self, account, encounter, *, at=None, on_bill=False, period=None, round_number=1, price=800):
+        self.billable(account, encounter, price=price)
+        entry = self.entry(account, billing.DOCUMENT_CHARGE, amount=-price, at=at, encounter_id=encounter.pk,
+                           on_bill=on_bill, bill_period=period, round_number=round_number,
+                           idem_key=f'charge:{encounter.pk}')
+        audit.record(encounter.workspace, 'billing.document_charged', encounter=encounter, amount_cents=price,
+                     on_bill=on_bill, bill_period=period.isoformat() if period else None, round=round_number)
+        return entry
+
+    def not_charged(self, account, encounter, round_number, ended, *, at=None, event=True):
+        self.billable(account, encounter)
+        entry = self.entry(account, billing.NOT_CHARGED, at=at, encounter_id=encounter.pk, round_number=round_number,
+                           idem_key=f'nocharge:{encounter.pk}:{round_number}')
+        if event:
+            audit.record(encounter.workspace, 'billing.not_charged', encounter=encounter, round=round_number,
+                         ended=ended)
+        return entry
+
+
+# --- the cases ---------------------------------------------------------------------------------------------------
+
+class FakeTables:
+    """The fake's tables, made inside the test class's transaction (TestCase's) and rolled back with it."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with connection.schema_editor() as editor:
+            for model in FAKE_MODELS:
+                editor.create_model(model)
+
+
+@override_settings(BILLING=billing.ENFORCE)
+class BillingCase(FakeTables, r.CustomerCase, TestCase):
+    """A practice with an owner, two reviewers (one an automated agent) and a viewer (r.CustomerCase), and another
+    practice's member; billing on (enforce) and lane BC's part played by FakeBilling."""
+
+    def setUp(self):
+        super().setUp()
+        self.sc = r.scan_customer()
+        self.fake = FakeBilling()
+        for patcher in (mock.patch.multiple(models, create=True, **FAKE_NAMES),
+                        mock.patch.multiple(billing, **self.fake.functions())):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.owner = r.f.member(self.ws, role=OWNER)
+        self.owner_client = self.client_for(self.owner)
+
+    def account(self, workspace=None):
+        return self.fake.account_for(workspace or self.ws, create=True)
+
+    def post(self, client, url, body):
+        return client.post(url, data=json.dumps(body), content_type='application/json')
+
+    def page(self, client=None, **query):
+        response = (client or self.owner_client).get('/api/billing', query)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def billing_reads(self, view=read_audit.MEMBER_BILLING):
+        return list(models.AccessRecord.objects.filter(view=view).order_by('created_at', 'pk'))
+
+    def fake_queries(self, queries):
+        return [query['sql'] for query in queries.captured_queries
+                if any(table in query['sql'] for table in FAKE_TABLES)]
+
+    def hard_hits(self, value, *, allowance=()):
+        context = self.sc.scan_context(allowed=allowance)
+        return [hit for hit in self.sc.scan_json(value, context) if hit['severity'] == 'hard']
+
+
+def figures(**changes):
+    """A billing.Figures as lane BC would give it: a prepaid practice with $56.00 and $8.00 held."""
+    values = dict(method=billing.PREPAID, price_cents=800, balance_cents=5600, held_cents=800, credit_limit_cents=1600,
+                  credit_used_cents=0, available_cents=6400, documents_left=8, state=billing.OK, paused=None,
+                  open_bill=None, unpaid_bill=None, paid_total_cents=8000)
+    values.update(changes)
+    return billing.Figures(**values)
+
+
+CUSTOMER_ROUTES = (('get', '/api/billing'), ('get', '/api/billing/activity.csv'),
+                   ('post', '/api/billing/funds-request'), ('post', '/api/billing/method'))
+
+
+class ConformanceTests(SimpleTestCase):
+    def test_the_fake_plays_lane_bcs_frozen_signatures(self):
+        def shape(function):  # each parameter's name, kind and default: what a caller's call depends on
+            return [(item.name, item.kind, item.default) for item in inspect.signature(function).parameters.values()]
+        fake = FakeBilling()
+        self.assertEqual(len(ORIGINAL), 11)
+        for name, stub in ORIGINAL.items():
+            with self.subTest(name=name):
+                self.assertEqual(shape(getattr(fake, name)), shape(stub))
+                self.assertIn('_lane_bc', inspect.getsource(stub))  # S0's stub, not a lane's body, is the reference
+
+    def test_money_is_integer_cents_shown_to_the_cent(self):
+        for value, shown, plain in ((0, '$0.00', '0.00'), (1, '$0.01', '0.01'), (-1, '-$0.01', '-0.01'),
+                                    (800, '$8.00', '8.00'), (-800, '-$8.00', '-8.00'),
+                                    (200000, '$2,000.00', '2000.00'), (-123456789, '-$1,234,567.89', '-1234567.89')):
+            with self.subTest(value=value):
+                self.assertEqual((billing_api.money(value), billing_api.plain_amount(value)), (shown, plain))
+        self.assertEqual((billing_api.dollars(800), billing_api.dollars(200000), billing_api.dollars(850)),
+                         ('$8', '$2,000', '$8.50'))
+        from decimal import Decimal
+        for wrong in (8.0, Decimal('8'), True, '800', None):
+            with self.subTest(wrong=wrong), self.assertRaises(TypeError):
+                billing_api.money(wrong)
+
+    def test_the_amount_sentence_is_the_contracts(self):
+        self.assertEqual(billing_api.amount_rule(), 'Give an amount between $8 and $2,000, a multiple of $8.')
+
+    def test_every_sentence_a_practice_reads_passes_the_denylist(self):
+        sc = r.scan_customer()
+        sentences = [value for name, value in vars(billing_api).items()
+                     if name.isupper() and isinstance(value, str) and ' ' in value]
+        sentences += [*billing_api.TEXTS.values(), *billing_api.METHOD_STARTED.values(), *billing_api.ENDED.values(),
+                      *billing_api.METHOD_DONE.values(), billing_api.amount_rule()]
+        self.assertGreater(len(sentences), 25)
+        hit = []
+        for text in sentences:
+            hit += [(text, found['id']) for found in sc.scan_text(text, sc.scan_context(), 'json')
+                    if found['severity'] == 'hard']
+        self.assertEqual(hit, [(S0_7_PHRASE, 'credit')])  # S0-7's one, until lane RL's denylist allows it
+
+
+class OffTests(BillingCase):
+    @override_settings(BILLING=billing.OFF)
+    def test_off_every_endpoint_answers_404_and_reads_and_records_nothing(self):
+        before = models.AccessRecord.objects.count()
+        for method, url in CUSTOMER_ROUTES:
+            with self.subTest(url=url), CaptureQueriesContext(connection) as queries:
+                body = {'amount_cents': 8000, 'client_key': str(uuid.uuid4()), 'method': billing.MONTHLY}
+                response = (self.post(self.owner_client, url, body) if method == 'post'
+                            else self.owner_client.get(url))
+                self.assertEqual((response.status_code, response.json()), (404, {'error': 'Not found.'}))
+                self.assertEqual(self.fake_queries(queries), [])
+        self.assertEqual(models.AccessRecord.objects.count(), before)
+        self.assertEqual(self.fake.calls, [])
+        self.assertIsNone(self.owner_client.get('/api/session').json()['billing'])
+        self.assertEqual(FakeAccount.objects.count(), 0)
+
+
+class SessionBlockTests(BillingCase):
+    def test_the_block_is_lane_bcs_figures_with_each_members_rights(self):
+        given = figures(open_bill=billing.Bill(date(2026, 11, 1), 0, 0, 0, 'open', date(2026, 12, 15),
+                                               date(2026, 12, 30)))
+        with mock.patch.object(billing, 'figures', return_value=given):
+            for user, can_act in ((self.owner, True), (self.reviewer, False), (self.viewer, False),
+                                  (self.agent, False)):
+                with self.subTest(user=user.username):
+                    session = self.client_for(user).get('/api/session').json()
+                    self.assertEqual(self.sc.shape_problems(session, self.sc.CONTRACT['session']), [])
+                    self.assertEqual(session['billing'], {
+                        'method': 'prepaid', 'price_cents': 800, 'balance_cents': 5600, 'held_cents': 800,
+                        'credit_limit_cents': 1600, 'credit_used_cents': 0, 'available_cents': 6400,
+                        'documents_left': 8, 'state': 'ok', 'paused': None, 'can_upload': True, 'can_act': can_act,
+                        'bill': {'period': '2026-11-01', 'documents': 0, 'amount_cents': 0, 'paid_cents': 0,
+                                 'state': 'open', 'due_on': '2026-12-15', 'pauses_on': '2026-12-30'},
+                        'unpaid_bill': None, 'funds_request': None})
+
+    def test_uploads_read_paused_only_while_billing_refuses_and_a_closed_practice_acts_on_nothing(self):
+        paused = figures(state=billing.PAUSED, paused=billing.NO_FUNDS, available_cents=400, documents_left=0)
+        with mock.patch.object(billing, 'figures', return_value=paused):
+            block = self.owner_client.get('/api/session').json()['billing']
+            self.assertEqual((block['can_upload'], block['can_act'], block['state']), (False, True, 'paused'))
+            with override_settings(BILLING=billing.RECORD):  # record refuses nothing, so an upload is admitted
+                self.assertTrue(self.owner_client.get('/api/session').json()['billing']['can_upload'])
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        with mock.patch.object(billing, 'figures', return_value=figures()):
+            block = self.owner_client.get('/api/session').json()['billing']
+        self.assertEqual((block['can_upload'], block['can_act']), (False, False))
+
+    def test_the_newest_request_carries_its_askers_label_and_whether_a_payment_answered_it(self):
+        account = self.account()
+        older = FakeRequest.objects.create(account=account, amount_cents=4000, requested_by_id=self.owner.pk,
+                                           client_key=uuid.uuid4(), created_at=utc(2026, 11, 29, 9))
+        newer = FakeRequest.objects.create(account=account, amount_cents=8000, requested_by_id=self.owner.pk,
+                                           client_key=uuid.uuid4(), created_at=utc(2026, 11, 30, 9))
+        block = self.owner_client.get('/api/session').json()['billing']
+        self.assertEqual(block['funds_request'], {'id': str(newer.pk), 'amount_cents': 8000,
+                                                  'at': '2026-11-30T09:00:00Z', 'by': self.owner.label(),
+                                                  'answered': False})
+        self.fake.entry(account, billing.PAYMENT, amount=8000, funds_request=newer, paid_by=billing.CHECK,
+                        reference='CHK 1001', received_on=date(2026, 11, 30))
+        self.fake.entry(account, billing.PAYMENT, amount=4000, funds_request=older, paid_by=billing.CHECK,
+                        reference='CHK 1000', received_on=date(2026, 11, 29))
+        block = self.owner_client.get('/api/session').json()['billing']
+        self.assertTrue(block['funds_request']['answered'])
+        self.assertNotIn(self.owner.username, json.dumps(block).replace(self.owner.label(), ''))
+
+    def test_lane_bs_adds_one_statement_to_the_block(self):
+        # the block's budget (PLAN 3.5: at most 2, "recorded in the open"): lane BC's account_for and figures are its
+        # own statements (CONTRACT P2: at most two for figures); this module's own is the newest request with its
+        # asker and whether it was answered, in one statement. Measured with lane BC's two answered without one.
+        membership = models.Membership.objects.select_related('workspace').get(user=self.owner, workspace=self.ws)
+        account = self.account()
+        with mock.patch.object(billing, 'account_for', return_value=account), \
+                mock.patch.object(billing, 'figures', return_value=figures()), \
+                CaptureQueriesContext(connection) as queries:
+            block = billing_api.session_block(membership)
+        self.assertEqual(len(queries.captured_queries), 1, [query['sql'] for query in queries.captured_queries])
+        self.assertIsNone(block['funds_request'])
+
+    def test_a_figure_that_is_not_whole_cents_is_never_served(self):
+        from decimal import Decimal
+        membership = models.Membership.objects.select_related('workspace').get(user=self.owner, workspace=self.ws)
+        for wrong in ({'balance_cents': 56.0}, {'held_cents': Decimal('800')}, {'documents_left': True}):
+            with self.subTest(wrong=wrong), mock.patch.object(billing, 'figures', return_value=figures(**wrong)), \
+                    self.assertRaises(TypeError):
+                billing_api.session_block(membership)
+
+    def test_the_block_names_no_ai_cost_username_or_forbidden_key(self):
+        account = self.account()
+        FakeRequest.objects.create(account=account, amount_cents=8000, requested_by_id=self.owner.pk,
+                                   client_key=uuid.uuid4())
+        session = self.owner_client.get('/api/session').json()
+        self.assertIsNotNone(session['billing'])  # the control: a block was served (a null one passes any scan)
+        self.assertEqual(session['billing']['funds_request']['amount_cents'], 8000)
+        self.assertEqual(self.hard_hits(session['billing']), [])
+        self.assertEqual(self.sc.shape_problems(session, self.sc.CONTRACT['session']), [])
+
+
+class SummaryTests(BillingCase):
+    def document(self, title='Synthetic colonoscopy note', workspace=None):
+        workspace = workspace or self.ws
+        return r.f.encounter(workspace, self.reviewer if workspace == self.ws else self.outsider, title=title)
+
+    def test_the_page_holds_the_contract_and_is_recorded_naming_the_documents_it_titles(self):
+        account = self.account()
+        first, second = self.document('Synthetic note one'), self.document('Synthetic note two')
+        self.fake.entry(account, billing.PAYMENT, amount=8000, at=utc(2026, 11, 1, 8), paid_by=billing.BANK_TRANSFER,
+                        reference='WIRE 2026-11-01', received_on=date(2026, 11, 1))
+        self.fake.charge(account, first, at=utc(2026, 11, 2, 8))
+        self.fake.charge(account, second, at=utc(2026, 11, 3, 8))
+        self.fake.not_charged(account, second, 2, 'failed', at=utc(2026, 11, 4, 8))
+        page = self.page()
+        self.assertEqual(self.sc.shape_problems(page, self.sc.CONTRACT['billing']), [])
+        self.assertEqual((page['workspace'], page['next'], len(page['ledger'])), (str(self.ws.pk), None, 4))
+        record, = self.billing_reads()
+        self.assertEqual((record.workspace_id, record.encounter_ids, record.count, record.filters, record.outcome),
+                         (self.ws.pk, [str(second.pk), str(first.pk)], 4, {'before': None}, 'served'))
+        self.assertEqual(record.actor_role, OWNER)
+
+    def test_each_kind_of_row_reads_as_the_server_writes_it(self):
+        account = self.account()
+        doc = self.document()
+        refunded = self.document('Synthetic refunded note')
+        asked = FakeRequest.objects.create(account=account, amount_cents=8000, requested_by_id=self.owner.pk,
+                                           client_key=uuid.uuid4())
+        at = iter(utc(2026, 11, 1, hour) for hour in range(1, 24))
+        rows = [
+            self.fake.entry(account, billing.FUNDS_REQUESTED, at=next(at), funds_request=asked, actor_id=self.owner.pk,
+                            actor_kind='human'),
+            self.fake.entry(account, billing.PAYMENT, amount=8000, at=next(at), paid_by=billing.BANK_TRANSFER,
+                            reference='WIRE 1001', received_on=date(2026, 11, 1), funds_request=asked),
+            self.fake.charge(account, doc, at=next(at)),
+            self.fake.not_charged(account, doc, 2, 'failed', at=next(at)),
+            self.fake.not_charged(account, refunded, 1, 'stopped', at=next(at)),
+            self.fake.not_charged(account, refunded, 2, 'interrupted', at=next(at)),
+            self.fake.not_charged(account, refunded, 3, 'failed', at=next(at), event=False),
+            self.fake.entry(account, billing.BONUS, amount=1600, at=next(at), reason='service_down',
+                            note='With our apologies.', requested_by='Grace, by phone'),
+            self.fake.entry(account, billing.BONUS, amount=800, at=next(at), reason='welcome'),
+            self.fake.entry(account, billing.METHOD_CHANGED, at=next(at)),  # the owner's: prepaid -> monthly
+            self.fake.entry(account, billing.METHOD_CHANGED, at=next(at), requested_by='Grace, by phone'),
+        ]
+        charge = self.fake.charge(account, refunded, at=next(at))
+        rows.append(charge)
+        rows.append(self.fake.entry(account, billing.REFUND, amount=800, at=next(at), encounter_id=refunded.pk,
+                                    refund_of=charge, reason='review_failed', requested_by='Grace'))
+        for limit in (4000, None):
+            nonce = uuid.uuid4()
+            with mock.patch.object(timezone, 'now', return_value=next(at)):
+                rows.append(self.fake.set_credit_limit(account, limit_cents=limit, reason='practice_asked',
+                                                       requested_by='Grace', by=None, nonce=nonce))
+        page = self.page()
+        said = [(row['kind'], row['text'], row['detail'], (row['document'] or {}).get('title')) for row in page['ledger']]
+        self.assertEqual(said, [
+            ('credit_limit_changed', S0_7_PHRASE, 'Back to the limit your payments give', None),
+            ('credit_limit_changed', S0_7_PHRASE, 'The new limit is $40.00', None),
+            ('refund', 'Refund from CPT Studio', 'A coding review failed or was wrong.', 'Synthetic refunded note'),
+            ('document_charge', 'Document', None, 'Synthetic refunded note'),
+            ('method_changed', 'Prepaid balance started', 'By CPT Studio', None),
+            ('method_changed', 'Pay as you go started', None, None),
+            ('bonus', 'Bonus from CPT Studio', 'A welcome bonus for a new practice.', None),
+            ('bonus', 'Bonus from CPT Studio', 'The service was down or slow. With our apologies.', None),
+            ('not_charged', 'Not charged', 'The coding review did not finish.', 'Synthetic refunded note'),
+            ('not_charged', 'Not charged', 'The coding review was interrupted.', 'Synthetic refunded note'),
+            ('not_charged', 'Not charged', 'The coding review was stopped.', 'Synthetic refunded note'),
+            ('not_charged', 'Not charged', 'The coding review could not finish.', 'Synthetic colonoscopy note'),
+            ('document_charge', 'Document', None, 'Synthetic colonoscopy note'),
+            ('payment', 'Payment received', 'Bank transfer, WIRE 1001', None),
+            ('funds_requested', 'Funds requested', f'$80.00, asked by {self.owner.label()}', None)])
+        self.assertEqual(self.sc.shape_problems(page, self.sc.CONTRACT['billing']), [])
+        # no operator's "Requested by", no username and no AI cost reach the practice
+        body = json.dumps(page)
+        self.assertNotIn('Grace', body)
+        self.assertEqual(self.hard_hits(page, allowance=(S0_7_PHRASE,)), [])
+        hits = self.hard_hits(page)
+        self.assertEqual({(hit['id'], hit['where']) for hit in hits},
+                         {('credit', '$.ledger[0].text'), ('credit', '$.ledger[1].text')})
+
+    def test_each_rows_balance_after_runs_down_from_the_balance_and_a_row_on_a_bill_shows_none(self):
+        account = self.account()
+        a, b = self.document('Synthetic note a'), self.document('Synthetic note b')
+        self.fake.entry(account, billing.PAYMENT, amount=8000, at=utc(2026, 11, 1, 1), paid_by=billing.CHECK,
+                        reference='CHK 1', received_on=date(2026, 11, 1))
+        self.fake.charge(account, a, at=utc(2026, 11, 1, 2))
+        self.fake.charge(account, b, at=utc(2026, 11, 1, 3), on_bill=True, period=date(2026, 11, 1))
+        self.fake.entry(account, billing.BONUS, amount=1600, at=utc(2026, 11, 1, 4), reason='goodwill')
+        ledger = self.page()['ledger']
+        self.assertEqual([(row['kind'], row['amount_cents'], row['on_bill'], row['bill_period'],
+                           row['balance_after_cents']) for row in ledger],
+                         [('bonus', 1600, False, None, 8800), ('document_charge', -800, True, '2026-11-01', None),
+                          ('document_charge', -800, False, None, 7200), ('payment', 8000, False, None, 8000)])
+        self.assertEqual(self.page()['billing']['balance_cents'], 8800)
+
+    def test_a_later_page_continues_the_balance_the_method_and_the_limits_from_its_cursor(self):
+        account = self.account()
+        at = iter(utc(2026, 11, 1) + timedelta(minutes=minute) for minute in range(200))
+        self.fake.entry(account, billing.PAYMENT, amount=200000, at=next(at), paid_by=billing.CHECK,
+                        reference='CHK 1', received_on=date(2026, 11, 1))
+        for limit in (4000, 0):  # two limit rows and two method rows on the second page
+            with mock.patch.object(timezone, 'now', return_value=next(at)):
+                self.fake.set_credit_limit(account, limit_cents=limit, reason='payment_history', requested_by='Ann',
+                                           by=None, nonce=uuid.uuid4())
+        self.fake.entry(account, billing.METHOD_CHANGED, at=next(at))
+        self.fake.entry(account, billing.METHOD_CHANGED, at=next(at))
+        for number in range(60):
+            self.fake.charge(account, self.document(f'Synthetic note {number}'), at=next(at),
+                             on_bill=number % 7 == 3, period=date(2026, 11, 1) if number % 7 == 3 else None)
+        with mock.patch.object(timezone, 'now', return_value=next(at)):
+            self.fake.set_credit_limit(account, limit_cents=20000, reason='practice_asked', requested_by='Ann',
+                                       by=None, nonce=uuid.uuid4())
+        self.fake.entry(account, billing.METHOD_CHANGED, at=next(at))  # the newest: prepaid -> monthly
+        FakeAccount.objects.filter(pk=account.pk).update(method=billing.MONTHLY)
+        first = self.page()
+        second = self.page(before=first['next'])
+        self.assertIsNone(second['next'])
+        rows = first['ledger'] + second['ledger']
+        self.assertEqual(len(rows), 1 + 2 + 2 + 60 + 1 + 1)
+        # one walk down the whole ledger, from the balance, gives every row's balance after
+        balance = first['billing']['balance_cents']
+        for row in rows:
+            with self.subTest(row=row['id']):
+                if row['on_bill']:
+                    self.assertIsNone(row['balance_after_cents'])
+                else:
+                    self.assertEqual(row['balance_after_cents'], balance)
+                    balance -= row['amount_cents']
+        self.assertEqual(balance, 0)
+        methods = [row['text'] for row in rows if row['kind'] == 'method_changed']
+        self.assertEqual(methods, ['Pay as you go started', 'Prepaid balance started', 'Pay as you go started'])
+        limits = [row['detail'] for row in rows if row['kind'] == 'credit_limit_changed']
+        self.assertEqual(limits, ['The new limit is $200.00', 'The new limit is $0.00', 'The new limit is $40.00'])
+        self.assertEqual([record.filters for record in self.billing_reads()],
+                         [{'before': None}, {'before': first['next']}])
+
+    def test_a_cursor_that_is_not_the_ledgers_is_refused_before_anything_is_read(self):
+        self.account()
+        self.fake.calls.clear()
+        good = paging.cursor_of(utc(2026, 11, 1), 7)
+        for query in ({'before': 'not-a-cursor'}, {'before': good.replace('~7', '~07')}, {'before': [good, good]},
+                      {'before': paging.cursor_of(utc(2026, 11, 1), uuid.uuid4())}):
+            with self.subTest(query=query):
+                response = self.owner_client.get('/api/billing', query)
+                self.assertEqual((response.status_code, response.json()),
+                                 (400, {'error': billing_api.CURSOR_UNREADABLE, 'details': {}}))
+        self.assertEqual((self.fake.calls, self.billing_reads()), ([], []))
+
+    def test_a_destroyed_document_shows_no_title_and_another_practices_document_is_never_named(self):
+        account = self.account()
+        gone = self.document('Synthetic destroyed note')
+        models.Encounter.objects.filter(pk=gone.pk).update(destroyed_at=timezone.now(), title='')
+        foreign = self.document('Synthetic other practice note', workspace=self.other_ws)
+        self.fake.charge(account, gone, at=utc(2026, 11, 1, 1))
+        self.fake.entry(account, billing.DOCUMENT_CHARGE, amount=-800, at=utc(2026, 11, 1, 2),
+                        encounter_id=foreign.pk)
+        response = self.owner_client.get('/api/billing')
+        page = response.json()
+        self.assertEqual([row['document'] for row in page['ledger']],
+                         [None, {'id': None, 'title': 'A destroyed document'}])
+        self.assertNotIn(b'other practice', response.content)
+        self.assertEqual(self.billing_reads()[0].encounter_ids, [])
+
+    def test_a_limit_row_gets_no_detail_while_its_events_do_not_line_up(self):
+        account = self.account()
+        self.fake.set_credit_limit(account, limit_cents=4000, reason='practice_asked', requested_by='Ann', by=None,
+                                   nonce=uuid.uuid4())
+        audit.record(self.ws, 'billing.credit_limit_changed', from_cents=None, to_cents=999999, reason='closing',
+                     requested_by='Ann')  # an event with no row of its own
+        self.assertEqual([row['detail'] for row in self.page()['ledger']], [None])
+
+    def test_a_read_that_cannot_be_recorded_answers_503_and_shows_nothing(self):
+        account = self.account()
+        self.fake.charge(account, self.document('Synthetic secret title'))
+        with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded(read_audit.NOT_RECORDED)):
+            response = self.owner_client.get('/api/billing')
+        self.assertEqual((response.status_code, response.json()),
+                         (503, {'error': read_audit.NOT_RECORDED, 'details': {}}))
+        self.assertNotIn(b'secret', response.content)
+
+    def test_a_member_reads_only_the_practice_of_their_own_active_membership(self):
+        account = self.account()
+        self.fake.charge(account, self.document('Synthetic practice x note'))
+        page = self.page(self.client_for(self.outsider))
+        self.assertEqual((page['workspace'], page['ledger']), (str(self.other_ws.pk), []))
+        for user in (self.reviewer, self.viewer, self.agent):  # every member of the practice reads it
+            with self.subTest(user=user.username):
+                self.assertEqual(len(self.page(self.client_for(user))['ledger']), 1)
+        models.Membership.objects.filter(user=self.viewer).update(active=False)
+        self.assertEqual(self.client_for(self.viewer).get('/api/billing').status_code, 404)
+
+    def test_billing_events_never_reach_a_documents_history(self):
+        enc = self.done()
+        membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+        before = customer.encounter_json(enc, membership, user=self.reviewer)['activity']
+        account = self.account()
+        self.fake.charge(account, enc)
+        self.fake.not_charged(account, enc, 2, 'failed')
+        audit.record(self.ws, 'billing.document_refunded', encounter=enc, amount_cents=800, reason='review_failed',
+                     on_bill=False, refund_of='1', requested_by='Grace')
+        self.assertEqual(models.AuditEvent.objects.filter(encounter=enc, event__startswith='billing.').count(), 3)
+        self.assertEqual(customer.encounter_json(enc, membership, user=self.reviewer)['activity'], before)
+
+
+class FundsRequestTests(BillingCase):
+    URL = '/api/billing/funds-request'
+
+    def ask(self, client=None, **body):
+        body.setdefault('amount_cents', 8000)
+        body.setdefault('client_key', str(uuid.uuid4()))
+        return self.post(client or self.owner_client, self.URL, body)
+
+    def test_an_owner_asks_once_and_the_same_attempt_answers_its_request_again(self):
+        key = str(uuid.uuid4())
+        made = self.ask(client_key=key)
+        self.assertEqual(made.status_code, 201, made.content)
+        body = made.json()
+        self.assertEqual(self.sc.shape_problems(body, self.sc.CONTRACT['billing_funds_request']), [])
+        self.assertEqual(body['message'], 'CPT Studio received your request for $80.00. It will send your practice '
+                                          'the payment details.')
+        again = self.ask(client_key=key, amount_cents=16000)
+        self.assertEqual((again.status_code, again.json()), (200, body))
+        self.assertEqual(FakeRequest.objects.count(), 1)
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.FUNDS_REQUESTED).count(), 1)
+        self.assertEqual(models.AuditEvent.objects.filter(event='billing.funds_requested').count(), 1)
+        self.assertEqual(body['funds_request']['by'], self.owner.label())
+        self.assertEqual([call[0] for call in self.fake.calls].count('request_funds'), 1)
+        self.assertEqual(self.hard_hits(body), [])
+
+    def test_only_an_owner_may_ask_and_another_role_changes_nothing(self):
+        for user in (self.reviewer, self.viewer, self.agent):
+            with self.subTest(user=user.username):
+                response = self.ask(self.client_for(user))
+                self.assertEqual((response.status_code, response.json()),
+                                 (403, {'error': billing_api.OWNERS_FUNDS, 'details': {}}))
+        self.assertEqual((FakeRequest.objects.count(), self.fake.calls), (0, []))
+
+    def test_an_amount_outside_the_rule_is_refused_with_the_contracts_sentence(self):
+        for amount in (0, 7, 799, 801, 800 * 251, -800, '8000', 8000.0, True, None, [8000]):
+            with self.subTest(amount=amount):
+                response = self.ask(amount_cents=amount)
+                self.assertEqual((response.status_code, response.json()),
+                                 (400, {'error': billing_api.amount_rule(), 'details': {}}))
+        for amount in (800, 200000):  # the bounds themselves are admitted
+            with self.subTest(amount=amount):
+                self.assertEqual(self.ask(amount_cents=amount).status_code, 201)
+
+    def test_the_key_must_be_a_uuid_and_the_body_json(self):
+        for key in ('', 'not-a-key', None, 7, str(uuid.uuid4())[:-1]):
+            with self.subTest(key=key):
+                self.assertEqual(self.ask(client_key=key).json(), {'error': billing_api.FUNDS_KEY, 'details': {}})
+        response = self.owner_client.post(self.URL, {'amount_cents': 8000})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(FakeRequest.objects.count(), 0)
+
+    def test_a_monthly_account_a_closed_practice_and_another_practices_attempt_are_refused(self):
+        account = self.account()
+        FakeAccount.objects.filter(pk=account.pk).update(method=billing.MONTHLY)
+        self.assertEqual(self.ask().json(), {'error': billing_api.FUNDS_MONTHLY, 'details': {}})
+        FakeAccount.objects.filter(pk=account.pk).update(method=billing.PREPAID)
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        response = self.ask()
+        self.assertEqual((response.status_code, response.json()), (409, {'error': billing_api.CLOSED, 'details': {}}))
+        # an owner of two practices: an attempt's key asked in one is never answered in the other
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=None)
+        key = str(uuid.uuid4())
+        self.assertEqual(self.ask(client_key=key).status_code, 201)
+        models.Membership.objects.filter(user=self.owner, workspace=self.ws).update(active=False)
+        models.Membership.objects.create(user=self.owner, workspace=self.other_ws, role=OWNER)
+        response = self.ask(client_key=key)
+        self.assertEqual((response.status_code, response.json()),
+                         (409, {'error': billing_api.FUNDS_OTHER_PRACTICE, 'details': {}}))
+        self.assertEqual(FakeRequest.objects.count(), 1)
+
+
+class MethodTests(BillingCase):
+    URL = '/api/billing/method'
+
+    def test_an_owner_switches_and_reads_the_block_as_it_now_stands(self):
+        response = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual(self.sc.shape_problems(body, self.sc.CONTRACT['billing_method']), [])
+        self.assertEqual((body['billing']['method'], body['message']),
+                         (billing.MONTHLY, 'Your method is now pay as you go.'))
+        changes = [call for call in self.fake.calls if call[0] == 'change_method']
+        self.assertEqual(changes, [('change_method', self.account().pk, billing.MONTHLY, self.owner.pk, '')])
+        again = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
+        self.assertEqual((again.status_code, again.json()), (409, {'error': billing_api.METHOD_SAME, 'details': {}}))
+        back = self.post(self.owner_client, self.URL, {'method': billing.PREPAID}).json()
+        self.assertEqual(back['message'], 'Your method is now a prepaid balance.')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 2)
+
+    def test_another_role_an_unknown_method_and_a_closed_practice_are_refused(self):
+        for user in (self.reviewer, self.viewer, self.agent):
+            with self.subTest(user=user.username):
+                response = self.post(self.client_for(user), self.URL, {'method': billing.MONTHLY})
+                self.assertEqual((response.status_code, response.json()),
+                                 (403, {'error': billing_api.OWNERS_METHOD, 'details': {}}))
+        for wanted in ('payg', 'MONTHLY', '', None, 1, ['monthly']):
+            with self.subTest(wanted=wanted):
+                response = self.post(self.owner_client, self.URL, {'method': wanted})
+                self.assertEqual((response.status_code, response.json()),
+                                 (400, {'error': billing_api.METHOD_UNKNOWN, 'details': {}}))
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        response = self.post(self.owner_client, self.URL, {'method': billing.MONTHLY})
+        self.assertEqual((response.status_code, response.json()), (409, {'error': billing_api.CLOSED, 'details': {}}))
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 0)

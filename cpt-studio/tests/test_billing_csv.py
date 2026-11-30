@@ -1,0 +1,150 @@
+"""Release 4, lane BS (PLAN 3.5; CONTRACT J3): the practice's account activity as a CSV, GET /api/billing/activity.csv -
+the whole ledger in the billing page's words, each amount as -8.00, the month of a row on a monthly bill and the balance
+after every other row; every cell a spreadsheet would read as a formula made inert; recorded as member.billing_download
+naming the documents whose titles it lists, before it is served. Lane BC's part is played by tests.test_billing_api's
+FakeBilling (see that module).
+
+Synthetic data only; nothing is sent.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import uuid
+from datetime import date
+from unittest import mock
+
+from django.test import Client, SimpleTestCase, override_settings
+
+from studio import billing, billing_api, client_contract, models, read_audit
+from tests.support import rounds as r
+from tests.test_billing_api import S0_7_PHRASE, BillingCase, utc
+
+URL = '/api/billing/activity.csv'
+HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after']
+INJECTIONS = ('=HYPERLINK("https://example.invalid","x")', '+1+1', '-2+3', '@SUM(1,2)', '\t=1+1', '\r=1+1', ' =1+1',
+              '\n=1+1', ' @x')
+
+
+def table(response) -> list:
+    return list(csv.reader(io.StringIO(response.content.decode('utf-8'), newline='')))
+
+
+class NeutralTests(SimpleTestCase):
+    def test_a_cell_starting_with_a_formula_character_is_made_text(self):
+        for cell in INJECTIONS:
+            with self.subTest(cell=cell):
+                self.assertEqual(billing_api.neutral(cell), "'" + cell)
+        for cell in ('Synthetic note', '8.00', '2026-11', '', None, "'=already text", 'A-b', 'x=1'):
+            with self.subTest(cell=cell):
+                self.assertEqual(billing_api.neutral(cell), '' if cell is None else cell)
+
+
+class ActivityCsvTests(BillingCase):
+    def document(self, title):
+        return r.f.encounter(self.ws, self.reviewer, title=title)
+
+    def test_the_file_is_the_whole_ledger_as_the_page_words_it(self):
+        account = self.account()
+        first = self.document('Synthetic note one')
+        self.fake.entry(account, billing.PAYMENT, amount=200000, at=utc(2026, 11, 1, 1), paid_by=billing.CHECK,
+                        reference='CHK 1001', received_on=date(2026, 11, 1))
+        self.fake.charge(account, first, at=utc(2026, 11, 1, 2))
+        self.fake.not_charged(account, first, 2, 'stopped', at=utc(2026, 11, 1, 3))
+        for number in range(55):  # more than one page of the ledger: the file holds every page
+            self.fake.charge(account, self.document(f'Synthetic note {number + 2}'), at=utc(2026, 11, 2, 0, number),
+                             on_bill=number == 54, period=date(2026, 11, 1) if number == 54 else None)
+        response = self.owner_client.get(URL)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertEqual(response['Content-Disposition'],
+                         f'attachment; filename="cpt-studio-billing-{billing_api.utc_today().isoformat()}.csv"')
+        self.assertTrue(response.content.endswith(b'\r\n'))
+        rows = table(response)
+        self.assertEqual(rows[0], HEADER)
+        self.assertEqual(len(rows), 1 + 3 + 55)
+        self.assertEqual(rows[1], ['2026-11-02T00:54:00Z', 'Document', 'Synthetic note 56', '-8.00', '2026-11', ''])
+        self.assertEqual(rows[2], ['2026-11-02T00:53:00Z', 'Document', 'Synthetic note 55', '-8.00', '',
+                                   f'{(200000 - 800 * 55) // 100}.00'])
+        self.assertEqual(rows[-3:], [
+            ['2026-11-01T03:00:00Z', 'Not charged: The coding review was stopped.', 'Synthetic note one', '0.00', '',
+             '1992.00'],
+            ['2026-11-01T02:00:00Z', 'Document', 'Synthetic note one', '-8.00', '', '1992.00'],
+            ['2026-11-01T01:00:00Z', 'Payment received: Check, CHK 1001', '', '2000.00', '', '2000.00']])
+        record, = self.billing_reads(read_audit.MEMBER_BILLING_DOWNLOAD)
+        named = list(models.Encounter.objects.filter(workspace=self.ws).values_list('pk', flat=True))
+        self.assertEqual((record.workspace_id, record.count, len(record.encounter_ids)), (self.ws.pk, 58, 56))
+        self.assertEqual(set(record.encounter_ids), {str(pk) for pk in named})
+        self.assertEqual(record.encounter_ids[-1], str(first.pk))  # in the order the file lists them
+
+    def test_every_cell_a_spreadsheet_would_run_comes_out_inert_and_every_amount_stays_a_number(self):
+        account = self.account()
+        for number, title in enumerate(INJECTIONS):
+            enc = self.document('placeholder')
+            models.Encounter.objects.filter(pk=enc.pk).update(title=title)  # as a stored title may read
+            self.fake.charge(account, enc, at=utc(2026, 11, 1, 1, number))
+        self.fake.entry(account, billing.BONUS, amount=800, at=utc(2026, 11, 1, 2), reason='goodwill',
+                        note='=cmd|"/c calc"!A0')
+        self.fake.entry(account, billing.PAYMENT, amount=1, at=utc(2026, 11, 1, 3), paid_by=billing.CHECK,
+                        reference='-1 REF 9', received_on=date(2026, 11, 1))
+        rows = table(self.owner_client.get(URL))[1:]
+        payment, bonus, *charges = rows
+        self.assertEqual(payment[1], "Payment received: Check, -1 REF 9")  # starts with a letter: plain text
+        self.assertEqual(bonus[1], 'Bonus from CPT Studio: A goodwill bonus. =cmd|"/c calc"!A0')
+        self.assertEqual([row[2] for row in charges], ["'" + title for title in reversed(INJECTIONS)])
+        self.assertEqual({row[3] for row in charges}, {'-8.00'})  # amounts are numbers, never prefixed
+        for row in rows:  # no cell but the two amounts (Amount, Balance after) opens with a formula's character
+            for index, cell in enumerate(row):
+                if index not in (3, 5):
+                    with self.subTest(cell=cell):
+                        self.assertNotIn(cell[:1], billing_api.FORMULA_START)
+
+    def test_a_note_or_a_whole_cell_that_opens_with_a_formula_is_inert(self):
+        account = self.account()
+        enc = self.document('Synthetic note')
+        self.fake.charge(account, enc, at=utc(2026, 11, 1, 1))
+        with mock.patch.object(billing_api, 'TEXTS', {**billing_api.TEXTS, billing.DOCUMENT_CHARGE: '=Document'}):
+            rows = table(self.owner_client.get(URL))
+        self.assertEqual(rows[1][1], "'=Document")
+
+    def test_the_download_is_never_refused_for_another_page_build_and_answers_404_while_off(self):
+        outdated = Client()
+        outdated.defaults.pop(client_contract.WSGI_KEY, None)
+        outdated.force_login(self.owner)
+        self.assertEqual(outdated.get(URL).status_code, 200)
+        with override_settings(BILLING=billing.OFF):
+            response = self.owner_client.get(URL)
+        self.assertEqual((response.status_code, response.json()), (404, {'error': 'Not found.'}))
+        self.assertEqual(len(self.billing_reads(read_audit.MEMBER_BILLING_DOWNLOAD)), 1)
+
+    def test_a_download_that_cannot_be_recorded_answers_503_and_serves_nothing(self):
+        account = self.account()
+        self.fake.charge(account, self.document('Synthetic secret title'))
+        with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded(read_audit.NOT_RECORDED)):
+            response = self.owner_client.get(URL)
+        self.assertEqual((response.status_code, response.json()),
+                         (503, {'error': read_audit.NOT_RECORDED, 'details': {}}))
+        self.assertNotIn(b'secret', response.content)
+
+    def test_a_member_downloads_only_their_own_practices_activity(self):
+        account = self.account()
+        self.fake.charge(account, self.document('Synthetic practice x note'))
+        rows = table(self.client_for(self.outsider).get(URL))
+        self.assertEqual(rows, [HEADER])
+        self.assertEqual(len(table(self.client_for(self.viewer).get(URL))), 2)  # every member reads it
+
+    def test_the_file_passes_the_denylist(self):
+        account = self.account()
+        enc = self.document('Synthetic note')
+        self.fake.charge(account, enc, at=utc(2026, 11, 1, 1))
+        self.fake.set_credit_limit(account, limit_cents=4000, reason='practice_asked', requested_by='Ann', by=None,
+                                   nonce=uuid.uuid4())
+        text = self.owner_client.get(URL).content.decode('utf-8')
+        hits = [hit for hit in self.sc.scan_file(text, self.sc.scan_context(), 'billing.csv', 'csv')
+                if hit['severity'] == 'hard']
+        self.assertEqual([(hit['id'], hit['where']) for hit in hits], [('credit', 'billing.csv row 2 cell 2')])
+        allowed = self.sc.scan_context(allowed=(S0_7_PHRASE,))
+        self.assertEqual([hit for hit in self.sc.scan_file(text, allowed, 'billing.csv', 'csv')
+                          if hit['severity'] == 'hard'], [])
+        self.assertNotIn('Credit,', text.splitlines()[0])
+        self.assertNotIn('Debit', text)

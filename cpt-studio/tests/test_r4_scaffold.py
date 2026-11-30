@@ -736,7 +736,7 @@ class ConsoleSlotTests(HookCase):
 
 CUSTOMER_ROUTES = (('get', '/api/billing'), ('get', '/api/billing/activity.csv'), ('post', '/api/billing/funds-request'),
                    ('post', '/api/billing/method'))
-STUB_JSON = JsonResponse({'error': billing_api.NOT_YET, 'details': {}}, status=501).content
+STUB_JSON = JsonResponse({'error': 'This is not available yet.', 'details': {}}, status=501).content
 STUB_TEXT = b'Not available yet.'
 TEMPLATE_STUB = re.compile(r'\{# R4 stub: lane ([A-Z]{2}) restyles this\.')
 NOT_FOUND_TEMPLATES = (('testserver', 'studio/error_404.html', 'CU'), (settings.ADMIN_HOST, 'studio/ops_error_404.html',
