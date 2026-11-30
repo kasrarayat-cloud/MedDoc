@@ -319,7 +319,7 @@ class AppPhaseTests(TemporaryDirectoryTest):
         args.billing = 'on'
         with self.assertRaises(install.InstallError):
             self.app(world, args)
-        self.assertNotIn('replace', [event[0] for event in world.timeline])
+        self.assertEqual(world.timeline, [])  # nothing read, migrated or replaced: refused first
 
     def test_a_failure_once_the_new_pair_runs_records_billing_too(self):
         world = BillingAppWorld(self.tmp)

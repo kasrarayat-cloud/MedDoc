@@ -3097,9 +3097,11 @@ function billingRecord(session) {
   return Object.fromEntries(keep.map(key => [key, block[key] ?? null]));
 }
 
-// The walk's practice can upload before anything is uploaded (J1's server state: the page never derives it): billing
-// off is a skip (release 3's uploads, never billed); a practice paused or unable to upload fails, and the walk refuses to
-// upload - fund it first, with the ruled manage billing-grant (ops/INSTALL.md, Release 4's billing).
+// The walk's practice can upload before anything is uploaded (J1's can_upload, the server's word on whether an upload
+// would be admitted now; the page never derives it): billing off is a skip (release 3's uploads, never billed); a
+// practice the server would refuse fails, and the walk refuses to upload - fund it first, with the ruled manage
+// billing-grant (ops/INSTALL.md, Release 4's billing). Its state is reported, never judged: under record nothing is
+// refused for money, so a practice whose figures read paused still uploads.
 function billingFundedChecks(session) {
   const block = isObject(session) ? session.billing : undefined;
   if (block === undefined) {
@@ -3107,7 +3109,7 @@ function billingFundedChecks(session) {
   }
   if (block === null) return [skip('billing.funded', 'billing is off (the session\'s billing is null): no upload is billed')];
   const left = Number.isInteger(block.documents_left) ? `, ${block.documents_left} document(s) left` : '';
-  const ok = block.can_upload === true && block.state !== 'paused' && Number.isSafeInteger(block.price_cents) && block.price_cents > 0;
+  const ok = block.can_upload === true && Number.isSafeInteger(block.price_cents) && block.price_cents > 0;
   return [check('billing.funded', ok, ok ? `the practice can upload: ${block.method}, ${block.state}${left}, ${dollarsOf(block.price_cents)} a document`
     : `the practice cannot upload (state ${block.state}${block.paused ? `, paused for ${block.paused}` : ''}, can_upload ${block.can_upload}${left}): fund it with manage billing-grant before the walk`)];
 }

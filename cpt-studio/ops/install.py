@@ -7720,6 +7720,7 @@ def phase_app(ctx) -> dict:
     its worker alone mounts it. Everything else is as it always was: the migration, the reads before the switch, the
     blue/green replacement and the recompute of the stored list states. No access check: nothing is sent."""
     mode, reference = coding_mode(ctx.args), ctx.args.authorization_ref or ''
+    billing_mode(ctx.args)  # release 4: an unknown billing mode refuses here, before anything changes
     if reference and run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{ctx.revision}:{reference}'],
                          check=False).returncode:
         raise InstallError('--authorization-ref is not a file tracked at the revision.')

@@ -3726,11 +3726,13 @@ test('release 4 (J1): the walk uploads only for a practice that can pay - billin
   assert.match(ok[0].reason, /prepaid, low, 2 document\(s\) left, \$8\.00 a document/);
   for (const block of [billingBlock({ state: 'paused', paused: 'funds', can_upload: false, documents_left: 0 }),
     billingBlock({ method: 'monthly', state: 'paused', paused: 'bill_overdue', can_upload: false, available_cents: null, documents_left: null }),
-    billingBlock({ can_upload: false }), billingBlock({ state: 'paused' }), billingBlock({ price_cents: 0 })]) {
+    billingBlock({ can_upload: false }), billingBlock({ price_cents: 0 }), billingBlock({ can_upload: 'yes' })]) {
     const refused = walk.billingFundedChecks(billingSession(block));
     assert.equal(refused[0].status, 'fail', JSON.stringify(block));
     assert.match(refused[0].reason, /fund it with manage billing-grant before the walk/);
   }
+  // under record nothing is refused for money: figures that read paused, with the server admitting the upload, go on
+  assert.equal(walk.billingFundedChecks(billingSession(billingBlock({ state: 'paused', paused: 'funds', documents_left: 0 })))[0].status, 'pass');
   assert.equal(walk.billingFundedChecks({ workspace: {} })[0].status, 'fail');  // no billing key: not known, never off
   assert.equal(walk.billingFundedChecks(null)[0].status, 'fail');
   // the evidence keeps figures and fixed words only
