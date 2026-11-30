@@ -1490,6 +1490,156 @@ class StopWindowTests(r.CustomerCase, TestCase):
 
 
 @override_settings(BILLING='enforce')
+class ResumedBeforeItsSettleTests(r.CustomerCase, TestCase):
+    """Refutation BC-r3-2-0, on the real paths (POST upload under enforce; the worker's claim, then a restart's
+    mark_stale for a worker that stopped mid-stage - the round cancelled with no Stop, "interrupted"; POST resume and
+    stop, inside billing.restart_guard as studio.api runs them; the real stage with the FakeCoder; billing's startup
+    sweep and tick). jobs.resume queues a cancelled round again under its own number, its finished_at cleared, so a
+    cancellation whose settle never ran before the Resume - billing off (a same-revision app, release 3 after a
+    switch-back: PLAN 6.6), or its settle failing until the next tick - left no trace in the round's state, number or
+    finished_at: its not-charged row was never written, or the round's second end's ending was written in its place.
+    A second code job made in a round's life is a Resume's (start_round makes its first; a requeue reuses its job), so
+    the round's first run ended cancelled whatever the round is now, with its first job's Stop - one round history,
+    one ledger, whenever its settles ran (C3; NEEDS 2.6's residual: a round keeps its first ending)."""
+
+    def setUp(self):
+        super().setUp()
+        billing.give_bonus(billing.account_for(self.ws, create=True), amount_cents=8000, reason='goodwill', note='',
+                           requested_by='Dr Synthetic, by phone', by=f.user('synthetic-resume-operator'),
+                           nonce=str(uuid.uuid4()))
+
+    def uploaded(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client_for(self.reviewer).post('/api/encounters', {'text': f.NOTE,
+                                                                               'synthetic_attestation': 'yes'})
+        self.assertEqual(response.status_code, 201, response.content)
+        return models.Encounter.objects.get(pk=response.json()['id'])
+
+    def worker_stops_mid_stage(self, enc):
+        """The worker claims round 1's job and stops before any send; its restart's mark_stale cancels the round."""
+        job = jobs.claim_next()
+        self.assertEqual((job.encounter_id, job.state), (enc.pk, models.Job.RUNNING))
+        with self.captureOnCommitCallbacks(execute=True):
+            jobs.mark_stale(startup=True)
+        self.assertEqual(Round.objects.get(encounter=enc, number=1).state, Round.CANCELLED)
+
+    def post(self, enc, what, status):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client_for(self.reviewer).post(f'/api/encounters/{enc.pk}/{what}')
+        self.assertEqual(response.status_code, status, response.content)
+
+    def resume(self, enc):
+        self.post(enc, 'resume', 201)
+        self.assertEqual((Round.objects.get(encounter=enc, number=1).state, Round.objects.filter(encounter=enc).count()),
+                         (Round.QUEUED, 1))
+
+    def stop(self, enc):
+        self.post(enc, 'stop', 200)
+        self.assertEqual(Round.objects.get(encounter=enc, number=1).state, Round.CANCELLED)
+
+    def finish(self, enc):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.code_round(enc)
+        self.assertEqual(Round.objects.get(encounter=enc, number=1).state, Round.DONE)
+
+    def run_failing(self, enc):
+        self.use(f.FakeCoder(reader=f.succeeded(f.message([f.text_block('No JSON at all.')]))))
+        with self.captureOnCommitCallbacks(execute=True):
+            jobs.run_job(jobs.claim_next())
+        self.assertEqual(Round.objects.get(encounter=enc, number=1).state, Round.FAILED)
+
+    def billing_returns(self):
+        """Billing on again: run_worker's startup sweep, then a tick of the worker's sweep."""
+        with self.captureOnCommitCallbacks(execute=True):
+            billing.worker_start()
+            billing.sweep()
+
+    def ledger(self, enc):
+        return ([(row.kind, row.amount_cents, row.reason, row.round_number)
+                 for row in Ledger.objects.filter(encounter=enc).order_by('created_at', 'id')],
+                [event.data.get('ended') for event in models.AuditEvent.objects.filter(
+                    encounter=enc, event='billing.not_charged').order_by('created_at', 'pk')])
+
+    def test_a_round_cancelled_then_resumed_before_its_settle_then_done_gets_its_interruption_as_on_time(self):
+        on_time = self.uploaded()  # every end settled as it happens
+        self.worker_stops_mid_stage(on_time)
+        self.resume(on_time)
+        self.finish(on_time)
+        self.billing_returns()
+        self.assertEqual(self.ledger(on_time), ([('not_charged', 0, 'interrupted', 1), ('document_charge', -800, '', 1)],
+                                                ['interrupted']))
+        off = self.uploaded()  # the cancel and the Resume in a billing-off window, done once billing is back
+        with override_settings(BILLING='off'):
+            self.worker_stops_mid_stage(off)
+            self.resume(off)
+        self.billing_returns()
+        self.finish(off)
+        self.billing_returns()
+        window = self.uploaded()  # the cancel, the Resume and the done write all inside the window (PLAN 6.6)
+        with override_settings(BILLING='off'):
+            self.worker_stops_mid_stage(window)
+            self.resume(window)
+            self.finish(window)
+        self.billing_returns()
+        failed_settle = self.uploaded()  # the cancel's settle raises (logged; the sweep's), the Resume before a tick
+        with mock.patch.object(billing, '_write', side_effect=RuntimeError('synthetic')), \
+                self.assertLogs('studio.billing', 'ERROR'):
+            self.worker_stops_mid_stage(failed_settle)
+        self.resume(failed_settle)
+        self.finish(failed_settle)
+        self.billing_returns()
+        for enc in (off, window, failed_settle):
+            self.assertEqual(self.ledger(enc), self.ledger(on_time))
+        self.assertEqual(billing._settle(failed_settle.pk), {'charged': 0, 'not_charged': 0})  # once, quietly
+
+    def test_a_round_stopped_then_resumed_in_a_billing_off_window_then_done_reads_stopped_as_on_time(self):
+        on_time = self.uploaded()  # a member's Stop of the queued round, settled as it happens
+        self.stop(on_time)
+        self.resume(on_time)
+        self.finish(on_time)
+        self.assertEqual(self.ledger(on_time), ([('not_charged', 0, 'stopped', 1), ('document_charge', -800, '', 1)],
+                                                ['stopped']))
+        off = self.uploaded()
+        with override_settings(BILLING='off'):
+            self.stop(off)
+            self.resume(off)
+        self.finish(off)
+        self.billing_returns()
+        self.assertEqual(self.ledger(off), self.ledger(on_time))
+
+    def test_a_round_cancelled_then_resumed_before_its_settle_then_failed_gets_both_its_rows(self):
+        on_time = self.uploaded()
+        self.worker_stops_mid_stage(on_time)
+        self.resume(on_time)
+        self.run_failing(on_time)
+        self.assertEqual(self.ledger(on_time), ([('not_charged', 0, 'interrupted', 1), ('not_charged', 0, 'failed', 1)],
+                                                ['interrupted', 'failed']))
+        off = self.uploaded()
+        with override_settings(BILLING='off'):
+            self.worker_stops_mid_stage(off)
+            self.resume(off)
+        self.run_failing(off)
+        self.billing_returns()
+        self.assertEqual(self.ledger(off), self.ledger(on_time))
+
+    def test_a_round_interrupted_resumed_then_stopped_keeps_its_first_ending_whenever_it_was_settled(self):
+        # its first run's end is its first job's (no Stop): a member's Stop of its second run never rewrites it
+        on_time = self.uploaded()
+        self.worker_stops_mid_stage(on_time)
+        self.resume(on_time)
+        self.stop(on_time)
+        self.billing_returns()
+        self.assertEqual(self.ledger(on_time), ([('not_charged', 0, 'interrupted', 1)], ['interrupted']))
+        off = self.uploaded()  # the first end in the off window, the Stop with billing on
+        with override_settings(BILLING='off'):
+            self.worker_stops_mid_stage(off)
+            self.resume(off)
+        self.stop(off)
+        self.billing_returns()
+        self.assertEqual(self.ledger(off), self.ledger(on_time))
+
+
+@override_settings(BILLING='enforce')
 class DestroyedBeforeSettleTests(r.CustomerCase, TestCase):
     """Refutations BC-r2-0-0, BC-r2-1-0 and BC-r2-3-2, on the real paths (POST upload under enforce; the worker's stage
     with the FakeCoder and its commit hooks; the ruled act - dispose --plan --encounter, then --execute by two people,

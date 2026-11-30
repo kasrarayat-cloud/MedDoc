@@ -48,8 +48,9 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
 
 - **The charge.** A billable document is charged its stored price once, when the first of its rounds to be written done
   is written done, whatever its number or what it holds (codes, questions or none found). Every failed or cancelled
-  round before that writes one not-charged row (amount 0: failed, stopped by a member, or interrupted). Later rounds
-  are free and write nothing. A document with no BillableDocument is never charged. A document destroyed before its
+  round before that writes one not-charged row (amount 0: failed, stopped by a member, or interrupted) - a round
+  cancelled and then resumed keeps its first run's end, from the code jobs made in its life, whenever its settle ran
+  and whatever the round is now (refutation BC-r3-2-0). Later rounds are free and write nothing. A document with no BillableDocument is never charged. A document destroyed before its
   charge row was written is charged all the same, from the coding.round_done audit row its disposal kept
   (refutations BC-r2-0-0, BC-r2-1-0, BC-r2-3-2); a not-charged row it never got stays unwritten (its ending went
   with its rounds and jobs - amount 0, no money).
@@ -89,8 +90,10 @@ D358 and D461: nothing here reads a note's meaning or changes a code a coding re
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
 code, diagnosis, question, quote, document, answer or result, and nothing from studio.fable (tests/test_billing_core.
 SourceRuleTests holds the names its source uses, and RoundColumnsTests the round columns its statements select). To
-tell a member's Stop from an interruption it reads when the encounter's code jobs carrying a stop request were made
-(Job.created_at of the jobs whose stop_requested_at is set), which studio.jobs writes - no field of a round. For a
+tell a member's Stop from an interruption, and a resumed round's first end, it reads when the encounter's code jobs
+were made and which carry a stop request (Job.created_at and stop_requested_at), which studio.jobs writes - no field of
+a round: a round's Stop is a stop request on a code job made in its life, and a second code job made in its life is a
+Resume's. For a
 destroyed document, whose rounds and jobs its disposal deleted, it reads the event, encounter and time of the
 coding.round_done audit rows the disposal kept - never their data (the round's counts) - an audit row, no field of a
 round (RoundColumnsTests holds those columns too). Money is integer cents in US dollars; no float, and no AI cost
@@ -958,10 +961,12 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
 
 def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
     """Write what the document's rounds' ends owe: one not-charged row for each failed or cancelled round before its
-    first round written done, and its one charge once a round is written done. Idempotent (the rows' keys); the account
-    is locked first, then the encounter, and the practice's row at the commit (the module's Lock order). Reads each
-    round's number, state and finished_at, and when the encounter's code jobs carrying a stop request were made
-    (whether a member stopped that round: "stopped", else "interrupted").
+    first round written done - and for a round resumed after a cancellation, that first run's end, whatever the round is
+    now and whenever this runs (refutation BC-r3-2-0) - and its one charge once a round is written done. Idempotent (the
+    rows' keys); the account is locked first, then the encounter, and the practice's row at the commit (the module's
+    Lock order). Reads each round's number, state and finished_at, and when the encounter's code jobs were made and
+    which carry a stop request (whether a member stopped that round: "stopped", else "interrupted"; and whether a
+    second job, a Resume's, was made in its life).
     ``now`` is the charge's moment, which decides a monthly charge's bill - the clock read once the locks are held when
     it is None, as every caller leaves it (a sweep's own start may be minutes before its writes: refutation
     BC-r1-1-3). {'charged': n, 'not_charged': n}."""
@@ -978,13 +983,12 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
         written = set(models.LedgerEntry.objects.filter(encounter_id=encounter_id,
                                                         kind__in=(DOCUMENT_CHARGE, NOT_CHARGED))
                       .values_list('idem_key', flat=True))
-        # when each code job carrying a member's stop request was MADE - never when its request came: studio.jobs
-        # stamps any job still queued or running, so a Stop can land on a job after its round's end write (run_job
-        # saves the job only after it, and a dead worker leaves it running), and a second Stop rewrites the first's
-        # time (refutations BC-r2-2-0, BC-r2-2-1)
-        stopped_jobs = list(models.Job.objects.filter(encounter_id=encounter_id, kind=CODE_JOB,
-                                                      stop_requested_at__isnull=False)
-                            .values_list('created_at', flat=True))
+        # every code job of the document, oldest first: when it was MADE, and whether a member's stop request stamped
+        # it - never when the request came: studio.jobs stamps any job still queued or running, so a Stop can land on
+        # a job after its round's end write (run_job saves the job only after it, and a dead worker leaves it
+        # running), and a second Stop rewrites the first's time (refutations BC-r2-2-0, BC-r2-2-1)
+        code_jobs = list(models.Job.objects.filter(encounter_id=encounter_id, kind=CODE_JOB).order_by('created_at')
+                         .values_list('created_at', 'stop_requested_at'))
         done = next(((number, finished) for number, state_, finished in ended if state_ == Round.DONE), None)
         if done is None and encounter.destroyed_at is not None:
             # a tombstone: its rounds were deleted before its charge was written - its first done round is the kept
@@ -993,27 +997,41 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
                         .values_list('created_at', flat=True).first())
             done = None if finished is None else (None, finished)
         for index, (number, state_, finished) in enumerate(ended):
-            # a failed round is never resumed (a retry starts a new number), so its failure is the round's last end
-            # and has a key of its own beside its first stop's or interruption's (refutation BC-r1-2-5: one key a round
-            # number kept a resumed round's first end, and its failure was never written)
-            key = f'nocharge:{encounter_id}:{number}' + (':failed' if state_ == Round.FAILED else '')
-            if state_ not in ENDED_STATES or (done is not None and number >= done[0]) or key in written:
-                continue
-            # a member's Stop of this round: a stop request on a code job MADE in the round's own life - after the round
-            # before it ended, by the time it ended. A round's jobs are made in its life (start_round and resume
-            # enqueue them in the round's own transaction, and a round starts only once no job is queued or running),
-            # and only a queued or running job is ever stamped, so a request that came after the round ended still
-            # names its own round, never the next (refutations BC-r2-2-0, BC-r2-2-1); never the encounter's Stop as it
-            # is when the settle runs, which a later restart lifts (refutation BC-r1-2-4)
+            if done is not None and number > done[0]:
+                continue  # later rounds are free and write nothing
+            # the code jobs MADE in the round's own life - after the round before it ended, by the time it ended (or
+            # until now, while it is queued or running again) - each with whether a member's Stop stamped it. A round's
+            # jobs are made in its life (start_round and resume enqueue them in the round's own transaction, and a
+            # round starts only once no job is queued or running), and only a queued or running job is ever stamped,
+            # so a request that came after the round ended still names its own round, never the next (refutations
+            # BC-r2-2-0, BC-r2-2-1); never the encounter's Stop as it is when the settle runs, which a later restart
+            # lifts (refutation BC-r1-2-4)
             began = ended[index - 1][2] if index else None
-            stopped = any((began is None or made > began) and (finished is None or made <= finished)
-                          for made in stopped_jobs)
-            ending = (FAILED_ENDING if state_ == Round.FAILED
-                      else STOPPED_ENDING if stopped else INTERRUPTED_ENDING)
-            _write(account, kind=NOT_CHARGED, amount_cents=0, encounter=encounter, round_number=number, reason=ending,
-                   idem_key=key)
-            audit.record(account.practice, 'billing.not_charged', encounter=encounter, round=number, ended=ending)
-            counts['not_charged'] += 1
+            stops = [requested is not None for made, requested in code_jobs
+                     if (began is None or made > began) and (finished is None or made <= finished)]
+            ends = []
+            if len(stops) > 1:
+                # a second code job made in the round's life is a Resume's (start_round makes its first, and a requeue
+                # reuses its job): the round's first run ended cancelled, whatever the round is now - a Resume before
+                # that end's settle ran (billing off, a switch-back, a settle failing until the next tick) leaves no
+                # trace of it in the round's state, number or finished_at (refutation BC-r3-2-0). Its ending is its
+                # first job's Stop, so a later run's Stop never rewrites it: one round history, one ledger
+                ends.append((f'nocharge:{encounter_id}:{number}', STOPPED_ENDING if stops[0] else INTERRUPTED_ENDING))
+            if state_ in ENDED_STATES and (done is None or number < done[0]):
+                # a failed round is never resumed (a retry starts a new number), so its failure is the round's last end
+                # and has a key of its own beside its first stop's or interruption's (refutation BC-r1-2-5: one key a
+                # round number kept a resumed round's first end, and its failure was never written)
+                ends.append((f'nocharge:{encounter_id}:{number}' + (':failed' if state_ == Round.FAILED else ''),
+                             FAILED_ENDING if state_ == Round.FAILED
+                             else STOPPED_ENDING if any(stops) else INTERRUPTED_ENDING))
+            for key, ending in ends:  # a round's first end's key is its cancellations' one key: the first one kept
+                if key in written:
+                    continue
+                written.add(key)
+                _write(account, kind=NOT_CHARGED, amount_cents=0, encounter=encounter, round_number=number,
+                       reason=ending, idem_key=key)
+                audit.record(account.practice, 'billing.not_charged', encounter=encounter, round=number, ended=ending)
+                counts['not_charged'] += 1
         key = f'charge:{encounter_id}'
         if done is not None and key not in written:
             number, finished = done
