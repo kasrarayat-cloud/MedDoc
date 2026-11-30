@@ -425,15 +425,22 @@ class FakeBilling:
 
 # --- the cases ---------------------------------------------------------------------------------------------------
 
+def make_fake_tables():
+    """The fake's tables, made afresh: any left by a run that died before dropping its committed ones (a
+    TransactionTestCase's, under --keepdb) are dropped first, so no class meets a table it did not make."""
+    with connection.schema_editor() as editor:
+        editor.execute(f'DROP TABLE IF EXISTS {", ".join(FAKE_TABLES)} CASCADE')
+        for model in FAKE_MODELS:
+            editor.create_model(model)
+
+
 class FakeTables:
     """The fake's tables, made inside the test class's transaction (TestCase's) and rolled back with it."""
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        with connection.schema_editor() as editor:
-            for model in FAKE_MODELS:
-                editor.create_model(model)
+        make_fake_tables()
 
 
 @override_settings(BILLING=billing.ENFORCE)
@@ -483,9 +490,7 @@ class CommittedFakeTables:
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        with connection.schema_editor() as editor:
-            for model in FAKE_MODELS:
-                editor.create_model(model)
+        make_fake_tables()
 
     @classmethod
     def tearDownClass(cls):
@@ -631,6 +636,15 @@ class ConformanceTests(SimpleTestCase):
             hit += [(text, found['id']) for found in sc.scan_text(text, sc.scan_context(), 'json')
                     if found['severity'] == 'hard']
         self.assertEqual(hit, [(S0_7_PHRASE, 'credit')])  # S0-7's one, until lane RL's denylist allows it
+
+
+class FakeTablesTests(FakeTables, TestCase):
+    def test_tables_a_dead_run_left_behind_are_made_afresh(self):
+        # the committed tables of a TransactionTestCase whose run died before its tearDownClass (under --keepdb) would
+        # make the next run's every class fail at its setup; each class drops them first
+        FakeAccount.objects.create(workspace_id=uuid.uuid4())
+        make_fake_tables()  # what the next class does when it meets them
+        self.assertEqual(FakeAccount.objects.count(), 0)
 
 
 class OffTests(BillingCase):
@@ -1126,9 +1140,12 @@ class ReadLockTests(ConcurrentCase):
             return rows
 
         def read():
-            return self.client_for(self.viewer).get(url)
+            try:
+                marks['answer'] = self.client_for(self.viewer).get(url)
+            finally:
+                connection.close()  # this thread's connection only
         with mock.patch.object(billing, 'ledger_page', held_page):
-            reader = threading.Thread(target=lambda: marks.update(answer=self.in_threads(('reader', read))['reader']))
+            reader = threading.Thread(target=read, name='reader')
             reader.start()
             self.assertTrue(inside.wait(30), 'the read never reached its ledger page')
             started = time.monotonic()
