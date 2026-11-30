@@ -26,7 +26,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import audit, billing, billing_console, models, read_audit, request_meta
+from studio import audit, billing, billing_console, models, read_audit, record_bundle, request_meta
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_billing_api import (S0_7_PHRASE, BillingCase, ConcurrentCase, FakeAccount, FakeEntry, FakeRequest,
@@ -212,6 +212,22 @@ class AccountTests(ConsoleCase):
         self.assertIn('This practice is closed, so its account cannot be changed here.', text)
         self.assertIn('no rule yet for paying back the balance of a closed practice', text)
         self.assertNotIn('<form class="stack"', text)
+
+    def test_the_page_says_where_who_asked_reaches_the_practice(self):
+        # round 1, BS-r1-1-4: who asked is never in the practice's Billing view or its CSV, but the practice's audit
+        # trail - which its export carries at the end of its contract (studio.record_bundle's audit rows) - holds every
+        # billing act's Requested by, as it holds release 1's operator acts'; never the operator's name. So the page may
+        # not promise the practice never sees who asked, and says where it does
+        self.act('bonus', **bonus_form())
+        trail = [row for row in record_bundle._audit_trail(self.ws) if row['event'] == 'billing.bonus_given']
+        self.assertEqual([(row['data'].get('requested_by'), row['by']) for row in trail],
+                         [('Grace Mbeki, by phone', 'CPT Studio')])
+        self.assertNotIn('Grace Mbeki', self.owner_client.get('/api/billing').content.decode())
+        self.assertNotIn('Grace Mbeki', self.owner_client.get('/api/billing/activity.csv').content.decode())
+        page = self.page()
+        self.assertNotIn('never sees who asked', page)
+        self.assertIn("Who asked is not shown there, but it is recorded in the practice's audit trail, which the "
+                      'practice receives with its data at the end of its contract.', page)
 
     def test_a_later_page_follows_the_cursor_and_an_unreadable_one_shows_the_newest(self):
         account = self.account()
