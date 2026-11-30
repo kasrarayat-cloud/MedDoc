@@ -364,7 +364,7 @@ function priceMarkup(block) {
   let inner = `<b>The price of this document is ${escapeHtml(price)}.</b>`;
   if (block.can_upload !== true) return `<p class="billing-price">${inner}</p>`;
   if (block.method === 'monthly') {
-    inner += " It is added to this month's bill the first time one of its coding reviews finishes.";
+    inner += ' It is added to your monthly bill the first time one of its coding reviews finishes.';
     if (block.balance_cents > 0) inner += ` Your balance of ${figure('balance', block.balance_cents)} is used first when it covers the price.`;
   } else {
     inner += ' It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish.';

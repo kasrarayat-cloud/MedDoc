@@ -604,7 +604,11 @@ test('under "record" a block the server calls paused never draws less of a warni
 
 test('the upload price line names the price, how it is paid, and the server\'s figures', () => {
   assert.equal(billing.priceMarkup(block()), '<p class="billing-price"><b>The price of this document is $8.00.</b> It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish. Available: <b class="billing-figure" data-billing-figure="available">$48.00</b>, enough for 6 documents.</p>');
-  assert.equal(billing.priceMarkup(monthly()), "<p class=\"billing-price\"><b>The price of this document is $8.00.</b> It is added to this month's bill the first time one of its coding reviews finishes.</p>");
+  assert.equal(billing.priceMarkup(monthly()), "<p class=\"billing-price\"><b>The price of this document is $8.00.</b> It is added to your monthly bill the first time one of its coding reviews finishes.</p>");
+  // the charge goes on the bill of the UTC month its review finishes in - or of the month it is settled in, once that
+  // bill has closed (CB-r2-2-1): an upload on 30 November whose review finishes on 1 December is on December's bill, so
+  // the line names no month
+  for (const one of [monthly(), monthly({ balance_cents: 1600 })]) assert.doesNotMatch(billing.priceMarkup(one), /this month/);
   assert.match(billing.priceMarkup(monthly({ balance_cents: 1600 })), /Your balance of <b class="billing-figure" data-billing-figure="balance">\$16\.00<\/b> is used first when it covers the price\./);
   assert.match(billing.priceMarkup(block({ documents_left: 0, available_cents: 0, state: 'ok' })), /not enough for one document/);
   // the owner is told to add funds, anyone else to ask an owner; neither line is a link inside the upload dialog
@@ -1673,7 +1677,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Add funds', 'Prepaid balance, $8.00 per document', 'Or another amount, in dollars', 'A multiple of $8.00',
     'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment details.',
     // the upload (C:432-433)
-    'The price of this document is $8.00.', "It is added to this month's bill the first time one of its coding reviews finishes.",
+    'The price of this document is $8.00.', 'It is added to your monthly bill the first time one of its coding reviews finishes.',
     'Add funds in Billing first.',
     // the switch (C:471)
     'Switch to pay as you go? The price stays $8.00 per document.', 'Switch to a prepaid balance? The price stays $8.00 per document.',
