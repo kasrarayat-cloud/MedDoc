@@ -2000,7 +2000,9 @@ function freePort() {
 
 test('the readers that run in the page are self-contained functions', () => {
   for (const reader of [walk.readEncounterDom, walk.collectDomStrings, walk.readViewer, walk.readPdfPage, walk.readTextFrame, walk.canvasBlocks,
-    walk.seenGeometry, walk.scrollViewerTo, walk.fetchView, walk.pageScale, libraryReading]) {
+    walk.seenGeometry, walk.scrollViewerTo, walk.fetchView, walk.pageScale, libraryReading,
+    // release 4 (round 1 of lane RL): the Billing view's readers
+    walk.readBillingDom, walk.billingViewDrawn, walk.measureViewport]) {
     const source = reader.toString();
     assert.match(source, /^function /);
     for (const outer of [/\bwalk\./, /\bcollapse\(/, /\bCLIENT_HEADERS\b/, /\brequire\(/, /\bisObject\(/, /\bSTEPS\b/]) {
@@ -3830,6 +3832,7 @@ test('release 4 (CONTRACT D): the Billing view - the menu entry, the sidebar lin
   assert.deepEqual(failed(walk.billingViewChecks(billingSession(), view, enc)), []);
   for (const [broken, said] of [[{ ...view, menu: false }, /no menu entry "Billing"/], [{ ...view, line: '' }, /#billingLine is empty/],
     [{ ...view, line: null }, /#billingLine is empty/], [{ ...view, text: '' }, /drew nothing/],
+    [{ ...view, text: null }, /the route fell back/],
     [{ ...view, text: 'Billing · Account activity' }, /does not list the document/]]) {
     const read = walk.billingViewChecks(billingSession(), broken, enc);
     assert.deepEqual(failed(read), ['billing.view']);
@@ -3837,18 +3840,61 @@ test('release 4 (CONTRACT D): the Billing view - the menu entry, the sidebar lin
   }
   assert.equal(walk.billingViewChecks(billingSession(null), view, enc)[0].status, 'skip');
   assert.equal(walk.billingViewChecks({}, view, enc)[0].status, 'fail');
-  // the page-side reader: a menu entry linking to #billing, the sidebar line, the main region's text
-  const page = ({ links = [], line = null, main = null } = {}) => {
-    const element = text => (text === null ? null : { textContent: text, innerText: text });
-    return { querySelectorAll: selector => (selector === 'a[href="#billing"]' ? links.map(text => ({ textContent: text })) : []),
-      querySelector: selector => ({ '#billingLine': element(line), '#main': element(main) }[selector] ?? null) };
+  // the page-side reader: a menu entry linking to #billing, the sidebar line, and the text of the view's own root #billing
+  // in #main (CONTRACT D) - never #main's own, which a route that fell back fills with another view (round 1, RL-r1-0-2)
+  const page = ({ links = [], line = null, view: drawn = null, main = null } = {}) => {
+    const element = text => (text === null ? null : { textContent: text, innerText: text, checkVisibility: () => true });
+    return { querySelectorAll: selector => (selector === 'a[href="#billing"]' ? links.map(element) : []),
+      querySelector: selector => ({ '#billingLine': element(line), '#main #billing': element(drawn), '#main': element(main) }[selector] ?? null) };
   };
-  assert.deepEqual(inPage(page({ links: ['  Billing\n'], line: ' $8.00  available ', main: 'Account activity:\n Synthetic walk note' }),
+  assert.deepEqual(inPage(page({ links: ['  Billing\n'], line: ' $8.00  available ', view: 'Account activity:\n Synthetic walk note' }),
     walk.readBillingDom), { menu: true, line: '$8.00 available', text: 'Account activity: Synthetic walk note' });
-  assert.deepEqual(inPage(page({ main: '' }), walk.readBillingDom), { menu: false, line: null, text: '' });
+  assert.deepEqual(inPage(page({ view: '' }), walk.readBillingDom), { menu: false, line: null, text: '' });
+  // the route fell back (the Overview drawn, naming the document in its newest list; no #billing): never read as the view
+  const fellBack = inPage(page({ links: ['Billing'], line: '$8.00 available', main: 'Overview Newest documents Synthetic walk note' }),
+    walk.readBillingDom);
+  assert.equal(fellBack.text, null);
+  assert.deepEqual(failed(walk.billingViewChecks(billingSession(), fellBack, enc)), ['billing.view']);
+  assert.match(walk.billingViewChecks(billingSession(), fellBack, enc)[0].reason, /the route fell back/);
   assert.equal(inPage(page({ links: ['Billing history'] }), walk.readBillingDom).menu, true);
   assert.equal(inPage(page({ links: ['Bills'] }), walk.readBillingDom).menu, false);  // the word Billing, whole
   assert.deepEqual(walk.MENU_VIEWS, ['#workspace', '#documents', '#queue', '#billing']);
+});
+
+test('release 4 (round 1, RL-r1-0-2): every menu view is measured only once its route drew it - #billing its own root, and only while billing is on', async () => {
+  const size = { width: 390, client_width: 390, scroll_width: 390 };
+  const views = { '#workspace': size, '#documents': size, '#queue': size, '#billing': { ...size, drawn: true } };
+  assert.deepEqual(failed(walk.menuViewsChecks(views)), []);
+  assert.match(walk.menuViewsChecks(views)[0].reason, /^#workspace, #documents, #queue, #billing: no sideways scroll/);
+  const fell = walk.menuViewsChecks({ ...views, '#billing': { ...size, drawn: false } });
+  assert.deepEqual(failed(fell), ['viewport.390.views']);
+  assert.match(fell[0].reason, /#billing drew no view of its own: the route fell back/);
+  assert.match(walk.menuViewsChecks({ ...views, '#queue': { ...size, scroll_width: 420 } })[0].reason, /#queue is 420 px wide/);
+  const off = { '#workspace': size, '#documents': size, '#queue': size };  // billing off: no Billing view was measured
+  assert.deepEqual(failed(walk.menuViewsChecks(off)), []);
+  assert.match(walk.menuViewsChecks(off)[0].reason, /^#workspace, #documents, #queue: no sideways scroll/);
+  // the REAL measureMenuViews on a page stood in for: what it visits, and what it reads of the Billing view's own root
+  const visit = async (session, drawn) => {
+    const visited = [];
+    const page = { setViewportSize: async () => {}, waitForTimeout: async () => {}, goto: async url => { visited.push(new URL(url).hash); },
+      evaluate: async fn => (fn === walk.measureViewport ? { ...size } : fn === walk.billingViewDrawn ? drawn
+        : fn === walk.collectDomStrings ? [] : {}) };
+    const ctx = { base: 'http://127.0.0.1:9', session, scan: walk.scanContext({}), hits: { dom: [] } };
+    return { measured: await walk.measureMenuViews(page, ctx), visited };
+  };
+  const on = await visit(billingSession(), false);
+  assert.deepEqual(on.visited, ['#workspace', '#documents', '#queue', '#billing']);
+  assert.equal(on.measured['#billing'].drawn, false);
+  assert.deepEqual(failed(walk.menuViewsChecks(on.measured)), ['viewport.390.views']);
+  assert.equal((await visit(billingSession(), true)).measured['#billing'].drawn, true);
+  const offRun = await visit(billingSession(null), false);
+  assert.deepEqual(offRun.visited, ['#workspace', '#documents', '#queue']);  // no Billing view to measure while off (G1)
+  assert.deepEqual(Object.keys(offRun.measured), ['#workspace', '#documents', '#queue']);
+  // the page-side reader of the view's own root: shown, inside #main
+  const root = shown => ({ querySelector: selector => (selector === '#main #billing' ? { checkVisibility: () => shown } : null) });
+  assert.equal(inPage(root(true), walk.billingViewDrawn), true);
+  assert.equal(inPage(root(false), walk.billingViewDrawn), false);
+  assert.equal(inPage({ querySelector: () => null }, walk.billingViewDrawn), false);
 });
 
 test('release 4: money as the page shows it, and a CSV read as RFC 4180', () => {

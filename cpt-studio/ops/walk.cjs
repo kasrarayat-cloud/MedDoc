@@ -3203,7 +3203,10 @@ function billingViewChecks(session, view, enc) {
   if (!view?.menu) problems.push('no menu entry "Billing" links to #billing');
   if (!collapse(view?.line ?? '')) problems.push('#billingLine is empty');
   const text = collapse(view?.text ?? '');
-  if (!text) problems.push('the Billing view drew nothing');
+  // round 1, RL-r1-0-2: the view's own root (#billing in #main, CONTRACT D) not drawn means the route fell back to
+  // another view - which may name the document too (the Overview's newest list), so it is never read as the Billing view
+  if (view && view.text === null) problems.push('#billing drew no Billing view (#billing in #main): the route fell back');
+  else if (!text) problems.push('the Billing view drew nothing');
   else if (enc && !text.includes(collapse(enc.title))) problems.push('the Billing view does not list the document by its title');
   return [check('billing.view', problems.length === 0, problems.length ? problems.join('; ')
     : `the menu's Billing entry, the sidebar line and the Billing view listing the document${enc ? ` (${enc.title})` : ''}`)];
@@ -3365,21 +3368,29 @@ async function billingLedgerFor(page, ctx, enc, wanted = rows => rows.length > 0
 }
 
 // Runs in the page: what the Billing view shows - whether a menu entry "Billing" links to #billing, the sidebar's
-// #billingLine, and the main region's text.
+// #billingLine, and the text of the view's own root, #billing in #main (CONTRACT D: the place the page draws for
+// registerView('billing'), which CB's view fills) - null when it is not drawn. Never #main's own text: a route that fell
+// back fills #main with another view, which may name the document too (round 1, RL-r1-0-2).
 function readBillingDom() {
   const words = value => String(value || '').replace(/\s+/g, ' ').trim();
   const menu = Array.from(document.querySelectorAll('a[href="#billing"]')).some(link => /\bBilling\b/.test(words(link.textContent)));
   const line = document.querySelector('#billingLine');
-  const main = document.querySelector('#main');
-  return { menu, line: line ? words(line.textContent) : null, text: main ? words(main.innerText || main.textContent) : null };
+  const view = document.querySelector('#main #billing');
+  return { menu, line: line ? words(line.textContent) : null, text: view ? words(view.innerText || view.textContent) : null };
+}
+
+// Runs in the page: whether the Billing view's own root, #billing in #main, is drawn and shown (round 1, RL-r1-0-2).
+function billingViewDrawn() {
+  const view = document.querySelector('#main #billing');
+  return Boolean(view && view.checkVisibility());
 }
 
 // Release 4: the Billing view drawn (#billing), its words scanned as every page's are (readDom), waiting at most
-// UI_TIMEOUT_MS for the view to name the document when there is one to look for.
+// UI_TIMEOUT_MS for the view's own root to name the document when there is one to look for.
 async function readBillingView(page, ctx, enc) {
   await page.goto(`${ctx.base}/#billing`, { waitUntil: 'domcontentloaded' });
   if (enc) {
-    await page.waitForFunction(title => (document.querySelector('#main')?.innerText || '').includes(title), collapse(enc.title),
+    await page.waitForFunction(title => (document.querySelector('#main #billing')?.innerText || '').includes(title), collapse(enc.title),
       { timeout: UI_TIMEOUT_MS }).catch(() => {});
   }
   await readDom(page, ctx);
@@ -3387,21 +3398,37 @@ async function readBillingView(page, ctx, enc) {
 }
 
 // Release 4: each of the page's menu views at 390x844, measured as the walk measures the document's page, its words
-// scanned; {view: {client_width, scroll_width}}.
+// scanned; {view: {client_width, scroll_width}}, and for #billing whether its route drew the view's own root ('drawn':
+// a route that fell back would measure another view; round 1, RL-r1-0-2). While billing is off there is no Billing view,
+// so #billing is not visited (G1).
 async function measureMenuViews(page, ctx) {
   const measured = {};
   await page.setViewportSize(VIEWPORTS.mobile);
   try {
     for (const view of MENU_VIEWS) {
+      if (view === '#billing' && !isObject(ctx.session?.billing)) continue;
       await page.goto(`${ctx.base}/${view}`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(500);
       measured[view] = await page.evaluate(measureViewport);
+      if (view === '#billing') measured[view].drawn = await page.evaluate(billingViewDrawn);
       await readDom(page, ctx);
     }
   } finally {
     await page.setViewportSize(VIEWPORTS.desktop);
   }
   return measured;
+}
+
+// The menu views as measured (measureMenuViews): each with no sideways scroll at 390x844, and #billing drawn by its own
+// route - one that fell back fails, never measured as the Billing view (round 1, RL-r1-0-2).
+function menuViewsChecks(views) {
+  const wrong = Object.entries(isObject(views) ? views : {}).filter(([, size]) => size.drawn === false
+    || !(size.scroll_width <= size.client_width + 1))
+    .map(([view, size]) => (size.drawn === false ? `${view} drew no view of its own: the route fell back`
+      : `${view} is ${size.scroll_width} px wide in a ${size.client_width} px viewport`));
+  const named = Object.keys(isObject(views) ? views : {});
+  return [check('viewport.390.views', named.length > 0 && wrong.length === 0, wrong.length ? wrong.join('; ')
+    : named.length ? `${named.join(', ')}: no sideways scroll at 390x844` : 'no menu view was measured')];
 }
 
 async function readDom(page, ctx) {
@@ -5134,9 +5161,7 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     // release 4: every menu view at 390x844 - the Billing view among them - with no sideways scroll
     await step('views', async () => {
       record.views = await measureMenuViews(page, ctx);
-      const wide = Object.entries(record.views).filter(([, size]) => size.scroll_width > size.client_width + 1)
-        .map(([view, size]) => `${view} is ${size.scroll_width} px wide in a ${size.client_width} px viewport`);
-      add(check('viewport.390.views', wide.length === 0, wide.length ? wide.join('; ') : `${MENU_VIEWS.join(', ')}: no sideways scroll at 390x844`));
+      add(...menuViewsChecks(record.views));  // round 1, RL-r1-0-2: #billing drawn by its own route, or a failure
     });
     await step('ops', async () => add(...opsChecks(await probeOps(page, ctx, sessions.anonymous, enc))));
     record.encounter = summarize(enc);
@@ -5349,6 +5374,8 @@ module.exports = {
   BILLING_OFF, BILLING_CSV_HEADER, BILLING_CSV_NAME, CHARGE_WAIT_MS, MENU_VIEWS, OPS_GET_PATHS, OPS_POST_PATHS, OWN_ID_PROBES,
   dollarsOf, csvRows, billingRecord, billingFundedChecks, billingApiChecks, billingCsvChecks, priceLineChecks, chargeProblems,
   billingViewChecks, readBillingApi, billingLedgerFor, readBillingDom, readBillingView, measureMenuViews, probeOps,
+  // round 1 of lane RL (RL-r1-0-2): the menu views' judge, the Billing view's own root, and the measure it is read with
+  menuViewsChecks, billingViewDrawn, measureViewport,
 };
 
 if (require.main === module) {
