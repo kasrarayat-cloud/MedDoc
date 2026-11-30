@@ -33,7 +33,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.http import HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -331,6 +331,20 @@ def _change_password(request, user):
     return ''
 
 
+def _home_opens(user, on_console):
+    """Whether the host's home opens for ``user`` once a forced change is made: the console for an operator's session
+    there (the change itself needed its second factor), the doctors' dashboard for an active membership - the very test
+    index applies (access.active_membership, B3), so the two cannot drift. An account a practice's disposal kept for an
+    off membership elsewhere is still signed in with none (release 3.1's refutation, flow-0): its home answers 404."""
+    if on_console:
+        return True
+    try:
+        active_membership(user)
+    except Http404:
+        return False
+    return True
+
+
 @ensure_csrf_cookie
 @login_required
 def account_security(request):
@@ -357,8 +371,11 @@ def account_security(request):
             if not error:
                 # the forced change made (a password staff set, B4) goes on to what it opened - the doctors' dashboard,
                 # or the console - never back to the form just sent, which looked as if nothing had changed (owner
-                # 2026-11-30); a change nobody required lands on the page's confirmation, as before
-                return redirect(home if required else f'{sessions.ACCOUNT_PATH}?done=changed')
+                # 2026-11-30); a change nobody required, or one whose account has nothing left to open, lands on the
+                # page's confirmation, as before
+                if required and _home_opens(user, on_console):
+                    return redirect(home)
+                return redirect(f'{sessions.ACCOUNT_PATH}?done=changed')
     context = {
         'error': error, 'done': CHANGED if request.GET.get('done') == 'changed' and not error else '',
         'required': user.password_change_required_at is not None, 'on_console': on_console,

@@ -132,7 +132,8 @@ class ChangeTests(TestCase):
         self.assertEqual(page.status_code, 200)
         body = page.content.decode()
         for fragment in ('name="current_password"', 'name="new_password"', 'name="new_password_again"',
-                         'action="/logout/everywhere"', f'at least {settings.PASSWORD_MIN_LENGTH} characters'):
+                         'action="/logout/everywhere"', f'at least {settings.PASSWORD_MIN_LENGTH} characters',
+                         '<a class="meta-link" href="/">Back</a>'):
             self.assertIn(fragment, body)
         # one script: session_news.js, which tells this browser's app tabs of the page and of a sign-out everywhere
         # (integrated refutation round 1, session-0; tests/test_session_news.py); nothing inline
@@ -156,7 +157,8 @@ class OperatorChangeTests(TestCase):
             client.post('/login/', {'username': self.operator.username, 'password': PASSWORD})
             self.assertEqual(key_step(client, self.key).status_code, 302)
             clock.advance(settings.SECOND_FACTOR_STEP_UP_SECONDS + 60)
-            client.get('/account/')  # activity: the session is not idle, but its second factor is old
+            page = client.get('/account/')  # activity: the session is not idle, but its second factor is old
+            self.assertIn('<a class="meta-link" href="/ops/">Back</a>', page.content.decode())  # the console's home
             stale = change(client)
             self.assertEqual((stale.status_code, stale['Location']), (303, '/login/second-factor?next=%2Faccount%2F'))
             self.operator.refresh_from_db()
@@ -173,7 +175,11 @@ class OperatorChangeTests(TestCase):
         refused = change(client)
         self.assertEqual(refused.status_code, 400)
         self.assertIn(escape(views.OPERATOR_ON_CONSOLE), refused.content.decode())
-        self.assertNotIn('name="current_password"', client.get('/account/').content.decode())
+        page = client.get('/account/').content.decode()
+        self.assertNotIn('name="current_password"', page)
+        # Back is this host's home, the doctors' dashboard - never the console, which answers 404 here
+        self.assertIn('<a class="meta-link" href="/">Back</a>', page)
+        self.assertEqual(client.get('/').status_code, 200)
         self.operator.refresh_from_db()
         self.assertTrue(self.operator.check_password(PASSWORD))
 
@@ -258,6 +264,22 @@ class ForcedChangeTests(TestCase):
             operator.refresh_from_db()
             self.assertIsNone(operator.password_change_required_at)
             self.assertTrue(operator.check_password(NEW))
+
+    def test_a_forced_change_with_no_practice_left_to_open_lands_on_the_confirmation(self):
+        """Release 3.1's refutation (flow-0): a practice destroyed while its member is in the middle of the forced change
+        keeps an account that holds an off membership elsewhere - still signed in, with no active membership. Its home,
+        the dashboard, answers 404 (B3, access.active_membership), so the made change lands on the confirmation."""
+        with Clock() as clock:
+            self.flag(self.member, clock.moment)
+            client = signed_in(self.member)
+            models.Membership.objects.filter(user=self.member).update(active=False)  # as a disposal leaves it
+            self.assertEqual(client.get('/account/?required=1').status_code, 200)  # still signed in
+            made = change(client)
+            self.assertEqual((made.status_code, made['Location']), (302, '/account/?done=changed'))
+            self.assertIn(views.CHANGED, client.get(made['Location']).content.decode())
+            self.member.refresh_from_db()
+            self.assertIsNone(self.member.password_change_required_at)
+            self.assertTrue(self.member.check_password(NEW))
 
     def test_a_staff_set_password_older_than_72_hours_is_refused_exactly_like_a_wrong_password(self):
         with Clock() as clock:
