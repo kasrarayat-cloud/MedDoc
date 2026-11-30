@@ -22,9 +22,12 @@ so the numbering is kept; sections that described the removed pipeline say so in
    model ids), tokens, credits, costs, sha256, request ids, "provider", "participant", "peer review", "trace" or a rule
    id. It says "the coding review", "the second check" and "the coding service". Release 4 (the lead's R4-3 and R4-6,
    lane S0's amendment): an AI cost is never shown, and a practice's own price is - "The price of this document is
-   $8.00." - with its balance, bill, bonus and refund, and its credit only in the lead's words, "Using credit: $X of $Y"
-   and "credit limit" (never "credits", never in a JSON value the server writes); no payment company exists, so
-   "provider" is never used for one either. The shared list is
+   $8.00." - with its balance, bill, bonus and refund. Its credit is named only in the lead's words, "Using credit: $X
+   of $Y" and "credit limit": in the page's text, and in a ledger row's text and detail as the server writes them (the
+   billing JSON's ledger and the activity CSV's What column: "Credit limit changed by CPT Studio"); never "credits",
+   in no other JSON value or header, and in a key only as the session block's `credit_limit_cents` and
+   `credit_used_cents` (the shared list reads the word whole, and a key's `credit_` is not it). No payment company
+   exists, so "provider" is never used for one either. The shared list is
    `ops/verification/customer-denylist.json`; text the coding review wrote passes the server's display filter
    (`customer.shown`), which replaces such names with "the system".
 7. Never invent a human reviewer or a certification: an agent's approval is labelled agent-executed everywhere.
