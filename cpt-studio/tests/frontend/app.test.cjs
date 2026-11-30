@@ -7345,10 +7345,19 @@ test('I1-2, exact-1: a first page of another practice than the page shows - the 
       app.state.session = { ...session, workspace: { ...session.workspace, id: practices.ids.A, name: 'Practice A' } };
       global.location.hash = `#${name}`;
       app.state.routeSerial = 50;
+      // whenever rows are drawn, the practice the page names then (CU-r2-0-0: the Overview and the queue read the
+      // session with their list, so B's first page is drawn at once under B's name; the documents list reads none)
+      const under = [];
+      const drawn = Object.getOwnPropertyDescriptor(table, 'innerHTML');
+      Object.defineProperty(table, 'innerHTML', { configurable: true, get: drawn.get,
+        set(value) { drawn.set.call(this, value); if (this.rows.length) under.push(app.state.session.workspace.id); } });
       await app.showList(name, 50);
-      assert.equal(table.rows.length, 0, `${name}: none of B's rows drawn under A's name`);
-      assert.equal(app.state.list.loaded, false, name);
+      if (name === 'documents') {
+        assert.equal(table.rows.length, 0, `${name}: none of B's rows drawn under A's name`);
+        assert.equal(app.state.list.loaded, false, name);
+      }
       await settle(() => app.state.list?.loaded);
+      assert.ok(under.length && under.every(id => id === practices.ids.B), `${name}: B's rows drawn under B's name only`);
       assert.equal(calls.filter(call => call.url === '/api/session').length, 1, `${name}: the session read once`);
       assert.equal(app.state.session.workspace.id, practices.ids.B, `${name}: the page now shows B`);
       assert.equal(app.state.list.workspace, practices.ids.B, `${name}: the route drawn afresh, B's own list`);
@@ -7849,8 +7858,9 @@ test('R2-22: each list asks for its own first page; release 1\'s whole answer is
     await withListPage(pagedServer(rows, { release1: true }), async ({ calls, table, more, observers, element }) => {
       app.state.routeSerial = 5;
       await app.showList(name, 5);
-      // release 4: the Overview also reads the reviews finished since the previous sign-in, after its own first page
-      assert.deepEqual(calls.map(call => call.url), name === 'workspace' ? [address, app.FINISHED_URL] : [address], name);
+      // release 4: the Overview also reads the reviews finished since the previous sign-in, after its own first page;
+      // the Overview and the queue read the session with their list, its counts drawn beside it (CU-r2-0-0)
+      assert.deepEqual(calls.map(call => call.url), { workspace: [address, '/api/session', app.FINISHED_URL], queue: [address, '/api/session'] }[name] ?? [address], name);
       assert.equal(table.rows.length, drawn, name);
       if (description) assert.equal(element('#listDescription').textContent, description, name);
       assert.equal(more.hidden, true, `${name}: nothing more follows`);
@@ -7874,7 +7884,7 @@ test('R2-22: each list asks for its own first page; release 1\'s whole answer is
   await withListPage(pagedServer(many), async ({ calls, element }) => {
     app.state.routeSerial = 7;
     await app.showList('queue', 7);
-    assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=queue']);
+    assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=queue', '/api/session']);
     const waiting = many.filter(row => row.state === 'ready').length;
     assert.equal(element('#queueCount').textContent, String(waiting));
     assert.equal(element('#listDescription').textContent, `${waiting} documents wait on you: questions to answer, or codes to review or approve.`);
@@ -9752,8 +9762,8 @@ test('R4 (CU): the Overview asks for the finished list after its own page and dr
       box.innerHTML = '';
       Object.assign(app.state, { routeSerial: 21, route: { name: 'workspace' }, session });
       await app.showList('workspace', 21);
-      await settle(() => calls.length >= 2 && (shown ? !box.hidden : true));
-      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', app.FINISHED_URL]);
+      await settle(() => calls.length >= 3 && (shown ? !box.hidden : true));
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', '/api/session', app.FINISHED_URL]);
       assert.equal(box.hidden, !shown, JSON.stringify(finished.body).slice(0, 60));
       if (shown) assert.match(box.innerHTML, /2 coding reviews finished since your previous sign-in\./);
     });
@@ -10512,4 +10522,86 @@ test('R4 (CU): a page loaded at a view the billing script registers draws that v
   const late = bootPage('#documents', 'complete');
   assert.equal(late.document.title, 'Documents · CPT Studio');
   assert.deepEqual(late.lists(), ['/api/encounters?list=documents']);
+});
+
+// --- release 4, lane CU's round 2 repair -------------------------------------------------------------------------------
+
+// The session a page read earlier (`stale`: a document still processing, none ready or reviewed) and the one the
+// server answers now (`fresh`: the list fixture's own documents by state - the review finished, a colleague approved),
+// each with J7's counts.states, which the contract file lists once lane SV serves them
+function twoSessions() {
+  const rows = fixture('encounters.json').encounters;
+  const fresh = fixture('session.json');
+  fresh.counts = { ...fresh.counts, states: Object.fromEntries(Object.keys(app.STATE_LABELS).map(state => [state, rows.filter(row => row.state === state).length])) };
+  const stale = clone(fresh);
+  stale.counts.states = { ...fresh.counts.states, processing: fresh.counts.states.processing + 2, ready: 0, reviewed: 0 };
+  return { stale, fresh };
+}
+
+test('R4 (CU): the Overview\'s tiles and the queue\'s group totals are the session read with their list, never one read earlier; the first route reads none (CU-r2-0-0)', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const { stale, fresh } = twoSessions();
+  assert.notDeepEqual(stale.counts.states, fresh.counts.states);
+  const server = (method, url) => (url === '/api/session' ? { status: 200, body: fresh } : pagedServer(rows)(method, url));
+  const byState = state => rows.filter(row => row.state === state).length;
+  for (const name of ['workspace', 'queue']) {
+    await withListPage(server, async ({ calls, table, element }) => {
+      const saved = { route: app.state.route };
+      try {
+        Object.assign(app.state, { session: stale, sessionReadAt: Date.now(), route: { name }, routeSerial: 61 });
+        await app.showList(name, 61);
+        await settle(() => app.state.list?.loaded);
+        assert.deepEqual(calls.filter(call => call.url === '/api/session').map(call => call.headers[app.POLL_HEADER] ?? null), [null],
+          `${name}: the session read once, with the list (the member's own view)`);
+        assert.deepEqual(app.state.session.counts.states, fresh.counts.states, name);
+        if (name === 'workspace') {
+          const tiles = dom(element('#stateTiles').innerHTML).all('.state-tile').map(tile => [tile.attr('data-tile'), tile.one('strong').text]);
+          assert.deepEqual(tiles, ['awaiting_answer', 'needs_review', 'ready', 'reviewed'].map(state => [state, String(byState(state))]),
+            'the tiles say the documents the list itself lists');
+        } else {
+          // no group total that the rows drawn under it contradict
+          const groups = dom(table.innerHTML).all('section.queue-group').map(group => [group.attr('data-group'), group.one('.small-badge')?.text,
+            group.all('a.document-row').length]);
+          assert.deepEqual(groups, ['awaiting_answer', 'needs_review', 'ready'].map(state => [state, String(byState(state)), byState(state)]));
+        }
+      } finally {
+        Object.assign(app.state, saved);
+      }
+    });
+  }
+  // the first route draws from the session the shell carried, as release 3's did (R2-17): none is read
+  await withListPage(server, async ({ calls }) => {
+    Object.assign(app.state, { session: fresh, sessionReadAt: Date.now(), route: { name: 'workspace' }, routeSerial: 1 });
+    await app.showList('workspace', 1);
+    await settle(() => calls.length >= 2);
+    assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', app.FINISHED_URL]);
+  });
+});
+
+test('R4 (CU): a read of the document that ends its coding review reads the session once, as a poll, and tells the billing script; a read still running, or one after the end, reads none (CU-r2-0-0)', async () => {
+  const reading = fixture('encounter-reading.json');
+  // the same document, its coding review finished: the viewer's part as it was, so only the review is drawn again
+  const done = { ...clone(fixture('encounter-ready.json')), id: reading.id, document: clone(reading.document) };
+  const address = `/api/encounters/${reading.id}`;
+  assert.deepEqual([app.isBusy(reading), app.isBusy(done)], [true, false]);
+  for (const [what, before, after, poll, reads] of [['a poll that sees it end', reading, done, true, 1], ['a refresh that sees it end', reading, done, false, 1],
+    ['a poll while it runs', reading, reading, true, 0], ['a read after it ended', done, done, false, 0]]) {
+    await withSignedInPage({ answers: [{ match: (method, url) => method === 'GET' && url === address, status: 200, body: clone(after) },
+      { match: (method, url) => method === 'GET' && url === '/api/session', status: 200, body: twoSessions().fresh }] }, async ({ calls }) => {
+      const saved = app.state.sessionListeners;
+      const told = [];
+      try {
+        Object.assign(app.state, { session: twoSessions().stale, sessionReadAt: Date.now(), doc: clone(before), route: { name: 'doc', id: reading.id },
+          routeSerial: 71, docKey: app.renderKey(before), viewerKey: app.viewerKey(before), sessionListeners: [session => told.push(session)] });
+        await app.loadDocument(reading.id, 71, true, poll);
+        await settle(() => calls.filter(call => call.url === '/api/session').length >= reads && told.length >= reads);
+        assert.deepEqual(calls.filter(call => call.url === '/api/session').map(call => call.headers[app.POLL_HEADER] ?? null), Array(reads).fill('1'),
+          `${what}: ${reads ? 'the session read once, as a poll (no one\'s activity)' : 'no session read'}`);
+        assert.equal(told.length, reads, `${what}: the billing script told the session read`);
+        if (reads) assert.deepEqual(app.state.session.counts, twoSessions().fresh.counts, `${what}: the counts the server gives now`);
+      } finally {
+        app.state.sessionListeners = saved;
+      }
+    });
+  }
 });

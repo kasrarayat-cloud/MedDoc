@@ -2309,9 +2309,9 @@ function drawStateTiles() {
   box.hidden = !html;
 }
 
-async function loadSession() {
+async function loadSession({ poll = false } = {}) {
   try {
-    state.session = await api('/api/session');
+    state.session = await api('/api/session', { poll });
     state.sessionReadAt = Date.now();
     renderSession(state.session);
   } catch (error) {
@@ -2511,9 +2511,11 @@ async function showList(name, serial) {
   let page;
   list.address = listAddress(name, state.listView);
   const asked = api(list.address);
+  const counted = name !== 'documents' && serial > 1 ? loadSession() : null;  // the tiles' counts, read with it (CU-r2-0-0)
   if (name === 'workspace') loadFinished(serial);  // after the list's own read is asked
   try {
     page = listPage(await asked);
+    await counted;
   } catch (error) {
     if (serial !== state.routeSerial || list !== state.list) return;
     drawTable(`${listHeader(name, state.listView)}<p class="empty-state">${escapeHtml(`Documents could not be loaded. ${error.message}`)}</p>`);
@@ -2919,7 +2921,9 @@ async function loadDocument(id, serial, silent, poll = false) {
   state.reconnecting = false;
   state.clock = clockOffset(doc.progress?.server_time, Date.now());
   if (state.ack?.id === doc.id && !isBusy(doc)) state.ack = null;
+  const ended = state.doc?.id === doc.id && isBusy(state.doc) && !isBusy(doc);
   renderDocument(doc, !silent);
+  if (ended) loadSession({ poll: true });  // a round's end moves the counts (CU-r2-0-0)
   // any read asked after a refused download (or after a file was made) shows what the server had since: the dialog
   // waiting for the latest, or the option waiting for the page's read, waits no longer for its own read, which may stall
   if (state.rereading === doc.id && read > state.rereadAfter) state.rereading = null;
