@@ -47,6 +47,11 @@ and whether the member may correct it; the progress adds the phase 'answering', 
 session the diagnosis attestation. Every new key is on every encounter and row, [] or null where it does not apply:
 with ICD-10 off, the answer step off, or outside the features' scope (lane F's features.for_workspace), the page reads
 release 2's document with those keys empty (section "release 3" below).
+
+Release 4 (lane SV; CONTRACT J7, frozen by lane S0): only keys are added, and every existing key keeps its value byte for
+byte. The session's counts add the practice's documents by state (state_counts, one statement); the round block adds
+whether the round was coded with ICD-10-CM on (icd10) and whether a send that corrected the date of service started it
+(date_correction, derived from the rounds' own contexts: started_by_date_correction).
 """
 from __future__ import annotations
 
@@ -61,7 +66,7 @@ from typing import NamedTuple, Optional
 
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db import DatabaseError, connection, transaction
-from django.db.models import CharField, Count, JSONField, Max, OuterRef, Q, Subquery
+from django.db.models import BooleanField, Case, CharField, Count, JSONField, Max, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Cast
 from django.utils import timezone
@@ -230,11 +235,45 @@ def live(queryset):
     return queryset.filter(destroyed_at__isnull=True)
 
 
+# Release 4 (lane SV; CONTRACT J7): the state each list row shows, read in SQL - stored_state's rule: 'earlier' for a
+# document with no coding round, else its stored state - for the session's counts by state (state_counts), the round
+# tested with one probe (_round_probe). A document with a round whose stored state is none of today's (R2-19's recorded
+# risk: the list draws it computed, the queue and the search read its stored word, and the app phase recomputes every
+# stored state at each install, so none exists afterwards) is counted under none of the states, as the queue leaves it
+# out.
+COUNT_STATES = tuple(STATE_LABELS)  # processing ... no_codes, then earlier: the contract vocabulary's states, in its order
+
+
+def _round_probe():
+    """A coding round of the outer encounter, if it has any: a one-row subquery of the rounds' encounter index, which
+    alone answers it (the column read is the index's own; an EXISTS may be planned as a hash of every practice's
+    rounds, as in_queue's docstring measured)."""
+    return Subquery(Round.objects.filter(encounter_id=OuterRef('pk')).order_by().values('encounter_id')[:1])
+
+
+def state_counts(encounters) -> dict:
+    """{state: how many of ``encounters`` show it} for each of COUNT_STATES, 0 when none (CONTRACT J7: the session's
+    counts.states): one statement, grouped by the stored state and whether a round exists - the probe read once per
+    document, by the rounds' encounter index alone - then 'earlier' for every group with no round. Measured at one
+    practice of 18,000 documents among 20,000 (tests/test_lists.py PlanAtEighteenThousandTests, best of five): about 35
+    ms, against about 55 to 64 ms grouped by the shown state itself, which the planner sorts."""
+    found = dict.fromkeys(COUNT_STATES, 0)
+    for row in (encounters.alias(state_round=_round_probe())
+                .annotate(no_round=Case(When(state_round__isnull=True, then=Value(True)), default=Value(False),
+                                        output_field=BooleanField()))
+                .order_by().values('state', 'no_round').annotate(documents=Count('pk'))):
+        name = EARLIER if row['no_round'] else row['state']
+        if name in found:  # a stored state none of today's is counted under none (see above)
+            found[name] += row['documents']
+    return found
+
+
 def session_json(user, membership) -> dict:
     """GET /api/session: who is signed in, the workspace, the role, the approval attestation and the counts (every
     document, and those waiting on a member: questions to answer, codes to review or to approve). Release 4 (lane S0's
     hook): the practice's billing as the page shows it (lane BS's studio.billing_api.session_block), null while billing
-    is off."""
+    is off. Release 4 (lane SV; CONTRACT J7): the counts add the documents by the state each row shows (state_counts,
+    one statement more); the two counts before it are read as release 3 reads them."""
     from . import billing_api  # here, not at the top: studio.billing_api reads this module (lane BS's)
     workspace = membership.workspace
     encounters = live(workspace.encounters.all())
@@ -248,7 +287,8 @@ def session_json(user, membership) -> dict:
             'acknowledgement': decisions.acknowledgement_for(user),
             # release 3 (R3-9, R3-15): the exact text a diagnosis's approval carries (lane C's)
             'diagnosis_acknowledgement': diagnosis_acknowledgement(user),
-            'counts': {'documents': encounters.count(), 'queue': queue},
+            'counts': {'documents': encounters.count(), 'queue': queue,
+                       'states': state_counts(encounters)},  # release 4 (lane SV; CONTRACT J7)
             # release 4 (lane S0's hook; CONTRACT section J1): the billing block, or None - nothing read - while off
             'billing': billing_api.session_block(membership)}
 
@@ -1894,10 +1934,13 @@ ACTIVITY_EVENTS = ('encounter.created', 'coding.round_queued', 'answers.recorded
 class ActivityRead(NamedTuple):
     """What the activity reads, once per detail (three statements, as release 2's): {round id: its number}, the user
     ids holding a membership of the workspace, and the audit rows of ACTIVITY_EVENTS, oldest first. The corrected date's
-    who and when (service_date_corrected_json) and the answers' who (answers_json) are read from the same rows."""
+    who and when (service_date_corrected_json) and the answers' who (answers_json) are read from the same rows.
+    Release 4 (lane SV; CONTRACT J7): ``marks``, {round number: (coded with ICD-10 on, the corrected date its context
+    holds or None)}, read by the same statement as the numbers, for the round's date_correction (no statement added)."""
     numbers: dict
     members: set
     events: list
+    marks: Optional[dict] = None
 
 
 def workspace_members(encounter) -> set:
@@ -1906,13 +1949,33 @@ def workspace_members(encounter) -> set:
     return set(models.Membership.objects.filter(workspace_id=encounter.workspace_id).values_list('user_id', flat=True))
 
 
+def _mark_keys() -> tuple:
+    """The two keys of a round's context a round mark reads (round_marks), never the whole context."""
+    return KeyTransform(jobs.ICD10_KEY, 'context'), KeyTransform(jobs.CORRECTED_DATE_KEY, 'context')
+
+
+def _mark(icd10, corrected) -> tuple:
+    """A round's mark from its context's two keys as read: (coded with ICD-10 on, its corrected date or None) - the
+    rules of round_icd10_mode and context_corrected_date."""
+    return isinstance(icd10, str) and icd10 in ICD10_ON, context_corrected_date({jobs.CORRECTED_DATE_KEY: corrected})
+
+
+def round_marks(rounds) -> dict:
+    """{number: its mark (_mark)} of ``rounds``, a queryset of coding rounds, in one statement: what
+    started_by_date_correction compares."""
+    return {number: _mark(icd10, corrected) for number, icd10, corrected in rounds.values_list('number', *_mark_keys())}
+
+
 def activity_read(encounter) -> ActivityRead:
-    numbers = {str(pk): number for pk, number in Round.objects.filter(encounter_id=encounter.pk)
-               .values_list('pk', 'number')}
+    numbers, marks = {}, {}
+    for pk, number, icd10, corrected in Round.objects.filter(encounter_id=encounter.pk).values_list(
+            'pk', 'number', *_mark_keys()):
+        numbers[str(pk)] = number
+        marks[number] = _mark(icd10, corrected)
     members = workspace_members(encounter)
     events = list(encounter.audit_events.filter(event__in=ACTIVITY_EVENTS).select_related('actor')
                   .order_by('created_at', 'pk'))
-    return ActivityRead(numbers, members, events)
+    return ActivityRead(numbers, members, events, marks)
 
 
 def activity_json(encounter, read=None) -> list:
@@ -1977,7 +2040,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'context': {'service_date': service_date(encounter), 'insurance': insurance(encounter)},
         'progress': progress_json(encounter, round_, can_review, now, running=running,
                                   withdrawn=withdrawn_stop(round_, found)),
-        'round': round_json(round_) if round_ is not None else None,
+        'round': round_json(round_, marks=read.marks) if round_ is not None else None,
         'codes': codes,
         'diagnoses': diagnoses,
         'questions': page_questions(round_, found, auto_answer, diagnoses),
@@ -1993,12 +2056,41 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     }
 
 
-def round_json(round_) -> dict:
+def started_by_date_correction(round_, marks=None) -> bool:
+    """Whether a send that corrected the date of service started ``round_`` (CONTRACT J7: round.date_correction),
+    derived from the rounds' own contexts - no model change. A correction is an answers send (decisions.record_changes,
+    the only writer of user_values.service_date_corrected) that writes the new date and starts the next round in the
+    same transaction, and a round coded with ICD-10 on holds the corrected date in force when it was made
+    (jobs.context_snapshot). So it started the round when the round is an answers round of number 2 or more, not the
+    automatic round, coded with ICD-10 on and holding a corrected date, and the round before it was coded with ICD-10 on
+    too and held another corrected date or none. Where the round before was coded with ICD-10 off or by an earlier
+    release - which would hold no corrected date whatever the document's - it cannot tell and answers False: the page
+    keeps today's words ("after your answers"), true of every send of the answers endpoint. ``marks``: round_marks of the
+    document's rounds when the caller has read them (activity_read: no statement); else the round before is read here,
+    one statement, and only for a round that could qualify."""
+    if (round_ is None or round_.trigger != Round.ANSWERS or round_.number < 2
+            or getattr(round_, 'automatic_from_id', None) is not None or round_icd10_mode(round_) is None):
+        return False
+    corrected = context_corrected_date(round_.context if isinstance(round_.context, dict) else {})
+    if corrected is None:
+        return False
+    if marks is None:
+        marks = round_marks(Round.objects.filter(encounter_id=round_.encounter_id, number=round_.number - 1))
+    before = marks.get(round_.number - 1)
+    return before is not None and before[0] and before[1] != corrected
+
+
+def round_json(round_, *, marks=None) -> dict:
     """A round as an act's answer gives it (the encounter's ``round`` block). ``automatic`` (release 3, R3-12): the round
     the answer step started by itself, with every question of the round before it answered from the document.
     ``found_used`` (release 3, R3-16): how many answers found in the document the round was coded with - those its
     context names (lane A's jobs.found_named), a withdrawn one included, since a withdrawal changes no round's context:
-    the automatic round's banner says this number (refutation round 1, truth-5); 0 for a round coded with none."""
+    the automatic round's banner says this number (refutation round 1, truth-5); 0 for a round coded with none.
+    Release 4 (lane SV; CONTRACT J7): ``icd10``, the round was coded with ICD-10-CM on (round_icd10_mode), so a round
+    that lists no diagnosis found none; ``date_correction``, a send that corrected the date started it
+    (started_by_date_correction; ``marks`` as it reads them). Both False for a round coded with ICD-10 off."""
     return {'number': round_.number, 'trigger': round_.trigger, 'finished_at': iso(round_.finished_at),
             'automatic': getattr(round_, 'automatic_from_id', None) is not None,
-            'found_used': len(jobs.found_named(round_))}
+            'found_used': len(jobs.found_named(round_)),
+            'icd10': round_icd10_mode(round_) is not None,
+            'date_correction': started_by_date_correction(round_, marks)}

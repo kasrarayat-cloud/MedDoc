@@ -199,7 +199,10 @@ class PagedListTests(ListCase):
         recent = self.page('recent')
         self.assertEqual((recent['encounters'], recent['next'], recent['total']), (joined[:5], None, None))
         session = self.member.get('/api/session').json()['counts']
-        self.assertEqual(session, {'documents': len(oracle), 'queue': len(release_1_queue(oracle))})
+        # release 4 (lane SV; CONTRACT J7): and the documents by the state each row shows
+        self.assertEqual(session, {'documents': len(oracle), 'queue': len(release_1_queue(oracle)),
+                                   'states': {name: sum(row['state'] == name for row in oracle)
+                                              for name in customer.COUNT_STATES}})
         return oracle
 
     def test_no_documents(self):
@@ -379,6 +382,13 @@ class OutdatedPageTests(ListCase):
 
 # --- statements: constant in the practice's size (C1, D-R2-26) --------------------------------------------------------
 
+def is_states_count(sql) -> bool:
+    """Whether ``sql`` is the session's counts by state (release 4, lane SV; customer.state_counts): a whole practice's
+    documents counted by state - an exact count of a whole list, as the two COUNT(*)s are."""
+    return (sql.startswith('SELECT "studio_encounter"."state" AS "state", CASE WHEN') and 'AS "no_round"' in sql
+            and 'COUNT("studio_encounter"."id")' in sql and 'GROUP BY' in sql and '"studio_codinground"' in sql)
+
+
 def bulk_practice(ws, by, count, *, queue_every=3):
     """``count`` documents of ``ws`` made in bulk - one in ``queue_every`` with a coding round and a stored queue state,
     a quarter with a PDF - each its own created_at, for the statement counts and the plans."""
@@ -513,9 +523,13 @@ class ListPlanTests(TestCase):
         membership = membership_of(self.user)
         with CaptureQueriesContext(connection) as seen:
             counts = customer.session_json(self.user, membership)['counts']
-        self.assertEqual(counts, {'documents': 2000, 'queue': 667})  # one in three waits, with its round
+        # one in three waits, with its round; release 4 (lane SV; CONTRACT J7): the others have none, so they show as
+        # earlier, and the counts by state are one statement more, which reads an index as the two counts do
+        self.assertEqual(counts, {'documents': 2000, 'queue': 667, 'states': {
+            **dict.fromkeys(customer.COUNT_STATES, 0), 'ready': 667, 'earlier': 1333}})
         statements = [item['sql'] for item in seen.captured_queries]
         self.assertEqual(sum(sql.startswith('SELECT COUNT(*)') for sql in statements), 2)
+        self.assertEqual(sum(is_states_count(sql) for sql in statements), 1)
         for sql in statements:
             with connection.cursor() as cursor:
                 cursor.execute('EXPLAIN ' + sql)
@@ -1287,6 +1301,10 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
     the rounds is marked all-visible until the second state's VACUUM, which marks them."""
 
     COUNT_MS = 20
+    # release 4 (lane SV; CONTRACT J7): the session's counts by state read every document of the practice and probe its
+    # rounds once each, by the rounds' encounter index alone (customer.state_counts) - measured at 31.9 ms after ANALYZE
+    # and 33.3 ms after VACUUM ANALYZE (best of five, 2026-11-30, this host) - so held to about twice that
+    STATES_MS = 70
 
     def autovacuum_back(self, tables):
         with connection.cursor() as cursor:
@@ -1340,10 +1358,15 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                 counts = customer.session_json(user, membership)['counts']
                 for words in ('zzz-no-such-words', 'note 01234 colonoscopy', '\u03c3'):
                     customer.search_page(membership, words)
-            self.assertEqual((documents['total'], queue['total'], counts), (18000, waiting,
-                                                                             {'documents': 18000, 'queue': waiting}))
+            # release 4 (lane SV; CONTRACT J7): the counts add the documents by state - every one has its round here
+            by_state = {**dict.fromkeys(customer.COUNT_STATES, 0),
+                        **{name: models.Encounter.objects.filter(workspace=ws, state=name).count()
+                           for name in customer.state.LABELS}}
+            self.assertEqual((documents['total'], queue['total'], counts), (
+                18000, waiting, {'documents': 18000, 'queue': waiting, 'states': by_state}))
             statements = [item['sql'] for item in seen.captured_queries]
             self.assertEqual(sum(sql.startswith('SELECT COUNT(*)') for sql in statements), 4)
+            self.assertEqual(sum(is_states_count(sql) for sql in statements), 1)
             self.assertEqual(sum('strpos(' in sql for sql in statements), 3)
             for sql in statements:
                 plan, took = self.explain(sql)
@@ -1351,6 +1374,10 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                     if sql.startswith('SELECT COUNT(*)'):
                         best = min([took] + [self.explain(sql)[1] for _ in range(4)])
                         self.assertLessEqual(best, self.COUNT_MS, plan)
+                        tables = ('studio_codinground', 'studio_sourcefile')
+                    elif is_states_count(sql):  # release 4: a whole practice counted, held to its own time
+                        best = min([took] + [self.explain(sql)[1] for _ in range(4)])
+                        self.assertLessEqual(best, self.STATES_MS, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
                     else:
                         tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile') + (
