@@ -841,7 +841,8 @@ test('a switch agreed to after the page moved on (another practice, billing off,
   // the confirm does not block the page: a session that arrives while it is open can name another practice - whose block
   // may be alike - or change the block (CB-r1-1-0). The sentence agreed to was written for what the page showed then
   const alike = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
-  for (const next of [alike, session(null), session(block({ can_act: false })), session(block({ balance_cents: 100 }))]) {
+  // the view is read again after the refusal too (billing off reads nothing: the view then says billing is off)
+  for (const [next, reads] of [[alike, 3], [session(null), 1], [session(block({ can_act: false })), 3], [session(block({ balance_cents: 100 })), 3]]) {
     let agree;
     const ui = harness({ hash: '#billing', agree: () => new Promise(resolve => { agree = resolve; }),
       answers: Array.from({ length: 4 }, () => ({ status: 200, body: billingPage() })) });
@@ -858,6 +859,7 @@ test('a switch agreed to after the page moved on (another practice, billing off,
     assert.equal(ui.calls.filter(call => call.url === billing.METHOD_URL).length, 0, JSON.stringify(next.billing));
     assert.deepEqual(ui.toasts, [billing.SWITCH_STALE_TEXT], JSON.stringify(next.billing));
     assert.equal(button.disabled, false);
+    assert.equal(ui.calls.filter(call => call.url === billing.BILLING_URL).length, reads, JSON.stringify(next.billing));
   }
   // nothing moved: the switch agreed to is sent; declined, nothing is said
   const ui = harness({ answers: [{ status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }] });
