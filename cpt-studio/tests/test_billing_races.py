@@ -4,6 +4,7 @@ are what keep one row. Synthetic data only."""
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 
 from django.db import OperationalError, close_old_connections, connection, transaction
@@ -35,6 +36,32 @@ def together(*acts):
         thread.join(timeout=60)
     close_old_connections()
     return results
+
+
+def waiting_on_a_lock(count, timeout=20):
+    """Whether ``count`` of this test database's connections wait on a lock, within ``timeout`` seconds."""
+    deadline = time.monotonic() + timeout
+    with connection.cursor() as cursor:
+        while time.monotonic() < deadline:
+            cursor.execute('SELECT pg_stat_clear_snapshot()')  # else pg_stat_activity answers its first read for ever
+            cursor.execute("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                           "AND wait_event_type = 'Lock'")
+            if cursor.fetchone()[0] >= count:
+                return True
+            time.sleep(0.02)
+    return False
+
+
+def in_a_thread(act):
+    """``act`` started in a thread of its own (its own connection, closed after it); the thread."""
+    def run():
+        try:
+            act()
+        finally:
+            connection.close()
+    thread = threading.Thread(target=run)
+    thread.start()
+    return thread
 
 
 class Between:
@@ -185,3 +212,56 @@ class RaceTests(TransactionTestCase):
         after = self.lock_seen_from_another_connection(account_id)
         self.assertEqual((before, outside, inside, during, after), ('free', False, True, 'locked', 'free'))
         self.assertTrue(Round.objects.filter(encounter=enc, number=2).exists())
+
+    def held_while_both_start(self, account, *acts):
+        """Each act started while this test holds the account's row lock, in order, each once it waits on a lock;
+        then the lock released. Proves each act's own lock: one that read before taking it reads a state that changes
+        under it (refutation BC-r1-3-1)."""
+        threads = []
+        with transaction.atomic():
+            models.BillingAccount.objects.select_for_update().get(pk=account.pk)
+            for count, act in enumerate(acts, start=1):
+                threads.append(in_a_thread(act))
+                self.assertTrue(waiting_on_a_lock(count), f'act {count} never waited on a lock')
+        for thread in threads:
+            thread.join(timeout=60)
+        close_old_connections()
+
+    def test_two_monthly_charges_settled_at_once_take_the_balance_once(self):
+        # the settle's own account lock: the balance holds one price, so one charge comes from it and the other goes on
+        # the bill (CONTRACT P2); a settle that read the balance before its lock took it twice
+        account = billing.account_for(self.ws, create=True)
+        billing.change_method(account, method=billing.MONTHLY, by=self.owner)
+        billing.give_bonus(account, amount_cents=800, reason='goodwill', note='', by=self.operator,
+                           requested_by='Dr Synthetic, by phone', nonce=str(uuid.uuid4()))
+        first, second = self.upload(self.reviewer), self.upload(self.owner)
+        Round.objects.filter(encounter__in=(first, second)).update(state=Round.DONE, finished_at=timezone.now())
+        self.held_while_both_start(account, lambda: billing.settle_soon(first.pk), lambda: billing.settle_soon(second.pk))
+        self.assertEqual(sorted(models.LedgerEntry.objects.filter(kind='document_charge')
+                                .values_list('on_bill', flat=True)), [False, True])
+        current = billing.figures(account)
+        self.assertEqual((current.balance_cents, current.open_bill.amount_cents), (0, 800))
+
+    def test_a_refund_and_a_payment_on_one_bill_at_once_never_pay_it_beyond_what_it_asks(self):
+        # record_payment's own account lock: a payment that read what the bill owed before a refund came off it paid
+        # the bill beyond what it asks, and the balance lost what the refund gave back
+        account = billing.account_for(self.ws, create=True)
+        billing.change_method(account, method=billing.MONTHLY, by=self.owner)
+        documents = [self.upload(self.reviewer), self.upload(self.owner)]
+        Round.objects.filter(encounter__in=documents).update(state=Round.DONE, finished_at=timezone.now())
+        for enc in documents:
+            billing.settle_soon(enc.pk)  # $16 on this month's bill
+        charge = models.LedgerEntry.objects.filter(kind='document_charge').first()
+        acts = dict(by=self.operator, requested_by='Dr Synthetic, by phone')
+        self.held_while_both_start(
+            account,
+            lambda: billing.refund_document(account, entry=charge.pk, reason='review_failed', nonce=str(uuid.uuid4()),
+                                            **acts),
+            lambda: billing.record_payment(account, amount_cents=1600, paid_by=billing.CHECK, reference='Check 3003',
+                                           received_on=timezone.now().date(), nonce=str(uuid.uuid4()), **acts))
+        rows = list(models.LedgerEntry.objects.filter(on_bill=True))
+        asked = -sum(row.amount_cents for row in rows if row.kind in ('document_charge', 'refund'))
+        paid = sum(row.amount_cents for row in rows if row.kind == 'payment')
+        # whichever runs first: the bill never paid beyond what it asks, and the refund's $8 kept
+        self.assertLessEqual(paid, asked)
+        self.assertEqual(billing.figures(account).balance_cents, 800)
