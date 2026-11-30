@@ -740,6 +740,13 @@ class ActTests(ConsoleCase):
                          200)
         self.assertBack(self.act('method', **drawn), 'error', 'form')
         self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 3)
+        # only the one change since the form was drawn can be its own: the first form, sent once more after this
+        # operator switched back and forth again (its method in force again, by this operator, with this Requested
+        # by), is out of date - five changes were made since it was drawn, its own the first
+        for method in (billing.PREPAID, billing.MONTHLY):
+            self.assertBack(self.act('method', **self.method_form(method)), 'done', 'method')
+        self.assertBack(self.act('method', **form), 'error', 'form')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 5)
 
     def test_a_method_form_sent_again_after_the_owner_switched_back_changes_nothing(self):
         # round 1, BS-r1-0-1 and BS-r1-1-1: the operator switches the practice to the monthly bill at an owner's
