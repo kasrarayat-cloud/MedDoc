@@ -4400,7 +4400,7 @@ const newer = n => Array.from({ length: n }, (_, i) => otherCharge(i + 1, ledger
 const older = n => Array.from({ length: n }, (_, i) => otherCharge(1000 + i, ledgerAt(-(i + 1) * 60000)));
 const chargeOnce = record => record.checks.find(item => item.id === 'billing.charge.once') || {};
 
-test('release 4 (round 3, RL-r3-0-0): the answers-file run counts the document\'s charges on every page of J2 back to its upload, before its round and after it - the same count wanted, so a never-billable document stays uncharged and a second charge is seen wherever the first sits', async () => {
+test('release 4 (round 3, RL-r3-0-0): the answers-file run counts the document\'s charges on every page of J2 back to its upload, before its round and after it - the same count wanted, so the walk\'s round charges a never-billable document nothing and a second charge is seen wherever the first sits', async () => {
   const run = async (label, options) => {
     const server = standInServer(options);
     const record = await standInVerify(server);
@@ -4488,7 +4488,7 @@ test('release 4 (round 3, RL-r3-0-0): before it counts, the answers-file run wai
   const untimed = await late('no times served', { times: null, ledger: () => (Date.now() - t0 > 4000 ? [charged(1)] : []) });
   assert.equal(untimed.once.status, 'pass', untimed.once.reason);
   assert.equal(untimed.record.billing.charges_before, 1);
-  // a never-billable document whose round finished an hour ago: read once, no wait - and still held to none
+  // a never-billable document whose round finished an hour ago: read once, no wait - and held to the none it had before
   const quiet = await late('finished an hour ago', { ledger: () => [] });
   assert.equal(quiet.once.status, 'pass', quiet.once.reason);
   assert.ok(quiet.record.billing.waited_before_ms < 1000, JSON.stringify(quiet.record.billing));
