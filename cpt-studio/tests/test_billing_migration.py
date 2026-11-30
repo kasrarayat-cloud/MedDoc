@@ -12,7 +12,7 @@ from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from studio import billing, disposal, models
+from studio import billing, disposal, intake, models, state
 from tests.support import coding as f
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,13 +88,21 @@ class SwitchBackTests(TestCase):
         return enc
 
     def test_rounds_that_finish_during_it_are_settled_by_the_startup_sweep_and_its_uploads_never(self):
-        billable, during = self.document(True), self.document(False)  # the second uploaded under release 3
-        with override_settings(BILLING='off'):  # release 3 serves: its worker finishes both rounds
-            Round.objects.update(state=Round.DONE, finished_at=timezone.now())
-            self.assertEqual(models.LedgerEntry.objects.count(), 0)
+        billable = self.document(True)
+        # release 3 serves (billing as off): an upload through intake, and its worker writes both rounds done and
+        # refreshes each document's state, as every done write does - with the commit hooks run, so the window's
+        # mode decides what is written (refutation BC-r1-3-7: an update() calls no hook in any mode, and an
+        # unbillable fixture is unbillable by construction)
+        with override_settings(BILLING='off'), self.captureOnCommitCallbacks(execute=True):
+            during = intake.create_encounter(membership=models.Membership.objects.get(user=self.reviewer),
+                                             user=self.reviewer, title='Synthetic note', text=f.NOTE)
+            for enc in (billable, during):
+                Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=timezone.now())
+                state.refresh(enc)
+        self.assertEqual(models.LedgerEntry.objects.count(), 0)
+        self.assertFalse(models.BillableDocument.objects.filter(encounter=during).exists())
         with override_settings(BILLING='enforce'):
             billing.worker_start()
             billing.worker_start()
         self.assertEqual([(row.kind, row.encounter_id) for row in models.LedgerEntry.objects.all()],
                          [('document_charge', billable.pk)])
-        self.assertFalse(models.BillableDocument.objects.filter(encounter=during).exists())
