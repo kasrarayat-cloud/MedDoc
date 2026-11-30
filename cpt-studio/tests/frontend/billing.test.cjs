@@ -194,6 +194,12 @@ function domTexts(markup) {
 // The phrases CONTRACT S0-7 allows the word in (lane RL adds them to the denylist's allowed list): the page's own two, and
 // the ledger row text the server writes for a credit limit change, shown as served
 const CREDIT_PHRASES = ['Credit limit changed by CPT Studio', 'Using credit:', 'credit limit'];
+
+// Where a recorded payment goes, as lane BC's record_payment puts it (the lead's R4-3, "its next payment repays the
+// credit first"; CB-r3-0-0, CB-r3-2-0): a balance below zero first, then the monthly bills still owed, then the balance.
+// BILLS_FIRST reads every sentence that ever said otherwise
+const REPAY = 'first repays what your balance is below zero, then any monthly bill still owed, and the rest goes to your balance.';
+const BILLS_FIRST = /goes first to any monthly bill|after any monthly bill still owed|covers what was used below zero|adds each payment it records to your balance|balance changes once/;
 function domHits(text) {
   let cleaned = text;
   for (const allowed of [...DENYLIST.allowed, ...CREDIT_PHRASES].sort((a, b) => b.length - a.length)) cleaned = cleaned.split(allowed).join(' ');
@@ -412,9 +418,10 @@ test('why uploads are paused follows the server\'s pause reason', () => {
 
 test('a pause for an overdue bill promises no restart: another bill past its pause date, or too little available, keeps uploads paused', () => {
   // the server pauses for the oldest unpaid closed bill past its pause date before it reads what is available, and a
-  // payment pays the bills still owed oldest first (CB-r2-0-0, CB-r2-2-4): (a) a monthly practice owing October and
-  // November, both past their pause dates, stays paused once October is paid; (b) a prepaid practice, monthly until
-  // October, that owes October and has used all its credit is paused for funds once October is paid
+  // payment repays a balance below zero before any bill (R4-3; CB-r2-0-0, CB-r2-2-4, CB-r3-0-0): (a) a monthly practice
+  // owing October and November, both past their pause dates, stays paused once October is paid; (b) a prepaid
+  // practice, monthly until October, that owes October and has used all its credit stays paused once it pays
+  // October's amount, which repays the balance below zero first
   const october = bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' });
   const owing = [monthly({ bill: null, state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: october }),
     block({ balance_cents: -1600, held_cents: 0, credit_used_cents: 1600, available_cents: 0, documents_left: 0,
@@ -432,9 +439,10 @@ test('a pause for an overdue bill promises no restart: another bill past its pau
   assert.deepEqual(everyMarkup().filter(markup => /start again|until CPT Studio records/.test(markup)), []);
 });
 
-test('a payment pays any monthly bill still owed first, and an unpaid bill shows while uploads are paused for funds', () => {
-  // the server pays a recorded payment into the bills still owed, oldest first, then into the balance (CB-r1-0-5,
-  // CB-r1-2-4): a prepaid practice that switched from monthly is paused for funds and still owes November's bill
+test('a payment repays a balance below zero first, then any monthly bill still owed, and an unpaid bill shows while uploads are paused for funds', () => {
+  // lane BC's record_payment repays a balance below zero first, then the bills still owed, oldest first, then the
+  // balance (R4-3; CB-r3-0-0, CB-r3-2-0): a prepaid practice that switched from monthly is paused for funds and still
+  // owes November's bill
   const owing = block({ balance_cents: -1600, held_cents: 0, credit_used_cents: 1600, available_cents: 0, documents_left: 0,
     state: 'paused', paused: 'funds', can_upload: false, unpaid_bill: bill({ state: 'due' }) });
   const notices = billing.noticesMarkup(owing);
@@ -443,15 +451,42 @@ test('a payment pays any monthly bill still owed first, and an unpaid bill shows
   // paused for the bill itself: the paused notice names it, once
   const overdue = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) });
   assert.equal((billing.noticesMarkup(overdue).match(/The bill for November 2026/g) || []).length, 1);
-  // no sentence says a payment goes into the balance, or covers the credit in use, before a bill still owed
+  // no sentence says a payment goes to a bill still owed before it repays a balance below zero
   const view = billing.viewMarkup(billing.readPage(billingPage({ billing: { ...owing, funds_request: request() } })));
   const all = [notices, view, billing.fundsMarkup(owing, null)].join('\n');
-  assert.doesNotMatch(all, /covers it first|below zero first|adds each payment it records to your balance|balance changes once/);
-  for (const sentence of ['Your next payment covers it, after any monthly bill still owed.',
-    'Your next payment goes first to any monthly bill still owed, then covers what was used below zero.',
-    'Each payment CPT Studio records goes first to any monthly bill still owed, and the rest to your balance. Each document takes its price from the balance.',
-    'Each payment it records goes first to any monthly bill still owed, and the rest to your balance.',
+  assert.doesNotMatch(all, BILLS_FIRST);
+  for (const sentence of [`Your next payment ${REPAY}`,
+    'Your next payment first repays what your balance is below zero, then any monthly bill still owed.',
+    `Each payment CPT Studio records ${REPAY} Each document takes its price from the balance.`,
+    `Each payment it records ${REPAY}`,
     'It sends your practice the payment details. Each payment it records shows in Account activity.']) assert.ok(all.includes(sentence), sentence);
+});
+
+test('a balance below zero is repaid before any bill still owed, in every place that says where a payment goes', () => {
+  // the blocks lane BC serves (its PaymentOrderTests; CB-r3-0-0, CB-r3-2-0): a monthly practice $16.00 below zero that
+  // owes November's $8.00 bill (2 December); a prepaid one $8.00 below zero, paused for an overdue $16.00 bill (31
+  // December); a prepaid one whose credit in use counts a hold ($8.00 below zero, $8.00 held), whose payment repays only
+  // the $8.00 below zero first. A practice that paid only the bill's amount, as a bills-first sentence told it, stayed paused
+  const shapes = [
+    monthly({ balance_cents: -1600, credit_used_cents: 1600, bill: bill({ period: '2026-12-01', documents: 0, amount_cents: 0,
+      due_on: '2027-01-15', pauses_on: '2027-01-30' }), unpaid_bill: bill({ documents: 1, amount_cents: 800, state: 'due' }) }),
+    block({ balance_cents: -800, held_cents: 0, credit_used_cents: 800, available_cents: 800, documents_left: 1, state: 'paused',
+      paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) }),
+    block({ balance_cents: -800, held_cents: 800, credit_used_cents: 1600, available_cents: 0, documents_left: 0, state: 'paused',
+      paused: 'funds', can_upload: false, unpaid_bill: bill({ state: 'due' }) }),
+  ];
+  for (const one of shapes) {
+    const name = JSON.stringify(one);
+    const notices = billing.noticesMarkup(one);
+    const all = [notices, billing.viewMarkup(billing.readPage(billingPage({ billing: one }))), billing.fundsMarkup(one, null)].join('\n');
+    assert.doesNotMatch(all, BILLS_FIRST, name);
+    const inUse = notices.indexOf('data-billing-notice="in-use"');
+    assert.ok(inUse >= 0 && notices.slice(inUse).includes(`Your next payment ${REPAY}</p>`), notices);
+    assert.ok(billing.methodsMarkup(one).includes(`Each payment CPT Studio records ${REPAY}`), name);
+    assert.ok(billing.fundsMarkup(one, null).includes(`Each payment it records ${REPAY}`), name);
+  }
+  // no sentence of the whole matrix sends a payment to a bill first
+  assert.deepEqual(everyMarkup().filter(markup => BILLS_FIRST.test(markup)), []);
 });
 
 test('an unpaid closed bill names its pause day while uploads are not paused, in words true before and after its due day', () => {
@@ -498,7 +533,7 @@ test('a monthly practice is never shown a credit limit: a balance below zero is 
   for (const one of [owing, { ...owing, credit_limit_cents: 0 }, { ...owing, bill: bill({ documents: 1, amount_cents: 800 }) }]) {
     for (const markup of [billing.slotMarkup('overviewBilling', one), billing.viewMarkup(billing.readPage(billingPage({ billing: one })))]) {
       assert.doesNotMatch(markup, /Using credit|credit limit/);
-      assert.match(markup, /data-billing-notice="in-use"><p>Your balance is <b class="billing-figure" data-billing-figure="balance">−\$8\.00<\/b>\. Your next payment covers it, after any monthly bill still owed\.<\/p>/);
+      assert.match(markup, /data-billing-notice="in-use"><p>Your balance is <b class="billing-figure" data-billing-figure="balance">−\$8\.00<\/b>\. Your next payment first repays what your balance is below zero, then any monthly bill still owed, and the rest goes to your balance\.<\/p>/);
     }
   }
   // only a prepaid-era upload still held (balance $0): nothing is owed, nothing is said
@@ -536,7 +571,7 @@ test('the balance is said to go below zero only while the served credit limit is
     const view = billing.viewMarkup(billing.readPage(billingPage({ billing: one })));
     assert.ok(!view.includes(sentence), view);
     assert.ok(view.includes(grows), view);
-    assert.ok(view.includes('<p class="billing-small">Your next payment goes first to any monthly bill still owed'), view);
+    assert.ok(view.includes('<p class="billing-small">Your next payment first repays what your balance is below zero, then any monthly bill still owed.'), view);
   }
   assert.match(billing.prepaidSummary(lowered), /Using credit: \$8\.00 of \$0\.00\./);
   for (const one of [block(), block({ balance_cents: 400, held_cents: 0, credit_limit_cents: 400, available_cents: 800, documents_left: 1, state: 'low' })]) {
@@ -1857,8 +1892,7 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'It is held when you upload, taken the first time one of its coding reviews finishes, and released if a review cannot finish.',
     'whatever it found.', 'or when it is stopped before it finishes.', 'A document reviewed before billing started is never charged.',
     'Nothing is paid on this site: CPT Studio records each payment it receives, by bank transfer or check.',
-    'Each payment it records goes first to any monthly bill still owed, and the rest to your balance.',
-    'Each payment CPT Studio records goes first to any monthly bill still owed, and the rest to your balance.',
+    `Each payment it records ${REPAY}`, `Each payment CPT Studio records ${REPAY}`, `Your next payment ${REPAY}`,
     "This month's bill is $16.00, due on 15 December 2026.", 'Document',
     // a request sent again with its kept key IS sent twice, and reaches the same request: it is never made twice
     'The server did not confirm the request. Try again: the same request is never made twice.',

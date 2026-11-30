@@ -72,9 +72,11 @@
   const PAUSED_BILL = 'A monthly bill is unpaid past its due date. Uploads stay paused while any bill past its pause date is not paid in full.';
   const ASK_FUNDS = "Only your practice's owners can add funds, and not while the practice is closed.";
   const ASK_BILL = "Ask one of your practice's owners about the bill, unless the practice is closed.";
-  // A payment CPT Studio records pays any monthly bill still owed first, oldest first, and the rest goes into the balance
+  // A payment CPT Studio records repays a balance below zero first (R4-3), then the bills still owed, oldest first, and
+  // the rest goes into the balance (lane BC's record_payment)
   const NOTHING_PAID = 'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment '
-    + 'details. Each payment it records goes first to any monthly bill still owed, and the rest to your balance.';
+    + 'details. Each payment it records first repays what your balance is below zero, then any monthly bill still owed, '
+    + 'and the rest goes to your balance.';
   // The charge (the lead's R4-2 as CONTRACT P2 gives it): the first of a document's coding reviews to finish is charged,
   // whatever its number - a retry after a review that could not finish included - and only the reviews after it are free
   const KNOW = [
@@ -335,7 +337,7 @@
     const inUse = block.method === 'prepaid' ? inUseText(block) : '';
     const owing = inUse ? `<span data-billing-figure="in-use">${escapeHtml(inUse)}</span>`
       : block.method === 'monthly' && block.balance_cents < 0 ? `Your balance is ${figure('balance', block.balance_cents)}.` : '';
-    if (owing) parts.push(notice('info', `${owing} Your next payment covers it, after any monthly bill still owed.`, ' data-billing-notice="in-use"'));
+    if (owing) parts.push(notice('info', `${owing} Your next payment first repays what your balance is below zero, then any monthly bill still owed, and the rest goes to your balance.`, ' data-billing-notice="in-use"'));
     return parts.join('');
   }
 
@@ -414,7 +416,7 @@
       // below zero needs a limit above $0 (available = balance - held + limit)
       + '<p class="billing-small">' + (block.credit_limit_cents > 0
         ? 'Your balance may go below zero, down to your credit limit, so your work is not stopped mid-way. ' : '')
-      + 'Your next payment goes first to any monthly bill still owed, then covers what was used below zero. Your '
+      + 'Your next payment first repays what your balance is below zero, then any monthly bill still owed. Your '
       + 'credit limit grows with what your practice has paid in total, unless CPT Studio sets a limit of its own for your '
       + 'practice.</p>'
       + (bill && owed(bill)
@@ -454,9 +456,9 @@
     };
     return '<section class="billing-methods" aria-labelledby="billingMethodsTitle"><h2 id="billingMethodsTitle">How you pay</h2>'
       + '<p class="billing-small">The price is the same with both. You choose when you pay.</p>'
-      + card('prepaid', 'You pay before. Each payment CPT Studio records goes first to any monthly bill still owed, and the rest '
-        + 'to your balance. Each document takes its price from the balance. Uploads pause when what is available is below the '
-        + 'price of one document.')
+      + card('prepaid', 'You pay before. Each payment CPT Studio records first repays what your balance is below zero, then any '
+        + 'monthly bill still owed, and the rest goes to your balance. Each document takes its price from the balance. Uploads '
+        + 'pause when what is available is below the price of one document.')
       + card('monthly', 'You pay after. Each document is added to a monthly bill, which closes at the end of each month (UTC).')
       + '</section>';
   }
