@@ -20,7 +20,7 @@ from django.core.management.base import CommandError
 from django.test import Client, TestCase, override_settings
 from django.utils.html import escape
 
-from studio import models, sessions, views
+from studio import disposal, models, sessions, views
 from tests.support import coding as f
 from tests.support import operator as ops
 from tests.test_frontend import PLAIN_STATIC
@@ -96,7 +96,9 @@ class ChangeTests(TestCase):
             stranger = signed_in(f.member(self.ws))
             answer = change(here)
             self.assertEqual((answer.status_code, answer['Location']), (302, '/account/?done=changed'))
-            self.assertIn(views.CHANGED, here.get(answer['Location']).content.decode())
+            confirmation = here.get(answer['Location']).content.decode()
+            self.assertIn(views.CHANGED, confirmation)
+            self.assertIn('<a class="meta-link" href="/">Back</a>', confirmation)  # the confirmation keeps Back
             self.assertEqual(here.get('/api/session').status_code, 200)  # this session stays signed in
             for gone in (elsewhere, third):
                 self.assertEqual(gone.get('/api/session').status_code, 401)
@@ -166,6 +168,8 @@ class OperatorChangeTests(TestCase):
             back = key_step(client, self.key, next_url='/account/')
             self.assertEqual((back.status_code, back['Location']), (302, '/account/'))
             self.assertEqual(change(client)['Location'], '/account/?done=changed')
+            done = client.get('/account/?done=changed').content.decode()
+            self.assertIn('<a class="meta-link" href="/ops/">Back</a>', done)  # Back on the confirmation
             self.operator.refresh_from_db()
             self.assertTrue(self.operator.check_password(NEW))
 
@@ -210,7 +214,9 @@ class ForcedChangeTests(TestCase):
             for allowed in ('/account/', '/account/?required=1', '/health/'):
                 self.assertEqual(client.get(allowed).status_code, 200, allowed)
             self.assertEqual(client.post('/session/activity').status_code, 200)
-            self.assertIn('Choose your own password.', client.get('/account/?required=1').content.decode())
+            forced = client.get('/account/?required=1').content.decode()
+            self.assertIn('Choose your own password.', forced)
+            self.assertNotIn('>Back</a>', forced)  # no Back while the gate holds: '/' would only answer with this page
             # the admin host gates its own requests the same way
             operator = f.user('flagged-operator')
             ops.grant(operator)
@@ -270,16 +276,55 @@ class ForcedChangeTests(TestCase):
         keeps an account that holds an off membership elsewhere - still signed in, with no active membership. Its home,
         the dashboard, answers 404 (B3, access.active_membership), so the made change lands on the confirmation."""
         with Clock() as clock:
+            other = f.workspace('Another synthetic practice')  # the member's access there is already off
+            models.Membership.objects.create(user=self.member, workspace=other, role=models.Membership.VIEWER,
+                                             active=False)
             self.flag(self.member, clock.moment)
             client = signed_in(self.member)
-            models.Membership.objects.filter(user=self.member).update(active=False)  # as a disposal leaves it
+            kept = disposal._close_accounts(self.ws.pk)  # the disposal's own step: the account kept, its session too
+            self.assertEqual((kept['accounts_kept'], kept['sessions_ended']), (1, 0))
             self.assertEqual(client.get('/account/?required=1').status_code, 200)  # still signed in
             made = change(client)
             self.assertEqual((made.status_code, made['Location']), (302, '/account/?done=changed'))
-            self.assertIn(views.CHANGED, client.get(made['Location']).content.decode())
+            confirmation = client.get(made['Location']).content.decode()
+            self.assertIn(views.CHANGED, confirmation)
+            # Back stays this host's home (R3, round 2's flow-2 decided by the lead): B3 answers it 404 for an account
+            # with no active membership, by design, as it did before this change
+            self.assertIn('<a class="meta-link" href="/">Back</a>', confirmation)
+            self.assertEqual(client.get('/').status_code, 404)
             self.member.refresh_from_db()
             self.assertIsNone(self.member.password_change_required_at)
             self.assertTrue(self.member.check_password(NEW))
+
+    def test_a_made_forced_change_goes_home_exactly_when_home_opens(self):
+        """R1's 'exactly' (release 3.1's refutation, round 2): a made forced change goes to / for every account whose
+        dashboard then opens - access.active_membership finds an active membership, a viewer's or a closed practice's
+        (reading stays on) alike - not only for the one shape the tests above use. Each practice and membership is
+        made a second after the last, so the first and the newest membership differ; the account signs in with every
+        membership on (the door's rule), then each is set as the shape says, as a disposal or an owner leaves it."""
+        reviewer, viewer = models.Membership.REVIEWER, models.Membership.VIEWER
+        shapes = {'a viewer': ((viewer, True, False),),
+                  'the only practice closed': ((reviewer, True, True),),
+                  'the first membership off, a later viewer on': ((reviewer, False, False), (viewer, True, False)),
+                  'the first membership on, a later one off': ((reviewer, True, False), (reviewer, False, False)),
+                  'a practice destroyed, an active membership elsewhere': ((reviewer, False, True),
+                                                                           (viewer, True, False))}
+        with Clock() as clock:
+            for label, memberships in shapes.items():
+                with self.subTest(label):
+                    user, practices = f.user(), []
+                    for role, _, _ in memberships:
+                        clock.advance(1)
+                        practices.append(f.workspace(f'Synthetic practice {len(practices) + 1}'))
+                        models.Membership.objects.create(user=user, workspace=practices[-1], role=role)
+                    self.flag(user, clock.moment)
+                    client = signed_in(user)
+                    for practice, (_, on, closed) in zip(practices, memberships):
+                        models.Membership.objects.filter(user=user, workspace=practice).update(active=on)
+                        if closed:
+                            models.Workspace.objects.filter(pk=practice.pk).update(closed_at=clock.moment)
+                    made = change(client)
+                    self.assertEqual((made.status_code, made['Location'], client.get('/').status_code), (302, '/', 200))
 
     def test_a_staff_set_password_older_than_72_hours_is_refused_exactly_like_a_wrong_password(self):
         with Clock() as clock:
