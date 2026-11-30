@@ -491,7 +491,11 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # round 3 (lane RL): 108 with three more - the answers-file run counting the document's charges on every page of J2
 # back to its upload before and after its round, and its wait for a first charge still on its way, and the Billing
 # view listing the walk's document only by its own row - two of which are named here; and one browser test, that
-# row read on pages of its own, so the browser gate's floor is 158.
+# row read on pages of its own, so the browser gate's floor is 158. Release 4's round 4 (lane RL): 113 with five
+# more - the activity CSV's refusal scanned as an API answer is (its reader, and main() whole), the credit phrases
+# taking node's own white space between their words, and the page's uncaught errors as the run check page.errors
+# (its check, and main() whole) - three of which are named here; and one browser test, page.errors on pages of its
+# own, so the browser gate's floor is 164.
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -499,7 +503,7 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 108 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 113 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
       || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
@@ -515,6 +519,9 @@ require_walk_passed() {  # <log>
       || ! grep -qE "^ok [0-9]+ - release 4 \(round 2, RL-r2-0-3\): the activity CSV is J3's row by row, and is read again once the upload settled - one new charge row, minus the price as J3 writes it$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 4 \(round 3, RL-r3-0-0\): the answers-file run counts the document's charges on every page of J2 back to its upload, before its round and after it - the same count wanted, so the walk's round charges a never-billable document nothing and a second charge is seen wherever the first sits$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 4 \(round 3, RL-r3-0-1\): the Billing view lists the walk's document only by its own row - a row of an earlier document of the same title, drawn where this one's is not, fails billing\.view$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 4, RL-r4-0-0\): the activity CSV's answer is scanned whatever its status - a refusal's body as an API answer is, so a leak in billing off's 404 fails scan\.billing as one in GET /api/billing's does$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 4, RL-r4-0-3\): main\(\) records every uncaught page error as the run check page\.errors, which fails the run whatever the billing mode$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 4, RL-r4-0-4\): the credit phrases take node's own white space between their words and nothing else - the set ops/scan_customer\.py is held to$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2
     exit 1
