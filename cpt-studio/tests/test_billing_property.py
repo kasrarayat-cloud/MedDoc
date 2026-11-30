@@ -8,7 +8,10 @@ and never through studio.billing's own sums:
 - what is held is the prepaid price of every billable document not charged whose latest round is queued or running, or
   one of whose rounds is written done (whatever a later round did); what was paid in total is the sum of the payments;
 - under enforce an upload or a restart of a document not yet charged is admitted only when what is available (without
-  its own hold) covers its price - and refused only when it does not, or a bill is overdue.
+  its own hold) covers its price - and refused only when it does not, or a bill is overdue - what is available, and
+  the limit in force (the account's own, else its tier's by the payments), recomputed here from the rows; and an
+  admitted upload leaves a prepaid practice's balance - held + credit limit at 0 or more (PLAN 3.4's third invariant,
+  with R4-3; refutations BC-r1-3-2, BC-r1-3-6: the oracle had been billing's own figures).
 
 Once billing is on again at the end, the sweep leaves every billable document with a done round charged exactly once,
 every stopped or interrupted round before it with exactly one not-charged row, and every failed one with exactly one
@@ -19,6 +22,7 @@ import collections
 import random
 import uuid
 
+from django.conf import settings
 from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -59,15 +63,26 @@ class PropertyTests(TestCase):
         if billing.enabled():
             billing.settle_soon(enc.pk)  # what state.refresh's on_commit hook runs
 
+    def limit(self, account, rows):
+        """The credit limit in force, from the rows: the account's own, else its tier's by what was paid (settings')."""
+        own = models.BillingAccount.objects.get(pk=account.pk).credit_limit_cents
+        paid = sum(row.amount_cents for row in rows if row.kind == 'payment')
+        return own if own is not None else max(limit for at_least, limit in settings.BILLING_CREDIT_TIERS
+                                               if paid >= at_least)
+
+    def room(self, account, own=0):
+        """What is available, recomputed from the rows and never read from billing's figures: the balance off the
+        bills, less what is held but ``own``, plus the limit in force."""
+        rows = list(Ledger.objects.filter(account_id=account.pk))
+        balance = sum(row.amount_cents for row in rows if not row.on_bill)
+        return balance - (sum(self.held_now(account).values()) - own) + self.limit(account, rows)
+
     def open_room(self, document):
         """What is available for ``document``'s next round: the prepaid figure without its own hold."""
         account = billing.account_for(self.ws)
-        if account is None:
-            return billing.figures(None).available_cents
-        current = billing.figures(account)
         own = document.price_cents if (document.method_at_upload == 'prepaid' and self.held_now(account).get(
             document.encounter_id)) else 0
-        return current.balance_cents - (current.held_cents - own) + current.credit_limit_cents
+        return self.room(account, own)
 
     def held_now(self, account):
         """{encounter: price} held, recomputed from the rows: not charged, and the latest round queued or running, or
@@ -106,6 +121,9 @@ class PropertyTests(TestCase):
         if act == 'upload':
             membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
             before = billing.figures(account) if account is not None else billing.figures(None)
+            overdue = before.paused == 'bill_overdue'
+            short = (account is not None and account.method == 'prepaid'
+                     and self.room(account) < settings.DOCUMENT_PRICE_CENTS)
             try:
                 with transaction.atomic():
                     admission = billing.check_upload(membership)
@@ -116,10 +134,12 @@ class PropertyTests(TestCase):
                                          trigger=Round.UPLOAD)
             except billing.Refused:
                 self.seen['upload refused'] += 1
-                self.assertTrue(billing.enforced() and before.paused)
+                self.assertTrue(billing.enforced() and (overdue or short), 'refused an upload the rows admit')
                 return
             if billing.enforced():
-                self.assertIsNone(before.paused)
+                self.assertFalse(overdue or short, 'admitted an upload the rows refuse')
+                if account.method == 'prepaid':
+                    self.assertGreaterEqual(self.room(account), 0, 'an admission went past the credit limit')
             documents.append(enc)
         elif act in ('done', 'fail', 'stop'):
             candidates = pick((Round.QUEUED, Round.RUNNING))
@@ -168,6 +188,7 @@ class PropertyTests(TestCase):
         self.assertEqual(current.balance_cents, sum(row.amount_cents for row in rows if not row.on_bill))
         self.assertEqual(current.paid_total_cents, sum(row.amount_cents for row in rows if row.kind == 'payment'))
         self.assertEqual(current.held_cents, sum(self.held_now(account).values()))
+        self.assertEqual(current.credit_limit_cents, self.limit(account, rows))
         bills = {bill.period: bill for bill in billing.bills(account, limit=1000)}
         price_of = {row.pk: -row.amount_cents for row in rows if row.kind == 'document_charge'}
         for period in {row.bill_period for row in rows if row.on_bill}:

@@ -379,6 +379,19 @@ class HoldAndCreditTests(BillingCase):
         self.assertEqual([event.data['to_cents'] for event in models.AuditEvent.objects.filter(
             event='billing.credit_limit_changed').order_by('created_at')], [0, None])
 
+    def test_an_operator_limit_above_the_tier_replaces_it_too(self):
+        # refutation BC-r1-3-2: only limits at or below the tier were tested, so clamping the operator's to the tier
+        # passed every test - and an operator's raise would silently do nothing
+        billing.set_credit_limit(billing.account_for(self.ws, create=True), limit_cents=40000,
+                                 reason='practice_asked', **self.acts())  # nothing paid: the tier gives $16
+        current = self.figs()
+        self.assertEqual((current.paid_total_cents, current.credit_limit_cents, current.available_cents,
+                          current.documents_left, current.paused, current.state), (0, 40000, 40000, 50, None, 'ok'))
+        for _ in range(3):  # the $16 tier admits two; the operator's $400 admits the third
+            self.upload()
+        current = self.figs()
+        self.assertEqual((current.held_cents, current.credit_used_cents, current.available_cents), (2400, 2400, 37600))
+
     def test_the_low_and_paused_states_are_the_servers_from_documents_left(self):
         account = billing.account_for(self.ws, create=True)
         self.pay(4000, account=account)  # limit $40: available $80 = 10 documents
