@@ -686,9 +686,12 @@ class ArgumentTests(unittest.TestCase):
             return install.parse_args([*self.BASE, *extra])
 
     def refused(self, *extra):
-        with self.assertRaises(SystemExit) as caught, mock.patch('sys.stderr', io.StringIO()):
+        # release 4 (round 2 of lane RL, RL-r2-0-0): the refusal's words are kept, so a line can be held to its reason
+        stderr = io.StringIO()
+        with self.assertRaises(SystemExit) as caught, mock.patch('sys.stderr', stderr):
             install.parse_args([*extra] if extra and extra[0] == '--revision' else [*self.BASE, *extra])
         self.assertEqual(caught.exception.code, 2)
+        return stderr.getvalue()
 
     def test_valid_invocations(self):
         self.assertEqual(self.parse('--phase', 'preflight').phase, 'preflight')
@@ -714,22 +717,32 @@ class ArgumentTests(unittest.TestCase):
         self.refused('--revision', 'A' * 40, '--receipts', '/tmp/r', '--phase', 'preflight')
         self.refused('--phase', 'install-everything')
         self.refused('--phase', 'preflight', '--provider-mode', 'live')
-        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled')
+        # release 4 (round 2 of lane RL, RL-r2-0-0): every app line below names --billing, so only its own guard can
+        # refuse it - without it, RL-r1-0-4's '--phase app needs an explicit --billing' refused each line whatever its
+        # own guard did, and these pins (exit 2 only) passed with any of those guards removed
+        self.refused('--phase', 'app', '--pfs-zip', '/x/a.zip', '--coding-mode', 'disabled', '--billing', 'off')
         self.refused('--phase', 'reference', '--pfs-zip', '/x/a.zip')
         zips = ('--pfs-zip', '/x/a.zip', '--mue-zip', '/x/b.zip', '--pfs-retrieved-at', '2026-10-23T20:59:00Z')
         self.refused('--phase', 'reference', *zips)
         for moment in ('2026-10-23T20:59:00', 'yesterday', '2999-01-01T00:00:00Z'):
             self.refused('--phase', 'reference', *zips, '--mue-retrieved-at', moment)
-        self.refused('--phase', 'app')  # the coding mode is always explicit
-        self.refused('--phase', 'app', '--coding-mode', 'live')  # live needs the recorded authority
-        self.refused('--phase', 'app', '--coding-mode', 'replay')  # the installer never starts a pair replaying
-        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--authorization-ref', 'docs/x.md')
+        self.refused('--phase', 'app', '--billing', 'off')  # the coding mode is always explicit
+        self.refused('--phase', 'app', '--coding-mode', 'live', '--billing', 'off')  # live needs the recorded authority
+        self.refused('--phase', 'app', '--coding-mode', 'replay', '--billing', 'off')  # never a pair replaying
+        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--authorization-ref', 'docs/x.md',
+                     '--billing', 'off')
         # the Fable coding build has no Corti: --provider-mode is a switch-back's, for the previous pair
-        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled')
+        self.refused('--phase', 'app', '--coding-mode', 'disabled', '--provider-mode', 'disabled', '--billing', 'off')
         self.refused('--phase', 'switch-back')
         self.refused('--phase', 'switch-back', '--provider-mode', 'live')
+        # the reference is a relative repository path, held by its own sentence on an app line and a switch-back's
+        # (round 2 of lane RL, RL-r2-0-0: no test anywhere held it)
         for reference in ('../outside.md', '/etc/passwd', 'docs/../../x', 'docs/x.md; rm -rf /', 'a' * 201):
-            self.refused('--phase', 'app', '--coding-mode', 'live', '--authorization-ref', reference)
+            for line in (('--phase', 'app', '--coding-mode', 'live', '--billing', 'off'),
+                         ('--phase', 'switch-back', '--provider-mode', 'disabled', '--coding-mode', 'live')):
+                with self.subTest(reference=reference, phase=line[1]):
+                    self.assertIn('--authorization-ref must be a relative repository path',
+                                  self.refused(*line, '--authorization-ref', reference))
         self.refused('--phase', 'reassess', '--encounter', 'e' * 8)  # the reassess phase is gone
         self.refused('--phase', 'provision')
         self.refused('--phase', 'provision', '--owner-username', 'Owner')
