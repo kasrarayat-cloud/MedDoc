@@ -3101,15 +3101,21 @@ function billingRecord(session) {
 // would be admitted now; the page never derives it): billing off is a skip (release 3's uploads, never billed); a
 // practice the server would refuse fails, and the walk refuses to upload - fund it first, with the ruled manage
 // billing-grant (ops/INSTALL.md, Release 4's billing). Its state is reported, never judged: under record nothing is
-// refused for money, so a practice whose figures read paused still uploads.
-function billingFundedChecks(session) {
+// refused for money, so a practice whose figures read paused still uploads. The answers-file mode (--encounter with
+// --answers) uploads nothing: its document's round was written done, so contract P1 never refuses its later rounds for
+// money, and a practice that cannot upload now is a warning there, never a refusal (round 2 of lane RL, RL-r2-0-1).
+function billingFundedChecks(session, mode = 'upload') {
   const block = isObject(session) ? session.billing : undefined;
   if (block === undefined) {
     return [check('billing.funded', false, 'GET /api/session serves no billing key, so whether billing is on is not known')];
   }
   if (block === null) return [skip('billing.funded', 'billing is off (the session\'s billing is null): no upload is billed')];
   const left = Number.isInteger(block.documents_left) ? `, ${block.documents_left} document(s) left` : '';
-  const ok = block.can_upload === true && Number.isSafeInteger(block.price_cents) && block.price_cents > 0;
+  const priced = Number.isSafeInteger(block.price_cents) && block.price_cents > 0;
+  const ok = block.can_upload === true && priced;
+  if (!ok && priced && mode === 'answers-file') {
+    return [warn('billing.funded', `the practice cannot upload now (state ${block.state}${block.paused ? `, paused for ${block.paused}` : ''}, can_upload ${block.can_upload}${left}); the answers-file mode uploads nothing, and a document one of whose rounds was written done is never refused for money (contract P1)`)];
+  }
   return [check('billing.funded', ok, ok ? `the practice can upload: ${block.method}, ${block.state}${left}, ${dollarsOf(block.price_cents)} a document`
     : `the practice cannot upload (state ${block.state}${block.paused ? `, paused for ${block.paused}` : ''}, can_upload ${block.can_upload}${left}): fund it with manage billing-grant before the walk`)];
 }
@@ -3215,7 +3221,7 @@ function billingViewChecks(session, view, enc) {
   else if (!text) problems.push('the Billing view drew nothing');
   else if (enc && !text.includes(collapse(enc.title))) problems.push('the Billing view does not list the document by its title');
   return [check('billing.view', problems.length === 0, problems.length ? problems.join('; ')
-    : `the menu's Billing entry, the sidebar line and the Billing view listing the document${enc ? ` (${enc.title})` : ''}`)];
+    : `the menu's Billing entry, the sidebar line and the Billing view${enc ? ` listing the document (${enc.title})` : ''}`)];
 }
 
 // --- browser steps -----------------------------------------------------------------------------------------------------
@@ -5167,16 +5173,25 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     });
     // Release 4 (R4-2: later rounds are free): after every round the walk made - and after the document's page was
     // measured at 390 (the viewport step), as it always was - the document is still charged once (or, never written done,
-    // not at all), and the Billing view lists it
-    if (billed !== null && mode === 'upload') {
+    // not at all), and the Billing view lists it. The answers-file mode is the run that makes a document's later round
+    // (--hold-answers, then --encounter with --answers), so it is judged too (round 2 of lane RL, RL-r2-0-1): the
+    // document an earlier run uploaded is never charged a second time - at most one charge, as it was uploaded while
+    // billing was on or off (R4-2: an upload while billing was off is never billable) - and the Billing view lists it
+    // whenever the ledger names it.
+    if (billed !== null) {
       await step('billing.later', async () => {
         const done = record.phases.includes('done');
         const read = await billingLedgerFor(page, ctx, enc, () => true);
         const rows = (read.ledger || []).filter(row => isObject(row?.document) && row.document.id === enc.id);
         const charges = rows.filter(row => row.kind === 'document_charge').length;
-        add(check('billing.charge.once', read.status === 200 && charges === (done ? 1 : 0), read.status !== 200 ? `GET /api/billing answered ${read.status}`
-          : `${charges} charge row(s) after ${record.rounds.length} round(s): ${done ? 'one' : 'none'} wanted - later rounds are free`));
-        add(...billingViewChecks(ctx.session, await readBillingView(page, ctx, enc), enc));
+        const once = mode === 'upload' ? charges === (done ? 1 : 0) : charges <= 1;
+        if (mode === 'answers-file') {
+          record.billing = { price_cents: billed, phase: enc.progress?.phase ?? null, rows: rows.length, charges, waited_ms: read.waited_ms };
+        }
+        add(check('billing.charge.once', read.status === 200 && once, read.status !== 200 ? `GET /api/billing answered ${read.status}`
+          : `${charges} charge row(s) after ${record.rounds.length} round(s): ${mode === 'upload' ? (done ? 'one' : 'none') : 'at most one'} wanted - later rounds are free`));
+        const listed = mode === 'upload' || rows.length ? enc : null;  // a document no ledger row names was never billable
+        add(...billingViewChecks(ctx.session, await readBillingView(page, ctx, listed), listed));
       });
     } else if (ctx.session?.billing === null) {
       // billing off (G1; round 1, RL-r1-0-6): the sidebar draws no billing line - read where the page stands, the
@@ -5318,13 +5333,14 @@ async function main(argv) {
       throw new Error(`refusing to upload: the operator gate's control did not pass (${open.join(', ')}), so no 404 the customer is answered could be believed`);
     }
     // release 4 (the lead's R4-2 and R4-3; J1 to J3): the practice's billing as the session serves it, its summary and
-    // its CSV read and scanned, and no upload while the practice cannot pay for one
+    // its CSV read and scanned, and no upload while the practice cannot pay for one - the answers-file mode uploads
+    // nothing, so its run is never stopped here (round 2 of lane RL, RL-r2-0-1); what it found stays in run_checks
     evidence.billing = billingRecord(ctx.session);
-    const funded = billingFundedChecks(ctx.session);
+    const funded = billingFundedChecks(ctx.session, opts.mode);
     const billing = await readBillingApi(page, ctx, runScan);
     evidence.run_checks.push(...funded, ...billingApiChecks(ctx.session, billing.summary), ...billingCsvChecks(ctx.session, billing.csv),
       ...checkScan('scan.billing', [...billing.hits.json, ...billing.hits.header, ...billing.hits.file], 'the practice\'s billing answers and its CSV'));
-    if (funded.some(item => item.status === 'fail')) {
+    if (opts.mode !== 'answers-file' && funded.some(item => item.status === 'fail')) {
       throw new Error(`refusing to upload: ${funded[0].reason}`);
     }
     for (const doc of docs) {

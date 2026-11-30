@@ -4136,6 +4136,276 @@ test('release 4 (round 1, RL-r1-0-6): while billing is off a run reads the sideb
   assert.equal(evaluated.filter(name => name === 'readBillingDom').length, 1);
 });
 
+// J3's activity CSV of a ledger page, as lane BS's activity_csv writes it: When (the row's time), What (its text, then
+// ': ' and its detail), Document (the title), Amount ('-8.00'), On the monthly bill ('' or the bill's month) and
+// Balance after ('' when none), newest first, CR LF.
+function j3Csv(ledger) {
+  const amount = cents => `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+  const cell = value => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  const rows = ledger.map(entry => [entry.at, entry.detail ? `${entry.text}: ${entry.detail}` : entry.text,
+    entry.document ? entry.document.title : '', amount(entry.amount_cents), entry.on_bill ? String(entry.bill_period).slice(0, 7) : '',
+    Number.isInteger(entry.balance_after_cents) ? amount(entry.balance_after_cents) : '']);
+  return `${[walk.BILLING_CSV_HEADER, ...rows].map(row => row.map(cell).join(',')).join('\r\n')}\r\n`;
+}
+
+// A customer server stood in for (no browser, no network; synthetic values only), in the shape of standInRun's page and
+// extended so a run makes its rounds (round 2 of lane RL, RL-r2-0-1): one document, its round 1 the upload's (done, one
+// question asked), each answers send making the next round (done); GET /api/billing serves `billing` and the ledger
+// `ledger(state)` gives at that moment, the CSV that ledger as J3 writes it (or `csv(state)`); the page's readers
+// answer `view` (readBillingDom) and `drawn` (billingViewDrawn). `anonymous` and `door` are main()'s two request
+// contexts, answering as the operator gate's positive control expects. `noBillingKey`: the session serves no billing key.
+const STAND_IN_ID = '11111111-2222-4333-8444-555555555555';
+function standInServer({ billing = billingBlock({ balance_cents: 800, available_cents: 2400, documents_left: 3, state: 'ok' }),
+  ledger = () => [], csv = null, view = { menu: true, line: '$16.00 available, 2 documents', text: 'Billing · Account activity · Document Synthetic walk note -$8.00' },
+  drawn = true, noBillingKey = false } = {}) {
+  const base = 'http://127.0.0.1:9';
+  const admin = 'http://127.0.0.2:9';
+  const title = 'Synthetic walk note';
+  const question = { id: 'q1', text: 'Was a polyp removed?' };
+  const s = { round: 1, typed: null, url: `${base}/`, gets: [], posts: [], contexts: 0 };
+  const encounter = () => {
+    const common = { id: STAND_IN_ID, title, progress: { phase: 'done', busy: false }, codes: [], diagnoses: [] };
+    if (s.round === 1) return { ...common, round: { number: 1, trigger: 'upload' }, questions: [{ ...question }], answers: [] };
+    return { ...common, round: { number: s.round, trigger: 'answers' }, questions: [],
+      answers: [{ kind: 'practice', question: question.text, answer: s.typed }] };
+  };
+  const reply = (status, json, url, { method = 'GET', body = null, type = 'application/json', text = null, headers = {} } = {}) => {
+    const payload = text !== null ? text : (json === undefined ? '' : JSON.stringify(json));
+    return { status: () => status, ok: () => status < 400, text: async () => payload, json: async () => JSON.parse(payload),
+      headers: () => ({ 'content-type': type, ...headers }), url: () => url,
+      request: () => ({ method: () => method, postDataJSON: () => body }) };
+  };
+  const session = () => ({ user: { id: 'fb000000-0000-4000-8000-000000000003', label: 'Walk Member' }, can_review: true, role: 'reviewer',
+    acknowledgement: ACK, workspace: { id: 'fa000000-0000-4000-8000-000000000002', name: 'Walk practice', specialty: 'Gastroenterology' },
+    ...(noBillingKey ? {} : { billing }) });
+  const billed = billing && !noBillingKey;
+  const get = async to => {
+    const where = new URL(to).pathname;
+    s.gets.push(where);
+    if (where === '/api/session') return reply(200, session(), to);
+    if (where === `/api/encounters/${STAND_IN_ID}`) return reply(200, encounter(), to);
+    if (where === '/api/billing' && billed) {
+      return reply(200, { billing, ledger: ledger(s), next: null, bills: [], funds_requests: [], workspace: session().workspace.id }, to);
+    }
+    if (where === '/api/billing/activity.csv' && billed) {
+      return reply(200, undefined, to, { type: 'text/csv; charset=utf-8', text: csv ? csv(s) : j3Csv(ledger(s)),
+        headers: { 'content-disposition': 'attachment; filename="cpt-studio-billing-2026-11-30.csv"' } });
+    }
+    return reply(404, { error: 'Not found.' }, to);
+  };
+  const locator = selector => {
+    const self = { first: () => self, nth: () => self, last: () => self, locator: inner => locator(`${selector} ${inner}`),
+      filter: () => self, click: async () => {}, check: async () => {}, isVisible: async () => false, count: async () => 0,
+      textContent: async () => '', getAttribute: async () => null, all: async () => [], evaluate: async () => null,
+      fill: async value => { if (/textarea/.test(selector)) s.typed = value; },
+      // the sign-in page's .form-error never shows; every other wait is met at once
+      waitFor: async () => (selector === '.form-error' ? new Promise(() => {}) : undefined) };
+    return self;
+  };
+  const responses = () => [
+    reply(201, { id: STAND_IN_ID }, `${base}/api/encounters`, { method: 'POST' }),
+    reply(201, {}, `${base}/api/encounters/${STAND_IN_ID}/answers`, { method: 'POST', body: { answers: [{ question_id: question.id, text: s.typed }] } }),
+  ];
+  const page = {
+    url: () => s.url, goto: async to => { s.url = to; }, reload: async () => {}, locator, keyboard: { press: async () => {} },
+    setInputFiles: async () => {}, fill: async () => {}, selectOption: async () => {}, check: async () => {}, click: async () => {},
+    waitForFunction: async () => true, waitForTimeout: async () => {}, setViewportSize: async () => {},
+    setDefaultTimeout: () => {}, on: () => {}, waitForURL: async () => { s.url = `${base}/`; },
+    waitForResponse: async predicate => {
+      const found = responses().find(response => predicate(response));
+      if (!found) throw new Error('the stand-in page: no response matches the wait');
+      const where = new URL(found.url()).pathname;
+      s.posts.push(where);
+      if (where === '/api/encounters') s.round = 1;  // a fresh upload: its first round, done
+      else if (where.endsWith('/answers')) s.round += 1;  // the answers round: a new round, done
+      return found;
+    },
+    evaluate: async fn => ({ readPriceLine: 'The price of this document is $8.00.', collectDomStrings: [],
+      measureViewport: { width: 390, client_width: 390, scroll_width: 390 }, readBillingDom: view, billingViewDrawn: drawn,
+      readEncounterDom: {} }[fn.name] ?? null),
+    request: { get, post: async to => { s.posts.push(new URL(to).pathname); return reply(404, { error: 'Not found.' }, to, { method: 'POST' }); } },
+  };
+  const anonymous = {
+    get: async to => {
+      const url = new URL(to);
+      if (url.origin === admin && url.pathname === '/ops/') return reply(302, undefined, to, { headers: { location: '/login/?next=%2Fops%2F' } });
+      if (url.pathname === '/health/') return reply(200, { release: 'f'.repeat(40) }, to);
+      return reply(404, { error: 'Not found.' }, to);
+    },
+    post: async to => reply(404, { error: 'Not found.' }, to, { method: 'POST' }),
+    dispose: async () => {},
+  };
+  const door = {
+    get: async to => {
+      const url = new URL(to);
+      if (url.pathname === '/login/') {
+        return reply(200, undefined, to, { type: 'text/html', text: '<form><input type="hidden" name="csrfmiddlewaretoken" value="synthetic-token-1"></form>' });
+      }
+      if (url.pathname === '/ops/') return reply(302, undefined, to, { headers: { location: '/login/?next=%2Fops%2F' } });
+      return reply(404, { error: 'Not found.' }, to);
+    },
+    post: async to => reply(200, undefined, to, { method: 'POST', type: 'text/html', text: '<p>The username or password is not correct.</p>' }),
+    storageState: async () => ({ cookies: [] }),
+    dispose: async () => {},
+  };
+  // main()'s request contexts in the order it makes them: nobody signed in, then the member at the admin door
+  const nextContext = () => (s.contexts++ % 2 === 0 ? anonymous : door);
+  return { s, page, anonymous, door, base, admin, title, session, nextContext };
+}
+
+// verifyDocument on the stand-in server: an upload (`mode` upload, `holdAnswers` as given) or the answers-file run
+// (--encounter with --answers) that answers round 1's question - the run that makes the document's later round.
+async function standInVerify(server, { mode = 'answers-file', holdAnswers = false } = {}) {
+  const out = scratch();
+  const text = 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT\nDate of service: 2026-11-05\n';
+  const file = path.join(out, 'synthetic-walk-note.txt');
+  fs.writeFileSync(file, text);
+  const doc = { file, name: 'synthetic-walk-note.txt', title: server.title, ext: '.txt', mediaType: 'text/plain', data: Buffer.from(text),
+    sha256: '0'.repeat(64), size: text.length, text, serviceDate: '2026-11-05', insurance: 'medicare' };
+  const ctx = { base: server.base, admin: server.admin, out, docDir: out, deadlineSeconds: 5, idleStays: 0, session: server.session() };
+  const opts = mode === 'answers-file' ? { mode, encounter: STAND_IN_ID, answersFile: { schema: walk.ANSWERS_SCHEMA, encounter: STAND_IN_ID,
+    round: 1, use_all_found: false, service_date: null, answers: [{ question_id: 'q1', text: 'Yes, one polyp was removed.' }] } }
+    : { mode, holdAnswers };
+  return walk.verifyDocument(server.page, ctx, { anonymous: server.anonymous }, doc, opts);
+}
+
+const billingStatuses = record => Object.fromEntries(record.checks.filter(item => /^billing\./.test(item.id)).map(item => [item.id, item.status]));
+const charged = n => ledgerEntry('document_charge', STAND_IN_ID, { id: `fc000000-0000-4000-8000-00000000000${n}`, at: `2026-11-30T0${n}:00:00Z`,
+  balance_after_cents: 1600 - 800 * n });
+
+test('release 4 (round 2, RL-r2-0-1): the answers-file run judges the later round it makes - never a second charge, the Billing view listing the document the ledger names', async () => {
+  const VIEW = { menu: true, line: '$16.00 available, 2 documents', text: 'Billing · Account activity · Document Synthetic walk note -$8.00' };
+  const cases = [
+    ['charged once by round 1', () => [charged(1)], VIEW, { 'billing.charge.once': 'pass', 'billing.view': 'pass' }],
+    ['charged again when the answers round settles', s => (s.round >= 2 ? [charged(2), charged(1)] : [charged(1)]), VIEW,
+      { 'billing.charge.once': 'fail', 'billing.view': 'pass' }],
+    // R4-2: a document uploaded while billing was off is never billable - no row names it, the view lists it nowhere
+    ['never billable (uploaded while billing was off)', () => [], { ...VIEW, text: 'Billing · Account activity' },
+      { 'billing.charge.once': 'pass', 'billing.view': 'pass' }],
+    ['a view drawn without its menu entry, sidebar line or document', () => [charged(1)], { menu: false, line: '', text: 'Billing · Account activity' },
+      { 'billing.charge.once': 'pass', 'billing.view': 'fail' }],
+    ['a view that does not list the charged document', () => [charged(1)], { ...VIEW, text: 'Billing · Account activity' },
+      { 'billing.charge.once': 'pass', 'billing.view': 'fail' }],
+  ];
+  for (const [label, ledger, view, want] of cases) {
+    const server = standInServer({ ledger, view });
+    const record = await standInVerify(server);
+    // the run made its round: the file's answer sent, round 2 (answers) recorded
+    assert.ok(server.s.posts.includes(`/api/encounters/${STAND_IN_ID}/answers`), label);
+    assert.deepEqual(record.rounds.map(round => round && round.number), [1, 2], label);
+    assert.deepEqual(billingStatuses(record), want, `${label}: ${JSON.stringify(record.checks.filter(item => /^billing\./.test(item.id)))}`);
+    assert.equal(record.billing.price_cents, 800, label);
+    assert.equal(record.billing.charges, ledger(server.s).filter(row => row.kind === 'document_charge').length, label);
+  }
+  // the view's reasons, each named
+  const bad = await standInVerify(standInServer({ ledger: () => [charged(1)], view: { menu: false, line: '', text: 'Billing · Account activity' } }));
+  const reason = bad.checks.find(item => item.id === 'billing.view').reason;
+  for (const said of [/no menu entry "Billing"/, /#billingLine is empty/, /does not list the document/]) assert.match(reason, said);
+  // the upload run is judged as before: one charge after a held round 1, and its own answers round charging again fails
+  const held = await standInVerify(standInServer({ ledger: () => [charged(1)] }), { mode: 'upload', holdAnswers: true });
+  assert.deepEqual(billingStatuses(held), { 'billing.price_line': 'pass', 'billing.charge': 'pass', 'billing.charge.once': 'pass', 'billing.view': 'pass' });
+  const again = await standInVerify(standInServer({ ledger: s => (s.round >= 2 ? [charged(2), charged(1)] : [charged(1)]) }), { mode: 'upload' });
+  assert.equal(billingStatuses(again)['billing.charge.once'], 'fail');
+});
+
+// A second copy of walk.cjs whose Playwright (CPT_VERIFY_PLAYWRIGHT) is a module of this test's own: no browser; its
+// browser and request contexts are the stand-in server's (globalThis.__WALK_STAND_IN__). main() then runs whole.
+function walkWithStandInPlaywright() {
+  const dir = scratch();
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'playwright', version: '0.0.0-stand-in', main: 'index.js' }));
+  fs.writeFileSync(path.join(dir, 'index.js'), `'use strict';
+// ops/test_walk.cjs's stand-in Playwright: no browser is started.
+const server = () => globalThis.__WALK_STAND_IN__;
+module.exports = {
+  chromium: { launch: async () => ({ version: () => 'stand-in', close: async () => {},
+    newContext: async () => ({ newPage: async () => server().page, close: async () => {} }) }) },
+  request: { newContext: async () => server().nextContext() },
+};
+`);
+  const file = require.resolve('./walk.cjs');
+  const saved = require.cache[file];
+  const before = process.env.CPT_VERIFY_PLAYWRIGHT;
+  delete require.cache[file];
+  process.env.CPT_VERIFY_PLAYWRIGHT = dir;
+  try {
+    return require('./walk.cjs');
+  } finally {
+    if (before === undefined) delete process.env.CPT_VERIFY_PLAYWRIGHT;
+    else process.env.CPT_VERIFY_PLAYWRIGHT = before;
+    require.cache[file] = saved;
+  }
+}
+
+test('release 4 (round 2, RL-r2-0-1): main() never stops an answers-file run for money - a paused practice is a warning there and its answers go - while an upload is still refused', async () => {
+  const standInWalk = walkWithStandInPlaywright();
+  assert.notEqual(standInWalk, walk);
+  const PAUSED = billingBlock({ state: 'paused', paused: 'funds', can_upload: false, balance_cents: -1600, credit_used_cents: 1600,
+    available_cents: 0, documents_left: 0 });
+  const run = async (mode, billing, extra = {}) => {
+    const server = standInServer({ billing, ledger: () => [charged(1)], ...extra });
+    const dir = scratch();
+    const creds = privateFile(dir, 'synthetic-login.json', { username: 'walk-member-synthetic', password: 'synthetic-not-a-secret-7' });
+    const docs = path.join(dir, 'synthetic-walk-note.txt');
+    fs.writeFileSync(docs, 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT\nDate of service: 2026-11-05\nColonoscopy with polypectomy.\n');
+    const answers = path.join(dir, 'answers.json');
+    fs.writeFileSync(answers, JSON.stringify({ schema: walk.ANSWERS_SCHEMA, encounter: STAND_IN_ID, round: 1, use_all_found: false,
+      service_date: null, answers: [{ question_id: 'q1', text: 'Yes, one polyp was removed.' }] }));
+    const out = path.join(dir, 'out');
+    const argv = ['--base-url', server.base, '--admin-url', server.admin, '--credentials', creds, '--docs', docs, '--out', out,
+      '--allow-live-provider', '--deadline-seconds', '60', ...(mode === 'answers-file' ? ['--encounter', STAND_IN_ID, '--answers', answers] : ['--hold-answers'])];
+    const original = [process.stdout.write, process.stderr.write];
+    const debug = process.env.DEBUG;
+    delete process.env.DEBUG;
+    globalThis.__WALK_STAND_IN__ = server;
+    process.stdout.write = () => true;
+    process.stderr.write = () => true;
+    let code;
+    try {
+      code = await standInWalk.main(argv);
+    } finally {
+      [process.stdout.write, process.stderr.write] = original;
+      if (debug !== undefined) process.env.DEBUG = debug;
+      delete globalThis.__WALK_STAND_IN__;
+    }
+    const evidence = JSON.parse(fs.readFileSync(path.join(out, 'evidence.json'), 'utf8'));
+    return { code, evidence, server, funded: evidence.run_checks.find(item => item.id === 'billing.funded') };
+  };
+  // the answers-file run on a paused practice: no refusal, the encounter read, its answers posted, nothing uploaded
+  const paused = await run('answers-file', PAUSED);
+  assert.equal(paused.evidence.options.mode, 'answers-file');
+  assert.equal(paused.evidence.run_error, null);
+  assert.equal(paused.funded.status, 'warn', paused.funded.reason);
+  assert.match(paused.funded.reason, /uploads nothing/);
+  assert.equal(paused.evidence.documents.length, 1);
+  assert.ok(paused.server.s.gets.includes(`/api/encounters/${STAND_IN_ID}`));
+  assert.ok(paused.server.s.posts.includes(`/api/encounters/${STAND_IN_ID}/answers`));
+  assert.ok(!paused.server.s.posts.includes('/api/encounters'));
+  assert.equal(billingStatuses(paused.evidence.documents[0])['billing.charge.once'], 'pass');
+  // the same run on a practice that can upload: billing.funded passes, as before
+  const funded = await run('answers-file', billingBlock({ state: 'ok', documents_left: 3, available_cents: 2400, balance_cents: 800 }));
+  assert.equal(funded.funded.status, 'pass', funded.funded.reason);
+  assert.equal(funded.evidence.run_error, null);
+  // an upload on the paused practice is still refused before anything is uploaded
+  const upload = await run('upload', PAUSED);
+  assert.match(upload.evidence.run_error, /^refusing to upload: the practice cannot upload \(state paused, paused for funds, can_upload false/);
+  assert.equal(upload.funded.status, 'fail');
+  assert.equal(upload.evidence.documents.length, 0);
+  assert.ok(!upload.server.s.posts.includes('/api/encounters'));
+  assert.equal(upload.code, 1);
+  // a session serving no billing key: billing.funded fails in either mode and the run's result with it - and only an
+  // upload is refused; the answers-file run, which uploads nothing, still sends its answers
+  const unknown = await run('answers-file', undefined, { noBillingKey: true });
+  assert.equal(unknown.funded.status, 'fail', unknown.funded.reason);
+  assert.match(unknown.funded.reason, /serves no billing key/);
+  assert.equal(unknown.evidence.run_error, null);
+  assert.ok(unknown.evidence.summary.run_checks_failed.includes('billing.funded'));
+  assert.ok(unknown.server.s.posts.includes(`/api/encounters/${STAND_IN_ID}/answers`));
+  assert.equal(unknown.code, 1);
+  const unknownUpload = await run('upload', undefined, { noBillingKey: true });
+  assert.match(unknownUpload.evidence.run_error, /^refusing to upload: GET \/api\/session serves no billing key/);
+  assert.ok(!unknownUpload.server.s.posts.includes('/api/encounters'));
+});
+
 // An element as a page-side reader meets it: textContent all its words, innerText what is rendered (`rendered`), and
 // checkVisibility() whether it is shown (`shown`: its hidden attribute, display:none on it or around it).
 function seenElement(text, { shown = true, rendered = text } = {}) {
