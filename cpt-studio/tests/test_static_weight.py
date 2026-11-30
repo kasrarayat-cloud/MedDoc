@@ -1,12 +1,13 @@
-"""Release 3, D-X-71: the customer page's script and stylesheet against their size budgets - the binding gate.
+"""Release 3, D-X-71: the customer page's script and stylesheet against their size budgets - the binding gate; release 4
+(PLAN section 3.1, lane CU) moved it in the open, by the same method, to release 3's files as installed.
 
 The instrument is WhiteNoise's own compression (whitenoise.compress.Compressor.compress_gzip: gzip at level 9 with no
 name and no time, the .gz collectstatic writes beside each hashed file), release 2's section 8 instrument. Release 2's
-bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this test carries the gate for release 3:
-app.js may grow by 6,000 B and styles.css by 1,000 B over release 2's files as frozen at the base. The early warning is
-node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the two
-gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 2's own
-file has been measured (from its blob, never from a later tree).
+bench rows read those .gz files but are frozen for release 2 (D-R2-49), so this test carries the gate for release 4:
+app.js may grow by 8,000 B and styles.css by 4,000 B over release 3's files as installed (04cce330). The early warning
+is node's gzip-9 in tests/frontend/app.test.cjs, read from the same record (tests/frontend/static-weight.json), so the
+two gates cannot drift apart. A baseline not yet recorded fails here and there: the gate is closed until release 3's
+own file has been measured (from its blob, never from a later tree).
 """
 import json
 import re
@@ -23,13 +24,13 @@ ROOT = Path(settings.BASE_DIR)
 STATIC = ROOT / 'studio' / 'static' / 'studio'
 RECORD = ROOT / 'tests' / 'frontend' / 'static-weight.json'
 WEIGHTS = json.loads(RECORD.read_text(encoding='utf-8'))
-BASE = 'a680d837b0d1e9895683cb1eb27b3dc59a1af03e'  # release 2 frozen (D-R2-53): release 3's base (D-X-35)
-BLOBS = {'app.js': 'a7b0ffe6b1be14b2776f70f130a6efbc9cefc23b', 'styles.css': 'c6b431f90cee86f91062480bec665ba40b33beaa'}
-BUDGETS = {'app.js': 6000, 'styles.css': 1000}  # D-X-71; spec 2.2 for app.js
-# WhiteNoise's gzip of BLOBS, measured from the blobs (c3e5b3872, D-X-71) and pinned here as BLOBS and BUDGETS are, so
+BASE = '04cce3303c025dc825cf7d06dbf56389241164dd'  # release 3 as installed (PR #1542's merge): release 4's baseline
+BLOBS = {'app.js': '7eb9ff87ed34fcee0071a092d5f38b266f767e22', 'styles.css': 'c777211963b0526e684f7c355df30980e5ff6872'}
+BUDGETS = {'app.js': 8000, 'styles.css': 4000}  # release 4, lane CU's first commit (D-X-71's method)
+# WhiteNoise's gzip of BLOBS, measured from the blobs (release 4, lane CU) and pinned here as BLOBS and BUDGETS are, so
 # the binding gate holds the record to them in every checkout - CI's depth-1 clone holds neither blob, and there the
 # check against the blobs below skips (refutation round 1, contract-7)
-BASELINES = {'app.js': 78982, 'styles.css': 15714}
+BASELINES = {'app.js': 84243, 'styles.css': 16095}
 # What ManifestStaticFilesStorage rewrites inside a file it serves: a CSS url() or @import, and a source map's address
 # (CSS and JavaScript). With none of them the built file is the file itself, byte for byte, so its .gz is WhiteNoise's
 # compression of these very bytes and no collectstatic is needed to measure it.
@@ -42,25 +43,25 @@ def whitenoise_gzip(data: bytes) -> int:
 
 
 def binding_gate(name: str) -> int:
-    """The binding gate of ``name``: its recorded baseline plus its budget (D-X-71) - a baseline that is not release 2's
+    """The binding gate of ``name``: its recorded baseline plus its budget (D-X-71) - a baseline that is not release 3's
     file's own (BASELINES) closes it, wherever it runs."""
     item = WEIGHTS['files'][name]
     baseline = item['whitenoise_gzip']
     if type(baseline) is not int or baseline <= 0:
-        raise AssertionError(f'{name}: the WhiteNoise baseline of release 2\'s file (blob {item["blob"]}) is not recorded '
+        raise AssertionError(f'{name}: the WhiteNoise baseline of release 3\'s file (blob {item["blob"]}) is not recorded '
                              f'in {RECORD.name}; the gate stays closed until it is measured from the blob (D-X-71)')
     if baseline != BASELINES[name]:
-        raise AssertionError(f"{name}: the recorded baseline {baseline} is not release 2's file's own "
+        raise AssertionError(f"{name}: the recorded baseline {baseline} is not release 3's file's own "
                              f"({BASELINES[name]}, measured from blob {item['blob']}, D-X-71)")
     return baseline + item['budget']
 
 
 class StaticWeightRecordTests(SimpleTestCase):
-    def test_the_record_names_release_twos_frozen_files_and_their_budgets(self):
+    def test_the_record_names_release_threes_installed_files_and_their_budgets(self):
         self.assertEqual(WEIGHTS['base'], BASE)
         self.assertEqual({name: item['blob'] for name, item in WEIGHTS['files'].items()}, BLOBS)
         self.assertEqual({name: item['budget'] for name, item in WEIGHTS['files'].items()}, BUDGETS)
-        # the early warning: app.js 200 B under its binding gate (node reads 148-197 B above WhiteNoise there), styles.css
+        # the early warning: app.js 200 B under its binding gate (node reads 100-197 B above WhiteNoise there), styles.css
         # at 99% of its own (node reads within -13..+3 B of WhiteNoise there)
         self.assertEqual(WEIGHTS['files']['app.js']['early'], {'below_binding': 200})
         self.assertEqual(WEIGHTS['files']['styles.css']['early'], {'ratio': 0.99})
@@ -94,16 +95,16 @@ class StaticWeightGateTests(SimpleTestCase):
                 gate = binding_gate(name)
                 measured = whitenoise_gzip((STATIC / name).read_bytes())
                 self.assertLessEqual(measured, gate, f'{name}: {measured:,} B gzipped by WhiteNoise, the gate {gate:,} B '
-                                                     f'(release 2\'s file + {BUDGETS[name]:,} B, D-X-71)')
+                                                     f'(release 3\'s file + {BUDGETS[name]:,} B, D-X-71)')
 
-    def test_a_recorded_baseline_not_release_twos_own_closes_the_gate_in_every_checkout(self):
+    def test_a_recorded_baseline_not_release_threes_own_closes_the_gate_in_every_checkout(self):
         # refutation round 1, contract-7: with no blob to check it against (CI's depth-1 checkout), a record moved by a
         # visible edit would carry the gate up with it; the pinned BASELINES close the gate instead
         for name in BLOBS:
             with self.subTest(file=name):
                 self.assertEqual(binding_gate(name), BASELINES[name] + BUDGETS[name])
                 with mock.patch.dict(WEIGHTS['files'][name], {'whitenoise_gzip': BASELINES[name] + 2518}):
-                    with self.assertRaisesRegex(AssertionError, "is not release 2's file's own"):
+                    with self.assertRaisesRegex(AssertionError, "is not release 3's file's own"):
                         binding_gate(name)
                 self.assertEqual(WEIGHTS['files'][name]['whitenoise_gzip'], BASELINES[name], 'the record is restored')
 
