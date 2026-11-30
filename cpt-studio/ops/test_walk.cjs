@@ -5331,3 +5331,34 @@ test('release 4 (round 4, RL-r4-0-0): main() fails scan.billing when billing is 
     assert.equal(leak.code, 1, label);
   }
 });
+
+test('release 4 (round 4, RL-r4-0-4): the credit phrases take node\'s own white space between their words and nothing else - the set ops/scan_customer.py is held to', () => {
+  // ECMAScript's WhiteSpace and LineTerminator, as test_verify_scan_customer.py's JS_WHITE_SPACE lists them
+  const WHITE_SPACE = [0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x20, 0xa0, 0x1680, ...Array.from({ length: 11 }, (_, i) => 0x2000 + i), 0x2028, 0x2029,
+    0x202f, 0x205f, 0x3000, 0xfeff];
+  const phrases = Object.fromEntries(walk.compileDenylist(DENYLIST).allowedPhrases.map(p => [p.id, new RegExp(p.regex.source, 'i')]));
+  const took = { node: [], using_credit: [], credit_limit: [] };
+  for (let point = 0; point <= 0xffff; point += 1) {
+    const between = String.fromCharCode(point);
+    if (/\s/.test(between)) took.node.push(point);
+    if (phrases.using_credit.test(`Using${between}credit: $8.00 of $16.00`)) took.using_credit.push(point);
+    if (phrases.credit_limit.test(`Credit${between}limit changed by CPT Studio`)) took.credit_limit.push(point);
+  }
+  assert.deepEqual(took, { node: WHITE_SPACE, using_credit: WHITE_SPACE, credit_limit: WHITE_SPACE });
+  // beyond the BMP nothing is white space to node, and nothing there joins a phrase's words
+  for (const point of [0x10000, 0x1f600, 0x10ffff]) {
+    const between = String.fromCodePoint(point);
+    assert.equal(/\s/.test(between) || phrases.using_credit.test(`Using${between}credit:`), false, point.toString(16));
+  }
+  // the walk reads a run of white space as one space before any phrase (collapse), so a mixed run passes as the scanner
+  // now reads it - and a header, the plural, a word between, still hit
+  const ctx = walk.scanContext({});
+  for (const surface of ['dom', 'json', 'file']) {
+    assert.deepEqual(walk.scanText('Using  \t credit: $8.00 of $16.00', ctx, surface), [], surface);
+    assert.deepEqual(walk.scanText('Credit　﻿ limit changed by CPT Studio', ctx, surface), [], surface);
+  }
+  const ids = (text, surface) => [...new Set(walk.scanText(text, ctx, surface).map(hit => hit.id))];
+  assert.deepEqual(ids('Credit limit changed by CPT Studio', 'header'), ['credit']);
+  assert.deepEqual(ids('Using credits: 12', 'json'), ['credit']);
+  assert.deepEqual(ids('Using no credit: 3', 'json'), ['credit']);
+});

@@ -855,6 +855,36 @@ class ReleaseFourReaderTests(unittest.TestCase):
         self.assertEqual(named, {'using_credit': {'dom', 'json', 'file'}, 'credit_limit': {'dom', 'json', 'file'}})
         self.assertEqual({name for name, _surfaces, _regex in sc.ALLOWED_PHRASES}, set(named))
 
+    # Round 4 of lane RL (RL-r4-0-4): ECMAScript's WhiteSpace and LineTerminator - what node's \s reads, and what the walk's
+    # collapse() makes one space before it removes a phrase. ops/test_walk.cjs holds this same set to node's own \s.
+    JS_WHITE_SPACE = frozenset([0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x2028, 0x2029,
+                                0x202F, 0x205F, 0x3000, 0xFEFF])
+
+    def test_the_phrases_take_javascripts_white_space_between_their_words_and_nothing_else(self):
+        # round 4 of lane RL (RL-r4-0-4): this reader matches a phrase on the text as served, where the walk matches it
+        # after collapsing every run of JavaScript's white space to one space - so each phrase takes exactly that white
+        # space between its words (Python's re.ASCII \s alone is [ \t\n\r\f\v]): every code point of it, and no other
+        took = {'using_credit': set(), 'credit_limit': set()}
+        phrases = {name: regex for name, _surfaces, regex in sc.ALLOWED_PHRASES}
+        for point in range(0x110000):
+            between = chr(point)
+            if phrases['using_credit'].search(f'Using{between}credit: $8.00 of $16.00'):
+                took['using_credit'].add(point)
+            if phrases['credit_limit'].search(f'Credit{between}limit changed by CPT Studio'):
+                took['credit_limit'].add(point)
+        self.assertEqual(took, {'using_credit': set(self.JS_WHITE_SPACE), 'credit_limit': set(self.JS_WHITE_SPACE)})
+        ctx = sc.scan_context()
+        # a run of it, mixed, as one: no hit where the walk finds none; a header still hits; the plural still hits
+        for surface in ('dom', 'json', 'file'):
+            self.assertEqual(sc.scan_text('Using  \t credit: $8.00 of $16.00', ctx, surface), [], surface)
+            self.assertEqual(sc.scan_text('Credit　﻿ limit changed by CPT Studio', ctx, surface), [], surface)
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Credit limit changed by CPT Studio', ctx, 'header')},
+                         {'credit'})
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Using credits: 12', ctx, 'json')}, {'credit'})
+        # a word between the two is no white space: 'Using no credit:' and 'credit_limit' keep their readings
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Using no credit: 3', ctx, 'json')}, {'credit'})
+        self.assertEqual(sc.scan_text('credit_limit_cents', ctx, 'json'), [])
+
 
 class CsvRowTests(unittest.TestCase):
     """Round 2 of lane RL (RL-r2-0-3): J3's rows are read cell by cell, not by their header alone - six cells, the
