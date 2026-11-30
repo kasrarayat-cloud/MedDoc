@@ -487,7 +487,11 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # head), so the browser gate's floor is 149. Release 4's round 2 (lane RL): 105 with four more - the answers-file run
 # judging its later round's billing, main() never stopping that run for money, the activity CSV read around the
 # upload and held to J3 row by row, the price line and the Billing view read only as seen - two of which are named
-# here; and one browser test, the SEEN reading on pages of its own, so the browser gate's floor is 154.
+# here; and one browser test, the SEEN reading on pages of its own, so the browser gate's floor is 154. Release 4's
+# round 3 (lane RL): 108 with three more - the answers-file run counting the document's charges on every page of J2
+# back to its upload before and after its round, and its wait for a first charge still on its way, and the Billing
+# view listing the walk's document only by its own row - two of which are named here; and one browser test, that
+# row read on pages of its own, so the browser gate's floor is 158.
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -495,7 +499,7 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 105 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 108 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
       || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
@@ -509,6 +513,8 @@ require_walk_passed() {  # <log>
       || ! grep -qE "^ok [0-9]+ - release 4 \(round 1, RL-r1-0-6\): while billing is off a run reads the sidebar line where the page stands, and money there fails billing.view$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 4 \(round 2, RL-r2-0-1\): the answers-file run judges the later round it makes - never a second charge, the Billing view listing the document the ledger names$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 4 \(round 2, RL-r2-0-3\): the activity CSV is J3's row by row, and is read again once the upload settled - one new charge row, minus the price as J3 writes it$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 3, RL-r3-0-0\): the answers-file run counts the document's charges on every page of J2 back to its upload, before its round and after it - the same count wanted, so a never-billable document stays uncharged and a second charge is seen wherever the first sits$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 3, RL-r3-0-1\): the Billing view lists the walk's document only by its own row - a row of an earlier document of the same title, drawn where this one's is not, fails billing\.view$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2
     exit 1
