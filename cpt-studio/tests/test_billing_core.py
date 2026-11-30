@@ -371,8 +371,11 @@ class HoldAndCreditTests(BillingCase):
         self.end(enc, Round.DONE)
         entry = billing.set_credit_limit(self.account(), limit_cents=0, reason='late_payments', **self.acts())
         current = self.figs()
+        # never capped: "Using credit: $8.00 of $0.00"; and documents left floored at 0, never -1 (CONTRACT J1:
+        # floor(max(available, 0) / price); refutation BC-r2-2-4: `available // price` passed every test)
         self.assertEqual((current.credit_limit_cents, current.credit_used_cents, current.available_cents,
-                          current.paused), (0, 800, -800, 'funds'))  # never capped: "Using credit: $8.00 of $0.00"
+                          current.documents_left, current.state, current.paused), (0, 800, -800, 0, 'paused', 'funds'))
+        self.assertEqual(billing.figures_for(self.ws)[1], current)
         self.assertEqual((entry.kind, entry.amount_cents, entry.limit_cents, entry.reason), (
             'credit_limit_changed', 0, 0, 'late_payments'))
         billing.set_credit_limit(self.account(), limit_cents=None, reason='payment_history', **self.acts())
@@ -397,9 +400,16 @@ class HoldAndCreditTests(BillingCase):
         account = billing.account_for(self.ws, create=True)
         self.pay(4000, account=account)  # limit $40: available $80 = 10 documents
         self.assertEqual(self.figs().state, 'ok')
-        for _ in range(8):
+        for _ in range(7):
             self.upload()
+        # low is BELOW three documents left (BL R8, CONTRACT P2): three left is still ok (refutation BC-r2-2-3: the
+        # boundary was never held, so `documents_left <= 3` passed every test)
+        self.assertEqual((self.figs().available_cents, self.figs().documents_left, self.figs().state), (2400, 3, 'ok'))
+        self.upload()
         self.assertEqual((self.figs().documents_left, self.figs().state), (2, 'low'))
+        self.upload()
+        self.upload()
+        self.assertEqual((self.figs().documents_left, self.figs().state, self.figs().paused), (0, 'paused', 'funds'))
 
 
 # --- restarts (PLAN R4-14) ----------------------------------------------------------------------------------------------
