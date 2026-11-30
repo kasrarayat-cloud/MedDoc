@@ -59,8 +59,9 @@ const PAUSED_FUNDS = 'What is available is below the price of one document. Docu
 const PAUSED_BILL = 'A monthly bill is unpaid past its due date. Uploads start again once CPT Studio records its payment.';
 const ASK_FUNDS = "Ask one of your practice's owners to add funds.";
 const ASK_BILL = "Ask one of your practice's owners about the bill.";
+// A payment CPT Studio records pays any monthly bill still owed first, oldest first, and the rest goes into the balance
 const NOTHING_PAID = 'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment '
-  + 'details. Your balance changes once CPT Studio records the payment.';
+  + 'details. Each payment it records goes first to any monthly bill still owed, and the rest to your balance.';
 const KNOW = [
   'You are charged once per document, when its first coding review finishes, whatever it found.',
   'Later coding reviews of the same document are free: after your answers, a retry or a date correction.',
@@ -286,7 +287,8 @@ function notice(tone, inner, extra = '') {
 function noticesMarkup(block) {
   const parts = [];
   const unpaid = readBill(block.unpaid_bill);
-  if (pausedNow(block)) {
+  const paused = pausedNow(block);
+  if (paused) {
     let inner = `<b>${escapeHtml(PAUSED_HEAD)}</b>`;
     if (block.paused === 'funds') {
       inner += ` ${escapeHtml(PAUSED_FUNDS)} ${prepaidOwner(block)
@@ -302,12 +304,13 @@ function noticesMarkup(block) {
       prepaidOwner(block) ? '<a href="#billing" data-billing-act="add-funds">Add funds</a>' : escapeHtml(ASK_FUNDS)}`;
     parts.push(notice('warn', inner, ' data-billing-notice="low"'));
   }
-  if (!pausedNow(block) && unpaid && unpaid.state !== 'paid') {
+  // an unpaid bill the paused notice does not name (uploads open, or paused for another reason) has its own notice
+  if (unpaid && unpaid.state !== 'paid' && !(paused && block.paused === 'bill_overdue')) {
     parts.push(notice('warn', escapeHtml(unpaidText(unpaid, block.state === 'paused')), ' data-billing-notice="bill"'));
   }
   const inUse = inUseText(block);
   if (inUse) {
-    parts.push(notice('info', `<span data-billing-figure="in-use">${escapeHtml(inUse)}</span> Your next payment covers it first.`,
+    parts.push(notice('info', `<span data-billing-figure="in-use">${escapeHtml(inUse)}</span> Your next payment covers it, after any monthly bill still owed.`,
       ' data-billing-notice="in-use"'));
   }
   return parts.join('');
@@ -383,8 +386,8 @@ function prepaidSummary(block) {
     + 'added. The price of a document is held when you upload it. It is taken when its first coding review finishes, and '
     + 'released if the review cannot finish.</p>'
     + '<p class="billing-small">Your balance may go below zero, down to your credit limit, so your work is not stopped '
-    + 'mid-way. Your next payment covers what was used below zero first. Your credit limit grows with what your practice '
-    + 'has paid in total.</p>'
+    + 'mid-way. Your next payment goes first to any monthly bill still owed, then covers what was used below zero. Your '
+    + 'credit limit grows with what your practice has paid in total.</p>'
     + (bill && owed(bill)
       ? `<p class="billing-small">Still on your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
         + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}`
@@ -422,8 +425,9 @@ function methodsMarkup(block) {
   };
   return '<section class="billing-methods" aria-labelledby="billingMethodsTitle"><h2 id="billingMethodsTitle">How you pay</h2>'
     + '<p class="billing-small">The price is the same with both. You choose when you pay.</p>'
-    + card('prepaid', 'You pay before. CPT Studio adds each payment it records to your balance, and each document takes its '
-      + 'price from the balance. Uploads pause when what is available is below the price of one document.')
+    + card('prepaid', 'You pay before. Each payment CPT Studio records goes first to any monthly bill still owed, and the rest '
+      + 'to your balance. Each document takes its price from the balance. Uploads pause when what is available is below the '
+      + 'price of one document.')
     + card('monthly', 'You pay after. Each document is added to a monthly bill, which closes at the end of each month (UTC).')
     + '</section>';
 }
@@ -505,7 +509,7 @@ function requestNotice(block) {
   const request = readRequest(block.funds_request);
   if (!request || request.answered) return '';
   return notice('info', escapeHtml(`CPT Studio received your request for ${money(request.amount_cents)} on ${whenText(request.at)}. `
-    + 'It sends your practice the payment details, and your balance changes once it records the payment.'),
+    + 'It sends your practice the payment details. Each payment it records shows in Account activity.'),
   ' data-billing-notice="request"');
 }
 

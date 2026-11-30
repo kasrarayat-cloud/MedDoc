@@ -404,6 +404,28 @@ test('why uploads are paused follows the server\'s pause reason', () => {
   assert.equal(billing.noticesMarkup(monthly({ unpaid_bill: bill({ state: 'paid', paid_cents: 1600 }) })), '');
 });
 
+test('a payment pays any monthly bill still owed first, and an unpaid bill shows while uploads are paused for funds', () => {
+  // the server pays a recorded payment into the bills still owed, oldest first, then into the balance (CB-r1-0-5,
+  // CB-r1-2-4): a prepaid practice that switched from monthly is paused for funds and still owes November's bill
+  const owing = block({ balance_cents: -1600, held_cents: 0, credit_used_cents: 1600, available_cents: 0, documents_left: 0,
+    state: 'paused', paused: 'funds', can_upload: false, unpaid_bill: bill({ state: 'due' }) });
+  const notices = billing.noticesMarkup(owing);
+  assert.match(notices, /data-billing-notice="paused"/);
+  assert.match(notices, /data-billing-notice="bill"><p>The bill for November 2026 is \$16\.00, due on 15 December 2026\.<\/p>/);
+  // paused for the bill itself: the paused notice names it, once
+  const overdue = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) });
+  assert.equal((billing.noticesMarkup(overdue).match(/The bill for November 2026/g) || []).length, 1);
+  // no sentence says a payment goes into the balance, or covers the credit in use, before a bill still owed
+  const view = billing.viewMarkup(billing.readPage(billingPage({ billing: { ...owing, funds_request: request() } })));
+  const all = [notices, view, billing.fundsMarkup(owing, null)].join('\n');
+  assert.doesNotMatch(all, /covers it first|below zero first|adds each payment it records to your balance|balance changes once/);
+  for (const sentence of ['Your next payment covers it, after any monthly bill still owed.',
+    'Your next payment goes first to any monthly bill still owed, then covers what was used below zero.',
+    'Each payment CPT Studio records goes first to any monthly bill still owed, and the rest to your balance. Each document takes its price from the balance.',
+    'Each payment it records goes first to any monthly bill still owed, and the rest to your balance.',
+    'It sends your practice the payment details. Each payment it records shows in Account activity.']) assert.ok(all.includes(sentence), sentence);
+});
+
 test('an unpaid closed bill names its pause day while uploads are not paused, in words true before and after its due day', () => {
   // the server's closed bill is "due" until its pause day and "overdue" from that day, when uploads pause (CB-r1-0-1,
   // CB-r1-2-1): on 20 December a monthly practice's November bill is due and uploads are not paused, so the page never
@@ -959,7 +981,7 @@ test('the view reads GET /api/billing and draws the server\'s summary, ledger, b
   assert.doesNotMatch(html, /data-billing-notice="request"/);
   assert.match(billing.requestsMarkup([request()]), /<td data-label="Payment">Waiting for the payment<\/td>/);
   const waiting = billing.viewMarkup(billing.readPage(billingPage({ billing: block({ funds_request: request() }) })));
-  assert.match(waiting, /data-billing-notice="request"><p>CPT Studio received your request for \$80\.00 on 30 Nov 2026, 10:00 UTC\. It sends your practice the payment details, and your balance changes once it records the payment\.<\/p>/);
+  assert.match(waiting, /data-billing-notice="request"><p>CPT Studio received your request for \$80\.00 on 30 Nov 2026, 10:00 UTC\. It sends your practice the payment details\. Each payment it records shows in Account activity\.<\/p>/);
   const answered = billing.viewMarkup(billing.readPage(billingPage({ billing: block({ funds_request: request({ answered: true }) }) })));
   assert.doesNotMatch(answered, /data-billing-notice="request"/);
 });
@@ -1220,7 +1242,8 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish.',
     'whatever it found.', 'or when it is stopped before it finishes.', 'A document reviewed before billing started is never charged.',
     'Nothing is paid on this site: CPT Studio records each payment it receives, by bank transfer or check.',
-    'Your balance changes once CPT Studio records the payment.', 'CPT Studio adds each payment it records to your balance',
+    'Each payment it records goes first to any monthly bill still owed, and the rest to your balance.',
+    'Each payment CPT Studio records goes first to any monthly bill still owed, and the rest to your balance.',
     "The $16.00 on this month's bill is still due on 15 December 2026.", 'Document',
   ];
   const missing = covered.filter(sentence => !all.includes(sentence));
