@@ -868,6 +868,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
     }
     funds.chosen = cents;
     funds.busy = true;
+    const practice = state.practice;
     const button = part(form, 'button[type="submit"]');
     setBusy(button, true);
     showFormText(form, '.billing-error', '');
@@ -876,6 +877,9 @@ function createBilling({ registry, document: page, location: address, Observer, 
     funds.busy = false;
     setBusy(button, false);
     showFormText(form, '.billing-status', '');
+    // the page moved to another practice while the request was sent (the move waited for its answer): what was written
+    // for the first practice is forgotten and its dialog closed, so nothing of it is ever sent for the second
+    if (state.practice !== practice) leavePractice();
     const confirmed = (answer.status === 201 || answer.status === 200) && readRequest(answer.body?.funds_request) !== null
       && typeof answer.body?.message === 'string' && answer.body.message.trim() !== '';
     if (confirmed) {

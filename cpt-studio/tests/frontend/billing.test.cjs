@@ -779,6 +779,46 @@ test('a session of another practice closes a request being written, and the next
   assert.equal(same.appended[0].open, true);
 });
 
+test('a session of another practice that arrives while a request is sent forgets that request once its answer comes', async () => {
+  // the move is not applied while the request is being sent (CB-r1-1-1): once its answer comes, the dialog written for
+  // the first practice closes and its key is forgotten, so nothing written for the first is ever sent for the second
+  const other = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
+  for (const first of [{ offline: true }, { status: 503, body: { error: 'This could not be recorded, so nothing was shown.' } },
+    { status: 400, body: { error: 'Give an amount between $8 and $2,000, a multiple of $8.' } }]) {
+    let release;
+    const ui = harness({ answers: [{ ...first, wait: new Promise(resolve => { release = resolve; }) }, { status: 201, body: funds() }] });
+    ui.instance.start();
+    ui.instance.openFunds();
+    const sending = ui.instance.submitFunds(fakeForm());
+    await settle();
+    ui.setSession(other);
+    ui.push(other);
+    assert.equal(ui.appended[0].open, true, 'a request being sent is not closed under it');
+    release();
+    await sending;
+    assert.equal(ui.appended[0].open, false, `the dialog written for the first practice is gone: ${JSON.stringify(first)}`);
+    assert.equal(ui.instance.state.funds.key, null);
+    ui.instance.openFunds();
+    await ui.instance.submitFunds(fakeForm());
+    assert.notEqual(ui.calls[1].options.json.client_key, ui.calls[0].options.json.client_key, JSON.stringify(first));
+  }
+  // to the other practice and back while it was sent: the same practice, so a resend reaches the same request
+  let release;
+  const back = harness({ answers: [{ offline: true, wait: new Promise(resolve => { release = resolve; }) }, { status: 200, body: funds() }] });
+  back.instance.start();
+  back.instance.openFunds();
+  const form = fakeForm();
+  const sending = back.instance.submitFunds(form);
+  await settle();
+  back.push(other);
+  back.push(session(block()));
+  release();
+  await sending;
+  assert.equal(back.appended[0].open, true);
+  await back.instance.submitFunds(form);
+  assert.equal(back.calls[1].options.json.client_key, back.calls[0].options.json.client_key);
+});
+
 test('a session of another practice reads the Billing view again, even when the two blocks are alike', async () => {
   const other = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
   const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE, ledger: [row({ text: 'The other practice' })] }) }] });
