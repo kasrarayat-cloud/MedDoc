@@ -498,6 +498,28 @@ test('the credit limit\'s rule holds whoever set the limit: the server does not 
   }
 });
 
+test('the balance is said to go below zero only while the served credit limit is above $0', () => {
+  // an upload or a restart is admitted while balance - held + limit covers the price (CONTRACT P2): under an operator's
+  // own $0 limit (R4-3 "to $0") no document admitted under it takes the balance below zero, so the page never says it
+  // may - the limit set first, or lowered below the credit in use (CB-r2-2-0); a limit above $0, even below the price,
+  // keeps the sentence, and the rest of the paragraph stays either way
+  const sentence = 'Your balance may go below zero, down to your credit limit, so your work is not stopped mid-way.';
+  const grows = 'Your credit limit grows with what your practice has paid in total, unless CPT Studio sets a limit of its own for your practice.';
+  const zero = block({ held_cents: 0, credit_limit_cents: 0, available_cents: 4000, documents_left: 5 });
+  const lowered = block({ balance_cents: -800, held_cents: 0, credit_limit_cents: 0, credit_used_cents: 800, available_cents: -800,
+    documents_left: 0, state: 'paused', paused: 'funds', can_upload: false });
+  for (const one of [zero, lowered]) {
+    const view = billing.viewMarkup(billing.readPage(billingPage({ billing: one })));
+    assert.ok(!view.includes(sentence), view);
+    assert.ok(view.includes(grows), view);
+    assert.ok(view.includes('<p class="billing-small">Your next payment goes first to any monthly bill still owed'), view);
+  }
+  assert.match(billing.prepaidSummary(lowered), /Using credit: \$8\.00 of \$0\.00\./);
+  for (const one of [block(), block({ balance_cents: 400, held_cents: 0, credit_limit_cents: 400, available_cents: 800, documents_left: 1, state: 'low' })]) {
+    assert.ok(billing.prepaidSummary(one).includes(`<p class="billing-small">${sentence} Your next payment`), billing.prepaidSummary(one));
+  }
+});
+
 test('the sidebar line says what the server says: available and documents, pay as you go, or paused', () => {
   assert.equal(billing.lineMarkup(block()), '<a class="billing-line" href="#billing" data-billing-state="ok"><b class="billing-figure" data-billing-figure="available">$48.00</b> available, 6 documents</a>');
   assert.equal(billing.lineMarkup(monthly()), '<a class="billing-line" href="#billing" data-billing-state="ok">Pay as you go, <b class="billing-figure" data-billing-figure="price">$8.00</b> a document</a>');

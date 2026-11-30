@@ -406,8 +406,10 @@ function prepaidSummary(block) {
     + '<p class="billing-small">Available is your balance, less what is held for running reviews, with your credit limit '
     + 'added. The price of a document is held when you upload it. It is taken the first time one of its coding reviews '
     + 'finishes, and released if a review cannot finish.</p>'
-    + '<p class="billing-small">Your balance may go below zero, down to your credit limit, so your work is not stopped '
-    + 'mid-way. Your next payment goes first to any monthly bill still owed, then covers what was used below zero. Your '
+    // below zero needs a limit above $0 (available = balance - held + limit)
+    + '<p class="billing-small">' + (block.credit_limit_cents > 0
+      ? 'Your balance may go below zero, down to your credit limit, so your work is not stopped mid-way. ' : '')
+    + 'Your next payment goes first to any monthly bill still owed, then covers what was used below zero. Your '
     + 'credit limit grows with what your practice has paid in total, unless CPT Studio sets a limit of its own for your '
     + 'practice.</p>'
     + (bill && owed(bill)
