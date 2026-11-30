@@ -674,6 +674,19 @@ class FragmentTests(ConsoleCase):
         self.assertIn(f'<tr><th>Charged to the practice</th><td>$8.00, from the balance, then refunded · '
                       f'<a href="{self.url}">Billing account</a></td></tr>', text)
 
+    def test_a_not_charged_row_reads_its_own_ending_first_on_the_document_line_and_the_account_page(self):
+        # round 2 (BS-r2-1-3, BS-r2-2-4; NEEDS 3): lane BC writes a not-charged row's ending into its reason, so the
+        # row's own ending is read first - on the document line and in the account's ledger alike - and its round's
+        # billing.not_charged event only for a row that carries none
+        account = self.account()
+        stopped = self.done()
+        Round.objects.filter(encounter=stopped).update(state=Round.CANCELLED)
+        self.fake.billable(account, stopped)
+        self.fake.entry(account, billing.NOT_CHARGED, encounter_id=stopped.pk, round_number=1, reason='stopped',
+                        idem_key=f'nocharge:{stopped.pk}:1')
+        self.assertEqual(billing_console.encounter_line(stopped)['text'], 'Not charged: the coding review was stopped')
+        self.assertIn('The coding review was stopped.', self.page())
+
     def test_the_document_line_reads_of_a_round_its_state_alone(self):
         account = self.account()
         enc = self.started()

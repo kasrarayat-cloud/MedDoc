@@ -678,5 +678,6 @@ def encounter_line(encounter):
     newest = next((entry for entry in entries if entry.kind == billing.NOT_CHARGED), None)
     if newest is None:
         return {'text': NOT_CHARGED_YET if latest is None else NOT_CHARGED_LINE[None], 'url': url}
-    ended = billing_api.ended_of(encounter.workspace_id, [newest]).get((str(encounter.pk), newest.round_number))
+    # the row's own ending first, as the ledger reads it (round 2, BS-r2-1-3 and BS-r2-2-4), else its round's event
+    ended = billing_api.ended_by(newest, billing_api.ended_of(encounter.workspace_id, [newest]))
     return {'text': NOT_CHARGED_LINE[ended], 'url': url}

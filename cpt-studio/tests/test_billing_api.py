@@ -855,6 +855,31 @@ class SummaryTests(BillingCase):
         self.assertEqual({(hit['id'], hit['where']) for hit in hits},
                          {('credit', '$.ledger[0].text'), ('credit', '$.ledger[1].text')})
 
+    def test_two_not_charged_rows_of_one_round_each_read_their_own_ending(self):
+        # round 2, BS-r2-1-3 and BS-r2-2-4: lane BC writes a round stopped (or interrupted), resumed and then failed as
+        # two rows of one round number - nocharge:<doc>:<round> and nocharge:<doc>:<round>:failed - each with its own
+        # billing.not_charged event and its ending in the row's reason (NEEDS 3's closing): each row reads its own
+        # ending, on the page and in the CSV, never the round's last
+        for earlier in ('interrupted', 'stopped'):
+            with self.subTest(earlier=earlier):
+                FakeEntry.objects.all().delete()
+                account, doc = self.account(), self.document(f'Synthetic {earlier} note')
+                self.fake.billable(account, doc)
+                for hour, ending, key in ((1, earlier, f'nocharge:{doc.pk}:1'),
+                                          (2, 'failed', f'nocharge:{doc.pk}:1:failed')):
+                    self.fake.entry(account, billing.NOT_CHARGED, at=utc(2026, 11, 1, hour), encounter_id=doc.pk,
+                                    round_number=1, reason=ending, idem_key=key)
+                    audit.record(doc.workspace, 'billing.not_charged', encounter=doc, round=1, ended=ending)
+                own = billing_api.ENDED[earlier]
+                self.assertEqual([row['detail'] for row in self.page()['ledger']],
+                                 ['The coding review could not finish.', own])
+                text = self.owner_client.get('/api/billing/activity.csv').content.decode('utf-8')
+                self.assertEqual([line.split(',')[1] for line in text.splitlines()[1:]],
+                                 ['Not charged: The coding review could not finish.', f'Not charged: {own}'])
+        # a row whose reason is not an ending (the fake's own rows carry none) reads its round's event, as before
+        self.fake.not_charged(account, self.document('Synthetic evented note'), 3, 'stopped', at=utc(2026, 11, 1, 3))
+        self.assertEqual(self.page()['ledger'][0]['detail'], 'The coding review was stopped.')
+
     def test_an_operators_typed_words_reach_the_practice_without_a_vendors_name(self):
         # a second guard behind the console's refusal: a note or reference written by any path is served as
         # customer.shown serves the coding review's words - an AI vendor's or model's name read as "the system"

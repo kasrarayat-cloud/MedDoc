@@ -35,10 +35,14 @@ in lane BS's NEEDS.md for the lead:
 - Which method a method_changed row started (J2's "Pay as you go started" or "Prepaid balance started"): every account
   starts prepaid and a change to the method it already has is refused (same_method), so each such row switches the
   method; the newest one started the method in force, and each older one the other method of the next newer one.
-- How a not_charged round ended, and the limit a credit_limit_changed row set: neither is a field of the row (CONTRACT
-  section M); each is read from the audit event lane BC writes with it (section A: billing.not_charged's round and
-  ended, by its document and round; billing.credit_limit_changed's to_cents, the k-th newest event for the k-th newest
-  row, only while the two counts agree - else no detail rather than a wrong one).
+- How a not_charged round ended, and the limit a credit_limit_changed row set: neither is a field of the row in CONTRACT
+  section M. A not_charged row's ending is read from the row itself first - lane BC writes failed, stopped or
+  interrupted into its reason (a fixed key, section M), and writes a round stopped or interrupted, resumed and then
+  failed as two rows of one round number, so the round's last event would give both rows its ending (round 2,
+  BS-r2-1-3 and BS-r2-2-4; NEEDS 3) - and only for a row that carries none from the audit event lane BC writes with it
+  (section A: billing.not_charged's round and ended, by its document and round). The limit is read from
+  billing.credit_limit_changed's to_cents, the k-th newest event for the k-th newest row, only while the two counts
+  agree - else no detail rather than a wrong one.
 
 Never on a customer answer: an AI cost, a username (a member who asked to add funds reads by their own name, or as
 UNNAMED_ASKER when they have none of their own: round 1, BS-r1-1-3), an operator's name (an operator's act reads as
@@ -391,7 +395,8 @@ def _top(account, figures, before) -> Top:
 def ended_of(workspace_id, entries) -> dict:
     """{(document id, round number): how it ended} for the not_charged rows among ``entries`` of the practice
     ``workspace_id``, from billing.not_charged (CONTRACT section A: its document, round and ended) - one statement, only
-    when there are such rows."""
+    when there are such rows; the newest event of a round wins (AuditEvent's order), so it is ended_by's reading of a
+    row that carries no ending of its own."""
     wanted = {entry.encounter_id for entry in entries if entry.kind == billing.NOT_CHARGED and entry.encounter_id}
     if not wanted:
         return {}
@@ -402,6 +407,16 @@ def ended_of(workspace_id, entries) -> dict:
         if isinstance(data, dict) and type(data.get('round')) is int and data.get('ended') in ENDED:
             found[(str(encounter_id), data['round'])] = data['ended']
     return found
+
+
+def ended_by(entry, ended) -> Optional[str]:
+    """How the round of the not_charged row ``entry`` ended: the row's own ending first - lane BC writes failed,
+    stopped or interrupted into its reason, and writes a round stopped or interrupted, resumed and then failed as two
+    rows of one round number, each with its own ending (round 2, BS-r2-1-3 and BS-r2-2-4; NEEDS 3's closing) - else,
+    for a row that carries none, its round's billing.not_charged event (``ended``, from ended_of), else None."""
+    if entry.reason in ENDED:
+        return entry.reason
+    return ended.get((str(entry.encounter_id), entry.round_number))
 
 
 def _asked(entries) -> dict:
@@ -441,7 +456,7 @@ def _limits(account, entries, newer) -> dict:
 def _detail(entry, ended, asked, limits) -> Optional[str]:
     kind = entry.kind
     if kind == billing.NOT_CHARGED:
-        how = ended.get((str(entry.encounter_id), entry.round_number))
+        how = ended_by(entry, ended)
         return ENDED[how] if how else DID_NOT_FINISH
     if kind == billing.PAYMENT:
         how = billing.PAID_BY.get(entry.paid_by)
