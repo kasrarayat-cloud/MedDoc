@@ -1366,9 +1366,16 @@ class SourceRuleTests(TestCase):
         return imported, used
 
     def test_billing_imports_nothing_of_the_coding_path_and_names_no_rounds_content(self):
-        imported, used = self.names((ROOT / 'studio' / 'billing.py').read_text(encoding='utf-8'))
+        source = (ROOT / 'studio' / 'billing.py').read_text(encoding='utf-8')
+        imported, used = self.names(source)
         self.assertEqual(imported - self.IMPORTS, set())
-        self.assertEqual(used & self.FORBIDDEN, set())
+        # a document's title is named once: the column a ledger page loads for J2's document, which lane BS reads
+        # (refutation BC-r3-3-8) - the source without that one assignment names nothing forbidden
+        page = next(node for node in ast.parse(source).body if isinstance(node, ast.Assign)
+                    and [getattr(target, 'id', None) for target in node.targets] == ['PAGE_DOCUMENT_COLUMNS'])
+        self.assertEqual(used & self.FORBIDDEN, {'title'})
+        rest = source.replace(ast.get_source_segment(source, page), '', 1)
+        self.assertEqual(self.names(rest)[1] & self.FORBIDDEN, set())
         # the reader on its own cases: a round's codes read three ways, and an import of the coding path
         imported, used = self.names("from .fable import client\nimport studio.jobs\nx = r.codes\n"
                                     "y = Round.objects.values('questions')\nz = Round.objects.filter(diagnoses__len=1)\n"
@@ -1388,7 +1395,8 @@ class RoundColumnsTests(BillingCase):
     encounter_id it filters by), a code job's within kind, encounter_id, stop_requested_at and created_at (when the
     jobs carrying a stop request were made), and an audit row's within event, encounter_id and created_at (a
     destroyed document's done round, as its kept coding.round_done row records it: refutation BC-r2-3-2 - never the
-    row's data, which holds the round's counts). Every public function of billing is driven, on a ledger holding
+    row's data, which holds the round's counts) - and a document's own row within its id, practice, tombstone and a
+    ledger page's title (refutation BC-r3-3-8). Every public function of billing is driven, on a ledger holding
     each kind of row and a destroyed document - the sweep's bill close and overdue record in the second test, where
     an audit row's workspace_id and data are allowed only in a statement pinned to billing's own
     billing.bill_overdue (refutation BC-r3-3-7: no test closed a bill here, so both monthly bodies of the sweep ran
@@ -1397,7 +1405,10 @@ class RoundColumnsTests(BillingCase):
     their content in billing's source, so SourceRuleTests' scan of names cannot see it either."""
     ALLOWED = {'studio_codinground': {'number', 'state', 'finished_at', 'encounter_id'},
                'studio_job': {'kind', 'encounter_id', 'stop_requested_at', 'created_at'},
-               'studio_auditevent': {'event', 'encounter_id', 'created_at'}}
+               'studio_auditevent': {'event', 'encounter_id', 'created_at'},
+               # a document's own row: its id, practice and tombstone, and the title a ledger page shows (refutation
+               # BC-r3-3-8: a ledger page and a refund loaded its whole row - the member's typed values among it)
+               'studio_encounter': {'id', 'workspace_id', 'destroyed_at', 'title'}}
 
     def test_billing_selects_three_fields_of_a_round_and_nothing_else(self):
         named = {table: set() for table in self.ALLOWED}

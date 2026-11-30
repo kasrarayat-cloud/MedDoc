@@ -88,8 +88,10 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
 
 D358 and D461: nothing here reads a note's meaning or changes a code a coding review returned. Billing reads three
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
-code, diagnosis, question, quote, document, answer or result, and nothing from studio.fable (tests/test_billing_core.
-SourceRuleTests holds the names its source uses, and RoundColumnsTests the round columns its statements select). To
+code, diagnosis, question, quote, answer or result, of a document's own row only its id, practice and tombstone - and,
+for a ledger page, the title J2 shows (DOCUMENT_COLUMNS, PAGE_DOCUMENT_COLUMNS: refutation BC-r3-3-8) - and nothing
+from studio.fable (tests/test_billing_core.SourceRuleTests holds the names its source uses, and RoundColumnsTests the
+columns of a round, a code job, an audit row and a document its statements select). To
 tell a member's Stop from an interruption, and a resumed round's first end, it reads when the encounter's code jobs
 were made and which carry a stop request (Job.created_at and stop_requested_at), which studio.jobs writes - no field of
 a round: a round's Stop is a stop request on a code job made in its life, and a second code job made in its life is a
@@ -625,8 +627,8 @@ def _closed_now(locked, encounter_id=None) -> bool:
     encounter's KEY SHARE, so the practice locked first deadlocked a member's decision on the refunded document. The six
     writers only; the settle, the restart guard and the sweep keep the module's lock order (the practice's row last, at
     the commit). A practice closed earlier is refused by the plain check first, before any of these locks."""
-    if encounter_id is not None:
-        list(models.Encounter.objects.select_for_update(no_key=True).filter(pk=encounter_id)
+    if encounter_id is not None:  # order_by(): the one row by its key, never Encounter's default order (created_at)
+        list(models.Encounter.objects.select_for_update(no_key=True).filter(pk=encounter_id).order_by()
              .values_list('pk', flat=True))
     locked.practice = (models.Workspace.objects.select_for_update(no_key=True).only('id', 'closed_at')
                        .get(pk=locked.workspace_id))
@@ -682,18 +684,33 @@ def figures_for(workspace, *, now: Optional[datetime] = None) -> tuple:
     return account, _figures(account, groups, _held_with(groups, account.held_total or 0), now)
 
 
+# What billing loads of a ledger row's document (refutation BC-r3-3-8): its id, practice and tombstone - and on a page
+# the title J2 shows, which lane BS reads there - never the rest of its row (the member's typed values, keys, people and
+# pointers), which a whole-row load fetched with no name in this source for SourceRuleTests to see
+DOCUMENT_COLUMNS = ('id', 'workspace', 'destroyed_at')
+PAGE_DOCUMENT_COLUMNS = DOCUMENT_COLUMNS + ('title',)
+
+
+def _with_document(query, keep=DOCUMENT_COLUMNS):
+    """``query`` with each row's encounter loaded - of its columns only ``keep`` (defer, so the ledger row's own
+    columns stay loaded: only() of the encounter would defer every column of the row it does not name)."""
+    return query.select_related('encounter').defer(*(f'encounter__{field.name}' for field in
+                                                     models.Encounter._meta.concrete_fields if field.name not in keep))
+
+
 def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PAGE) -> tuple:
-    """(one page of the account's ledger, newest first - LedgerEntry rows with the encounter, the funds request and the
-    actor loaded, each with ``balance_after_cents``: the balance once that row was written - and the cursor of the next
-    page or None); ``before`` is a cursor this function gave (studio.paging's form): an unreadable one reads nothing."""
+    """(one page of the account's ledger, newest first - LedgerEntry rows with the funds request and the encounter
+    loaded, of the encounter only PAGE_DOCUMENT_COLUMNS, each with ``balance_after_cents``: the balance once that row was
+    written - and the cursor of the next page or None); ``before`` is a cursor this function gave (studio.paging's
+    form): an unreadable one reads nothing."""
     from . import paging  # here: the import list at the top is the contract's
 
     if not (_whole(limit, least=1) and limit <= 200):
         raise ValueError('A ledger page holds 1 to 200 rows.')
     if _new(account):
         return [], None
-    query = (models.LedgerEntry.objects.filter(account_id=account.pk)
-             .select_related('encounter', 'funds_request'))
+    query = _with_document(models.LedgerEntry.objects.filter(account_id=account.pk),
+                           PAGE_DOCUMENT_COLUMNS).select_related('funds_request')
     query, _ = paging.older_than(query, before)
     if query is None:
         return [], None
@@ -887,8 +904,8 @@ def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
         locked = _locked(account)
-        charge = models.LedgerEntry.objects.filter(pk=getattr(entry, 'pk', entry), account_id=locked.pk,
-                                                   kind=DOCUMENT_CHARGE).select_related('encounter').first()
+        charge = _with_document(models.LedgerEntry.objects.filter(pk=getattr(entry, 'pk', entry), account_id=locked.pk,
+                                                                  kind=DOCUMENT_CHARGE)).first()
         if charge is None:
             raise ActRefused('not_charged')
         earlier = models.LedgerEntry.objects.filter(idem_key=f'refund:{charge.pk}').first()
