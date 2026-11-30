@@ -24,6 +24,13 @@ URL = '/api/billing/activity.csv'
 HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after']
 INJECTIONS = ('=HYPERLINK("https://example.invalid","x")', '+1+1', '-2+3', '@SUM(1,2)', '\t=1+1', '\r=1+1', ' =1+1',
               '\n=1+1', ' @x')
+# what neutral() makes of each: an apostrophe before it - and a tab, a carriage return or a line feed written as one
+# space first (round 3, BS-r3-2-0: a line break inside a cell ends a ';' reader's record there), so the three that
+# open with one read "' =1+1"
+INERT = {**{cell: "'" + cell for cell in INJECTIONS}, '\t=1+1': "' =1+1", '\r=1+1': "' =1+1", '\n=1+1': "' =1+1"}
+# round 3, BS-r3-2-0: display names manage.py provision stores as given - a line break or a tab inside, a formula after
+# it - which reach both files in an asker's "asked by" detail (and the console's export in Who)
+LINE_BREAK_NAMES = ('Dr. Ann\n=1+1;', 'Dr. Bea\r\n=1+1;', 'Dr. Cy\n\t=1+1;', 'Dr. Di;\t=1+1', 'Dr. Ed\r@SUM(1)')
 
 
 def table(response) -> list:
@@ -52,9 +59,10 @@ def live_when_read_with_semicolons(text) -> list:
 
 class NeutralTests(SimpleTestCase):
     def test_a_cell_starting_with_a_formula_character_is_made_text(self):
+        self.assertEqual(set(INERT), set(INJECTIONS))
         for cell in INJECTIONS:
             with self.subTest(cell=cell):
-                self.assertEqual(billing_api.neutral(cell), "'" + cell)
+                self.assertEqual(billing_api.neutral(cell), INERT[cell])
         for cell in ('Synthetic note', '8.00', '2026-11', '', None, "'=already text", 'A-b', 'x=1'):
             with self.subTest(cell=cell):
                 self.assertEqual(billing_api.neutral(cell), '' if cell is None else cell)
@@ -70,6 +78,19 @@ class NeutralTests(SimpleTestCase):
         for cell in ('Synthetic note; plain;x', 'Synthetic note;x=1;y', 'A-b;c', 'a;b', ';', 'x; ;y'):
             with self.subTest(cell=cell):
                 self.assertEqual(billing_api.neutral(cell), cell)
+
+    def test_a_line_break_or_a_tab_inside_a_cell_is_written_as_one_space(self):
+        # round 3, BS-r3-2-0: a ';' reader honours a quote only as a cell's first character, so a line break inside a
+        # quoted cell ends its record there and whatever follows opens the next one; a tab opens a cell neutral() would
+        # call live. Every run of them is one space, then the rules above apply; no cell keeps one
+        for cell, inert in (('Dr. Ann\n=1+1;', 'Dr. Ann =1+1;'), ('Dr. Bea\r\n=1+1;', 'Dr. Bea =1+1;'),
+                            ('Dr. Cy\n\t=1+1;', 'Dr. Cy =1+1;'), ('Dr. Di;\t=1+1', "Dr. Di; '=1+1"),
+                            ('x;\tplain', 'x; plain'), ('Dr. Ed\r@SUM(1)', 'Dr. Ed @SUM(1)'), ('a\r\n\r\nb', 'a b'),
+                            ('\n\n=1+1', "' =1+1")):
+            with self.subTest(cell=cell):
+                self.assertEqual(billing_api.neutral(cell), inert)
+                self.assertEqual(live_when_read_with_semicolons(billing_api.csv_bytes(('a',), [[billing_api.neutral(cell)]])
+                                                               .decode('utf-8')), [])
 
 
 class ActivityCsvTests(BillingCase):
@@ -123,7 +144,7 @@ class ActivityCsvTests(BillingCase):
         payment, bonus, *charges = rows
         self.assertEqual(payment[1], "Payment received: Check, -1 REF 9")  # starts with a letter: plain text
         self.assertEqual(bonus[1], 'Bonus from CPT Studio: A goodwill bonus. =cmd|"/c calc"!A0')
-        self.assertEqual([row[2] for row in charges], ["'" + title for title in reversed(INJECTIONS)])
+        self.assertEqual([row[2] for row in charges], [INERT[title] for title in reversed(INJECTIONS)])
         self.assertEqual({row[3] for row in charges}, {'-8.00'})  # amounts are numbers, never prefixed
         for row in rows:  # no cell but the two amounts (Amount, Balance after) opens with a formula's character
             for index, cell in enumerate(row):
@@ -135,17 +156,26 @@ class ActivityCsvTests(BillingCase):
         # round 2, BS-r2-2-5 (V2): read with ';' as its list separator, the file's titles and notes hold no cell a
         # spreadsheet would run - the same bytes the file's own comma reading holds inert
         account = self.account()
-        for number, title in enumerate(SEMICOLON_TITLES + ('Synthetic note; plain;x',)):
+        # round 3, BS-r3-2-0: and the titles that open with a line break, and askers named with one inside
+        titles = SEMICOLON_TITLES + ('Synthetic note; plain;x',) + tuple(title for title in INJECTIONS if title[0] in '\r\n')
+        for number, title in enumerate(titles):
             enc = self.document('placeholder')
             models.Encounter.objects.filter(pk=enc.pk).update(title=title)
             self.fake.charge(account, enc, at=utc(2026, 11, 1, 1, number))
         self.fake.entry(account, billing.BONUS, amount=800, at=utc(2026, 11, 1, 2), reason='goodwill',
                         note='With our apologies;=1+1')
+        for name in LINE_BREAK_NAMES:
+            asker = r.f.member(self.ws, role=models.Membership.OWNER)
+            models.User.objects.filter(pk=asker.pk).update(display_name=name)  # as provision stores it
+            asker.refresh_from_db()
+            self.fake.request_funds(self.account(), amount_cents=4000, by=asker, client_key=uuid.uuid4())
         response = self.owner_client.get(URL)
         text = response.content.decode('utf-8')
         self.assertEqual(live_when_read_with_semicolons(text), [])
+        self.assertIn('Funds requested: $40.00, asked by Dr. Ann =1+1;', text)  # the control: each name is there, inert
+        self.assertEqual(text.count('Funds requested: $40.00, asked by Dr. '), len(LINE_BREAK_NAMES))
         self.assertIn("Colonoscopy;'=cmd|' /C calc'!A0;note", text)  # the control: the vector is in the file, inert
-        self.assertEqual(table(response)[2][2], 'Synthetic note; plain;x')  # and a plain ';' is left as it was
+        self.assertIn('Synthetic note; plain;x', [row[2] for row in table(response)])  # a plain ';' is left as it was
 
     def test_a_note_or_a_whole_cell_that_opens_with_a_formula_is_inert(self):
         account = self.account()

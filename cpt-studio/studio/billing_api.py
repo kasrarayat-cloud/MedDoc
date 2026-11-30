@@ -123,6 +123,12 @@ FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 # European locales), which honours a quote only as a cell's first character: a formula's character after a ';', past
 # any white space or quote, gets an apostrophe too (round 2, BS-r2-2-5)
 INNER_FORMULA = re.compile(r'(;[ \t\r\n\xa0"]*)(?=[=+\-@])')
+# ... and a line break inside a quoted cell ends a ';' reader's record there, since that reader honours the quote only as
+# a cell's first character, so whatever follows opens the next record; a tab opens a cell FORMULA_START calls live.
+# Every run of tabs, carriage returns and line feeds in a text cell is written as one space before the rules above
+# apply (round 3, BS-r3-2-0): titles, notes, references and Requested by are one line already, but an account's display
+# name - which manage.py provision stores as given - reaches the files as an asker's name and the console's Who
+CELL_BREAKS = re.compile(r'[\t\r\n]+')
 CLIENT_KEY = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
 # The words a practice never reads (CORE-UX-DESIGN.md section 0 rule 6; the customer denylist's word rules), whole words
 # in any case: text an operator types that the practice reads - a bonus's note, a payment's reference - holds none
@@ -227,11 +233,11 @@ def plain_amount(value) -> str:
 
 
 def neutral(cell) -> str:
-    """A CSV cell a spreadsheet never reads as a formula (J3): a cell whose first character, or first after leading
-    white space, is one of FORMULA_START gets a leading apostrophe, and so does a formula's character after a ';' inside
-    it (INNER_FORMULA), for a spreadsheet that reads ';' as its list separator. Amounts are written by plain_amount and
-    never pass here."""
-    text = INNER_FORMULA.sub(r"\1'", '' if cell is None else str(cell))
+    """A CSV cell a spreadsheet never reads as a formula (J3): written on one line, every run of tabs and line breaks
+    one space (CELL_BREAKS), then a cell whose first character, or first after leading white space, is one of
+    FORMULA_START gets a leading apostrophe, and so does a formula's character after a ';' inside it (INNER_FORMULA),
+    for a spreadsheet that reads ';' as its list separator. Amounts are written by plain_amount and never pass here."""
+    text = INNER_FORMULA.sub(r"\1'", CELL_BREAKS.sub(' ', '' if cell is None else str(cell)))
     if text and (text[0] in FORMULA_START or text.lstrip(' \t\r\n ')[:1] in FORMULA_START[:4]):
         return "'" + text
     return text

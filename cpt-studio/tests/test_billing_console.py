@@ -32,7 +32,7 @@ from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_billing_api import (S0_7_PHRASE, BillingCase, ConcurrentCase, FakeAccount, FakeEntry, FakeRequest,
                                     utc)
-from tests.test_billing_csv import live_when_read_with_semicolons
+from tests.test_billing_csv import LINE_BREAK_NAMES, live_when_read_with_semicolons
 from tests.test_frontend import PLAIN_STATIC
 
 Round = models.CodingRound
@@ -906,8 +906,16 @@ class ExportTests(ConsoleCase):
         self.fake.entry(theirs, billing.PAYMENT, amount=8000, paid_by=billing.CHECK, reference='CHK 1',
                         received_on=date(2026, 11, 1), requested_by='Grace; @SUM(1)', actor_id=self.operator.pk,
                         actor_kind='human')
+        # round 3, BS-r3-2-0: askers whose display name (as manage.py provision stores it) holds a line break or a tab,
+        # in the export's What ("asked by" its label) and its Who ("<label> (<username>)")
+        for name in LINE_BREAK_NAMES:
+            asker = r.f.member(self.other_ws, role=models.Membership.OWNER)
+            models.User.objects.filter(pk=asker.pk).update(display_name=name)
+            asker.refresh_from_db()
+            self.fake.request_funds(theirs, amount_cents=4000, by=asker, client_key=uuid.uuid4())
         text = self.console.get('/ops/billing/export.csv').content.decode('utf-8')
         self.assertIn("Synthetic practice;'=1+1;x", text)  # the control: the name is in the file, inert
+        self.assertIn('Funds requested: $40.00, asked by Dr. Ann =1+1;', text)  # and each asker, on one line
         self.assertEqual(live_when_read_with_semicolons(text), [])
 
 
