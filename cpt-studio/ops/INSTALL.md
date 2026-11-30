@@ -1424,12 +1424,19 @@ funded across installs.
   another declaration is another grant: renaming the declaration's file
   (`git mv`) makes it a new one, so an approved line is never moved to a new
   path to run it twice.
-- The command line it runs: `manage billing_grant --workspace <uuid>
-  --amount-cents <n> --bonus-reason <key> --nonce <uuid> --reason-file
-  /run/cpt-manage/reason --by <person> --authorization-ref <declaration>@<commit>`
-  (lane BS's command; the installer's half of its contract). The receipt keeps
-  `grant` (the practice, the amount, the reason, the nonce, the mode), the
-  reason's sha256 and size, the exit code and the log, never the reason's text.
+- The command line it runs is lane BS's command's own: `manage billing_grant
+  --workspace <uuid> --amount-cents <n> --bonus-reason <key> --grant-ref
+  "R4 grant <nonce>" --reason-file /run/cpt-manage/reason --by <person>`. The
+  reference (45 characters) is one the command's reference rule keeps (at most
+  60 letters, digits, spaces and `. _ : / # -`, with a digit), and the command
+  keys the practice's bonus by it, so the approval line fixes the bonus; the
+  console shows "Ruled act R4 grant <nonce>" as who asked. The declaration and
+  its commit stay in the receipt (the door), never on the command line.
+  `ops/test_install_release4.py` parses the line with the command's own
+  arguments (read from its source) once lane BS's file is on the branch. The
+  receipt keeps `grant` (the practice, the amount, the reason, the nonce, the
+  reference, the mode), the reason's sha256 and size, the exit code and the
+  log, never the reason's text.
 
 ### The vhost admits billing's routes as it is
 

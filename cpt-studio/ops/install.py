@@ -9695,12 +9695,14 @@ def manage_argv(ctx, args, entry) -> list:
         who = ['--username', args.username] if args.username else ['--all']
         return [*command, *who, *reason, '--by', args.by]
     if args.command == 'billing-grant':
-        # release 4 (lane BS's command; the installer's half of its contract: lane RL's NEEDS.md): one bonus, its nonce
-        # fixed by the approval line (billing_grant_nonce), so the act run again - with any reason, after any amendment
-        # of the declaration - writes no second one
+        # release 4: lane BS's command line as it built it (studio/management/commands/billing_grant.py; lane RL's
+        # NEEDS.md item 1 asks the lead to freeze it in the contract) - one practice, one bonus, its --grant-ref fixed
+        # by the approval line (billing_grant_ref), so the act run again - with any reason, after any amendment of the
+        # declaration - writes no second one (round 1, RL-r1-0-1: a --nonce and an --authorization-ref, which the
+        # command does not take, made every grant exit 2)
         return [*command, '--workspace', args.workspace_id, '--amount-cents', str(args.amount_cents),
-                '--bonus-reason', args.bonus_reason, '--nonce', billing_grant_nonce(ctx, args), *reason,
-                '--by', args.by, '--authorization-ref', authorization_of(ctx)]
+                '--bonus-reason', args.bonus_reason, '--grant-ref', billing_grant_ref(ctx, args), *reason,
+                '--by', args.by]
     if args.command == 'export-workspace':
         # Lane 4's export_workspace writes into a folder it makes itself: a NEW subfolder of the mounted export
         # folder, never the mount point (which it refuses)
@@ -9818,6 +9820,20 @@ def billing_grant_nonce(ctx, args) -> str:
     authorization_of(ctx)
     return str(uuid.uuid5(GRANT_NONCE_NAMESPACE, '\n'.join(
         ('billing-grant', door_of(ctx)['declaration'], args.workspace_id, str(args.amount_cents)))))
+
+
+# Release 4 (round 1, RL-r1-0-1): the grant reference lane BS's billing_grant takes, 'R4 grant <nonce>' - 45 of the 60
+# characters its reference rule allows (studio/operator.py clean_reference: letters, digits, spaces and . _ : / # -,
+# with at least one digit)
+GRANT_REF_PREFIX = 'R4 grant '
+
+
+def billing_grant_ref(ctx, args) -> str:
+    """The --grant-ref of a grant: GRANT_REF_PREFIX and its nonce (billing_grant_nonce). Lane BS's command keys the
+    practice's bonus by it (uuid5 of '<reference>:<practice>'), so the approval line fixes the bonus as it fixes the
+    nonce, and the console shows "Ruled act R4 grant <nonce>" as who asked. The declaration and its commit stay in the
+    receipt (the door): '<declaration>@<commit>' is no reference the command's rule keeps ('@', and over 60)."""
+    return f'{GRANT_REF_PREFIX}{billing_grant_nonce(ctx, args)}'
 
 
 def container_billing(container) -> dict | None:
@@ -9965,7 +9981,7 @@ def phase_manage(ctx) -> dict:
     if args.command == 'billing-grant':
         record['grant'] = {'workspace': args.workspace_id, 'amount_cents': args.amount_cents,
                            'bonus_reason': args.bonus_reason, 'nonce': billing_grant_nonce(ctx, args),
-                           'billing_mode': serving['mode']}
+                           'grant_ref': billing_grant_ref(ctx, args), 'billing_mode': serving['mode']}
     if args.command == 'dispose':
         record.update(step=args.dispose_step, mode=dispose_mode(args),
                       ledger=({'sha256': sha256(ledger), 'bytes': len(ledger)} if ledger is not None else None))

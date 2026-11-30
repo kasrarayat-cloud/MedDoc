@@ -27,6 +27,7 @@ a recorder. Synthetic values only.
 
 Run from cpt-studio/:  python3 -B -m unittest discover -s ops -p 'test_install_release4.py' -v
 """
+import argparse
 import ast
 import io
 import re
@@ -480,6 +481,64 @@ class GrantWorld(r1.ManageWorld):
         return found
 
 
+def command_parser(source: str) -> argparse.ArgumentParser:
+    """The parser a Django command's add_arguments builds, rebuilt from its source with ast - each parser.add_argument
+    call's literal arguments, type=int and type=str read as those types - so the installer's command line is parsed by
+    the command's own arguments with nothing imported (round 1, RL-r1-0-1). Anything else it cannot read literally
+    raises ValueError: a parser it cannot rebuild is never taken for one that takes everything."""
+    tree = ast.parse(source)
+    command = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Command')
+    method = next(node for node in command.body if isinstance(node, ast.FunctionDef) and node.name == 'add_arguments')
+    parser = argparse.ArgumentParser(prog='manage.py', add_help=False)
+    calls = [node for node in ast.walk(method) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Attribute) and node.func.attr == 'add_argument']
+    if not calls:
+        raise ValueError('add_arguments adds no argument')
+    for call in calls:
+        names = [ast.literal_eval(arg) for arg in call.args]
+        options = {}
+        for keyword in call.keywords:
+            if keyword.arg == 'type' and isinstance(keyword.value, ast.Name) and keyword.value.id in ('int', 'str'):
+                options['type'] = {'int': int, 'str': str}[keyword.value.id]
+            else:
+                options[keyword.arg] = ast.literal_eval(keyword.value)  # ValueError on anything not literal
+        if not names or not all(isinstance(name, str) and name.startswith('--') for name in names):
+            raise ValueError(f'an argument that is not a --option: {names}')
+        parser.add_argument(*names, **options)
+    return parser
+
+
+def reference_rule():
+    """studio/operator.py's clean_reference, read from the tree with ast and run as written (REFERENCE_CHARS,
+    REFERENCE_RE and the function itself; nothing else of the module, so nothing of Django is imported): the rule lane
+    BS's billing_grant holds its --grant-ref to."""
+    tree = ast.parse((APP_ROOT / 'studio' / 'operator.py').read_text(encoding='utf-8'))
+    wanted = [node for node in tree.body if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                                             and getattr(node.targets[0], 'id', None) in ('REFERENCE_CHARS', 'REFERENCE_RE'))
+              or (isinstance(node, ast.FunctionDef) and node.name == 'clean_reference')]
+    if len(wanted) != 3:
+        raise ValueError(f'studio/operator.py: {len(wanted)} of the reference rule\'s three parts found')
+    namespace = {'re': re, 'REFERENCE_RULE': 'the reference rule'}
+    exec(compile(ast.Module(body=wanted, type_ignores=[]), 'studio/operator.py', 'exec'), namespace)  # noqa: S102
+    return namespace['clean_reference']
+
+
+# Lane BS's billing_grant command line as it built it (studio/management/commands/billing_grant.py at 280cf1f50, its
+# add_arguments word for word): the command line lane RL's NEEDS.md item 1 asks the lead to freeze in the contract
+# (CONTRACT P3). The control below reads it exactly as the join test reads the real file once lane BS's joins.
+CONTRACT_GRANT_COMMAND = '''
+class Command(BaseCommand):
+    def add_arguments(self, parser):
+        parser.add_argument('--workspace', action='append', required=True, help='A practice to fund; repeat it.')
+        parser.add_argument('--amount-cents', type=int, required=True, help='One of the bonus amounts, in cents.')
+        parser.add_argument('--bonus-reason', required=True, help='The bonus reason the practice reads.')
+        parser.add_argument('--grant-ref', required=True, help="The act's reference: it keys the grant's bonuses.")
+        parser.add_argument('--by', required=True, help='The person who runs the act (never a role).')
+        parser.add_argument('--reason-file', required=True)
+        parser.add_argument('--note', default='', help='The words the practice reads with its bonus (optional).')
+'''
+
+
 class BillingGrantTests(TemporaryDirectoryTest):
     """manage billing-grant: approved by the committed declaration, into a balance billing reads, in the serving pair's
     mode, with a nonce the approval line fixes (the declaration's path, the practice, the amount) - every refusal before
@@ -494,16 +553,17 @@ class BillingGrantTests(TemporaryDirectoryTest):
         details = world.run(*self.GRANT)
         nonce = str(uuid.uuid5(install.GRANT_NONCE_NAMESPACE, '\n'.join(
             ('billing-grant', r1.DECLARATION, WORKSPACE, '4000'))))
+        # round 1, RL-r1-0-1: lane BS's command line - its --grant-ref, never a --nonce or an --authorization-ref
         self.assertEqual(world.acts(), [['manage', 'billing_grant', '--workspace', WORKSPACE, '--amount-cents', '4000',
-                                         '--bonus-reason', 'welcome', '--nonce', nonce, '--reason-file',
-                                         '/run/cpt-manage/reason', '--by', 'Ada Lovelace', '--authorization-ref',
-                                         f'{r1.DECLARATION}@{r1.COMMIT}']])
+                                         '--bonus-reason', 'welcome', '--grant-ref', f'R4 grant {nonce}',
+                                         '--reason-file', '/run/cpt-manage/reason', '--by', 'Ada Lovelace']])
         _command, kwargs = world.oneshots[-1]
         given = dict(entries(kwargs['environment']))
         self.assertEqual((given['CPT_STUDIO_BILLING'], given['CPT_STUDIO_DOCUMENT_PRICE_CENTS']), ('enforce', '800'))
         self.assertEqual(given['CPT_STUDIO_CODING_MODE'], 'disabled')  # the grant sends nothing
         self.assertEqual(details['grant'], {'workspace': WORKSPACE, 'amount_cents': 4000, 'bonus_reason': 'welcome',
-                                            'nonce': nonce, 'billing_mode': 'enforce'})
+                                            'nonce': nonce, 'grant_ref': f'R4 grant {nonce}',
+                                            'billing_mode': 'enforce'})
         self.assertNotIn('synthetic-secret', repr(details))
         self.assertIn('billing-grant', details['summary'])
         # the same act again under the same declaration: the same nonce, so the command writes no second bonus
@@ -515,7 +575,7 @@ class BillingGrantTests(TemporaryDirectoryTest):
         other = GrantWorld(self.tmp, declared=self.APPROVED)
         with mock.patch.object(r1, 'COMMIT', 'e' * 40):
             other.run(*['goodwill' if part == 'welcome' else part for part in self.GRANT])
-        self.assertEqual(other.acts()[0][other.acts()[0].index('--nonce') + 1], nonce)
+        self.assertEqual(other.acts()[0][other.acts()[0].index('--grant-ref') + 1], f'R4 grant {nonce}')
 
     def test_the_nonce_is_what_the_approval_line_names_and_nothing_else(self):
         def nonce(declaration=r1.DECLARATION, commit=r1.COMMIT, workspace=WORKSPACE, amount=4000, reason='welcome'):
@@ -604,6 +664,64 @@ class BillingGrantTests(TemporaryDirectoryTest):
             world.run(*self.GRANT)
         self.assertIn('manage billing_grant failed (exit 3)', str(caught.exception))
         self.assertEqual((caught.exception.details or {}).get('grant', {}).get('amount_cents'), 4000)
+
+
+class GrantCommandLineTests(TemporaryDirectoryTest):
+    """Round 1, RL-r1-0-1: the command line manage billing-grant runs is one lane BS's billing_grant takes - parsed by
+    the command's own add_arguments (command_parser) - and its --grant-ref is one the command's reference rule keeps
+    (studio/operator.py's clean_reference, reference_rule). The join test reads the real command once lane BS's file
+    is on the branch, and is skipped (never passed) until then; the control reads the contract's command line, lane BS's
+    as built, now."""
+    COMMAND = APP_ROOT / 'studio' / 'management' / 'commands' / 'billing_grant.py'
+
+    def installer_argv(self, **swap):
+        world = GrantWorld(self.tmp, declared=BillingGrantTests.APPROVED)
+        world.run(*[swap.get(part, part) for part in BillingGrantTests.GRANT])
+        [argv] = world.acts()
+        self.assertEqual(argv[:2], ['manage', 'billing_grant'])
+        return argv
+
+    def assert_taken(self, source):
+        parser = command_parser(source)
+        clean_reference = reference_rule()
+        refs = set()
+        for reason in install.GRANT_REASONS:
+            argv = self.installer_argv(welcome=reason)
+            parsed = parser.parse_args(argv[2:])  # SystemExit (2) when the command would refuse its line
+            self.assertEqual((parsed.workspace, parsed.amount_cents, parsed.bonus_reason, parsed.by, parsed.reason_file),
+                             ([WORKSPACE], 4000, reason, 'Ada Lovelace', '/run/cpt-manage/reason'))
+            self.assertEqual(clean_reference(parsed.grant_ref), parsed.grant_ref)  # kept as given, never refused
+            refs.add(parsed.grant_ref)
+        self.assertEqual(len(refs), 1)  # one approval line, one reference, so one bonus however it is run
+
+    def test_the_installers_command_line_is_one_the_real_command_takes(self):
+        if not self.COMMAND.is_file():
+            self.skipTest("lane BS's studio/management/commands/billing_grant.py is not on this branch: it joins at "
+                          'integration')
+        self.assert_taken(self.COMMAND.read_text(encoding='utf-8'))
+
+    def test_the_contracts_command_takes_it_and_never_round_zeros_line(self):
+        self.assert_taken(CONTRACT_GRANT_COMMAND)
+        parser, clean_reference = command_parser(CONTRACT_GRANT_COMMAND), reference_rule()
+        # the line round 0 built - a --nonce and an --authorization-ref, no --grant-ref - is refused by the command
+        nonce = install.billing_grant_nonce(SimpleNamespace(door={'declaration': r1.DECLARATION,
+                                                                  'declaration_commit': r1.COMMIT}),
+                                            SimpleNamespace(workspace_id=WORKSPACE, amount_cents=4000))
+        before = ['--workspace', WORKSPACE, '--amount-cents', '4000', '--bonus-reason', 'welcome', '--nonce', nonce,
+                  '--reason-file', '/run/cpt-manage/reason', '--by', 'Ada Lovelace', '--authorization-ref',
+                  f'{r1.DECLARATION}@{r1.COMMIT}']
+        with mock.patch('sys.stderr', io.StringIO()) as said, self.assertRaises(SystemExit) as caught:
+            parser.parse_args(before)
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn('the following arguments are required: --grant-ref', said.getvalue())
+        # nor could the declaration and its commit be the reference: '@' and over 60 characters
+        with self.assertRaises(ValueError):
+            clean_reference(f'{r1.DECLARATION}@{r1.COMMIT}')
+        # the reader fails closed: a parser it cannot rebuild literally is refused, never read as taking everything
+        with self.assertRaises(ValueError):
+            command_parser(CONTRACT_GRANT_COMMAND.replace("type=int", 'type=self.amount'))
+        with self.assertRaises(StopIteration):
+            command_parser('class Command:\n    pass\n')
 
 
 class VhostAdmitsBillingTests(unittest.TestCase):
