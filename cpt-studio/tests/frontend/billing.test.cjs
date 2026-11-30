@@ -1124,6 +1124,17 @@ test('the design\'s billing sentences are covered or reworded (PLAN 3.2; billing
     'Switch to pay as you go? The price stays $8.00 per document.', 'Switch to a prepaid balance? The price stays $8.00 per document.',
     // the lead's R4-3 and R4-4
     'Using credit: $8.00 of $0.00.', 'Your credit limit', 'There is no sales tax: the price is the whole price.',
+    // the rewordings BUILD.md section 4 names, each as the page writes it
+    'Documents already charged go on as before.', 'Still on your monthly bill:',
+    "This month's bill closes at the end of the month (UTC) and is due on 15 December 2026.",
+    'If it is still unpaid on 30 December 2026, uploads pause until CPT Studio records its payment.',
+    'See the bill', "Ask one of your practice's owners about the bill.", 'Uploads are paused. What is available is',
+    'and the price of one document is', 'Your balance of $16.00 is used first when it covers the price.',
+    'It is held when you upload, taken when its first coding review finishes, and released if the review cannot finish.',
+    'whatever it found.', 'or when it is stopped before it finishes.', 'A document reviewed before billing started is never charged.',
+    'Nothing is paid on this site: CPT Studio records each payment it receives, by bank transfer or check.',
+    'Your balance changes once CPT Studio records the payment.', 'CPT Studio adds each payment it records to your balance',
+    "The $16.00 on this month's bill is still due on 15 December 2026.", 'Document',
   ];
   const missing = covered.filter(sentence => !all.includes(sentence));
   assert.deepEqual(missing, []);
