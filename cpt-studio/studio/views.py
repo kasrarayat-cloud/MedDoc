@@ -405,10 +405,12 @@ def activity_ping(request):
 # --- release 4 (lane S0): each host's 404 page, from a template its lane restyles -------------------------------------
 # The urlconfs' handler404 (cptstudio/urls.py, cptstudio/urls_admin.py; studio.hosts chooses the urlconf by the host):
 # studio/error_404.html on cpt.quillmd.com (lane CU's), studio/ops_error_404.html on admin.quillmd.com (lane OP's).
-# Until its lane restyles it each answers exactly Django's own page_not_found page, so an unknown address and a console
-# address refused to anyone who may not use the console (studio.operator.operator_view) answer the same bytes, on each
-# host, as in release 3 (tests/test_r4_scaffold.py holds both). A lane restyles its template only: a page that reads
-# the session or names the console would tell a non-operator what an unknown address does not.
+# While its template opens with its '{# R4 stub: lane <ID> restyles this.' comment each answers exactly Django's own
+# page_not_found page, as in release 3; its lane deletes the comment as it restyles the page. Before and after, an
+# unknown address and a console address refused to anyone who may not use the console (studio.operator.operator_view)
+# answer the same status, bytes and headers on each host (tests/test_r4_scaffold.py holds both). A lane restyles its
+# template only: a page that reads the session, names the address or names the console would tell a non-operator what
+# an unknown address does not.
 
 @requires_csrf_token
 def not_found(request, exception):

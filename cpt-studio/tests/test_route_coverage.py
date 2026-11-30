@@ -12,6 +12,7 @@ import re
 
 from django.test import SimpleTestCase
 from django.urls import get_resolver
+from django.views.decorators.http import require_GET
 
 from studio import read_audit
 
@@ -131,6 +132,34 @@ def r4_stub_lane(callback):
     return stub.group(1) if stub else None
 
 
+# The release 4 stub reader's own cases (S0's repair of its review's finding 1): views made here, never a view a lane
+# replaces - the reader shown on S0's stubs would fail the day a lane replaced one, forcing that lane into this frozen
+# file. Each is decorated as a stub is; only the first stands under a stub's comment alone.
+
+# R4 stub: lane BS replaces this
+@require_GET
+def _case_stub(request):
+    return None
+
+
+# R4 stub: lane OP replaces this (an item)
+@require_GET
+def _case_longer_comment(request):
+    return None
+
+
+# A view's own comment.
+# R4 stub: lane BS replaces this
+@require_GET
+def _case_comment_above_the_stubs(request):
+    return None
+
+
+@require_GET
+def _case_no_comment(request):
+    return None
+
+
 def routes():
     """(urlconf, route, the view's dotted name, the callback) for every route of both urlconfs."""
     out = []
@@ -213,9 +242,12 @@ class RouteCoverageTests(SimpleTestCase):
         self.assertIsNone(mark_of(signed_out_to_sign_in(operator_view(_methods('GET')(fresh())))))
 
     def test_the_release_4_stub_reader_reads_only_its_own_comment(self):
-        # the detector is shown to read a stub's comment, and to read none on a view that carries no stub comment
-        from studio import billing_api, console
-        self.assertEqual(r4_stub_lane(billing_api.summary), 'BS')
-        self.assertEqual(r4_stub_lane(console.spending_export), 'OP')
-        self.assertIsNone(r4_stub_lane(console.spending_page))
+        # the reader is shown on this file's own views (above), so no lane's replacement of a stub can change it: a
+        # stub's comment standing alone above its decorators names its lane; a longer comment, a comment above it, or
+        # none names no lane
+        self.assertEqual(r4_stub_lane(_case_stub), 'BS')
+        for view in (_case_longer_comment, _case_comment_above_the_stubs, _case_no_comment):
+            with self.subTest(view=view.__name__):
+                self.assertIsNone(r4_stub_lane(view))
         self.assertIsNone(R4_STUB_COMMENT.fullmatch('# R4 stub: lane BS replaces this (an item)\n'))
+        self.assertIsNone(R4_STUB_COMMENT.fullmatch('# R4 stub: lane B replaces this\n'))

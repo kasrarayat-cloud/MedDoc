@@ -11,9 +11,11 @@ is on. The contract the lanes build against is /home/claude/cpt-r4-20261130/s0/C
   its place, while it is on: state.refresh's settle after the commit; the upload's check before the encounter and its
   billable row before round 1; the guard around a member's resume and retry and an operator's retry; the session's
   block; the worker's tick and its start; the console's two fragments. A refusal answers the contract's 409.
-- The routes: each new route answers its stub's 501 behind the gate its view will keep (a member's sign-in and page
-  build; the console's own 404 for anyone who may not use it), and each host's 404 page is Django's own, byte for byte,
-  for an unknown address and for a refused console address alike.
+- The routes: each new route keeps the gates its view keeps whoever builds it (a member's sign-in and page build; for
+  anyone who may not use the console, exactly an unknown address's answer on that host), and answers its stub's 501
+  while the stub comment stands above it in its lane's module; each host's 404 page comes from its own template, and
+  is Django's own byte for byte while that template opens with its stub comment. A lane removes a marker in its own
+  file as it replaces the stub, so no lane edits this file (S0's repair of its review's finding 2).
 - Every path that starts a document's next round - answers, a change, a date correction, a resume, a retry, an
   operator's retry - runs inside billing.restart_guard, and a source scan fails any other (finding 1).
 - The contract file's billing entries: frozen, each answer's sample held to them, no key the denylist forbids.
@@ -38,9 +40,11 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.db import connection, transaction
+from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.urls import resolve
 from django.utils import timezone
 from django.views import defaults
 
@@ -51,6 +55,7 @@ from tests.support import rounds as r
 from tests.support.found_answers import CODES, QUESTIONS, qid
 from tests.test_frontend import PLAIN_STATIC
 from tests.test_r1_foundation import load_settings
+from tests.test_route_coverage import r4_stub_lane
 
 ROOT = Path(__file__).resolve().parents[1]
 Round = models.CodingRound
@@ -668,48 +673,91 @@ class ConsoleSlotTests(HookCase):
 
 
 # --- the routes and the 404 pages ---------------------------------------------------------------------------------
+# S0's repair of its review's finding 2: these tests read each stub's marker where its lane keeps it - the comment
+# '# R4 stub: lane <ID> replaces this' above a view's decorators (in the lane's own module), the comment
+# '{# R4 stub: lane <ID> restyles this.' opening a 404 template (the lane's own template) - so no lane edits this file.
+# While a marker stands its stub answers exactly as S0 made it (a view's 501, Django's own 404 page); once the lane
+# removes it, only what every view and page keeps whoever builds it is held here (CONTRACT section R), and the lane's
+# own tests hold the rest.
 
-CUSTOMER_STUBS = (('get', '/api/billing'), ('get', '/api/billing/activity.csv'), ('post', '/api/billing/funds-request'),
-                  ('post', '/api/billing/method'))
+CUSTOMER_ROUTES = (('get', '/api/billing'), ('get', '/api/billing/activity.csv'), ('post', '/api/billing/funds-request'),
+                   ('post', '/api/billing/method'))
+STUB_JSON = JsonResponse({'error': billing_api.NOT_YET, 'details': {}}, status=501).content
+STUB_TEXT = b'Not available yet.'
+TEMPLATE_STUB = re.compile(r'\{# R4 stub: lane ([A-Z]{2}) restyles this\.')
+NOT_FOUND_TEMPLATES = (('testserver', 'studio/error_404.html', 'CU'), (settings.ADMIN_HOST, 'studio/ops_error_404.html',
+                                                                         'OP'))
+
+
+def stub_lane(url, urlconf='cptstudio.urls'):
+    """The lane the release 4 stub comment above the view ``url`` resolves to names (tests.test_route_coverage's reader),
+    or None once that lane has replaced the view."""
+    return r4_stub_lane(resolve(url, urlconf=urlconf).func)
+
+
+def template_stub_lane(name):
+    """The lane the release 4 stub comment opening the template ``name`` names, or None once that lane restyled it."""
+    found = TEMPLATE_STUB.match((ROOT / 'studio' / 'templates' / name).read_text(encoding='utf-8'))
+    return found.group(1) if found else None
+
+
+def seen_as(response):
+    """What anyone sees of an answer: its status, its body and every header but the cookies set."""
+    return (response.status_code, response.content,
+            sorted((name, value) for name, value in response.items() if name.lower() != 'set-cookie'))
 
 
 @override_settings(STORAGES=PLAIN_STATIC)
 class RouteTests(HookCase):
-    def console_stubs(self):
+    def console_routes(self):
         account = f'/ops/billing/{self.ws.pk}'
         return ([('get', url) for url in ('/ops/billing', '/ops/billing/export.csv', account, '/ops/spending/export.csv')]
                 + [('post', f'{account}/{act}') for act in ('bonus', 'refund', 'method', 'payment', 'credit-limit')])
 
-    def test_each_customer_stub_answers_a_member_501_behind_the_apis_own_gates(self):
+    def test_each_customer_route_keeps_the_apis_gates_and_its_stub_answers_501(self):
         outdated = Client()
         outdated.defaults.pop(client_contract.WSGI_KEY, None)
         outdated.force_login(self.reviewer)
-        for method, url in CUSTOMER_STUBS:
-            with self.subTest(url=url):
+        for method, url in CUSTOMER_ROUTES:
+            lane = stub_lane(url)
+            with self.subTest(url=url, stub=lane):
                 for member in (self.client, self.client_for(self.viewer), self.client_for(self.owner)):
                     response = getattr(member, method)(url)
-                    self.assertEqual((response.status_code, response.json()),
-                                     (501, {'error': billing_api.NOT_YET, 'details': {}}))
+                    if lane is not None:  # the stub: 501 to every member, exactly
+                        self.assertEqual((response.status_code, response.content), (501, STUB_JSON))
+                    else:  # its lane's view: never the stub's answer (the lane's tests hold what it answers)
+                        self.assertNotEqual((response.status_code, response.content), (501, STUB_JSON))
                 self.assertEqual(getattr(Client(), method)(url).status_code, 401)
                 self.assertEqual(getattr(self.client, 'post' if method == 'get' else 'get')(url).status_code, 405)
                 # a page of the build before this one is told to reload; the CSV is a download, outside the contract
-                expected = 501 if url.endswith('.csv') else 409
-                self.assertEqual(getattr(outdated, method)(url).status_code, expected)
+                answered = getattr(outdated, method)(url).status_code
+                if url.endswith('.csv'):
+                    self.assertNotEqual(answered, 409)
+                    self.assertEqual(answered == 501, lane is not None)
+                else:
+                    self.assertEqual(answered, 409)
                 # the customer API is the doctors' host's alone
                 self.assertEqual(getattr(self.on_the_admin_host(self.reviewer), method)(url).status_code, 404)
 
-    def test_each_console_stub_answers_an_operator_501_and_anyone_else_an_unknown_urls_404(self):
+    def test_each_console_route_keeps_the_consoles_gates_and_its_stub_answers_501(self):
         console = ops.admin_client(r.f.user('platform-operator'))
-        member = self.client_for(self.reviewer)
-        unknown = member.get('/opsx/nothing-here')
-        for method, url in self.console_stubs():
-            with self.subTest(url=url):
+        # anyone who may not use the console, on either host: a member of a practice, and the same person signed in at
+        # the admin door with a key and no operator grant - each answered exactly as an unknown address on that host
+        outsiders = (('a member', self.client_for(self.reviewer)), ('the admin door', self.on_the_admin_host(self.reviewer)))
+        unknown = {who: client.get('/opsx/nothing-here') for who, client in outsiders}
+        for method, url in self.console_routes():
+            lane = stub_lane(url, 'cptstudio.urls_admin')
+            with self.subTest(url=url, stub=lane):
                 response = getattr(console, method)(url)
-                self.assertEqual((response.status_code, response.content), (501, b'Not available yet.'))
+                if lane is not None:
+                    self.assertEqual((response.status_code, response.content), (501, STUB_TEXT))
+                else:
+                    self.assertNotEqual((response.status_code, response.content), (501, STUB_TEXT))
                 self.assertEqual(getattr(console, 'post' if method == 'get' else 'get')(url).status_code, 405)
-                refused = getattr(member, method)(url)
-                self.assertEqual((refused.status_code, refused.content, refused.get('Vary')),
-                                 (404, unknown.content, unknown.get('Vary')))
+                for who, client in outsiders:
+                    refused = getattr(client, method)(url)
+                    self.assertEqual(refused.status_code, 404, who)
+                    self.assertEqual(seen_as(refused), seen_as(unknown[who]), who)
 
     def test_each_host_answers_its_404_through_its_own_handler(self):
         # the seam the lanes restyle (studio.views.not_found's template is lane CU's, admin_not_found's lane OP's)
@@ -717,22 +765,30 @@ class RouteTests(HookCase):
         from studio import views
         self.assertIs(get_resolver('cptstudio.urls').resolve_error_handler(404), views.not_found)
         self.assertIs(get_resolver('cptstudio.urls_admin').resolve_error_handler(404), views.admin_not_found)
-        for host, template in (('testserver', 'studio/error_404.html'), (settings.ADMIN_HOST,
-                                                                          'studio/ops_error_404.html')):
+        for host, template, _lane in NOT_FOUND_TEMPLATES:
             with self.subTest(host=host):
                 response = Client(HTTP_HOST=host).get('/no-such-page/')
                 self.assertEqual([used.name for used in response.templates], [template])
 
-    def test_each_hosts_404_page_is_djangos_own_byte_for_byte(self):
-        for host in ('testserver', settings.ADMIN_HOST):
-            with self.subTest(host=host):
+    def test_each_hosts_404_page_is_djangos_own_while_its_stub_comment_stands(self):
+        for host, template, lane in NOT_FOUND_TEMPLATES:
+            marker = template_stub_lane(template)
+            with self.subTest(host=host, stub=marker):
                 response = Client(HTTP_HOST=host).get('/no-such-page/')
-                self.assertEqual((response.status_code, response.content), (404, NOT_FOUND_PAGE))
-        # a console address refused to a member of a practice answers exactly what an unknown address does
-        member = self.client_for(self.reviewer)
-        self.assertEqual(member.get('/ops/billing').content, NOT_FOUND_PAGE)
-        refused = self.on_the_admin_host(self.reviewer).get('/ops/billing')
-        self.assertEqual((refused.status_code, refused.content), (404, NOT_FOUND_PAGE))
+                self.assertEqual(response.status_code, 404)
+                if marker is not None:  # S0's page, release 3's bytes; the lane deletes the comment as it restyles
+                    self.assertEqual(marker, lane)
+                    self.assertEqual(response.content, NOT_FOUND_PAGE,
+                                     f'{template} still opens with its R4 stub comment: delete it once restyled')
+
+    def test_the_stub_readers_read_only_a_stubs_own_marker(self):
+        self.assertEqual(TEMPLATE_STUB.match('{# R4 stub: lane CU restyles this. The page. #}\n').group(1), 'CU')
+        for source in ('{# Release 4: the page lane CU restyles. #}\n', '<!doctype html>{# R4 stub: lane CU restyles this. #}',
+                       '{# R4 stub: lane CU restyles it. #}'):
+            with self.subTest(source=source):
+                self.assertIsNone(TEMPLATE_STUB.match(source))
+        self.assertIsNone(stub_lane('/api/session'))  # a view that never was a stub
+        self.assertEqual(stub_lane('/api/billing/method'), r4_stub_lane(billing_api.method))
 
 
 # --- the contract file's billing entries ---------------------------------------------------------------------------
