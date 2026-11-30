@@ -114,7 +114,9 @@ class ChargeTests(BillingCase):
     def test_the_first_round_written_done_is_charged_once_its_stored_price(self):
         enc = self.upload()
         self.end(enc, Round.DONE)
-        self.end(enc, Round.DONE)  # a second settle of the same end writes nothing
+        with self.assertNoLogs('studio.billing', 'ERROR'):
+            self.end(enc, Round.DONE)  # a second settle of the same end writes nothing, and quietly
+            billing.sweep()
         self.assertEqual(self.rows(enc), [('document_charge', -800, '', 1, False, None)])
         event = models.AuditEvent.objects.get(event='billing.document_charged')
         self.assertEqual((event.encounter_id, event.data), (enc.pk, {'amount_cents': -800, 'on_bill': False,
@@ -309,6 +311,8 @@ class RestartTests(BillingCase):
         self.round(done, 1, Round.DONE)  # done, its charge not yet written: still never refused
         unbilled = self.unbilled()
         self.end(unbilled, Round.FAILED)
+        # no credit at all: even without its own hold the done document could not be admitted, and still it passes
+        billing.set_credit_limit(self.account(), limit_cents=0, reason='late_payments', **self.acts())
         self.assertEqual(self.figs().paused, 'funds')
         for enc in (done, unbilled):
             with self.subTest(enc=enc.pk), billing.restart_guard(enc):
@@ -356,6 +360,16 @@ class MonthlyTests(BillingCase):
         self.assertEqual([row[4] for row in self.rows(first) + self.rows(second)], [False, True])
         self.assertEqual(self.figs().balance_cents, 0)
 
+    def test_a_monthly_charge_never_takes_what_a_prepaid_document_holds(self):
+        self.bonus(800)
+        held = self.upload()  # prepaid: the $8 of the balance is its own
+        self.monthly()
+        billed = self.upload()
+        self.end(billed, Round.DONE)
+        self.assertEqual(self.rows(billed)[0][4], True)  # on the bill: the balance beyond the hold is $0
+        self.end(held, Round.DONE)
+        self.assertEqual((self.figs().balance_cents, self.figs().credit_used_cents), (0, 0))
+
     def test_the_method_at_upload_decides(self):
         prepaid = self.upload()
         self.monthly()
@@ -390,9 +404,13 @@ class MonthlyTests(BillingCase):
                                                                                    billing.UPLOAD_PAUSED_BILL))
             self.assertEqual(billing.sweep()['bills_overdue'], 1)
             self.assertEqual(billing.sweep()['bills_overdue'], 0)
-            payment = self.pay(2000)
+            nonce = str(uuid.uuid4())
+            payment = self.pay(2000, nonce=nonce)
             self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
                              [(1600, date(2026, 11, 1)), (400, None)])
+            again = self.pay(2000, nonce=nonce)  # posted twice: the same rows, nothing more
+            self.assertEqual((again.replayed, [part.pk for part in again.parts]),
+                             (True, [part.pk for part in payment.parts]))
             self.assertIsNone(self.figs().paused)
             self.assertEqual(billing.bills(self.account())[0].state, 'paid')
             self.assertEqual(self.figs().balance_cents, 400)
@@ -492,8 +510,11 @@ class ActTests(BillingCase):
         period = billing.bill_period(timezone.now())
         self.pay(1000)  # the bill of 1600 now owes 600
         charge = Ledger.objects.get(kind='document_charge', encounter=billed[0])
-        refund = billing.refund_document(self.account(), entry=charge, reason='uploaded_by_mistake', **self.acts())
+        acts = self.acts()
+        refund = billing.refund_document(self.account(), entry=charge, reason='uploaded_by_mistake', **acts)
         self.assertEqual([(part.amount_cents, part.bill_period) for part in refund.parts], [(600, period), (200, None)])
+        again = billing.refund_document(self.account(), entry=charge.pk, reason='uploaded_by_mistake', **acts)
+        self.assertEqual([part.pk for part in again.parts], [part.pk for part in refund.parts])
         bill = billing.bills(self.account())[0]
         self.assertEqual((bill.amount_cents, bill.paid_cents), (1000, 1000))  # never paid beyond what it asks
         self.assertEqual(self.figs().balance_cents, 200)

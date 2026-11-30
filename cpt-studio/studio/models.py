@@ -1600,12 +1600,15 @@ class BillingAccount(models.Model):
     credit limit an operator set for it (null = the limit its recorded payments give, studio.billing.credit_limit_for).
     Changed only by studio.billing's writers, under this row's lock."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    workspace = models.OneToOneField(Workspace, on_delete=models.PROTECT, related_name='billing_account')
+    # the practice and the operator are plain ids, never foreign keys, as FileKey's workspace_id: migration 0029 then
+    # locks one table a running release-3 pair writes - studio_encounter, the only existing table its keys reference
+    # (ruling D-X-51's rule, ops/test_install_fk_targets.py) - and a workspace's or a user's row is never deleted
+    workspace_id = models.UUIDField(unique=True)
     method = models.CharField(max_length=8, choices=BILLING_METHODS, default='prepaid')
     method_changed_at = models.DateTimeField(null=True, blank=True)
     credit_limit_cents = models.BigIntegerField(null=True, blank=True)
     credit_limit_set_at = models.DateTimeField(null=True, blank=True)
-    credit_limit_set_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    credit_limit_set_by_id = models.UUIDField(null=True, blank=True)  # the operator (a User's id)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1643,13 +1646,13 @@ class FundsRequest(ImmutableModel):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='funds_requests')
     amount_cents = models.BigIntegerField()
-    requested_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name='+')
+    requested_by_id = models.UUIDField()  # the owner who asked (a User's id: no foreign key, as BillingAccount's)
     client_key = models.UUIDField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=['requested_by', 'client_key'], name='one_funds_request_per_key'),
+            models.UniqueConstraint(fields=['requested_by_id', 'client_key'], name='one_funds_request_per_key'),
             models.CheckConstraint(condition=Q(amount_cents__gte=1), name='funds_request_amount')]
         indexes = [models.Index(fields=['account', 'created_at'], name='studio_funds_request_account')]
 
@@ -1684,7 +1687,7 @@ class LedgerEntry(ImmutableModel):
     funds_request = models.ForeignKey(FundsRequest, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
     # a credit limit change's new limit; null with that kind = back to the limit the practice's payments give
     limit_cents = models.BigIntegerField(null=True, blank=True)
-    actor = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    actor_id = models.UUIDField(null=True, blank=True)  # who acted (a User's id; none for the system)
     actor_kind = models.CharField(max_length=8)  # system | human | agent
     idem_key = models.CharField(max_length=120, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)

@@ -403,10 +403,11 @@ def _new(account) -> bool:
 
 
 def _locked(account):
-    """The account's row (``account`` or its id), locked (FOR UPDATE of its own row), with its workspace: every
-    writer's first statement."""
-    return (models.BillingAccount.objects.select_for_update(of=('self',)).select_related('workspace')
-            .get(pk=getattr(account, 'pk', account)))
+    """The account's row (``account`` or its id), locked (FOR UPDATE), with its practice as ``practice`` (its id and
+    closed_at): every writer's first statements."""
+    locked = models.BillingAccount.objects.select_for_update().get(pk=getattr(account, 'pk', account))
+    locked.practice = models.Workspace.objects.only('id', 'closed_at').get(pk=locked.workspace_id)
+    return locked
 
 
 def _refresh_instance(account, locked) -> None:
@@ -417,7 +418,8 @@ def _refresh_instance(account, locked) -> None:
 
 def _write(account, *, kind: str, amount_cents: int, idem_key: str, actor=None, **fields):
     return models.LedgerEntry.objects.create(account=account, kind=kind, amount_cents=amount_cents, idem_key=idem_key,
-                                             actor=actor, actor_kind=_actor_kind(actor), **fields)
+                                             actor_id=getattr(actor, 'pk', None), actor_kind=_actor_kind(actor),
+                                             **fields)
 
 
 def _replayed(idem_key: str, account, kind: str):
@@ -522,7 +524,7 @@ def _outstanding(account_id) -> list:
 
 
 def _closed(locked) -> bool:
-    return locked.workspace.closed_at is not None
+    return locked.practice.closed_at is not None
 
 
 # --- lane BC's figures and writers, which lane BS calls (CONTRACT section P2) ------------------------------------------
@@ -579,7 +581,7 @@ def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PA
     if _new(account):
         return [], None
     query = (models.LedgerEntry.objects.filter(account_id=account.pk)
-             .select_related('encounter', 'funds_request__requested_by', 'actor'))
+             .select_related('encounter', 'funds_request'))
     query, _ = paging.older_than(query, before)
     if query is None:
         return [], None
@@ -606,12 +608,12 @@ def bills(account, *, limit: int = 12, now: Optional[datetime] = None) -> list:
 
 
 def funds_requests(account, *, limit: int = 10) -> list:
-    """The account's requests to add funds, newest first (FundsRequest rows with the member loaded), each with
-    ``answered``: whether a payment was recorded naming it."""
+    """The account's requests to add funds, newest first (FundsRequest rows; ``requested_by_id`` the member), each
+    with ``answered``: whether a payment was recorded naming it."""
     if _new(account):
         return []
     answered = models.LedgerEntry.objects.filter(kind=PAYMENT, funds_request_id=OuterRef('pk'))
-    return list(models.FundsRequest.objects.filter(account_id=account.pk).select_related('requested_by')
+    return list(models.FundsRequest.objects.filter(account_id=account.pk)
                 .annotate(answered=Exists(answered)).order_by('-created_at', '-id')[:limit])
 
 
@@ -622,7 +624,7 @@ def request_funds(account, *, amount_cents: int, by, client_key) -> Any:
     key = _uuid(client_key)
     with transaction.atomic():
         locked = _locked(account)
-        earlier = models.FundsRequest.objects.filter(requested_by=by, client_key=key).first()
+        earlier = models.FundsRequest.objects.filter(requested_by_id=by.pk, client_key=key).first()
         if earlier is not None:
             if earlier.account_id != locked.pk:
                 raise ValueError('That key names another act.')
@@ -635,11 +637,11 @@ def request_funds(account, *, amount_cents: int, by, client_key) -> Any:
         least, most = funds_request_bounds()
         if not (_whole(amount_cents) and least <= amount_cents <= most and amount_cents % price_cents() == 0):
             raise ActRefused('amount')
-        request = models.FundsRequest.objects.create(account=locked, amount_cents=amount_cents, requested_by=by,
+        request = models.FundsRequest.objects.create(account=locked, amount_cents=amount_cents, requested_by_id=by.pk,
                                                      client_key=key)
         _write(locked, kind=FUNDS_REQUESTED, amount_cents=0, funds_request=request, idem_key=f'request:{request.pk}',
                actor=by)
-        audit.record(locked.workspace, 'billing.funds_requested', actor=by, amount_cents=amount_cents,
+        audit.record(locked.practice, 'billing.funds_requested', actor=by, amount_cents=amount_cents,
                      request=str(request.pk))
     request.replayed = False
     return request
@@ -663,7 +665,7 @@ def change_method(account, *, method: str, by, requested_by: str = '') -> Any:
         locked.method, locked.method_changed_at = method, now
         entry = _write(locked, kind=METHOD_CHANGED, amount_cents=0, reason=method, requested_by=requested_by,
                        idem_key=f'nonce:{uuid.uuid4()}', actor=by)
-        audit.record(locked.workspace, 'billing.method_changed', actor=by,
+        audit.record(locked.practice, 'billing.method_changed', actor=by,
                      **{'from': before, 'to': method, **({'requested_by': requested_by} if requested_by else {})})
     _refresh_instance(account, locked)
     entry.replayed = False
@@ -689,7 +691,9 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
     with transaction.atomic():
         locked = _locked(account)
         earlier = _replayed(key, locked, PAYMENT)
-        if earlier is not None:
+        if earlier is not None:  # the same payment posted again: its rows, as the first call wrote them
+            earlier.parts = sorted(models.LedgerEntry.objects.filter(Q(idem_key=key) | Q(idem_key__startswith=f'{key}:')),
+                                   key=lambda row: 1 if row.idem_key == key else int(row.idem_key.rsplit(':', 1)[1]))
             return earlier
         if _closed(locked):
             raise ActRefused('closed')
@@ -711,7 +715,7 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
             row = _write(locked, kind=PAYMENT, amount_cents=cents, on_bill=period is not None, bill_period=period,
                          paid_by=paid_by, reference=text, received_on=received_on, requested_by=requested_by,
                          funds_request=funds_request, idem_key=key if not index else f'{key}:{index + 1}', actor=by)
-            audit.record(locked.workspace, 'billing.payment_recorded', actor=by, amount_cents=cents, paid_by=paid_by,
+            audit.record(locked.practice, 'billing.payment_recorded', actor=by, amount_cents=cents, paid_by=paid_by,
                          received_on=received_on.isoformat(), on_bill=period is not None,
                          bill_period=period.isoformat() if period else None,
                          request=str(funds_request.pk) if funds_request is not None else None,
@@ -743,7 +747,7 @@ def give_bonus(account, *, amount_cents: int, reason: str, note: str, requested_
             raise ActRefused('reason')
         entry = _write(locked, kind=BONUS, amount_cents=amount_cents, reason=reason, note=note,
                        requested_by=requested_by, idem_key=key, actor=by)
-        audit.record(locked.workspace, 'billing.bonus_given', actor=by, amount_cents=amount_cents, reason=reason,
+        audit.record(locked.practice, 'billing.bonus_given', actor=by, amount_cents=amount_cents, reason=reason,
                      note=bool(note), requested_by=requested_by)
     entry.replayed = False
     return entry
@@ -768,6 +772,8 @@ def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce
             if (earlier.actor_id, earlier.reason, earlier.requested_by) == (getattr(by, 'pk', None), reason,
                                                                           requested_by):
                 earlier.replayed = True
+                earlier.parts = sorted(models.LedgerEntry.objects.filter(kind=REFUND, refund_of_id=charge.pk),
+                                       key=lambda row: row.idem_key != f'refund:{charge.pk}')  # in the order written
                 return earlier
             raise ActRefused('refunded')
         if _closed(locked):
@@ -785,7 +791,7 @@ def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce
                          encounter=charge.encounter, round_number=charge.round_number, refund_of=charge, reason=reason,
                          requested_by=requested_by,
                          idem_key=f'refund:{charge.pk}' if not index else f'refund:{charge.pk}:balance', actor=by)
-            audit.record(locked.workspace, 'billing.document_refunded', encounter=charge.encounter, actor=by,
+            audit.record(locked.practice, 'billing.document_refunded', encounter=charge.encounter, actor=by,
                          amount_cents=cents, reason=reason, on_bill=period is not None, refund_of=str(charge.pk),
                          requested_by=requested_by)
             rows.append(row)
@@ -814,12 +820,12 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
             raise ActRefused('reason')
         before, now = locked.credit_limit_cents, timezone.now()
         models.BillingAccount.objects.filter(pk=locked.pk).update(
-            credit_limit_cents=limit_cents, credit_limit_set_at=now, credit_limit_set_by=by)
+            credit_limit_cents=limit_cents, credit_limit_set_at=now, credit_limit_set_by_id=getattr(by, 'pk', None))
         locked.credit_limit_cents, locked.credit_limit_set_at, locked.credit_limit_set_by_id = (
             limit_cents, now, getattr(by, 'pk', None))
         entry = _write(locked, kind=CREDIT_LIMIT_CHANGED, amount_cents=0, reason=reason, requested_by=requested_by,
                        limit_cents=limit_cents, idem_key=key, actor=by)
-        audit.record(locked.workspace, 'billing.credit_limit_changed', actor=by, from_cents=before,
+        audit.record(locked.practice, 'billing.credit_limit_changed', actor=by, from_cents=before,
                      to_cents=limit_cents, reason=reason, requested_by=requested_by)
     _refresh_instance(account, locked)
     entry.replayed = False
@@ -855,7 +861,7 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
                       else STOPPED_ENDING if encounter.stopped_at is not None else INTERRUPTED_ENDING)
             _write(account, kind=NOT_CHARGED, amount_cents=0, encounter=encounter, round_number=number, reason=ending,
                    idem_key=key)
-            audit.record(account.workspace, 'billing.not_charged', encounter=encounter, round=number, ended=ending)
+            audit.record(account.practice, 'billing.not_charged', encounter=encounter, round=number, ended=ending)
             counts['not_charged'] += 1
         key = f'charge:{encounter_id}'
         if done is not None and key not in written:
@@ -870,7 +876,7 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
                         period = bill_period(moment)  # that month's bill closed: a closed bill never grows
             entry = _write(account, kind=DOCUMENT_CHARGE, amount_cents=-document.price_cents, on_bill=on_bill,
                            bill_period=period, encounter=encounter, round_number=number, idem_key=key)
-            audit.record(account.workspace, 'billing.document_charged', encounter=encounter,
+            audit.record(account.practice, 'billing.document_charged', encounter=encounter,
                          amount_cents=entry.amount_cents, on_bill=on_bill,
                          bill_period=period.isoformat() if period else None, round=number)
             counts['charged'] += 1
@@ -992,15 +998,14 @@ def _close_bills(now: datetime) -> int:
     for account_id, period in pending:
         try:
             with transaction.atomic():
-                account = (models.BillingAccount.objects.select_for_update(of=('self',)).select_related('workspace')
-                           .get(pk=account_id))
+                account = _locked(account_id)
                 if models.MonthlyBill.objects.filter(account_id=account_id, period=period).exists():
                     continue
                 bill = _bills_of([group for group in _ledger_groups(account_id) if group['bill_period'] == period],
                                  now)[period]
                 models.MonthlyBill.objects.create(account=account, period=period, documents=bill.documents,
                                                   amount_cents=max(bill.amount_cents, 0), closed_at=now)
-                audit.record(account.workspace, 'billing.bill_closed', period=period.isoformat(),
+                audit.record(account.practice, 'billing.bill_closed', period=period.isoformat(),
                              documents=bill.documents, amount_cents=max(bill.amount_cents, 0))
                 written += 1
         except Exception as exc:  # noqa: BLE001 - logged by its class; the next tick tries again
@@ -1023,14 +1028,13 @@ def _overdue_bills(now: datetime) -> int:
     for bill in models.MonthlyBill.objects.filter(period__in=periods).order_by('period', 'account_id'):
         try:
             with transaction.atomic():
-                account = (models.BillingAccount.objects.select_for_update(of=('self',)).select_related('workspace')
-                           .get(pk=bill.account_id))
+                account = _locked(bill.account_id)
                 owed = dict(_outstanding(account.pk)).get(bill.period, 0)
                 if owed <= 0 or models.AuditEvent.objects.filter(workspace_id=account.workspace_id,
                                                                  event='billing.bill_overdue',
                                                                  data__period=bill.period.isoformat()).exists():
                     continue
-                audit.record(account.workspace, 'billing.bill_overdue', period=bill.period.isoformat(),
+                audit.record(account.practice, 'billing.bill_overdue', period=bill.period.isoformat(),
                              amount_cents=owed)
                 written += 1
         except Exception as exc:  # noqa: BLE001 - logged by its class; the next tick tries again
