@@ -1576,6 +1576,32 @@ test('a switch to pay as you go the server would hold is not offered while uploa
   assert.deepEqual([recorded.confirms.length, recorded.calls.length], [1, 1], 'under record the switch is asked and sent');
 });
 
+test('a session of another practice that arrives while the confirm is open stops the switch before any answer names it', async () => {
+  // the stale switch check reads the practice, not only the block and a billing answer's move (CB-r1-1-0, CB-r4-1-0): a
+  // session of another practice whose block is alike leaves the page's block as it was, and the view's re-read it starts
+  // has not answered when the member agrees - nothing is sent
+  const alike = session(block(), { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
+  let agree;
+  let release;
+  const ui = harness({ hash: '#billing', agree: () => new Promise(resolve => { agree = resolve; }), answers: [
+    { status: 200, body: billingPage() },
+    { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }), wait: new Promise(resolve => { release = resolve; }) },
+    { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }) }] });
+  ui.instance.start();
+  await ui.views.get('billing').render(fakeElement());
+  const switching = ui.instance.switchMethod('monthly', fakeElement());
+  await settle();
+  ui.setSession(alike);
+  ui.push(alike);
+  assert.equal(ui.instance.state.elsewhere, null, 'no answer has named another practice yet');
+  agree(true);
+  await switching;
+  assert.equal(ui.calls.filter(call => call.url === billing.METHOD_URL).length, 0);
+  assert.deepEqual(ui.toasts, [billing.SWITCH_STALE_TEXT]);
+  release();
+  await settle();
+});
+
 test('a refusal answered to figures the page held from before reads the view again', async () => {
   // another tab switched the method, or the role was lowered (CB-r1-1-5): a refused act is followed by one read of the
   // view, whose block the page then follows - it stops offering the act, and a dialog that closes has its sentence toasted
@@ -2106,6 +2132,32 @@ test('a later page with newer figures reads the view again from its first page: 
   await ui.instance.moreActivity(fakeElement());
   assert.deepEqual(ui.calls.map(call => call.url).slice(3), [`${billing.BILLING_URL}?before=c1`]);
   assert.equal((slot.innerHTML.match(/<tr>/g) || []).length, 1 + 3);
+});
+
+test('a later page under the view\'s own block is appended: its block set as the page\'s, its bills and requests drawn', async () => {
+  // the append path (CB-r3-1-3, CB-r4-0-1): a later page carrying the block the view drew joins its rows to the view's;
+  // its block is set as the page's too - a session read since may have said otherwise, and the later page is the newest
+  // answer - and its bills and requests are the server's newest lists
+  const a = block({ balance_cents: 3100, available_cents: 3900, documents_left: 4 });
+  const b = block();
+  const ui = harness({ hash: '#billing', answers: [
+    { status: 200, body: billingPage({ billing: b, next: 'c1' }) },
+    { status: 200, body: billingPage({ billing: b, next: 'c1' }) },
+    { status: 200, body: billingPage({ billing: b, ledger: [row({ id: '0' })], next: null, bills: [bill({ state: 'due' })], funds_requests: [request()] }) }] });
+  ui.instance.start();
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  ui.push(session(a));  // the view is read once for A, and answers B again
+  await settle();
+  ui.push(session(a));  // a new session of A: nothing more is read, and the places say A
+  await settle();
+  assert.equal(ui.calls.length, 2);
+  assert.match(ui.slots.get('billingLine').innerHTML, /\$39\.00<\/b> available/);
+  await ui.instance.moreActivity(fakeElement());
+  assert.deepEqual(ui.calls.map(call => call.url).slice(2), [`${billing.BILLING_URL}?before=c1`], 'appended, not read again');
+  assert.match(ui.slots.get('billingLine').innerHTML, /\$48\.00<\/b> available/, "the later page's block is the page's");
+  assert.equal((slot.innerHTML.match(/<tr>/g) || []).length, 1 + 2 + 2 + 2, 'the two rows, the bill and the request');
+  for (const shown of [/Monthly bills/, /Requests to add funds/]) assert.match(slot.innerHTML, shown);
 });
 
 test('a later page that fails keeps the rows shown and says why', async () => {
