@@ -1323,6 +1323,33 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
             cursor.execute('SELECT relallvisible FROM pg_class WHERE oid = to_regclass(%s)', ['studio_codinground'])
             return cursor.fetchone()[0]
 
+    def fresh_files(self, tables) -> list:
+        """Release 4 (lane SV): ``tables`` start the test on files of their own, so no page is all-visible before the
+        seed. They hold no row here, but the test cases before this one rolled back what they wrote (lane SV's
+        NewListPlanTests, 20,000 documents, runs last of them), and an autovacuum of those dead rows that runs
+        before autovacuum is turned off leaves the pages it empties all-visible; the seed fills some and not the
+        rest (lane SV's run d1: 95 all-visible pages of the rounds after ANALYZE, an autovacuum of the four tables
+        inside the run). A TRUNCATE of ``tables`` and of every table it cascades to - found from the catalog's
+        foreign keys, each read first - gives them new files: it removes no row, and the test stops, naming the
+        table, when one holds a row. Answers the tables it reached."""
+        with connection.cursor() as cursor:
+            cursor.execute('WITH RECURSIVE reached(oid) AS ('
+                           'SELECT to_regclass(name)::oid FROM unnest(%s::text[]) AS name '
+                           'UNION SELECT foreign_key.conrelid FROM pg_constraint AS foreign_key JOIN reached '
+                           "ON foreign_key.confrelid = reached.oid WHERE foreign_key.contype = 'f') "
+                           'SELECT oid::regclass::text FROM reached ORDER BY 1', [list(tables)])
+            reached = [row[0] for row in cursor.fetchall()]
+            self.assertTrue(set(tables) <= set(reached), reached)
+            holding = []
+            for table in reached:
+                cursor.execute(f'SELECT EXISTS (SELECT 1 FROM {table})')
+                if cursor.fetchone()[0]:
+                    holding.append(table)
+            self.assertEqual(holding, [], 'a table the TRUNCATE would empty holds rows')
+            cursor.execute(f'TRUNCATE {", ".join(tables)} CASCADE')
+        self.assertEqual(self.rounds_all_visible(), 0)
+        return reached
+
     def explain(self, sql):
         """(the plan EXPLAIN ANALYZE reports for ``sql``, its planning and execution time in ms)."""
         with connection.cursor() as cursor:
@@ -1339,6 +1366,7 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
             for table in tables:
                 cursor.execute(f'ALTER TABLE {table} SET (autovacuum_enabled = false)')
         self.addCleanup(self.autovacuum_back, tables)
+        self.fresh_files(tables)  # release 4 (lane SV): nor an autovacuum of the rows test cases before it rolled back
         ws, others = f.workspace('Synthetic practice of 18,000'), f.workspace('Synthetic other practices')
         user = f.member(ws)
         live_like_practice(ws, user, 18000, seed=18000)
