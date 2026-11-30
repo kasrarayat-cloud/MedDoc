@@ -875,6 +875,10 @@
       const seen = new Set(view.rows.map(row => row.id));
       view.rows = view.rows.concat(pageRead.ledger.filter(row => !seen.has(row.id)));
       view.next = pageRead.next;
+      // every page's block, bills and requests are the server's newest; only the ledger follows the cursor (CB-r3-1-3)
+      view.page = { ...view.page, billing: pageRead.billing, bills: pageRead.bills, requests: pageRead.requests };
+      setBlock(pageRead.billing, { fromView: true });
+      view.drawnFor = state.blockKey;
       drawView(viewMarkup(view.page, view.rows, view.next));
       state.view.slot.querySelector?.('[data-billing-act="more"]')?.focus?.();
     }

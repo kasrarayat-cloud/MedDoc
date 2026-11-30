@@ -1761,6 +1761,35 @@ test('a later page of another practice than the first page\'s is never drawn', a
   assert.match(slot.innerHTML, /another practice/);
 });
 
+test('Show more draws the later page\'s block: its acts, notices and figures are the server\'s newest', async () => {
+  // lane BS builds the block, the bills and the newest requests afresh for every page, whatever its cursor; only the
+  // ledger follows it: meanwhile the member was made a reviewer and a review was charged (CB-r3-1-3)
+  const a = block({ held_cents: 0, available_cents: 5600, documents_left: 7 });
+  const b = block({ held_cents: 0, balance_cents: -800, credit_used_cents: 800, available_cents: 800, documents_left: 1, state: 'low',
+    can_act: false, funds_request: request() });
+  const titled = (id, title) => row({ id, document: { id: DOC_ID, title } });
+  const ui = harness({ hash: '#billing', start: session(a), answers: [
+    { status: 200, body: billingPage({ billing: a, ledger: [titled('2', 'Synthetic note 2')], next: 'c1' }) },
+    { status: 200, body: billingPage({ billing: b, ledger: [titled('1', 'Synthetic note 1')], funds_requests: [request()] }) },
+    { status: 200, body: billingPage({ billing: b }) }] });
+  ui.instance.start();
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /data-billing-act="add-funds"/);
+  await ui.instance.moreActivity(fakeElement());
+  assert.doesNotMatch(slot.innerHTML, /data-billing-act="(?:add-funds|method)"/);
+  for (const shown of [/data-billing-notice="read-only"/, /data-billing-notice="low"/, /data-billing-notice="request"/,
+    /data-billing-figure="available">\$8\.00</, /Requests to add funds/, /Synthetic note 2[^]*Synthetic note 1/]) assert.match(slot.innerHTML, shown);
+  assert.equal(ui.instance.state.block.can_act, false);
+  assert.match(ui.slots.get('billingLine').innerHTML, /\$8\.00<\/b> available, 1 document</);
+  assert.equal(ui.instance.openFunds(), false);
+  // a late session carrying the first page's block is not the view's: the view is read again, and ends on the newest
+  ui.push(session(a));
+  await settle();
+  assert.equal(ui.calls.length, 3);
+  assert.equal(ui.instance.state.block.can_act, false);
+});
+
 test('a later page that fails keeps the rows shown and says why', async () => {
   const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ next: 'c1' }) }, { status: 429, body: { error: 'rate_limited', retry_after: 20 } }] });
   shown.instance.start();
