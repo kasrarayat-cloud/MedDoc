@@ -3414,3 +3414,245 @@ test('release 3 (D-X-72): the walk reads the page as it draws the round served -
   assert.equal(inPage(fakePage(4, undefined, 4, 'done', 1).document, () => walk.pageDrawsRound(['done', 2, 4])), false);
   assert.equal(inPage(fakePage(4).document, () => walk.pageDrawsRound(['done', 2, null])), true);
 });
+
+
+// --- release 4: the dev preview's billing (lane S0's contract, J1 to J5 and section 10; lane RL) ----------------------
+
+const preview = require('./dev_preview_server.cjs');
+
+// One request through the preview's own handler, with no port: a POST carries the run's CSRF token unless the test
+// gives its own headers; the answer as {status, headers, text, json}.
+async function previewCall(method, url, { headers = {}, body = null, csrf = true } = {}) {
+  const { Readable } = require('node:stream');
+  if (!previewCall.ready) {
+    preview.setFixtures(preview.loadFixtures());
+    previewCall.ready = true;
+  }
+  const req = Readable.from(body === null ? [] : [Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))]);
+  const given = { ...(method === 'POST' && csrf ? { 'x-csrftoken': preview.csrfToken() } : {}), ...headers };
+  Object.assign(req, { method, url, headers: Object.fromEntries(Object.entries(given).map(([name, value]) => [name.toLowerCase(), value])) });
+  return new Promise((resolve, reject) => {
+    const res = {
+      headersSent: false,
+      writeHead(status, head) { Object.assign(this, { status, head, headersSent: true }); },
+      end(data) {
+        const text = Buffer.from(data ?? '').toString('utf8');
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch {
+          json = null;
+        }
+        resolve({ status: this.status, headers: this.head || {}, text, json });
+      },
+    };
+    preview.handle(req, res).catch(reject);
+  });
+}
+
+// One CSV line's cells (RFC 4180: a quoted cell may hold a comma, and a doubled quotation mark is one).
+function csvCells(line) {
+  const cells = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quoted && ch === '"' && line[i + 1] === '"') {
+      cell += '"';
+      i += 1;
+    } else if (ch === '"') {
+      quoted = !quoted;
+    } else if (ch === ',' && !quoted) {
+      cells.push(cell);
+      cell = '';
+    } else {
+      cell += ch;
+    }
+  }
+  cells.push(cell);
+  return cells;
+}
+
+// What the contract's figures say a billing block is (J1): the mock's frozen states are held to them.
+function billingFiguresProblems(block) {
+  const problems = [];
+  if (block.method === 'prepaid') {
+    const available = block.balance_cents - block.held_cents + block.credit_limit_cents;
+    if (block.available_cents !== available) problems.push(`available ${block.available_cents}, not ${available}`);
+    const left = Math.floor(Math.max(available, 0) / block.price_cents);
+    if (block.documents_left !== left) problems.push(`documents left ${block.documents_left}, not ${left}`);
+  } else if (block.available_cents !== null || block.documents_left !== null) {
+    problems.push('a monthly practice serves no available amount and no documents left');
+  }
+  const used = Math.max(0, block.held_cents - block.balance_cents);
+  if (block.credit_used_cents !== used) problems.push(`credit used ${block.credit_used_cents}, not ${used}`);
+  const state = block.paused ? 'paused' : (block.method === 'prepaid' && block.documents_left < 3 ? 'low' : 'ok');
+  if (block.state !== state) problems.push(`state ${block.state}, not ${state}`);
+  if (block.can_upload !== !block.paused) problems.push(`can_upload ${block.can_upload} while paused is ${block.paused}`);
+  return problems;
+}
+
+test('release 4 (S0\'s contract, section 10): the preview serves the page\'s second script and its stylesheet as the site serves its others', async () => {
+  for (const [name, type] of [['billing.js', 'text/javascript; charset=utf-8'], ['billing.css', 'text/css; charset=utf-8'],
+    ['app.js', 'text/javascript; charset=utf-8'], ['styles.css', 'text/css; charset=utf-8']]) {
+    assert.equal(preview.STATIC_TYPES[name], type, name);
+    const answer = await previewCall('GET', `/static/studio/${name}`);
+    assert.equal(answer.status, 200, name);
+    assert.equal(answer.headers['Content-Type'], type, name);
+    assert.equal(answer.text, fs.readFileSync(path.join(__dirname, '..', 'studio', 'static', 'studio', name), 'utf8'), name);
+  }
+  // a name the page does not serve is still 404, as before
+  assert.equal((await previewCall('GET', '/static/studio/extra.js')).status, 404);
+});
+
+test('release 4 (J1 to J5; G1): the preview\'s billing is off unless a state is asked for - the session\'s billing null, every billing route 404', async () => {
+  for (const asked of [{}, { 'X-Preview-Session': 'agent' }, { 'X-Preview-Session': 'owner' }, { 'X-Preview-Billing': 'no-such-state' }]) {
+    const session = await previewCall('GET', '/api/session', { headers: asked });
+    assert.equal(session.status, 200);
+    assert.equal(session.json.billing, null, JSON.stringify(asked));
+    assert.deepEqual(walk.shapeProblems(session.json, CONTRACT.session), []);
+    for (const [method, where] of [['GET', '/api/billing'], ['GET', '/api/billing/activity.csv'],
+      ['POST', '/api/billing/funds-request'], ['POST', '/api/billing/method']]) {
+      const answer = await previewCall(method, where, { headers: asked, body: method === 'POST' ? {} : null });
+      assert.deepEqual([answer.status, answer.json], [404, preview.BILLING_OFF], `${method} ${where} ${JSON.stringify(asked)}`);
+    }
+  }
+  // the shell carries the same session as data-session-json: null billing off, the state's block on
+  const shell = async headers => {
+    const page = await previewCall('GET', '/', { headers });
+    const carried = /data-session-json="([^"]*)"/.exec(page.text);
+    assert.ok(carried, 'the shell carries the session');
+    return JSON.parse(carried[1].replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+  };
+  assert.equal((await shell({})).billing, null);
+  assert.deepEqual((await shell({ 'X-Preview-Billing': 'low' })).billing, (await previewCall('GET', '/api/session', { headers: { 'X-Preview-Billing': 'low' } })).json.billing);
+});
+
+test('release 4 (J1, J2): every billing state of the preview holds to the contract and adds up as the server\'s figures do', async () => {
+  const names = Object.keys(preview.billingStates());
+  assert.deepEqual(names, ['prepaid', 'low', 'paused', 'monthly', 'overdue']);
+  const seen = new Set();
+  for (const name of names) {
+    for (const who of ['reviewer', 'owner']) {
+      const headers = { 'X-Preview-Billing': name, ...(who === 'owner' ? { 'X-Preview-Session': 'owner' } : {}) };
+      const session = (await previewCall('GET', '/api/session', { headers })).json;
+      assert.deepEqual(walk.shapeProblems(session, CONTRACT.session), [], `${name} ${who}`);
+      assert.deepEqual(billingFiguresProblems(session.billing), [], `${name} ${who}`);
+      assert.equal(session.billing.can_act, who === 'owner', `${name} ${who}`);  // an active owner acts (J1)
+      assert.equal(session.role, who === 'owner' ? 'owner' : 'reviewer');
+      seen.add(session.billing.state);
+      const summary = await previewCall('GET', '/api/billing', { headers });
+      assert.equal(summary.status, 200, name);
+      assert.deepEqual(walk.shapeProblems(summary.json, CONTRACT.billing), [], name);
+      assert.deepEqual(summary.json.billing, session.billing, name);
+      // the ledger, newest first, adds up to the balance: a row off a bill moves it, a row on a bill never does
+      let running = 0;
+      for (const row of [...summary.json.ledger].reverse()) {
+        if (!row.on_bill) running += row.amount_cents;
+        assert.equal(row.balance_after_cents, row.on_bill ? null : running, `${name} ${row.id}`);
+        assert.equal(row.bill_period, row.on_bill ? session.billing.bill?.period ?? row.bill_period : null, `${name} ${row.id}`);
+        if (row.kind === 'document_charge') assert.equal(row.amount_cents, -session.billing.price_cents, `${name} ${row.id}`);
+      }
+      assert.equal(running, session.billing.balance_cents, name);
+      // no hard word of the denylist in what the page reads (the fixture's own diagnosis statement says "the treating
+      // provider's documentation": a soft hit, a warning, as on the site)
+      const hard = value => walk.scanJson(value, walk.scanContext({})).filter(hit => hit.severity === 'hard');
+      assert.deepEqual(hard(summary.json), [], name);
+      assert.deepEqual(hard(session), [], name);
+      assert.deepEqual(walk.scanJson(session.billing, walk.scanContext({})), [], name);
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['low', 'ok', 'paused']);
+  // a bill's dates are its month's last day plus 15 and 30 days (the contract's section 9)
+  const overdue = preview.billingStates().overdue.session;
+  assert.deepEqual([overdue.unpaid_bill.period, overdue.unpaid_bill.due_on, overdue.unpaid_bill.pauses_on], ['2026-10-01', '2026-11-15', '2026-11-30']);
+  assert.deepEqual([overdue.bill.period, overdue.bill.due_on, overdue.bill.pauses_on], ['2026-11-01', '2026-12-15', '2026-12-30']);
+  assert.equal(overdue.paused, 'bill_overdue');
+  // the low state uses credit, which the page shows as "Using credit: $8.00 of $16.00" (R4-3)
+  const low = preview.billingStates().low.session;
+  assert.deepEqual([low.credit_used_cents, low.credit_limit_cents], [800, 1600]);
+});
+
+test('release 4 (J3): the preview\'s activity CSV is the contract\'s header and each ledger row in dollars, never Credit or Debit, clean of the denylist', async () => {
+  const answer = await previewCall('GET', '/api/billing/activity.csv', { headers: { 'X-Preview-Billing': 'paused' } });
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers['Content-Type'], 'text/csv; charset=utf-8');
+  assert.match(answer.headers['Content-Disposition'], /^attachment; filename="cpt-studio-billing-\d{4}-\d{2}-\d{2}\.csv"$/);
+  const lines = answer.text.split('\r\n');
+  assert.equal(lines.pop(), '');  // each line ends with CR LF
+  assert.equal(lines[0], 'When,What,Document,Amount,On the monthly bill,Balance after');
+  assert.equal(preview.BILLING_CSV_HEADER, lines[0]);
+  const rows = preview.billingStates().paused.ledger;
+  assert.deepEqual(lines.slice(1).map(line => csvCells(line).slice(1)), rows.map(row => [row.text, row.document?.title || '',
+    ...{ '-800': ['-8.00'], 800: ['8.00'], 0: ['0.00'] }[row.amount_cents], 'No',
+    ...{ '-1600': ['-16.00'], '-800': ['-8.00'], 0: ['0.00'], 800: ['8.00'] }[row.balance_after_cents]]));
+  assert.deepEqual(lines.slice(1).map(line => csvCells(line)[3]), ['-8.00', '-8.00', '-8.00', '8.00', '0.00']);
+  assert.doesNotMatch(answer.text, /\b(?:credit|debit)\b/i);
+  assert.deepEqual(walk.scanFile(answer.text, walk.scanContext({}), 'billing.csv'), []);
+  // on a monthly bill: "Yes" and no balance after
+  const monthly = (await previewCall('GET', '/api/billing/activity.csv', { headers: { 'X-Preview-Billing': 'monthly' } })).text.split('\r\n');
+  assert.deepEqual(csvCells(monthly[1]).slice(3), ['-8.00', 'Yes', '']);
+  assert.deepEqual(csvCells(monthly[3]).slice(1), ['Pay as you go started', '', '0.00', 'No', '0.00']);
+  // a title holding a comma or a quotation mark is one cell (RFC 4180)
+  const quoted = preview.billingCsv([{ at: '2026-11-21T09:01:00Z', text: 'Document', document: { title: 'Synthetic "EGD", with biopsy' },
+    amount_cents: -800, on_bill: false, balance_after_cents: -800 }]).split('\r\n')[1];
+  assert.equal(quoted, '2026-11-21 09:01 UTC,Document,"Synthetic ""EGD"", with biopsy",-8.00,No,-8.00');
+  assert.deepEqual(csvCells(quoted), ['2026-11-21 09:01 UTC', 'Document', 'Synthetic "EGD", with biopsy', '-8.00', 'No', '-8.00']);
+});
+
+test('release 4: the preview reads whole cents as dollars - zero, one cent, negative amounts, $2,000.00 grouped - and refuses anything else', () => {
+  for (const [cents, plain, grouped] of [[0, '0.00', '0.00'], [1, '0.01', '0.01'], [-1, '-0.01', '-0.01'], [99, '0.99', '0.99'],
+    [800, '8.00', '8.00'], [-800, '-8.00', '-8.00'], [200000, '2000.00', '2,000.00'], [-123456789, '-1234567.89', '-1,234,567.89']]) {
+    assert.equal(preview.dollars(cents), plain, String(cents));
+    assert.equal(preview.dollars(cents, true), grouped, String(cents));
+  }
+  for (const bad of [7.99, '800', null, undefined, Number.MAX_SAFE_INTEGER + 2, NaN]) {
+    assert.throws(() => preview.dollars(bad), /not a whole number of cents/, String(bad));
+  }
+});
+
+test('release 4 (J4, J5): the preview answers an owner\'s request to add funds once per client key, a method switch once, and refuses the rest as the contract says', async () => {
+  preview.billingRequests.clear();
+  const owner = { 'X-Preview-Billing': 'prepaid', 'X-Preview-Session': 'owner' };
+  const key = '0b7f3a52-9c1e-4d2a-8f61-2a9e5d0c4b17';
+  const first = await previewCall('POST', '/api/billing/funds-request', { headers: owner, body: { amount_cents: 4000, client_key: key } });
+  assert.equal(first.status, 201);
+  assert.deepEqual(walk.shapeProblems(first.json, CONTRACT.billing_funds_request), []);
+  assert.equal(first.json.message, 'CPT Studio received your request for $40.00. It will send your practice the payment details.');
+  assert.deepEqual([first.json.funds_request.amount_cents, first.json.funds_request.answered], [4000, false]);
+  // the same client key again: the same request, 200, nothing new
+  const again = await previewCall('POST', '/api/billing/funds-request', { headers: owner, body: { amount_cents: 4000, client_key: key } });
+  assert.deepEqual([again.status, again.json], [200, first.json]);
+  assert.equal(preview.billingRequests.size, 1);
+  const most = await previewCall('POST', '/api/billing/funds-request', { headers: owner, body: { amount_cents: 200000, client_key: crypto.randomUUID() } });
+  assert.equal(most.status, 201);
+  assert.match(most.json.message, /\$2,000\.00\./);
+  assert.notEqual(most.json.funds_request.id, first.json.funds_request.id);
+  for (const amount of [0, 799, 801, 1600.5, 200800, '800', null, -800]) {
+    const refused = await previewCall('POST', '/api/billing/funds-request', { headers: owner, body: { amount_cents: amount, client_key: crypto.randomUUID() } });
+    assert.deepEqual([refused.status, refused.json.error], [400, 'Give an amount between $8 and $2,000, a multiple of $8.'], String(amount));
+  }
+  const unnamed = await previewCall('POST', '/api/billing/funds-request', { headers: owner, body: { amount_cents: 800 } });
+  assert.equal(unnamed.status, 400);
+  // a reviewer reads and never acts; a monthly practice has no balance to add to; no CSRF token, no act
+  const reviewer = await previewCall('POST', '/api/billing/funds-request', { headers: { 'X-Preview-Billing': 'prepaid' }, body: { amount_cents: 800, client_key: key } });
+  assert.deepEqual([reviewer.status, reviewer.json.error], [403, "Only your practice's owners can add funds."]);
+  const monthly = await previewCall('POST', '/api/billing/funds-request', { headers: { 'X-Preview-Billing': 'monthly', 'X-Preview-Session': 'owner' }, body: { amount_cents: 800, client_key: crypto.randomUUID() } });
+  assert.equal(monthly.status, 409);
+  assert.equal((await previewCall('POST', '/api/billing/funds-request', { headers: owner, body: { amount_cents: 800, client_key: crypto.randomUUID() }, csrf: false })).status, 403);
+  // the method: an owner's switch answers the other method's block; the same method, an unknown one and a reviewer's refused
+  const switched = await previewCall('POST', '/api/billing/method', { headers: owner, body: { method: 'monthly' } });
+  assert.equal(switched.status, 200);
+  assert.deepEqual(walk.shapeProblems(switched.json, CONTRACT.billing_method), []);
+  assert.deepEqual([switched.json.billing.method, switched.json.message], ['monthly', 'Your method is now pay as you go.']);
+  const back = await previewCall('POST', '/api/billing/method', { headers: { 'X-Preview-Billing': 'monthly', 'X-Preview-Session': 'owner' }, body: { method: 'prepaid' } });
+  assert.deepEqual([back.status, back.json.billing.method, back.json.message], [200, 'prepaid', 'Your method is now a prepaid balance.']);
+  assert.equal((await previewCall('POST', '/api/billing/method', { headers: owner, body: { method: 'prepaid' } })).status, 409);
+  assert.equal((await previewCall('POST', '/api/billing/method', { headers: owner, body: { method: 'card' } })).status, 400);
+  assert.equal((await previewCall('POST', '/api/billing/method', { headers: { 'X-Preview-Billing': 'prepaid' }, body: { method: 'monthly' } })).status, 403);
+  // nothing the acts answered changed the state: the next read is the state's own
+  assert.equal((await previewCall('GET', '/api/session', { headers: owner })).json.billing.method, 'prepaid');
+  // a reset forgets the requests
+  assert.equal((await previewCall('POST', '/__preview__/reset')).status, 204);
+  assert.equal(preview.billingRequests.size, 0);
+});
