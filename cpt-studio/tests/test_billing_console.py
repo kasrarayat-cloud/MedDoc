@@ -289,23 +289,34 @@ class AccountTests(ConsoleCase):
     def test_the_page_says_what_of_each_act_the_practice_reads(self):
         # round 2, BS-r2-0-1 (K22): the practice reads a bonus and a refund with their reason (CONTRACT J2: the reason's
         # sentence), a payment with how it was received, and a credit limit with its new limit - never the limit's
-        # reason, which is written for the operator ('Its payments were late') - so the page says exactly that
+        # reason, which is written for the operator ('Its payments were late') - so the page says exactly that.
+        # Round 3, BS-r3-1-2 and BS-r3-2-2: and a payment with its reference (J2: "and its reference"), a bonus with its
+        # note - what an operator types as a reference is read by the practice, so the sentence and the reference's
+        # hint say so before the act, as the note's hint does
         self.assertBack(self.act('credit-limit', **limit_form()), 'done', 'credit_limit')
         self.assertBack(self.act('bonus', **bonus_form()), 'done', 'bonus')
+        self.assertBack(self.act('payment', **payment_form(reference='INV 2026 KR 1001')), 'done', 'payment')
         ledger = self.owner_client.get('/api/billing').json()['ledger']
         text = self.owner_client.get('/api/billing/activity.csv').content.decode('utf-8')
         detail = {row['kind']: row['detail'] for row in ledger}
         self.assertEqual(detail[billing.CREDIT_LIMIT_CHANGED], billing_api.LIMIT_SET.format(amount='$40.00'))
         self.assertIn(billing.BONUS_REASONS['service_down'], detail[billing.BONUS])
+        self.assertTrue(detail[billing.BONUS].endswith('With our apologies.'))  # and its note
+        self.assertEqual(detail[billing.PAYMENT], 'Bank transfer, INV 2026 KR 1001')  # how, and its reference
+        self.assertIn('Payment received: Bank transfer, INV 2026 KR 1001', text)
         for reason in billing.CREDIT_LIMIT_REASONS.values():
             with self.subTest(reason=reason):
                 self.assertNotIn(reason, json.dumps(ledger))
                 self.assertNotIn(reason, text)
         page = self.page()
         self.assertIn('The practice sees each act in its own account activity as CPT Studio\'s, never with your name - '
-                      'a bonus or a refund with its reason, a payment with how it was received, and a credit limit with '
-                      'its new limit but not its reason.', page)
+                      'a bonus with its reason and its note, a refund with its reason, a payment with how it was '
+                      'received and its reference, and a credit limit with its new limit but not its reason.', page)
         self.assertNotIn("with its reason and as CPT Studio's", page)
+        self.assertNotIn('a payment with how it was received, and a credit limit', page)
+        self.assertIn('<label>Its reference<input type="text" name="reference" required maxlength="60"><span '
+                      'class="hint">Letters, digits, spaces and . _ : / # -, with at least one digit. Shown in the '
+                      "practice's account activity. Never patient details.</span></label>", page)
 
     def test_the_console_reads_an_asker_with_no_name_of_their_own_by_their_label(self):
         # round 3, BS-r3-1-4 (A3, NEEDS 23: the console keeps the label): an owner with no display name, and one whose
