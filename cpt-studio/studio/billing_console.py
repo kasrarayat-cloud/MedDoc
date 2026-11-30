@@ -109,8 +109,9 @@ ERRORS = {
                      'patient details.'),
     'reason': 'Choose a reason from the list.',
     'amount': 'Choose one of the amounts offered.',
-    'payment_amount': ('Give the amount received in dollars, such as 80.00: more than $0.00 and at most '
-                       f'{money(BACKSTOP_CENTS)}, with at most two decimals.'),
+    # cents_of's rule (K9), stated as it reads: whole dollars or exactly two decimals (round 4, BS-r4-2-4)
+    'payment_amount': ('Give the amount received in whole dollars or with exactly two decimals, such as 80 or 80.50: '
+                       f'more than $0.00 and at most {money(BACKSTOP_CENTS)}.'),
     'paid_by': 'Choose how the payment was received: a bank transfer or a check.',
     'reference': ("Give the payment's reference: at most 60 letters, digits, spaces and . _ : / # -, with at least "
                   "one digit - never patient details, and nothing the practice never reads (credit, token, cost, "
@@ -123,8 +124,8 @@ ERRORS = {
     'same_reference': ('A payment received that way with that reference is already recorded for this practice, so '
                        'nothing was done. If this is another payment with the same reference, tick "Another payment '
                        'with the same reference" and send it again.'),
-    'limit': (f'Give the credit limit in dollars, such as 40.00 (0 to {money(BACKSTOP_CENTS)}), or choose the limit '
-              'its payments give.'),
+    'limit': ('Give the credit limit in whole dollars or with exactly two decimals, such as 40 or 40.50 (0 to '
+              f'{money(BACKSTOP_CENTS)}), or choose the limit its payments give.'),
     'note': ('The note for the practice can be at most 200 characters, with a letter or digit, no character that '
              "cannot be seen, and nothing the practice never reads (credit, token, cost, provider, an AI vendor's "
              'name, or a system detail such as a trace, a request id, an HTTP status or a console address).'),

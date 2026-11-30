@@ -844,6 +844,30 @@ class ActTests(ConsoleCase):
                 self.assertEqual(getattr(billing, name, billing_console.BACKSTOP_CENTS), billing_console.BACKSTOP_CENTS)
         self.assertNotIn(cap, billing_console.ERRORS['amount'])  # the bonus form's own sentence offers its amounts
 
+    def test_an_amount_refused_for_its_decimals_is_answered_with_the_rule_it_broke(self):
+        # round 4, BS-r4-2-4: cents_of reads whole dollars or exactly two decimals (K9), so '80.5' is refused; the
+        # sentence the operator then reads states that rule - never "at most two decimals", which '80.5' keeps - and the
+        # credit limit's states one at all. The examples each sentence gives are accepted
+        for act, form, code, field, refused in (('payment', payment_form, 'payment_amount', 'amount', ('80.5', '8.5')),
+                                                ('credit-limit', limit_form, 'limit', 'limit', ('40.5', '0.5'))):
+            sentence = billing_console.ERRORS[code]
+            self.assertIn('whole dollars or with exactly two decimals', sentence)
+            self.assertNotIn('at most two decimals', sentence)
+            for typed in refused:
+                with self.subTest(act=act, typed=typed):
+                    response = self.act(act, **form(**{field: typed}))
+                    self.assertBack(response, 'error', code)
+                    self.assertIn(sentence, self.page(response['Location']))
+        self.assertEqual(self.writes(), [])
+        for index, typed in enumerate(('80', '80.50')):
+            self.assertBack(self.act('payment', **payment_form(amount=typed, reference=f'WIRE 7{index}')), 'done',
+                            'payment')
+        for typed in ('40', '40.50'):
+            self.assertBack(self.act('credit-limit', **limit_form(limit=typed)), 'done', 'credit_limit')
+        self.assertEqual([call[2] for call in self.writes()], [8000, 8050, 4000, 4050])
+        self.assertIn('such as 80 or 80.50', billing_console.ERRORS['payment_amount'])
+        self.assertIn('such as 40 or 40.50', billing_console.ERRORS['limit'])
+
 
 class FragmentTests(ConsoleCase):
     def test_the_workspace_card_in_each_of_its_forms(self):
