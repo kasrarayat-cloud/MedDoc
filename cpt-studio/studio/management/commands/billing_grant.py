@@ -8,7 +8,9 @@ paid on this site.
 
 Each named practice gets one bonus through lane BC's give_bonus (its ledger row and its billing.bonus_given event,
 CONTRACT P2 and A), keyed by a nonce made from the grant's reference and the practice (uuid5 of GRANT_NAMESPACE), so the
-same act run again grants nothing more: lane BC answers the row the nonce already keys. Because the reference keys it,
+same act run again grants nothing more: lane BC answers the row the nonce already keys. The reference is read case and
+spaces aside - upper case, every space removed (folded; round 3, BS-r3-1-3) - so the same reference typed another way
+is the same act, and that one spelling is what the act keys, records and shows. Because the reference keys it,
 the act run again with another amount, reason or note is another act under that key, and is refused (ANOTHER) with
 nothing granted - never reported, nor recorded in its SecurityEvent, as that amount already granted - and each
 practice's bonus is looked for under its account's lock, so two runs of one act at once count it once (round 2,
@@ -49,6 +51,15 @@ def nonce_of(grant_ref, workspace_id) -> uuid.UUID:
     """The nonce a grant keys a practice's bonus by: the same grant and practice, the same nonce, so the act is
     repeatable."""
     return uuid.uuid5(GRANT_NAMESPACE, f'{grant_ref}:{workspace_id}')
+
+
+def folded(grant_ref) -> str:
+    """The grant reference as the act keys, records and shows it - upper case with every space removed - so the same
+    reference typed in another case or with other spaces is the same act and grants nothing more (round 3, BS-r3-1-3;
+    "case and spaces aside", as billing_console.reference_key reads a payment's reference). The one spelling feeds the
+    nonce, Requested by ("Ruled act <reference>", which lane BC's writer compares on a replay), the act's SecurityEvent
+    and the output alike."""
+    return grant_ref.upper().replace(' ', '')
 
 
 def clean_note(text) -> str:
@@ -115,7 +126,7 @@ class Command(BaseCommand):
         if bonus_reason not in billing.BONUS_REASONS:
             raise CommandError(f'--bonus-reason is one of {", ".join(billing.BONUS_REASONS)}; {NOTHING}')
         try:
-            grant_ref = clean_reference(options['grant_ref'])
+            grant_ref = folded(clean_reference(options['grant_ref']))  # case and spaces aside (round 3, BS-r3-1-3)
         except ValueError:
             raise CommandError('--grant-ref is at most 60 letters, digits, spaces and . _ : / # -, with at least one '
                                f'digit; {NOTHING}') from None

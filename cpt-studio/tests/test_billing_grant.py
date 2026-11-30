@@ -86,6 +86,28 @@ class GrantTests(BillingCase):
         self.grant(self.ws.pk, grant_ref='R4-GRANT-20261202')
         self.assertEqual(len(self.bonuses()), 3)
 
+    def test_the_same_reference_in_another_case_or_with_other_spaces_is_the_same_act(self):
+        # round 3, BS-r3-1-3 (R2; as K21 reads a payment's reference, "case and spaces aside"): the grant reference typed
+        # in another case or with other spaces is the same act - it grants nothing more and says so - and the act keys,
+        # records and shows the reference in that one spelling (upper case, every space removed), so lane BC's writer
+        # meets the same Requested by again too
+        spellings = ('R4-GRANT-20261201', 'r4-grant-20261201', 'R4-Grant-20261201', 'R4 - GRANT - 20261201',
+                     ' r4-grant-20261201 ')
+        outs = [self.grant(self.ws.pk, grant_ref=spelling) for spelling in spellings]
+        self.assertIn('Billing grant R4-GRANT-20261201: a bonus of $40.00 recorded for 1 practice(s)', outs[0])
+        for out in outs[1:]:
+            self.assertIn('Billing grant R4-GRANT-20261201: a bonus of $40.00 recorded for 0 practice(s); 1 already '
+                          'granted by this reference', out)
+        bonus, = self.bonuses()
+        self.assertEqual((bonus.requested_by, bonus.idem_key),
+                         ('Ruled act R4-GRANT-20261201', f'nonce:{billing_grant.nonce_of("R4-GRANT-20261201", self.ws.pk)}'))
+        self.assertEqual([(event.data['grant_ref'], event.data['granted']) for event in self.events()],
+                         [('R4-GRANT-20261201', 1)] + [('R4-GRANT-20261201', 0)] * (len(spellings) - 1))
+        # inner spaces too: 'R4 GRANT 20261202' and 'r4grant20261202' are one act
+        self.grant(self.ws.pk, grant_ref='R4 GRANT 20261202')
+        self.assertIn('recorded for 0 practice(s); 1 already granted', self.grant(self.ws.pk, grant_ref='r4grant20261202'))
+        self.assertEqual(len(self.bonuses()), 2)  # and another reference still grants again
+
     def test_nothing_is_granted_while_billing_is_off(self):
         with override_settings(BILLING=billing.OFF), self.assertRaisesMessage(CommandError, 'Billing is off'):
             self.grant(self.ws.pk)
