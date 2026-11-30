@@ -32,7 +32,7 @@ from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_billing_api import (S0_7_PHRASE, BillingCase, ConcurrentCase, FakeAccount, FakeEntry, FakeRequest,
                                     utc)
-from tests.test_billing_csv import LINE_BREAK_NAMES, live_when_read_with_semicolons
+from tests.test_billing_csv import LINE_BREAK_NAMES, live_when_read_with_semicolons, records_read
 from tests.test_frontend import PLAIN_STATIC
 
 Round = models.CodingRound
@@ -1046,10 +1046,18 @@ class ExportTests(ConsoleCase):
             models.User.objects.filter(pk=asker.pk).update(display_name=name)
             asker.refresh_from_db()
             self.fake.request_funds(theirs, amount_cents=4000, by=asker, client_key=uuid.uuid4())
+        # round 4, BS-r4-2-1: two bonuses through the console's own act, the newer one's Requested by - the record's last
+        # cell - quoted and ending with ';': written as it was, a ';' reader opened a cell at its closing quote that ran
+        # through the line break into the older bonus's record ('\r\n...': live, and two records read as one)
+        for requested_by in ('Ben Ortiz', 'Ann Lee, front desk;'):
+            self.assertBack(self.act('bonus', **bonus_form(requested_by=requested_by)), 'done', 'bonus')
         text = self.console.get('/ops/billing/export.csv').content.decode('utf-8')
-        self.assertIn("Synthetic practice;'=1+1;x", text)  # the control: the name is in the file, inert
-        self.assertIn('Funds requested: $40.00, asked by Dr. Ann =1+1;', text)  # and each asker, on one line
         self.assertEqual(live_when_read_with_semicolons(text), [])
+        self.assertEqual(records_read(text, ';'), records_read(text, ','))
+        self.assertEqual(records_read(text, ','), 1 + 1 + len(LINE_BREAK_NAMES) + 2)
+        self.assertIn("Synthetic practice;'=1+1;x", text)  # the control: the name is in the file, inert
+        self.assertIn("Funds requested: $40.00, asked by Dr. Ann =1+1;'", text)  # and each asker, on one line
+        self.assertIn(""",16.00,,32.00,"Ann Lee, front desk;'"\r\n""", text)  # and the record's last cell, inert
 
 
 HOLD = 1.5  # seconds a first send is held inside lane BC's writer, its row written and not yet committed

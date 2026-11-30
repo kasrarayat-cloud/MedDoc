@@ -57,6 +57,23 @@ def live_when_read_with_semicolons(text) -> list:
     return found
 
 
+def records_read(text, delimiter) -> int:
+    """How many records a reader splitting ``text`` on ``delimiter`` reads (Python's csv, honouring a quote only as a
+    field's first character). Round 4, BS-r4-2-1: a ';' reader that opens a quoted cell at the writer's closing quote -
+    a quoted cell whose text ends with ';' - runs it past the record's line break and reads two records as one, which
+    live_when_read_with_semicolons never sees; a file read with ';' must give as many records as read with ','."""
+    return sum(1 for _row in csv.reader(io.StringIO(text, newline=''), delimiter=delimiter))
+
+
+# round 4, BS-r4-2-1: cells whose ';' is followed by nothing but white space or quotes, to their end - each gets an
+# apostrophe after them, so the cell never ends at a ';' (or a ';' and a quote) where a ';' reader would open a cell at
+# the writer's closing quote
+ENDS_AT_A_SEMICOLON = {';': ";'", 'Ann Lee, front desk;': "Ann Lee, front desk;'",
+                       'Ann "front desk";': 'Ann "front desk";\'', 'x, y; ': "x, y; '", 'x, y;"': 'x, y;"\'',
+                       'x, y; "': 'x, y; "\'', 'x, y;\xa0': "x, y;\xa0'", 'x, y;""': 'x, y;""\'',
+                       'Thanks, Ann; ;': "Thanks, Ann; ;'"}
+
+
 class NeutralTests(SimpleTestCase):
     def test_a_cell_starting_with_a_formula_character_is_made_text(self):
         self.assertEqual(set(INERT), set(INJECTIONS))
@@ -75,16 +92,34 @@ class NeutralTests(SimpleTestCase):
         self.assertEqual(billing_api.neutral('x;"=1+1&";y'), 'x;"\'=1+1&";y')
         self.assertEqual(billing_api.neutral('a; =1;b;@c'), "a; '=1;b;'@c")
         self.assertEqual(billing_api.neutral('+1;-2'), "'+1;'-2")  # a cell that opens with one keeps its own apostrophe
-        for cell in ('Synthetic note; plain;x', 'Synthetic note;x=1;y', 'A-b;c', 'a;b', ';', 'x; ;y'):
+        # (';' alone left this list in round 4, BS-r4-2-1: a ';' that ends a cell gets an apostrophe after it)
+        for cell in ('Synthetic note; plain;x', 'Synthetic note;x=1;y', 'A-b;c', 'a;b', 'x; ;y', 'x;"y', 'x; y'):
             with self.subTest(cell=cell):
                 self.assertEqual(billing_api.neutral(cell), cell)
+
+    def test_a_semicolon_that_ends_a_cell_is_made_text_too(self):
+        # round 4, BS-r4-2-1: a quoted cell ending in ';' - "Ann Lee, front desk;" - was written ...,"Ann Lee, front
+        # desk;" CR LF, and a ';' reader, honouring a quote only as a cell's first character, opened a cell at the
+        # writer's closing quote that ran past the line break into the next record ('\r\n...', live by FORMULA_START,
+        # and two records read as one). A ';' followed by nothing but white space or quotes to the cell's end gets the
+        # apostrophe a formula after a ';' gets, so the cell after it is never a quoted one; read with ';', every file
+        # of such cells, last column or not, holds as many records as read with ',' and no live cell
+        for cell, inert in ENDS_AT_A_SEMICOLON.items():
+            for row in (['Synthetic', cell], [cell, '8.00']):  # the record's last cell, and a cell before an amount
+                with self.subTest(cell=cell, row=row):
+                    self.assertEqual(billing_api.neutral(cell), inert)
+                    text = billing_api.csv_bytes(('a', 'b'), [[billing_api.neutral(value) if value != '8.00' else value
+                                                               for value in row]] * 2 + [['next', 'record']]).decode()
+                    self.assertEqual(live_when_read_with_semicolons(text), [])
+                    self.assertEqual((records_read(text, ';'), records_read(text, ',')), (4, 4))
 
     def test_a_line_break_or_a_tab_inside_a_cell_is_written_as_one_space(self):
         # round 3, BS-r3-2-0: a ';' reader honours a quote only as a cell's first character, so a line break inside a
         # quoted cell ends its record there and whatever follows opens the next one; a tab opens a cell neutral() would
         # call live. Every run of them is one space, then the rules above apply; no cell keeps one
-        for cell, inert in (('Dr. Ann\n=1+1;', 'Dr. Ann =1+1;'), ('Dr. Bea\r\n=1+1;', 'Dr. Bea =1+1;'),
-                            ('Dr. Cy\n\t=1+1;', 'Dr. Cy =1+1;'), ('Dr. Di;\t=1+1', "Dr. Di; '=1+1"),
+        # (round 4, BS-r4-2-1: the three that end with ';' now end with ";'")
+        for cell, inert in (('Dr. Ann\n=1+1;', "Dr. Ann =1+1;'"), ('Dr. Bea\r\n=1+1;', "Dr. Bea =1+1;'"),
+                            ('Dr. Cy\n\t=1+1;', "Dr. Cy =1+1;'"), ('Dr. Di;\t=1+1', "Dr. Di; '=1+1"),
                             ('x;\tplain', 'x; plain'), ('Dr. Ed\r@SUM(1)', 'Dr. Ed @SUM(1)'), ('a\r\n\r\nb', 'a b'),
                             ('\n\n=1+1', "' =1+1")):
             with self.subTest(cell=cell):
@@ -158,12 +193,16 @@ class ActivityCsvTests(BillingCase):
         account = self.account()
         # round 3, BS-r3-2-0: and the titles that open with a line break, and askers named with one inside
         titles = SEMICOLON_TITLES + ('Synthetic note; plain;x',) + tuple(title for title in INJECTIONS if title[0] in '\r\n')
+        # round 4, BS-r4-2-1: and quoted cells that end with ';' - a title in the Document column, a note in What
+        titles += ('Synthetic, note;', 'Synthetic "quoted" note;')
         for number, title in enumerate(titles):
             enc = self.document('placeholder')
             models.Encounter.objects.filter(pk=enc.pk).update(title=title)
             self.fake.charge(account, enc, at=utc(2026, 11, 1, 1, number))
         self.fake.entry(account, billing.BONUS, amount=800, at=utc(2026, 11, 1, 2), reason='goodwill',
                         note='With our apologies;=1+1')
+        self.fake.entry(account, billing.BONUS, amount=800, at=utc(2026, 11, 1, 2, 30), reason='goodwill',
+                        note='Thanks, Ann;')
         for name in LINE_BREAK_NAMES:
             asker = r.f.member(self.ws, role=models.Membership.OWNER)
             models.User.objects.filter(pk=asker.pk).update(display_name=name)  # as provision stores it
@@ -172,7 +211,13 @@ class ActivityCsvTests(BillingCase):
         response = self.owner_client.get(URL)
         text = response.content.decode('utf-8')
         self.assertEqual(live_when_read_with_semicolons(text), [])
-        self.assertIn('Funds requested: $40.00, asked by Dr. Ann =1+1;', text)  # the control: each name is there, inert
+        # round 4, BS-r4-2-1: read with ';', the file holds as many records as read with ',' - no quoted cell a ';'
+        # reader opens runs past a line break into the next record
+        self.assertEqual(records_read(text, ';'), records_read(text, ','))
+        self.assertEqual(records_read(text, ','), 1 + len(titles) + 2 + len(LINE_BREAK_NAMES))
+        self.assertIn("Funds requested: $40.00, asked by Dr. Ann =1+1;'", text)  # the control: each name is there, inert
+        self.assertIn("Bonus from CPT Studio: A goodwill bonus. Thanks, Ann;'", [row[1] for row in table(response)])
+        self.assertIn("Synthetic, note;'", [row[2] for row in table(response)])
         self.assertEqual(text.count('Funds requested: $40.00, asked by Dr. '), len(LINE_BREAK_NAMES))
         self.assertIn("Colonoscopy;'=cmd|' /C calc'!A0;note", text)  # the control: the vector is in the file, inert
         self.assertIn('Synthetic note; plain;x', [row[2] for row in table(response)])  # a plain ';' is left as it was

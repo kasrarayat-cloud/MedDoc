@@ -138,8 +138,10 @@ CSV_HEADER = ('When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Bala
 FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 # ... and a ';' inside a cell starts another cell where a spreadsheet's list separator is ';' (most continental
 # European locales), which honours a quote only as a cell's first character: a formula's character after a ';', past
-# any white space or quote, gets an apostrophe too (round 2, BS-r2-2-5)
-INNER_FORMULA = re.compile(r'(;[ \t\r\n\xa0"]*)(?=[=+\-@])')
+# any white space or quote, gets an apostrophe too (round 2, BS-r2-2-5) - and so does the end of the cell: a quoted
+# cell whose ';' has nothing after it but white space or quotes ended at the writer's closing quote, where a ';' reader
+# opened a quoted cell that ran past the record's line break into the next record (round 4, BS-r4-2-1)
+INNER_FORMULA = re.compile(r'(;[ \t\r\n\xa0"]*)(?=[=+\-@]|\Z)')
 # ... and a line break inside a quoted cell ends a ';' reader's record there, since that reader honours the quote only as
 # a cell's first character, so whatever follows opens the next record; a tab opens a cell FORMULA_START calls live.
 # Every run of tabs, carriage returns and line feeds in a text cell is written as one space before the rules above
@@ -252,8 +254,9 @@ def plain_amount(value) -> str:
 def neutral(cell) -> str:
     """A CSV cell a spreadsheet never reads as a formula (J3): written on one line, every run of tabs and line breaks
     one space (CELL_BREAKS), then a cell whose first character, or first after leading white space, is one of
-    FORMULA_START gets a leading apostrophe, and so does a formula's character after a ';' inside it (INNER_FORMULA),
-    for a spreadsheet that reads ';' as its list separator. Amounts are written by plain_amount and never pass here."""
+    FORMULA_START gets a leading apostrophe, and so does a formula's character after a ';' inside it, or the cell's end
+    after a ';' (INNER_FORMULA), for a spreadsheet that reads ';' as its list separator. Amounts are written by
+    plain_amount and never pass here."""
     text = INNER_FORMULA.sub(r"\1'", CELL_BREAKS.sub(' ', '' if cell is None else str(cell)))
     if text and (text[0] in FORMULA_START or text.lstrip(' \t\r\n ')[:1] in FORMULA_START[:4]):
         return "'" + text
