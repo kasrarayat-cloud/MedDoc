@@ -43,7 +43,8 @@
     <div class="side-end">
       <div class="who"><span class="avatar" aria-hidden="true">{{ user|ops_initials }}</span>
         <div><b>{{ user.label }}</b><span>Platform operator</span><br><a href="/account/">Account and password</a>
-          <form method="post" action="/logout/">{% csrf_token %}<button class="signout" type="submit">Sign out</button></form></div></div>
+          {# the one sign-out form, the first a page has: ops_session.js tells every console tab when it is submitted - the account page's "Sign out everywhere" submits it by its id (round 1, OP-r1-1-3) #}
+          <form method="post" action="/logout/" id="opsSignOut">{% csrf_token %}<button class="signout" type="submit">Sign out</button></form></div></div>
     </div>
   </aside>
   <label class="scrim-close" for="opsMenu" aria-hidden="true"></label>

@@ -61,6 +61,11 @@ SIGN_OUT_WITH_TOKEN = re.compile(r'<form method="post" action="/logout/"[^>]*><i
                                  r'name="csrfmiddlewaretoken" value="[^"]+">')
 # the admin host's account page's Back, as release 3 drew it and release 3.1's tests/test_account.py pins it (R4-8)
 CONSOLE_BACK = '<a class="meta-link" href="/ops/">Back</a>'
+# the frame's sign-out form's id: "Sign out everywhere" submits that form, so ops_session.js's own submit listener tells
+# every console tab of the session (round 1, OP-r1-1-3; ops_session.js is frozen, PLAN 3.9)
+SIGN_OUT_ID = 'opsSignOut'
+EVERYWHERE_BUTTON = (f'<button class="secondary" type="submit" form="{SIGN_OUT_ID}" formaction="/logout/everywhere">'
+                     'Sign out everywhere</button>')
 
 
 def text(response) -> str:
@@ -108,6 +113,9 @@ class FrameTests(ConsoleCase):
                 self.assertIn('action="/logout/"', menu)
                 # and it carries the CSRF token ops_session.js reads from it for its ping and its sign-out
                 self.assertRegex(menu, SIGN_OUT_WITH_TOKEN)
+                # and the id the account page's "Sign out everywhere" names to submit it (round 1, OP-r1-1-3)
+                self.assertEqual(body.count(f'id="{SIGN_OUT_ID}"'), 1)
+                self.assertIn(f'<form method="post" action="/logout/" id="{SIGN_OUT_ID}">', menu)
                 self.assertIn('<nav class="crumbs" aria-label="Where you are">', body)
                 self.assertIn('<span class="chip info">Synthetic data only</span>', body)
                 # the drawer's control comes before the side and the top bar it is read by (the ~ combinator)
@@ -487,6 +495,35 @@ class AccountPageTests(ConsoleCase):
         self.assertIn('id="requiredNotice"', body)
         self.assertNotIn(CONSOLE_BACK, body)
         self.assertNotIn('>Back</a>', body)  # no Back of any look while the change is required
+
+    def test_sign_out_everywhere_submits_the_frames_form_so_every_console_tab_is_told(self):
+        """Round 1 (OP-r1-1-3): ops_session.js tells this browser's other console tabs the session ended when the page's
+        first form[action="/logout/"] - the frame's - is submitted (its own submit listener; the file is frozen). Sign
+        out everywhere had a form of its own, so the other tabs heard nothing and kept an open document on screen until
+        their next ping. Its button now submits the frame's form to /logout/everywhere (form= and formaction=): the same
+        listener tells every tab, and without script the browser posts the frame form's token there. Its form owner is
+        read here by the HTML rule (a form= attribute names the form's id); a browser run of exactly these two attributes
+        is the round's verifier's (REPAIR.md)."""
+        body = text(self.ops.get('/account/'))
+        self.assertEqual(body.count(EVERYWHERE_BUTTON), 1)
+        owner = re.findall(rf'<form\b([^>]*\bid="{SIGN_OUT_ID}"[^>]*)>', body)
+        self.assertEqual(len(owner), 1)
+        self.assertIn('method="post"', owner[0])
+        self.assertIn('action="/logout/"', owner[0])
+        first = next(attrs for attrs in re.findall(r'<form\b([^>]*)>', body) if 'action="/logout/"' in attrs)
+        self.assertEqual(first, owner[0])  # the one ops_session.js listens on (querySelector takes the first)
+        # the server: the frame form's own token, posted from the console's own origin to /logout/everywhere, ends every
+        # session of the account - this one and another
+        elsewhere = ops.admin_client(self.operator_user)
+        self.assertEqual(elsewhere.get('/ops/').status_code, 200)
+        strict = ops.admin_client(self.operator_user, enforce_csrf_checks=True)
+        token = re.search(rf'<form method="post" action="/logout/" id="{SIGN_OUT_ID}"><input type="hidden" '
+                          r'name="csrfmiddlewaretoken" value="([^"]+)">', text(strict.get('/account/'))).group(1)
+        answer = strict.post('/logout/everywhere', {'csrfmiddlewaretoken': token},
+                             HTTP_ORIGIN=f'http://{settings.ADMIN_HOST}')
+        self.assertEqual((answer.status_code, answer['Location']), (302, '/login/'))
+        for client in (strict, elsewhere):
+            self.assertEqual(client.get('/ops/').status_code, 302)
 
     def test_back_is_release_3s_own_link_on_the_page_and_its_confirmation(self):
         """Round 1 (OP-r1-0-0) and the lead's R4-8: release 3.1's tests/test_account.py pins the admin host's Back as

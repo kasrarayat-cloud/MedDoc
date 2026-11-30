@@ -26,7 +26,8 @@
   <p class="muted">You are signed out after {{ idle_minutes }} minutes without activity, and a session of the console lasts {{ cap_hours }} hour{{ cap_hours|pluralize }} at most.</p>
   <form class="inline" method="post" action="/logout/everywhere" id="everywhereForm">{% csrf_token %}
     <p class="muted">Signed in somewhere you no longer are? Sign out everywhere ends every session of this account, this one included.</p>
-    <button class="secondary" type="submit">Sign out everywhere</button>
+    {# the button submits the frame's sign-out form (its id) to /logout/everywhere, so ops_session.js's own submit listener tells every console tab of this session at once, as the doctors' page tells its tabs; without script the browser posts that form's token there (round 1, OP-r1-1-3) #}
+    <button class="secondary" type="submit" form="opsSignOut" formaction="/logout/everywhere">Sign out everywhere</button>
   </form>
 </section>
 {# Back as release 3 drew it - its class and word, which release 3.1's tests/test_account.py pins on this host (the lead's R4-8; round 1, OP-r1-0-0) - to the console, never while a change is required #}
