@@ -339,6 +339,30 @@ class ActTests(ConsoleCase):
         self.assertEqual([call for call in self.writes() if call[0] == 'refund_document' and call[2] == foreign_charge.pk],
                          [])
 
+    def test_a_refunds_nonce_is_read_for_its_form_and_a_refund_is_once_per_charge(self):
+        # round 1, BS-r1-1-0: CONTRACT M keys a refund by its charge (refund:<entry>), never by the form's nonce, so the
+        # nonce is checked for its form only - a refund form sent again naming another charged document refunds that
+        # document too, once (an act the operator chose, behind the key, with its reason and Requested by), and the
+        # same document is never refunded twice
+        account = self.account()
+        first, second = self.document('Synthetic refund one'), self.document('Synthetic refund two')
+        charges = [self.fake.charge(account, first), self.fake.charge(account, second)]
+        nonce = str(uuid.uuid4())
+        form = {'reason': 'review_failed', 'requested_by': 'Grace', 'nonce': nonce}
+        self.assertBack(self.act('refund', document=str(first.pk), **form), 'done', 'refund')
+        self.assertBack(self.act('refund', document=str(second.pk), **form), 'done', 'refund')
+        self.act('refund', document=str(first.pk), **form)  # lane BC answers it as a replay, the fake as 'refunded'
+        refunds = FakeEntry.objects.filter(kind=billing.REFUND)
+        self.assertEqual(sorted(refunds.values_list('refund_of_id', flat=True)), sorted(charge.pk for charge in charges))
+        self.assertFalse(FakeEntry.objects.filter(idem_key=f'nonce:{nonce}').exists())  # the nonce keys no row
+        for bad in ('', 'not-a-uuid', nonce[:-1], None):
+            with self.subTest(nonce=bad):
+                sent = {key: value for key, value in form.items() if key != 'nonce' or bad is not None}
+                if bad is not None:
+                    sent['nonce'] = bad
+                self.assertBack(self.act('refund', document=str(second.pk), **sent), 'error', 'form')
+        self.assertEqual(refunds.count(), 2)
+
     def test_amounts_are_read_as_exact_cents(self):
         for index, (typed, cents) in enumerate((('80', 8000), ('80.00', 8000), ('0.01', 1), ('1234567.89', 123456789),
                                                 (' 8.50 ', 850))):

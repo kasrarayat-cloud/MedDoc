@@ -22,15 +22,17 @@ release 3 had no such address), reading and recording nothing, and both fragment
 
 Every act: POST, the console's CSRF check, studio.second_factor.requires_recent_second_factor() (the key within five
 minutes; the step-up redirect, the form not sent again), "Requested by" (studio.console's rule: at most 120 characters,
-never shown to the practice), a reason from its fixed list for a bonus, a refund and a credit limit (a payment's is
-how it was received; a change of method has none - CONTRACT P2 gives none, nor does the design), and a guard against
-the form sent again. For a payment, a bonus and a credit limit that guard is the form's nonce, which lane BC's writer
-keys its row by (CONTRACT section M: nonce:<uuid>): a nonce that already has a row is refused here as "already sent"
-and writes nothing. A refund is once per charge (lane BC's 'refunded'). A change of method carries the number of
-changes of the method its page was drawn after: a form sent again once the method has changed since - its owner
-switching back meanwhile included - is refused as out of date ('form'; round 1, BS-r1-0-1), and a change to the method
-in force is refused ('same_method'). A closed practice's account is read-only. Each act answers 303 back to the account's page with ?done=<code> or ?error=<code> - fixed words, never text
-in an address. Lane BC's writers write each act's row and its audit event (CONTRACT P2); this module writes none itself.
+never shown to the practice), a reason from its fixed list for a bonus, a refund and a credit limit (a payment's is how
+it was received; a change of method has none - CONTRACT P2 gives none, nor does the design), and a guard against the
+form sent again. For a payment, a bonus and a credit limit that guard is the form's nonce, which lane BC's writer keys
+its row by (CONTRACT section M: nonce:<uuid>): a nonce that already has a row is refused here as "already sent" and
+writes nothing. A refund's nonce is read for its form only: CONTRACT M keys a refund by its charge (refund:<entry>),
+never by the nonce, so a refund is once per charge (lane BC's 'refunded'; round 1, BS-r1-1-0). A change of method
+carries the number of changes of the method its page was drawn after: a form sent again once the method has changed
+since - its owner switching back meanwhile included - is refused as out of date ('form'; round 1, BS-r1-0-1), and a
+change to the method in force is refused ('same_method'). A closed practice's account is read-only. Each act answers 303
+back to the account's page with ?done=<code> or ?error=<code> - fixed words, never text in an address. Lane BC's writers
+write each act's row and its audit event (CONTRACT P2); this module writes none itself.
 
 Every page is recorded before it is built (studio.read_audit; the console's _fail_closed answers 503 when it cannot be),
 names documents by reference only - never a title, a file name or anything of a document's content - and shows the
@@ -521,7 +523,10 @@ def bonus(request, workspace_id):
 @requires_recent_second_factor()
 def refund(request, workspace_id):
     """The refund of one charged document of this practice (named by its id), a reason from its list, Requested by and
-    the form's nonce; once per charge (lane BC refuses a second: 'refunded')."""
+    the form's nonce, which is read for its form only (round 1, BS-r1-1-0): CONTRACT M keys a refund by its charge,
+    refund:<entry>, so the same form sent again naming another charged document refunds that document too, once, and
+    the nonce keys no row. Once per charge: lane BC answers the same refund sent again with its first row and refuses
+    any other refund of that charge ('refunded')."""
     def act(workspace):
         requested_by = _requested_by(request)
         reason = _choice(request, 'reason', billing.REFUND_REASONS, 'reason')
