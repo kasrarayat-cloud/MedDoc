@@ -222,9 +222,11 @@ class TemplatePolicyTests(SimpleTestCase):
         names = owned_templates()
         self.assertIn('ops_base.html', names)
         self.assertNotIn('ops_password.html', names)
+        styles = {}
         for name in names:
             with self.subTest(name=name):
                 source = (TEMPLATES / name).read_text(encoding='utf-8')
+                styles[name] = re.findall(r'(?is)<style\b[^>]*>(.*?)</style>', source)
                 audit = _audit(source)
                 self.assertFalse(audit.inline_script)
                 self.assertEqual(audit.handlers, [])
@@ -235,6 +237,16 @@ class TemplatePolicyTests(SimpleTestCase):
                 # the one outside address any console page names is the doctors' sign-in, on the sign-in page
                 outside = [value for value in audit.external if value != 'https://cpt.quillmd.com/login/']
                 self.assertEqual(outside, [])
+                # nor does a <style> block load or name anything outside (_audit reads attributes and scripts only:
+                # round 1's OP-r1-1-1): no @import, no address, no protocol-relative one, a url() only by the static tag
+                # (ops_base.html's four fonts)
+                for block in styles[name]:
+                    self.assertNotRegex(block, r'(?i)@import|https?:|//')
+                    self.assertEqual(re.findall(r'(?i)url\((?!"\{% static \')', block), [])
+        # the scan reads the real blocks, so it can fail: the frame's one block with its four fonts by the static tag,
+        # and the 404 page's inline rules
+        self.assertEqual([len(re.findall(r'url\("\{% static \'', block)) for block in styles['ops_base.html']], [4])
+        self.assertEqual(len(styles['ops_error_404.html']), 1)
 
 
 # --- the pages before the console, and the 404 ----------------------------------------------------------------------
@@ -315,8 +327,10 @@ class NotFoundPageTests(r.CustomerCase, TestCase):
         self.assertEqual(unknown.content, anonymous.content)
         body = text(unknown)
         self.assertIn('<h1>Page not found</h1>', body)
+        # it loads nothing: no script, link or source, and its inline rules import nothing and name no address (round 1,
+        # OP-r1-1-1: the rules are inside a <style> block no attribute check reads)
         for absent in ('no-such-page-zz', '/ops', 'console', 'operator', 'csrfmiddlewaretoken', self.reviewer.username,
-                       '<script', '<link', 'src='):
+                       '<script', '<link', 'src=', '@import', 'url(', 'http'):
             with self.subTest(absent=absent):
                 self.assertNotIn(absent, body.lower() if absent.islower() else body)
 
