@@ -613,6 +613,17 @@ def _owner(membership) -> bool:
     return bool(membership.active) and membership.role == models.Membership.OWNER
 
 
+def _still_owner(membership) -> bool:
+    """Whether ``membership`` is still an active owner's, read again once an act holds the account's lock - as
+    studio.api's _set_member_access judges its owner again under its lock (round 3, BS-r3-0-0): an owner whose access
+    another owner turned off, whom CPT Studio made another role, or whose account CPT Studio switched off while the act
+    waited for the lock is refused, and nothing is written. A plain read (under READ COMMITTED it sees every change
+    committed during the wait), never a lock on the membership: a practice's disposal locks its workspace and then
+    writes its memberships, so a BillingAccount -> Membership lock order would meet it head on."""
+    return models.Membership.objects.filter(pk=membership.pk, active=True, role=models.Membership.OWNER,
+                                            user__is_active=True).exists()
+
+
 @require_GET
 @api_view
 @read_audit.phi_read(read_audit.MEMBER_BILLING)
@@ -687,7 +698,9 @@ def funds_request(request):
     The amount of a new request is lane BS's rule, checked before lane BC is asked anything - neither its account nor
     its writer (round 1, BS-r1-1-5). The attempt's request is looked for again under the account's lock, the lock lane
     BC's writer takes first, so a second POST of one attempt sent while the first is in flight waits for the first's
-    commit and answers its request with 200, never a second 201 (round 1, BS-r1-1-2)."""
+    commit and answers its request with 200, never a second 201 (round 1, BS-r1-1-2). The owner is judged again under
+    that lock too (_still_owner; round 3, BS-r3-0-0): an owner who lost the practice while the request waited for it is
+    refused 403, and nothing is written."""
     _on()
     membership = active_membership(request.user)
     if not _owner(membership):
@@ -702,6 +715,8 @@ def funds_request(request):
     amount = None if earlier is not None else _amount_asked(data.get('amount_cents'))
     with transaction.atomic():  # the account's lock first (CONTRACT P2): one attempt's POSTs are judged in turn
         account = billing.account_for(membership.workspace, create=True, lock=True)
+        if not _still_owner(membership):  # the owner again, under the lock (round 3, BS-r3-0-0)
+            raise ApiError(403, OWNERS_FUNDS)
         if earlier is None:
             earlier = attempt.first()
         if earlier is not None:  # the same attempt again: its request, never a second one
@@ -745,7 +760,8 @@ def method(request):
     recorded, a higher limit, the tier's limit again); an owner's switch would otherwise end it alone. The console's
     switch stays the operator's decision, and a switch to a prepaid balance is never held. Judged and made under the
     account's lock, the lock every writer of lane BC's takes first, so nothing lands between the check and the
-    switch."""
+    switch - the owner judged again under it too (_still_owner; round 3, BS-r3-0-0: an owner who lost the practice
+    while the switch waited for the lock is refused 403, and nothing is written)."""
     _on()
     membership = active_membership(request.user)
     if not _owner(membership):
@@ -755,6 +771,8 @@ def method(request):
         raise ApiError(400, METHOD_UNKNOWN)
     with transaction.atomic():  # the account's lock first (CONTRACT P2): judged and switched in one moment
         account = billing.account_for(membership.workspace, create=True, lock=True)
+        if not _still_owner(membership):  # the owner again, under the lock (round 3, BS-r3-0-0)
+            raise ApiError(403, OWNERS_METHOD)
         if membership.workspace.closed_at is not None:  # a closed practice's terms change by no act (lane BC's too)
             raise ApiError(409, CLOSED)
         if wanted == billing.MONTHLY and (account.credit_limit_cents is not None or (

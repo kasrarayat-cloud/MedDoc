@@ -1397,3 +1397,131 @@ class MethodLockTests(ConcurrentCase):
         self.assertEqual((answers['owner'].status_code, answers['owner'].json()['billing']['method']),
                          (200, billing.MONTHLY))
         self.assertEqual(FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count(), 1)
+
+
+class OwnerRaceTests(ConcurrentCase):
+    """Round 3, BS-r3-0-0 (A16, A17; R4-6.7: only a practice's owners act on its money): an owner's act waits for the
+    account's lock - held by a writer, as an upload's check holds it until the upload commits - while the owner loses the
+    practice and that commits: another owner turns their access off, CPT Studio makes them a viewer, or CPT Studio
+    switches their account off. The act is judged again once it holds the lock, as studio.api's _set_member_access
+    judges its owner: 403 with nothing written and lane BC never asked, never the act of someone no longer an owner."""
+    ACTS = {'method': ('/api/billing/method', billing_api.OWNERS_METHOD),
+            'funds': ('/api/billing/funds-request', billing_api.OWNERS_FUNDS)}
+
+    def setUp(self):
+        super().setUp()
+        self.other_owner = r.f.member(self.ws, role=OWNER)
+        self.account = self.fake.account_for(self.ws, create=True)  # prepaid, as the first billing read makes it
+        self.mine = models.Membership.objects.get(user=self.owner, workspace=self.ws)
+
+    def waiting_for_the_account(self) -> list:
+        """The statements of this test database's other connections that wait for the account's row lock."""
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT query FROM pg_stat_activity WHERE datname = current_database() "
+                           "AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()")
+            return [query for (query,) in cursor.fetchall()
+                    if FakeAccount._meta.db_table in query and 'FOR UPDATE' in query]
+
+    def turned_off(self):
+        """Another owner turns the owner's access to the practice off (studio.api's member access act)."""
+        response = self.client_for(self.other_owner).post(f'/api/members/{self.owner.pk}/access',
+                                                          data=json.dumps({'active': False}),
+                                                          content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def made_a_viewer(self):
+        """What the console's change of role commits: the membership's role, in its own transaction."""
+        self.assertEqual(models.Membership.objects.filter(pk=self.mine.pk).update(role=models.Membership.VIEWER), 1)
+
+    def switched_off(self):
+        """What the console's access off everywhere commits: the account's is_active."""
+        self.assertEqual(models.User.objects.filter(pk=self.owner.pk).update(is_active=False), 1)
+
+    def race(self, act, demote):
+        """The owner's ``act`` sent while another connection holds the account's row lock; once the act is seen waiting
+        for it, ``demote`` (None: nothing) runs and commits; once the act is seen still waiting, the lock is released.
+        The act's answer."""
+        url, _refusal = self.ACTS[act]
+        body = ({'method': billing.MONTHLY} if act == 'method'
+                else {'amount_cents': 8000, 'client_key': str(uuid.uuid4())})
+        client, held, release, answers = self.client_for(self.owner), threading.Event(), threading.Event(), {}
+
+        def hold():
+            with transaction.atomic():  # every writer's first statement (lane BC's _locked, check_upload, settle)
+                FakeAccount.objects.select_for_update().get(pk=self.account.pk)
+                held.set()
+                release.wait(30)
+
+        def send():
+            return client.post(url, data=json.dumps(body), content_type='application/json')
+
+        def started(name, function):
+            def run():
+                try:
+                    answers[name] = function()
+                except BaseException as exc:  # re-raised in the test's own thread below
+                    answers[name] = exc
+                finally:
+                    connection.close()  # this thread's connection only
+            thread = threading.Thread(target=run, name=name)
+            thread.start()
+            return thread
+        threads = [started('holder', hold)]
+        try:
+            self.assertTrue(held.wait(10), "the holder never took the account's lock")
+            threads.append(started('act', send))
+            deadline = time.monotonic() + 15
+            while not self.waiting_for_the_account() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertTrue(self.waiting_for_the_account(), "the act never waited for the account's lock")
+            if demote is not None:
+                demote()
+                self.assertTrue(self.waiting_for_the_account(), "the act stopped waiting before the lock's release")
+        finally:
+            release.set()
+            for thread in threads:
+                thread.join(30)
+        self.assertFalse(any(thread.is_alive() for thread in threads), 'a thread did not finish')
+        for name in ('holder', 'act'):
+            if isinstance(answers.get(name), BaseException):
+                raise answers[name]
+        return answers['act']
+
+    def refused(self, act, demote):
+        answer = self.race(act, demote)
+        self.assertEqual((answer.status_code, answer.json()), (403, {'error': self.ACTS[act][1], 'details': {}}))
+        self.assertEqual(FakeEntry.objects.filter(kind__in=(billing.METHOD_CHANGED, billing.FUNDS_REQUESTED)).count(),
+                         0)
+        self.assertEqual((FakeRequest.objects.count(), FakeAccount.objects.get(pk=self.account.pk).method),
+                         (0, billing.PREPAID))
+        self.assertEqual([call for call in self.fake.calls if call[0] in ('change_method', 'request_funds')], [])
+        self.assertFalse(models.AuditEvent.objects.filter(
+            event__in=('billing.method_changed', 'billing.funds_requested')).exists())
+
+    def test_a_switch_waiting_for_the_lock_is_refused_once_another_owner_turned_its_owner_off(self):
+        self.refused('method', self.turned_off)
+
+    def test_a_switch_waiting_for_the_lock_is_refused_once_its_owner_was_made_a_viewer(self):
+        self.refused('method', self.made_a_viewer)
+
+    def test_a_switch_waiting_for_the_lock_is_refused_once_its_owners_account_was_switched_off(self):
+        self.refused('method', self.switched_off)
+
+    def test_a_request_to_add_funds_waiting_for_the_lock_is_refused_once_another_owner_turned_its_owner_off(self):
+        self.refused('funds', self.turned_off)
+
+    def test_a_request_to_add_funds_waiting_for_the_lock_is_refused_once_its_owner_was_made_a_viewer(self):
+        self.refused('funds', self.made_a_viewer)
+
+    def test_a_request_to_add_funds_waiting_for_the_lock_is_refused_once_its_owners_account_was_switched_off(self):
+        self.refused('funds', self.switched_off)
+
+    def test_an_act_that_waits_for_the_lock_by_an_owner_who_stays_one_is_made(self):
+        # the control: the same waits with no demotion - the request (on the prepaid account), then the switch
+        asked = self.race('funds', None)
+        self.assertEqual(asked.status_code, 201, asked.content)
+        switched = self.race('method', None)
+        self.assertEqual((switched.status_code, switched.json()['billing']['method'],
+                          switched.json()['billing']['can_act']), (200, billing.MONTHLY, True))
+        self.assertEqual((FakeRequest.objects.count(), FakeEntry.objects.filter(kind=billing.METHOD_CHANGED).count()),
+                         (1, 1))
