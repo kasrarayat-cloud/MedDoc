@@ -10078,6 +10078,72 @@ test('R4 (CU): the record bundle downloads the export dialog\'s document through
   assert.match(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'), /<button type="button" class="button secondary" data-action="bundle">[^<]*<svg aria-hidden="true"><use href="#i-download"\/><\/svg>Download the record bundle<\/button>/);
 });
 
+test('R4 (CU): the record bundle waits while a file is made or the latest loads, and while it is made every option waits and the status names it (CU-r1-0-6)', async () => {
+  const session = fixture('session.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${ready.id}`;
+  const bundleOf = element => element('#exportDialog [data-action="bundle"]');
+  const open = serial => Object.assign(app.state, { session, doc: ready, route: { name: 'doc', id: ready.id }, routeSerial: serial, docKey: '', viewerKey: app.viewerKey(ready) });
+  const pdf = { id: 'f6100000-0000-4000-8000-0000000000c1', kind: 'draft', fmt: 'pdf', filename: 'CPT-Studio-draft-r1-20261130T091500.pdf',
+    generated_at: '2026-11-30T09:15:00Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000c1/download', current: true };
+  const bundles = calls => calls.filter(call => call.url === `${address}/bundle`).length;
+  // a PDF being made: the bundle waits with the options, and asks nothing
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: pdf }] }, async ({ calls, element }) => {
+    const reply = global.fetch;
+    const held = [];
+    global.fetch = (url, init = {}) => {
+      const answer = reply(url, init);
+      return init.method === 'POST' ? new Promise(resolve => { held.push(() => resolve(answer)); }) : answer;
+    };
+    open(601);
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'draft', exportFmt: 'pdf' });
+    await settle(() => held.length === 1);
+    assert.equal(bundleOf(element).disabled, true, 'the bundle waits while a file is made');
+    assert.equal(app.downloadBundle(bundleOf(element)), undefined);
+    assert.equal(bundles(calls), 0);
+    held[0]();
+    await settle(() => calls.some(call => call.download));
+    assert.equal(bundleOf(element).disabled, false, 'offered again once the file is made');
+  });
+  // the latest loading after a refused download: the bundle waits with the options, and asks nothing
+  await withPage({ answers: [
+    { match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 409, body: { error: 'This coding review has changed. Reload to see the latest.', details: {} } },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: ready },
+  ] }, async ({ calls, element }) => {
+    const holds = holdReads(address);
+    open(602);
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'draft', exportFmt: 'pdf' });
+    await settle(() => holds.length === 1);
+    click('[data-action]', { action: 'export' });
+    assert.equal(element('#exportStatus').textContent, app.LOADING_LATEST_TEXT);
+    assert.equal(bundleOf(element).disabled, true, 'the bundle waits while the latest loads');
+    assert.equal(app.downloadBundle(bundleOf(element)), undefined);
+    holds[0]();
+    await settle(() => app.state.exporting?.loading === false);
+    assert.equal(bundleOf(element).disabled, false);
+    assert.equal(bundles(calls), 0);
+  });
+  // the bundle being made: every option waits and the status says so; then they come back
+  await withPage({ answers: [{ match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${ready.id}.zip"` } }] }, async ({ calls, element }) => {
+    const holds = holdReads(`${address}/bundle`);
+    open(603);
+    click('[data-action]', { action: 'export' });
+    const running = app.downloadBundle(bundleOf(element));
+    await settle(() => holds.length === 1);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled, busy]) => [kind, disabled, busy]), [['draft', true, false], ['approved', true, false]]);
+    assert.equal(element('#exportStatus').textContent, 'Your record bundle is being prepared. The download starts when it is ready.');
+    assert.equal(app.generateReport('draft', 'pdf'), undefined, 'and no PDF starts beside it');
+    assert.equal(calls.filter(call => call.method === 'POST').length, 0);
+    holds[0]();
+    await running;
+    assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [`cpt-studio-document-${ready.id}.zip`]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]]);
+    assert.equal(element('#exportStatus').textContent, app.exportStatusText(ready));
+  });
+});
+
 test('R4 (CU): the upload sends a title when one is given; changing it is a new attempt', async () => {
   const file = new File(['synthetic'], 'note.txt', { type: 'text/plain' });
   const base = { paste: false, file, serviceDate: '', insurance: 'unknown', attested: true };

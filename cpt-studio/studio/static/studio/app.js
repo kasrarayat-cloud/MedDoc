@@ -2023,7 +2023,7 @@ const GROUP_LABEL_IDS = { draft: 'exportDraftLabel', approved: 'exportApprovedLa
 // a download's format as the list of earlier downloads names it (earlier releases also made CSV and TXT), and as the
 // dialog's sentences name the file being made
 const FORMAT_LABELS = { pdf: 'PDF', csv: 'CSV', txt: 'TXT' };
-const FILE_WORDS = { pdf: 'PDF' };
+const FILE_WORDS = { pdf: 'PDF', zip: 'record bundle' };
 const PREPARING_PDF = 'Preparing PDF…';
 // One gesture makes one file: once a file is made its option waits (unavailable) at least this long, and until the
 // dialog has been drawn from the document read again; a double click's second click is not a choice at all (onClick).
@@ -4859,20 +4859,30 @@ function startTheme() {
   window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', showThemeSwitch);
 }
 
-// The record bundle (release 1's D2) of the export dialog's document; a refusal is said in the dialog.
+// The record bundle (release 1's D2) of the export dialog's document: a file the dialog makes, as a PDF is - it waits
+// while another is made or the latest loads, and while it is made every option waits and the status names it; a
+// refusal is said in its own document's dialog, else as a notice.
 function downloadBundle(button) {
-  const encounter = state.exporting?.encounter;
-  if (!encounter || !UUID.test(encounter)) return undefined;
+  const exporting = state.exporting;
+  const encounter = exporting?.encounter;
+  if (!encounter || !UUID.test(encounter) || exporting.loading || state.making) return undefined;
   return guarded('bundle', async () => {
+    state.making = { encounter, kind: 'bundle', fmt: 'zip' };
+    exporting.ready = false;
     setBusy(button, true);
+    drawExportOptions();
+    $('#exportStatus').textContent = preparingText('zip');
     hideError('exportError');
     try {
       await saveDownload(`/api/encounters/${encodeURIComponent(encounter)}/bundle`, '');
     } catch (error) {
-      if ($('#exportDialog')?.open) showError('exportError', error.message);
+      if ($('#exportDialog')?.open && state.exporting?.encounter === encounter) showError('exportError', error.message);
       else if (error.status !== 401) toast(error.message);
     } finally {
+      state.making = null;
       setBusy(button, false);
+      if (state.exporting) showExportStatus(dialogDoc(state.exporting));
+      drawExportOptions();
     }
   });
 }
@@ -5052,6 +5062,8 @@ function drawExportOptions(focus = null) {
     box.innerHTML = html;
     exporting.drawn = html;
   }
+  const bundle = $('#exportDialog [data-action="bundle"]');  // release 4: it waits with the options
+  if (bundle) bundle.disabled = Boolean(waits);
   const target = held || (lost ? focus : null);
   if (target) $$('#exportOptions [data-export-kind]').find(item => item.dataset.exportKind === target[0] && item.dataset.exportFmt === target[1] && !item.disabled)?.focus({ preventScroll: true });
 }
@@ -5208,7 +5220,7 @@ function saveLinked(link) {
 // latest, make nothing.
 function generateReport(kind, fmt) {
   const exporting = state.exporting;
-  if (!exporting || exporting.round === null || exporting.loading) return undefined;
+  if (!exporting || exporting.round === null || exporting.loading || state.making) return undefined;  // one file at a time
   const made = state.made;
   if (made && made.encounter === exporting.encounter && made.kind === kind && made.fmt === fmt) return undefined;
   let refused = false;
