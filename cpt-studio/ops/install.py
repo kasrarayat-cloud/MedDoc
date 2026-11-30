@@ -3281,14 +3281,17 @@ def billing_mode(args) -> str:
     return mode
 
 
-def billing_settings_env(mode=None) -> dict[str, str]:
+def billing_settings_env(mode=None, price=None) -> dict[str, str]:
     """{'CPT_STUDIO_BILLING': mode, 'CPT_STUDIO_DOCUMENT_PRICE_CENTS': price}: the one mapping runtime_env writes into
     a container for billing - ``mode`` ('off' when not given) and the revision's price - and an app phase records in its
-    receipt as 'billing', so the receipt names exactly what its pair was started with."""
+    receipt as 'billing', so the receipt names exactly what its pair was started with. ``price``: the price mapping of
+    another revision (revision_billing_figures) - a switch-back's earlier pair is started with its own revision's price,
+    never this one's, which that revision's settings would read before their own default (round 3 of lane RL,
+    RL-r3-0-2); this revision's (billing_figures) when not given."""
     billed = mode or 'off'
     if billed not in BILLING_MODES:
         raise InstallError(f'The billing mode must be one of {", ".join(BILLING_MODES)}, not {billed!r}.')
-    return {BILLING_ENV: billed, **billing_figures()}
+    return {BILLING_ENV: billed, **(billing_figures() if price is None else price)}
 
 
 def feature_settings_env() -> dict[str, str]:
@@ -3304,7 +3307,7 @@ def feature_settings_env() -> dict[str, str]:
 
 
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
-                interpreter_file=False, coding=None, coding_file=False, billing=None):
+                interpreter_file=False, coding=None, coding_file=False, billing=None, price=None):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
     disabled, as in every one-shot - and a live one (or one in ``files``) with its credentials path. The interpreter is
     named with its mode (``interpreter``; disabled when not given, as in every one-shot), its credentials path when it
@@ -3315,7 +3318,8 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
     (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
     figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
-    (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env)."""
+    (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env:
+    this revision's, or ``price``, an earlier revision's own, which only a switch-back gives)."""
     values = {'CPT_STUDIO_DB_HOST': DB_CONTAINER, 'CPT_STUDIO_DB_PORT': '5432', 'CPT_STUDIO_DB_NAME': DB_NAME,
               'CPT_STUDIO_DB_USER': DB_USER, 'CPT_STUDIO_HTTPS': '1', 'CPT_STUDIO_TRUST_PROXY': '1',
               'CPT_STUDIO_PROVIDER_MODE': provider_mode, 'CPT_STUDIO_AUTHORIZATION_REF': authorization_ref}
@@ -3343,7 +3347,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
-    values.update(billing_settings_env(billing))  # release 4: billing's mode ('off' unless given) and the price
+    values.update(billing_settings_env(billing, price))  # release 4: billing's mode ('off' unless given) and the price
     flags = []
     for name, value in values.items():
         flags += ['-e', f'{name}={value}']
@@ -3351,7 +3355,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
 
 
 def service_args(role, image_id, revision, provider_mode, authorization_ref, participants=None, *, name=None,
-                 port=WEB_PORT, interpreter=None, coding=None, billing=None):
+                 port=WEB_PORT, interpreter=None, coding=None, billing=None, price=None):
     """docker run arguments for a long-running role; secrets arrive on stdin as an env-file. ``participants`` maps each
     harness participant to its mode (disabled when not given), ``interpreter`` is the interpreter's and ``coding`` the
     Fable coder's (each disabled when not given). A web is named ``name`` (the incoming web of a blue/green install:
@@ -3369,7 +3373,7 @@ def service_args(role, image_id, revision, provider_mode, authorization_ref, par
               '--log-opt', 'max-size=10m', '--log-opt', 'max-file=5', '--stop-timeout', str(STOP_SECONDS[role]),
               '--mount', f'type=volume,src={FILES_VOLUME},dst={STATE_DIR}', '--env-file', '/dev/stdin']
     environment = runtime_env(provider_mode, authorization_ref, credentials=live, participants=modes,
-                              interpreter=interpreting, coding=coder, billing=billing)
+                              interpreter=interpreting, coding=coder, billing=billing, price=price)
     if role == 'web':
         # The path, never the file (service_problems refuses a bind in a web). runtime_env gives every container the
         # same flags, and this revision's web reads none of these paths: only the worker sends, and the web never even
@@ -5842,6 +5846,35 @@ def has_billing(revision) -> bool:
                    quiet=True).returncode == 0 for path in BILLING_FILES)
 
 
+# Release 4 (round 3 of lane RL, RL-r3-0-2): the settings file a revision's price is read from, in its own tree
+SETTINGS_PATH = f'{APP}/cptstudio/settings.py'
+
+
+def revision_billing_figures(revision) -> dict[str, str]:
+    """billing_figures of ``revision``'s own cptstudio/settings.py, read from git with ast, nothing imported or run: the
+    price a switch-back's earlier pair is started with - its own revision's, as its own app phase gave it - never this
+    revision's, which that revision's settings would read before their own default (``_env`` is os.getenv(name,
+    default)), so a later revision with another price would charge the earlier pair's uploads at that price (round 3 of
+    lane RL, RL-r3-0-2). InstallError, before anything starts, when the revision is not a 40-character one, its file
+    cannot be read or parsed, or it gives no price billing_figures takes."""
+    if not SHA_RE.fullmatch(str(revision)):
+        raise InstallError(f'Cannot read the price of {str(revision)[:40]!r}: it is not a 40-character revision. '
+                           'Nothing was started or stopped.')
+    shown = run(['git', '-C', str(ROOT), 'show', f'{revision}:{SETTINGS_PATH}'], check=False, quiet=True)
+    if shown.returncode:
+        raise InstallError(f'Cannot read the price of {revision[:12]}: this checkout cannot read its '
+                           'cptstudio/settings.py. Nothing was started or stopped.')
+    try:
+        return billing_figures(shown.stdout.decode('utf-8'))
+    except (UnicodeDecodeError, SyntaxError, ValueError) as error:
+        raise InstallError(f'Cannot read the price of {revision[:12]}: its cptstudio/settings.py does not parse '
+                           f'({type(error).__name__}). Nothing was started or stopped.') from None
+    except InstallError as error:  # billing_figures' own sentence, which ends '; nothing was started.'
+        said = str(error).split('; nothing was started')[0]
+        raise InstallError(f'Cannot start {revision[:12]}\'s pair at its own price: its {said}. Nothing was started or '
+                           'stopped.') from None
+
+
 def disposal_counts(image_id, env_bytes) -> dict:
     """DISPOSAL_COUNTS in ``image_id`` (this revision's): {'closed': practices, 'destroyed': documents}. An answer it
     cannot judge raises, never read as none."""
@@ -7938,6 +7971,10 @@ def phase_switch_back(ctx) -> dict:
         raise InstallError(f'--billing {billed} names a mode the previous revision {prev_revision[:12]} does not run: its '
                            'tree has no studio/billing.py, so its pair reads no billing setting. Give --billing off, or '
                            'leave it out; nothing was started or stopped.')
+    # round 3 of lane RL (RL-r3-0-2): the earlier pair runs at its own revision's price, read from its own tree before
+    # anything starts (refused when it cannot be read) - never this revision's, which its settings would read before
+    # their own default. A mode other than off needs a revision with billing (refused above); off reads no price.
+    price = revision_billing_figures(prev_revision) if billed != 'off' else None
     if reference and run(['git', '-C', str(ROOT), 'cat-file', '-e', f'{prev_revision}:{reference}'],
                          check=False).returncode:
         raise InstallError('--authorization-ref is not a file tracked at the previous revision.')
@@ -7983,7 +8020,7 @@ def phase_switch_back(ctx) -> dict:
     services = switch_back_services(ctx, image_id, env, prev_image, prev_revision, mode, reference, modes,
                                     preflight=preflight, plan=plan, interpreter=interpreter, reads=reads,
                                     touched_since=since, **({'coding': coding} if coding != 'disabled' else {}),
-                                    **({'billing': billed} if billed != 'off' else {}))
+                                    **({'billing': billed, 'price': price} if billed != 'off' else {}))
     availability = services.get('availability') or {}
     note = (services.get('not_carried_back') or {}).get('note')
     # named as the coder is, only when it is not off (release 4), so a switch-back to release 3 reads as before
@@ -8115,7 +8152,7 @@ def replaced_since(ctx, entry) -> dt.datetime:
 
 def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, provider_mode, authorization_ref,
                          participants, *, preflight, plan, interpreter=None, reads=None, touched_since=None,
-                         coding=None, billing=None) -> dict:
+                         coding=None, billing=None, price=None) -> dict:
     """The switch in reverse, never stopping the serving web first:
 
       B2  start the previous revision's web, INCOMING_WEB, on the idle port; health_ok for ITS revision; smoke_web
@@ -8171,9 +8208,10 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
     record['features'] = feature_settings_env()
     # Release 4 (round 1 of lane RL, RL-r1-0-7): the billing mode B2's web and B8's worker are started with (``billing``,
     # the previous pair's as --billing gave it; off when not given), recorded as an app receipt records its own pair's -
-    # beside 'features', in the receipt of a success and of a failure from B2 on
+    # beside 'features', in the receipt of a success and of a failure from B2 on. Round 3 of lane RL (RL-r3-0-2): with
+    # billing on, at ``price``, the earlier revision's own (revision_billing_figures), which the env records too
     record['billing'] = {'mode': billing or 'off', 'given': getattr(ctx.args, 'billing', None) is not None,
-                         'env': billing_settings_env(billing)}
+                         'env': billing_settings_env(billing, price)}
     reached = [None]
 
     def step(name):
@@ -8203,7 +8241,7 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
         docker('run', '-d', *service_args('web', prev_image, prev_revision, provider_mode, authorization_ref,
                                           participants, name=INCOMING_WEB, port=idle, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
-                                          **({'billing': billing} if billing else {})),
+                                          **({'billing': billing, 'price': price} if billing else {})),
                input=env_bytes, quiet=True)
         started['web'] = wait_service('web', prev_revision, prev_image, name=INCOMING_WEB, port=idle)
         record['smoke'] = smoke_web(idle, admin=serves_admin_host(prev_revision))
@@ -8261,7 +8299,8 @@ def switch_back_services(ctx, image_id, env_bytes, prev_image, prev_revision, pr
         docker('run', '-d', *service_args('worker', prev_image, prev_revision, provider_mode, authorization_ref,
                                           participants, interpreter=interpreter,
                                           **({'coding': coding} if coding else {}),
-                                          **({'billing': billing} if billing else {})), input=env_bytes, quiet=True)
+                                          **({'billing': billing, 'price': price} if billing else {})), input=env_bytes,
+               quiet=True)
         started['worker'] = wait_service('worker', prev_revision, prev_image)
         step('B9')
         try:

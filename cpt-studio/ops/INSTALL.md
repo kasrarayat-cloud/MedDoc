@@ -1352,7 +1352,7 @@ and the new worker, or both of a swap), beside the price:
 | environment | written | allowed |
 |---|---|---|
 | `CPT_STUDIO_BILLING` | `--billing`, always named (`app` refuses without it) | `off` (release 3's behaviour byte for byte: no billing row written, nothing refused for money, every hook reads nothing); `record` (every row written, nothing refused); `enforce` (also the refusals: uploads, and retries of documents not yet charged, pause when what is available cannot pay for one more document, or when a monthly bill is 15 days past its due date) |
-| `CPT_STUDIO_DOCUMENT_PRICE_CENTS` | the revision's `cptstudio/settings.py` default, read with `ast` (`billing_figures`, as the coder's two figures are) | whole US cents, at least 1 |
+| `CPT_STUDIO_DOCUMENT_PRICE_CENTS` | the revision's `cptstudio/settings.py` default, read with `ast` (`billing_figures`, as the coder's two figures are); a switch-back's earlier pair with billing on: its own revision's (below) | whole US cents, at least 1 |
 
 Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
 `cptstudio/settings.py`'s default stays `off`, so every pin holds on every head.
@@ -1378,14 +1378,25 @@ Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
   release-4 pair should be given the mode its own `app` gave it (its `app`
   receipt's `billing.mode`); a mode other than `off` for a revision whose tree
   has no `studio/billing.py` is refused before anything starts, so the receipt
-  never names a mode the pair cannot run. The switch-back's receipt records
-  `billing` as an `app` receipt does (`mode`, `given`, `env`), in a success and
-  in a failure from B2 on, and its summary names a mode other than `off`.
+  never names a mode the pair cannot run. With billing on, the earlier pair
+  is given its own revision's price, never this revision's (round 3 of lane
+  RL, RL-r3-0-2): it is read from that revision's `cptstudio/settings.py`
+  with `ast` (`revision_billing_figures`, `git show` of its tree, nothing
+  imported or run) before anything starts, and a revision whose price cannot
+  be read is refused with nothing started or stopped. This revision's price
+  would reach it - its settings read `CPT_STUDIO_DOCUMENT_PRICE_CENTS` before
+  their own default - and its uploads would be stored, and charged, at a
+  price that revision never gave them. With billing `off` the pair is given
+  this revision's price, which nothing reads while billing is off. The
+  switch-back's receipt records `billing` as an `app` receipt does (`mode`,
+  `given`, `env` - the price the pair was started with), in a success and in
+  a failure from B2 on, and its summary names a mode other than `off`.
 - **The price changes only with the revision**, as the coder's figures do: it is
-  no argument, and no file on the host holds it. The price in force at upload
-  is stored on the document and is the price charged (R4-2). The credit tiers
-  and the money terms are constants of the release (S0-2), which no container is
-  given.
+  no argument, and no file on the host holds it; each pair runs at its own
+  revision's (a switch-back's earlier pair too, above). The price in force at
+  upload is stored on the document and is the price charged (R4-2). The credit
+  tiers and the money terms are constants of the release (S0-2), which no
+  container is given.
 - **The receipt**: `app` records `billing` - `mode`, `given` (whether
   `--billing` was named) and `env` (the two variables as its pair was started
   with them) - in the receipt of a success and in that of a failure once the new

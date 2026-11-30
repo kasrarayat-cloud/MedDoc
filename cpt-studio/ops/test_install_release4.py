@@ -6,8 +6,9 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
   settings value, read with ast as the coder's figures are) into every container it starts, each once: the mode the
   app phase's --billing gives into its web and worker - the incoming web of a blue/green install and the new worker -
   the mode a switch-back's --billing gives the earlier pair it starts (round 1, RL-r1-0-7: off when not given, and a
-  mode other than off only for a revision with billing; recorded in its receipt), and 'off' everywhere else: every
-  one-shot, the migrate and dispose ones included.
+  mode other than off only for a revision with billing; recorded in its receipt) - with billing on, at that
+  revision's own price, read from its tree before anything starts (round 3, RL-r3-0-2) - and 'off' everywhere
+  else: every one-shot, the migrate and dispose ones included.
   An app line names --billing always, as it names --coding-mode (round 1, RL-r1-0-4: one without it is refused before
   anything runs); a phase called with args that name none runs billing off (release 3's behaviour, G1), never on; an
   unknown mode is refused before anything starts.
@@ -217,7 +218,9 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
     when not given), as it starts it in the coder's mode it is given, and records billing as an app receipt does
     ({'mode', 'given', 'env'}) in the receipt of a success and of a failure from B2 on. An unknown mode, and a mode
     other than off for a previous revision with no billing (its tree has no studio/billing.py, so its pair reads none),
-    are refused before anything starts."""
+    are refused before anything starts. Round 3, RL-r3-0-2: with billing on, the earlier pair runs at its own revision's
+    price (revision_billing_figures, read from its tree before anything starts; the fake host's git shows nothing, so
+    the read is stood in for), never this revision's, and its receipt's env says so."""
 
     def world(self):
         """This revision serving on 9151 after a successful app that replaced the earlier pair (release 3's
@@ -245,11 +248,14 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
         for billing, mode in ((None, 'off'), ('off', 'off'), ('record', 'record'), ('enforce', 'enforce')):
             with self.subTest(billing=billing):
                 world = self.world()
-                with mock.patch.object(install, 'has_billing', return_value=True) as asked:
+                with mock.patch.object(install, 'has_billing', return_value=True) as asked, \
+                        mock.patch.object(install, 'revision_billing_figures', return_value=PRICE) as priced:
                     details, error = self.switch_back(world, **({'billing': billing} if billing else {}))
                 self.assertIsNone(error, error and str(error))
-                # the previous revision's tree is asked only for a mode other than off (release 3's has no billing)
+                # the previous revision's tree is asked only for a mode other than off (release 3's has no billing),
+                # and so is its price (round 3, RL-r3-0-2: release 3's tree has none)
                 self.assertEqual(asked.call_args_list, [] if mode == 'off' else [mock.call(bluegreen.OLD)])
+                self.assertEqual(priced.call_args_list, [] if mode == 'off' else [mock.call(bluegreen.OLD)])
                 for role in ('web', 'worker'):
                     self.assertEqual(self.started_with(world, role), {'CPT_STUDIO_BILLING': mode, **PRICE}, role)
                 self.assertEqual(details.get('billing'), {'mode': mode, 'given': billing is not None,
@@ -262,7 +268,8 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
     def test_a_failure_from_b2_on_records_the_mode_too(self):
         world = self.world()
         world.unhealthy.add(bluegreen.WORKER)  # B8: the earlier worker never becomes ready
-        with mock.patch.object(install, 'has_billing', return_value=True):
+        with mock.patch.object(install, 'has_billing', return_value=True), \
+                mock.patch.object(install, 'revision_billing_figures', return_value=PRICE):
             details, error = self.switch_back(world, billing='enforce')
         self.assertIsNone(details, 'the switch-back passed')
         self.assertEqual((error.details or {}).get('failed_at'), 'B8')
@@ -294,16 +301,100 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
         self.assertIsNone(error, error and str(error))
         asked.assert_not_called()
 
+    def test_the_earlier_pair_runs_at_its_own_revisions_price(self):
+        """Round 3, RL-r3-0-2: this revision (800) switching back to a release-4 revision whose own settings give
+        another price (1000) starts B2's web and B8's worker at THAT price, and its receipt's env records it - before
+        the repair both were given this revision's 800, which the earlier revision's settings read before their own
+        default. The price is read once, of the previous revision, before anything starts."""
+        earlier = {'CPT_STUDIO_DOCUMENT_PRICE_CENTS': '1000'}
+        self.assertNotEqual(earlier, install.billing_figures())  # this revision's own is another
+        for billing in ('record', 'enforce'):
+            with self.subTest(billing=billing):
+                world = self.world()
+                with mock.patch.object(install, 'has_billing', return_value=True), \
+                        mock.patch.object(install, 'revision_billing_figures', return_value=earlier,
+                                          create=True) as priced:
+                    details, error = self.switch_back(world, billing=billing)
+                self.assertIsNone(error, error and str(error))
+                priced.assert_called_once_with(bluegreen.OLD)
+                for role in ('web', 'worker'):
+                    self.assertEqual(self.started_with(world, role), {'CPT_STUDIO_BILLING': billing, **earlier}, role)
+                self.assertEqual(details['billing']['env'], {'CPT_STUDIO_BILLING': billing, **earlier})
+        # a failure from B2 on records the price the pair was started with too
+        world = self.world()
+        world.unhealthy.add(bluegreen.WORKER)
+        with mock.patch.object(install, 'has_billing', return_value=True), \
+                mock.patch.object(install, 'revision_billing_figures', return_value=earlier, create=True):
+            details, error = self.switch_back(world, billing='enforce')
+        self.assertEqual((error.details or {}).get('billing', {}).get('env'),
+                         {'CPT_STUDIO_BILLING': 'enforce', **earlier})
+        # billing off: never asked (release 3's tree has no price), and given this revision's, which nothing reads
+        world = self.world()
+        with mock.patch.object(install, 'revision_billing_figures', side_effect=AssertionError('asked'),
+                               create=True) as priced:
+            details, error = self.switch_back(world, billing='off')
+        self.assertIsNone(error, error and str(error))
+        priced.assert_not_called()
+        for role in ('web', 'worker'):
+            self.assertEqual(self.started_with(world, role), {'CPT_STUDIO_BILLING': 'off', **PRICE}, role)
+
+    def test_an_earlier_price_that_cannot_be_read_is_refused_before_anything_starts(self):
+        world = self.world()
+        refusal = install.InstallError(f'Cannot read the price of {bluegreen.OLD[:12]}: this checkout cannot read its '
+                                       'cptstudio/settings.py. Nothing was started or stopped.')
+        with mock.patch.object(install, 'has_billing', return_value=True), \
+                mock.patch.object(install, 'revision_billing_figures', side_effect=refusal, create=True):
+            details, error = self.switch_back(world, billing='enforce')
+        self.assertIsNone(details)
+        self.assertIs(error, refusal)
+        self.assertEqual(world.acts('run'), [])  # nothing was started
+        self.assertNotIn('billing', error.details or {})
+        # the reader itself (its git read stood in for): the revision's own text read with ast, or refused
+        later = settings_source().replace("_price = _env('DOCUMENT_PRICE_CENTS', '800')",
+                                          "_price = _env('DOCUMENT_PRICE_CENTS', '1000')")
+        self.assertIn("'1000'", later)
+        answers = {'shown': SimpleNamespace(returncode=0, stdout=later.encode('utf-8'), stderr=b'')}
+        with mock.patch.object(install, 'run', side_effect=lambda argv, **kwargs: answers['shown']) as ran:
+            self.assertEqual(install.revision_billing_figures(EARLIER), {'CPT_STUDIO_DOCUMENT_PRICE_CENTS': '1000'})
+            self.assertEqual(ran.call_args.args[0], ['git', '-C', str(install.ROOT), 'show',
+                                                     f'{EARLIER}:cpt-studio/cptstudio/settings.py'])
+            shown = lambda code, out: SimpleNamespace(returncode=code, stdout=out, stderr=b'')  # noqa: E731
+            for label, answer, said in (
+                    ('a tree it cannot read', shown(128, b''), 'this checkout cannot read its'),
+                    ('release 3: no price', shown(0, b"_env('CODER', 'x')\n"),
+                     'its cptstudio/settings.py gives DOCUMENT_PRICE_CENTS 0 defaults, not one'),
+                    ('a price it would refuse', shown(0, b"_env('DOCUMENT_PRICE_CENTS', '0')\n"),
+                     "gives DOCUMENT_PRICE_CENTS the default '0', which it would refuse"),
+                    ('a file that does not parse', shown(0, b"_env('DOCUMENT_PRICE_CENTS', \n"),
+                     'does not parse (SyntaxError)'),
+                    ('bytes that are not UTF-8', shown(0, b'\xff\xfe'), 'does not parse (UnicodeDecodeError)')):
+                answers['shown'] = answer
+                with self.subTest(label), self.assertRaises(install.InstallError) as caught:
+                    install.revision_billing_figures(EARLIER)
+                self.assertIn(said, str(caught.exception))
+                self.assertIn(EARLIER[:12], str(caught.exception))
+                self.assertTrue(str(caught.exception).endswith('Nothing was started or stopped.'),
+                                str(caught.exception))
+        with self.assertRaises(install.InstallError):
+            install.revision_billing_figures('HEAD')  # not a 40-character revision: nothing is read
+
     def test_has_billing_reads_the_revisions_tree(self):
         # this checkout's own head has studio/billing.py (lane S0's stub on); main's base 31e44a32, release 3's tree,
         # has none - read as has_converter reads the converter (a revision it cannot read is refused, never guessed)
         head = install.git('rev-parse', 'HEAD')
         self.assertTrue(install.has_billing(head))
+        # round 3, RL-r3-0-2: and its price is read from its own tree, as committed (the real git)
+        self.assertEqual(install.revision_billing_figures(head), PRICE)
+        with self.assertRaises(install.InstallError):
+            install.revision_billing_figures('f' * 40)  # a revision this checkout cannot read
         base = '31e44a32209a76ff36a438ec53849c699663fe00'
         if install.run(['git', '-C', str(install.ROOT), 'cat-file', '-e', f'{base}^{{commit}}'], check=False,
                        quiet=True).returncode:
             self.skipTest('main\'s base 31e44a32 is not in this checkout')
         self.assertFalse(install.has_billing(base))
+        with self.assertRaises(install.InstallError) as caught:  # release 3's tree gives no price
+            install.revision_billing_figures(base)
+        self.assertIn('gives DOCUMENT_PRICE_CENTS 0 defaults', str(caught.exception))
         with self.assertRaises(install.InstallError):
             install.has_billing('f' * 40)  # a revision this checkout cannot read
         with self.assertRaises(install.InstallError):
@@ -897,6 +988,25 @@ class VhostAdmitsBillingTests(unittest.TestCase):
         self.assertRegex(text, r'location / \{\s*client_max_body_size 64k;')
         self.assertEqual(self.keyed(maps['cpt_upload_key'], '0:POST /api/encounters'), '$cpt_client')
         self.assertEqual(self.keyed(maps['cpt_write_key'], '0:POST /api/encounters/search'), '')
+
+
+class InstallMdSaysTests(unittest.TestCase):
+    """Round 3 of lane RL: ops/INSTALL.md says what the installer does, read with its white space folded (the doc-test
+    style of test_install_coding and test_install_bluegreen)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.said = ' '.join((APP_ROOT / 'ops' / 'INSTALL.md').read_text(encoding='utf-8').split())
+
+    def test_a_switch_backs_earlier_pair_runs_at_its_own_revisions_price(self):
+        # RL-r3-0-2: round 2 said only "The price changes only with the revision", while the earlier pair was given
+        # this revision's
+        for phrase in ("With billing on, the earlier pair is given its own revision's price, never this revision's",
+                       "with `ast` (`revision_billing_figures`, `git show` of its tree, nothing imported or run) before "
+                       "anything starts, and a revision whose price cannot be read is refused with nothing started or stopped",
+                       "With billing `off` the pair is given this revision's price, which nothing reads while billing is off",
+                       "a switch-back's earlier pair with billing on: its own revision's"):
+            self.assertIn(phrase, self.said)
 
 
 if __name__ == '__main__':
