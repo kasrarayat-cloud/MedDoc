@@ -10618,3 +10618,55 @@ test('R4 (CU): a read of the document that ends its coding review reads the sess
     });
   }
 });
+
+test('R4 (CU): a registered view whose render fails in the promise it returns says so in its own place, while that place is still the one shown (CU-r2-0-2)', async () => {
+  await withPage({}, async () => {
+    // #main as a browser's: each view drawn into it is a new place
+    const main = fakeElement();
+    let shown = null;
+    Object.defineProperty(main, 'innerHTML', { configurable: true, get: () => '',
+      set: value => { const id = /id="([\w-]+)"/.exec(value)?.[1]; shown = id ? fakeElement({ id, innerHTML: '' }) : null; } });
+    global.document.querySelector = selector => (selector === '#main' ? main : shown && selector === `#${shown.id}` ? shown : null);
+    const saved = { views: app.state.views, route: app.state.route };
+    const unhandled = [];
+    const record = reason => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    const SAID = '<p class="empty-state">Billing could not be shown. Reload the page and try again.</p>';
+    try {
+      app.state.views = new Map();
+      const view = render => ({ title: 'Billing', render: place => { place.innerHTML = 'Loading billing…'; return render(); } });
+      // a render whose promise rejects, and one that throws after an await, as lane CB's asynchronous render can
+      for (const [name, render] of [['rejected', () => Promise.reject(new Error('an unexpected answer'))],
+        ['thrown', async () => { await null; throw new TypeError('Cannot convert object to primitive value'); }]]) {
+        app.state.views.set(name, view(render));
+        app.showView(name);
+        const place = shown;
+        await settle(() => false);
+        assert.equal(place.innerHTML, SAID, name);
+      }
+      // one that resolves keeps its own drawing
+      app.state.views.set('fine', { title: 'Billing', render: async place => { place.innerHTML = 'Drawn.'; } });
+      app.showView('fine');
+      const fine = shown;
+      await settle(() => false);
+      assert.equal(fine.innerHTML, 'Drawn.');
+      // a promise that rejects once its place is gone - another view drawn, or the same one drawn again - draws nothing
+      const pending = [];
+      app.state.views.set('late', view(() => new Promise((resolve, reject) => { pending.push(reject); })));
+      for (const next of ['fine', 'late']) {
+        app.showView('late');
+        const left = shown;
+        app.showView(next);
+        const now = shown;
+        const before = now.innerHTML;
+        pending.shift()(new Error('late'));
+        await settle(() => false);
+        assert.deepEqual([left.innerHTML, now.innerHTML], ['Loading billing…', before], `then ${next}: nothing drawn into a place left, nor the one shown`);
+      }
+      assert.deepEqual(unhandled, [], 'no rejection goes unhandled');
+    } finally {
+      process.off('unhandledRejection', record);
+      Object.assign(app.state, saved);
+    }
+  });
+});

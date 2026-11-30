@@ -2423,15 +2423,18 @@ function route() {
   return showList(next.name, serial);
 }
 
-// Release 4: a registered view, drawn into its own place #<name>; one that throws says so there.
+// Release 4: a registered view, drawn into its own place #<name>; one that throws (or its promise: CU-r2-0-2) says so.
 function showView(name) {
   const view = state.views.get(name);
   $('#main').innerHTML = `<section class="view-entrance registered-view" id="${escapeHtml(name)}" aria-label="${escapeHtml(view.title)}"></section>`;
   const place = $(`#${name}`);
+  const failed = () => {
+    if (place && place === $(`#${name}`)) place.innerHTML = `<p class="empty-state">${escapeHtml(`${view.title} could not be shown. Reload the page and try again.`)}</p>`;
+  };
   try {
-    view.render(place);
+    Promise.resolve(view.render(place)).catch(failed);
   } catch {
-    if (place) place.innerHTML = `<p class="empty-state">${escapeHtml(`${view.title} could not be shown. Reload the page and try again.`)}</p>`;
+    failed();
   }
 }
 
