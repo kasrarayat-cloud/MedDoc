@@ -414,9 +414,9 @@ function escapeHtml(value) {
 let amaLineRead = null;
 function amaLine() {
   if (amaLineRead === null) {
-    const found = /^AMA_LINE = '([^'\\\n]+)'$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'));
+    const found = /^AMA_LINE = (['"])((?:(?!\1)[^\\\n])+)\1$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'));
     if (!found) throw new Error('studio/ama.py: AMA_LINE is not one plain string literal on one line');
-    amaLineRead = found[1];
+    amaLineRead = found[2];
   }
   return amaLineRead;
 }

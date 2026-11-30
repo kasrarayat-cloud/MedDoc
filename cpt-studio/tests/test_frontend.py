@@ -229,7 +229,10 @@ class ShellTemplateTests(SimpleTestCase):
 
     def test_the_ama_line_is_written_once_and_every_surface_reads_it(self):
         # release 3.1 (R4-7): one constant, one place - no file of a surface that prints the line holds its words
-        self.assertIn("\nAMA_LINE = '", (ROOT / 'studio' / 'ama.py').read_text(encoding='utf-8'))
+        # one plain string literal on one line, as the dev preview reads it (ops/dev_preview_server.cjs amaLine)
+        written = re.findall(r'^AMA_LINE = ([\'"])((?:(?!\1)[^\\\n])+)\1$', (ROOT / 'studio' / 'ama.py').read_text(encoding='utf-8'),
+                             re.M)
+        self.assertEqual([text for _, text in written], [ama.AMA_LINE])
         for name in AMA_READERS:
             with self.subTest(name):
                 text = (ROOT / name).read_text(encoding='utf-8')

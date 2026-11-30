@@ -5045,7 +5045,7 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   const template = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
   assert.ok(template.startsWith('{% load static ama_line %}<!doctype html>'));
   assert.match(template, /<\/main>\n\s*<footer class="app-footer"><span>Original documentation\. Clearer decisions\.<\/span><span>Synthetic documents only · Not for billing<\/span><p class="ama-line">\{% ama_line %\}<\/p><\/footer>/);
-  const line = /^AMA_LINE = '([^'\\\n]+)'$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'))[1];
+  const line = /^AMA_LINE = (['"])((?:(?!\1)[^\\\n])+)\1$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'))[2];
   assert.equal(line, 'CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical Association. All rights reserved.');
   // a customer surface may carry it: no word the page never uses, nothing the shipped denylist forbids anywhere
   assert.deepEqual([...forbidden(line), ...['dom', 'json', 'file', 'bundle'].flatMap(surface => shippedHits(line, surface))], []);

@@ -471,6 +471,14 @@ names - the shared denylist's name rules, `ops/verification/customer-denylist.js
 nothing else. Codes, modifiers, statuses and the document's own cited passages are never touched. A platform
 operator's act reads as "CPT Studio" in the customer's activity.
 
+Release 3.1 (R4-7): the AMA's line - "CPT® is a registered trademark of the American Medical Association. ..." - is one
+constant, `studio/ama.py` `AMA_LINE`, printed by every surface that shows CPT® codes and copied by none: the customer
+page's footer under every view and the operator console's frame (the template tag `studio/templatetags/ama_line.py`),
+every page of both PDF reports under the running footer (`studio/physician_pdf.py`), record.json's "notice" and a
+NOTICE.txt in the record bundle, and the practice export's manifest, record.json files and NOTICE.txt files
+(`studio/record_bundle.py`). Where "CPT" names the code set those surfaces write "CPT®"; "CPT Studio" is the product's
+name and carries no mark. A report stored before release 3.1 is served as stored, without the line.
+
 ### 5.11 Legacy records
 
 The earlier pipeline's tables (contexts, routing runs, event inventories, assessments, proposals, clarifications,
