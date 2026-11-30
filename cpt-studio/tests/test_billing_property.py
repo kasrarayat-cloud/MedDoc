@@ -5,8 +5,8 @@ and never through studio.billing's own sums:
 
 - the balance is the sum of the amounts not on a bill, and no bill is ever paid beyond what it asks;
 - a billable document has at most one charge, never a row after its charged round, and an unbillable one no row;
-- what is held is the prepaid price of every billable document not charged whose latest round is queued, running or
-  done; what was paid in total is the sum of the payments;
+- what is held is the prepaid price of every billable document not charged whose latest round is queued or running, or
+  one of whose rounds is written done (whatever a later round did); what was paid in total is the sum of the payments;
 - under enforce an upload or a restart of a document not yet charged is admitted only when what is available (without
   its own hold) covers its price - and refused only when it does not, or a bill is overdue.
 
@@ -69,13 +69,15 @@ class PropertyTests(TestCase):
         return current.balance_cents - (current.held_cents - own) + current.credit_limit_cents
 
     def held_now(self, account):
-        """{encounter: price} held, recomputed from the rows."""
+        """{encounter: price} held, recomputed from the rows: not charged, and the latest round queued or running, or
+        any round written done (its charge owed, whatever a later round did - refutation BC-r1-0-0)."""
         charged = set(Ledger.objects.filter(kind='document_charge').values_list('encounter_id', flat=True))
         held = {}
         for document in models.BillableDocument.objects.filter(account=account, method_at_upload='prepaid'):
-            round_ = self.latest(document.encounter)
-            if (document.encounter_id not in charged and round_ is not None
-                    and round_.state in (Round.QUEUED, Round.RUNNING, Round.DONE)):
+            states = list(Round.objects.filter(encounter=document.encounter).order_by('number')
+                          .values_list('state', flat=True))
+            if (document.encounter_id not in charged and states
+                    and (states[-1] in (Round.QUEUED, Round.RUNNING) or Round.DONE in states)):
                 held[document.encounter_id] = document.price_cents
         return held
 

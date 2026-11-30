@@ -9,6 +9,7 @@ called as their callers call them; the API classes at the end drive the real pip
 from __future__ import annotations
 
 import ast
+import contextlib
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
@@ -229,6 +230,50 @@ class HoldAndCreditTests(BillingCase):
         self.round(enc, 1, Round.DONE)
         billing.settle_soon(enc.pk)
         self.assertEqual((self.figs().held_cents, self.figs().balance_cents), (0, -800))
+
+    def owed_and_held_whatever_a_later_round_did(self, window):
+        """Refutation BC-r1-0-0 / BC-r1-1-0 / BC-r1-2-3: a document one of whose rounds was written done owes its charge
+        until the charge row is written, so it stays held though a later round fails - here while ``window`` keeps its
+        charge row from being written (its settle failing at every refresh, or billing off as during a switch-back)."""
+        account = billing.account_for(self.ws, create=True)
+        billing.set_credit_limit(account, limit_cents=0, reason='late_payments', **self.acts())  # before any upload
+        self.bonus(800)
+        failed = self.upload()
+        self.end(failed, Round.FAILED)  # released: the $8 is available again
+        owing = self.upload()
+        with window():
+            self.end(owing, Round.DONE)  # its charge is owed from here
+            with billing.restart_guard(owing):  # a member's answers start round 2: never refused, round 1 was done
+                self.round(owing, 2, Round.QUEUED)
+            self.end(owing, Round.FAILED, 2)
+        self.assertEqual(list(Round.objects.filter(encounter=owing).values_list('number', 'state')),
+                         [(1, Round.DONE), (2, Round.FAILED)])
+        self.assertFalse(Ledger.objects.filter(encounter=owing, kind='document_charge').exists())
+        current = self.figs()
+        self.assertEqual((current.held_cents, current.available_cents, current.paused), (800, 0, 'funds'))
+        self.assertEqual(billing.figures_for(self.ws)[1], current)
+        with self.assertRaises(billing.Refused) as refused:
+            self.upload()
+        self.assertEqual(refused.exception.code, 'funds')
+        with self.assertRaises(billing.Refused) as refused, billing.restart_guard(failed):
+            self.round(failed, 2, Round.QUEUED)
+        self.assertEqual((refused.exception.message, refused.exception.code), (billing.RESTART_PAUSED, 'funds'))
+        billing.worker_start()  # the charge row at last
+        self.assertEqual(self.rows(owing)[-1][:4], ('document_charge', -800, '', 1))
+        current = self.figs()
+        self.assertEqual((current.balance_cents, current.held_cents, current.available_cents), (0, 0, 0))
+        self.assertGreaterEqual(current.balance_cents, -current.credit_limit_cents)  # never below the limit set first
+
+    def test_a_document_written_done_stays_held_while_its_settle_keeps_failing_though_a_later_round_failed(self):
+        def window():
+            stack = contextlib.ExitStack()
+            stack.enter_context(mock.patch.object(billing, '_write', side_effect=RuntimeError('synthetic')))
+            stack.enter_context(self.assertLogs('studio.billing', 'ERROR'))
+            return stack
+        self.owed_and_held_whatever_a_later_round_did(window)
+
+    def test_a_document_written_done_stays_held_through_a_billing_off_window_though_a_later_round_failed(self):
+        self.owed_and_held_whatever_a_later_round_did(lambda: override_settings(BILLING='off'))
 
     def test_nothing_paid_gives_16_dollars_of_credit_two_uploads_then_the_third_is_refused(self):
         self.assertEqual(billing.figures(None)[:9], ('prepaid', 800, 0, 0, 1600, 0, 1600, 2, 'low'))

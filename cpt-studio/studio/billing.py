@@ -50,9 +50,11 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   is written done, whatever its number or what it holds (codes, questions or none found). Every failed or cancelled
   round before that writes one not-charged row (amount 0: failed, stopped by a member, or interrupted). Later rounds
   are free and write nothing. A document with no BillableDocument is never charged.
-- **The hold** (a document uploaded under prepaid): its price while it is not charged and its latest round is queued,
-  running, or done and waiting for its charge row. available = balance - held + credit limit (prepaid); credit used =
-  max(0, held - balance), never capped. A prepaid document's charge comes from the balance, which may go below zero.
+- **The hold** (a document uploaded under prepaid): its price while it is not charged and its latest round is queued or
+  running, or one of its rounds is written done and waiting for its charge row, whatever a later round did (the charge
+  is owed from that done write: refutation BC-r1-0-0). available = balance - held + credit limit (prepaid); credit
+  used = max(0, held - balance), never capped. A prepaid document's charge comes from the balance, which may go below
+  zero.
 - **Monthly** (a document uploaded under pay as you go): its charge comes from the balance when what the balance holds
   beyond the prepaid holds covers the price, else it goes on the bill of the UTC month its round finished in - or, if
   that month's bill has already closed (a MonthlyBill row), of the month it is settled in, so a closed bill never grows.
@@ -348,9 +350,10 @@ class Figures(NamedTuple):
 # --- lane BC's internals ---------------------------------------------------------------------------------------------
 
 Round = models.CodingRound
-# A prepaid document is held while it is not charged and its latest round is one of these (done: waiting for its charge
-# row, which closes the race between the round's done write and the charge)
-HELD_STATES = (Round.QUEUED, Round.RUNNING, Round.DONE)
+# A prepaid document is held while it is not charged and its latest round is one of these - or while one of its rounds
+# is written done and waiting for its charge row, whatever a later round did (_held_documents), which closes the race
+# between the round's done write and the charge, and keeps the hold of a charge owed while it waits
+HELD_STATES = (Round.QUEUED, Round.RUNNING)
 ENDED_STATES = (Round.FAILED, Round.CANCELLED)
 # How a not-charged row's round ended (its reason key; CONTRACT J2's three sentences)
 FAILED_ENDING, STOPPED_ENDING, INTERRUPTED_ENDING = 'failed', 'stopped', 'interrupted'
@@ -443,12 +446,17 @@ def _ledger_groups(account_id) -> list:
 
 
 def _held_documents(account_id):
-    """The account's held documents (CONTRACT P2's hold): uploaded under prepaid, not charged, the latest round queued,
-    running, or done and waiting for its charge row. Reads each round's state and number only."""
+    """The account's held documents (CONTRACT P2's hold): uploaded under prepaid, not charged, and either the latest round
+    queued or running, or one of its rounds written done and waiting for its charge row - whatever a later round did,
+    since the charge is owed from the first done write (refutation BC-r1-0-0: a document whose done round's charge row
+    was not yet written lost its hold once a later round failed, admitting an upload past the credit limit). Reads
+    each round's state and number only."""
     latest = (Round.objects.filter(encounter_id=OuterRef('encounter_id')).order_by('-number').values('state')[:1])
+    done = Round.objects.filter(encounter_id=OuterRef('encounter_id'), state=Round.DONE)  # its charge is owed
     charged = models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=OuterRef('encounter_id'))
     return (models.BillableDocument.objects.filter(account_id=account_id, method_at_upload=PREPAID)
-            .annotate(latest_state=Subquery(latest)).filter(latest_state__in=HELD_STATES).filter(~Exists(charged)))
+            .annotate(latest_state=Subquery(latest)).filter(Q(latest_state__in=HELD_STATES) | Exists(done))
+            .filter(~Exists(charged)))
 
 
 def _held_cents(account_id) -> int:
