@@ -784,11 +784,12 @@ HTML_TAGS = {'a', 'button', 'canvas', 'dialog', 'div', 'footer', 'form', 'iframe
 
 def walk_selectors(source):
     """Every selector ops/walk.cjs hands the page: the string given to querySelector(All), locator, waitForSelector, $,
-    $$, click, fill, check, setInputFiles, selectOption and isVisible, REVIEW_DIALOG's names put in, the row it builds
-    (approve) read as a code row; a ${...} inside one is a value given at run time."""
+    $$, click, fill, check, closest, matches, setInputFiles, selectOption and isVisible (closest and matches: round 2's
+    CU-r2-0-6, the text frame's mark hook among them), REVIEW_DIALOG's names put in, the row it builds (approve) read as a
+    code row; a ${...} inside one is a value given at run time."""
     dialog = dict(re.findall(r"(\w+): '([^']+)'", re.search(r'const REVIEW_DIALOG = \{(.*?)\};', source, re.S).group(1)))
-    found = re.findall(r"""(?:querySelector(?:All)?|locator|waitForSelector|\$\$?|\.click|\.fill|\.check|setInputFiles|"""
-                       r"""selectOption|isVisible)\(\s*(['"`])((?:(?!\1)[^\\]|\\.)*?)\1""", source)
+    found = re.findall(r"""(?:querySelector(?:All)?|locator|waitForSelector|\$\$?|\.click|\.fill|\.check|\.closest|\.matches|"""
+                       r"""setInputFiles|selectOption|isVisible)\(\s*(['"`])((?:(?!\1)[^\\]|\\.)*?)\1""", source)
     out = set()
     for _, selector in found:
         selector = re.sub(r'\$\{REVIEW_DIALOG\.(\w+)\}', lambda m: dialog[m.group(1)], selector)
@@ -880,15 +881,17 @@ def own_missing(made, corpus, selector):
 # element or through a combinator, so a structural break passed it. tests/frontend/hooks_drawn.cjs matches each
 # selector structurally against the pages app.js and the templates draw. What it finds on no page is exactly this set:
 # nodes made at run time - the pdf.js viewer's (its pages, text layer, marks, overprint copies and canvas, and the
-# framed mode its dataset sets), a modal dialog's [open] (showModal), and two made by DOM calls (filterRows' #searchEmpty,
-# showQuote's .selected). A hook newly drawn nowhere, or one of these drawn after all, changes the set and fails.
+# framed mode its dataset sets, and its marks as the walk reads them through closest()), a modal dialog's [open]
+# (showModal), and three made by DOM calls (filterRows' #searchEmpty, showQuote's .selected, and paintFrame's
+# mark[data-quote-mark], drawn in the text frame's own document; round 2's CU-r2-0-6). A hook newly drawn nowhere, or
+# one of these drawn after all, changes the set and fails.
 RUN_TIME_SELECTORS = {
     '#documentViewer .pdf-page[data-page="${number}"]', '#documentViewer .pdf-page[data-page="${wanted}"]',
     '#documentViewer .pdf-page[data-page="${wanted}"] .pdf-text', '#documentViewer[data-mode="frame"] iframe', '.pdf-page',
     '.pdf-page[data-page]', '.pdf-text', '.pdf-text .pdf-mark, .pdf-text mark', 'mark.pdf-mark[data-occurrence]',
-    'span[data-overprint="1"]', 'canvas', '[data-mode=frame]',
+    'span[data-overprint="1"]', 'canvas', '[data-mode=frame]', '.pdf-mark, mark',
     '#exportDialog[open]', '#reviewDialog[open]', '#uploadDialog[open]', 'dialog[open]',
-    '#searchEmpty', '.selected',
+    '#searchEmpty', '.selected', 'mark[data-quote-mark]',
 }
 
 
@@ -940,7 +943,8 @@ class ReleaseFourShellTests(SimpleTestCase):
     def test_every_hook_the_walk_and_the_dom_contract_name_is_still_drawn(self):
         walk = walk_selectors(WALK.read_text(encoding='utf-8'))
         contract = contract_selectors(UX.read_text(encoding='utf-8'))
-        self.assertGreaterEqual(len(walk), 90)  # what was read (95 at release 4's base), so an empty read cannot pass
+        self.assertGreaterEqual(len(walk), 90)  # what was read (98 with closest(), CU-r2-0-6), so an empty read cannot pass
+        self.assertTrue({'mark[data-quote-mark]', '.pdf-mark, mark'} <= walk, 'the selectors the walk hands closest()')
         self.assertGreaterEqual(len(contract), 60)
         self.assertTrue({'ol#codesList > li.code-row', '#uploadDialog[open]', 'footer.app-footer p.ama-line',
                          'form.login-form button[type="submit"]', '[data-action="send-changes"][data-place="date"]'} <= walk)
