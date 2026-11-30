@@ -763,3 +763,67 @@ class PaymentRaceTests(ConcurrentCase):
         self.assertEqual(answers, {'first': f'{self.url}?done=payment', 'second': f'{self.url}?error=answered'})
         self.assertEqual(FakeEntry.objects.filter(kind=billing.PAYMENT).count(), 1)
         self.assertEqual(models.AuditEvent.objects.filter(event='billing.payment_recorded').count(), 1)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class InFlightNonceTests(ConcurrentCase):
+    """Round 2, BS-r2-1-1 (K7; PLAN 5.5 G8): a bonus or credit-limit form sent again with its nonce while the first send
+    is still in flight - its row written under the account's lock, not yet committed - is refused as already sent,
+    with other figures or the same, as a payment's is: each act judges its nonce under the account's lock, the lock
+    lane BC's writer takes first, so the second send waits for the first's commit and then sees its row."""
+
+    def setUp(self):
+        super().setUp()
+        self.operator = r.f.user('platform-operator')
+        self.url = f'/ops/billing/{self.ws.pk}'
+        self.account = self.fake.account_for(self.ws, create=True)
+
+    def race(self, act, event, first, second):
+        """POST ``first`` from one tab, held inside lane BC's writer at its audit ``event``, and ``second`` from
+        another while it is held: each one's Location."""
+        tabs = {name: ops.admin_client(self.operator) for name in ('first', 'second')}
+        inside, record = threading.Event(), audit.record
+
+        def held(workspace, name, *args, **kwargs):
+            if name == event and threading.current_thread().name == 'first':
+                inside.set()
+                time.sleep(HOLD)
+            return record(workspace, name, *args, **kwargs)
+
+        def send(name, form):
+            def post():
+                if name == 'second' and not inside.wait(30):
+                    raise AssertionError('the first send never reached the writer')
+                return tabs[name].post(f'{self.url}/{act}', form, secure=True,
+                                       HTTP_REFERER=f'https://{settings.ADMIN_HOST}{self.url}')['Location']
+            return name, post
+        with mock.patch.object(audit, 'record', side_effect=held):
+            return self.in_threads(send('first', first), send('second', second))
+
+    def test_a_bonus_form_sent_again_while_the_first_is_in_flight_is_refused_as_already_sent(self):
+        for changes in ({'amount': '8000'}, {}):  # the form corrected and sent again; the same form twice
+            with self.subTest(changes=changes):
+                FakeEntry.objects.all().delete()
+                form = bonus_form()
+                answers = self.race('bonus', 'billing.bonus_given', form, {**form, **changes})
+                self.assertEqual(answers, {'first': f'{self.url}?done=bonus', 'second': f'{self.url}?error=reused'})
+                self.assertEqual(list(FakeEntry.objects.values_list('kind', 'amount_cents', 'idem_key')),
+                                 [(billing.BONUS, 1600, f'nonce:{form["nonce"]}')])
+
+    def test_a_credit_limit_form_sent_again_while_the_first_is_in_flight_is_refused_as_already_sent(self):
+        for changes in ({'limit': '400.00'}, {}):
+            with self.subTest(changes=changes):
+                FakeEntry.objects.all().delete()
+                form = limit_form()
+                answers = self.race('credit-limit', 'billing.credit_limit_changed', form, {**form, **changes})
+                self.assertEqual(answers, {'first': f'{self.url}?done=credit_limit',
+                                           'second': f'{self.url}?error=reused'})
+                self.assertEqual(list(FakeEntry.objects.values_list('kind', 'idem_key')),
+                                 [(billing.CREDIT_LIMIT_CHANGED, f'nonce:{form["nonce"]}')])
+                self.assertEqual(FakeAccount.objects.get(pk=self.account.pk).credit_limit_cents, 4000)
+
+    def test_a_payment_form_sent_again_while_the_first_is_in_flight_is_refused_as_already_sent(self):
+        form = payment_form()  # the shape the two acts above now share (the control)
+        answers = self.race('payment', 'billing.payment_recorded', form, {**form, 'amount': '800.00'})
+        self.assertEqual(answers, {'first': f'{self.url}?done=payment', 'second': f'{self.url}?error=reused'})
+        self.assertEqual(list(FakeEntry.objects.values_list('kind', 'amount_cents')), [(billing.PAYMENT, 8000)])

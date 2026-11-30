@@ -26,7 +26,9 @@ never in the practice's Billing view or its CSV, but in its audit trail, which i
 1, BS-r1-1-4), a reason from its fixed list for a bonus, a refund and a credit limit (a payment's is how it was
 received; a change of method has none - CONTRACT P2 gives none, nor does the design), and a guard against the form sent
 again. For a payment, a bonus and a credit limit that guard is the form's nonce, which lane BC's writer keys its row by
-(CONTRACT section M: nonce:<uuid>): a nonce that already has a row is refused here as "already sent" and writes nothing.
+(CONTRACT section M: nonce:<uuid>): a nonce that already has a row is refused here as "already sent" and writes nothing
+- judged under the account's lock, the lock lane BC's writer takes first, so a form sent again while the first send is
+still in flight waits for its commit and is refused too (round 2, BS-r2-1-1).
 A refund's nonce is read for its form only: CONTRACT M keys a refund by its charge (refund:<entry>), never by the nonce,
 so a refund is once per charge (lane BC's 'refunded'; round 1, BS-r1-1-0). A change of method carries the number of
 changes of the method its page was drawn after: a form sent again once the method has changed since - its owner
@@ -528,10 +530,11 @@ def bonus(request, workspace_id):
         reason = _choice(request, 'reason', billing.BONUS_REASONS, 'reason')
         note = _note(request)
         nonce = _nonce(request)
-        _unused(nonce)
-        account = billing.account_for(workspace, create=True)
-        billing.give_bonus(account, amount_cents=amount, reason=reason, note=note, requested_by=requested_by,
-                           by=request.user, nonce=nonce)
+        with transaction.atomic():  # the account's lock first, as a payment's: forms sent at once are judged in turn
+            account = billing.account_for(workspace, create=True, lock=True)
+            _unused(nonce)
+            billing.give_bonus(account, amount_cents=amount, reason=reason, note=note, requested_by=requested_by,
+                               by=request.user, nonce=nonce)
     return _act(request, workspace_id, 'bonus', act)
 
 
@@ -614,11 +617,12 @@ def credit_limit(request, workspace_id):
             raise Refusal('limit')
         reason = _choice(request, 'reason', billing.CREDIT_LIMIT_REASONS, 'reason')
         nonce = _nonce(request)
-        _unused(nonce)
-        account = billing.account_for(workspace, create=True)
-        billing.set_credit_limit(account, limit_cents=limit, reason=reason, requested_by=requested_by,
-                                 by=request.user, nonce=nonce)
-        return 'credit_limit_monthly' if account.method == billing.MONTHLY else None
+        with transaction.atomic():  # the account's lock first, as a payment's: forms sent at once are judged in turn
+            account = billing.account_for(workspace, create=True, lock=True)
+            _unused(nonce)
+            billing.set_credit_limit(account, limit_cents=limit, reason=reason, requested_by=requested_by,
+                                     by=request.user, nonce=nonce)
+            return 'credit_limit_monthly' if account.method == billing.MONTHLY else None
     return _act(request, workspace_id, 'credit_limit', act)
 
 
