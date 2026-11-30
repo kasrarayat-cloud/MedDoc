@@ -1040,10 +1040,11 @@
       const served = accepted && isBlock(readBlock(answer.body?.billing)) && typeof answer.body?.message === 'string'
         && answer.body.message.trim() !== '';
       if (!served) {
-        // an answer of success the page cannot read may still be a change made: never "something went wrong" for it. It,
-        // and a refusal of REREAD's, read the view again
-        state.registry.toast(accepted ? UNCONFIRMED_CHANGE_TEXT : answerText(answer.status, answer.body));
-        if (accepted || REREAD.includes(answer.status)) await refreshView();
+        // a success the page cannot read, no answer or the server's own failure may each be a change made: never "something
+        // went wrong" for them. They, and a refusal of REREAD's, read the view again
+        const unknown = accepted || !answer.status || answer.status >= 500;
+        state.registry.toast(unknown ? UNCONFIRMED_CHANGE_TEXT : answerText(answer.status, answer.body));
+        if (unknown || REREAD.includes(answer.status)) await refreshView();
         return;
       }
       state.registry.toast(answer.body.message);

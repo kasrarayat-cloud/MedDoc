@@ -1416,6 +1416,30 @@ test('a switch the server answers with success the page cannot read is never cal
   assert.deepEqual(ui.toasts, ['Your method is now pay as you go.']);
 });
 
+test('a switch answered by the server\'s own failure, or not at all, may be a change made: never a failure, and the view is read again', async () => {
+  // lane BC's change_method commits in its own transaction and lane BS builds the answer after it: a 500 (or a lost
+  // connection: 503 CHANGE_UNKNOWN), a gateway's 502 or 504, or no answer at all may follow a switch made (CB-r3-1-2)
+  const changeUnknown = 'This action is not available right now. Reload the page to see the latest state.';
+  for (const answer of [{ status: 500, body: null }, { status: 502, body: null }, { status: 504, body: null },
+    { status: 503, body: { error: changeUnknown } }, { offline: true }, { status: 0, body: { error: billing.OFFLINE_TEXT } }]) {
+    const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, answer, { status: 200, body: billingPage({ billing: monthly() }) }] });
+    ui.instance.start();
+    const slot = fakeElement();
+    await ui.views.get('billing').render(slot);
+    await ui.instance.switchMethod('monthly', fakeElement());
+    assert.deepEqual(ui.toasts, [billing.UNCONFIRMED_CHANGE_TEXT], JSON.stringify(answer));
+    assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, billing.METHOD_URL, billing.BILLING_URL], JSON.stringify(answer));
+    assert.match(slot.innerHTML, /data-billing-method="monthly"><div class="billing-method-head"><h3>Pay as you go<\/h3><span class="billing-chip">Your method<\/span>/);
+  }
+  // the edge's limit never reached the server: its own sentence, and nothing read again
+  const limited = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 429, body: null }] });
+  limited.instance.start();
+  await limited.views.get('billing').render(fakeElement());
+  await limited.instance.switchMethod('monthly', fakeElement());
+  assert.deepEqual(limited.toasts, ['Too many requests in a short time. Wait a moment and try again.']);
+  assert.deepEqual(limited.calls.map(call => call.url), [billing.BILLING_URL, billing.METHOD_URL]);
+});
+
 test('the switch\'s sentences say what changes, from the server\'s figures', () => {
   // block() holds $8.00 for a running review: the hold stays after the switch, and only the balance beyond it is used
   // first (CB-r3-0-1)
