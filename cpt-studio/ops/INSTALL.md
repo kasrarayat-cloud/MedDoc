@@ -1335,6 +1335,117 @@ settings' slugs equal to `provision`'s and to the installer's names, and `all`
 equal to none of them). `cptstudio/settings.py`'s own default stays
 `gastroenterology`, release 2's behaviour (D-X-41).
 
+## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
+
+Release 4 charges a flat price a document - $8.00, once, when the document's
+first coding review finishes (R4-2) - from a prepaid balance that may go below
+zero down to the practice's credit limit (R4-3), or on a monthly bill (R4-4).
+There is no payment company (D478, R4-5): no card, key, checkout page or
+webhook, so the `secrets` phase copies nothing new, no credentials file is
+mounted for billing, and there is no `--payment-mode`. An operator records a
+payment on the admin host's console; a practice's owner asks to add funds.
+
+**The mode is the `app` phase's `--billing`**, written by `runtime_env` into the
+web and the worker that phase starts (the incoming web of a blue/green switch
+and the new worker, or both of a swap), beside the price:
+
+| environment | written | allowed |
+|---|---|---|
+| `CPT_STUDIO_BILLING` | `--billing`, or `off` when not given | `off` (release 3's behaviour byte for byte: no billing row written, nothing refused for money, every hook reads nothing); `record` (every row written, nothing refused); `enforce` (also the refusals: uploads, and retries of documents not yet charged, pause when what is available cannot pay for one more document, or when a monthly bill is 15 days past its due date) |
+| `CPT_STUDIO_DOCUMENT_PRICE_CENTS` | the revision's `cptstudio/settings.py` default, read with `ast` (`billing_figures`, as the coder's two figures are) | whole US cents, at least 1 |
+
+Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
+`cptstudio/settings.py`'s default stays `off`, so every pin holds on every head.
+
+- **Not given, `--billing` is `off`**: an `app` that does not name it installs
+  billing off, never on. Its receipt says whether it was given, and the
+  release's declaration names the mode its post-check holds both containers to.
+- **Every other container runs billing `off`**: every one-shot of the app image
+  (the migrate, the dispose step, `manage`, every in-image script), and a
+  `switch-back`'s earlier pair - release 3's reads no billing setting, and an
+  earlier release-4 pair runs off until an `app` of that revision gives it its
+  mode again. The one exception is `manage billing-grant` (below), whose
+  one-shot is given the serving pair's own mode.
+- **The price changes only with the revision**, as the coder's figures do: it is
+  no argument, and no file on the host holds it. The price in force at upload
+  is stored on the document and is the price charged (R4-2). The credit tiers
+  and the money terms are constants of the release (S0-2), which no container is
+  given.
+- **The receipt**: `app` records `billing` - `mode`, `given` (whether
+  `--billing` was named) and `env` (the two variables as its pair was started
+  with them) - in the receipt of a success and in that of a failure once the new
+  pair runs; a blue/green switch that fails from S1 on records the same `env`
+  under `billing` beside release 3's `features`. Its summary names the mode
+  (`...(coding live, effort high); billing enforce; ...`).
+- **`preflight` and `verify` report the serving pair's billing**
+  (`serving_billing`, `container_billing`): each container's two variables as it
+  was started with them, read from its `Config.Env` by name alone - the
+  env-file's secrets are there too, and no other value is ever read. `verify`
+  refuses a pair whose web and worker were started with different settings
+  (`pair_billing_problem`); a pair that names none, release 3's, is no
+  difference.
+- **Migration 0029** (lane BC's `studio/migrations/0029_r4_billing.py`) creates
+  billing's tables and their constraints and indexes only - what the image
+  phase's gate reads safe - and changes no existing table, so release 3 serves
+  beside them unchanged (`ops/test_install_harness2.py` reads its verdict).
+
+### `manage billing-grant`: test money for a synthetic practice
+
+One bonus into one practice's balance (the plan's R4-18, read with the lead's
+R4-5): the walk's practice and every open synthetic practice named in the
+release's declaration. A new prepaid practice may already upload two documents
+on its $16.00 credit limit (R4-3); a grant is what keeps the walk's practice
+funded across installs.
+
+    bash scripts/run-ruled-mutation.sh --declaration <committed declaration> -- \
+        python3 -B cpt-studio/ops/install.py --phase manage --revision <sha> --receipts <dir> \
+        --command billing-grant --workspace-id <uuid> --amount-cents <800|1600|4000|8000> \
+        --bonus-reason <review_failed|service_down|welcome|goodwill> --reason-file <file> --by <person>
+
+- **Approved by the committed declaration**: the run refuses, nothing run,
+  unless the declaration it is bound to has the line
+  `Approved: --billing-grant <workspace-id> <amount-cents>` (or the same in
+  backticks), naming the grant nowhere else - as a re-grant of an operator is
+  approved (`declaration_names`).
+- **One of the bonus amounts and its reasons**, as an operator's bonus in the
+  console (lane S0's contract, P2: `BONUS_AMOUNTS`, `BONUS_REASONS`); anything
+  else is refused before anything runs.
+- **Only into a balance billing reads**: the serving web and worker must run
+  billing `record` or `enforce`, in one mode (`serving_billing`), which the
+  grant's one-shot is given; `off`, two modes or no pair refuses, nothing run.
+- **Once per declaration**: the command is given a nonce, uuid5 of the
+  declaration and its commit, the practice, the amount and the reason
+  (`billing_grant_nonce`), and lane BC's ledger keeps one row a nonce
+  (`idem_key` `nonce:<uuid>`), so the same act run again under the same
+  declaration writes no second bonus; a new declaration's grant is a new one.
+- The command line it runs: `manage billing_grant --workspace <uuid>
+  --amount-cents <n> --bonus-reason <key> --nonce <uuid> --reason-file
+  /run/cpt-manage/reason --by <person> --authorization-ref <declaration>@<commit>`
+  (lane BS's command; the installer's half of its contract). The receipt keeps
+  `grant` (the practice, the amount, the reason, the nonce, the mode), the
+  reason's sha256 and size, the exit code and the log, never the reason's text.
+
+### The vhost admits billing's routes as it is
+
+Release 4 changes nothing under `deploy/nginx/` (the plan's R4-10). Every new
+route - `GET /api/billing`, `GET /api/billing/activity.csv`, `POST
+/api/billing/funds-request`, `POST /api/billing/method`, the console's `GET
+/ops/billing`, `/ops/billing/export.csv`, `/ops/billing/<workspace>` and
+`/ops/spending/export.csv`, and its five `POST /ops/billing/<workspace>/...`
+acts - is served by the one proxied location (`location /`): a body of at most
+64 KiB (each billing POST is a small JSON or form body, as a decision's is), a
+POST counted in the write zone (`cpt_write`, 5 a second per client) and every
+request in the site-wide zone (`cpt_all`), no other zone.
+`ops/test_install_release4.py` reads the vhost's own locations and maps to hold
+it.
+
+### Switching back
+
+A switch-back to release 3 leaves billing's tables as they are; release 3
+reads none of them. Its uploads write no billable document, so they are never
+charged; a round of a billable document that finishes during it is settled by
+lane BC's sweep once release 4 serves again (the plan's section 6.6).
+
 ## Switching back (post-success rollback without interruption)
 
 Run `preflight` again right before `switch-back` (as before any `app`): the

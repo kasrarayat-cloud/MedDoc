@@ -43,6 +43,28 @@ OLD_NOTE = ('CPT codes are copyright the American Medical Association; descripto
 NEW_NOTE = ('CPT codes are copyright the American Medical Association; descriptors are not imported or displayed. CPT '
             'Studio holds no AMA licence; whether its use of CPT content needs one is an open owner decision.')
 MIGRATION_0008 = '0008_harness2_exchanges_tools_confirmations'
+# Release 4 (lane S0's contract, section M; lane BC's migration, lane RL's entry): billing's tables, new tables only
+MIGRATION_0029 = '0029_r4_billing'
+BILLING_MODELS = ('BillingAccount', 'BillableDocument', 'LedgerEntry', 'MonthlyBill', 'FundsRequest')
+NEW_TABLE = ': a new table no older revision reads'
+ON_A_NEW_TABLE = ('a constraint on a table this migration creates', 'an index (writes are not refused)')
+
+
+def billing_verdict_problems(verdict) -> list:
+    """What makes the gate's ``verdict`` on 0029 other than lane S0's contract (section M) allows: read safe, each of
+    BILLING_MODELS created once and no other table, and every other reason a constraint or an index on one of them
+    (never a column, a constraint or an index on a table an older revision reads)."""
+    problems = [] if verdict.get('safe') is True else ['the gate does not read it safe']
+    why = list(verdict.get('why') or [])
+    created = sorted(reason[:-len(NEW_TABLE)] for reason in why if reason.endswith(NEW_TABLE))
+    if created != sorted(BILLING_MODELS):
+        problems.append(f'it creates {created}, not {sorted(BILLING_MODELS)}')
+    tables = {name.lower() for name in BILLING_MODELS}
+    for reason in why:
+        table, _, said = reason.partition(': ')
+        if not reason.endswith(NEW_TABLE) and (table not in tables or said not in ON_A_NEW_TABLE):
+            problems.append(f'the gate reads {reason!r}')
+    return problems
 WHY_0008 = ['FindingConfirmation: a new table no older revision reads',
             'ProviderExchange: a new table no older revision reads',
             'ToolCall: a new table no older revision reads',
@@ -472,7 +494,10 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
                                                                 '0023_r3_round_diagnoses',
                                                                 '0024_r3_round_answers', '0025_r3_found_answer',
                                                                 '0026_r3_found_actions', '0027_r3_answer_replaces',
-                                                                '0028_r3_run_lookups'])
+                                                                '0028_r3_run_lookups',
+                                                                # release 4: lane BC's 0029, once it is on the
+                                                                # branch (ReleaseFourBillingMigrationTests)
+                                                                *([MIGRATION_0029] if (APP_ROOT / 'studio' / 'migrations' / f'{MIGRATION_0029}.py').is_file() else [])])
         # release 3 (R3-8, D-X-51): 0023 adds two nullable JSON columns to studio_codinground - a round's diagnoses and
         # its lookups of the official lists - read safe (ReleaseThreeDiagnosisMigrationTests below pins its shape)
         self.assertEqual(migrations['after_baseline']['0023_r3_round_diagnoses'],
@@ -538,6 +563,10 @@ class MigrationReceiptTests(TemporaryDirectoryTest):
         # read safe
         self.assertEqual(migrations['after_baseline']['0028_r3_run_lookups'],
                          {'safe': True, 'why': ['providerrun: an index (writes are not refused)']})
+        # release 4 (lane S0's contract, M): 0029 creates billing's five tables and their constraints and indexes,
+        # nothing else, read safe - as the image phase's receipt records it
+        if MIGRATION_0029 in migrations['after_baseline']:
+            self.assertEqual(billing_verdict_problems(migrations['after_baseline'][MIGRATION_0029]), [])
         self.assertEqual(record['details']['conversion'], CONVERTED)  # the conversion gate ran on the built image
         self.assertTrue(all(verdict['safe'] for verdict in migrations['after_baseline'].values()))
 
@@ -975,6 +1004,92 @@ class ReleaseThreeDiagnosisMigrationTests(unittest.TestCase):
         value = next(item.value for item in migration.body
                      if isinstance(item, ast.Assign) and item.targets[0].id == 'dependencies')
         return ast.unparse(value)
+
+
+# --- release 4, lane BC: migration 0029 (lane S0's contract, section M; lane RL's entry) -----------------------------
+
+def contract_shaped_0029(*, models=BILLING_MODELS, extra='') -> str:
+    """A synthetic 0029 of the contract's shape: one CreateModel a model (an id and a cents column; the ledger's
+    unique idem_key and its index inside its options), a constraint and an index added to tables it creates, and
+    ``extra`` operations after them."""
+    lines = ['from django.db import migrations, models', '', '', 'class Migration(migrations.Migration):',
+             "    dependencies = [('studio', '0028_r3_run_lookups')]", '', '    operations = [']
+    for name in models:
+        lines += [f"        migrations.CreateModel(name='{name}', fields=[",
+                  "            ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False)),",
+                  "            ('amount_cents', models.BigIntegerField(default=0)),",
+                  *(["            ('idem_key', models.CharField(max_length=120, unique=True)),"] if name == 'LedgerEntry'
+                    else []),
+                  '        ]' + (", options={'indexes': [models.Index(fields=['id'], name='ledger_idx')]}"
+                                if name == 'LedgerEntry' else '') + '),']
+    if 'MonthlyBill' in models:
+        lines.append("        migrations.AddConstraint(model_name='monthlybill', constraint=models.UniqueConstraint("
+                     "fields=['id', 'amount_cents'], name='one_bill_a_month')),")
+    if 'LedgerEntry' in models:
+        lines.append("        migrations.AddIndex(model_name='ledgerentry', index=models.Index("
+                     "fields=['amount_cents'], name='ledger_amount_idx')),")
+    return '\n'.join(lines + [extra, '    ]', ''])
+
+
+class ReleaseFourBillingMigrationTests(unittest.TestCase):
+    """0029 (lane BC's) creates billing's five tables (lane S0's contract, M), their constraints and indexes, and
+    nothing else: read safe by the installer's own gate (no RunPython, no data migration, no existing table named),
+    and it follows the migration before it in the folder. Until lane BC's file is on the branch the tests of the file
+    are skipped, never passed; the gate's reading of a migration of the contract's shape is held here either way."""
+    FOLDER = APP_ROOT / 'studio' / 'migrations'
+
+    def source(self):
+        path = self.FOLDER / f'{MIGRATION_0029}.py'
+        if not path.is_file():
+            self.skipTest("lane BC's 0029 is not on this branch: it joins at integration")
+        return path.read_text(encoding='utf-8')
+
+    def operations(self, source):
+        tree = ast.parse(source)
+        migration = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Migration')
+        listed = next(item.value for item in migration.body
+                      if isinstance(item, ast.Assign) and item.targets[0].id == 'operations')
+        dependencies = next(item.value for item in migration.body
+                            if isinstance(item, ast.Assign) and item.targets[0].id == 'dependencies')
+        return [install._call(element)[0] for element in listed.elts], ast.literal_eval(dependencies)
+
+    def test_0029_creates_billings_tables_only_and_the_gate_reads_it_safe(self):
+        source = self.source()
+        self.assertEqual(billing_verdict_problems(install.migration_verdict(source)), [])
+        kinds, _dependencies = self.operations(source)
+        self.assertLessEqual(set(kinds), {'CreateModel', 'AddConstraint', 'AddIndex'})
+        self.assertEqual(kinds.count('CreateModel'), len(BILLING_MODELS))
+
+    def test_0029_follows_the_migration_before_it_in_the_folder(self):
+        source = self.source()
+        names = sorted(path.stem for path in self.FOLDER.glob('[0-9][0-9][0-9][0-9]_*.py'))
+        before = [name for name in names if name < MIGRATION_0029]
+        self.assertEqual(self.operations(source)[1], [('studio', before[-1])])
+        self.assertEqual(before[-1], '0028_r3_run_lookups')
+        self.assertEqual([name for name in names if name > MIGRATION_0029], [])  # the leaf of the graph
+
+    def test_the_gate_reads_the_contracts_shape_safe_and_nothing_wider(self):
+        # a control that needs no file of lane BC's: the contract's shape reads safe with exactly its reasons
+        verdict = install.migration_verdict(contract_shaped_0029())
+        self.assertEqual(billing_verdict_problems(verdict), [])
+        self.assertEqual(verdict['why'], [f'{name}{NEW_TABLE}' for name in BILLING_MODELS]
+                         + ['monthlybill: a constraint on a table this migration creates',
+                            'ledgerentry: an index (writes are not refused)'])
+        # and every way wider is refused: a column on a table an older revision reads, a data migration, a table
+        # the contract does not name (the payment company's, which R4-5 dropped), one of its tables missing, and a
+        # unique index on an existing table
+        for label, source in (
+                ('a column on an existing table', contract_shaped_0029(extra=(
+                    "        migrations.AddField(model_name='encounter', name='price_cents', "
+                    "field=models.IntegerField(default=800)),"))),
+                ('a data migration', contract_shaped_0029(extra='        migrations.RunPython(migrations.RunPython.noop),')),
+                ('a table the contract does not name', contract_shaped_0029(models=(*BILLING_MODELS, 'PaymentAttempt'))),
+                ('a table missing', contract_shaped_0029(models=BILLING_MODELS[:-1])),
+                ('a constraint on an existing table', contract_shaped_0029(extra=(
+                    "        migrations.AddConstraint(model_name='encounter', constraint=models.UniqueConstraint("
+                    "fields=['title'], name='one_title')),")))):
+            with self.subTest(label):
+                self.assertTrue(billing_verdict_problems(install.migration_verdict(source)))
 
 
 if __name__ == '__main__':

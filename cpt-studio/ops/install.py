@@ -40,6 +40,7 @@ import tempfile
 import threading
 import time
 import traceback
+import uuid
 import zipfile
 from inspect import getsource
 from pathlib import Path, PurePosixPath
@@ -259,6 +260,20 @@ ICD10 = 'on'
 AUTO_ANSWER = 'off'
 ANSWER_EFFORT = 'high'
 FEATURE_SPECIALTIES = ('all',)
+# Release 4 (the lead's R4-1 to R4-6, on the owner's D477-D479; lane S0's contract, section 0's S0-1 and S0-2, section
+# 9): billing, a flat price a document, with no payment company (R4-5). Its mode is the app phase's --billing - off,
+# record or enforce, cptstudio/settings.py's BILLING_MODES - which runtime_env writes as BILLING_ENV into the web and
+# the worker the app phase starts (service_args), and nowhere else: every one-shot, a switch-back's earlier pair and
+# every other phase's container is given 'off', release 3's behaviour byte for byte (G1: every hook reads nothing) -
+# save the manage phase's billing-grant, whose one-shot is given the serving pair's own mode (serving_billing). An app
+# phase not given --billing installs it off, never on; its receipt says whether it was given, and the release's
+# declaration names the mode its post-check holds both containers to. The price of one document (BILLING_FIGURES:
+# DOCUMENT_PRICE_CENTS, an owner figure, class d) is given to every container at the revision's settings value, as the
+# coder's two figures are (billing_figures reads it with ast, nothing run). The credit tiers and the money terms are
+# constants of the release (S0-2), which no container is given. ops/test_install_release4.py holds all of it.
+BILLING_MODES = ('off', 'record', 'enforce')
+BILLING_ENV = 'CPT_STUDIO_BILLING'
+BILLING_FIGURES = ('DOCUMENT_PRICE_CENTS',)
 # The CMS passage files the revision commits (HARNESS.md 5), in the repository and as the image ships them (/app is the
 # image's copy of cpt-studio/, built from git archive of the revision).
 PASSAGE_DATA = f'{APP}/studio/reference/data'
@@ -743,6 +758,10 @@ PHASE_ARGUMENTS = {
     # release 3 (D-X-49): each pinned ICD-10-CM archive, and when it was downloaded (9.1 step 4's receipts)
     **{name: {'icd10cm'} for version in ICD10CM_FILES for name in icd10cm_arguments(version)},
     'coding_mode': {'app', 'switch-back'}, 'authorization_ref': {'app', 'switch-back'},
+    # release 4 (S0-1): billing's mode, the app phase's alone (a switch-back's earlier pair runs it off)
+    'billing': {'app'},
+    # release 4: the manage phase's billing-grant, a bonus the committed declaration approves (billing_grant_problem)
+    'amount_cents': {'manage'}, 'bonus_reason': {'manage'},
     # an earlier revision's modes, which only a switch-back to its pair is given (the Fable coding build has none)
     'provider_mode': {'switch-back'}, 'astra_mode': {'switch-back'}, 'fable_mode': {'switch-back'},
     'interpreter_mode': {'switch-back'},
@@ -783,6 +802,10 @@ def parse_args(argv=None):
                              'mounted into the worker alone, or disabled; a switch-back gives the previous pair\'s '
                              '(disabled when not given)')
     parser.add_argument('--authorization-ref')
+    parser.add_argument('--billing', choices=BILLING_MODES,
+                        help='app only: billing (release 4, CPT_STUDIO_BILLING) - off (release 3\'s behaviour, the '
+                             'default when not given), record (every row written, nothing refused) or enforce (the '
+                             'refusals too); given to the web and the worker, never to a one-shot')
     parser.add_argument('--provider-mode', choices=('disabled', 'live'),
                         help='switch-back only, and required there: Corti\'s mode for the previous pair (the Fable '
                              'coding build has no Corti); release 1 refuses live (A8: no BAA)')
@@ -827,6 +850,11 @@ def parse_args(argv=None):
     parser.add_argument('--plan-id', help='manage dispose --dispose-step execute: the plan to carry out (a UUID)')
     parser.add_argument('--all-human-accounts', action='store_true', default=None,
                         help='manage require-password-change: every human account (D22; never an automated one)')
+    parser.add_argument('--amount-cents', type=int,
+                        help='manage billing-grant: the bonus, in US cents - one of the bonus amounts (800, 1600, 4000, '
+                             '8000), as the committed declaration approves it')
+    parser.add_argument('--bonus-reason', choices=GRANT_REASONS,
+                        help='manage billing-grant: the bonus\'s reason key, shown to the practice with its sentence')
     args = parser.parse_args(argv)
     problem = argument_problem(args)
     if problem:
@@ -3204,6 +3232,54 @@ def coding_figures(source: str | None = None) -> dict[str, str]:
     return figures
 
 
+def billing_figures(source: str | None = None) -> dict[str, str]:
+    """{'CPT_STUDIO_<name>': value} for each of BILLING_FIGURES (release 4: the price of one document, in cents): the
+    default the revision's cptstudio/settings.py gives it - its one ``_env('<name>', '<value>')`` call, read with ast as
+    coding_figures reads the coder's figures, nothing imported or run (``source``: that file's text, read from
+    SETTINGS_SOURCE when not given) - checked as the settings check it: whole ASCII digits, at least 1 cent. InstallError
+    when it is missing, given more than once or malformed: no container is started without the price."""
+    text = source if source is not None else SETTINGS_SOURCE.read_text(encoding='utf-8')
+    found: dict[str, list[str]] = {name: [] for name in BILLING_FIGURES}
+    for node in ast.walk(ast.parse(text)):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == '_env'
+                and len(node.args) == 2 and not node.keywords):
+            continue
+        named, given = node.args
+        if (isinstance(named, ast.Constant) and isinstance(named.value, str) and named.value in found
+                and isinstance(given, ast.Constant) and isinstance(given.value, str)):
+            found[named.value].append(given.value)
+    figures: dict[str, str] = {}
+    for name, values in found.items():
+        if len(values) != 1:
+            raise InstallError(f'cptstudio/settings.py gives {name} {len(values)} defaults, not one; nothing was '
+                               'started.')
+        value = values[0]
+        if not (value.isascii() and value.isdigit() and int(value) >= 1):
+            raise InstallError(f'cptstudio/settings.py gives {name} the default {value!r}, which it would refuse; '
+                               'nothing was started.')
+        figures[f'CPT_STUDIO_{name}'] = value
+    return figures
+
+
+def billing_mode(args) -> str:
+    """The app phase's billing mode from --billing; 'off' when not given (or for an args object that does not name
+    it), as every other phase and every one-shot runs it (release 4, G1)."""
+    mode = getattr(args, 'billing', None) or 'off'
+    if mode not in BILLING_MODES:
+        raise InstallError(f'The billing mode must be one of {", ".join(BILLING_MODES)}, not {mode!r}.')
+    return mode
+
+
+def billing_settings_env(mode=None) -> dict[str, str]:
+    """{'CPT_STUDIO_BILLING': mode, 'CPT_STUDIO_DOCUMENT_PRICE_CENTS': price}: the one mapping runtime_env writes into
+    a container for billing - ``mode`` ('off' when not given) and the revision's price - and an app phase records in its
+    receipt as 'billing', so the receipt names exactly what its pair was started with."""
+    billed = mode or 'off'
+    if billed not in BILLING_MODES:
+        raise InstallError(f'The billing mode must be one of {", ".join(BILLING_MODES)}, not {billed!r}.')
+    return {BILLING_ENV: billed, **billing_figures()}
+
+
 def feature_settings_env() -> dict[str, str]:
     """{'CPT_STUDIO_<name>': value} of release 3's four settings (FEATURES-SPEC R3-1; FEATURE_SETTINGS_ENV names them):
     the one mapping runtime_env writes into every container it gives the coder's effort, and an app phase records in
@@ -3217,7 +3293,7 @@ def feature_settings_env() -> dict[str, str]:
 
 
 def runtime_env(provider_mode, authorization_ref, *, credentials=False, participants=None, files=(), interpreter=None,
-                interpreter_file=False, coding=None, coding_file=False):
+                interpreter_file=False, coding=None, coding_file=False, billing=None):
     """-e flags. Each harness participant is named with its mode - ``participants`` maps them; one not given is
     disabled, as in every one-shot - and a live one (or one in ``files``) with its credentials path. The interpreter is
     named with its mode (``interpreter``; disabled when not given, as in every one-shot), its credentials path when it
@@ -3227,7 +3303,8 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     (``coding``: CODING_MODES; disabled when not given, as in every one-shot) and its credentials path when it is live
     (or ``coding_file``). Every container is given the coder's effort (CODING_EFFORT), release 3's four settings
     (FEATURE_SETTINGS_ENV: ICD10, AUTO_ANSWER, ANSWER_EFFORT and FEATURE_SPECIALTIES, comma-separated) and the two owner
-    figures (CODING_FIGURES, at the revision's settings values)."""
+    figures (CODING_FIGURES, at the revision's settings values). Release 4: every container is given billing's mode
+    (``billing``: BILLING_MODES; 'off' when not given, as in every one-shot) and the price (billing_settings_env)."""
     values = {'CPT_STUDIO_DB_HOST': DB_CONTAINER, 'CPT_STUDIO_DB_PORT': '5432', 'CPT_STUDIO_DB_NAME': DB_NAME,
               'CPT_STUDIO_DB_USER': DB_USER, 'CPT_STUDIO_HTTPS': '1', 'CPT_STUDIO_TRUST_PROXY': '1',
               'CPT_STUDIO_PROVIDER_MODE': provider_mode, 'CPT_STUDIO_AUTHORIZATION_REF': authorization_ref}
@@ -3255,6 +3332,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
     if coder == 'live' or coding_file:
         values[CODER['file_env']] = CODER['mounted']
     values.update(coding_figures())  # the owner's two figures, as settings
+    values.update(billing_settings_env(billing))  # release 4: billing's mode ('off' unless given) and the price
     flags = []
     for name, value in values.items():
         flags += ['-e', f'{name}={value}']
@@ -3262,7 +3340,7 @@ def runtime_env(provider_mode, authorization_ref, *, credentials=False, particip
 
 
 def service_args(role, image_id, revision, provider_mode, authorization_ref, participants=None, *, name=None,
-                 port=WEB_PORT, interpreter=None, coding=None):
+                 port=WEB_PORT, interpreter=None, coding=None, billing=None):
     """docker run arguments for a long-running role; secrets arrive on stdin as an env-file. ``participants`` maps each
     harness participant to its mode (disabled when not given), ``interpreter`` is the interpreter's and ``coding`` the
     Fable coder's (each disabled when not given). A web is named ``name`` (the incoming web of a blue/green install:
@@ -3280,7 +3358,7 @@ def service_args(role, image_id, revision, provider_mode, authorization_ref, par
               '--log-opt', 'max-size=10m', '--log-opt', 'max-file=5', '--stop-timeout', str(STOP_SECONDS[role]),
               '--mount', f'type=volume,src={FILES_VOLUME},dst={STATE_DIR}', '--env-file', '/dev/stdin']
     environment = runtime_env(provider_mode, authorization_ref, credentials=live, participants=modes,
-                              interpreter=interpreting, coding=coder)
+                              interpreter=interpreting, coding=coder, billing=billing)
     if role == 'web':
         # The path, never the file (service_problems refuses a bind in a web). runtime_env gives every container the
         # same flags, and this revision's web reads none of these paths: only the worker sends, and the web never even
@@ -5243,7 +5321,7 @@ def put_back_states(closed, older_image, image_id, env_bytes) -> dict:
 
 
 def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *,
-                     interpreter=None, coding=None) -> dict:
+                     interpreter=None, coding=None, billing=None) -> dict:
     """Replace the web and worker (``participants``: each harness participant's mode, disabled when not given;
     ``interpreter``: the interpreter's, and ``coding``: the Fable coder's, each disabled when not given) the way
     replacement_plan reads the host - after migrate, as before, and right before anything is started or stopped (a
@@ -5256,6 +5334,7 @@ def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref,
     # named only when it is not the default, so a stand-in of either keeps the arguments it always had
     interpreting = {'interpreter': interpreter} if (interpreter or 'disabled') != 'disabled' else {}
     interpreting.update({'coding': coding} if (coding or 'disabled') != 'disabled' else {})
+    interpreting.update({'billing': billing} if (billing or 'off') != 'off' else {})  # release 4
     if plan['mode'] == 'blue-green':
         preflight = require_receipt(ctx, 'preflight')
         services = switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants,
@@ -5267,7 +5346,7 @@ def replace_services(ctx, image_id, env_bytes, provider_mode, authorization_ref,
 
 
 def swap_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *,
-                  port=WEB_PORT, interpreter=None, coding=None) -> dict:
+                  port=WEB_PORT, interpreter=None, coding=None, billing=None) -> dict:
     """The swap of a host where nothing is served through the vhost (replacement_plan's 'fresh'). Park
     the old pair, start the new pair, its web on 127.0.0.1:``port`` (``participants``: each harness participant's
     mode, disabled when not given); on any failure stop what was started, close every stage it left open
@@ -5305,7 +5384,8 @@ def swap_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, pa
                 worker_started_at = utc_now_ms()
             docker('run', '-d', *service_args(role, image_id, ctx.revision, provider_mode, authorization_ref,
                                               participants, port=port, interpreter=interpreter,
-                                              **({'coding': coding} if coding else {})),
+                                              **({'coding': coding} if coding else {}),
+                                              **({'billing': billing} if billing else {})),
                    input=env_bytes, quiet=True)
             # WEB_PORT is wait_service's own default, and is left to it (callers' stand-ins keep its three arguments)
             started[role] = wait_service(role, ctx.revision, image_id, **({'port': port} if port != WEB_PORT else {}))
@@ -6200,7 +6280,7 @@ def stop_incoming_web() -> str:
 
 
 def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, participants=None, *, preflight,
-                    plan, interpreter=None, coding=None) -> dict:
+                    plan, interpreter=None, coding=None, billing=None) -> dict:
     """The blue/green replacement (replacement_plan's 'blue-green'): the serving web is never stopped before the switch
     is verified and drained.
 
@@ -6239,7 +6319,7 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
     # receipt of a failure from S1 on, whichever pair serves after the undo, as a switch-back's receipt records its
     # earlier pair's from B2 on (phase_app records them on success too); a refusal above started nothing, records none
     record = {'mode': 'blue-green', 'ports': {'from': live, 'to': idle}, 'steps': steps,
-              'features': feature_settings_env()}
+              'features': feature_settings_env(), 'billing': billing_settings_env(billing)}  # release 4, likewise
     reached = [None]
 
     def step(name):
@@ -6250,7 +6330,8 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         step('S1')
         docker('run', '-d', *service_args('web', image_id, ctx.revision, provider_mode, authorization_ref, participants,
                                           name=INCOMING_WEB, port=idle, interpreter=interpreter,
-                                          **({'coding': coding} if coding else {})),
+                                          **({'coding': coding} if coding else {}),
+                                          **({'billing': billing} if billing else {})),
                input=env_bytes, quiet=True)
         started['web'] = wait_service('web', ctx.revision, image_id, name=INCOMING_WEB, port=idle)
         record['smoke'] = smoke_web(idle, admin=serves_admin_host(ctx.revision))
@@ -6265,7 +6346,8 @@ def switch_services(ctx, image_id, env_bytes, provider_mode, authorization_ref, 
         step('S4')
         docker('run', '-d', *service_args('worker', image_id, ctx.revision, provider_mode, authorization_ref,
                                           participants, interpreter=interpreter,
-                                          **({'coding': coding} if coding else {})), input=env_bytes, quiet=True)
+                                          **({'coding': coding} if coding else {}),
+                                          **({'billing': billing} if billing else {})), input=env_bytes, quiet=True)
         started['worker'] = wait_service('worker', ctx.revision, image_id)
         step('S5')
         record['drain'] = drain_web(live)
@@ -6853,6 +6935,9 @@ def phase_preflight(ctx) -> dict:
     details['containers'] = containers()
     details['volumes'] = volumes()
     details['networks'] = networks()
+    # release 4: the serving pair's billing mode and price, as each container was started with them (reported, never a
+    # problem: release 3's pair names none)
+    details['billing'] = serving_billing()
     # The web's two ports: the active one held by cpt-studio-web alone, the other free for the next incoming web.
     details['web_ports'] = web_port_layout()
     problems += details['web_ports']['problems']
@@ -7699,8 +7784,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     # stand-in of replace_services keeps the six arguments it always had. Corti, the participants and the interpreter
     # are started disabled (replace_services' defaults).
     left = retire_left_parked(ctx)  # refutation B-11: a switch-back's parked pair, kept, then removed first
+    # Release 4 (S0-1): billing's mode, 'off' unless --billing gives one, named to the pair only when it is not 'off'
+    billed = billing_mode(ctx.args)
     services = replace_services(ctx, image_id, env, 'disabled', reference, None,
-                                **({'coding': mode} if mode != 'disabled' else {}))
+                                **({'coding': mode} if mode != 'disabled' else {}),
+                                **({'billing': billed} if billed != 'off' else {}))
     if left is not None:
         services['parked_retired'] = left
     coding = {'mode': mode, 'effort': CODING_EFFORT, 'credentials_loaded': mode == 'live',
@@ -7710,6 +7798,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
     # coder's mode and effort; the post-check reads the same four names from the running containers. The receipt of a
     # blue/green switch that fails from S1 on, before this, has them from switch_services' record (decisions-4, F-Q1).
     features = feature_settings_env()
+    # Release 4 (S0-1, S0-2): billing's mode and the price the new pair was started with, by environment name, from the
+    # one mapping runtime_env wrote (billing_settings_env), and whether --billing was given, in the receipt of either
+    # outcome below; the post-check reads the same names from the running containers
+    billing = {'mode': billed, 'given': getattr(ctx.args, 'billing', None) is not None,
+               'env': billing_settings_env(billed)}
     # Refutation p1, migrate-2: the stored list states are recomputed with this revision's derivation (RECOMPUTE_STATES)
     # - once this pair has replaced the old one, never before, so a failure path restores the old pair over the states
     # it derived. Blue/green (I-state): only once the drained old web has stopped too (switch_services' S5). Nothing is
@@ -7731,11 +7824,11 @@ def _app_after_counts(ctx, image_id, env, mode, reference, migrate_log, unrunnab
         raise InstallError(after_swap_failure(image_id, mode, states, error, parked)
                            + sessions_ended_said(services.get('sessions_ended')),
                            details={**services, 'states_recomputed': states, 'coding': coding,
-                                    'features': features}) from error
+                                    'features': features, 'billing': billing}) from error
     return {'image_id': image_id, 'coding': coding, 'authorization_ref': reference, 'migrate_log': migrate_log,
             'unrunnable_stages': unrunnable, 'states_recomputed': states, **services, 'v1_rows': v1,
-            'install_counts': counts, 'features': features,
-            'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)})'
+            'install_counts': counts, 'features': features, 'billing': billing,
+            'summary': f'web and worker running {image_id[:19]} ({coding_summary(mode)}); billing {billed}'
                        + switched_summary(services) + sessions_summary(services.get('sessions_ended'))
                        + '; no design v1 row' + counts_summary(counts)}
 
@@ -9327,9 +9420,22 @@ MANAGE_COMMANDS = {
     'require-password-change': {'command': 'require_password_change', 'needs': ('reason_file', 'by')},
     'dispose': {'command': 'dispose', 'needs': ('dispose_step', 'by'), 'files': True},
     'export-workspace': {'command': 'export_workspace', 'needs': ('workspace_id', 'reason_file', 'by'), 'files': True},
+    # release 4 (lane S0's contract, section 10; the plan's R4-18 read with the lead's R4-5): one bonus into one
+    # practice's balance - test money for a synthetic practice, the walk's included - which the committed declaration
+    # approves by its line "Approved: --billing-grant <workspace> <amount-cents>", run in the serving pair's billing
+    # mode with a nonce the declaration, the practice and the bonus fix (billing_grant_problem, billing_grant_nonce)
+    'billing-grant': {'command': 'billing_grant', 'needs': ('workspace_id', 'amount_cents', 'bonus_reason',
+                                                            'reason_file', 'by')},
 }
 MANAGE_ARGUMENTS = ('command', 'username', 'reason_file', 'by', 'review_by', 'approved_by', 'workspace_id',
-                    'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute')
+                    'encounter_id', 'dispose_step', 'plan_id', 'all_human_accounts', 'ledger_file', 'execute',
+                    'amount_cents', 'bonus_reason')
+# Release 4 (lane S0's contract, P2): what a grant may be - one of the bonus amounts and its reasons, as an operator's
+# bonus in the console may be (studio.billing BONUS_AMOUNTS and BONUS_REASONS' keys; refused before anything runs)
+GRANT_AMOUNTS = (800, 1600, 4000, 8000)
+GRANT_REASONS = ('review_failed', 'service_down', 'welcome', 'goodwill')
+# the serving pair's billing modes a grant runs in: a practice's balance is read and written only while billing is on
+GRANT_MODES = ('record', 'enforce')
 # dispose's steps (Lane 4's command, D1): close the practice, plan (a dry run), execute a plan (run by one named person and
 # approved by another), print the ledger (the MAC-signed list of disposals, keyed by the application's SECRET_KEY), and
 # replay a ledger after a database restore, so destroyed data stays destroyed
@@ -9386,7 +9492,8 @@ def manage_problem(args) -> str:
         if getattr(args, name, None) in (None, ''):
             return f'--command {args.command} needs --{name.replace("_", "-")}.'
     for name in ('username', 'address', 'workspace_id', 'encounter_id', 'plan_id', 'review_by', 'approved_by',
-                 'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute'):
+                 'dispose_step', 'all_human_accounts', 'reason_file', 'ledger_file', 'regrant', 'execute',
+                 'amount_cents', 'bonus_reason'):
         value = getattr(args, name, None)
         if value not in (None, '') and name not in entry['needs'] and not allowed_extra(args.command, name):
             return f'--{name.replace("_", "-")} is not used by --command {args.command}.'
@@ -9417,6 +9524,11 @@ def manage_problem(args) -> str:
             return address_problem(args.address)
     if args.command == 'require-password-change' and bool(args.username) == bool(args.all_human_accounts):
         return '--command require-password-change needs --username or --all-human-accounts (D22), not both.'
+    if args.command == 'billing-grant':
+        amount = getattr(args, 'amount_cents', None)
+        if isinstance(amount, bool) or amount not in GRANT_AMOUNTS:
+            return (f'--amount-cents must be one of the bonus amounts, {", ".join(map(str, GRANT_AMOUNTS))} '
+                    f'(${", $".join(f"{cents // 100}.{cents % 100:02d}" for cents in GRANT_AMOUNTS)}); nothing was run.')
     if args.command == 'dispose':
         step = args.dispose_step
         if step not in DISPOSE_STEPS:
@@ -9580,6 +9692,12 @@ def manage_argv(ctx, args, entry) -> list:
         # Lane 2's command names every human account --all (the installer's own flag stays --all-human-accounts)
         who = ['--username', args.username] if args.username else ['--all']
         return [*command, *who, *reason, '--by', args.by]
+    if args.command == 'billing-grant':
+        # release 4 (lane BS's command; the installer's half of its contract: lane RL's NEEDS.md): one bonus, its nonce
+        # fixed by the declaration, the practice and the bonus, so the same act run again writes no second one
+        return [*command, '--workspace', args.workspace_id, '--amount-cents', str(args.amount_cents),
+                '--bonus-reason', args.bonus_reason, '--nonce', billing_grant_nonce(ctx, args), *reason,
+                '--by', args.by, '--authorization-ref', authorization_of(ctx)]
     if args.command == 'export-workspace':
         # Lane 4's export_workspace writes into a folder it makes itself: a NEW subfolder of the mounted export
         # folder, never the mount point (which it refuses)
@@ -9681,6 +9799,81 @@ def read_ledger_file(path) -> bytes:
     return data
 
 
+# Release 4: the namespace of a grant's nonce (uuid5), so the same declaration, practice and bonus give the same nonce
+GRANT_NONCE_NAMESPACE = uuid.UUID('6f1d7c2e-4b8a-5e3f-9c0d-1a2b3c4d5e6f')
+
+
+def billing_grant_nonce(ctx, args) -> str:
+    """A grant's nonce (lane S0's contract, M: a ledger row's idem_key 'nonce:<uuid>'): uuid5 of the declaration this
+    run is bound to (authorization_of: '<declaration>@<its commit>'), the practice, the amount and the reason - so the
+    same act run again under the same declaration writes no second bonus, and a new declaration's grant is a new one."""
+    return str(uuid.uuid5(GRANT_NONCE_NAMESPACE, '\n'.join(
+        ('billing-grant', authorization_of(ctx), args.workspace_id, str(args.amount_cents), args.bonus_reason))))
+
+
+def container_billing(container) -> dict | None:
+    """A container's billing settings as it was started with them - BILLING_ENV and the price, read from its Config.Env
+    by name alone (the env-file's secrets are there too, and no other value is ever read) - or None when there is no
+    container. A setting it was not given reads None."""
+    if container is None:
+        return None
+    named = {f'CPT_STUDIO_{name}' for name in BILLING_FIGURES} | {BILLING_ENV}
+    found = {name: None for name in sorted(named)}
+    for item in (container.get('Config') or {}).get('Env') or []:
+        name, _, value = str(item).partition('=')
+        if name in named:
+            found[name] = value
+    return found
+
+
+def serving_billing() -> dict:
+    """The serving pair's billing (release 4): {'web': container_billing, 'worker': container_billing, 'mode': the one
+    mode both were started with, or None when they differ, either is not there or not this installer's, or names
+    none}. Read for the reports of preflight and verify, and before a grant, which runs in that mode."""
+    read, modes = {}, set()
+    for role in ('web', 'worker'):
+        container = inspect('container', SERVICES[role])
+        if container is not None and not owned(container, role):
+            container = None
+        read[role] = container_billing(container)
+        modes.add((read[role] or {}).get(BILLING_ENV))
+    mode = modes.pop() if len(modes) == 1 else None
+    return {**read, 'mode': mode if mode in BILLING_MODES else None}
+
+
+def pair_billing_problem(web, worker) -> str:
+    """'' when the web and the worker were started with the same billing settings (container_billing: each a
+    dict, or None for a container that is not there, which verify refuses on its own), else the difference -
+    two billing modes or two prices in one pair would charge by one and refuse by the other. A mode outside
+    BILLING_MODES is refused too; a pair that names none (release 3's) is no difference."""
+    if web is None or worker is None:
+        return ''
+    if web != worker:
+        return f'the web and the worker were started with different billing settings ({web} and {worker})'
+    mode = web.get(BILLING_ENV)
+    if mode is not None and mode not in BILLING_MODES:
+        return f'the pair was started with the billing mode {mode!r}, not one of {", ".join(BILLING_MODES)}'
+    return ''
+
+
+def billing_grant_problem(ctx, serving) -> str:
+    """'' when a manage billing-grant may run, else why not (nothing was run): the committed declaration this run is
+    bound to approves exactly this grant, on a line of its own - "Approved: --billing-grant <workspace> <amount-cents>"
+    (declaration_names, as a re-grant is approved) - and the serving pair runs billing, recording or enforcing
+    (GRANT_MODES), both containers in one mode (serving_billing)."""
+    args = ctx.args
+    words = f'--billing-grant {args.workspace_id} {args.amount_cents}'
+    if not declaration_names(ctx, words):
+        return (f'the committed declaration this run is bound to does not approve this grant: it needs the line '
+                f'"Approved: {words}", naming it nowhere else')
+    if serving.get('mode') not in GRANT_MODES:
+        return ('the serving pair does not run billing in one mode that records it '
+                f'(web {((serving.get("web") or {}).get(BILLING_ENV))!r}, worker '
+                f'{((serving.get("worker") or {}).get(BILLING_ENV))!r}): a grant is made only into a balance billing reads '
+                '- run --phase app with --billing record or enforce first')
+    return ''
+
+
 def grant_problem(ctx, image_id, env) -> dict:
     """The account a manage grant-operator names, read (GRANT_CHECK) and judged before the act: it must exist; one any of
     whose grants was ever revoked - or whose answer does not say - is refused unless --regrant names it and the committed
@@ -9721,6 +9914,14 @@ def phase_manage(ctx) -> dict:
     environment = None
     if args.command == 'grant-operator':
         record_grant = grant_problem(ctx, image_id, env)
+    if args.command == 'billing-grant':
+        # release 4: approved by the committed declaration, into a balance billing reads, in the serving pair's mode
+        serving = serving_billing()
+        refusal = billing_grant_problem(ctx, serving)
+        if refusal:
+            raise InstallError(f'{refusal[:1].upper()}{refusal[1:]}. Nothing was run.',
+                               details={'billing': serving})
+        environment = runtime_env('disabled', '', billing=serving['mode'])
     if args.command == 'dispose':
         busy = install_in_progress()
         if busy:
@@ -9752,6 +9953,10 @@ def phase_manage(ctx) -> dict:
               'reason': ({'sha256': sha256(reason), 'bytes': len(reason)} if reason is not None else None)}
     if args.command == 'grant-operator':
         record['grant_check'] = record_grant
+    if args.command == 'billing-grant':
+        record['grant'] = {'workspace': args.workspace_id, 'amount_cents': args.amount_cents,
+                           'bonus_reason': args.bonus_reason, 'nonce': billing_grant_nonce(ctx, args),
+                           'billing_mode': serving['mode']}
     if args.command == 'dispose':
         record.update(step=args.dispose_step, mode=dispose_mode(args),
                       ledger=({'sha256': sha256(ledger), 'bytes': len(ledger)} if ledger is not None else None))
@@ -9788,7 +9993,8 @@ def phase_manage(ctx) -> dict:
                                  **({'environment': environment} if environment else {}))
             else:
                 result = oneshot(image_id, argv, env, mounts=mounts, user=f'{os.getuid()}:{os.getgid()}',
-                                 timeout=act_timeout(600), what=f'manage {entry["command"]}', by=args.by)
+                                 timeout=act_timeout(600), what=f'manage {entry["command"]}', by=args.by,
+                                 **({'environment': environment} if environment else {}))
     except BaseException as error:  # noqa: BLE001 — raised again below, with the act's record when it ran
         if result is None:  # an answer a signal reached in its one-shot's leftover check is the act's (round 3)
             result = oneshot_answer_of(error)
@@ -10863,6 +11069,9 @@ def phase_verify(ctx) -> dict:
         else:
             problems += [f'{name}: {problem}' for problem in service_problems(
                 container, role, image_id, port=port if role == 'web' else None)]
+    # release 4: the pair runs one billing mode and one price, web and worker alike (pair_billing_problem)
+    billing = {role: container_billing(pair[role]) for role in ('web', 'worker')}
+    problems += [problem for problem in [pair_billing_problem(billing['web'], billing['worker'])] if problem]
     # release 1 (A7): the converter of this revision runs sealed - no network, no secret, no files volume - and healthy
     converter = None
     if has_converter(ctx.revision):
@@ -10886,11 +11095,14 @@ def phase_verify(ctx) -> dict:
         problems.append(f'uid {APP_UID} now runs {foreign} task(s) outside CPT Studio')
     appeared = sorted(set(now) - set(preflight['containers']) - {DB_CONTAINER, CONVERTER, *SERVICES.values()})
     details = {'evidence': evidence, 'acme': acme, 'containers_appeared_elsewhere': appeared, 'image_id': image_id,
-               'web_port': port, 'database': db_evidence, 'converter': converter, 'tls_policy': tls}
+               'web_port': port, 'database': db_evidence, 'converter': converter, 'tls_policy': tls,
+               'billing': billing}
     if problems:
         raise InstallError(f'verify found {len(problems)} difference(s): ' + '; '.join(problems) + '.',
                            details={**details, 'problems': problems})
+    shown = (billing.get('web') or {}).get(BILLING_ENV) if isinstance(billing.get('web'), dict) else None
     return {**details, 'summary': f'installed {ctx.revision[:12]} verified; co-tenants and app.quillmd.com unchanged'
+                                  + (f'; billing {shown}' if shown else '')
                                   + (f'; TLS policy: {len(tls["findings"])} finding(s) (D27)' if tls['findings'] else '')}
 
 
