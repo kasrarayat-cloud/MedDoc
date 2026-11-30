@@ -68,6 +68,8 @@ svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:
 .theme-switch{position:relative;width:52px;height:30px;flex:none;padding:0;border:1px solid color-mix(in srgb,var(--edge) 85%,var(--ink));border-radius:999px;background:var(--soft)}
 .theme-switch>span{position:absolute;top:50%;left:4px;width:20px;height:20px;border-radius:50%;background:var(--forest);transform:translateY(-50%);transition:transform .3s var(--ease),background-color .3s}
 .theme-switch[aria-checked="true"]>span{transform:translate(22px,-50%);background:var(--lime)}
+@media (forced-colors: active){.theme-switch>span,.theme-switch[aria-checked="true"]>span{background:ButtonText}
+}
 main{flex:1;width:100%;max-width:1320px;margin:0 auto;padding:28px var(--pad) 64px}
 .app-footer{display:flex;flex-wrap:wrap;gap:6px 24px;justify-content:space-between;padding:18px var(--pad) 22px;border-top:1px solid var(--line);font-size:.75rem;color:var(--muted)}
 .app-footer p{max-width:80ch;margin:0}

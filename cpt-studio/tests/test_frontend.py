@@ -1443,6 +1443,43 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         head = css_rules('.doc-row-main small{display:block;margin-top:2px;font-size:.8125rem;color:var(--muted)}')
         self.assertEqual(head, [('', '.doc-row-main small', {'display': 'block', 'margin-top': '2px', 'font-size': '.8125rem', 'color': 'var(--muted)'})])
 
+    def test_the_theme_switch_shows_its_state_in_forced_colours(self):
+        # CU-r4-1-1 (WCAG 2.2 SC 1.4.11): the switch says its state by its knob's place (left, or 22 px right when on), and
+        # the knob is a background colour only. Forced colours paint each author colour as the track's, so the knob
+        # vanished: off and on were pixel-identical in Chromium in both forced palettes, and a keyboard press changed no
+        # pixel. In forced colours the knob takes ButtonText, the system pair of the track's forced ButtonFace, in both
+        # states: the block names the on state's selector too, more specific than the off state's, and stands after it
+        def knob(rules, state, name):
+            # the value of `name` that wins on the knob in `state` with forced colours active: the page's rules and the
+            # forced-colours block's, the more specific first, then the later; a rule or block this reader cannot place
+            # fails it
+            forms = {'.theme-switch>span': ((0, 1, 1), {'off', 'on'}), '.theme-switch[aria-checked="true"]>span': ((0, 2, 1), {'on'})}
+            names = {'background': ('background', 'background-color'), 'transform': ('transform',)}[name]
+            best = None
+            for order, (block, selector, found) in enumerate(rules):
+                for item in (part.strip() for part in selector.split(',')):
+                    written = [key for key in names if key in found]
+                    if not written or not re.search(r'\.theme-switch\b.*>\s*span$', item):
+                        continue
+                    self.assertIn(item, forms, f'a rule this reader cannot place: {item}')
+                    self.assertIn(block, ('', '@media (forced-colors: active)'), f'a block this reader cannot place: {block}')
+                    weight, states = forms[item]
+                    if state in states and (best is None or (weight, order) >= best[0]):
+                        best = ((weight, order), found[written[-1]])
+            return best and best[1]
+
+        for state in ('off', 'on'):
+            with self.subTest(state):
+                self.assertEqual(knob(self.rules, state, 'background'), 'ButtonText')
+        self.assertNotEqual(knob(self.rules, 'off', 'transform'), knob(self.rules, 'on', 'transform'), 'its place tells the states apart')
+        # the controls: the head's rules leave the author's colours, which forced colours paint as the track's; a block
+        # naming the first selector alone loses the on state to the on rule's higher specificity
+        head = ('.theme-switch>span{left:4px;background:var(--forest);transform:translateY(-50%)}\n'
+                '.theme-switch[aria-checked="true"]>span{transform:translate(22px,-50%);background:var(--lime)}\n')
+        self.assertEqual([knob(css_rules(head), state, 'background') for state in ('off', 'on')], ['var(--forest)', 'var(--lime)'])
+        alone = head + '@media (forced-colors: active){.theme-switch>span{background:CanvasText}\n}'
+        self.assertEqual([knob(css_rules(alone), state, 'background') for state in ('off', 'on')], ['CanvasText', 'var(--lime)'])
+
 
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):
