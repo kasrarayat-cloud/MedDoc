@@ -7,7 +7,7 @@
 <p class="lead">{{ workspace.category.name }} · {{ figures.method }} · {{ figures.price }} a document · <span class="mono">{{ workspace.pk }}</span> · <a href="/ops/workspaces/{{ workspace.pk }}">Its workspace</a></p>
 {% if unreadable %}<p class="notice warn" role="status">That part of the account activity could not be read, so its newest entries are shown.</p>{% endif %}
 {% if paused %}<p class="notice error" role="status">This practice cannot upload. {{ paused }}</p>{% endif %}
-{% if closed %}<p class="notice warn" role="status">This practice is closed, so its account cannot be changed here. Its people can still sign in and read{% if figures.balance_cents %}; {{ figures.balance }} is still in its balance, and there is no rule yet for paying back the balance of a closed practice{% endif %}.</p>{% endif %}
+{% if closed %}<p class="notice warn" role="status">This practice is closed, so its account cannot be changed here. Its people can still sign in and read{% if figures.balance_cents > 0 %}; {{ figures.balance }} is still in its balance, and there is no rule yet for paying back the balance of a closed practice{% elif figures.owed %}; it owes {{ figures.owed }} of the credit it used{% endif %}.</p>{% endif %}
 
 <section class="card" aria-labelledby="account-title">
   <h2 id="account-title">Account</h2>

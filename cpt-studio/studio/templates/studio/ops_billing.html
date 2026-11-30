@@ -8,7 +8,7 @@
 {% if stuck %}<p class="notice warn" role="status">{{ stuck|length }} open practice{{ stuck|length|pluralize }} cannot upload: {% for row in stuck %}<a href="{{ row.url }}">{{ row.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 
 <div class="stats">
-  <div class="stat"><span class="value">{{ tiles.balances }}</span><span class="label">In balances, bonuses included, closed practices too</span></div>
+  <div class="stat"><span class="value">{{ tiles.balances }}</span><span class="label">In balances, bonuses included, closed practices too{% if tiles.owed %}; balances below zero owe {{ tiles.owed }}{% endif %}</span></div>
   <div class="stat"><span class="value">{{ tiles.bills }}</span><span class="label">On this month's bills (UTC), each due {{ due_days }} days after its month closes</span></div>
   <div class="stat"><span class="value">{{ tiles.moved }}</span><span class="label">Bonuses and refunds this month (UTC)</span></div>
   <div class="stat"><span class="value">{{ tiles.stuck }}</span><span class="label">Practices that cannot upload, of {{ tiles.open }} open</span></div>

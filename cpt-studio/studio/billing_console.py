@@ -185,6 +185,8 @@ def summary(workspace, account, figures) -> dict:
     return {'method': METHODS.get(figures.method, figures.method), 'prepaid': prepaid,
             'price': money(figures.price_cents), 'balance': money(figures.balance_cents),
             'balance_cents': figures.balance_cents, 'held': money(figures.held_cents),
+            # a balance below zero is owed (R4-3; CONTRACT J1: below 0 while credit is in use): round 2, BS-r2-2-3
+            'owed': money(-figures.balance_cents) if figures.balance_cents < 0 else '',
             'limit': money(figures.credit_limit_cents),
             'limit_source': 'its own, set by CPT Studio' if own else 'from what it has paid in total',
             'used': money(figures.credit_used_cents) if figures.credit_used_cents > 0 else '',
@@ -290,7 +292,11 @@ def index(request):
         if workspace.closed_at is None and figures.state == billing.PAUSED:
             stuck.append(row)
     open_count = sum(1 for workspace, _account, _figures in accounts if workspace.closed_at is None)
-    tiles = {'balances': money(sum(figures.balance_cents for _w, _a, figures in accounts)),
+    # money held is the balances above zero; a balance below zero is owed, and the two are never netted (round 2,
+    # BS-r2-2-3) - what is owed is not CONTRACT's credit_used, which also counts holds beyond the balance
+    owed = sum(max(-figures.balance_cents, 0) for _w, _a, figures in accounts)
+    tiles = {'balances': money(sum(max(figures.balance_cents, 0) for _w, _a, figures in accounts)),
+             'owed': money(owed) if owed else '',
              'bills': money(sum(figures.open_bill.amount_cents for _w, _a, figures in accounts if figures.open_bill)),
              'moved': money(moved), 'stuck': len(stuck), 'open': open_count}
     average = spend.average_document_cost(30)

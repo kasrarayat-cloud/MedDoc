@@ -169,6 +169,22 @@ class IndexTests(ConsoleCase):
         self.assertIn('$24.00', text)  # bonuses and refunds this month: the $16.00 bonus and the $8.00 refund
         self.assertIn('Practices that cannot upload, of 2 open', text)
 
+    def test_a_balance_below_zero_is_owed_and_never_netted_against_money_held(self):
+        # round 2, BS-r2-2-3 (R4-3; CONTRACT J1: a balance is below 0 while credit is in use): a practice's negative
+        # balance is money it owes CPT Studio, not money in a balance - the tile sums the balances above zero, and says
+        # apart what the balances below zero owe
+        paid = self.account()
+        self.fake.entry(paid, billing.PAYMENT, amount=10000, paid_by=billing.CHECK, reference='CHK 1',
+                        received_on=date(2026, 11, 1))
+        owing = self.account(self.other_ws)
+        for number in range(2):  # two documents charged, nothing paid: the tier's $16.00 of credit used
+            self.fake.charge(owing, self.document(f'Synthetic note {number}', workspace=self.other_ws))
+        self.assertEqual(billing.figures(owing).balance_cents, -1600)
+        text = self.page('/ops/billing')
+        self.assertIn('<span class="value">$100.00</span><span class="label">In balances, bonuses included, closed '
+                      'practices too; balances below zero owe $16.00</span>', text)
+        self.assertNotIn('$84.00', text)  # never the two netted
+
     def test_a_read_that_cannot_be_recorded_shows_nothing(self):
         with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded(read_audit.NOT_RECORDED)):
             response = self.console.get('/ops/billing')
@@ -212,6 +228,21 @@ class AccountTests(ConsoleCase):
         self.assertIn('This practice is closed, so its account cannot be changed here.', text)
         self.assertIn('no rule yet for paying back the balance of a closed practice', text)
         self.assertNotIn('<form class="stack"', text)
+
+    def test_a_closed_practice_that_owes_its_credit_is_told_so_never_that_money_is_in_its_balance(self):
+        # round 2, BS-r2-2-3: the closed notice's "still in its balance" is for money the practice holds; a closed
+        # practice whose balance is below zero owes it, and the notice says that instead
+        account = self.account()
+        for number in range(2):
+            self.fake.charge(account, self.document(f'Synthetic note {number}'))
+        models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        text = self.page()
+        self.assertIn('Its people can still sign in and read; it owes $16.00 of the credit it used.', text)
+        self.assertNotIn('still in its balance', text)
+        FakeEntry.objects.filter(kind=billing.DOCUMENT_CHARGE).delete()
+        self.fake.entry(account, billing.BONUS, amount=1600, reason='goodwill')  # the control: money it holds
+        self.assertIn('$16.00 is still in its balance, and there is no rule yet for paying back the balance of a '
+                      'closed practice.', self.page())
 
     def test_the_page_says_where_who_asked_reaches_the_practice(self):
         # round 1, BS-r1-1-4: who asked is never in the practice's Billing view or its CSV, but the practice's audit
