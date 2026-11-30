@@ -692,7 +692,8 @@ class StubSite:
         if route == ('GET', '/api/session'):
             session = session_json()
             if self.leak.get('billing_on') or self.leak.get('billing_leak') or self.leak.get('billing_csv_leak') \
-                    or self.leak.get('billing_csv_header') or self.leak.get('credit_header'):
+                    or self.leak.get('billing_csv_header') or self.leak.get('credit_header') \
+                    or self.leak.get('billing_csv_cents') or self.leak.get('billing_csv_short'):
                 session['billing'] = billing_session_json()
             if self.leak.get('no_billing_key'):
                 del session['billing']
@@ -754,7 +755,7 @@ class StubSite:
             leaked = text.replace('\nLimitations', '\nUSAGE\n  claude-fable-5-2: 12,000 tokens\n\nLimitations', 1) if self.leak.get('report_leak') else text
             return self.send(request, 200, leaked, CONTENT_TYPES[listed['fmt']], headers)
         on = any(self.leak.get(name) for name in ('billing_on', 'billing_leak', 'billing_csv_leak', 'billing_csv_header',
-                                                  'credit_header'))
+                                                  'credit_header', 'billing_csv_cents', 'billing_csv_short'))
         if route == ('GET', '/api/billing'):
             if not on and not self.leak.get('billing_off_open'):
                 return self.send(request, 404, {'error': 'Not found.'})
@@ -771,6 +772,11 @@ class StubSite:
                 text += '2026-11-20 08:01 UTC,Using credits: 3,,0.00,No,0.00\r\n'
             if self.leak.get('billing_csv_header'):
                 text = text.replace('On the monthly bill,Balance after', 'Credit,Debit', 1)
+            # round 2 of lane RL (RL-r2-0-3): the document's charge row in cents, or one cell short
+            if self.leak.get('billing_csv_cents'):
+                text = text.replace('Synthetic EGD with biopsy,-8.00,No,-8.00', 'Synthetic EGD with biopsy,-800,No,-800', 1)
+            if self.leak.get('billing_csv_short'):
+                text = text.replace('Synthetic EGD with biopsy,-8.00,No,-8.00', 'Synthetic EGD with biopsy,-8.00,No', 1)
             return self.send(request, 200, text, 'text/csv; charset=utf-8',
                              [('Content-Disposition', BILLING_CSV_DISPOSITION)])
         if request.command == 'GET' and request.path.startswith('/ops/'):
@@ -837,6 +843,28 @@ class ReleaseFourReaderTests(unittest.TestCase):
         named = {item['id']: set(item['surfaces']) for item in sc.DENYLIST['allowed_phrases']}
         self.assertEqual(named, {'using_credit': {'dom', 'json', 'file'}, 'credit_limit': {'dom', 'json', 'file'}})
         self.assertEqual({name for name, _surfaces, _regex in sc.ALLOWED_PHRASES}, set(named))
+
+
+class CsvRowTests(unittest.TestCase):
+    """Round 2 of lane RL (RL-r2-0-3): J3's rows are read cell by cell, not by their header alone - six cells, the
+    Amount as J3 writes it ('-8.00'), the Balance after empty or the same; the walk's csvRowProblems holds the same."""
+
+    def test_each_row_is_j3_s_six_cells_and_its_amounts_j3_s(self):
+        def row(amount, balance=''):
+            return ['2026-11-30T09:00:00Z', 'Document', 'Synthetic walk note', amount, '', balance]
+        for cells, wanted in [
+                (row('-8.00'), []), (row('-8.00', '72.00'), []), (row('0.00', '0.00'), []), (row('2000.00', '2000.00'), []),
+                (row('-800', '7200'), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row('-$8.00'), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row("'-8.00"), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row('-8.0'), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row('-\u0668.00'), ['row 1: its Amount is not J3\'s -8.00 form']),  # an Arabic-Indic digit: [0-9], never Python's \d
+                (row('-8.00', '7200'), ['row 1: its Balance after is neither empty nor J3\'s -8.00 form']),
+                (row('-8.00')[:5], ['row 1 holds 5 cell(s), not 6'])]:
+            with self.subTest(cells=cells):
+                self.assertEqual(sc.csv_row_problems([cells]), wanted)
+        # the sample the stand-in serves is J3's row by row
+        self.assertEqual(sc.csv_row_problems(sc.csv_rows(BILLING_CSV)[1:]), [])
 
 
 class BillingSampleTests(unittest.TestCase):
@@ -949,6 +977,8 @@ class ScanRunTests(unittest.TestCase):
             ({'billing_leak': True}, ['scan.json']),
             ({'billing_csv_leak': True}, ['scan.file']),
             ({'billing_csv_header': True}, ['billing.csv', 'scan.file']),
+            ({'billing_csv_cents': True}, ['billing.csv']),
+            ({'billing_csv_short': True}, ['billing.csv']),
             ({'billing_off_open': True}, ['billing.read']),
             ({'credit_header': True}, ['scan.header']),
             ({'ops_billing_open': True}, ['authorization.billing']),

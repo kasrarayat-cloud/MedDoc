@@ -145,6 +145,9 @@ OPS_BILLING_PATHS = ('/ops/billing', '/ops/billing/export.csv', '/ops/billing/{w
 BILLING_PATH, BILLING_CSV_PATH = '/api/billing', '/api/billing/activity.csv'
 BILLING_CSV_HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after']
 BILLING_CSV_NAME = re.compile(r'attachment; filename="?cpt-studio-billing-[0-9]{4}-[0-9]{2}-[0-9]{2}\.csv"?')
+# J3's amount cell (round 2 of lane RL, RL-r2-0-3): a sign, whole dollars and two decimals ('-8.00', '0.00') - never
+# cents, a dollar sign, a separator or a neutralising apostrophe (lane BS's plain_amount writes it so)
+BILLING_CSV_AMOUNT = re.compile(r'-?[0-9]+\.[0-9]{2}')
 BILLING_OFF = {'error': 'Not found.'}
 # Release 4 (lane S0's contract, section 10; the repair of S0's review finding 5): the customer page's scripts - exactly
 # app.js and then billing.js, each as {% static %} names it (WhiteNoise's manifest adds a 12-hex hash), from the page's
@@ -248,6 +251,21 @@ def scan_json(value, ctx: ScanContext, where: str = '$', hits: list | None = Non
             scan_text(key, ctx, surface, f'{where}.{key} (key)', hits)
             scan_json(item, ctx, f'{where}.{key}', hits, surface)
     return hits
+
+
+def csv_row_problems(rows: list) -> list:
+    """What is wrong with J3's data rows (round 2 of lane RL, RL-r2-0-3: the header alone was read): each holds the
+    header's six cells, its Amount is J3's amount and its Balance after empty (a row on a monthly bill) or J3's amount;
+    [] when nothing is. Rows are named by their number, never by what they hold."""
+    problems = []
+    for number, row in enumerate(rows, start=1):
+        if len(row) != len(BILLING_CSV_HEADER):
+            problems.append(f'row {number} holds {len(row)} cell(s), not {len(BILLING_CSV_HEADER)}')
+        elif not BILLING_CSV_AMOUNT.fullmatch(row[3]):
+            problems.append(f'row {number}: its Amount is not J3\'s -8.00 form')
+        elif row[5] != '' and not BILLING_CSV_AMOUNT.fullmatch(row[5]):
+            problems.append(f'row {number}: its Balance after is neither empty nor J3\'s -8.00 form')
+    return problems
 
 
 def csv_rows(text: str) -> list:
@@ -940,11 +958,16 @@ class Scanner:
                                     'cpt-studio-billing-<day>.csv')
                 if not rows or rows[0] != BILLING_CSV_HEADER:
                     problems.append(f'its header row is {rows[0] if rows else "missing"}, not {BILLING_CSV_HEADER}')
+                else:
+                    wrong = csv_row_problems(rows[1:])
+                    if wrong:
+                        problems.append(f'{len(wrong)} row(s) not as J3 writes them: ' + '; '.join(wrong[:3])
+                                        + ('; ...' if len(wrong) > 3 else ''))
                 scan_file(text, ctx, 'billing.csv', 'csv', self.hits['file'])
             self.checks.append(login.check('billing.csv', 'hard', not problems,
                                            f'GET {BILLING_CSV_PATH}: ' + '; '.join(problems) if problems else
                                            f'GET {BILLING_CSV_PATH}: a CSV of {max(len(rows) - 1, 0)} row(s) under the '
-                                           'contract\'s header, scanned cell by cell'))
+                                           'contract\'s header, each as J3 writes it, scanned cell by cell'))
         workspace = (session.get('workspace') or {}).get('id') if isinstance(session.get('workspace'), dict) else None
         probe, wrong = scan_context(), []
         for template in OPS_BILLING_PATHS:

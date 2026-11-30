@@ -250,6 +250,12 @@ const LIVE_WEB_PORTS = [9150, 9151];
 const BILLING_OFF = { error: 'Not found.' };
 const BILLING_CSV_HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after'];
 const BILLING_CSV_NAME = /^attachment; filename="?cpt-studio-billing-\d{4}-\d{2}-\d{2}\.csv"?$/;
+// J3's amount cell (round 2 of lane RL, RL-r2-0-3): a sign, whole dollars and two decimals ('-8.00', '0.00', '2000.00') -
+// never cents, a dollar sign, a separator or a neutralising apostrophe (lane BS's plain_amount writes it so)
+const BILLING_CSV_AMOUNT = /^-?[0-9]+\.[0-9]{2}$/;
+// A cell J3 neutralises (a leading apostrophe) starts so: = + - @, a tab or a carriage return, or white space and one of
+// the first four (lane BS's neutral)
+const BILLING_CSV_FORMULA_LEAD = /^(?:[=+\-@\t\r]|[ \t\r\n]+[=+\-@])/;
 const CHARGE_WAIT_MS = 90000;
 const MENU_VIEWS = ['#workspace', '#documents', '#queue', '#billing'];
 
@@ -3048,6 +3054,34 @@ function dollarsOf(cents) {
   return `${cents < 0 ? '-' : ''}$${whole}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
 }
 
+// Cents as J3's CSV writes an amount (round 2 of lane RL, RL-r2-0-3; lane BS's plain_amount): '-8.00', '0.00' - no
+// dollar sign, no separator; null for anything that is not a whole number of cents.
+function csvAmountOf(cents) {
+  if (!Number.isSafeInteger(cents)) return null;
+  return `${cents < 0 ? '-' : ''}${Math.floor(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+}
+
+// What is wrong with J3's data rows (round 2 of lane RL, RL-r2-0-3): each holds the header's six cells, its Amount is
+// J3's amount and its Balance after empty (a row on a monthly bill) or J3's amount; [] when nothing is. Rows are named
+// by their number, never by what they hold.
+function csvRowProblems(rows) {
+  const problems = [];
+  rows.forEach((row, index) => {
+    const at = `row ${index + 1}`;
+    if (row.length !== BILLING_CSV_HEADER.length) problems.push(`${at} holds ${row.length} cell(s), not ${BILLING_CSV_HEADER.length}`);
+    else if (!BILLING_CSV_AMOUNT.test(row[3])) problems.push(`${at}: its Amount is not J3's -8.00 form`);
+    else if (row[5] !== '' && !BILLING_CSV_AMOUNT.test(row[5])) problems.push(`${at}: its Balance after is neither empty nor J3's -8.00 form`);
+  });
+  return problems;
+}
+
+// Whether a CSV cell carries `title` as J3 writes it: the title itself, or - a title J3 neutralises - the title after
+// its leading apostrophe.
+function csvCellNames(cell, title) {
+  const wanted = collapse(title);
+  return collapse(cell) === wanted || (BILLING_CSV_FORMULA_LEAD.test(String(title || '')) && collapse(cell) === collapse(`'${title}`));
+}
+
 // RFC 4180 rows of a CSV: quoted cells, doubled quotation marks, CR LF or LF (ops/scan_customer.py csv_rows).
 function csvRows(text) {
   const rows = [];
@@ -3139,7 +3173,8 @@ function billingApiChecks(session, answer) {
 }
 
 // GET /api/billing/activity.csv (J3): while billing is off, 404; while on, a CSV download - text/csv,
-// cpt-studio-billing-<day>.csv - under the contract's header row, never Credit or Debit.
+// cpt-studio-billing-<day>.csv - under the contract's header row, never Credit or Debit, each row J3's six cells with
+// its amounts as J3 writes them (round 2 of lane RL, RL-r2-0-3: the header alone was read).
 function billingCsvChecks(session, answer) {
   const block = isObject(session) ? session.billing : undefined;
   if (block === undefined) return [check('billing.csv', false, 'the session serves no billing key, so the activity CSV was not judged')];
@@ -3150,11 +3185,41 @@ function billingCsvChecks(session, answer) {
   if (answer?.status === 200) {
     if (String(answer.type || '').split(';')[0].trim().toLowerCase() !== 'text/csv') problems.push(`served as ${JSON.stringify(answer.type)}`);
     if (!BILLING_CSV_NAME.test(String(answer.disposition || ''))) problems.push(`named ${JSON.stringify(answer.disposition)}`);
-    const header = csvRows(answer.text)[0] || [];
+    const rows = csvRows(answer.text);
+    const header = rows[0] || [];
     if (!sameList(header, BILLING_CSV_HEADER)) problems.push(`its header row is ${JSON.stringify(header)}`);
+    else {
+      const wrong = csvRowProblems(rows.slice(1));
+      if (wrong.length) problems.push(`${wrong.length} row(s) not as J3 writes them: ${wrong.slice(0, 3).join('; ')}${wrong.length > 3 ? '; ...' : ''}`);
+    }
   }
   return [check('billing.csv', problems.length === 0, problems.length ? `GET /api/billing/activity.csv: ${problems.join('; ')}`
-    : `GET /api/billing/activity.csv: a CSV of ${Math.max(csvRows(answer.text).length - 1, 0)} row(s) under the contract's header`)];
+    : `GET /api/billing/activity.csv: a CSV of ${Math.max(csvRows(answer.text).length - 1, 0)} row(s) under the contract's header, each as J3 writes it`)];
+}
+
+// Release 4 (round 2 of lane RL, RL-r2-0-3; J3): the activity CSV read again once the document's first round settled,
+// against the read made right before its upload - J3's whole (billingCsvChecks), exactly one 'Document' row more under
+// the document's title when that round was written done and none otherwise, and its Amount minus the price stored at
+// the upload as J3 writes it ('-8.00'; the CSV is newest first, so the first such row is this one). The rows are told
+// apart by that count, never by the title alone - an earlier walk's document of the same title keeps its rows - nor by
+// When.
+function billingCsvChargeChecks(session, before, after, enc, priceCents, done) {
+  const problems = billingCsvChecks(session, after).filter(item => item.status === 'fail').map(item => item.reason);
+  if (before?.status !== 200 || typeof before?.text !== 'string') {
+    problems.push(`the CSV read before the upload answered ${before?.status ?? (before?.error ? `nothing (${before.error})` : 'nothing')}`);
+  }
+  const want = csvAmountOf(-priceCents);
+  if (!problems.length) {
+    const named = text => csvRows(text).slice(1).filter(row => row[1] === 'Document' && csvCellNames(row[2], enc.title));
+    const added = named(after.text).length - named(before.text).length;
+    if (added !== (done ? 1 : 0)) {
+      problems.push(`${added} 'Document' row(s) under the document's title were added by its upload, not ${done ? 'one' : 'none'}`);
+    } else if (done && named(after.text)[0][3] !== want) {
+      problems.push(`its row's Amount is not ${want === null ? 'minus the price' : want}`);
+    }
+  }
+  return [check('billing.csv.charge', problems.length === 0, problems.length ? `the activity CSV after the document: ${problems.join('; ')}`
+    : done ? `the activity CSV lists the document's charge once, ${want}` : 'the activity CSV lists no charge of the document: no round of it was written done')];
 }
 
 // The upload dialog's price line (#uploadPrice, CB's slot in CU's dialog; CONTRACT D): while billing is on, it names
@@ -3353,14 +3418,24 @@ async function readBillingApi(page, ctx, scan) {
   else scanText(body.slice(0, 200000), scan, 'json', 'GET /api/billing', hits.json);
   scanHeaders(summary.headers(), scan, 'GET /api/billing', hits.header);
   etagHits(summary.headers(), 'GET /api/billing', hits.header);
+  const { hits: found, ...csv } = await readBillingCsv(page, ctx, scan);
+  hits.header.push(...found.header);
+  hits.file.push(...found.file);
+  return { summary: { status: summary.status(), json }, csv, hits };
+}
+
+// Release 4: the practice's activity CSV through the member's session, naming the page build, its headers and the file
+// scanned; {status, type, disposition, text, hits: {header, file}}. Read for the run (readBillingApi) and, round 2 of
+// lane RL (RL-r2-0-3), right before each upload and again once its first round settled (billingCsvChargeChecks).
+async function readBillingCsv(page, ctx, scan) {
+  const hits = { header: [], file: [] };
   const csv = await page.request.get(`${ctx.base}/api/billing/activity.csv`, { headers: { Accept: 'text/csv', ...CLIENT_HEADERS },
     maxRedirects: 0, timeout: UI_TIMEOUT_MS });
   const text = await csv.text();
   scanHeaders(csv.headers(), scan, 'GET /api/billing/activity.csv', hits.header);
   if (csv.status() === 200) scanFile(text, scan, 'billing.csv', hits.file);
-  return { summary: { status: summary.status(), json },
-    csv: { status: csv.status(), type: csv.headers()['content-type'] ?? null, disposition: csv.headers()['content-disposition'] ?? null, text },
-    hits };
+  return { status: csv.status(), type: csv.headers()['content-type'] ?? null, disposition: csv.headers()['content-disposition'] ?? null,
+    text, hits };
 }
 
 // Release 4: the practice's ledger read until the document's rows are there (or CHARGE_WAIT_MS has passed), each read
@@ -4867,6 +4942,9 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     record.answering = await answeringOnPage(page, ctx, polled).catch(error => ({ error: String(error && error.message || error).split('\n')[0] }));
   } };
   const saw = current => { record.diagnoses_seen = Math.max(record.diagnoses_seen, diagnosesOf(current).length); };
+  // Release 4 (round 2 of lane RL, RL-r2-0-3): the practice's activity CSV as it stands right before this upload, so the
+  // row its charge adds is told from every row an earlier document of the same title left (billing.csv.charge)
+  let csvBefore = null;
   try {
     if (mode === 'answers-file') {
       // the encounter the answers file is for, as it stands: no upload, its round as served
@@ -4875,6 +4953,9 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
       record.rounds.push(enc.round || null);
       add(check('progress.done', enc.progress?.phase === 'done', `the round shown ended ${enc.progress?.phase}`));
     } else {
+      if (isObject(ctx.session?.billing)) {
+        csvBefore = await readBillingCsv(page, ctx, ctx.scan).catch(error => ({ status: null, error: String(error && error.message || error).split('\n')[0] }));
+      }
       const uploaded = await uploadDocument(page, ctx, doc);
       record.encounter_id = uploaded.id;
       add(check('upload.created', uploaded.status === 201 && !!uploaded.id, `POST /api/encounters answered ${uploaded.status}`));
@@ -5190,6 +5271,13 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
         }
         add(check('billing.charge.once', read.status === 200 && once, read.status !== 200 ? `GET /api/billing answered ${read.status}`
           : `${charges} charge row(s) after ${record.rounds.length} round(s): ${mode === 'upload' ? (done ? 'one' : 'none') : 'at most one'} wanted - later rounds are free`));
+        if (mode === 'upload') {
+          // round 2 of lane RL (RL-r2-0-3): the activity CSV holds the charge the ledger holds, once, as J3 writes it
+          const csvAfter = await readBillingCsv(page, ctx, ctx.scan);
+          add(...billingCsvChargeChecks(ctx.session, csvBefore, csvAfter, enc, billed, done),
+            ...checkScan('scan.billing.later', [...(csvBefore?.hits?.header || []), ...(csvBefore?.hits?.file || []), ...csvAfter.hits.header,
+              ...csvAfter.hits.file], 'the activity CSV read around the document\'s upload'));
+        }
         const listed = mode === 'upload' || rows.length ? enc : null;  // a document no ledger row names was never billable
         add(...billingViewChecks(ctx.session, await readBillingView(page, ctx, listed), listed));
       });
@@ -5419,6 +5507,8 @@ module.exports = {
   menuViewsChecks, billingViewDrawn, measureViewport,
   // round 1 of lane RL (RL-r1-0-5): the price line as the doctor sees it
   readPriceLine,
+  // round 2 of lane RL (RL-r2-0-3): J3's rows and amounts, and the CSV read around an upload
+  BILLING_CSV_AMOUNT, csvAmountOf, csvRowProblems, csvCellNames, billingCsvChargeChecks, readBillingCsv,
 };
 
 if (require.main === module) {

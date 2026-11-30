@@ -3687,6 +3687,13 @@ test('release 4 (round 1, RL-r1-0-3): the preview charges a document uploaded wh
   for (const [state, onBill] of [['prepaid', false], ['monthly', true]]) {
     const headers = { 'X-Preview-Billing': state };
     const rowsOf = async () => (await previewCall('GET', '/api/billing', { headers })).json.ledger.filter(row => row.document?.id === id);
+    // round 2 (RL-r2-0-3): the activity CSV as the walk reads it, right before the upload and once its round settled
+    const csvOf = async () => {
+      const answer = await previewCall('GET', '/api/billing/activity.csv', { headers });
+      const named = name => Object.entries(answer.headers).find(([key]) => key.toLowerCase() === name)?.[1] ?? null;
+      return { status: answer.status, type: named('content-type'), disposition: named('content-disposition'), text: answer.text };
+    };
+    const csvBefore = await csvOf();
     const uploaded = await previewUpload(headers);
     assert.equal(uploaded.status, 201, uploaded.text);
     assert.equal(uploaded.json.id, id);
@@ -3704,6 +3711,8 @@ test('release 4 (round 1, RL-r1-0-3): the preview charges a document uploaded wh
     assert.deepEqual(walk.chargeProblems(summary.ledger, doc, 800, 'done'), [], state);  // the walk's own judge of it
     const csv = await previewCall('GET', '/api/billing/activity.csv', { headers });
     assert.equal(walk.csvRows(csv.text).filter(row => row[2] === doc.title && row[1] === 'Document' && row[3] === '-8.00').length, 1, state);
+    const judged = walk.billingCsvChargeChecks({ billing: summary.billing }, csvBefore, await csvOf(), doc, 800, true);
+    assert.deepEqual(failed(judged), [], `${state}: ${judged[0].reason}`);
     // read again: the read moved nothing on, and wrote no second row
     assert.equal((await rowsOf()).length, 1, state);
   }
@@ -3783,7 +3792,9 @@ test('release 4 (round 1, RL-r1-0-3): with billing on, verifyDocument uploads on
   const on = await run(null);
   assert.deepEqual(failed(walk.billingApiChecks(on.session, on.api.summary)), []);
   assert.deepEqual(failed(walk.billingCsvChecks(on.session, on.api.csv)), []);
-  for (const id of ['billing.price_line', 'billing.charge', 'billing.charge.once', 'billing.view', 'viewport.390.views']) {
+  // round 2 (RL-r2-0-3): and the activity CSV read again after the upload lists its charge once, as J3 writes it
+  for (const id of ['billing.price_line', 'billing.charge', 'billing.charge.once', 'billing.csv.charge', 'scan.billing.later',
+    'billing.view', 'viewport.390.views']) {
     assert.equal(on.status(id), 'pass', `${id}: ${JSON.stringify(on.record.checks.find(item => item.id === id))}`);
   }
   assert.deepEqual(on.record.checks.filter(item => /\.completed$/.test(item.id) && item.status === 'fail'), []);
@@ -4302,10 +4313,15 @@ test('release 4 (round 2, RL-r2-0-1): the answers-file run judges the later roun
   const reason = bad.checks.find(item => item.id === 'billing.view').reason;
   for (const said of [/no menu entry "Billing"/, /#billingLine is empty/, /does not list the document/]) assert.match(reason, said);
   // the upload run is judged as before: one charge after a held round 1, and its own answers round charging again fails
-  const held = await standInVerify(standInServer({ ledger: () => [charged(1)] }), { mode: 'upload', holdAnswers: true });
-  assert.deepEqual(billingStatuses(held), { 'billing.price_line': 'pass', 'billing.charge': 'pass', 'billing.charge.once': 'pass', 'billing.view': 'pass' });
-  const again = await standInVerify(standInServer({ ledger: s => (s.round >= 2 ? [charged(2), charged(1)] : [charged(1)]) }), { mode: 'upload' });
+  // (its ledger names the document once it is uploaded; round 2 of lane RL, RL-r2-0-3, reads the CSV around the upload)
+  const uploaded = s => s.posts.includes('/api/encounters');
+  const held = await standInVerify(standInServer({ ledger: s => (uploaded(s) ? [charged(1)] : []) }), { mode: 'upload', holdAnswers: true });
+  assert.deepEqual(billingStatuses(held), { 'billing.price_line': 'pass', 'billing.charge': 'pass', 'billing.charge.once': 'pass',
+    'billing.csv.charge': 'pass', 'billing.view': 'pass' });
+  const again = await standInVerify(standInServer({ ledger: s => (!uploaded(s) ? [] : s.round >= 2 ? [charged(2), charged(1)] : [charged(1)]) }),
+    { mode: 'upload' });
   assert.equal(billingStatuses(again)['billing.charge.once'], 'fail');
+  assert.equal(billingStatuses(again)['billing.csv.charge'], 'fail');
 });
 
 // A second copy of walk.cjs whose Playwright (CPT_VERIFY_PLAYWRIGHT) is a module of this test's own: no browser; its
@@ -4404,6 +4420,84 @@ test('release 4 (round 2, RL-r2-0-1): main() never stops an answers-file run for
   const unknownUpload = await run('upload', undefined, { noBillingKey: true });
   assert.match(unknownUpload.evidence.run_error, /^refusing to upload: GET \/api\/session serves no billing key/);
   assert.ok(!unknownUpload.server.s.posts.includes('/api/encounters'));
+});
+
+test('release 4 (round 2, RL-r2-0-3): the activity CSV is J3\'s row by row, and is read again once the upload settled - one new charge row, minus the price as J3 writes it', async () => {
+  const on = billingSession();
+  const csv = text => ({ status: 200, type: 'text/csv; charset=utf-8', disposition: 'attachment; filename="cpt-studio-billing-2026-11-30.csv"', text });
+  const HEADER = 'When,What,Document,Amount,On the monthly bill,Balance after\r\n';
+  const row = (amount, balance = '') => `2026-11-30T09:00:00Z,Document,Synthetic walk note,${amount},,${balance}\r\n`;
+  // J3's amounts: whole cents as its CSV writes them
+  assert.deepEqual([walk.csvAmountOf(-800), walk.csvAmountOf(0), walk.csvAmountOf(200000), walk.csvAmountOf(-1), walk.csvAmountOf(8.5)],
+    ['-8.00', '0.00', '2000.00', '-0.01', null]);
+  // each row each way (ops/scan_customer.py's csv_row_problems holds the same rows)
+  for (const [label, text, status] of [
+    ['-8.00 with an empty balance (a row on a monthly bill)', HEADER + row('-8.00'), 'pass'],
+    ['-8.00 and a balance of 72.00', HEADER + row('-8.00', '72.00'), 'pass'],
+    ['cents', HEADER + row('-800', '7200'), 'fail'],
+    ['a dollar sign', HEADER + row('-$8.00'), 'fail'],
+    ['a neutralised amount', HEADER + row("'-8.00"), 'fail'],
+    ['a balance in cents', HEADER + row('-8.00', '7200'), 'fail'],
+    ['an Arabic-Indic digit', HEADER + row('-٨.00'), 'fail'],
+    ['five cells', `${HEADER}2026-11-30T09:00:00Z,Document,Synthetic walk note,-8.00,\r\n`, 'fail']]) {
+    const [result] = walk.billingCsvChecks(on, csv(text));
+    assert.equal(result.status, status, `${label}: ${result.reason}`);
+    if (status === 'fail') assert.doesNotMatch(result.reason, /Synthetic walk note/, `${label}: a row is named by its number`);
+  }
+  // the read around an upload (billingCsvChargeChecks): an earlier walk's document of the same title keeps its row
+  const enc = { id: STAND_IN_ID, title: 'Synthetic walk note' };
+  const EARLIER = '2026-11-29T09:00:00Z,Document,Synthetic walk note,-8.00,,8.00\r\n';
+  const BONUS = '2026-11-28T09:00:00Z,Bonus from CPT Studio: A welcome bonus for a new practice,,16.00,,16.00\r\n';
+  const before = csv(HEADER + EARLIER + BONUS);
+  const charge = (amount = '-8.00') => `2026-11-30T09:05:00Z,Document,Synthetic walk note,${amount},,0.00\r\n`;
+  const judged = (after, done = true, from = before) => walk.billingCsvChargeChecks(on, from, csv(after), enc, 800, done)[0];
+  assert.equal(judged(HEADER + charge() + EARLIER + BONUS).status, 'pass', judged(HEADER + charge() + EARLIER + BONUS).reason);
+  assert.match(judged(HEADER + EARLIER + BONUS).reason, /0 'Document' row\(s\) under the document's title were added by its upload, not one/);
+  assert.equal(judged(HEADER + charge() + charge() + EARLIER + BONUS).status, 'fail');
+  assert.match(judged(HEADER + charge('-800') + EARLIER + BONUS).reason, /not as J3 writes them/);
+  assert.match(judged(HEADER + charge('-16.00') + EARLIER + BONUS).reason, /its row's Amount is not -8.00/);
+  assert.equal(judged(HEADER + EARLIER + BONUS, false).status, 'pass');  // no round written done: no row added
+  assert.equal(judged(HEADER + charge() + EARLIER + BONUS, false).status, 'fail');
+  assert.match(judged(HEADER + charge() + EARLIER + BONUS, true, { status: 404, text: '' }).reason, /before the upload answered 404/);
+  assert.match(judged(HEADER + charge() + EARLIER + BONUS, true, null).reason, /before the upload answered nothing/);
+  // a title J3 neutralises is named after its leading apostrophe, and only such a title
+  const dashed = walk.billingCsvChargeChecks(on, csv(HEADER), csv(`${HEADER}2026-11-30T09:05:00Z,Document,'-walk note,-8.00,,0.00\r\n`),
+    { ...enc, title: '-walk note' }, 800, true)[0];
+  assert.equal(dashed.status, 'pass', dashed.reason);
+  assert.ok(walk.csvCellNames("'-walk note", '-walk note'));
+  assert.ok(!walk.csvCellNames("'walk note", 'walk note'));
+  // verifyDocument's upload run on the stand-in server: the CSV read right before the upload and once its round settled
+  const earlier = ledgerEntry('document_charge', 'e0000000-0000-4000-8000-000000000009', { at: '2026-11-29T09:00:00Z', balance_after_cents: 800 });
+  const ledger = s => (s.posts.includes('/api/encounters') ? [charged(1), earlier] : [earlier]);
+  const run = async extra => {
+    const server = standInServer({ ledger, ...extra });
+    const record = await standInVerify(server, { mode: 'upload', holdAnswers: true });
+    return { record, charge: record.checks.find(item => item.id === 'billing.csv.charge'), scanned: record.checks.find(item => item.id === 'scan.billing.later'),
+      reads: server.s.gets.filter(where => where === '/api/billing/activity.csv').length };
+  };
+  const honest = await run({});
+  assert.equal(honest.charge.status, 'pass', honest.charge.reason);
+  assert.match(honest.charge.reason, /once, -8\.00/);
+  assert.equal(honest.scanned.status, 'pass', honest.scanned.reason);
+  assert.equal(honest.reads, 2);  // right before the upload, and once its first round settled
+  const uploaded = s => s.posts.includes('/api/encounters');
+  for (const [label, served, said] of [
+    ['the charge written in cents', s => (uploaded(s) ? j3Csv(ledger(s)).replace(',-8.00,,8.00', ',-800,,800') : j3Csv(ledger(s))), /not as J3 writes them/],
+    ['the charge never listed', () => j3Csv([earlier]), /0 'Document' row\(s\)/],
+    ['the charge listed twice', s => (uploaded(s) ? j3Csv([charged(1), charged(1), earlier]) : j3Csv([earlier])), /2 'Document' row\(s\)/]]) {
+    const bad = await run({ csv: served });
+    assert.equal(bad.charge.status, 'fail', label);
+    assert.match(bad.charge.reason, said, label);
+  }
+  // a hard word in the CSV fails the scan of the reads around the upload, while the charge row stands
+  const bonus = ledgerEntry('bonus', null, { text: 'Bonus from CPT Studio', detail: 'Bought 12 credits', amount_cents: 800, at: '2026-11-28T09:00:00Z',
+    balance_after_cents: 800 });
+  const leaked = await run({ csv: s => j3Csv([...ledger(s), bonus]) });
+  assert.equal(leaked.scanned.status, 'fail');
+  assert.equal(leaked.charge.status, 'pass', leaked.charge.reason);
+  // the answers-file run adds no row - later rounds are free - and reads no CSV of its own
+  const later = await standInVerify(standInServer({ ledger: () => [charged(1)] }));
+  assert.ok(!later.checks.some(item => item.id === 'billing.csv.charge' || item.id === 'scan.billing.later'));
 });
 
 // An element as a page-side reader meets it: textContent all its words, innerText what is rendered (`rendered`), and
