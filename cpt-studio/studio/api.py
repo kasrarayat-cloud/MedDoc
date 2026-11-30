@@ -455,15 +455,23 @@ def answers(request, encounter_id):
     data = _payload(request)
     encounter, membership = scoped_encounter(request.user, encounter_id)
     _require_reviewer(membership)
+    # Release 4 (lane S0's hook): each send starts the document's next round - after a failed or stopped round a date
+    # correction or a change does too, the same restart as a Retry - so each runs inside billing.restart_guard, the one
+    # hook every restart passes (nothing while billing is off). The body is read first: a send this API refuses for its
+    # shape is answered 400 without the guard.
     if not decisions.release_3_send(data):
-        round_ = decisions.record_answers(encounter, request.user, decisions.answer_items(data.get('answers')))
+        items = decisions.answer_items(data.get('answers'))
+        with billing.restart_guard(encounter):
+            round_ = decisions.record_answers(encounter, request.user, items)
         return JsonResponse({'round': customer.round_json(round_)}, status=201)
     corrected = ''
     if data.get('service_date') is not None:
         corrected = _service_date(data['service_date'])
         if not corrected:
             raise ApiError(400, CORRECTED_DATE_FORM)
-    round_ = decisions.record_changes(encounter, request.user, decisions.change_send(data, corrected))
+    send = decisions.change_send(data, corrected)
+    with billing.restart_guard(encounter):
+        round_ = decisions.record_changes(encounter, request.user, send)
     return JsonResponse({'round': customer.round_json(round_)}, status=201)
 
 

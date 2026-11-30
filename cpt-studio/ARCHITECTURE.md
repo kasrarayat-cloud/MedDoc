@@ -287,13 +287,13 @@ operator's reconcile (who looked, what they found): until it is recorded the pag
 ### 5.4a Billing (release 4; `studio/billing.py`, lane S0's contract, lane BC's rules)
 
 What a practice pays is apart from what a coding run costs (5.4): one flat price a document (`CPT_STUDIO_DOCUMENT_PRICE_CENTS`,
-800), charged once when the document's first round is written done, held while it runs, never for a failed or stopped
-round, an earlier review or a document uploaded before billing; a prepaid balance may go below zero down to a credit
+800), charged once, when the first of the document's rounds to be written done is (whatever its number), held while
+it runs, never for a failed or stopped round, an earlier review or a document uploaded before billing; a prepaid balance may go below zero down to a credit
 limit that grows with what the practice has paid, or the practice pays a monthly bill, due 15 days after its UTC month
 and pausing uploads 15 days later while unpaid (the lead's R4-2 to R4-4). Money is integer cents in an append-only
 ledger; billing reads a round's state, number and finished_at and nothing else, and no round write changes (D358,
-D461). The hooks - `state.refresh`'s settle after the commit, the upload's check and billable row, the guard around a
-resume or a retry, the session's block, the worker's tick and start - each read nothing while `CPT_STUDIO_BILLING` is
+D461). The hooks - `state.refresh`'s settle after the commit, the upload's check and billable row, the guard around
+every restart of a document (answers, a change, a corrected date, a resume, a retry), the session's block, the worker's tick and start - each read nothing while `CPT_STUDIO_BILLING` is
 off, the default (release 3's behaviour). **There is no payment company and no payment key** (the owner's D478, the
 lead's R4-5): no card data, checkout page or webhook; an owner's "Add funds" is a request, and an operator records the
 payment received in the console, with the security key. The web and the worker hold no billing secret.

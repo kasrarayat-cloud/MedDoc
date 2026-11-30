@@ -29,10 +29,13 @@ The hooks, each named with its caller (lane S0 made every call; no other lane ed
                                              and under enforce Refused when uploads are paused.
     record_billable(encounter, admission)    studio.intake._create, in the same transaction, before the first round is
                                              queued: the document's billable row (nothing for admission None).
-    restart_guard(encounter)                 studio.api.resume, studio.api.retry and studio.operator.retry, around
-                                             their jobs/decisions call: a context manager - contextlib.nullcontext()
-                                             while billing is off (no transaction, nothing read); else the account's
-                                             lock held across the restart's commit, and under enforce Refused for a
+    restart_guard(encounter)                 every path that starts a document's next round, around its jobs or
+                                             decisions call - studio.api.answers (an answers send, a change, a date
+                                             correction), studio.api.resume, studio.api.retry (Review again included)
+                                             and studio.operator.retry; tests/test_r4_scaffold.py holds that no other
+                                             call starts a round: a context manager - contextlib.nullcontext() while
+                                             billing is off (no transaction, nothing read); else the account's lock
+                                             held across the restart's commit, and under enforce Refused for a
                                              billable document not yet charged while uploads are paused (PLAN R4-14).
     sweep(now=None)                          studio.maintenance.billing_sweep, every tick of the worker (60 s): the
                                              safety net of settle_soon, and the monthly bills that closed. None while
@@ -415,12 +418,16 @@ def record_billable(encounter, admission: Optional[Admission]) -> None:
 
 
 def restart_guard(encounter):
-    """studio.api.resume's, studio.api.retry's and studio.operator.retry's hook, around their call into studio.jobs or
-    studio.decisions: a context manager. contextlib.nullcontext() while billing is off - no transaction, nothing read.
-    Lane BC: a transaction holding the practice's account lock across the restart's commit (the account first, then
-    the encounter, which the restart locks inside it), and under enforce Refused (RESTART_PAUSED) for a billable
-    document not yet charged while uploads are paused; review again of an earlier review is never billable, so it is
-    never refused."""
+    """The hook of every path that starts a document's next round, around its call into studio.jobs or
+    studio.decisions - studio.api.answers (answers, a change, a date correction: decisions.record_answers and
+    record_changes), studio.api.resume, studio.api.retry and studio.operator.retry: a context manager.
+    contextlib.nullcontext() while billing is off - no transaction, nothing read. Lane BC: a transaction holding the
+    practice's account lock across the restart's commit (the account first, then the encounter, which the restart
+    locks inside it), and under enforce Refused (RESTART_PAUSED) for a billable document not yet charged - none of its
+    rounds written done - while uploads are paused, so its restart is checked as its upload was; a document one of
+    whose rounds was written done is charged (or its charge row is on its way), and its later rounds are never
+    refused. Review again of an earlier review is never billable, so it is never refused. A refusal of the call's own
+    (decisions.Refused, jobs.Refused) passes through the guard unchanged."""
     return contextlib.nullcontext()
 
 

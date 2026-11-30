@@ -521,8 +521,10 @@ answers `404 {"error": "Not found."}`, reading and recording nothing. The frozen
   of the price, `409` a monthly account or a closed practice. Nothing is paid on this site.
 - `POST /api/billing/method {method: prepaid|monthly}` (owners): `200 {billing, message}`; `403`, `400`, `409` (the
   same method, a closed practice).
-- An upload, a resume or a retry refused for billing answers `409 {"error": <the sentence>, "details": {"billing":
-  "funds" | "bill_overdue"}}`.
+- An upload, an answers send (a change or a corrected date included: each starts the document's next round), a
+  resume or a retry refused for billing answers `409 {"error": <the sentence>, "details": {"billing": "funds" |
+  "bill_overdue"}}` - only for a document not yet charged, while uploads are paused; a send refused for its shape is
+  answered `400` first.
 
 ## Known limits
 

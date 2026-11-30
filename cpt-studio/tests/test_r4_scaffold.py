@@ -14,6 +14,8 @@ is on. The contract the lanes build against is /home/claude/cpt-r4-20261130/s0/C
 - The routes: each new route answers its stub's 501 behind the gate its view will keep (a member's sign-in and page
   build; the console's own 404 for anyone who may not use it), and each host's 404 page is Django's own, byte for byte,
   for an unknown address and for a refused console address alike.
+- Every path that starts a document's next round - answers, a change, a date correction, a resume, a retry, an
+  operator's retry - runs inside billing.restart_guard, and a source scan fails any other (finding 1).
 - The contract file's billing entries: frozen, each answer's sample held to them, no key the denylist forbids.
 
 Synthetic data only; nothing is sent.
@@ -42,9 +44,11 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from django.views import defaults
 
-from studio import billing, billing_api, billing_console, client_contract, jobs, maintenance, models, operator, state
+from studio import (billing, billing_api, billing_console, client_contract, decisions, jobs, maintenance, models,
+                    operator, state)
 from tests.support import operator as ops
 from tests.support import rounds as r
+from tests.support.found_answers import CODES, QUESTIONS, qid
 from tests.test_frontend import PLAIN_STATIC
 from tests.test_r1_foundation import load_settings
 
@@ -58,6 +62,20 @@ READERS_ALLOWED = {'cptstudio/settings.py', 'studio/billing.py'}
 NOT_FOUND_PAGE = (defaults.ERROR_PAGE_TEMPLATE % {
     'title': 'Not Found', 'details': 'The requested resource was not found on this server.'}).encode('utf-8')
 WORKSPACE = 'fa000000-0000-4000-8000-000000000002'
+GASTRO = 'gastroenterology'  # a category in release 3's feature scope, so ICD-10 is on and a date may be corrected
+# The calls that start a document's next round (CONTRACT P1): studio.jobs' and studio.decisions' public restarts. Each
+# call of one outside those two modules (the coding path's own, frozen: there a round written done starts the automatic
+# round, whose document that round charged) runs inside billing.restart_guard - except the upload's round 1, which
+# studio.intake bills through check_upload and record_billable. S0's repair of its review's finding 1 (a date
+# correction restarted a never-charged document with no hook on its path): a new path fails here until it is guarded.
+RESTARTS = {('jobs', 'start_round'), ('jobs', 'retry'), ('jobs', 'resume'), ('decisions', 'retry'),
+            ('decisions', 'record_answers'), ('decisions', 'record_changes')}
+RESTART_HOMES = {'studio/jobs.py', 'studio/decisions.py'}
+GUARDED_RESTARTS = {('studio/api.py', 'answers', 'decisions.record_answers'),
+                    ('studio/api.py', 'answers', 'decisions.record_changes'),
+                    ('studio/api.py', 'resume', 'jobs.resume'), ('studio/api.py', 'retry', 'decisions.retry'),
+                    ('studio/operator.py', 'retry', 'jobs.retry')}
+UPLOAD_ROUND = ('studio/intake.py', '_create', 'jobs.start_round')
 
 
 def billing_reads(source: str) -> list:
@@ -77,6 +95,42 @@ def billing_reads(source: str) -> list:
             for alias in node.names:
                 if alias.name in BILLING_SETTINGS or (node.module == 'cptstudio.settings' and alias.name == '*'):
                     found.append(f'line {node.lineno}: import {alias.name} from {node.module}')
+    return found
+
+
+def _is_restart_guard(node) -> bool:
+    return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'restart_guard'
+            and isinstance(node.func.value, ast.Name) and node.func.value.id == 'billing')
+
+
+def restart_calls(source: str) -> list:
+    """(the function it is in, 'module.name', whether it is inside a `with billing.restart_guard(...)` block's body) for
+    each call in ``source`` of one of RESTARTS, written module.name; and ('import', 'module.name', False) for a name of
+    RESTARTS imported on its own (which would call it unseen)."""
+    found = []
+
+    def visit(node, function, guarded):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            function, guarded = node.name, False
+        if isinstance(node, ast.ImportFrom) and (node.module or '').split('.')[-1] in {'jobs', 'decisions'}:
+            module = node.module.split('.')[-1]
+            for alias in node.names:
+                if (module, alias.name) in RESTARTS or alias.name == '*':
+                    found.append(('import', f'{module}.{alias.name}', False))
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name)
+                and (node.func.value.id, node.func.attr) in RESTARTS):
+            found.append((function, f'{node.func.value.id}.{node.func.attr}', guarded))
+        if isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                visit(item, function, guarded)
+            inside = guarded or any(_is_restart_guard(item.context_expr) for item in node.items)
+            for child in node.body:
+                visit(child, function, inside)
+            return
+        for child in ast.iter_child_nodes(node):
+            visit(child, function, guarded)
+
+    visit(ast.parse(source), None, False)
     return found
 
 
@@ -221,6 +275,32 @@ class SourceTests(SimpleTestCase):
             with self.subTest(source=source):
                 self.assertEqual(billing_reads(source), [])
 
+    def test_every_call_that_starts_a_round_runs_inside_the_restart_guard(self):
+        # CONTRACT P1 (S0's repair of its review's finding 1): answers, a change or a date correction, a resume, a retry
+        # (Review again included) and an operator's retry each pass the one hook; the upload's round 1 is billed by
+        # check_upload. A call of a restart anywhere else in studio/ or cptstudio/ fails here.
+        seen = set()
+        for folder in ('studio', 'cptstudio'):
+            for path in sorted((ROOT / folder).rglob('*.py')):
+                relative = path.relative_to(ROOT).as_posix()
+                if '__pycache__' in path.parts or relative in RESTART_HOMES:
+                    continue
+                for function, call, guarded in restart_calls(path.read_text(encoding='utf-8')):
+                    with self.subTest(file=relative, function=function, call=call):
+                        self.assertIn((relative, function, call), GUARDED_RESTARTS | {UPLOAD_ROUND})
+                        self.assertEqual(guarded, (relative, function, call) in GUARDED_RESTARTS)
+                    seen.add((relative, function, call))
+        self.assertEqual(seen, GUARDED_RESTARTS | {UPLOAD_ROUND})
+        # the reader sees a call inside the guard, outside it, after it closes, and in a function made inside it
+        self.assertEqual(restart_calls(
+            'def a():\n    with billing.restart_guard(e):\n        jobs.retry(e, u)\n    jobs.resume(e, u)\n'
+            'def b():\n    with transaction.atomic(), billing.restart_guard(e):\n        decisions.retry(e, u)\n'
+            'def c():\n    with billing.restart_guard(e):\n        def d():\n            jobs.start_round(e, v, t, u)\n'
+            'from studio.jobs import resume\nfrom .decisions import record_changes as changes\n'),
+            [('a', 'jobs.retry', True), ('a', 'jobs.resume', False), ('b', 'decisions.retry', True),
+             ('d', 'jobs.start_round', False), ('import', 'jobs.resume', False),
+             ('import', 'decisions.record_changes', False)])
+
 
 # --- the hooks -----------------------------------------------------------------------------------------------------
 
@@ -256,6 +336,15 @@ class HookCase(r.CustomerCase, TestCase):
     def upload(self, client=None, **fields):
         return (client or self.client).post('/api/encounters', {'text': r.f.NOTE, 'synthetic_attestation': 'yes',
                                                                 **fields})
+
+    def recording_guard(self, seen):
+        """A restart_guard that records ('enter', document) and ('exit', document) around what it guards."""
+        @contextlib.contextmanager
+        def guard(encounter):
+            seen.append(('enter', encounter.pk))
+            yield
+            seen.append(('exit', encounter.pk))
+        return guard
 
 
 class OffTests(HookCase):
@@ -375,14 +464,6 @@ class UploadHookTests(HookCase):
 
 
 class RestartHookTests(HookCase):
-    def recording_guard(self, seen):
-        @contextlib.contextmanager
-        def guard(encounter):
-            seen.append(('enter', encounter.pk))
-            yield
-            seen.append(('exit', encounter.pk))
-        return guard
-
     def test_a_retry_a_resume_and_an_operators_retry_run_inside_the_guard(self):
         failed, stopped, other = self.failed(), self.stopped(), self.failed()
         seen = []
@@ -430,6 +511,93 @@ class RestartHookTests(HookCase):
         self.assertEqual(operator.ERRORS['billing'], billing.OPERATOR_RESTART_REFUSED)
         self.assertIn(billing.OPERATOR_RESTART_REFUSED, html.unescape(console.get(answer['Location']).content.decode()))
         self.assertEqual(sorted(Round.objects.values_list('pk', 'state')), rounds)
+
+
+@override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(GASTRO,))
+class AnswersRestartHookTests(HookCase):
+    """S0's repair of its review's finding 1: every send of the answers endpoint starts the document's next round - a
+    date correction after a failed round 1 restarts a document never charged, as a Retry does - so each runs inside
+    the guard, and a refused one starts nothing. The practice is in release 3's feature scope (ICD-10 on), where a date
+    may be corrected."""
+
+    def setUp(self):
+        super().setUp()
+        category, _ = models.Category.objects.get_or_create(
+            slug=GASTRO, defaults={'name': 'Gastroenterology', 'profiles_version': 'synthetic@1'})
+        models.Workspace.objects.filter(pk=self.ws.pk).update(category=category)
+
+    def send(self, enc, body):
+        return self.client.post(f'/api/encounters/{enc.pk}/answers', data=json.dumps(body),
+                                content_type='application/json')
+
+    def asking(self):
+        """A document whose round 1 is done and asks questions, and the body of release 2's send answering q1."""
+        enc = self.encounter(pdf=False, title='Synthetic asking note')
+        round_ = r.write_round(enc, codes=CODES, questions=QUESTIONS)
+        return enc, {'answers': [{'question_id': qid(round_, 'q1'), 'text': 'Yes, from the cecum.'}]}
+
+    def failed_once(self):
+        """A document whose only round failed (not at the spending ceiling): a billable one was never charged."""
+        enc = self.encounter(pdf=False, title='Synthetic failed note')
+        r.write_round(enc, codes=[r.row('45385', 'ready')])
+        Round.objects.filter(encounter=enc).update(state=Round.FAILED, failure_kind='busy')
+        state.refresh(enc)
+        return enc
+
+    def kept(self, enc):
+        """What a send could change: the document's rounds, answers, values and audit rows."""
+        return (list(Round.objects.filter(encounter=enc).order_by('number').values_list('number', 'state', 'trigger')),
+                models.CodingAnswer.objects.filter(encounter=enc).count(),
+                models.Encounter.objects.get(pk=enc.pk).user_values,
+                models.AuditEvent.objects.filter(encounter=enc).count())
+
+    def test_answers_and_a_date_correction_run_inside_the_guard(self):
+        (asking, body), failed = self.asking(), self.failed_once()
+        seen = []
+        record_answers, record_changes = decisions.record_answers, decisions.record_changes
+        with mock.patch.object(billing, 'restart_guard', side_effect=self.recording_guard(seen)), \
+                mock.patch.object(decisions, 'record_answers', side_effect=lambda e, u, items: seen.append(
+                    ('answers', e.pk)) or record_answers(e, u, items)), \
+                mock.patch.object(decisions, 'record_changes', side_effect=lambda e, u, send: seen.append(
+                    ('changes', e.pk)) or record_changes(e, u, send)):
+            answered = self.send(asking, body)
+            corrected = self.send(failed, {'service_date': '2026-10-30'})
+        self.assertEqual((answered.status_code, corrected.status_code), (201, 201), corrected.content[:300])
+        self.assertEqual(seen, [('enter', asking.pk), ('answers', asking.pk), ('exit', asking.pk),
+                                ('enter', failed.pk), ('changes', failed.pk), ('exit', failed.pk)])
+        # the correction started round 2 of a document whose round 1 failed: the restart the guard exists for
+        self.assertEqual(self.kept(failed)[0], [(1, Round.FAILED, Round.UPLOAD), (2, Round.QUEUED, Round.ANSWERS)])
+
+    def test_a_refused_send_answers_the_contracts_409_and_starts_nothing(self):
+        (asking, body), failed = self.asking(), self.failed_once()
+
+        @contextlib.contextmanager
+        def refusing(encounter):
+            raise billing.Refused(billing.RESTART_PAUSED, code=billing.NO_FUNDS)
+            yield  # pragma: no cover - never reached
+        with mock.patch.object(billing, 'restart_guard', side_effect=refusing):
+            for enc, sent in ((asking, body), (failed, {'service_date': '2026-10-30'}),
+                              (failed, {'service_date': '2026-10-30', 'answers': []})):
+                with self.subTest(sent=sent):
+                    before = self.kept(enc)
+                    response = self.send(enc, sent)
+                    self.assertEqual((response.status_code, response.json()),
+                                     (409, {'error': billing.RESTART_PAUSED, 'details': {'billing': 'funds'}}))
+                    self.assertEqual(self.kept(enc), before)
+
+    def test_a_send_refused_for_its_shape_is_answered_before_the_guard_opens(self):
+        (asking, _body), failed = self.asking(), self.failed_once()
+        seen = []
+        with mock.patch.object(billing, 'restart_guard', side_effect=self.recording_guard(seen)):
+            for enc, sent, error in ((asking, {'answers': []}, 'Write an answer to at least one question, then send.'),
+                                     (failed, {'service_date': ''}, 'Service date must be a date in YYYY-MM-DD form.'),
+                                     (failed, {'service_date': '30/10/2026'},
+                                      'Service date must be a date in YYYY-MM-DD form.'),
+                                     (failed, {'service_date': '2026-10-30', 'found': {}}, decisions.FOUND_ITEM)):
+                with self.subTest(sent=sent):
+                    response = self.send(enc, sent)
+                    self.assertEqual((response.status_code, response.json()['error']), (400, error))
+        self.assertEqual(seen, [])
 
 
 class SessionHookTests(HookCase):
