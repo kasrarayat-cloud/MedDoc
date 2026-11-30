@@ -989,6 +989,20 @@ class ReleaseFourShellTests(SimpleTestCase):
             with self.subTest(path.name):
                 self.assertEqual(UNMARKED_CPT.findall(path.read_text(encoding='utf-8')), [])
 
+    def test_the_billing_script_declares_none_of_the_pages_top_level_names(self):
+        # app.js and billing.js are classic scripts sharing one global scope (CONTRACT D): a top-level const, let or class
+        # of one declared again by the other is a SyntaxError and that script never runs; a function declared again
+        # replaces the page's own. Round 1's CU-r1-0-4 verdict found lane CB's file declaring SLOTS, UUID and six more
+        # beside app.js, so the Billing view never appeared: the page's names stay its own (NEEDS.md)
+        def top_level(source):
+            return set(re.findall(r'(?m)^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)', source))
+        page = top_level((STATIC / 'app.js').read_text(encoding='utf-8'))
+        self.assertGreater(len(page), 300)
+        self.assertTrue({'SLOTS', 'UUID', 'escapeHtml', 'setBusy', 'boot'} <= page)
+        self.assertEqual(sorted(page & top_level('const SLOTS = {};\nasync function setBusy() {}\n  const kept = 1;\n')),
+                         ['SLOTS', 'setBusy'], 'the control: a top-level name is seen, an indented one (a block of its own) is not')
+        self.assertEqual(sorted(page & top_level((STATIC / 'billing.js').read_text(encoding='utf-8'))), [])
+
     def test_the_theme_is_a_cookie_never_web_storage(self):
         script = (STATIC / 'app.js').read_text(encoding='utf-8')
         # the plan's R4-4: a cookie the server reads; the page's one use of Web Storage stays release 1's session channel

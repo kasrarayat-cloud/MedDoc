@@ -10547,3 +10547,55 @@ test('R4 (CU): choosing a status or a sort keeps the focus on the control used t
   // the list's count is announced when it changes (CORE-UX-DESIGN.md section 0, rule 5)
   assert.equal(dom(app.documentsView('documents')).one('#listDescription').attr('role'), 'status');
 });
+
+// app.js's own boot (its last line, run as a browser runs it) on a page of fake elements at `hash`, in a fresh context:
+// the shell's session carried, every fetch recorded and left unanswered, timers inert; `readyState` is the document's
+// while the script runs ('interactive' while deferred scripts run, before DOMContentLoaded).
+function bootPage(hash, readyState) {
+  const asked = [];
+  const listeners = [];
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, fakeElement({ id, innerHTML: '', style: {}, getAttribute: () => null, removeEventListener() {}, contains: () => false,
+      closest: () => null, querySelector: () => null, querySelectorAll: () => [], append() {}, appendChild() {}, insertBefore() {}, replaceChildren() {}, remove() {} }));
+    return elements.get(id);
+  };
+  const body = Object.assign(element('body'), { dataset: { sessionJson: JSON.stringify(fixture('session.json')), session: 's1', idleSeconds: '900', capSeconds: '43200', warningSeconds: '120' } });
+  const document = { readyState, cookie: '', title: '', hidden: false, activeElement: null, documentElement: { dataset: {} }, body,
+    querySelector: selector => (/^#[\w-]+$/.test(selector) ? element(selector.slice(1)) : null), querySelectorAll: () => [],
+    addEventListener: (type, fn, options) => listeners.push({ type, fn, options }), removeEventListener() {}, createElement: () => element(`made-${elements.size}`) };
+  const location = { hash, pathname: '/', protocol: 'https:', href: `https://page.invalid/${hash}`, assign() {}, reload() {} };
+  const window = { location, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {}, scrollY: 0 };
+  const context = vm.createContext({ module: { exports: {} }, window, document, location, navigator: {}, URL, Blob, crypto: globalThis.crypto, TextEncoder,
+    console, queueMicrotask, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    fetch: url => { asked.push(url); return new Promise(() => {}); } });
+  vm.runInContext(fs.readFileSync(BUNDLE, 'utf8'), context, { filename: BUNDLE });
+  const loaded = () => listeners.filter(item => item.type === 'DOMContentLoaded').forEach(item => item.fn());
+  return { asked, listeners, document, registry: window.CPTStudio, loaded, lists: () => asked.filter(url => url.startsWith('/api/encounters')) };
+}
+
+test('R4 (CU): a page loaded at a view the billing script registers draws that view first, asking for no list it never shows (CU-r1-0-4)', () => {
+  // the template's order this rests on: app.js then billing.js, both deferred, so both have run before DOMContentLoaded
+  const shell = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
+  assert.match(shell, /<script defer src="\{% static 'studio\/app\.js' %\}"><\/script>\n\s*<script defer src="\{% static 'studio\/billing\.js' %\}"><\/script>/);
+  const page = bootPage('#billing', 'interactive');
+  assert.equal(typeof page.registry?.registerView, 'function', 'the registry, before the second script runs');
+  assert.deepEqual(page.lists(), [], 'no list asked while the deferred scripts run');
+  assert.equal(page.document.title, '', 'nothing routed yet');
+  assert.deepEqual(page.listeners.filter(item => item.type === 'DOMContentLoaded').map(item => JSON.stringify(item.options)), ['{"once":true}']);
+  const drawn = [];
+  assert.equal(page.registry.registerView('billing', { title: 'Billing', render: place => drawn.push(place?.id) }), true);
+  page.loaded();
+  assert.equal(page.document.title, 'Billing · CPT Studio');
+  assert.deepEqual(drawn, ['billing'], 'drawn once');
+  assert.deepEqual(page.lists(), [], 'no list read the member never sees');
+  // billing off (no view registered): the address falls back to the Overview, as release 3's, with its two reads
+  const off = bootPage('#billing', 'interactive');
+  off.loaded();
+  assert.equal(off.document.title, 'Overview · CPT Studio');
+  assert.deepEqual(off.lists(), ['/api/encounters?list=recent', '/api/encounters?list=finished']);
+  // a script run once the page has loaded routes at once
+  const late = bootPage('#documents', 'complete');
+  assert.equal(late.document.title, 'Documents · CPT Studio');
+  assert.deepEqual(late.lists(), ['/api/encounters?list=documents']);
+});

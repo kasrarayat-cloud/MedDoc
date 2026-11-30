@@ -5822,7 +5822,10 @@ function boot() {
   window.addEventListener('pagehide', forgetMemory);
   window.addEventListener('pageshow', event => { if (event.persisted) scheduleStandby(PDF_STANDBY.next); });
   startIdleWatch();
-  firstRoute();
+  // the first route once every deferred script has run - a view billing.js registers is then drawn first, so a page
+  // loaded at #billing asks for no list it never shows
+  if (document.readyState === 'complete') firstRoute();
+  else document.addEventListener('DOMContentLoaded', firstRoute, { once: true });
 }
 
 if (typeof module === 'object' && module.exports) {
