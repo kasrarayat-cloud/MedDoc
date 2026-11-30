@@ -2,7 +2,10 @@
 fixtures carry the customer contract (client contract customer-2026-11-30, the build specification's section 6 with the
 fix passes' line identity, decision ids and download rounds, as ops/verification/customer-contract.json holds it), and
 the browser logic's own tests pass (node). Release 3.1 (R4-7): the footer under every view prints the AMA's line from its
-one constant (studio.ama.AMA_LINE), and the page names the CPT® code set with its mark wherever it names it."""
+one constant (studio.ama.AMA_LINE), and the page names the CPT® code set with its mark wherever it names it. Release 4
+(lane CU, PLAN 3.1): the owner's new look - its stylesheet's custom properties pinned, the billing script and its
+places loaded and drawn (CONTRACT D), every hook the walk and CORE-UX-DESIGN.md section 8 name still produced, the
+sign-in page, the account page and the 404 page restyled under the same rules."""
 import hashlib
 import json
 import os
@@ -30,9 +33,11 @@ ROOT = Path(settings.BASE_DIR)
 STATIC = ROOT / 'studio' / 'static' / 'studio'
 TEMPLATES = ROOT / 'studio' / 'templates' / 'studio'
 CUSTOMER_FIXTURES = ROOT / 'tests' / 'fixtures' / 'customer'
-# The owner-approved styles.css (design package, 2026-10-23): its bytes must stay the file's prefix.
-APPROVED_CSS_LENGTH = 32785
-APPROVED_CSS_SHA256 = '4d68468c74e7b47d80472b9c95c6947189051089349b1559863ded7bd7b047e8'
+# The owner-approved look (release 4: the owner's designs of 2026-11-29, D477; PLAN R4-3, moved from the design package of
+# 2026-10-23 in the open): styles.css opens with the new look's custom properties, light and dark, transcribed from the
+# design's own stylesheet - its bytes must stay the file's prefix, and no rule after it defines one.
+APPROVED_CSS_LENGTH = 2897
+APPROVED_CSS_SHA256 = '91225b59979553c411a144aa811fc24c83a5a2e9acda5ff75b6a79192d7316f6'
 PLAIN_STATIC = {**settings.STORAGES, 'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}}
 # The pinned PDF library the review page draws a PDF with (DECISIONS D368): the legacy build of pdfjs-dist 6.5.438 and the
 # files it uses, each byte-identical to the npm tarball pdfjs-dist-6.5.438.tgz (sha512 integrity below), and the licence of
@@ -94,7 +99,7 @@ UNMARKED_CPT = re.compile(r'(?<![\w-])CPT(?![®\w-]|\s+(?:Studio|STUDIO|©))')
 # The files of every surface that prints the AMA's line, each of which reads it from studio.ama and none of which holds
 # a copy (the one constant, one place: R4-7) - with the code that judges a report by it (studio/customer.py, the
 # refutation's complete-0) and the readers that hold the deployed site to it (ops/ama_line.cjs, ops/walk.cjs: regress-2)
-AMA_READERS = ('studio/templates/studio/index.html', 'studio/templates/studio/ops_base.html',
+AMA_READERS = ('studio/templates/studio/index.html', 'studio/templates/studio/ops_base.html', 'studio/templates/studio/login.html',
                'studio/templatetags/ama_line.py', 'studio/static/studio/app.js', 'studio/static/studio/styles.css',
                'studio/physician_pdf.py', 'studio/physician_report.py', 'studio/record_bundle.py',
                'ops/dev_preview_server.cjs', 'studio/customer.py', 'ops/ama_line.cjs', 'ops/walk.cjs')
@@ -197,13 +202,17 @@ class ShellTemplateTests(SimpleTestCase):
         self.assertEqual(audit.handlers, [])
         self.assertEqual(audit.unsafe_urls, [])
         self.assertEqual(audit.external, [], 'no external fonts, scripts or requests')
-        self.assertEqual(audit.script_sources, ['/static/studio/app.js'], 'exactly one same-origin script')
+        # release 4 (CONTRACT D; CORE-UX-DESIGN.md rule 4 as amended): the page's script, then lane CB's billing script
+        self.assertEqual(audit.script_sources, ['/static/studio/app.js', '/static/studio/billing.js'],
+                         'exactly the two same-origin scripts, in that order')
 
     def test_index_carries_the_live_labels_not_the_design_preview_ones(self):
         html = self.render_index()
         self.assertIn('Synthetic only', html)
         self.assertIn('Original documentation. Clearer decisions.', html)
-        self.assertIn('Synthetic documents only · Not for billing', html)
+        # release 4 (the plan's R4-7): the footer's words no longer contradict the Billing view
+        self.assertIn('Synthetic documents only. The codes are not for insurance claims.', html)
+        self.assertNotIn('Not for billing</span>', html)
         self.assertIn('This document is synthetic and contains no real patient information.', html)
         self.assertIn('Start coding review', html)
         for preview_only in ('Design preview', 'Explore sample results', 'Northside Practice', 'Fictional examples · No AI processing'):
@@ -219,8 +228,8 @@ class ShellTemplateTests(SimpleTestCase):
                                        'American Medical Association. All rights reserved.')
         html = self.render_index()
         footer = re.findall(r'<footer class="app-footer">(.*?)</footer>', html, re.S)
-        self.assertEqual(footer, ['<span>Original documentation. Clearer decisions.</span><span>Synthetic documents only · '
-                                  f'Not for billing</span><p class="ama-line">{ama.AMA_LINE}</p>'])
+        self.assertEqual(footer, ['<p class="footer-words"><strong>Original documentation. Clearer decisions.</strong> Synthetic '
+                                  f'documents only. The codes are not for insurance claims.</p><p class="ama-line">{ama.AMA_LINE}</p>'])
         self.assertLess(html.index('<main id="main"'), html.index('<footer class="app-footer">'))
         with mock.patch.object(ama, 'AMA_LINE', 'A changed line.'):
             self.assertIn('<p class="ama-line">A changed line.</p>', self.render_index())
@@ -239,7 +248,8 @@ class ShellTemplateTests(SimpleTestCase):
         self.assertIn('id="reviewCode"', dialog)
         self.assertEqual(re.findall(r'<p class="ama-line">(.*?)</p>', dialog), [ama.AMA_LINE])
         self.assertLess(dialog.index('id="saveReview"'), dialog.index('<p class="ama-line">'))
-        self.assertEqual(html.count('<p class="ama-line">'), 2)  # the footer's and the review dialog's
+        # release 4 (the plan's R4-8): the footer's and the review dialog's, and About's and Export's
+        self.assertEqual(html.count('<p class="ama-line">'), 4)
         with mock.patch.object(ama, 'AMA_LINE', 'A changed line.'):
             self.assertIn('<p class="ama-line">A changed line.</p>', review_dialog(self.render_index()))
 
@@ -339,7 +349,7 @@ class ShellTemplateTests(SimpleTestCase):
     def test_release_one_s_pages_obey_the_content_security_policy(self):
         allowed = {'/static/studio/ops_session.js', '/static/studio/ops_second_factor.js'}
         for name in ('ops_base.html', 'ops_login.html', 'ops_second_factor.html', 'ops_enrol.html', 'ops_security.html',
-                     'account_security.html', 'login.html', 'index.html'):
+                     'account_security.html', 'login.html', 'index.html', 'error_404.html'):  # release 4: the 404 page
             with self.subTest(name):
                 audit = _audit((TEMPLATES / name).read_text(encoding='utf-8'))
                 self.assertFalse(audit.inline_script)
@@ -370,7 +380,8 @@ class StaticAssetTests(SimpleTestCase):
         self.assertNotIn('<script', favicon)
 
     def test_the_customer_page_names_no_vendor_model_or_machinery(self):
-        for path in (STATIC / 'app.js', STATIC / 'styles.css', TEMPLATES / 'index.html', TEMPLATES / 'login.html'):
+        for path in (STATIC / 'app.js', STATIC / 'styles.css', TEMPLATES / 'index.html', TEMPLATES / 'login.html',
+                     TEMPLATES / 'account_security.html', TEMPLATES / 'error_404.html'):  # release 4: every page CU draws
             with self.subTest(path.name):
                 self.assertEqual(FORBIDDEN.findall(path.read_text(encoding='utf-8')), [])
 
@@ -750,6 +761,227 @@ class StaticHeaderTests(SimpleTestCase):
             server.wait(timeout=10)
             server.stdout.close()
             server.stderr.close()
+
+
+# --- release 4 (lane CU, PLAN 3.1): the new look's shell, its billing places, its pages, and the walk's hooks ----------
+
+WALK = ROOT / 'ops' / 'walk.cjs'
+UX = ROOT / 'CORE-UX-DESIGN.md'
+# the four places lane CB's billing script fills (CONTRACT D): three the shell or the script draws, the view's own
+BILLING_SLOTS = ('billingLine', 'overviewBilling', 'uploadPrice')
+# what a browser or Playwright writes, never the page: a modal dialog's open (showModal) and Playwright's :visible
+BROWSER_SET = {'open'}
+# a hook drawn under a name given at run time: the registered billing view's place (app.js showView, its node test)
+RUN_TIME_IDS = {'billing'}
+# the elements a selector of section 8 may name (its other backticked words - payload keys, files - are not selectors)
+HTML_TAGS = {'a', 'button', 'canvas', 'dialog', 'div', 'footer', 'form', 'iframe', 'input', 'label', 'li', 'main', 'mark',
+             'ol', 'p', 'section', 'select', 'span', 'strong', 'textarea', 'ul', 'h1', 'h2', 'h3'}
+
+
+def walk_selectors(source):
+    """Every selector ops/walk.cjs hands the page: the string given to querySelector(All), locator, waitForSelector, $,
+    $$, click, fill, check, setInputFiles, selectOption and isVisible, REVIEW_DIALOG's names put in, the row it builds
+    (approve) read as a code row; a ${...} inside one is a value given at run time."""
+    dialog = dict(re.findall(r"(\w+): '([^']+)'", re.search(r'const REVIEW_DIALOG = \{(.*?)\};', source, re.S).group(1)))
+    found = re.findall(r"""(?:querySelector(?:All)?|locator|waitForSelector|\$\$?|\.click|\.fill|\.check|setInputFiles|"""
+                       r"""selectOption|isVisible)\(\s*(['"`])((?:(?!\1)[^\\]|\\.)*?)\1""", source)
+    out = set()
+    for _, selector in found:
+        selector = re.sub(r'\$\{REVIEW_DIALOG\.(\w+)\}', lambda m: dialog[m.group(1)], selector)
+        selector = re.sub(r'^\$\{row\}\s*', 'li.code-row[data-line] ', selector)
+        out.add(selector)
+    return out
+
+
+def contract_selectors(text):
+    """The selectors CORE-UX-DESIGN.md section 8 (the DOM contract) names in backticks - a word, then #id, .class or
+    [attribute] parts - leaving out file names, payload keys, calls and the viewer's #page=N address."""
+    section = text[text.index('## 8. DOM contract'):text.index('## 9. Install and verify')]
+    shape = re.compile(r'^[a-z]*(?:[#.][\w-]+|\[[^\]]+\])+(?:\s*>?\s*[a-z]*(?:[#.][\w-]+|\[[^\]]+\])*)*$')
+    tags = re.compile(r'(?:^|[\s>])([a-z][a-z0-9]*)(?=[#.\[])')
+    items = {re.sub(r'\[([^\]]*)\]', lambda m: '[' + re.sub(r'\s+', '', m.group(1)) + ']', re.sub(r'\s+', ' ', item))
+             for item in re.findall(r'`([^`]+)`', section)}  # a backticked selector the text wraps across two lines
+    return {item for item in items if shape.match(item) and not item.startswith('#page=')
+            and all(tag in HTML_TAGS for tag in tags.findall(item))}
+
+
+def selector_parts(selector):
+    """[(kind, name, values)] of a selector: its tags, ids, classes and attributes (values None for presence only,
+    else the literal values a part names - section 8's "a|b|c" read as each; a value given at run time is presence
+    only); Playwright's :visible left out, :not(...)'s own parts read too."""
+    parts = []
+    selector = re.sub(r'\$\{[^}]*\}', '<run-time>', selector)  # a value the walk gives at run time
+    for compound in re.split(r'\s*>\s*|\s+|\s*,\s*', re.sub(r':visible|:not\(([^)]*)\)', r' \1', selector)):
+        if not compound:
+            continue
+        tag = re.match(r'[a-z][a-z0-9]*', compound)
+        if tag:
+            parts.append(('tag', tag.group(0), None))
+        parts += [('id', name, None) for name in re.findall(r'#([\w-]+)', compound)]
+        parts += [('class', name, None) for name in re.findall(r'\.([\w-]+)', re.sub(r'\[[^\]]*\]', '', compound))]
+        for name, value in re.findall(r'\[([\w-]+)(?:=([^\]]*))?\]', compound):
+            value = value.strip('"\'')
+            literal = value and '${' not in value and '<' not in value
+            parts.append(('attr', name, value.split('|') if literal else None))
+    return parts
+
+
+def produced(corpus):
+    """What the page's own files draw: {'tag', 'id', 'class', 'attr', 'string'} sets read from app.js's markup and its
+    element-making calls and the templates' markup."""
+    out = {key: set() for key in ('tag', 'id', 'class', 'attr', 'string')}
+    out['tag'] |= set(re.findall(r'<([a-z][a-z0-9]*)[\s>/]', corpus)) | set(re.findall(r"createElement\('([a-z]+)'\)", corpus))
+    out['id'] |= set(re.findall(r'\sid="([\w-]+)"', corpus)) | set(re.findall(r"\.id = '([\w-]+)'", corpus))
+    for value in re.findall(r'class="([^"]*)"', corpus):
+        out['class'] |= set(re.sub(r'\$\{[^}]*\}', ' ', value).split())
+    out['class'] |= set(re.findall(r"className = '([\w-]+)'", corpus)) | set(re.findall(r"classList\.(?:add|toggle)\('([\w-]+)'", corpus))
+    out['attr'] |= set(re.findall(r'\s([a-z][\w-]*)="', corpus)) | set(re.findall(r"\s(data-[\w-]+)(?=[\s>/'\"`])", corpus))
+    out['attr'] |= set(re.findall(r'\s(hidden|disabled|download|selected|checked|novalidate|required|defer)(?=[\s>/])', corpus))
+    out['attr'] |= set(re.findall(r"(?:setAttribute|toggleAttribute)\('([\w-]+)'", corpus))
+    out['attr'] |= {'data-' + re.sub(r'[A-Z]', lambda m: '-' + m.group(0).lower(), name)
+                    for name in re.findall(r'dataset\.(\w+) = ', corpus)}
+    for match in re.finditer(r"""'([^'\\\n]{1,40})'|"([^"\\\n]{1,40})"|`([^`$\\\n]{1,40})`""", corpus):
+        out['string'].add(next(group for group in match.groups() if group is not None))
+    return out
+
+
+def missing_hooks(selectors, corpus):
+    """The parts of `selectors` the page's files do not draw, as "selector: part" - a list (a, b) asks for any one of
+    its selectors, so it misses only when each does, and is reported by its first."""
+    made = produced(corpus)
+    missing = []
+    for selector in sorted(selectors):
+        listed = re.sub(r'\$\{[^}]*\}', '<run-time>', selector).split(',')  # a run-time value may hold a comma
+        alternatives = [own_missing(made, corpus, part.strip()) for part in listed]
+        if all(alternatives):
+            missing += [f'{selector}: {item}' for item in alternatives[0]]
+    return missing
+
+
+def own_missing(made, corpus, selector):
+    """The parts of one selector (no list) the page's files do not draw."""
+    missing = []
+    for kind, name, values in selector_parts(selector):
+        if (kind == 'attr' and name in BROWSER_SET) or (kind == 'id' and name in RUN_TIME_IDS):
+            continue
+        ok = name in made[kind]
+        if ok and kind == 'attr' and values:
+            ok = all(f'{name}="{value}"' in corpus or value in made['string'] for value in values)
+        if not ok:
+            missing.append(f'{kind} {name}{"=" + "|".join(values) if values else ""}')
+    return missing
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class ReleaseFourShellTests(SimpleTestCase):
+    def render_index(self):
+        return render_to_string('studio/index.html', {'specialty': 'Gastroenterology'}, request=RequestFactory().get('/'))
+
+    def page_files(self):
+        return '\n'.join((path.read_text(encoding='utf-8')) for path in (STATIC / 'app.js', TEMPLATES / 'index.html',
+                                                                         TEMPLATES / 'login.html'))
+
+    def test_every_hook_the_walk_and_the_dom_contract_name_is_still_drawn(self):
+        walk = walk_selectors(WALK.read_text(encoding='utf-8'))
+        contract = contract_selectors(UX.read_text(encoding='utf-8'))
+        self.assertGreaterEqual(len(walk), 90)  # what was read (95 at release 4's base), so an empty read cannot pass
+        self.assertGreaterEqual(len(contract), 60)
+        self.assertTrue({'ol#codesList > li.code-row', '#uploadDialog[open]', 'footer.app-footer p.ama-line',
+                         'form.login-form button[type="submit"]', '[data-action="send-changes"][data-place="date"]'} <= walk)
+        self.assertTrue({'#billingLine', '#overviewBilling', '#uploadPrice', 'section.progress-panel[data-phase]'} <= contract)
+        self.assertEqual(missing_hooks(walk | contract, self.page_files()), [])
+
+    def test_the_hook_reader_sees_a_hook_the_page_does_not_draw(self):
+        # the control: hooks no file draws are each reported, a value of a known attribute included
+        files = self.page_files()
+        planted = {'#noSuchHook', 'li.no-such-class', '[data-no-such-hook]', '[data-action="no-such-action"]', 'blink'}
+        self.assertEqual(len(missing_hooks(planted, files)), 5)
+        self.assertEqual(missing_hooks({'#codesList', 'button[data-decision]'}, files), [])
+        self.assertEqual(selector_parts('.progress-step[data-step=reading|checking|finished][data-state]'),
+                         [('class', 'progress-step', None), ('attr', 'data-step', ['reading', 'checking', 'finished']),
+                          ('attr', 'data-state', None)])
+
+    def test_the_shell_loads_the_billing_script_after_the_page_and_draws_its_places_empty(self):
+        html = self.render_index()
+        for first, then in (('/static/studio/styles.css', '/static/studio/billing.css'),
+                            ('/static/studio/app.js', '/static/studio/billing.js')):
+            with self.subTest(then):
+                self.assertLess(html.index(first), html.index(then))
+        self.assertRegex(html, r'<script defer src="/static/studio/billing\.js"></script>')
+        for slot in ('billingLine', 'uploadPrice'):
+            with self.subTest(slot=slot):
+                self.assertRegex(html, rf'<div class="[\w-]+" id="{slot}"></div>', 'drawn empty, for the billing script')
+        self.assertIn('id="overviewBilling"></div>', (STATIC / 'app.js').read_text(encoding='utf-8'), 'the Overview draws its own')
+        # the Billing menu entry is the billing script's to register: none in the shell while billing is off
+        self.assertNotIn('href="#billing"', html)
+        self.assertIn('id="mainNav"', html)
+
+    def test_the_shell_wears_the_quillmd_mark_from_the_front_pages_own_outlines(self):
+        front = (ROOT.parent / 'front' / 'quillmd' / 'site' / 'index.html')
+        if not front.exists():
+            self.skipTest('the front page is not in this checkout')
+        logo = re.search(r'<svg class="logo-defs".*?</svg>', front.read_text(encoding='utf-8'), re.S).group(0)
+        for name in ('index.html', 'login.html', 'account_security.html'):
+            with self.subTest(name):
+                source = (TEMPLATES / name).read_text(encoding='utf-8')
+                self.assertEqual(re.sub(r'\n\s*', '\n', re.search(r'<svg class="logo-defs".*?</svg>', source, re.S).group(0)),
+                                 re.sub(r'\n\s*', '\n', logo))
+                self.assertIn('aria-label="QuillMD CPT Studio, home"', source)
+
+    def test_the_sign_in_page_keeps_its_form_and_prints_the_ama_line(self):
+        html = render_to_string('studio/login.html', {'error': '', 'next': '/'}, request=RequestFactory().get('/login/'))
+        self.assertEqual(re.findall(r'<p class="ama-line">(.*?)</p>', html), [ama.AMA_LINE])
+        self.assertEqual(len(re.findall(r'<form class="login-form" method="post" action="">', html)), 1)
+        self.assertIn("Forgot your password? CPT Studio staff reset it at your practice's request.", html)
+        self.assertEqual(UNMARKED_CPT.findall(html), [])
+        self.assertIn('Review CPT® and ICD-10-CM proposals beside the original documentation.', html)
+        with mock.patch.object(ama, 'AMA_LINE', 'A changed line.'):
+            self.assertIn('<p class="ama-line">A changed line.</p>', render_to_string('studio/login.html', {'next': '/'},
+                                                                                      request=RequestFactory().get('/login/')))
+
+    def test_the_account_page_keeps_its_forms_and_its_sentences(self):
+        html = render_to_string('studio/account_security.html', {'required': True, 'can_change': True, 'min_length': 15,
+                                                                  'idle_minutes': 15, 'home': '/', 'session': 's1'},
+                                request=RequestFactory().get('/account/'))
+        for kept in ('id="passwordForm"', 'id="everywhereForm"', 'action="/logout/everywhere"', 'name="new_password_again"',
+                     'Choose your own password.', 'stops working 72 hours after it was set', 'data-session="s1"'):
+            with self.subTest(kept):
+                self.assertIn(kept, html)
+        audit = _audit(html)
+        self.assertEqual((audit.inline_script, audit.handlers, audit.external), (False, [], []))
+        self.assertEqual(audit.script_sources, ['/static/studio/session_news.js'])
+
+    def test_the_404_page_is_restyled_and_never_names_the_address(self):
+        source = (TEMPLATES / 'error_404.html').read_text(encoding='utf-8')
+        self.assertNotIn('R4 stub', source, 'the stub marker is deleted as the page is restyled (CONTRACT S0-6)')
+        self.assertNotIn('{%', source, 'a page that renders anywhere: no tag, so no static manifest is needed')
+        self.assertNotIn('{{', source)
+        response = self.client.get('/no-such-page/with-a-name-in-it')
+        self.assertEqual(response.status_code, 404)
+        body = response.content.decode('utf-8')
+        self.assertIn('<h1>Page not found</h1>', body)
+        self.assertNotIn('no-such-page', body)
+        self.assertNotIn('with-a-name-in-it', body)
+        audit = _audit(body)
+        self.assertEqual((audit.inline_script, audit.handlers, audit.external, audit.script_sources), (False, [], [], []))
+        self.assertEqual(FORBIDDEN.findall(body), [])
+
+    def test_the_footer_and_the_dialogs_name_the_cpt_code_set_with_its_mark(self):
+        html = self.render_index()
+        self.assertEqual(UNMARKED_CPT.findall(html), [])
+        self.assertIn('Download the record bundle', html)
+        self.assertIn('id="documentTitle" maxlength="160"', html)
+        for path in (TEMPLATES / 'account_security.html', TEMPLATES / 'error_404.html'):
+            with self.subTest(path.name):
+                self.assertEqual(UNMARKED_CPT.findall(path.read_text(encoding='utf-8')), [])
+
+    def test_the_theme_is_a_cookie_never_web_storage(self):
+        script = (STATIC / 'app.js').read_text(encoding='utf-8')
+        # the plan's R4-4: a cookie the server reads; the page's one use of Web Storage stays release 1's session channel
+        self.assertIn("const THEME_COOKIE = 'cpt_theme';", script)
+        theme = script[script.index('function effectiveTheme()'):script.index('function downloadBundle(')]
+        self.assertNotRegex(theme, r'localStorage|sessionStorage|indexedDB')
+        self.assertEqual(re.findall(r'(?:local|session)Storage\.\w+', script), ['localStorage.setItem'])
 
 
 class BrowserLogicTests(SimpleTestCase):

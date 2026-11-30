@@ -18,6 +18,9 @@ const ROOT = path.join(__dirname, '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures', 'customer');
 const BUNDLE = path.join(ROOT, 'studio', 'static', 'studio', 'app.js');
 const STYLES = path.join(ROOT, 'studio', 'static', 'studio', 'styles.css');
+// release 4 (lane CU): the stylesheet's pinned prefix is the new look's custom properties, light and dark
+// (tests/test_frontend.py APPROVED_CSS_LENGTH); every rule is drawn after it
+const APPROVED_CSS_LENGTH = 2897;
 const TEMPLATES = path.join(ROOT, 'studio', 'templates', 'studio');
 const DENYLIST = path.join(ROOT, 'ops', 'verification', 'customer-denylist.json');
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'ops', 'verification', 'customer-contract.json'), 'utf8'));
@@ -2183,7 +2186,7 @@ test('A8: the toolbar keeps the file name\'s room, with its full text as its tit
   doc.document.name = 'a "very" long & <odd> name.docx';
   const html = app.viewerPanel(doc);
   assert.match(html, /<span class="viewer-name" title="a &quot;very&quot; long &amp; &lt;odd&gt; name\.docx">a &quot;very&quot; long &amp; &lt;odd&gt; name\.docx<\/span>/);
-  const appended = fs.readFileSync(STYLES, 'utf8').slice(32785);
+  const appended = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
   assert.ok(appended.includes('@media (forced-colors: active){.zoom-button[aria-disabled="true"]{color:GrayText;border-color:GrayText}\n}'), 'GrayText in forced colours');
   // last in the toolbar, at least 12 characters (or all of it), as wide as it is where there is room
   assert.ok(appended.includes('.viewer-name{order:1;flex:1 0 12ch;max-width:max-content}'));
@@ -2731,9 +2734,12 @@ test('list rows show the state, the kind, the insurance and the date; the queue 
   assert.match(ready.text, /Synthetic EGD and colonoscopy, RileyUploaded file · MedicareReady for approval2 Nov 2026/);
   const pasted = page.all('a.document-row').find(row => row.attr('href') === '#doc/f8000000-0000-4000-8000-000000000001');
   assert.match(pasted.text, /Pasted textNo codes foundNot entered/);
+  // release 4 (lane CU): the queue in the design's three groups - questions, review, approval - each newest first
   const queue = dom(app.listBody('queue', rows)).all('a.document-row').map(row => row.attr('href'));
   assert.deepEqual(queue, ['#doc/f3000000-0000-4000-8000-000000000001', '#doc/fd000000-0000-4000-8000-000000000001', '#doc/f4000000-0000-4000-8000-000000000001',
-    '#doc/f5000000-0000-4000-8000-000000000001', '#doc/f9000000-0000-4000-8000-000000000001', '#doc/fc000000-0000-4000-8000-000000000001']);
+    '#doc/f9000000-0000-4000-8000-000000000001', '#doc/fc000000-0000-4000-8000-000000000001', '#doc/f5000000-0000-4000-8000-000000000001']);
+  assert.deepEqual(dom(app.listBody('queue', rows)).all('section.queue-group').map(group => [group.attr('data-group'), group.all('a.document-row').length]),
+    [['awaiting_answer', 2], ['needs_review', 3], ['ready', 1]]);
   assert.match(app.listDescription('queue', app.listBody('queue', rows).match(/class="document-row"/g).length), /^6 documents wait on you: questions to answer, or codes to review or approve\.$/);
   const earlier = page.all('a.document-row').find(row => row.attr('href') === '#doc/fb000000-0000-4000-8000-000000000001');
   assert.match(earlier.text, /Synthetic colonoscopy report, earlier reviewUploaded fileEarlier review9 Nov 2026/);
@@ -5010,8 +5016,10 @@ test('the overview, the documents list and How it works speak of the coding revi
   assert.match(how, /Licensed CPT® descriptors are not shown/);
   assert.match(how, /no accuracy percentage or payment guarantee is claimed/);
   assert.doesNotMatch(how, /independent checks|coding validation|document review|Four plain/);
+  // release 4 (lane CU): the Overview's three steps moved to How it works, as the design has them
+  assert.match(how, /Answer any questions about the document, then approve or reject each code/);
   const overview = dom(app.overviewView()).text;
-  assert.match(overview, /Answer any questions about the document, then approve or reject each code/);
+  assert.match(overview, /suggests CPT® codes, each with its reason and the passages it rests on/);
   assert.doesNotMatch(dom(app.documentsView('queue')).text, /a date to choose|a detail to answer/);
   const about = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
   assert.match(about, /Every code read from the whole document and checked a second time/);
@@ -5036,7 +5044,7 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   }
   assert.equal(dom(views.codes).one('h2#codesTitle').text, 'CPT® codes');
   assert.equal(dom(views.codes).one('ol#codesList').attr('aria-label'), 'CPT® codes');
-  assert.match(dom(views.overview).one('.only-tag').text, /^CPT® ONLY$/);
+  assert.equal(dom(views.overview).one('.only-tag'), null, 'release 4: the design drops "CPT® ONLY": diagnoses are listed too');
   assert.match(dom(views.overview).text, /suggests CPT® codes, each with its reason/);
   assert.match(dom(views.invite).text, /see its CPT® codes beside the source/);
   assert.match(dom(views.how).text, /A standalone CPT® workspace/);
@@ -5049,7 +5057,7 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   // blurred and inert behind it, prints its own (the refutation's complete-5)
   const template = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
   assert.ok(template.startsWith('{% load static ama_line %}<!doctype html>'));
-  assert.match(template, /<\/main>\n\s*<footer class="app-footer"><span>Original documentation\. Clearer decisions\.<\/span><span>Synthetic documents only · Not for billing<\/span><p class="ama-line">\{% ama_line %\}<\/p><\/footer>/);
+  assert.match(template, /<\/main>\n\s*<footer class="app-footer"><p class="footer-words"><strong>Original documentation\. Clearer decisions\.<\/strong> Synthetic documents only\. The codes are not for insurance claims\.<\/p><p class="ama-line">\{% ama_line %\}<\/p><\/footer>/);
   const line = /^AMA_LINE = (['"])((?:(?!\1)[^\\\n])+)\1$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'))[2];
   assert.equal(line, 'CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical Association. All rights reserved.');
   // a customer surface may carry it: no word the page never uses, nothing the shipped denylist forbids anywhere
@@ -5057,13 +5065,16 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   const shell = dom(preview.renderTemplate('index.html', { specialty: 'Gastroenterology', session_json: '{}' }));
   assert.equal(shell.one('footer.app-footer p.ama-line').text, line);
   assert.equal(shell.one('dialog#reviewDialog form#reviewForm p.ama-line').text, line);
-  assert.deepEqual(shell.all('p.ama-line').length, 2);
+  // release 4 (lane CU; the plan's R4-8): About and Export print it too
+  assert.deepEqual(shell.all('p.ama-line').length, 4);
+  assert.equal(shell.one('dialog#aboutDialog p.ama-line').text, line);
+  assert.equal(shell.one('dialog#exportDialog p.ama-line').text, line);
   assert.match(template, /<div class="dialog-actions"><button type="button" class="button secondary" data-close>Cancel<\/button>[^\n]*<\/div>\n\s*<p class="ama-line">\{% ama_line %\}<\/p>\n\s*<\/form>\n\s*<\/dialog>/);
-  // its look: its own row of the footer, in the footer's size, darker than the footer's grey (#53645e: 5.7:1 on the
-  // canvas); in the dialog, under its buttons in the footer's size
-  const styles = fs.readFileSync(STYLES, 'utf8');
-  assert.ok(styles.endsWith('.app-footer{flex-wrap:wrap;row-gap:6px}\n.ama-line{flex-basis:100%;margin:0;color:#53645e}\n'
-    + '.dialog .ama-line{margin-top:16px;font-size:9px;line-height:1.6}\n'));
+  // its look: its own row of the footer, in the footer's size and the muted ink (release 4's look, lane CU: #5b665f on
+  // the canvas 5.47:1, #a3b0a9 on the dark canvas 8.23:1, map-customer section 11); in the dialog, under its buttons
+  const styles = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
+  assert.ok(styles.includes('.app-footer{display:flex;flex-wrap:wrap;'));
+  assert.ok(styles.includes('.ama-line{flex-basis:100%;margin:0;color:var(--muted);font-size:.75rem;line-height:1.6}\n.dialog .ama-line{margin-top:16px}\n'));
 });
 
 test('the page drops a question only where the server also calls it blank', () => {
@@ -5874,9 +5885,10 @@ test('R2-18, R2-10: a forced password change met at a download the page saves ho
 // --- release 2: the page's speed (RELEASE-2-SPEC R2-10 to R2-18 and R2-22), on release 1's server answers too ------------
 
 test('R2 V6: the entrance fade is a page load\'s first view\'s alone: the approved rule stands, the appended rule ends it after that view, and the review never fades', async () => {
-  const css = fs.readFileSync(STYLES, 'utf8');
-  assert.ok(css.slice(0, 32785).includes('.view-entrance{animation:enter .35s ease both}'), 'the approved rule, in the pinned prefix');
-  assert.ok(css.slice(32785).includes('main:not([data-entrance])>.view-entrance{animation:none}'), 'the appended rule');
+  // release 4 (lane CU): the new look's stylesheet draws the entrance and its end after its pinned prefix
+  const css = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
+  assert.ok(css.includes('.view-entrance{animation:enter .35s var(--ease) both}'), 'the entrance rule');
+  assert.ok(css.indexOf('main:not([data-entrance])>.view-entrance{animation:none}') > css.indexOf('.view-entrance{animation:enter'), 'the rule that ends it, after it');
   assert.match(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'), /<main id="main" tabindex="-1" data-entrance>/);
   for (const name of ENCOUNTERS) assert.ok(!render(fixture(name)).includes('view-entrance'), `${name}: the review never fades`);
   // the page load's first route keeps the entrance; every route after it ends it
@@ -7917,7 +7929,7 @@ test('R2-22: the list addresses; listPage reads either server\'s answer and refu
   assert.equal(app.listDescription('documents', 117), '117 synthetic documents in this workspace.');
   assert.equal(app.listDescription('documents', 1), '1 synthetic document in this workspace.');
   assert.match(app.documentsView('documents'), /<\/div><div class="list-more" id="listMore" hidden><\/div><p class="checks-disclaimer">/, 'the list\'s end follows the table');
-  const css = fs.readFileSync(STYLES, 'utf8').slice(32785);
+  const css = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
   assert.match(css, /\.list-more\{[^}]*min-height:1px/, 'kept in the layout while empty, so it can be seen nearing the window');
 });
 
@@ -7928,7 +7940,8 @@ test('R2-22: each list asks for its own first page; release 1\'s whole answer is
     await withListPage(pagedServer(rows, { release1: true }), async ({ calls, table, more, observers, element }) => {
       app.state.routeSerial = 5;
       await app.showList(name, 5);
-      assert.deepEqual(calls.map(call => call.url), [address], name);
+      // release 4: the Overview also reads the reviews finished since the previous sign-in, after its own first page
+      assert.deepEqual(calls.map(call => call.url), name === 'workspace' ? [address, app.FINISHED_URL] : [address], name);
       assert.equal(table.rows.length, drawn, name);
       if (description) assert.equal(element('#listDescription').textContent, description, name);
       assert.equal(more.hidden, true, `${name}: nothing more follows`);
@@ -8252,8 +8265,10 @@ function recordOtherRequests() {
 
 // What in drawn markup could load anything (I2-3): an element or attribute the list's own markup does not have, or an
 // address that is not a place on the page itself (a fragment).
-const LIST_MARKUP = { div: ['class'], span: ['class'], a: ['class', 'href'], strong: [], small: [], p: ['class', 'role'], svg: ['class', 'aria-hidden'],
-  use: ['href'], button: ['type', 'class', 'data-action', 'disabled', 'aria-busy'] };
+const LIST_MARKUP = { div: ['class'], span: ['class', 'data-uploaded', 'aria-hidden'], a: ['class', 'href'], strong: [], small: [], p: ['class', 'role'],
+  svg: ['class', 'aria-hidden'], use: ['href'], button: ['type', 'class', 'data-action', 'disabled', 'aria-busy', 'data-sort', 'aria-pressed', 'aria-label'],
+  // release 4 (lane CU): the uploaded time drawn from its attribute, the sorted columns and the queue's groups
+  section: ['class', 'data-group', 'aria-labelledby', 'hidden'], h2: ['id'] };
 function loadingMarkup(html) {
   return [...dom(html).walk()].flatMap(node => {
     if (!Object.hasOwn(LIST_MARKUP, node.tag)) return [`<${node.tag}>`];
@@ -9678,4 +9693,505 @@ test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with
     preview.plays.delete(id);
   }
   assert.equal(preview.beginAutomatic(id), false, 'no played upload, no automatic round');
+});
+
+// --- release 4 (lane CU, PLAN 3.1): the owner's new look - the registry and the billing script's places (CONTRACT D),
+// the Overview's tiles and finished list, the queue's groups, the documents list's filter and sort (J7), the theme, the
+// record bundle, the upload's title, the code rows' descriptor place, the tab's title -------------------------------
+
+test('R4 (CU): the registry the billing script uses: its seven members, frozen; a view of its own, never one of the page\'s', async () => {
+  await withPage({}, async ({ element }) => {
+    const nav = fakeElement({ inserted: [], insertBefore(node, before) { this.inserted.push({ node, before }); } });
+    const team = fakeElement();
+    const main = fakeElement();
+    global.document.querySelector = selector => ({ '#mainNav': nav, '#teamNav': team, '#main': main }[selector] || element(selector));
+    global.document.createElement = () => fakeElement({ dataset: {} });
+    const saved = { views: app.state.views, route: app.state.route };
+    try {
+      app.state.views = new Map();
+      app.state.route = { name: 'workspace' };
+      const registry = app.registry();
+      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'registerView', 'session', 'slot', 'toast']);
+      assert.ok(Object.isFrozen(registry));
+      // the page's own routes, the document address, a bad name or no render: refused, nothing drawn
+      for (const name of ['workspace', 'documents', 'queue', 'team', 'how-it-works', 'doc', 'Billing', 'bill ing', '', 'x'.repeat(40)]) {
+        assert.equal(registry.registerView(name, { title: 'X', render() {} }), false, name);
+      }
+      assert.equal(registry.registerView('billing', { title: 'Billing' }), false, 'no render');
+      assert.equal(nav.inserted.length, 0);
+      let drawnInto = null;
+      assert.equal(registry.registerView('billing', { title: 'Billing', render: place => { drawnInto = place; } }), true);
+      assert.equal(registry.registerView('billing', { title: 'Again', render() {} }), false, 'one view per name');
+      // its menu entry, before Team, in every role's menu (the shell's Team entry is the owners')
+      assert.equal(nav.inserted.length, 1);
+      assert.equal(nav.inserted[0].before, team);
+      assert.equal(nav.inserted[0].node.href, '#billing');
+      assert.equal(nav.inserted[0].node.dataset.nav, 'billing');
+      assert.match(nav.inserted[0].node.innerHTML, /<use href="#i-coins"\/><\/svg>Billing$/);
+      // its address routes to it, titled by it; the page's own routes are unchanged
+      assert.deepEqual(app.parseRoute('#billing', app.state.views), { name: 'billing', view: true });
+      assert.deepEqual(app.parseRoute('#billing'), { name: 'workspace' }, 'no registry: the overview, as release 3');
+      assert.equal(app.routeTitle({ name: 'billing', view: true }, app.state.views), 'Billing');
+      assert.equal(app.routeTitle({ name: 'doc', id: UUID }), 'Document review', 'a document\'s own title never reaches the tab');
+      // drawn into its own place, #billing, inside main; a view that throws says so there
+      app.state.route = { name: 'billing', view: true };
+      app.showView('billing');
+      assert.match(main.innerHTML, /^<section class="view-entrance registered-view" id="billing" aria-label="Billing"><\/section>$/);
+      assert.equal(drawnInto, element('#billing'));
+      app.state.views.set('broken', { title: 'Broken', render() { throw new Error('a bug of the other script'); } });
+      app.showView('broken');
+      assert.equal(element('#broken').innerHTML, '<p class="empty-state">Broken could not be shown. Reload the page and try again.</p>');
+      // the places: the three the page draws, and a registered view's own while it is shown
+      assert.equal(registry.slot('billingLine'), element('#billingLine'));
+      assert.equal(registry.slot('overviewBilling'), element('#overviewBilling'));
+      assert.equal(registry.slot('uploadPrice'), element('#uploadPrice'));
+      assert.equal(registry.slot('billing'), element('#billing'));
+      app.state.route = { name: 'workspace' };
+      assert.equal(registry.slot('billing'), null, 'not while another view is shown');
+      for (const name of ['main', 'toast', '#billingLine', 'constructor', '__proto__', undefined]) assert.equal(registry.slot(name), null, String(name));
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});
+
+test('R4 (CU): onSession is called at once, with each session read, and when a billing place is drawn again; a listener that throws stops nothing', async () => {
+  await withPage({}, async ({ element }) => {
+    const saved = { listeners: app.state.sessionListeners, session: app.state.session, route: app.state.route };
+    try {
+      const session = fixture('session.json');
+      Object.assign(app.state, { sessionListeners: [], session: null, route: { name: 'workspace' } });
+      const seen = [];
+      app.onSession(value => seen.push(['first', value]));
+      assert.deepEqual(seen, [], 'no session held: not called yet');
+      app.onSession(() => { throw new Error('the other script\'s bug'); });
+      app.onSession('not a function');
+      assert.equal(app.state.sessionListeners.length, 2);
+      app.state.session = session;
+      app.renderSession(session);
+      assert.deepEqual(seen, [['first', session]], 'a session read: each listener told, the throwing one skipped');
+      assert.equal(element('#workspaceName').textContent, session.workspace.name, 'the page went on drawing');
+      const late = [];
+      app.onSession(value => late.push(value));
+      assert.deepEqual(late, [session], 'one registered after the page holds a session is called at once');
+      app.notifySession();
+      assert.equal(seen.length, 2);
+      assert.equal(late.length, 2);
+    } finally {
+      Object.assign(app.state, { sessionListeners: saved.listeners, session: saved.session, route: saved.route });
+    }
+  });
+});
+
+test('R4 (CU): the registry\'s api answers {status, body} for every status, names the build, sends the CSRF header on a change, keeps the page\'s ends, and asks /api/ only', async () => {
+  await withPage({ answers: [
+    { match: (method, url) => method === 'POST' && url === '/api/billing/funds-request', status: 201, body: { funds_request: { id: 'r1' }, message: 'CPT Studio received your request for $80.00.' } },
+    { match: (method, url) => method === 'POST' && url === '/api/billing/method', status: 403, body: { error: 'Only your practice\'s owners can change the method.', details: {} } },
+    { match: (method, url) => url === '/api/billing?before=c1', status: 409, body: { error_code: 'client_outdated', error: 'A newer page is served.' } },
+  ] }, async ({ calls, element }) => {
+    const registry = app.registry();
+    assert.deepEqual(await registry.api('/api/billing/funds-request', { method: 'POST', json: { amount_cents: 8000, client_key: UUID } }),
+      { status: 201, body: { funds_request: { id: 'r1' }, message: 'CPT Studio received your request for $80.00.' } });
+    const asked = calls.find(call => call.url === '/api/billing/funds-request');
+    assert.equal(asked.headers[app.CLIENT_HEADER], app.CLIENT_VERSION);
+    assert.equal(asked.headers['X-CSRFToken'], 'token123');
+    assert.equal(asked.credentials, 'same-origin');
+    assert.deepEqual(JSON.parse(asked.body), { amount_cents: 8000, client_key: UUID });
+    assert.deepEqual(await registry.api('/api/billing/method', { method: 'POST', json: { method: 'monthly' } }),
+      { status: 403, body: { error: 'Only your practice\'s owners can change the method.', details: {} } }, 'a refusal answered, never thrown');
+    const before = app.state.outdated;
+    assert.deepEqual((await registry.api('/api/billing?before=c1')).status, 409);
+    assert.equal(element('#updateNotice').hidden, false, 'another page build: the update notice, as for the page\'s own calls');
+    app.state.outdated = before;
+    const count = calls.length;
+    for (const path of ['https://example.test/api/billing', '//example.test/api/billing', '/ops/billing', '/api//billing', 7, null]) {
+      assert.deepEqual(await registry.api(path), { status: 0, body: null }, String(path));
+    }
+    assert.equal(calls.length, count, 'nothing asked for any of them');
+  });
+  // a 401 is the session's end, told to every tab, and answered as {status: 401}
+  await withPage({ answers: [{ match: (method, url) => url === '/api/billing', status: 401, body: { error: 'signed_out', reason: 'idle' } }] }, async ({ calls }) => {
+    const saved = app.state.leaving;
+    try {
+      assert.deepEqual(await app.registry().api('/api/billing'), { status: 401, body: { error: 'signed_out', reason: 'idle' } });
+      assert.ok(calls.some(call => call.assign && call.assign.startsWith('/login/?reason=idle')), 'sent to sign in, saying why');
+    } finally {
+      app.state.leaving = saved;
+    }
+  });
+});
+
+test('R4 (CU): confirm resolves true on its action and false when the dialog is closed otherwise', async () => {
+  await withPage({}, async ({ element }) => {
+    const listeners = [];
+    const dialog = fakeElement({ addEventListener(type, fn) { listeners.push([type, fn]); } });
+    global.document.querySelector = selector => (selector === '#confirmDialog' ? dialog : element(selector));
+    const yes = app.registry().confirm('Switch to pay as you go?', 'Switch');
+    assert.equal(element('#confirmText').textContent, 'Switch to pay as you go?');
+    assert.equal(element('#confirmGo').textContent, 'Switch');
+    app.confirmChosen();
+    listeners.splice(0).forEach(([, fn]) => fn());
+    assert.equal(await yes, true);
+    const no = app.registry().confirm('Switch to a prepaid balance?');
+    assert.equal(element('#confirmGo').textContent, 'Continue');
+    listeners.splice(0).forEach(([type, fn]) => { assert.equal(type, 'close'); fn(); });
+    assert.equal(await no, false);
+  });
+});
+
+test('R4 (CU): the Overview draws the billing script\'s place, the finished list and four tiles of the server\'s counts - none of them made by the page', () => {
+  const view = dom(app.overviewView());
+  assert.equal(view.one('#overviewBilling').children.length, 0, 'drawn empty, for the billing script');
+  assert.equal(view.one('#finishedSince').attr('hidden'), '');
+  assert.equal(view.one('#stateTiles').attr('hidden'), '');
+  assert.ok(view.one('button#overviewDrop.drop-zone[data-action="upload"]'), 'today\'s drop zone: a file dropped on it opens the upload with it');
+  assert.ok(view.one('#recentInvite'));
+  assert.ok(view.one('#documentsTable'));
+  const states = { processing: 1, stopped: 0, failed: 2, awaiting_answer: 3, needs_review: 4, ready: 5, reviewed: 6, no_codes: 7, earlier: 8 };
+  const tiles = dom(app.stateTiles(states)).all('a.state-tile');
+  assert.deepEqual(tiles.map(tile => [tile.attr('data-tile'), tile.attr('href'), tile.one('span').text, tile.one('strong').text]), [
+    ['awaiting_answer', '#queue', 'Questions for you', '3'], ['needs_review', '#queue', 'Need your review', '4'],
+    ['ready', '#queue', 'Ready for approval', '5'], ['reviewed', '#documents', 'Reviewed', '6']]);
+  // no counts from the server, or one not a whole number: no tiles at all, never a page-made number
+  for (const bad of [undefined, null, {}, [], { ...states, ready: '5' }, { ...states, reviewed: -1 }, { ...states, needs_review: 1.5 }, { awaiting_answer: 1, needs_review: 1, ready: 1 }]) {
+    assert.equal(app.stateTiles(bad), '', JSON.stringify(bad));
+  }
+  // the finished list: the server's total, the newest five by title (escaped), and how many more
+  const rows = fixture('encounters.json').encounters;
+  const finished = dom(app.finishedMarkup(rows.slice(0, 7), 9));
+  assert.equal(finished.one('strong').text, '9 coding reviews finished since your previous sign-in.');
+  assert.deepEqual(finished.all('li a').map(link => link.attr('href')), rows.slice(0, 5).map(row => `#doc/${row.id}`));
+  assert.equal(finished.all('li').at(-1).text, 'and 4 more');
+  assert.equal(dom(app.finishedMarkup(rows.slice(0, 1), 1)).one('strong').text, 'One coding review finished since your previous sign-in.');
+  assert.equal(dom(app.finishedMarkup(rows.slice(0, 1), 1)).all('li').length, 1, 'no "more" when all are shown');
+  for (const none of [0, null, undefined, -1, 1.5]) assert.equal(app.finishedMarkup(rows, none), '', String(none));
+  const poisoned = app.finishedMarkup([{ ...rows[0], title: '<img src=x onerror=alert(1)>' }], 1);
+  assert.doesNotMatch(poisoned, /<img/);
+  assert.match(poisoned, /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
+test('R4 (CU): the Overview asks for the finished list after its own page and draws it only for its practice; a server without it draws nothing', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const session = fixture('session.json');
+  for (const [finished, shown] of [[{ status: 200, body: { encounters: rows.slice(0, 2), next: null, total: 2, workspace: session.workspace.id } }, true],
+    [{ status: 200, body: { encounters: rows.slice(0, 2), next: null, total: 2, workspace: 'another-practice' } }, false],
+    [{ status: 400, body: { error: 'That list is not served.', details: {} } }, false]]) {
+    await withListPage((method, url) => (url === app.FINISHED_URL ? finished : pagedServer(rows)(method, url)), async ({ calls, element }) => {
+      const box = element('#finishedSince');
+      box.hidden = true;
+      box.innerHTML = '';
+      Object.assign(app.state, { routeSerial: 21, route: { name: 'workspace' }, session });
+      await app.showList('workspace', 21);
+      await settle(() => calls.length >= 2 && (shown ? !box.hidden : true));
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', app.FINISHED_URL]);
+      assert.equal(box.hidden, !shown, JSON.stringify(finished.body).slice(0, 60));
+      if (shown) assert.match(box.innerHTML, /2 coding reviews finished since your previous sign-in\./);
+    });
+  }
+});
+
+test('R4 (CU): the queue in three groups, each with the server\'s total, a later page\'s rows going into their own group', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const counts = { processing: 1, stopped: 0, failed: 1, awaiting_answer: 7, needs_review: 3, ready: 0, reviewed: 2, no_codes: 1, earlier: 1 };
+  const groups = dom(app.listBody('queue', rows, null, counts)).all('section.queue-group');
+  assert.deepEqual(groups.map(group => [group.attr('data-group'), group.one('h2').text, group.one('.small-badge')?.text ?? null,
+    group.attr('hidden'), group.all('a.document-row').length]), [
+    ['awaiting_answer', 'Questions for you', '7', null, 2], ['needs_review', 'Needs your review', '3', null, 3],
+    ['ready', 'Ready for approval', '0', null, 1]]);
+  // with no totals from the server, no number; a group with neither rows nor documents is drawn hidden, for a later page
+  const bare = dom(app.listBody('queue', rows.filter(row => row.state !== 'ready'))).all('section.queue-group');
+  assert.deepEqual(bare.map(group => [group.attr('data-group'), group.one('.small-badge'), group.attr('hidden')]),
+    [['awaiting_answer', null, null], ['needs_review', null, null], ['ready', null, '']]);
+  assert.match(dom(app.listBody('queue', [])).text, /Nothing is waiting for you/);
+  assert.match(dom(app.queueBody(rows)).one('[data-group="needs_review"] p').text, /^At least one line needs your review and has no decision yet\.$/);
+  // a later page: each row into its state's group, which shows once it holds one
+  const appended = [];
+  const holder = state => ({ hidden: true, querySelector: wanted => (wanted === '.queue-rows' ? { append: content => appended.push([state, ...content.rows]) } : null) });
+  const holders = { ready: holder('ready'), needs_review: holder('needs_review') };
+  const table = { querySelector: wanted => holders[/data-group="(\w+)"/.exec(wanted)?.[1]] || null, append: content => appended.push(['table', ...content.rows]) };
+  await withPage({ elements: { documentsTable: table, searchEmpty: fakeElement({ remove() {} }) } }, async () => {
+    global.document.createElement = () => ({ set innerHTML(value) { this.content = { rows: dom(value).all('a.document-row').map(row => row.attr('href')) }; } });
+    const later = rows.filter(row => ['ready', 'needs_review'].includes(row.state)).slice(0, 2);
+    app.appendRows({ name: 'queue' }, [...later, rows.find(row => row.state === 'reviewed')]);
+    assert.deepEqual(appended, later.map(row => [row.state, `#doc/${row.id}`]), 'the reviewed row is no queue row, and is not drawn');
+    assert.deepEqual([holders.ready.hidden, holders.needs_review.hidden], [!later.some(row => row.state === 'ready'), !later.some(row => row.state === 'needs_review')]);
+  });
+});
+
+test('R4 (CU): the documents list\'s status filter and sorted columns ask the server (J7), and release 3\'s address stands until one is chosen', async () => {
+  assert.equal(app.listAddress('documents'), '/api/encounters?list=documents');
+  assert.equal(app.listAddress('documents', { state: '', sort: '-uploaded' }), '/api/encounters?list=documents', 'the defaults: release 3\'s');
+  assert.equal(app.listAddress('documents', { state: 'needs_review', sort: '-uploaded' }), '/api/encounters?list=documents&state=needs_review');
+  assert.equal(app.listAddress('documents', { state: '', sort: 'title' }), '/api/encounters?list=documents&sort=title');
+  assert.equal(app.listAddress('documents', { state: 'ready', sort: '-service_date' }), '/api/encounters?list=documents&state=ready&sort=-service_date');
+  for (const bad of [{ state: 'nonsense', sort: 'price' }, { state: '__proto__', sort: 'constructor' }, { state: 7, sort: null }]) {
+    assert.equal(app.listAddress('documents', bad), '/api/encounters?list=documents', JSON.stringify(bad));
+  }
+  assert.equal(app.listAddress('queue', { state: 'ready', sort: 'title' }), '/api/encounters?list=queue', 'the queue keeps its own address');
+  assert.equal(app.listAddress('workspace', { state: 'ready' }), '/api/encounters?list=recent');
+  assert.deepEqual(app.LIST_SORTS, ['-uploaded', 'uploaded', 'title', '-title', 'state', '-state', 'service_date', '-service_date']);
+  // a press on the sorted column turns it; another column sorts ascending, Uploaded newest first
+  assert.deepEqual([['-uploaded', 'uploaded'], ['uploaded', 'uploaded'], ['-uploaded', 'title'], ['title', 'title'], ['-title', 'title'],
+    ['title', 'state'], ['state', 'service_date'], ['service_date', 'uploaded'], ['title', 'nonsense'], ['nonsense', 'title']]
+    .map(([sort, column]) => app.nextSort(sort, column)), ['uploaded', '-uploaded', 'title', '-title', 'title', 'state', 'service_date', '-uploaded', 'title', 'title']);
+  const header = dom(app.listHeader('documents', { state: '', sort: '-service_date' }));
+  assert.deepEqual(header.all('button.sort-button').map(button => [button.attr('data-sort'), button.attr('aria-pressed'), button.attr('aria-label')]), [
+    ['title', 'false', 'Document, sort by it'], ['state', 'false', 'Status, sort by it'], ['service_date', 'true', 'Service date, sorted descending'],
+    ['uploaded', 'false', 'Uploaded, sort by it']]);
+  assert.equal(header.one('.sort-mark').text, '↓');
+  assert.equal(app.listHeader('queue'), app.LIST_HEADER, 'the queue and the Overview do not sort');
+  const filter = dom(app.stateFilter({ state: 'failed' }));
+  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'earlier']);
+  assert.deepEqual(filter.all('option[selected]').map(option => option.text), ['Could not finish']);
+  assert.equal(filter.one('select#stateFilter').attr('aria-label'), 'Status');
+  // the filter or a sort chosen asks for the documents list again, from its first page, with them
+  await withListPage(pagedServer(listRowsOf(12)), async ({ calls }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    try {
+      global.location.hash = '#documents';
+      Object.assign(app.state, { listView: { state: '', sort: '-uploaded' }, route: { name: 'documents' } });
+      app.onInput({ target: { id: 'stateFilter', value: 'ready', matches: () => false } });
+      await settle(() => calls.length >= 1);
+      assert.deepEqual(app.state.listView, { state: 'ready', sort: '-uploaded' });
+      app.onClick({ target: { closest: wanted => (wanted === '[data-sort]' ? { dataset: { sort: 'title' } } : null) } });
+      await settle(() => calls.length >= 2);
+      assert.deepEqual(app.state.listView, { state: 'ready', sort: 'title' });
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=ready', '/api/encounters?list=documents&state=ready&sort=title']);
+      app.onInput({ target: { id: 'stateFilter', value: 'ready', matches: () => false } });
+      await settle(() => false);
+      assert.equal(calls.length, 2, 'the same choice again asks nothing');
+      app.onInput({ target: { id: 'stateFilter', value: 'no such state', matches: () => false } });
+      await settle(() => calls.length >= 3);
+      assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, 'an unknown status is every status');
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});
+
+test('R4 (CU): a list row keeps release 2\'s text exactly - the text both searches read - and shows its upload time from an attribute', () => {
+  const rows = fixture('encounters.json').encounters;
+  const row = rows.find(item => item.id === 'f5000000-0000-4000-8000-000000000001');
+  const drawn = dom(app.documentRow(row));
+  assert.equal(drawn.one('a.document-row').text, 'Synthetic EGD and colonoscopy, RileyUploaded file · MedicareReady for approval2 Nov 2026');
+  assert.equal(drawn.one('.doc-row-uploaded').attr('data-uploaded'), `Uploaded ${app.formatTimestamp(row.created_at)}`);
+  assert.equal(drawn.one('.doc-row-uploaded').text, '', 'drawn by the stylesheet (::before), outside the row\'s text');
+  assert.match(fs.readFileSync(STYLES, 'utf8'), /\.doc-row-uploaded::before\{content:attr\(data-uploaded\)\}/);
+  assert.equal(dom(app.documentRow({ ...row, created_at: 'not a time' })).one('.doc-row-uploaded').attr('data-uploaded'), null);
+});
+
+test('R4 (CU): the theme switch writes the cookie the server reads, never Web Storage, and the page follows the device until a choice is made', async () => {
+  assert.equal(app.themeCookie('dark', 'https:'), 'cpt_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure');
+  assert.equal(app.themeCookie('light', 'http:'), 'cpt_theme=light; Path=/; Max-Age=31536000; SameSite=Lax');
+  assert.equal(app.themeCookie('<script>', 'https:'), 'cpt_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure', 'only the two themes');
+  await withPage({}, async ({ element }) => {
+    const root = { dataset: {} };
+    const written = [];
+    let dark = false;
+    const changes = [];
+    Object.defineProperty(global.document, 'documentElement', { value: root, configurable: true });
+    Object.defineProperty(global.document, 'cookie', { get: () => 'cptstudio_csrf=token123', set: value => written.push(value), configurable: true });
+    global.window.matchMedia = query => ({ matches: query.includes('dark') && dark, addEventListener: (type, fn) => changes.push(fn) });
+    global.location.protocol = 'https:';
+    const storage = [];
+    const saved = { localStorage: Object.getOwnPropertyDescriptor(global, 'localStorage') };
+    Object.defineProperty(global, 'localStorage', { value: { setItem: key => storage.push(key), getItem: key => storage.push(key) }, configurable: true, writable: true });
+    try {
+      app.startTheme();
+      assert.equal(root.dataset.theme, undefined, 'no choice: the stylesheet follows the device');
+      assert.equal(element('#themeSwitch').attributes['aria-checked'], 'false');
+      dark = true;
+      changes.forEach(fn => fn());
+      assert.equal(element('#themeSwitch').attributes['aria-checked'], 'true', 'the switch follows the device while nothing is chosen');
+      app.onClick({ target: { closest: wanted => (wanted === '[data-action]' ? fakeElement({ dataset: { action: 'theme' } }) : null) } });
+      assert.equal(root.dataset.theme, 'light', 'shown dark: the switch chooses light');
+      assert.deepEqual(written, ['cpt_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure']);
+      assert.equal(element('#themeSwitch').attributes['aria-checked'], 'false');
+      app.toggleTheme();
+      assert.equal(root.dataset.theme, 'dark');
+      assert.equal(written.at(-1), 'cpt_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure');
+      assert.deepEqual(storage, [], 'nothing in Web Storage');
+    } finally {
+      delete global.document.documentElement;
+      delete global.document.cookie;
+      if (saved.localStorage) Object.defineProperty(global, 'localStorage', saved.localStorage);
+      else delete global.localStorage;
+    }
+  });
+  // a choice the cookie holds is applied at boot where the server did not draw one, and a drawn one stands
+  for (const [drawn, cookie, shown] of [[undefined, 'cpt_theme=dark', 'dark'], ['light', 'cpt_theme=dark', 'light'], [undefined, 'cpt_theme=blue', undefined]]) {
+    await withPage({}, async () => {
+      const root = { dataset: drawn ? { theme: drawn } : {} };
+      Object.defineProperty(global.document, 'documentElement', { value: root, configurable: true });
+      global.document.cookie = `cptstudio_csrf=token123; ${cookie}`;
+      app.startTheme();
+      assert.equal(root.dataset.theme, shown, `${drawn} ${cookie}`);
+      delete global.document.documentElement;
+    });
+  }
+});
+
+test('R4 (CU): the record bundle downloads the export dialog\'s document through the page\'s own fetch; a refusal is said in the dialog', async () => {
+  const doc = fixture('encounter-ready.json');
+  await withPage({ answers: [{ match: (method, url) => url === `/api/encounters/${doc.id}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${doc.id}.zip"` } }] },
+    async ({ calls }) => {
+      const saved = app.state.exporting;
+      try {
+        app.state.exporting = { encounter: doc.id, round: 1, doc };
+        app.onClick({ target: { closest: wanted => (wanted === '[data-action]' ? fakeElement({ dataset: { action: 'bundle' } }) : null) } });
+        await settle(() => calls.some(call => call.download));
+        assert.deepEqual(calls.filter(call => call.url).map(call => call.url), [`/api/encounters/${doc.id}/bundle`]);
+        assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [`cpt-studio-document-${doc.id}.zip`]);
+      } finally {
+        app.state.exporting = saved;
+      }
+    });
+  await withPage({ answers: [{ match: (method, url) => url.endsWith('/bundle'), status: 429, body: { error: 'rate_limited', retry_after: 300 } }] }, async ({ element }) => {
+    const saved = app.state.exporting;
+    try {
+      app.state.exporting = { encounter: doc.id, round: 1, doc };
+      element('#exportDialog').open = true;
+      await app.downloadBundle(fakeElement());
+      assert.equal(element('#exportError').textContent, 'Too many requests in a short time. Wait 5 minutes and try again.');
+      assert.equal(element('#exportError').hidden, false);
+      app.state.exporting = { encounter: 'not-a-document', round: 1, doc };
+      assert.equal(app.downloadBundle(fakeElement()), undefined, 'no document of its own: nothing asked');
+    } finally {
+      app.state.exporting = saved;
+    }
+  });
+  assert.match(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'), /<button type="button" class="button secondary" data-action="bundle">[^<]*<svg aria-hidden="true"><use href="#i-download"\/><\/svg>Download the record bundle<\/button>/);
+});
+
+test('R4 (CU): the upload sends a title when one is given; changing it is a new attempt', async () => {
+  const file = new File(['synthetic'], 'note.txt', { type: 'text/plain' });
+  const base = { paste: false, file, serviceDate: '', insurance: 'unknown', attested: true };
+  assert.equal(app.uploadForm({ ...base, title: '  Synthetic colonoscopy, second visit  ' }, UUID).get('title'), 'Synthetic colonoscopy, second visit');
+  for (const none of [undefined, '', '   ', 7]) assert.equal(app.uploadForm({ ...base, title: none }, UUID).has('title'), false, String(none));
+  await withPage({}, async () => {
+    const saved = app.state.upload;
+    try {
+      app.state.upload = { file: null, paste: false, busy: false, key: UUID };
+      app.onInput({ target: { id: 'documentTitle', value: 'x', matches: () => false } });
+      assert.equal(app.state.upload.key, '', 'a new key for the next attempt');
+    } finally {
+      app.state.upload = saved;
+    }
+  });
+});
+
+test('R4 (CU): each CPT® row keeps an empty place for its descriptor and labels the reason as the coding review\'s; a pointer to a diagnosis row is a button to it', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  const page = dom(render(doc));
+  const rows = page.all('ol#codesList > li.code-row');
+  assert.ok(rows.length > 0);
+  for (const row of rows) {
+    const box = row.one('.code-descriptor');
+    assert.deepEqual([box.one('.code-label').text, box.one('p').text, box.children.filter(child => child instanceof Object && child.tag).length],
+      ['CPT® descriptor', 'Licensed CPT® descriptors are not shown in this release.', 2], 'the place holds no descriptor text');
+    assert.equal(row.one('.code-why .code-label').text, 'Reason, from the coding review');
+    assert.ok(row.one('.code-why .code-reason'), 'the reason itself is release 3\'s element');
+  }
+  // the pointers' words are release 3's; one naming a diagnosis row of the page is a button to that row
+  const code = { ...doc.codes[0], diagnoses: [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D9', code: 'Z12.11' }, { letter: 'C', line: 'D2', code: '' }],
+    second_check_diagnoses: [{ letter: 'A', line: 'D1', code: 'K63.5' }] };
+  const withDx = { ...doc, codes: [code], diagnoses: [{ line: 'D1', letter: 'A', code: 'K63.5', title: 'Polyp of colon', status: 'ready', reason: 'r', allowed_actions: [] }] };
+  const line = dom(app.pointersLine(code, withDx));
+  assert.deepEqual(line.all('p.code-pointers').map(item => item.text), ['Diagnoses: A K63.5 · B Z12.11 · D2 names no diagnosis', 'Second check suggests: A K63.5']);
+  assert.deepEqual(line.all('button.pointer-link').map(button => [button.text, button.attr('data-jump')]), [['A K63.5', 'code-D1']],
+    'only a pointer to a row the page shows; the second check\'s suggestion stays text');
+  assert.equal(dom(app.pointersLine(code)).all('button').length, 0, 'without the document: release 3\'s text alone');
+});
+
+test('R4 (CU): the diagnoses say their order is a suggestion; "This coding review listed no diagnoses." only for a finished round coded with ICD-10-CM on', () => {
+  const ready = clone(fixture('encounter-ready.json'));
+  const withDx = clone(fixture('encounter-same-code.json'));
+  if (app.diagnosesOf(withDx).length) assert.match(dom(app.diagnosesSection(withDx)).text, /The order is the coding review's suggestion\. The biller sets the claim's order and pointers\./);
+  const none = { ...ready, diagnoses: [], round: { ...ready.round, icd10: true } };
+  assert.equal(dom(app.diagnosesSection(none)).text, 'This coding review listed no diagnoses.');
+  for (const [round, why] of [[{ ...ready.round, icd10: false }, 'coded with ICD-10-CM off'], [{ ...ready.round }, 'a server that does not say']]) {
+    assert.equal(app.diagnosesSection({ ...ready, diagnoses: [], round }), '', why);
+  }
+  assert.equal(app.diagnosesSection({ ...none, codes: [] }), '', 'no CPT® line either: the codes\' own empty sentence says it');
+  const running = clone(fixture('encounter-reading.json'));
+  assert.equal(app.diagnosesSection({ ...running, diagnoses: [], round: { ...running.round, icd10: true } }), '', 'never while it runs');
+});
+
+test('R4 (CU): the review bar follows the diagnoses, with their tally beside the codes\'', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  doc.diagnoses = [{ line: 'D1', letter: 'A', code: 'K63.5', title: 'Polyp of colon', status: 'ready', status_label: 'Ready for approval', reason: 'r', allowed_actions: ['approve', 'reject'] },
+    { line: 'D2', letter: 'B', code: 'Z12.11', title: 'Screening', status: 'needs_review', status_label: 'Needs your review', reason: 'r', allowed_actions: ['approve', 'reject'] }];
+  const column = app.reviewColumn(doc, ui(doc));
+  assert.ok(column.indexOf('id="diagnosesSection"') < column.indexOf('class="review-bar"'), 'after the diagnoses');
+  assert.ok(column.indexOf('id="codesList"') < column.indexOf('id="diagnosesSection"'));
+  assert.equal(dom(app.codesSection(doc)).all('.review-bar').length, 0, 'no longer inside the codes');
+  const bar = dom(app.reviewBar(doc));
+  assert.equal(bar.one('.dx-tally').text, 'Diagnoses: 1 ready for approval · 1 needs your review');
+  assert.equal(bar.all('.review-tally')[0].text, app.tallyText(doc));
+  assert.equal(dom(app.reviewBar(fixture('encounter-ready.json'))).all('.dx-tally').length, 0, 'none without diagnoses');
+});
+
+test('R4 (CU): the date correction says before it is sent that a new coding review starts', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  doc.can_correct_date = true;
+  const open = dom(app.datePanel(doc, ui(doc, { dateOpen: true, date: '2026-11-03' })));
+  assert.equal(open.one('.date-notice').text, 'Sending starts a new coding review over the whole document. Decisions made so far do not carry over.');
+  assert.ok(open.one('input#correctDate'));
+  assert.ok(open.one('[data-action="send-changes"]'));
+  assert.equal(dom(app.datePanel(doc, ui(doc))).all('.date-notice').length, 0, 'closed: the button alone');
+});
+
+test('R4 (CU): each route names the browser tab after its view; a document\'s tab never carries its title', async () => {
+  await withPage({}, async ({ element }) => {
+    for (const [hash, title] of [['#how-it-works', 'How it works · CPT Studio'], ['', 'Overview · CPT Studio']]) {
+      global.location.hash = hash;
+      app.state.route = null;
+      app.route();
+      assert.equal(global.document.title, title);
+      assert.equal(element('#breadcrumbCurrent').textContent, title.split(' · ')[0]);
+    }
+  });
+});
+
+test('R4 (CU): a pointer brings its row into view and gives it the focus; anything but a row of the page is never looked up', async () => {
+  await withPage({}, async ({ element }) => {
+    const row = element('#code-D1');
+    let seen = null;
+    row.scrollIntoView = options => { seen = options; };
+    let focused = null;
+    row.focus = options => { focused = options; };
+    app.jumpTo('code-D1');
+    assert.deepEqual(seen, { block: 'center', behavior: 'smooth' });
+    assert.deepEqual(focused, { preventScroll: true });
+    const asked = [];
+    const find = global.document.querySelector;
+    global.document.querySelector = selector => { asked.push(selector); return find(selector); };
+    for (const bad of ['main', 'code-D1"], [x', '#code-D1', '', undefined, 'code-' + 'x'.repeat(41)]) app.jumpTo(bad);
+    assert.deepEqual(asked, []);
+  });
+});
+
+test('R4 (CU): the new look\'s views name no vendor, model or machinery, keep the agent\'s approval said as one, and name the CPT® code set with its mark', () => {
+  const rows = fixture('encounters.json').encounters;
+  const states = { processing: 1, stopped: 0, failed: 2, awaiting_answer: 3, needs_review: 4, ready: 5, reviewed: 6, no_codes: 7, earlier: 8 };
+  const views = [app.overviewView(), app.documentsView('documents', { state: 'ready', sort: 'title' }), app.documentsView('queue'), app.howItWorksView(),
+    app.listBody('queue', rows, null, states), app.listBody('documents', rows, { state: 'failed', sort: '-title' }), app.stateTiles(states),
+    app.finishedMarkup(rows, 9), app.stateFilter(), app.listHeader('documents')].join('\n');
+  assert.deepEqual(leaks(views), []);
+  assert.deepEqual(views.match(UNMARKED_CPT) || [], []);
+  const how = dom(app.howItWorksView()).text;
+  assert.match(how, /Each line is approved or rejected by a member of your practice, and an approval made by an automated agent account says so\./);
+  assert.doesNotMatch(how, /Nothing is approved for you/, 'the lead\'s R4-6 (6): an agent account may approve');
+  assert.match(dom(app.documentsView('documents')).text, /It never searches codes\./);
+  assert.match(dom(app.listBody('documents', [], { state: 'failed' })).text, /No document has this status\. Choose another status, or Every status\./);
+});
+
+test('R4 (CU): a round a date correction started says so in the heading, where the server says it was (J7\'s round.date_correction)', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  doc.round = { ...doc.round, number: 2, trigger: 'answers', date_correction: true };
+  assert.match(dom(app.reviewMeta(doc)).text, /Coding review 2, after a date correction/);
+  doc.round.date_correction = false;
+  assert.match(dom(app.reviewMeta(doc)).text, /Coding review 2, after your answers/);
+  delete doc.round.date_correction;
+  assert.match(dom(app.reviewMeta(doc)).text, /Coding review 2, after your answers/, 'a server that does not say: release 3\'s words');
 });

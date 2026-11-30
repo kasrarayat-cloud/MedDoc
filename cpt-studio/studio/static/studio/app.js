@@ -136,7 +136,7 @@ const INSURANCE_SHOWN = { medicare: 'Medicare', medicaid: 'Medicaid', commercial
 const KIND_LABELS = { upload: 'Uploaded file', paste: 'Pasted text' };
 const TRIGGER_TEXT = { answers: 'after your answers', retry: 'after a retry' };
 const ROUTE_TITLES = { workspace: 'Overview', documents: 'Documents', queue: 'Review queue', 'how-it-works': 'How it works', doc: 'Document review', team: 'Team' };
-const LIST_HEADER = '<div class="list-header"><span>DOCUMENT</span><span>STATUS</span><span class="date-header">SERVICE DATE</span><span></span></div>';
+const LIST_HEADER = '<div class="list-header"><span>Document</span><span>Status</span><span class="date-header">Service date</span><span>Uploaded</span><span></span></div>';
 // R2-22: the lists a page at a time (R2-19), the search's POST (R2-20), automatic pages (C7), a search in the page (C2).
 const LIST_ADDRESS = { workspace: '/api/encounters?list=recent', documents: '/api/encounters?list=documents', queue: '/api/encounters?list=queue' };
 const SEARCH_URL = '/api/encounters/search';
@@ -155,6 +155,32 @@ const CHOSEN_LABEL = 'Chosen between passages that say different things';
 const CORRECT_DATE = 'Correct the date of service';
 const SEND_CHANGES = 'Send changes';
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// Release 4 (PLAN 3.1; CONTRACT D and J7): the new look's views. Every figure shown is the server's.
+const STATE_TILES = [['awaiting_answer', 'Questions for you', 'queue'], ['needs_review', 'Need your review', 'queue'],
+  ['ready', 'Ready for approval', 'queue'], ['reviewed', 'Reviewed', 'documents']];
+const QUEUE_GROUPS = [
+  ['awaiting_answer', 'Questions for you', 'The coding review asked about at least one line. Sending your answers starts a new coding review.'],
+  ['needs_review', 'Needs your review', 'At least one line needs your review and has no decision yet.'],
+  ['ready', 'Ready for approval', 'Nothing here waits on an answer or a review: approve or reject the lines that are ready.'],
+];
+const FINISHED_URL = '/api/encounters?list=finished';
+const FINISHED_SHOWN = 5;
+const LIST_SORTS = ['-uploaded', 'uploaded', 'title', '-title', 'state', '-state', 'service_date', '-service_date'];
+const SORT_COLUMNS = [['title', 'Document'], ['state', 'Status'], ['service_date', 'Service date'], ['uploaded', 'Uploaded']];
+const THEME_COOKIE = 'cpt_theme';
+const THEMES = new Set(['light', 'dark']);
+const THEME_YEAR = 31536000;  // the theme cookie's Max-Age: one year
+// the billing script's places (lane CB), each drawn empty
+const SLOTS = { billingLine: '#billingLine', overviewBilling: '#overviewBilling', uploadPrice: '#uploadPrice' };
+const VIEW_NAME = /^[a-z][a-z-]{0,30}$/;
+const VIEW_ICONS = { billing: 'coins' };
+const DESCRIPTOR_LABEL = 'CPT® descriptor';
+const DESCRIPTOR_NOTE = 'Licensed CPT® descriptors are not shown in this release.';
+const REASON_LABEL = 'Reason, from the coding review';
+const NO_DIAGNOSES = 'This coding review listed no diagnoses.';
+const DX_ORDER = 'The order is the coding review\'s suggestion. The biller sets the claim\'s order and pointers.';
+const DATE_NOTICE = 'Sending starts a new coding review over the whole document. Decisions made so far do not carry over.';
+const NARROW = '(max-width:860px)';  // the phone layout: the menu becomes a drawer (styles.css)
 
 // --- pure helpers ----------------------------------------------------------------
 
@@ -262,10 +288,18 @@ function pollDelay(count, errors) {
   return Math.min(POLL_MAX_MS, Math.round(POLL_BASE_MS * 1.25 ** count));
 }
 
-function parseRoute(hash) {
+function parseRoute(hash, views = null) {
   const path = String(hash || '').replace(/^#/, '');
   if (path.startsWith('doc/')) return { name: 'doc', id: path.slice(4) };
+  // release 4: a view another script registered
+  if (views instanceof Map && views.has(path)) return { name: path, view: true };
   return { name: lookup(ROUTE_TITLES, path, null) && path !== 'doc' ? path : 'workspace' };
+}
+
+// Release 4: the breadcrumb's and the tab's title; a document's own title stays out of the browser's history.
+function routeTitle(next, views = null) {
+  if (next?.view && views instanceof Map && views.has(next.name)) return views.get(next.name).title;
+  return lookup(ROUTE_TITLES, next?.name, 'Overview');
 }
 
 // A conflict status with {"error_code": "client_outdated"}: this build of the page is no longer served.
@@ -300,6 +334,11 @@ function rateLimitText(data) {
 // cookie of the name before release 1, left in this browser, never wins; without HTTPS, the plain name.
 function csrfCookieName(protocol) {
   return protocol === 'https:' ? '__Host-cptstudio_csrf' : 'cptstudio_csrf';
+}
+
+// Release 4 (the plan's R4-4): the chosen theme as the cookie the server reads for <html data-theme>; no Web Storage.
+function themeCookie(theme, protocol) {
+  return `${THEME_COOKIE}=${THEMES.has(theme) ? theme : 'light'}; Path=/; Max-Age=${THEME_YEAR}; SameSite=Lax${protocol === 'https:' ? '; Secure' : ''}`;
 }
 
 // B5: why the server signed the member out ({"error": "signed_out", "reason": "idle" | "expired"}): idle when it says
@@ -1240,14 +1279,18 @@ function insuranceText(value) {
   return lookup(INSURANCE_SHOWN, value, 'Insurance not given');
 }
 
-function tallyText(doc) {
+function tally(items) {
   const counts = new Map();
-  for (const code of codesOf(doc)) {
-    const key = shownStatus(code).key;
+  for (const item of items) {
+    const key = shownStatus(item).key;
     counts.set(key, (counts.get(key) || 0) + 1);
   }
-  const parts = TALLY.filter(([key]) => counts.get(key)).map(([key, one, many]) => `${counts.get(key)} ${counts.get(key) === 1 ? one : many}`);
-  if (parts.length) return parts.join(' · ');
+  return TALLY.filter(([key]) => counts.get(key)).map(([key, one, many]) => `${counts.get(key)} ${counts.get(key) === 1 ? one : many}`).join(' · ');
+}
+
+function tallyText(doc) {
+  const parts = tally(codesOf(doc));
+  if (parts) return parts;
   return progressPhase(doc) === 'done' && !isBusy(doc) ? 'No codes found' : 'No codes yet';
 }
 
@@ -1317,6 +1360,8 @@ const state = {
   list: null,
   // release 3 (R3-16): page memory, wiped at every end (forgetPicks)
   picks: new Map(), changes: new Map(), rejects: new Set(), dateDraft: '', dateOpen: false, sendNote: null,
+  // release 4: the documents list's filter and sort; the registry's views and session listeners
+  listView: { state: '', sort: '-uploaded' }, views: new Map(), sessionListeners: [],
 };
 
 function uiState(overrides = {}) {
@@ -1336,10 +1381,13 @@ function stateBadge(stateName, label) {
   return badge(lookup(STATE_TONES, stateName, 'gray'), stateLabel(stateName, label), iconName);
 }
 
+// Release 4: the upload time is drawn by the stylesheet from data-uploaded, so the row's text stays the one the server's
+// search rebuilds (studio/customer.py; tests/test_lists.py).
 function documentRow(row) {
   const tone = lookup(STATE_TONES, row.state, 'gray');
   const meta = [lookup(KIND_LABELS, row.kind, ''), lookup(INSURANCE_SHOWN, row.insurance, '')].filter(Boolean).join(' · ');
-  return `<a class="document-row" href="#doc/${escapeHtml(encodeURIComponent(row.id))}"><span class="doc-row-main"><span class="doc-file-icon${tone === 'amber' ? ' amber' : ''}">${icon('file')}</span><span><strong>${escapeHtml(text(row.title) || 'Untitled document')}</strong><small>${escapeHtml(meta)}</small></span></span><span>${stateBadge(row.state, row.state_label)}</span><span class="doc-row-date">${escapeHtml(formatDate(row.service_date) || 'Not entered')}</span>${icon('chevron', 'row-arrow')}</a>`;
+  const uploaded = formatTimestamp(row.created_at);
+  return `<a class="document-row" href="#doc/${escapeHtml(encodeURIComponent(row.id))}"><span class="doc-row-main"><span class="doc-file-icon${tone === 'amber' ? ' amber' : ''}">${icon('file')}</span><span><strong>${escapeHtml(text(row.title) || 'Untitled document')}</strong><small>${escapeHtml(meta)}</small></span></span><span>${stateBadge(row.state, row.state_label)}</span><span class="doc-row-date">${escapeHtml(formatDate(row.service_date) || 'Not entered')}</span><span class="doc-row-uploaded"${uploaded ? ` data-uploaded="${escapeHtml(`Uploaded ${uploaded}`)}"` : ''}></span>${icon('chevron', 'row-arrow')}</a>`;
 }
 
 function inQueue(row) {
@@ -1351,10 +1399,76 @@ function listRows(name, rows) {
   return name === 'workspace' ? rows.slice(0, 5) : rows;
 }
 
-function listBody(name, rows) {
+// Release 4: `view` is the documents list's filter and sort (state.listView); the queue is drawn in groups.
+function listBody(name, rows, view = null, counts = null) {
+  if (name === 'queue') return queueBody(rows, counts);
   const shown = listRows(name, rows);
-  const empty = { workspace: 'No documents yet. Start with a synthetic document.', documents: 'No documents yet. Use New document to upload a synthetic document or paste its text.', queue: 'Nothing is waiting for you.' }[name];
-  return LIST_HEADER + (shown.length ? shown.map(row => documentRow(row)).join('') : `<p class="empty-state">${escapeHtml(empty)}</p>`);
+  const filtered = name === 'documents' && Boolean(record(view).state);
+  const empty = filtered ? 'No document has this status. Choose another status, or Every status.'
+    : { workspace: 'No documents yet. Start with a synthetic document.', documents: 'No documents yet. Use New document to upload a synthetic document or paste its text.' }[name];
+  return listHeader(name, view) + (shown.length ? shown.map(row => documentRow(row)).join('') : `<p class="empty-state">${escapeHtml(empty)}</p>`);
+}
+
+// The documents list's columns sort on the server (J7's sort).
+function listHeader(name, view = null) {
+  if (name !== 'documents') return LIST_HEADER;
+  const sort = LIST_SORTS.includes(record(view).sort) ? view.sort : LIST_SORTS[0];
+  const key = sort.replace(/^-/, '');
+  const down = sort.startsWith('-');
+  const cell = ([column, label]) => {
+    const on = column === key;
+    const said = on ? `${label}, sorted ${down ? 'descending' : 'ascending'}` : `${label}, sort by it`;
+    return `<span${column === 'service_date' ? ' class="date-header"' : ''}><button type="button" class="sort-button" data-sort="${column}" aria-pressed="${on}" aria-label="${escapeHtml(said)}">${escapeHtml(label)}${on ? ` <span class="sort-mark" aria-hidden="true">${down ? '↓' : '↑'}</span>` : ''}</button></span>`;
+  };
+  return `<div class="list-header">${SORT_COLUMNS.map(cell).join('')}<span></span></div>`;
+}
+
+// A press on the sorted column turns it; another column sorts ascending, Uploaded newest first.
+function nextSort(sort, column) {
+  const now = LIST_SORTS.includes(sort) ? sort : LIST_SORTS[0];
+  if (!SORT_COLUMNS.some(([key]) => key === column)) return now;
+  if (now.replace(/^-/, '') === column) return now.startsWith('-') ? column : `-${column}`;
+  return column === 'uploaded' ? '-uploaded' : column;
+}
+
+// The first page's address: release 3's until a filter or another sort is chosen (J7).
+function listAddress(name, view = null) {
+  const base = LIST_ADDRESS[name];
+  if (name !== 'documents') return base;
+  const chosen = record(view);
+  const params = [];
+  if (lookup(STATE_LABELS, chosen.state, null) !== null) params.push(`state=${encodeURIComponent(chosen.state)}`);
+  if (LIST_SORTS.includes(chosen.sort) && chosen.sort !== LIST_SORTS[0]) params.push(`sort=${encodeURIComponent(chosen.sort)}`);
+  return params.length ? `${base}&${params.join('&')}` : base;
+}
+
+// The queue's three groups, each with the server's total (J7's counts.states) once given; one with neither rows nor
+// documents stays hidden until a later page brings it a row.
+function queueBody(rows, counts = null) {
+  const shown = rows.filter(inQueue);
+  if (!shown.length) return `${LIST_HEADER}<p class="empty-state">Nothing is waiting for you.</p>`;
+  const totals = record(counts);
+  return QUEUE_GROUPS.map(([key, label, sentence]) => {
+    const mine = shown.filter(row => row.state === key);
+    const total = Number.isInteger(totals[key]) && totals[key] >= 0 ? totals[key] : null;
+    return `<section class="queue-group" data-group="${key}" aria-labelledby="group-${key}"${mine.length || total ? '' : ' hidden'}><div class="section-heading"><h2 id="group-${key}">${label}</h2>${total === null ? '' : `<span class="small-badge">${total}</span>`}<p>${sentence}</p></div>${LIST_HEADER}<div class="queue-rows">${mine.map(row => documentRow(row)).join('')}</div></section>`;
+  }).join('');
+}
+
+// The Overview's tiles: the server's counts (J7's counts.states), none while it gives none.
+function stateTiles(states) {
+  const counts = record(states);
+  if (!STATE_TILES.every(([key]) => Number.isInteger(counts[key]) && counts[key] >= 0)) return '';
+  return STATE_TILES.map(([key, label, route]) => `<a class="state-tile" href="#${route}" data-tile="${key}"><span>${escapeHtml(label)}</span><strong>${counts[key]}</strong></a>`).join('');
+}
+
+// The reviews finished since the previous sign-in (J7's list=finished): its total, and the newest few.
+function finishedMarkup(rows, total) {
+  if (!Number.isInteger(total) || total < 1) return '';
+  const shown = objects(rows).slice(0, FINISHED_SHOWN);
+  const more = total - shown.length;
+  const links = shown.map(row => `<li><a href="#doc/${escapeHtml(encodeURIComponent(row.id))}">${escapeHtml(text(row.title) || 'Untitled document')}</a></li>`).join('');
+  return `${icon('circle-check')}<div><strong>${escapeHtml(`${total === 1 ? 'One coding review' : `${total} coding reviews`} finished since your previous sign-in.`)}</strong><ul>${links}${more > 0 ? `<li>${escapeHtml(`and ${more} more`)}</li>` : ''}</ul></div>`;
 }
 
 // R2-22: a page of a list - its rows, the next page's place (null on the last), the list's size (a first page's) - or
@@ -1388,20 +1502,42 @@ function inviteMarkup(rows) {
   return `<span class="sample-icon">${icon('file')}</span><span class="sample-text"><strong>${escapeHtml(text(recent.title) || 'Untitled document')}</strong><p>${escapeHtml(detail)}</p></span><button type="button" class="button secondary" data-open="${escapeHtml(recent.id)}">Open review ${icon('arrow')}</button>`;
 }
 
+// The documents list's status filter (J7's state).
+function stateFilter(view = null) {
+  const chosen = record(view).state || '';
+  const options = [['', 'Every status'], ...Object.entries(STATE_LABELS)]
+    .map(([value, label]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  return `<select id="stateFilter" class="state-filter" aria-label="Status">${options}</select>`;
+}
+
+// Release 4: the design's Overview; its three steps moved to How it works.
 function overviewView() {
-  return `<section class="view-entrance"><div class="heading-row home-heading"><div><span class="eyebrow">A CLEARER VIEW OF EVERY CODE</span><h1>Precision starts<br>with the <em>evidence.</em></h1><p>A focused workspace that reads clinical documentation and suggests CPT® codes, each with its reason and the passages it rests on.</p></div><div class="heading-actions"><span class="only-tag">CPT® ONLY</span><button type="button" class="button primary" data-action="upload" aria-label="New document">${icon('plus')}<span class="desktop-label">New document</span></button></div></div>
-  <div class="home-grid"><section class="upload-panel"><div class="panel-heading">${icon('file')}<h2>Start a coding review</h2><span class="small-badge">One encounter at a time</span></div><button type="button" class="drop-zone" id="overviewDrop" data-action="upload"><span class="upload-icon">${icon('upload')}</span><strong>Bring the original document.</strong><span>Choose a file, drop it here or paste the text</span><span>PDF, DOCX or TXT</span></button><div class="upload-footnote">${icon('info')}<span>Synthetic documents only. Do not upload real patient information.</span></div><div class="sample-invite" id="recentInvite">${inviteMarkup(null)}</div></section>
-  <aside class="story-panel"><span class="eyebrow">BUILT AROUND THE CLINICAL STORY</span><h2>A clearer path.<br>From note to code.</h2><ol class="workflow-list"><li><span class="workflow-number">01</span><span><strong>Bring the original document</strong><p>The coding review reads the whole document, every page of it.</p></span></li><li><span class="workflow-number">02</span><span><strong>See why each code is there</strong><p>Every code comes with its reason, the passages it rests on and a second check.</p></span></li><li><span class="workflow-number">03</span><span><strong>Answer, then decide</strong><p>Answer any questions about the document, then approve or reject each code.</p></span></li></ol><div class="story-bottom">${icon('link')}Evidence beside the decision. Always.</div></aside></div>
-  <div class="section-heading"><h2>Recent documents</h2><a href="#documents">View all ${icon('arrow')}</a></div><div class="document-list" id="documentsTable">${LIST_HEADER}<p class="empty-state">Loading documents…</p></div></section>`;
+  return `<section class="view-entrance"><div class="heading-row home-heading"><div><span class="eyebrow">A CLEARER VIEW OF EVERY CODE</span><h1>Precision starts with the evidence.</h1><p>A focused workspace that reads clinical documentation and suggests CPT® codes, each with its reason and the passages it rests on, with the ICD-10-CM diagnoses it lists. Your team checks each one beside the original, and decides.</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div>`
+    + '<div class="overview-billing" id="overviewBilling"></div><div class="notice ok finished-since" id="finishedSince" role="status" hidden></div><div class="state-tiles" id="stateTiles" hidden></div>'
+    + `<div class="home-grid"><section class="upload-panel" aria-label="New document"><button type="button" class="drop-zone" id="overviewDrop" data-action="upload"><span class="upload-icon">${icon('upload')}</span><strong>Drop a document here, or choose a file</strong><span>PDF, DOCX or TXT, up to 15 MB. You can also paste text. Synthetic documents only.</span></button><div class="upload-footnote">${icon('info')}<span>Synthetic documents only. Do not upload real patient information.</span></div></section>`
+    + `<aside class="recent-card" aria-label="Most recent document"><div class="sample-invite" id="recentInvite">${inviteMarkup(null)}</div></aside></div>`
+    + `<section class="card list-card" aria-labelledby="recentTitle"><div class="section-heading"><h2 id="recentTitle">Newest documents</h2><a href="#documents">View all</a></div><div class="document-list" id="documentsTable">${LIST_HEADER}<p class="empty-state">Loading documents…</p></div></section></section>`;
 }
 
-function documentsView(name) {
+function documentsView(name, view = null) {
   const queue = name === 'queue';
-  return `<section class="view-entrance"><div class="heading-row documents-heading"><div><span class="eyebrow">${queue ? 'WHAT WAITS ON YOU' : 'THE ORIGINAL, ALWAYS IN VIEW'}</span><h1>${queue ? 'Review queue.' : 'Your documents.'}</h1><p>${queue ? 'Questions to answer and codes to review or approve: each document shows its next step.' : 'Keep source notes, supporting evidence and coding decisions together.'}</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('plus')}New document</button></div></div><p class="section-description" id="listDescription">Loading…</p>${queue ? '' : `<label class="search-field list-search">${icon('search')}<input id="documentSearch" aria-label="Search documents" placeholder="Search documents…" autocomplete="off"></label>`}<div class="document-list" id="documentsTable">${LIST_HEADER}<p class="empty-state">Loading documents…</p></div><div class="list-more" id="listMore" hidden></div><p class="checks-disclaimer">${queue ? 'A document that is still being processed is not listed here; it appears once it needs you.' : 'Synthetic documents only. Each decision is tied to the coding review it was made on.'}</p></section>`;
+  const lead = queue ? 'What waits on your team: questions to answer, and codes to review or approve. CPT® codes and diagnoses both count.'
+    : 'Every document of your practice. The search reads titles, kinds, insurance, status and service dates. It never searches codes.';
+  const tools = queue ? '' : `<label class="search-field list-search">${icon('search')}<input id="documentSearch" aria-label="Search documents" placeholder="Search documents…" autocomplete="off"></label>${stateFilter(view)}`;
+  return `<section class="view-entrance"><div class="heading-row documents-heading"><div><span class="eyebrow">${queue ? 'WHAT WAITS ON YOU' : 'THE ORIGINAL, ALWAYS IN VIEW'}</span><h1>${queue ? 'Review queue' : 'Documents'}</h1><p>${lead}</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div><div class="list-toolbar">${tools}<p class="section-description" id="listDescription">Loading…</p></div><div class="document-list" id="documentsTable">${listHeader(name, view)}<p class="empty-state">Loading documents…</p></div><div class="list-more" id="listMore" hidden></div><p class="checks-disclaimer">${queue ? 'A document that is still being processed is not listed here; it appears once it needs you.' : 'Synthetic documents only. Each decision is tied to the coding review it was made on.'}</p></section>`;
 }
 
+// How it works keeps the sentences that carry a rule; an agent's approval is said as one (the lead's R4-6 (6)).
 function howItWorksView() {
-  return `<section class="view-entrance"><div class="heading-row how-heading"><div><span class="eyebrow">A FOCUSED PRODUCT, BY DESIGN</span><h1>A reason behind<br><em>every suggestion.</em></h1><p>A standalone CPT® workspace that keeps the original clinical story and the coding review connected.</p></div><button type="button" class="button primary" data-action="upload">Start a coding review ${icon('arrow')}</button></div><div class="flow-overview"><article class="flow-card"><span class="step">01</span><h2>The source<br>comes first.</h2><p>Upload the original PDF, Word document or text file, or paste the note. The coding review reads the whole document as it is, and you can open it beside the codes.</p></article><article class="flow-card"><span class="step">02</span><h2>Read, then<br>checked again.</h2><p>The coding review suggests each code with its reason and the passages it rests on. A second check then reviews every code on its own. Where the two disagree, the code needs your review.</p></article><article class="flow-card"><span class="step">03</span><h2>Review makes<br>the difference.</h2><p>Answer any questions about the document; your answers start a new coding review. Then approve or reject each code, and download the codes as a draft or the approved codes alone.</p></article></div><div class="how-note"><strong>This is a synthetic demonstration.</strong><br>Licensed CPT® descriptors are not shown in this release. The coding review reads the wording of the document and can be wrong, so every code needs a reviewer who reads the whole document. Accuracy has not been independently evaluated; no accuracy percentage or payment guarantee is claimed.</div><button type="button" class="button secondary" data-action="about">${icon('info')}About CPT Studio</button></section>`;
+  const step = (number, title, body) => `<li class="flow-card"><span class="step">${number}</span><h2>${title}</h2><p>${body}</p></li>`;
+  return `<section class="view-entrance"><div class="heading-row how-heading"><div><span class="eyebrow">A FOCUSED PRODUCT, BY DESIGN</span><h1>How it works</h1><p>A standalone CPT® workspace that keeps the original clinical story and the coding review connected: three steps, from a document to a record of reviewed codes.</p></div><div class="heading-actions"><button type="button" class="button primary" data-action="upload">${icon('upload')}New document</button></div></div>`
+    + '<ol class="flow-overview">'
+    + step('1', 'Bring the original document', 'Upload the original PDF, Word document or text file, or paste the note. The coding review reads the whole document as it is, every page of it, and you can open it beside the codes.')
+    + step('2', 'See why each code is there', 'The coding review suggests each code with its reason and the passages it rests on. A second check then reviews every code on its own. Where the two disagree, the code needs your review.')
+    + step('3', 'Answer, then decide', 'Answer any questions about the document, then approve or reject each code; your answers start a new coding review. Download the codes as a draft, or the approved codes alone.')
+    + '</ol>'
+    + '<div class="how-note"><strong>This is a synthetic demonstration.</strong><p>Licensed CPT® descriptors are not shown in this release: each CPT® code keeps a place for its descriptor, apart from the coding review\'s own words. The coding review reads the wording of the document and can be wrong, so every code needs a reviewer who reads the whole document. Each line is approved or rejected by a member of your practice, and an approval made by an automated agent account says so. Accuracy has not been independently evaluated; no accuracy percentage or payment guarantee is claimed.</p></div>'
+    + `<button type="button" class="button secondary" data-action="about">${icon('info')}About CPT Studio</button></section>`;
 }
 
 function messageView(title, detail, retry = false) {
@@ -1428,7 +1564,8 @@ function reviewMeta(doc) {
   const items = [date ? `Date of service ${date}` : 'Date of service not entered', insuranceText(context.insurance)];
   const round = record(doc?.round);
   if (Number.isInteger(round.number) && round.number > 0) {
-    const trigger = lookup(TRIGGER_TEXT, round.trigger, '');
+    // release 4: a round a date correction started says so (J7's round.date_correction)
+    const trigger = round.date_correction === true ? 'after a date correction' : lookup(TRIGGER_TEXT, round.trigger, '');
     items.push(`Coding review ${round.number}${trigger ? `, ${trigger}` : ''}`);
   }
   return [`<span>${stateBadge(doc?.state, doc?.state_label)}</span>`, ...items.map(item => `<span>${escapeHtml(item)}</span>`)].join('');
@@ -1694,7 +1831,7 @@ function datePanel(doc, ui = {}) {
   if (!formatDate(corrected.date) && !can) return '';
   const entered = formatDate(record(doc?.context).service_date) || 'not entered';
   const said = formatDate(corrected.date) ? `<p>${escapeHtml(`Date of service corrected by ${text(corrected.by) || 'CPT Studio'} on ${formatDate(String(corrected.at ?? '').slice(0, 10)) || formatDate(corrected.date)}: ${formatDate(corrected.date)} (entered at upload: ${entered}).`)}</p>` : '';
-  const field = can && ui.dateOpen ? `<input type="date" id="correctDate" class="date-input" aria-label="${CORRECT_DATE}" value="${escapeHtml(ISO_DATE.test(ui.date || '') ? ui.date : '')}">${sendChanges(doc, ui, 'date')}` : '';
+  const field = can && ui.dateOpen ? `<input type="date" id="correctDate" class="date-input" aria-label="${CORRECT_DATE}" value="${escapeHtml(ISO_DATE.test(ui.date || '') ? ui.date : '')}"><p class="date-notice">${escapeHtml(DATE_NOTICE)}</p>${sendChanges(doc, ui, 'date')}` : '';
   return `<section class="date-panel" aria-label="${CORRECT_DATE}">${said}${can ? `<button type="button" class="button secondary" data-action="correct-date" aria-expanded="${Boolean(ui.dateOpen)}">${CORRECT_DATE}</button>${field}` : ''}</section>`;
 }
 
@@ -1746,8 +1883,9 @@ function codeRow(code, doc, position = 0) {
   const actions = allowedActions(code, doc);
   return `<li class="code-row" id="code-${rowKey(rowRef(code, position, doc))}" tabindex="-1" data-code="${escapeHtml(code.code)}" data-line="${escapeHtml(lineOf(code, doc))}" data-status="${escapeHtml(codeStatus(code).key)}"${decision ? ` data-decision="${escapeHtml(decision.action)}"` : ''} data-units="${escapeHtml(Number.isInteger(code.units) && code.units >= 0 ? code.units : '')}" data-modifiers="${escapeHtml((modifiersOf(code) || []).join(' '))}">`
     + `<div class="code-head"><span class="code-number">${escapeHtml(code.code)}</span><span class="code-units">${escapeHtml(unitsLabel(code.units))}</span><span class="code-modifiers">${escapeHtml(modifiersLabel(code))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
-    + `<p class="code-reason">${escapeHtml(text(code.reason) || 'No reason was given for this code.')}</p>`
-    + pointersLine(code)
+    + `<div class="code-descriptor"><span class="code-label">${escapeHtml(DESCRIPTOR_LABEL)}</span><p>${escapeHtml(DESCRIPTOR_NOTE)}</p></div>`
+    + `<div class="code-why"><span class="code-label">${escapeHtml(REASON_LABEL)}</span><p class="code-reason">${escapeHtml(text(code.reason) || 'No reason was given for this code.')}</p></div>`
+    + pointersLine(code, doc)
     + `<p class="code-check" data-check="${check.verdict}">${icon(check.verdict === 'agrees' ? 'circle-check' : 'info')}<span><strong>${escapeHtml(check.label)}</strong>${check.reason ? ` ${escapeHtml(check.reason)}` : ''}</span></p>`
     + (question ? `<p class="code-question">${icon('help')}<span>${escapeHtml(question)}</span></p>` : '')
     + codeQuotes(code, doc, position)
@@ -1762,13 +1900,18 @@ function pointerText(pointer) {
   return text(pointer.code) ? `${text(pointer.letter) || line} ${text(pointer.code)}` : `${line} names no diagnosis`;
 }
 
-// Release 3 (R3-16, D-F-41).
-function pointersLine(code) {
+// Release 3 (R3-16, D-F-41). Release 4: a pointer to a diagnosis row is a button to it; the text is release 3's.
+function pointersLine(code, doc = undefined) {
   const mine = objects(code?.diagnoses);
   const theirs = objects(code?.second_check_diagnoses);
   const fact = text(record(code?.reference).text);
-  const line = (label, items) => (items.length ? `<p class="code-pointers">${escapeHtml(`${label} ${items.map(pointerText).join(' · ')}`)}</p>` : '');
-  return line('Diagnoses:', mine) + line('Second check suggests:', theirs)
+  const shown = pointer => {
+    const row = doc && DIAGNOSIS_LINE.test(text(pointer.line)) && text(pointer.code) ? findLine(doc, text(pointer.line)) : null;
+    const words = escapeHtml(pointerText(pointer));
+    return row ? `<button type="button" class="pointer-link" data-jump="code-${rowKey(text(pointer.line))}">${words}</button>` : words;
+  };
+  const line = (label, items, link) => (items.length ? `<p class="code-pointers">${escapeHtml(label)} ${items.map(item => (link ? shown(item) : escapeHtml(pointerText(item)))).join(' · ')}</p>` : '');
+  return line('Diagnoses:', mine, true) + line('Second check suggests:', theirs, false)
     + (mine.length > 4 || theirs.length > 4 ? `<p class="code-hint">${escapeHtml(POINTERS_MANY)}</p>` : '')
     + (fact ? `<p class="code-hint">${escapeHtml(fact)}</p>` : '');
 }
@@ -1785,7 +1928,7 @@ function diagnosisRow(item, doc, position) {
   return `<li class="code-row" id="code-${rowKey(rowRef(item, position, doc))}" tabindex="-1" data-code="${escapeHtml(item.code)}" data-line="${escapeHtml(lineOf(item, doc))}" data-status="${escapeHtml(codeStatus(item).key)}"${decision ? ` data-decision="${escapeHtml(decision.action)}"` : ''}>`
     + `<div class="code-head"><span class="code-number">${escapeHtml(`${text(item.letter) ? `${item.letter} ` : ''}${item.code}`)}</span><span class="code-units">${escapeHtml(text(item.title))}</span>${badge(status.tone, status.label, status.icon, ` data-status="${escapeHtml(status.key)}"`)}</div>`
     + (note ? `<p class="code-check dx-note">${icon('info')}<span>${escapeHtml(note)}</span></p>` : '')
-    + `<p class="code-reason">${escapeHtml(text(item.reason) || 'No reason was given for this code.')}</p>`
+    + `<div class="code-why"><span class="code-label">${escapeHtml(REASON_LABEL)}</span><p class="code-reason">${escapeHtml(text(item.reason) || 'No reason was given for this code.')}</p></div>`
     + `<p class="code-check" data-check="${check.verdict}">${icon(check.verdict === 'agrees' ? 'circle-check' : 'info')}<span><strong>${escapeHtml(check.label)}</strong>${check.reason ? ` ${escapeHtml(check.reason)}` : ''}</span></p>`
     + (question ? `<p class="code-question">${icon('help')}<span>${escapeHtml(question)}</span></p>` : '')
     + codeQuotes(item, doc, position)
@@ -1795,27 +1938,32 @@ function diagnosisRow(item, doc, position) {
     + '</li>';
 }
 
+// Release 4: "listed no diagnoses" only for a finished round coded with ICD-10-CM on (J7's round.icd10).
 function diagnosesSection(doc) {
   const items = diagnosesOf(doc);
-  if (!items.length) return '';
+  if (!items.length) {
+    const said = doc?.round?.icd10 === true && progressPhase(doc) === 'done' && !isBusy(doc) && codesOf(doc).length > 0;
+    return said ? `<p class="results-empty dx-none">${escapeHtml(NO_DIAGNOSES)}</p>` : '';
+  }
   const offset = codesOf(doc).length;  // rowsOf's places
-  return `<section class="codes-section" id="diagnosesSection" aria-labelledby="diagnosesTitle"><div class="results-topline"><h2 id="diagnosesTitle">${escapeHtml(DX_TITLE)}</h2><span class="small-badge">${items.length}</span></div>`
+  return `<section class="codes-section" id="diagnosesSection" aria-labelledby="diagnosesTitle"><div class="results-topline"><h2 id="diagnosesTitle">${escapeHtml(DX_TITLE)}</h2><span class="small-badge">${items.length}</span><p>${escapeHtml(DX_ORDER)}</p></div>`
     + `<ol class="codes-list diagnoses-list" aria-label="${escapeHtml(DX_TITLE)}">${items.map((item, index) => diagnosisRow(item, doc, offset + index)).join('')}</ol>`
     + (items.length > 12 ? `<p class="code-hint">${escapeHtml(DX_MANY)}</p>` : '')
     + '</section>';
 }
 
+// Release 4: the bar follows the diagnoses, with their tally beside the codes'.
 function reviewBar(doc) {
-  return `<div class="review-bar"><div><p class="review-tally">${escapeHtml(tallyText(doc))}</p><p class="review-readiness">${escapeHtml(readinessText(doc))}</p></div><button type="button" class="button secondary" data-action="export">${icon('download')}Review and download</button></div>`;
+  const diagnoses = tally(diagnosesOf(doc));
+  return `<div class="review-bar"><div><p class="review-tally">${escapeHtml(tallyText(doc))}</p>${diagnoses ? `<p class="review-tally dx-tally">${escapeHtml(`Diagnoses: ${diagnoses}`)}</p>` : ''}<p class="review-readiness">${escapeHtml(readinessText(doc))}</p></div><button type="button" class="button secondary" data-action="export">${icon('download')}Review and download</button></div>`;
 }
 
 function codesSection(doc) {
   const codes = codesOf(doc);
-  const bar = codes.length || exportOffered(doc) ? reviewBar(doc) : '';
   return `<section class="codes-section" aria-labelledby="codesTitle"><div class="results-topline"><h2 id="codesTitle">CPT® codes</h2>${codes.length ? `<span class="small-badge">${codes.length}</span>` : ''}</div>`
     + `<ol id="codesList" class="codes-list" aria-label="CPT® codes"${codes.length ? '' : ' hidden'}>${codes.map((code, position) => codeRow(code, doc, position)).join('')}</ol>`
     + (codes.length ? '' : `<p class="results-empty">${escapeHtml(emptyCodesText(doc))}</p>`)
-    + `${bar}</section>`;
+    + '</section>';
 }
 
 // Documentation notes: what the coding review noticed about the documentation itself, as written, then each comment of
@@ -1839,7 +1987,8 @@ function activityLog(doc, ui = {}) {
 }
 
 function reviewColumn(doc, ui = {}) {
-  return `${progressPanel(doc, ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${notesPanel(doc)}${activityLog(doc, ui)}`;
+  const bar = codesOf(doc).length || exportOffered(doc) ? reviewBar(doc) : '';
+  return `${progressPanel(doc, ui)}${datePanel(doc, ui)}${automaticBanner(doc)}${questionsPanel(doc, ui)}${answersPanel(doc, ui)}${codesSection(doc)}${diagnosesSection(doc)}${bar}${notesPanel(doc)}${activityLog(doc, ui)}`;
 }
 
 // The whole review page. The right column, the heading and the quoted passages are redrawn on their own after a read
@@ -1946,6 +2095,8 @@ function uploadForm(fields, key) {
   if (!INSURANCE_VALUES.has(insurance)) return 'Choose the insurance, or Not sure.';
   if (!fields.attested) return 'Confirm that the document is synthetic and contains no real patient information.';
   if (fields.serviceDate) form.append('service_date', fields.serviceDate);
+  // release 4: the title, when given (the server keeps 160 characters; else the file's name)
+  if (text(fields.title)) form.append('title', text(fields.title));
   form.append('insurance', insurance);
   form.append('synthetic_attestation', 'yes');
   form.append('client_key', key);
@@ -2000,7 +2151,7 @@ function showUpdateNotice() {
 }
 
 // One call to the customer API. A change the server accepts with no body reads as an empty answer; a read must be JSON.
-async function api(path, { method = 'GET', json, form, poll = false } = {}) {
+async function api(path, { method = 'GET', json, form, poll = false, whole = false } = {}) {
   const headers = { Accept: 'application/json', [CLIENT_HEADER]: CLIENT_VERSION };
   let body;
   if (poll) headers[POLL_HEADER] = '1';
@@ -2015,24 +2166,29 @@ async function api(path, { method = 'GET', json, form, poll = false } = {}) {
   try {
     response = await fetch(path, { method, headers, body, credentials: 'same-origin', cache: 'no-store' });
   } catch {
+    if (whole) return { status: 0, body: { error: OFFLINE_TEXT } };
     throw new ApiError(OFFLINE_TEXT);
   }
   const isJson = (response.headers.get('Content-Type') || '').includes('application/json');
   if (response.status === 401 || (response.redirected && new URL(response.url).pathname.startsWith('/login'))) {
     const answer = isJson ? await response.json().catch(() => null) : null;
     sessionEnded(signedOutReason(answer));  // every tab of the session is told (B5)
+    if (whole) return { status: 401, body: answer };
     throw new ApiError('Your session has ended. Sign in again.', 401);
   }
   const data = isJson ? await response.json().catch(() => null) : null;
   if (response.status === 403 && data?.error === 'password_change_required') {
     goToAccount();
+    if (whole) return { status: 403, body: data };
     throw new ApiError('Choose a new password to continue.', 403, data);
   }
   // a 404 to the search that is no JSON is release 1's web after a switch-back, which has no search (I1-3)
   if (isClientOutdated(response.status, data) || (response.status === 404 && !isJson && path === SEARCH_URL)) {
     showUpdateNotice();
+    if (whole) return { status: response.status, body: data };
     throw new ApiError(OUTDATED_TEXT, 409, data);
   }
+  if (whole) return { status: response.status, body: data };
   if (!response.ok) throw new ApiError(errorText(response.status, data), response.status, data);
   if (data && typeof data === 'object') return data;
   if (method !== 'GET') return {};
@@ -2091,7 +2247,7 @@ function closeNavigation() {
   $('#sidebar').classList.remove('open');
   $('#sidebarBackdrop').hidden = true;
   $('#menuButton').setAttribute('aria-expanded', 'false');
-  $('#sidebar').inert = window.matchMedia('(max-width:760px)').matches;
+  $('#sidebar').inert = window.matchMedia(NARROW).matches;
   if (wasOpen) $('#menuButton').focus({ preventScroll: true });
 }
 
@@ -2129,18 +2285,26 @@ function renderSession(session) {
   if (specialty && specialtyOption) specialtyOption.textContent = specialty;
   const eyebrow = $('.review-heading .eyebrow');
   if (eyebrow) eyebrow.textContent = specialtyEyebrow();
-  $('#workspaceSubtitle').textContent = 'Synthetic demonstration workspace';
-  $('#workspaceAvatar').textContent = ([...name][0] || '').toUpperCase();
+  $('#workspaceSubtitle').textContent = specialty ? `${specialty} practice` : 'Synthetic demonstration workspace';
   const label = text(session.user?.label) || 'Signed in';
   const initials = text(session.user?.initials) || label.split(/\s+/).filter(Boolean).slice(0, 2).map(word => [...word][0]).join('').toUpperCase();
   $('#profileAvatar').textContent = initials;
-  $('#topAvatar').textContent = initials;
   $('#profileName').textContent = label;
   $('#profileRole').textContent = lookup({ owner: 'Owner', reviewer: 'Reviewer', viewer: 'Viewer' }, session.role, 'Member');
   setCount('#documentsCount', session.counts?.documents);
   setCount('#queueCount', session.counts?.queue);
   const team = $('#teamNav');
   if (team) team.hidden = session.can_manage_team !== true;
+  drawStateTiles();
+  notifySession();
+}
+
+function drawStateTiles() {
+  const box = state.route?.name === 'workspace' ? $('#stateTiles') : null;
+  if (!box) return;
+  const html = stateTiles(state.session?.counts?.states);
+  if (box.innerHTML !== html) box.innerHTML = html;
+  box.hidden = !html;
 }
 
 async function loadSession() {
@@ -2218,7 +2382,7 @@ function stopTicker() {
 }
 
 function route() {
-  const next = parseRoute(location.hash);
+  const next = parseRoute(location.hash, state.views);
   const serial = ++state.routeSerial;
   const before = state.route;
   if (before) endEntrance();
@@ -2239,7 +2403,8 @@ function route() {
     state.reconnecting = false;
   }
   state.route = next;
-  $('#breadcrumbCurrent').textContent = ROUTE_TITLES[next.name];
+  $('#breadcrumbCurrent').textContent = routeTitle(next, state.views);
+  if (typeof document !== 'undefined') document.title = `${routeTitle(next, state.views)} · CPT Studio`;
   setActiveNav(next.name);
   closeNavigation();
   if (next.name === 'doc') {
@@ -2252,7 +2417,20 @@ function route() {
     return undefined;
   }
   if (next.name === 'team') return showTeam(serial);
+  if (next.view) return showView(next.name);
   return showList(next.name, serial);
+}
+
+// Release 4: a registered view, drawn into its own place #<name>; one that throws says so there.
+function showView(name) {
+  const view = state.views.get(name);
+  $('#main').innerHTML = `<section class="view-entrance registered-view" id="${escapeHtml(name)}" aria-label="${escapeHtml(view.title)}"></section>`;
+  const place = $(`#${name}`);
+  try {
+    view.render(place);
+  } catch {
+    if (place) place.innerHTML = `<p class="empty-state">${escapeHtml(`${view.title} could not be shown. Reload the page and try again.`)}</p>`;
+  }
 }
 
 // C4: the owners' Team panel. A reviewer or viewer who opens it is told it is the owners'; any change reads the team again.
@@ -2320,16 +2498,23 @@ function askWordOriginal(address) {
 
 // R2-22: a list view asks for its first page, its rows and words release 1's; its total sets the counts (page memory).
 async function showList(name, serial) {
-  $('#main').innerHTML = name === 'workspace' ? overviewView() : documentsView(name);
+  $('#main').innerHTML = name === 'workspace' ? overviewView() : documentsView(name, state.listView);
+  if (name === 'workspace') {
+    drawStateTiles();
+    notifySession();
+  }
   const list = { name, loaded: false, total: null, local: true, browse: null, found: null, query: '', words: '',
     all: false, loading: false, searching: false, again: false, timer: 0, observer: null, near: false, refused: '' };
   state.list = list;
   let page;
+  list.address = listAddress(name, state.listView);
+  const asked = api(list.address);
+  if (name === 'workspace') loadFinished(serial);  // after the list's own read is asked
   try {
-    page = listPage(await api(LIST_ADDRESS[name]));
+    page = listPage(await asked);
   } catch (error) {
     if (serial !== state.routeSerial || list !== state.list) return;
-    $('#documentsTable').innerHTML = `${LIST_HEADER}<p class="empty-state">${escapeHtml(`Documents could not be loaded. ${error.message}`)}</p>`;
+    $('#documentsTable').innerHTML = `${listHeader(name, state.listView)}<p class="empty-state">${escapeHtml(`Documents could not be loaded. ${error.message}`)}</p>`;
     if ($('#listDescription')) $('#listDescription').textContent = 'Documents could not be loaded.';
     if ($('#recentInvite')) $('#recentInvite').innerHTML = '';
     return;
@@ -2345,10 +2530,10 @@ async function showList(name, serial) {
   list.local = next === null || (page.total !== null && page.total <= LOCAL_SEARCH_MAX);
   state.viewHints = new Map();
   hintRows(page.rows);
-  $('#documentsTable').innerHTML = listBody(name, page.rows);
+  $('#documentsTable').innerHTML = listBody(name, page.rows, state.listView, state.session?.counts?.states);
   if ($('#listDescription')) $('#listDescription').textContent = listDescription(name, page.total ?? listRows(name, page.rows).length);
   if ($('#recentInvite')) $('#recentInvite').innerHTML = inviteMarkup(page.rows);
-  if (page.total !== null && name !== 'workspace') setCount(name === 'queue' ? '#queueCount' : '#documentsCount', page.total);
+  if (page.total !== null && name !== 'workspace' && list.address === LIST_ADDRESS[name]) setCount(name === 'queue' ? '#queueCount' : '#documentsCount', page.total);
   watchListEnd(list);
   drawListMore();
   applySearch();
@@ -2425,7 +2610,7 @@ async function loadMore(list, why) {
   let page = null;
   let failure = '';
   try {
-    page = listPage(source === list.browse ? await api(`${LIST_ADDRESS[list.name]}&before=${encodeURIComponent(source.next)}`)
+    page = listPage(source === list.browse ? await api(`${list.address || LIST_ADDRESS[list.name]}&before=${encodeURIComponent(source.next)}`)
       : await api(SEARCH_URL, { method: 'POST', json: { text: source.words, before: source.next } }));
   } catch (error) {
     failure = error.message;
@@ -2448,7 +2633,7 @@ async function loadMore(list, why) {
         source.rows = source.rows.map(row => newer.get(row.id) || row);
         source.rows.unshift(...list.found.rows.filter(row => !source.rows.includes(row)));
         list.found = null;
-        $('#documentsTable').innerHTML = listBody(list.name, source.rows);
+        $('#documentsTable').innerHTML = listBody(list.name, source.rows, state.listView, state.session?.counts?.states);
       }
     }
   } else {
@@ -2472,8 +2657,39 @@ function appendRows(list, rows) {
   if (!table) return;
   $('#searchEmpty')?.remove();
   const template = document.createElement('template');
-  template.innerHTML = listRows(list.name, rows).map(row => documentRow(row)).join('');
-  table.append(template.content);
+  for (const row of listRows(list.name, rows)) {
+    // release 4: a queue row goes into its state's group
+    const group = list.name === 'queue' ? table.querySelector?.(`[data-group="${row.state}"]`) : null;
+    template.innerHTML = documentRow(row);
+    (group?.querySelector('.queue-rows') || table).append(template.content);
+    if (group) group.hidden = false;
+  }
+}
+
+// Release 4: read with each Overview drawn; a server without the list draws nothing.
+async function loadFinished(serial) {
+  let page;
+  try {
+    page = listPage(await api(FINISHED_URL));
+  } catch {
+    return;
+  }
+  if (serial !== state.routeSerial || state.route?.name !== 'workspace') return;
+  if (page.workspace && state.session?.workspace?.id && page.workspace !== state.session.workspace.id) return;
+  const box = $('#finishedSince');
+  if (!box) return;
+  const html = finishedMarkup(page.rows, page.total ?? page.rows.length);
+  box.innerHTML = html;
+  box.hidden = !html;
+}
+
+function setListView(change) {
+  const next = { ...state.listView, ...change };
+  if (lookup(STATE_LABELS, next.state, null) === null) next.state = '';
+  if (!LIST_SORTS.includes(next.sort)) next.sort = LIST_SORTS[0];
+  if (next.state === state.listView.state && next.sort === state.listView.sort) return;
+  state.listView = next;
+  if (state.route?.name === 'documents') route();
 }
 
 // #listMore: empty while automatic loads remain; the button after them or a failed one (C7); a refusal's sentence.
@@ -2535,7 +2751,7 @@ function applySearch() {
     list.refused = '';
     if (list.found && !(list.query && list.query.includes(list.found.query))) {
       list.found = null;
-      $('#documentsTable').innerHTML = listBody(list.name, list.browse.rows);
+      $('#documentsTable').innerHTML = listBody(list.name, list.browse.rows, state.listView, state.session?.counts?.states);
       relook(list);
     }
     if (list.query && !nothingBeyond(list)) list.timer = setTimeout(() => searchDocuments(list), SEARCH_PAUSE_MS);
@@ -2581,7 +2797,9 @@ async function searchDocuments(list) {
     list.found = { query, words, rows: page.rows, next: page.next, auto: 0, failed: false, problem: '',
       button: page.next !== null && typeof IntersectionObserver !== 'function' };
     hintRows(page.rows);
-    $('#documentsTable').innerHTML = LIST_HEADER + page.rows.map(row => documentRow(row)).join('');
+    // release 4: under a status filter, its state's rows only
+    const kept = state.listView.state ? page.rows.filter(row => row.state === state.listView.state) : page.rows;
+    $('#documentsTable').innerHTML = listHeader(list.name, state.listView) + kept.map(row => documentRow(row)).join('');
     relook(list);
   } else {
     list.refused = failure;
@@ -4506,6 +4724,7 @@ function openUpload(file) {
   if (state.upload.busy) return openDialog('uploadDialog');
   resetUpload();
   if (file) setUploadFile(file);
+  notifySession();  // release 4: the billing script's price line (#uploadPrice)
   // the session read again, so the Specialty field names the workspace the upload goes to (refutation N2-2-2)
   loadSession();
   return openDialog('uploadDialog');
@@ -4551,7 +4770,7 @@ async function submitUpload(event) {
   event.preventDefault();
   if (state.upload.busy) return;
   if (!state.upload.key) state.upload.key = newClientKey(randomBytes);
-  const form = uploadForm({ paste: state.upload.paste, text: $('#pasteText').value, file: state.upload.file, serviceDate: $('#serviceDate').value, insurance: $('#insurance').value, attested: $('#syntheticAttestation').checked }, state.upload.key);
+  const form = uploadForm({ paste: state.upload.paste, text: $('#pasteText').value, file: state.upload.file, serviceDate: $('#serviceDate').value, insurance: $('#insurance').value, attested: $('#syntheticAttestation').checked, title: $('#documentTitle')?.value }, state.upload.key);
   if (typeof form === 'string') {
     showError('uploadError', form);
     return;
@@ -4577,6 +4796,140 @@ async function submitUpload(event) {
     state.upload.busy = false;
     setBusy(button, false);
   }
+}
+
+// --- release 4: the theme switch, the record bundle, a pointer's target, the registry ---
+
+// The theme shown: the one chosen (<html data-theme>), else the device's.
+function effectiveTheme() {
+  const chosen = document.documentElement?.dataset?.theme;
+  if (THEMES.has(chosen)) return chosen;
+  return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light';
+}
+
+function showThemeSwitch() {
+  $('#themeSwitch')?.setAttribute('aria-checked', String(effectiveTheme() === 'dark'));
+}
+
+function toggleTheme() {
+  const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+  if (document.documentElement?.dataset) document.documentElement.dataset.theme = next;
+  document.cookie = themeCookie(next, globalThis.location?.protocol);
+  showThemeSwitch();
+}
+
+// At boot: the cookie's choice, where the server did not draw it.
+function startTheme() {
+  const chosen = readCookie(document.cookie, THEME_COOKIE);
+  const root = document.documentElement;
+  if (root?.dataset && THEMES.has(chosen) && !THEMES.has(root.dataset.theme)) root.dataset.theme = chosen;
+  showThemeSwitch();
+  window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change', showThemeSwitch);
+}
+
+// The record bundle (release 1's D2) of the export dialog's document; a refusal is said in the dialog.
+function downloadBundle(button) {
+  const encounter = state.exporting?.encounter;
+  if (!encounter || !UUID.test(encounter)) return undefined;
+  return guarded('bundle', async () => {
+    setBusy(button, true);
+    hideError('exportError');
+    try {
+      await saveDownload(`/api/encounters/${encodeURIComponent(encounter)}/bundle`, '');
+    } catch (error) {
+      if ($('#exportDialog')?.open) showError('exportError', error.message);
+      else if (error.status !== 401) toast(error.message);
+    } finally {
+      setBusy(button, false);
+    }
+  });
+}
+
+function jumpTo(id) {
+  if (!/^code-[A-Za-z0-9_]{1,40}$/.test(String(id))) return;
+  const target = $(`#${id}`);
+  if (!target) return;
+  target.scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  target.focus?.({ preventScroll: true });
+}
+
+// The registry (CONTRACT D). Its api answers {status, body} for any status, the page's ends kept; /api/ only.
+function registryApi(path, { method = 'GET', json } = {}) {
+  if (typeof path !== 'string' || !path.startsWith('/api/') || path.includes('//')) return Promise.resolve({ status: 0, body: null });
+  return api(path, { method, json, whole: true });
+}
+
+// onSession's functions are called with the session: at once, with each read, and whenever a billing place is drawn
+// afresh (the Overview, the upload dialog); one that throws stops nothing.
+function notifySession() {
+  if (!state.session) return;
+  for (const listener of state.sessionListeners) {
+    try {
+      listener(state.session);
+    } catch {
+      // the other script's own fault: the page goes on
+    }
+  }
+}
+
+function onSession(listener) {
+  if (typeof listener !== 'function') return;
+  state.sessionListeners.push(listener);
+  if (state.session) {
+    try {
+      listener(state.session);
+    } catch {
+      // as notifySession
+    }
+  }
+}
+
+// A view of another script: its own hash route, a menu entry before Team, drawn at once when already on its address.
+function registerView(name, spec) {
+  if (!VIEW_NAME.test(String(name)) || lookup(ROUTE_TITLES, name, null) !== null || name === 'doc' || state.views.has(name)) return false;
+  if (!spec || typeof spec.render !== 'function') return false;
+  const title = text(spec.title) || name;
+  state.views.set(name, { title, render: spec.render });
+  const nav = $('#mainNav');
+  if (nav && typeof document.createElement === 'function') {
+    const link = document.createElement('a');
+    link.href = `#${name}`;
+    link.dataset.nav = name;
+    link.innerHTML = `${icon(lookup(VIEW_ICONS, name, 'file'))}${escapeHtml(title)}`;
+    nav.insertBefore?.(link, $('#teamNav') || null);
+  }
+  if (state.route) {
+    if (parseRoute(globalThis.location?.hash, state.views).name === name) route();
+    else setActiveNav(state.route.name);
+  }
+  return true;
+}
+
+// A billing place, or a registered view's own place while it is shown; else null.
+function slot(name) {
+  if (lookup(SLOTS, name, null) !== null) return $(SLOTS[name]);
+  if (state.views.has(name) && state.route?.name === name) return $(`#${name}`);
+  return null;
+}
+
+function confirmAsk(body, action = 'Continue') {
+  return new Promise(resolve => {
+    let settled = false;
+    const done = value => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    askConfirm({ title: 'Are you sure?', text: String(body ?? ''), action: text(action) || 'Continue', run: () => done(true) });
+    $('#confirmDialog')?.addEventListener?.('close', () => setTimeout(() => done(false), 0), { once: true });
+  });
+}
+
+function registry() {
+  return Object.freeze({
+    api: registryApi, session: () => state.session, onSession, registerView, slot,
+    toast: message => toast(String(message ?? '')), confirm: confirmAsk,
+  });
 }
 
 // --- stop, resume, retry, export ---
@@ -4961,6 +5314,7 @@ function clearScreen() {
   }
   const notice = $('#toast');
   if (notice) notice.textContent = '';
+  $('#billingLine')?.replaceChildren?.();
 }
 
 // Every message names this tab's session.
@@ -5228,6 +5582,16 @@ function onClick(event) {
     zoomViewer(zoom.dataset.zoom);
     return;
   }
+  const jump = target.closest('[data-jump]');
+  if (jump) {
+    jumpTo(jump.dataset.jump);
+    return;
+  }
+  const sorted = target.closest('[data-sort]');
+  if (sorted) {
+    setListView({ sort: nextSort(state.listView.sort, sorted.dataset.sort) });
+    return;
+  }
   const quote = target.closest('[data-quote]');
   if (quote) {
     showQuote(quote.dataset.quote);
@@ -5301,12 +5665,15 @@ function onClick(event) {
     'more-documents': () => moreDocuments(),
     'stay-signed-in': () => sendActivity(),
     'idle-close': () => closeCapWarning(),
+    theme: toggleTheme,
+    bundle: () => downloadBundle(action),
   })[action.dataset.action]?.();
 }
 
 function onInput(event) {
   const input = event.target;
   if (input.id === 'documentSearch') applySearch();
+  else if (input.id === 'stateFilter') setListView({ state: input.value });  // release 4
   else if (input.matches?.('textarea[data-answer]')) {
     state.answers.set(input.dataset.answer, input.value);
     hideError('answersError');
@@ -5319,7 +5686,7 @@ function onInput(event) {
   } else if (input.id === 'correctDate') {
     state.dateDraft = input.value;
     showChangesWaiting();
-  } else if (['pasteText', 'serviceDate', 'insurance'].includes(input.id)) forgetAttemptKey();
+  } else if (['pasteText', 'serviceDate', 'insurance', 'documentTitle'].includes(input.id)) forgetAttemptKey();
 }
 
 // The open History disclosure survives a refresh of the page's data.
@@ -5370,6 +5737,9 @@ function bindDragAndDrop() {
 }
 
 function boot() {
+  // release 4: the registry, before billing.js (deferred after this script) runs
+  Object.defineProperty(window, 'CPTStudio', { value: registry(), enumerable: true });
+  startTheme();
   document.addEventListener('click', onClick);
   document.addEventListener('input', onInput);
   document.addEventListener('keydown', onKeydown);
@@ -5382,7 +5752,7 @@ function boot() {
     $('#sidebar').classList.toggle('open', open);
     $('#sidebarBackdrop').hidden = !open;
     $('#menuButton').setAttribute('aria-expanded', String(open));
-    $('#sidebar').inert = !open && window.matchMedia('(max-width:760px)').matches;
+    $('#sidebar').inert = !open && window.matchMedia(NARROW).matches;
     if (open) $('.brand').focus();
   });
   $('#sidebarBackdrop').addEventListener('click', closeNavigation);
@@ -5390,7 +5760,7 @@ function boot() {
   window.addEventListener('online', () => refreshIfWaiting());
   window.addEventListener('offline', () => { if (shouldPoll(state.doc)) setReconnecting(true); });
   document.addEventListener('visibilitychange', refreshIfWaiting);
-  window.matchMedia('(max-width:760px)').addEventListener('change', closeNavigation);
+  window.matchMedia(NARROW).addEventListener('change', closeNavigation);
   window.addEventListener('pagehide', forgetMemory);
   window.addEventListener('pageshow', event => { if (event.persisted) scheduleStandby(PDF_STANDBY.next); });
   startIdleWatch();
@@ -5435,6 +5805,12 @@ if (typeof module === 'object' && module.exports) {
     diagnosesSection, diagnosisRow, pointersLine, pointerText, changesWaiting, findQuote, pickFound, useAllFound, toggleChange,
     toggleReject, forgetPicks, redrawColumn, sendNote, ANSWERING, DX_TITLE, CANNOT_APPROVE, FOUND_LABEL, READ_AS, NOT_DOCUMENTED,
     CHOSEN_LABEL, CORRECT_DATE, SEND_CHANGES, CODE_CHARS, uiState,
+    // release 4
+    routeTitle, themeCookie, listHeader, nextSort, listAddress, queueBody, stateTiles, finishedMarkup, stateFilter,
+    tally, reviewBar, drawStateTiles, showView, appendRows, loadFinished, setListView, effectiveTheme, toggleTheme,
+    startTheme, downloadBundle, jumpTo, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
+    STATE_TILES, QUEUE_GROUPS, FINISHED_URL, LIST_SORTS, SORT_COLUMNS, THEME_COOKIE, SLOTS, DESCRIPTOR_NOTE, DESCRIPTOR_LABEL,
+    REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
   };
 }
 if (typeof document !== 'undefined') boot();
