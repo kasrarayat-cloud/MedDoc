@@ -59,9 +59,11 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   beyond the prepaid holds covers the price, else it goes on the bill of the UTC month its round finished in - or, if
   that month's bill has already closed (a MonthlyBill row), of the month it is settled in, so a closed bill never grows.
 - **Money moves only through the ledger.** balance = the amounts not on a bill; a bill = the amounts on it. A payment
-  goes against the account's bills that are still owed, oldest first (the current month's included), up to what each
-  owes, and the rest into the balance; a refund of a charge on a bill comes off that bill up to what it still owes, and
-  the rest into the balance. So no bill is ever paid beyond what it asked, and no cent is lost or made.
+  first repays the credit in use (a balance below zero, for either method: R4-3's "its next payment repays the credit
+  first"), then goes against the account's bills still owed, oldest first (the current month's included), up to what
+  each owes, and the rest into the balance; a refund of a charge on a bill comes off that bill up to what it still
+  owes, and the rest into the balance. So no bill is ever paid beyond what it asked, no credit used is left unasked
+  for once a later bill is due, and no cent is lost or made.
 - **Paused**: a bill closed, unpaid, from its pause day (any method), or a prepaid account whose available is below the
   price. Under enforce an upload is refused while paused; so is a restart of a document not yet charged (none of its
   rounds written done), judged by the rules of its own method and without its own hold.
@@ -524,11 +526,16 @@ def _figures(account, groups, held: int, now: datetime) -> Figures:
                    open_bill, unpaid_bill, paid_total)
 
 
+def _owed(groups) -> list:
+    """[(period, what the bill still owes)] of the bills in ``groups`` (_ledger_groups) that owe anything, oldest
+    first."""
+    return sorted((group['bill_period'], -(group['total'] or 0)) for group in groups
+                  if group['on_bill'] and (group['total'] or 0) < 0)
+
+
 def _outstanding(account_id) -> list:
     """[(period, what the bill still owes)] of the account's bills that owe anything, oldest first."""
-    owed = [(group['bill_period'], -(group['total'] or 0)) for group in _ledger_groups(account_id)
-            if group['on_bill'] and (group['total'] or 0) < 0]
-    return sorted(owed)
+    return _owed(_ledger_groups(account_id))
 
 
 def _closed(locked) -> bool:
@@ -682,11 +689,12 @@ def change_method(account, *, method: str, by, requested_by: str = '') -> Any:
 
 def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, received_on: date, requested_by: str,
                    by, nonce, funds_request=None) -> Any:
-    """An operator records a payment received (R4-5), idempotent by ``nonce``: against the account's bills still owed,
-    oldest first (the current month's included), up to what each owes, and the rest into the balance (where it repays
-    any credit in use first, by arithmetic) - one payment row a part, the first keyed by the nonce. It may name the
-    funds request it answers. Answers the first row (``parts``: every row it wrote). ActRefused('amount'),
-    ('closed')."""
+    """An operator records a payment received (R4-5), idempotent by ``nonce``: first into the balance up to the credit
+    in use (a balance below zero, for either method - R4-3: the next payment repays the credit first), then against the
+    account's bills still owed, oldest first (the current month's included), up to what each owes, and the rest into
+    the balance - one payment row a part (the balance's parts as one row, after the bills'), the first keyed by the
+    nonce. It may name the funds request it answers. Answers the first row (``parts``: every row it wrote).
+    ActRefused('amount'), ('closed')."""
     key = f'nonce:{_uuid(nonce)}'
     if paid_by not in PAID_BY:
         raise ValueError('A payment is received by bank transfer or check.')
@@ -709,15 +717,21 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
             raise ActRefused('amount')
         if funds_request is not None and funds_request.account_id != locked.pk:
             raise ValueError('The funds request is another practice\'s.')
-        parts, left = [], amount_cents
-        for period, owed in _outstanding(locked.pk):
+        groups = _ledger_groups(locked.pk)
+        balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
+        # R4-3: the next payment repays the credit in use first - the balance below zero, for either method (a hold is
+        # not owed yet); then the bills still owed, oldest first; the rest into the balance (refutation BC-r1-0-1: a
+        # bill paid before the credit left credit used before a switch to pay as you go never asked for again)
+        repay = min(amount_cents, max(0, -balance))
+        parts, left = [], amount_cents - repay
+        for period, owed in _owed(groups):
+            if not left:
+                break
             take = min(left, owed)
             parts.append((take, period))
             left -= take
-            if not left:
-                break
-        if left:
-            parts.append((left, None))
+        if repay + left:
+            parts.append((repay + left, None))
         rows = []
         for index, (cents, period) in enumerate(parts):
             row = _write(locked, kind=PAYMENT, amount_cents=cents, on_bill=period is not None, bill_period=period,

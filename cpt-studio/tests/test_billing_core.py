@@ -472,6 +472,101 @@ class MonthlyTests(BillingCase):
         self.assertEqual(self.rows(late)[0][4:], (True, date(2026, 12, 1)))
 
 
+# --- where a payment goes: the credit in use first (R4-3), then the bills still owed, then the balance -----------------
+
+def now_at(*parts):
+    return mock.patch('django.utils.timezone.now', return_value=at(*parts))
+
+
+class PaymentOrderTests(BillingCase):
+    """Refutation BC-r1-0-1 and BC-r1-2-2: a payment repaid a bill before the credit in use, so credit used before a
+    switch to pay as you go was never asked for again, and a prepaid owner's funds went onto a bill not yet due."""
+
+    def test_a_payment_repays_the_credit_first_and_a_monthly_account_owing_it_pauses_by_its_bill(self):
+        with now_at(2026, 11, 20, 12):
+            for _ in range(2):
+                self.end(self.upload(), Round.DONE)  # nothing paid: the $16 of credit used
+            self.assertEqual(self.figs().balance_cents, -1600)
+            self.monthly()
+            self.end(self.upload(), Round.DONE)  # November's bill: $8
+        with now_at(2026, 12, 1, 0, 1):
+            billing.sweep()
+        with now_at(2026, 12, 2, 10):
+            payment = self.pay(800)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts], [(800, None)])
+            current = self.figs()
+            self.assertEqual((current.balance_cents, current.unpaid_bill.amount_cents, current.unpaid_bill.paid_cents,
+                              current.paused), (-800, 800, 0, None))
+        with now_at(2026, 12, 30):  # what is owed is asked for by the bill's terms
+            self.assertEqual(self.figs().paused, 'bill_overdue')
+            with self.assertRaises(billing.Refused):
+                billing.check_upload(self.membership())
+            self.pay(800)
+            self.assertEqual((self.figs().balance_cents, self.figs().paused), (0, 'bill_overdue'))
+            payment = self.pay(800)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                             [(800, date(2026, 11, 1))])
+            current = self.figs()
+            self.assertEqual((current.balance_cents, current.credit_used_cents, current.paused, current.unpaid_bill),
+                             (0, 0, None, None))  # $24 paid: the $16 of credit and the $8 bill
+
+    def leftover_bill_and_the_credit_used(self):
+        """Prepaid again after a monthly spell: $8 on this month's open bill, and the $16 of credit in use."""
+        self.monthly()
+        self.end(self.upload(), Round.DONE)
+        billing.change_method(self.account(), method=billing.PREPAID, by=self.owner)
+        for _ in range(2):
+            self.end(self.upload(), Round.DONE)
+        current = self.figs()
+        self.assertEqual((current.balance_cents, current.available_cents, current.paused), (-1600, 0, 'funds'))
+        return billing.request_funds(self.account(), amount_cents=800, by=self.owner, client_key=uuid.uuid4())
+
+    def test_a_prepaid_payment_answering_a_funds_request_repays_the_credit_before_a_bill_not_yet_due(self):
+        with now_at(2026, 11, 10, 9):
+            request = self.leftover_bill_and_the_credit_used()
+            payment = self.pay(800, funds_request=request)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts], [(800, None)])
+            current = self.figs()
+            self.assertEqual((current.balance_cents, current.credit_used_cents, current.available_cents,
+                              current.paused), (-800, 800, 800, None))
+            self.assertTrue(billing.funds_requests(self.account())[0].answered)
+            self.upload()  # admitted
+            self.assertEqual(billing.bills(self.account())[0][:5], (date(2026, 11, 1), 1, 800, 0, 'open'))
+
+    def test_a_payment_of_the_whole_credit_frees_it_all_and_leaves_the_open_bill_to_its_terms(self):
+        with now_at(2026, 11, 10, 9):
+            self.leftover_bill_and_the_credit_used()
+            payment = self.pay(1600)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts], [(1600, None)])
+            current = self.figs()
+            self.assertEqual((current.balance_cents, current.held_cents, current.available_cents,
+                              current.documents_left, current.state, current.paused), (0, 0, 1600, 2, 'low', None))
+            self.assertEqual(billing.bills(self.account())[0][:5], (date(2026, 11, 1), 1, 800, 0, 'open'))
+
+    def test_a_monthly_balance_below_zero_from_a_prepaid_documents_retry_is_repaid_first_too(self):
+        with now_at(2026, 11, 20, 12):
+            self.bonus(800)
+            held = self.upload()  # prepaid: it holds the $8
+            self.monthly()
+            self.end(held, Round.FAILED)
+            self.end(self.upload(), Round.DONE)  # a monthly document paid from the balance: $0 left
+            with billing.restart_guard(held):  # judged by its own (prepaid) rules: the $16 of credit admits it
+                self.round(held, 2, Round.QUEUED)
+            self.end(held, Round.DONE, 2)  # charged from the balance it was uploaded under
+            self.assertEqual((self.figs().method, self.figs().balance_cents), ('monthly', -800))
+        with now_at(2026, 12, 3, 9):
+            self.end(self.upload(), Round.DONE)  # December's bill: $8
+        with now_at(2027, 1, 1, 0, 1):
+            billing.sweep()
+        with now_at(2027, 1, 2, 10):
+            payment = self.pay(800)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts], [(800, None)])
+        with now_at(2027, 1, 30):
+            self.assertEqual((self.figs().balance_cents, self.figs().paused), (0, 'bill_overdue'))
+            self.pay(800)
+            self.assertEqual((self.figs().balance_cents, self.figs().paused), (0, None))
+
+
 # --- the operators' acts and an owner's (R4-5, R4-15) -------------------------------------------------------------------
 
 class ActTests(BillingCase):
