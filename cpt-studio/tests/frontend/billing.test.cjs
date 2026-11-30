@@ -860,6 +860,48 @@ test('a kept key never lets an old request answer for a new one', async () => {
   }
 });
 
+test('a limit answered between a lost answer and the request sent again keeps the client key: one request, not two', async () => {
+  // the edge's 429 (nginx's limit_conn or limit_req, text/plain: the registry answers {status: 429, body: null}) never
+  // reaches the server, so it says nothing of the request whose answer was lost (CB-r2-1-0): the key is kept
+  for (const lost of [{ offline: true }, { status: 503, body: null }, { status: 504, body: null }]) {
+    const ui = harness({ answers: [lost, { status: 429, body: null }, { status: 429, body: null }, { status: 200, body: funds() }] });
+    ui.instance.start();
+    ui.instance.openFunds();
+    const form = fakeForm();
+    await ui.instance.submitFunds(form);
+    await ui.instance.submitFunds(form);
+    assert.equal(form.parts['.billing-error'].textContent, 'Too many requests in a short time. Wait a moment and try again.');
+    await ui.instance.submitFunds(form);
+    await ui.instance.submitFunds(form);
+    const keys = ui.calls.map(call => call.options.json.client_key);
+    assert.equal(keys.length, 4);
+    assert.equal(new Set(keys).size, 1, JSON.stringify(lost));
+    assert.deepEqual(ui.toasts, [funds().message]);
+  }
+});
+
+test('a refused amount ends its own key only: an amount sent again after another was refused reaches its first request', async () => {
+  // $80's answer lost (the server may have made it), then $100 refused twice (400, the amount rule), then $80 again
+  // (CB-r2-1-1): the $80 request is the same one, and the refused amount's own key ended each time
+  const refused = { status: 400, body: { error: 'Give an amount between $8 and $2,000, a multiple of $8.' } };
+  for (const lost of [{ offline: true }, { status: 503, body: null }]) {
+    const ui = harness({ answers: [lost, refused, refused, { status: 200, body: funds() }] });
+    ui.instance.start();
+    ui.instance.openFunds();
+    await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+    const form = fakeForm({ other: '100' });
+    await ui.instance.submitFunds(form);
+    assert.equal(form.parts['.billing-error'].textContent, refused.body.error);
+    await ui.instance.submitFunds(fakeForm({ other: '100' }));
+    await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+    const sent = ui.calls.map(call => call.options.json);
+    assert.deepEqual(sent.map(item => item.amount_cents), [8000, 10000, 10000, 8000]);
+    assert.notEqual(sent[2].client_key, sent[1].client_key, "the refused amount's own key ended");
+    assert.equal(sent[3].client_key, sent[0].client_key, 'the $80 sent again reaches the first $80 request');
+    assert.deepEqual(ui.toasts, [funds().message]);
+  }
+});
+
 test('an answer of 2xx that does not confirm the request keeps its key, so a resend reaches the same request', async () => {
   const ui = harness({ answers: [{ status: 201, body: { message: 'x' } }, { status: 200, body: funds() }] });
   ui.instance.start();

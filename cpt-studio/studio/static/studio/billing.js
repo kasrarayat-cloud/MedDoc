@@ -737,7 +737,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
     return true;
   }
 
-  // Any answer the server gives ends every key kept (C17): the next request is a new one, whatever its amount
+  // A confirmed new request, or a move to another practice, ends every kept key (C17)
   function forgetKeys() {
     state.funds.key = null;
     state.funds.keys.clear();
@@ -898,8 +898,8 @@ function createBilling({ registry, document: page, location: address, Observer, 
   }
 
   // One request to add funds: a second click while one is sent starts nothing; a key is kept for each amount while its
-  // answer is not known (no answer, or the server's own failure), so the request sent again - another amount tried in
-  // between or not - is the same request; any answer the server gives ends every kept key
+  // answer is not known (no answer, a limit, or the server's own failure), so the request sent again - another amount
+  // tried in between or not - is the same request; any other answer ends its own amount's key
   async function submitFunds(form) {
     const funds = state.funds;
     if (funds.busy) return;
@@ -941,8 +941,8 @@ function createBilling({ registry, document: page, location: address, Observer, 
       await refreshView();
       return;
     }
-    const unknown = !confirmed && (answer.status === 0 || answer.status >= 500 || (answer.status >= 200 && answer.status < 300));
-    if (!unknown) forgetKeys();
+    const unknown = !confirmed && (retryable(answer.status) || (answer.status >= 200 && answer.status < 300));
+    if (!unknown) funds.keys.delete(cents);
     const text = confirmed ? ANSWERED_TEXT
       : answer.status >= 200 && answer.status < 300 ? UNCONFIRMED_TEXT : answerText(answer.status, answer.body);
     // the right to add funds ended while the request was sent: its dialog closes now. A dialog no longer open - closed so,
