@@ -62,7 +62,11 @@ const R3_CODE = () => (RELEASE3 ? { diagnoses: [], second_check_diagnoses: null,
 // and whether its round lists found_used (lane U's 0c0e52243: how many answers found in the document the round was
 // coded with, a withdrawn one included - the automatic round's banner says it); 0 for none
 const FOUND_USED = RELEASE3 && Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.round.keys, 'found_used');
-const R3_ROUND = () => ({ ...(RELEASE3 ? { automatic: false } : {}), ...(FOUND_USED ? { found_used: 0 } : {}) });
+// RELEASE 4 (CONTRACT J7; lane S0's repair of its review's finding 3): and lane SV's icd10 and date_correction once the
+// contract lists them, false - a round coded with ICD-10 off, not started by a date correction
+const J7_ROUND = ['icd10', 'date_correction'].filter(key => Object.prototype.hasOwnProperty.call(CONTRACT.encounter.keys.round.keys, key));
+const R3_ROUND = () => ({ ...(RELEASE3 ? { automatic: false } : {}), ...(FOUND_USED ? { found_used: 0 } : {}),
+  ...Object.fromEntries(J7_ROUND.map(key => [key, false])) });
 const ACK = 'I reviewed this code against the document.';
 
 function scratch() {

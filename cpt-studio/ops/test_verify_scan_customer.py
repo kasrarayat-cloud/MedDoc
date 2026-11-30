@@ -49,6 +49,26 @@ QUOTE = 'Cold forceps biopsies were taken from the gastric antrum.'
 # DECISION IDS (FIX-SPEC-2 section 5): a current decision carries its id once the contract lists it (lane G1)
 DECISION_IDS = 'id' in sc.CONTRACT['types']['decision']['keys']
 DECISION_ID = 'f6000000-0000-4000-8000-0000000000e1'
+CONTRACT_COUNTS = sc.CONTRACT['session']['keys']['counts']['keys']
+CONTRACT_ROUND = sc.CONTRACT['encounter']['keys']['round']['keys']
+
+# Release 4 (CONTRACT J7; lane S0's repair of its review's finding 3): lane SV's payload keys are in these samples once
+# the contract file lists them - so SV's change of that file and these samples never wait on each other's commit - with
+# the values a practice and a round of neither feature serve: session.counts.states, the sample's documents in the
+# sample's one state and 0 in every other; a round's icd10 and date_correction, false (coded with ICD-10 off, not
+# started by a date correction)
+J7_STATES = tuple(CONTRACT_COUNTS.get('states', {}).get('keys', ()))
+J7_ROUND = tuple(key for key in ('icd10', 'date_correction') if key in CONTRACT_ROUND)
+
+
+def j7_counts(documents, state) -> dict:
+    """session.counts' J7 key, when the contract lists it: ``documents`` in ``state``, 0 in every other state."""
+    return {'states': {name: documents if name == state else 0 for name in J7_STATES}} if J7_STATES else {}
+
+
+def j7_round() -> dict:
+    """A round's J7 keys the contract lists, each false."""
+    return {key: False for key in J7_ROUND}
 
 
 WORKSPACE_ID = 'fa000000-0000-4000-8000-000000000002'  # session_json's practice, which its list pages name (I1-2)
@@ -63,7 +83,7 @@ def session_json() -> dict:
             'acknowledgement': 'I read the whole source document. This synthetic review is not clinical approval.',
             'diagnosis_acknowledgement': ('I read the whole source document, and it supports this diagnosis. This '
                                           'synthetic review is not clinical approval.'),
-            'counts': {'documents': 1, 'queue': 0},
+            'counts': {'documents': 1, 'queue': 0, **j7_counts(1, 'reviewed')},
             'billing': None}  # release 4 (lane S0): null while billing is off
 
 
@@ -84,7 +104,7 @@ def encounter_json() -> dict:
                      'finished_at': '2026-11-20T07:38:40Z', 'server_time': '2026-11-20T08:10:00Z', 'message': '',
                      'can_stop': False, 'can_resume': False, 'can_retry': False, 'error': None},
         'round': {'number': 1, 'trigger': 'upload', 'finished_at': '2026-11-20T07:38:40Z', 'automatic': False,
-                  'found_used': 0},
+                  'found_used': 0, **j7_round()},
         'codes': [{'line': 'L1', 'code': '43239', 'units': 1, 'modifiers': [], 'status': 'ready',
                    'status_label': 'Ready for approval',
                    'reason': 'Biopsies were taken during the upper endoscopy (page 1).',
@@ -599,7 +619,7 @@ class StubSite:
             if self.leak.get('session_mode'):
                 session['provider_mode'] = 'live'
             if paged:  # the practice holds two documents
-                session['counts'] = {'documents': 2, 'queue': 0}
+                session['counts'] = {'documents': 2, 'queue': 0, **j7_counts(2, 'reviewed')}
             return self.send(request, 200, session)
         if request.command == 'GET' and request.path.split('?')[0] == '/api/encounters':
             row = {'id': self.id, 'title': self.encounter['title'], 'state': 'reviewed', 'state_label': 'Reviewed',

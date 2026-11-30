@@ -21,7 +21,8 @@ const STYLES = path.join(ROOT, 'studio', 'static', 'studio', 'styles.css');
 const TEMPLATES = path.join(ROOT, 'studio', 'templates', 'studio');
 const DENYLIST = path.join(ROOT, 'ops', 'verification', 'customer-denylist.json');
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'ops', 'verification', 'customer-contract.json'), 'utf8'));
-const fixture = name => JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8'));
+// release 4 (CONTRACT J7; lane S0): each fixture with lane SV's keys the contract lists (ops/dev_preview_server.cjs)
+const fixture = name => preview.withContractKeys(name, JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8')));
 const ENCOUNTERS = fs.readdirSync(FIXTURES).filter(name => /^encounter-.+\.json$/.test(name)).sort();
 const clone = value => JSON.parse(JSON.stringify(value));
 const UUID = '0b6f6a2e-3c1d-4f7a-9e2b-5d8c7a6b4e3f';
@@ -517,8 +518,11 @@ test('the fixtures cover every state the page draws, and the list matches them, 
   }
   const created = rows.map(row => row.created_at);
   assert.deepEqual(created, [...created].sort().reverse(), 'GET /api/encounters lists the newest first');
+  // release 4 (CONTRACT J7; lane S0): and, once the contract lists them, its documents by state - the list's rows counted
+  const j7States = Object.keys(CONTRACT.session.keys.counts.keys.states?.keys || {});
+  const byState = j7States.length ? { states: Object.fromEntries(j7States.map(state => [state, rows.filter(row => row.state === state).length])) } : {};
   for (const name of ['session.json', 'session-agent.json']) {
-    assert.deepEqual(fixture(name).counts, { documents: rows.length, queue: rows.filter(app.inQueue).length }, name);
+    assert.deepEqual(fixture(name).counts, { documents: rows.length, queue: rows.filter(app.inQueue).length, ...byState }, name);
   }
   // R2-19: a list answer carries next and total, and (I1-2) the practice it was read in, the session's
   assert.deepEqual(fixture('encounters-empty.json'), { encounters: [], next: null, total: 0, workspace: fixture('session.json').workspace.id });
@@ -9437,7 +9441,8 @@ test('R3 (D-X-72): the preview plays the answer step and takes the answers POST 
   const answer = body => preview.answersAnswer(asking, body, session);
   const [first, second, third] = asking.questions;
   // the act answers customer.round_json: found_used, the found answers in force once the send is recorded
-  const ok = (used = 0) => [201, { round: { number: 2, trigger: 'answers', finished_at: null, automatic: false, found_used: used } }];
+  const ok = (used = 0) => [201, { round: { number: 2, trigger: 'answers', finished_at: null, automatic: false, found_used: used,
+    ...preview.contractRoundKeys() } }];
   assert.deepEqual(Object.keys(ok()[1].round).sort(), Object.keys(CONTRACT.encounter.keys.round.keys).sort(), 'every key of the contract\'s round');
   const changed = [409, { error: preview.CHANGED, details: {} }];
   assert.deepEqual(answer({ answers: [] }), [400, { error: 'Write an answer to at least one question, then send.', details: {} }]);
@@ -9552,7 +9557,8 @@ test('R3 (D-X-72): the preview\'s retry answers customer.round_json, every key o
   try {
     const [status, answer] = preview.retryAnswer(failed);
     assert.equal(status, 201);
-    assert.deepEqual(answer, { round: { number: failed.round.number + 1, trigger: 'retry', finished_at: null, automatic: false, found_used: 0 } });
+    assert.deepEqual(answer, { round: { number: failed.round.number + 1, trigger: 'retry', finished_at: null, automatic: false, found_used: 0,
+      ...preview.contractRoundKeys() } });
     assert.deepEqual(Object.keys(answer.round).sort(), Object.keys(CONTRACT.encounter.keys.round.keys).sort());
     const played = preview.encounterFor(failed.id, true);
     assert.deepEqual([played.round.number, played.round.trigger, played.round.automatic, played.round.found_used], [answer.round.number, 'retry', false, 0]);

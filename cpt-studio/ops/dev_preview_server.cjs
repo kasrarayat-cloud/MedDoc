@@ -302,8 +302,47 @@ function documentFor(doc) {
 // stages are named by file, never by which fixture a directory listing happens to give first.
 let fixtures = null;
 
+// Release 4 (CONTRACT J7; lane S0's repair of its review's finding 3): lane SV's payload keys reach every fixture this
+// mock reads - and tests/frontend/app.test.cjs's, which reads them through withContractKeys - and the rounds it answers
+// from the contract file, each once ops/verification/customer-contract.json lists it: session.counts.states, a session
+// fixture's documents by state (encounters.json's rows, the documents it counts), and a round's icd10 and
+// date_correction, false (coded with ICD-10 off, not started by a date correction). So SV's change of that file and
+// the fixtures, this mock and their tests never wait on each other's commit; a fixture that names one keeps its own
+// value. The contract is read on first use, never on require.
+const CONTRACT_FILE = path.join(ROOT, 'ops', 'verification', 'customer-contract.json');
+let contractKeys = null;
+
+function j7Keys() {
+  if (!contractKeys) {
+    const contract = JSON.parse(fs.readFileSync(CONTRACT_FILE, 'utf8'));
+    contractKeys = {
+      states: Object.keys(contract.session.keys.counts.keys.states?.keys || {}),
+      round: ['icd10', 'date_correction'].filter(key => Object.hasOwn(contract.encounter.keys.round.keys, key)),
+    };
+  }
+  return contractKeys;
+}
+
+// A round's J7 keys the contract lists, each false.
+function contractRoundKeys() {
+  return Object.fromEntries(j7Keys().round.map(key => [key, false]));
+}
+
+// The fixture `name`, read as `value`, with the J7 keys the contract lists and the fixture does not name.
+function withContractKeys(name, value) {
+  const { states, round } = j7Keys();
+  if (/^session.*\.json$/.test(name) && states.length && value?.counts && !Object.hasOwn(value.counts, 'states')) {
+    const rows = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'encounters.json'), 'utf8')).encounters;
+    value.counts.states = Object.fromEntries(states.map(state => [state, rows.filter(row => row.state === state).length]));
+  }
+  if (/^encounter-.+\.json$/.test(name) && value?.round) {
+    for (const key of round) if (!Object.hasOwn(value.round, key)) value.round[key] = false;
+  }
+  return value;
+}
+
 function loadFixtures() {
-  const readJson = name => JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8'));
+  const readJson = name => withContractKeys(name, JSON.parse(fs.readFileSync(path.join(FIXTURES, name), 'utf8')));
   return {
     session: readJson('session.json'),
     agent: readJson('session-agent.json'),
@@ -577,7 +616,7 @@ function played(id, advance) {
     },
     progress: { ...base.progress, started_at: iso(play.started), server_time: iso(now), finished_at: done ? iso(now - 1000) : null },
     round: { number: shownRound(play), trigger: next ? 'answers' : play.trigger, finished_at: done ? iso(now - 1000) : null,
-      automatic: Boolean(play.automatic), found_used: foundUsed(play) },
+      automatic: Boolean(play.automatic), found_used: foundUsed(play), ...contractRoundKeys() },
     answers: play.automatic ? automaticAnswers(play) : play.answers,
     // release 3: the corrected date once sent; the date correctable while nothing runs
     ...(play.release3 ? { service_date_corrected: play.corrected || null, can_correct_date: done } : {}),
@@ -828,7 +867,8 @@ function answersAnswer(doc, body, session) {
     play.reads = 0;
     play.started = Date.now() + 1000;
   }
-  return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false, found_used: used } }];
+  return [201, { round: { number: (doc.round?.number || 0) + 1, trigger: 'answers', finished_at: null, automatic: false, found_used: used,
+    ...contractRoundKeys() } }];
 }
 
 // An answers POST checked as the server checks it, in its order (studio.api.answers, then studio.decisions:
@@ -892,7 +932,8 @@ function retryAnswer(doc) {
     at: Date.parse(doc.created_at), answers, round: number, trigger: 'retry', title: doc.title,
     name: doc.document.name, kind: doc.document.kind, mediaType: doc.document.media_type, size: doc.document.size, context: doc.context,
   });
-  return [201, { round: { number, trigger: 'retry', finished_at: null, automatic: false, found_used: foundUsed({ answers }) } }];
+  return [201, { round: { number, trigger: 'retry', finished_at: null, automatic: false, found_used: foundUsed({ answers }),
+    ...contractRoundKeys() } }];
 }
 
 // POST /__preview__/automatic: the played upload's next coding review is the automatic one (R3-12), numbered one higher
@@ -1204,4 +1245,4 @@ if (require.main === module) {
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
   viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
   answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays,
-  retryAnswer };
+  retryAnswer, withContractKeys, contractRoundKeys };

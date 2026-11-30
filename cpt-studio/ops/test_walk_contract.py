@@ -43,6 +43,26 @@ WALK_READER = ("const walk = require(process.argv[1]);"
 LINES = 'line' in CONTRACT['types']['code']['keys']  # LINE IDENTITY: lane F1a's contract lists each row's line
 QUESTION_LINES = 'lines' in CONTRACT['types']['question']['keys']  # and each question's lines (FIX-SPEC section 3)
 DECISION_IDS = 'id' in CONTRACT['types']['decision']['keys']  # DECISION IDS: a decision shown carries its id (FIX-SPEC-2 5)
+CONTRACT_COUNTS = CONTRACT['session']['keys']['counts']['keys']
+CONTRACT_ROUND = CONTRACT['encounter']['keys']['round']['keys']
+
+# Release 4 (CONTRACT J7; lane S0's repair of its review's finding 3): lane SV's payload keys are in these samples once
+# the contract file lists them - so SV's change of that file and these samples never wait on each other's commit - with
+# the values a practice and a round of neither feature serve: session.counts.states, the sample's documents in the
+# sample's one state and 0 in every other; a round's icd10 and date_correction, false (coded with ICD-10 off, not
+# started by a date correction)
+J7_STATES = tuple(CONTRACT_COUNTS.get('states', {}).get('keys', ()))
+J7_ROUND = tuple(key for key in ('icd10', 'date_correction') if key in CONTRACT_ROUND)
+
+
+def j7_counts(documents, state) -> dict:
+    """session.counts' J7 key, when the contract lists it: ``documents`` in ``state``, 0 in every other state."""
+    return {'states': {name: documents if name == state else 0 for name in J7_STATES}} if J7_STATES else {}
+
+
+def j7_round() -> dict:
+    """A round's J7 keys the contract lists, each false."""
+    return {key: False for key in J7_ROUND}
 
 
 # Release 3 (R3-15; the lead's decisions-4 U-Q1, lane U): the payloads below carry release 3's keys with the values a
@@ -83,7 +103,7 @@ def encounter():
                      'finished_at': '2026-11-20T10:04:59Z', 'server_time': '2026-11-20T10:05:30Z', 'message': '',
                      'can_stop': False, 'can_resume': False, 'can_retry': False, 'error': None},
         'round': {'number': 1, 'trigger': 'upload', 'finished_at': '2026-11-20T10:04:59Z', 'automatic': False,
-                  'found_used': 0},
+                  'found_used': 0, **j7_round()},
         'codes': [code_row('45385', 'ready', 'L1'),
                   code_row('45380', 'needs_answer', 'L2', status_label='Needs your answer', allowed_actions=[],
                            question='Was a biopsy taken from a separate site?', units=None)],
@@ -112,7 +132,7 @@ def session():
             'can_review': True, 'can_manage_team': False,
             'acknowledgement': 'I reviewed this code against the document.',
             'diagnosis_acknowledgement': 'I reviewed this diagnosis against the document.',
-            'counts': {'documents': 1, 'queue': 0},
+            'counts': {'documents': 1, 'queue': 0, **j7_counts(1, 'processing')},  # listing()'s one document
             'billing': None}  # release 4 (lane S0): null while billing is off
 
 
