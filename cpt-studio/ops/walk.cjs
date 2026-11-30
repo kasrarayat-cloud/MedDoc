@@ -569,7 +569,9 @@ function scrubSecret(value, forms) {
 // --- the negative scan (ops/verification/customer-denylist.json) ------------------------------------------------------
 
 // The denylist compiled as its readers compile it: each pattern matched ASCII-only, case-insensitively unless it says
-// "case_sensitive": true (JavaScript 'gi' or 'g', without 'u'), after every 'allowed' string is removed.
+// "case_sensitive": true (JavaScript 'gi' or 'g', without 'u'), after every 'allowed' string is removed and then, on
+// the surfaces each names only, every allowed phrase (release 4, the lead's R4-3 and S0-7: 'Using credit:' and 'credit
+// limit' on the page, the JSON and the files; ops/scan_customer.py ALLOWED_PHRASES reads the same list).
 function compileDenylist(list) {
   if (!isObject(list) || !Array.isArray(list.patterns)) throw new UsageError('the denylist has no patterns');
   return {
@@ -577,6 +579,8 @@ function compileDenylist(list) {
     patterns: list.patterns.map(p => ({ id: p.id, severity: p.severity, surfaces: new Set(p.surfaces),
       regex: new RegExp(p.source, p.case_sensitive === true ? 'g' : 'gi') })),
     allowed: [...new Set(list.allowed || [])].filter(Boolean).sort((a, b) => b.length - a.length),
+    allowedPhrases: (Array.isArray(list.allowed_phrases) ? list.allowed_phrases : []).map(p => ({ id: p.id,
+      surfaces: new Set(p.surfaces), regex: new RegExp(p.source, 'gi') })),
     forbiddenKeys: new Set(list.forbidden_keys || []),
   };
 }
@@ -764,6 +768,9 @@ function scanText(text, ctx, surface, where = '', hits = [], quotable = true) {
   let cleaned = quotable ? ownWording(raw, ctx) : collapse(raw);
   if (!cleaned.trim()) return hits;
   for (const allowed of ctx.allowed) cleaned = cleaned.split(allowed).join(' ');
+  for (const phrase of ctx.list.allowedPhrases || []) {
+    if (phrase.surfaces.has(surface)) cleaned = cleaned.replace(phrase.regex, ' ');
+  }
   for (const pattern of ctx.list.patterns) {
     if (!pattern.surfaces.has(surface)) continue;
     for (const match of cleaned.matchAll(pattern.regex)) {
