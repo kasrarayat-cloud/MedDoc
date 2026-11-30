@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.db import connection, transaction
+from django.db.models.expressions import Col
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -1139,7 +1140,9 @@ class SourceRuleTests(TestCase):
             elif isinstance(node, ast.Attribute) and not (isinstance(node.value, ast.Name) and node.value.id == 'log'):
                 used.add(node.attr)
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                used.add(node.value)
+                # a lookup written as a string is read segment by segment too: **{...} keys, Q((...)) tuples,
+                # values(), F() and prefetch paths (refutation BC-r2-3-1: a string was read whole)
+                used.update(node.value.split('__'))
             elif isinstance(node, ast.keyword) and node.arg:
                 used.update(node.arg.split('__'))  # every segment: a lookup through a relation names content too
         return imported, used
@@ -1151,31 +1154,46 @@ class SourceRuleTests(TestCase):
         # the reader on its own cases: a round's codes read three ways, and an import of the coding path
         imported, used = self.names("from .fable import client\nimport studio.jobs\nx = r.codes\n"
                                     "y = Round.objects.values('questions')\nz = Round.objects.filter(diagnoses__len=1)\n"
-                                    "w = Round.objects.filter(encounter__rounds__citations__isnull=False)\n")
+                                    "w = Round.objects.filter(encounter__rounds__citations__isnull=False)\n"
+                                    "v = Round.objects.exclude(**{'problems__isnull': True})\n"
+                                    "u = Encounter.objects.values('rounds__answer_result')\n"
+                                    "t = Round.objects.filter(Q(('reader_result__isnull', False)))\n")
         self.assertEqual((imported - self.IMPORTS, used & self.FORBIDDEN),
-                         ({'.fable', 'studio.jobs'}, {'codes', 'questions', 'diagnoses', 'citations'}))
+                         ({'.fable', 'studio.jobs'}, {'codes', 'questions', 'diagnoses', 'citations', 'problems',
+                                                      'answer_result', 'reader_result'}))
 
 
 class RoundColumnsTests(BillingCase):
-    """D358 at run time (refutation BC-r1-3-5): every statement billing sends names no column of a coding round but
-    number, state and finished_at (and the encounter_id it filters by). A query that loads whole rounds names none of
-    their content in billing's source, so SourceRuleTests' scan of names cannot see it."""
-    COLUMN = re.compile(r'"studio_codinground"\."(\w+)"')  # a top-level statement names the table by its own name
+    """D358 at run time (refutations BC-r1-3-5, BC-r2-3-1): every column a statement billing sends compiles - at its
+    top, in a subquery under any alias (U0, V0...), in a join or in a prefetch - is recorded by its model (Col.as_sql,
+    the one place Django compiles a column): a coding round's are within number, state and finished_at (and the
+    encounter_id it filters by), a code job's within kind, encounter_id, stop_requested_at and created_at (when the
+    jobs carrying a stop request were made). Every public function of billing is driven, on a ledger holding each
+    kind of row. A regex over the statements' text saw only the bare table's columns - 10 of the 44 statements hold
+    the rounds as an aliased subquery - and a query that loads whole rows names none of their content in billing's
+    source, so SourceRuleTests' scan of names cannot see it either."""
+    ALLOWED = {'studio_codinground': {'number', 'state', 'finished_at', 'encounter_id'},
+               'studio_job': {'kind', 'encounter_id', 'stop_requested_at', 'created_at'}}
 
     def test_billing_selects_three_fields_of_a_round_and_nothing_else(self):
-        named = set()
+        named = {table: set() for table in self.ALLOWED}
+        compile_column = Col.as_sql
+
+        def recorded(col, compiler, conn):
+            meta = getattr(getattr(col.target, 'model', None), '_meta', None)
+            if meta is not None and meta.db_table in named:
+                named[meta.db_table].add(col.target.column)
+            return compile_column(col, compiler, conn)
 
         def read(call):
-            with CaptureQueriesContext(connection) as queries:
-                call()
-            for query in queries.captured_queries:
-                named.update(self.COLUMN.findall(query['sql']))
+            with mock.patch.object(Col, 'as_sql', recorded):
+                return call()
 
         def restart(enc):
             with billing.restart_guard(enc):
                 pass
 
-        failed, done = self.upload(), self.upload()
+        failed, done = read(self.upload), read(self.upload)  # check_upload and record_billable
         self.round(failed, 1, Round.FAILED)
         self.round(done, 1, Round.DONE)
         read(lambda: billing.settle_soon(failed.pk))  # its not-charged row
@@ -1185,8 +1203,20 @@ class RoundColumnsTests(BillingCase):
         read(lambda: (billing.figures(self.account()), billing.figures_for(self.ws)))
         self.assertEqual(sorted(Ledger.objects.filter(encounter__in=(failed, done)).values_list('kind', flat=True)),
                          [billing.DOCUMENT_CHARGE, billing.NOT_CHARGED])
-        self.assertIn('number', named)  # the capture saw billing read rounds
-        self.assertLessEqual(named, {'number', 'state', 'finished_at', 'encounter_id'}, sorted(named))
+        account, charge = self.account(), Ledger.objects.get(encounter=done, kind=billing.DOCUMENT_CHARGE)
+        read(lambda: self.pay(4000, account=account))
+        read(lambda: self.bonus(800))
+        read(lambda: billing.refund_document(account, entry=charge, reason='review_failed', **self.acts()))
+        read(lambda: billing.request_funds(account, amount_cents=1600, by=self.owner, client_key=str(uuid.uuid4())))
+        read(lambda: billing.set_credit_limit(account, limit_cents=4000, reason='practice_asked', **self.acts()))
+        read(lambda: (billing.ledger_page(account), billing.bills(account), billing.funds_requests(account)))
+        read(lambda: billing.change_method(account, method=billing.MONTHLY, by=self.owner))
+        read(billing.worker_start)
+        self.assertEqual(sorted(set(Ledger.objects.values_list('kind', flat=True))),
+                         sorted(set(billing.LEDGER_KINDS)))  # every kind of row was written and read
+        self.assertTrue(all(named.values()), named)  # the recording saw billing read rounds and jobs
+        for table, allowed in self.ALLOWED.items():
+            self.assertLessEqual(named[table], allowed, (table, sorted(named[table] - allowed)))
 
 
 # --- the real pipeline (studio.intake, studio.jobs, studio.api) ----------------------------------------------------------
