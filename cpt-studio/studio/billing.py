@@ -441,9 +441,12 @@ def _replayed(idem_key: str, account, kind: str):
 
 def _ledger_groups(account_id) -> list:
     """One statement: the account's ledger summed by (on a bill, the bill's month) - each group's total, its payments,
-    and its charge and refund rows counted."""
+    its charges' stored prices and the stored prices of the charges its refund rows refund, and its charge and refund
+    rows counted."""
     return list(models.LedgerEntry.objects.filter(account_id=account_id).order_by().values('on_bill', 'bill_period')
                 .annotate(total=Sum('amount_cents'), paid=Sum('amount_cents', filter=Q(kind=PAYMENT)),
+                          charged=Sum('amount_cents', filter=Q(kind=DOCUMENT_CHARGE)),
+                          refunded=Sum('refund_of__amount_cents', filter=Q(kind=REFUND)),
                           charges=Count('id', filter=Q(kind=DOCUMENT_CHARGE)),
                           refunds=Count('id', filter=Q(kind=REFUND))))
 
@@ -482,14 +485,17 @@ def _bill(period: date, documents: int, amount: int, paid: int, now: datetime) -
 
 
 def _bills_of(groups, now) -> dict:
-    """{period: Bill} of the on-bill groups: what a bill asks is its charges less its refunds (paid - total, since the
-    only rows on a bill are charges, refunds and payments), what was paid against it is its payments."""
+    """{period: Bill} of the on-bill groups: what a bill asks is the stored prices of its charges less the stored prices
+    of the charges refunded on it, so its documents and its amount agree - a refund split off a part-paid bill included
+    (refutation BC-r1-0-4: one $8 document read "billed $12.00"); what was paid against it is what it asks less what
+    it still owes (the ledger's total), so the part of a payment a split refund moved into the balance is the
+    balance's. A split refund's on-bill part is its first row, on its charge's own bill: one refunded charge each."""
     found = {}
     for group in groups:
         if group['on_bill']:
-            total, paid = group['total'] or 0, group['paid'] or 0
+            asked = (group['refunded'] or 0) - (group['charged'] or 0)
             found[group['bill_period']] = _bill(group['bill_period'], group['charges'] - group['refunds'],
-                                                paid - total, paid, now)
+                                                asked, asked + (group['total'] or 0), now)
     return found
 
 

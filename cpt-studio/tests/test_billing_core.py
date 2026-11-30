@@ -727,7 +727,9 @@ class ActTests(BillingCase):
         again = billing.refund_document(self.account(), entry=charge.pk, reason='uploaded_by_mistake', **acts)
         self.assertEqual([part.pk for part in again.parts], [part.pk for part in refund.parts])
         bill = billing.bills(self.account())[0]
-        self.assertEqual((bill.amount_cents, bill.paid_cents), (1000, 1000))  # never paid beyond what it asks
+        # one document left on the bill, at its price (never paid beyond what it asks); the $2 of the payment beyond
+        # it went into the balance with the refund's second part
+        self.assertEqual((bill.documents, bill.amount_cents, bill.paid_cents), (1, 800, 800))
         self.assertEqual(self.figs().balance_cents, 200)
 
     def test_an_owners_funds_request_and_method_change_are_ledger_rows_of_amount_zero(self):
@@ -748,6 +750,65 @@ class ActTests(BillingCase):
         self.assertEqual(refused.exception.code, 'not_prepaid')
         event = models.AuditEvent.objects.get(event='billing.method_changed')
         self.assertEqual((event.actor_id, event.data), (self.owner.pk, {'from': 'prepaid', 'to': 'monthly'}))
+
+
+# --- a bill's figures after a refund split off a part-paid bill (refutation BC-r1-0-4, BC-r1-2-6) ------------------------
+
+class SplitRefundBillTests(BillingCase):
+    """A refund off a part-paid bill comes off it up to what it still owes, the rest into the balance; the bill's own
+    figures counted the refund as a whole document removed but took off only its on-bill part - "one $8 document
+    billed $12.00", or "0 documents asking $4.00" - and the close stored it so."""
+
+    def billed(self, count, *, prices=()):
+        self.monthly()
+        documents = []
+        for index in range(count):
+            with override_settings(DOCUMENT_PRICE_CENTS=prices[index] if prices else 800):
+                documents.append(self.upload())
+        for enc in documents:
+            self.end(enc, Round.DONE)
+        return documents
+
+    def refund(self, enc):
+        charge = Ledger.objects.get(kind='document_charge', encounter=enc)
+        return billing.refund_document(self.account(), entry=charge, reason='uploaded_by_mistake', **self.acts())
+
+    def figures_and_close(self):
+        bill = billing.bills(self.account())[0]
+        self.assertEqual(self.figs().open_bill, bill)
+        with now_at(2026, 12, 1, 0, 1):
+            billing.sweep()
+        closed = models.MonthlyBill.objects.get()
+        event = models.AuditEvent.objects.get(event='billing.bill_closed')
+        return ((bill.documents, bill.amount_cents, bill.paid_cents), (closed.documents, closed.amount_cents),
+                (event.data['documents'], event.data['amount_cents']))
+
+    def test_a_refund_split_off_a_part_paid_bill_leaves_one_document_at_its_price(self):
+        with now_at(2026, 11, 20, 12):
+            first, _second = self.billed(2)
+            self.pay(1200)  # the $16 bill owes $4
+            refund = self.refund(first)
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in refund.parts],
+                             [(400, date(2026, 11, 1)), (400, None)])
+            self.assertEqual(self.figs().balance_cents, 400)
+            self.assertEqual(self.figures_and_close(), ((1, 800, 800), (1, 800), (1, 800)))
+
+    def test_a_refund_of_a_bills_only_document_after_part_of_it_was_paid_leaves_nothing_on_it(self):
+        with now_at(2026, 11, 20, 12):
+            enc, = self.billed(1)
+            self.pay(400)
+            self.refund(enc)
+            self.assertEqual(self.figs().balance_cents, 400)
+            self.assertEqual(self.figures_and_close(), ((0, 0, 0), (0, 0), (0, 0)))
+
+    def test_the_bill_reads_the_same_in_either_order_and_at_each_documents_stored_price(self):
+        with now_at(2026, 11, 20, 12):
+            first, _second = self.billed(2, prices=(800, 1000))
+            self.refund(first)  # the refund first: $8 off the unpaid bill, whole
+            self.pay(1200)
+            bill = billing.bills(self.account())[0]
+            self.assertEqual((bill.documents, bill.amount_cents, bill.paid_cents), (1, 1000, 1000))
+            self.assertEqual(self.figs().balance_cents, 200)
 
 
 # --- the figures' budget and the ledger's pages -------------------------------------------------------------------------

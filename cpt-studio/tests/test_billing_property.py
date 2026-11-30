@@ -167,12 +167,23 @@ class PropertyTests(TestCase):
         self.assertEqual(current.balance_cents, sum(row.amount_cents for row in rows if not row.on_bill))
         self.assertEqual(current.paid_total_cents, sum(row.amount_cents for row in rows if row.kind == 'payment'))
         self.assertEqual(current.held_cents, sum(self.held_now(account).values()))
+        bills = {bill.period: bill for bill in billing.bills(account, limit=1000)}
+        price_of = {row.pk: -row.amount_cents for row in rows if row.kind == 'document_charge'}
         for period in {row.bill_period for row in rows if row.on_bill}:
             billed = [row for row in rows if row.on_bill and row.bill_period == period]
             asked = -sum(row.amount_cents for row in billed if row.kind in ('document_charge', 'refund'))
             paid = sum(row.amount_cents for row in billed if row.kind == 'payment')
             self.assertGreaterEqual(asked, 0)
             self.assertLessEqual(paid, asked, f'the bill of {period} is paid beyond what it asks')
+            # the bill's own figures: its documents at their stored prices (a refund split off it included), and
+            # what it still owes (refutation BC-r1-0-4)
+            kept = [row for row in billed if row.kind == 'document_charge']
+            refunded = [row for row in billed if row.kind == 'refund']
+            bill = bills[period]
+            self.assertEqual((bill.documents, bill.amount_cents, bill.amount_cents - bill.paid_cents),
+                             (len(kept) - len(refunded),
+                              sum(price_of[row.pk] for row in kept) - sum(price_of[row.refund_of_id] for row in refunded),
+                              asked - paid))
         billable = set(models.BillableDocument.objects.values_list('encounter_id', flat=True))
         for enc in documents:
             mine = [row for row in rows if row.encounter_id == enc.pk]
