@@ -1698,6 +1698,48 @@ test('Add funds from the Overview opens the Billing view and the dialog; other c
   assert.equal(upload.defaultPrevented, false);
 });
 
+test('"See the bill" brings the Monthly bills into view and focuses their heading, from the Billing view or another', async () => {
+  // an overdue bill's notice links to #billing: on the view itself a link to its own address does nothing, and the bill
+  // is drawn below the account activity (CB-r2-1-3). The script takes the click: on #billing it brings the Monthly bills
+  // into view and focuses their heading; elsewhere it opens the view, and does so once that view is drawn
+  const overdue = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' }) });
+  assert.match(billing.noticesMarkup(overdue), /<a href="#billing" data-billing-act="bills">See the bill<\/a>/);
+  const answer = () => ({ status: 200, body: billingPage({ billing: overdue, ledger: everyRow(), bills: [bill({ period: '2026-10-01', state: 'overdue' })] }) });
+  const viewSlot = log => {
+    const slot = fakeElement();
+    const heading = { setAttribute: (name, value) => log.push(['attribute', name, value]), focus: options => log.push(['focus', options]) };
+    slot.querySelector = selector => (selector === '.billing-bills' && slot.innerHTML.includes('billing-bills')
+      ? { scrollIntoView: options => log.push(['scroll', options]), querySelector: inner => (inner === 'h2' ? heading : null) } : null);
+    return slot;
+  };
+  const shown = [['attribute', 'tabindex', '-1'], ['scroll', { block: 'start' }], ['focus', { preventScroll: true }]];
+  for (const hash of ['#billing', '#workspace']) {
+    const log = [];
+    const ui = harness({ hash, start: session(overdue), answers: [answer(), answer()] });
+    ui.instance.start();
+    const slot = viewSlot(log);
+    if (hash === '#billing') await ui.views.get('billing').render(slot);
+    const { event } = clickOn({ billingAct: 'bills' });
+    ui.pageListeners.click[0](event);
+    assert.equal(event.defaultPrevented, true, hash);
+    if (hash === '#workspace') {
+      assert.deepEqual([ui.location.hash, log], ['billing', []], 'the view is opened, and nothing scrolled before it is drawn');
+      ui.location.hash = '#billing';  // the page's route to the view
+      await ui.views.get('billing').render(slot);
+    }
+    assert.deepEqual(log, shown, hash);
+    // a later drawing of the view that no click led to brings nothing into view
+    await ui.views.get('billing').render(slot);
+    assert.deepEqual([log.length, ui.calls.length], [3, 2], hash);
+  }
+  // the act opens the view from elsewhere for Add funds as before: the hash is written once, by one line of the script
+  const funds = harness({ hash: '#workspace' });
+  funds.instance.start();
+  const { event } = clickOn({ billingAct: 'add-funds' });
+  funds.pageListeners.click[0](event);
+  assert.deepEqual([funds.location.hash, funds.appended[0].open], ['billing', true]);
+});
+
 test('the Add funds form, submitted, sends its request and never posts the page anywhere', async () => {
   const ui = harness({ answers: [{ status: 201, body: funds() }] });
   ui.instance.start();

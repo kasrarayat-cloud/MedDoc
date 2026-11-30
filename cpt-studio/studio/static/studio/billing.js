@@ -313,7 +313,7 @@ function noticesMarkup(block) {
         ? '<a href="#billing" data-billing-act="add-funds">Add funds</a>' : escapeHtml(ASK_FUNDS)}`;
     } else if (block.paused === 'bill_overdue') {
       inner += ` ${escapeHtml(PAUSED_BILL)}${unpaid ? ` ${escapeHtml(unpaidText(unpaid, true))}` : ''} ${block.can_act === true
-        ? '<a href="#billing">See the bill</a>' : escapeHtml(ASK_BILL)}`;
+        ? '<a href="#billing" data-billing-act="bills">See the bill</a>' : escapeHtml(ASK_BILL)}`;
     }
     parts.push(notice('bad', inner, ' data-billing-notice="paused"'));
   } else if (block.state === 'low' || (block.state === 'paused' && block.paused === 'funds')) {
@@ -630,7 +630,7 @@ function createBilling({ registry, document: page, location: address, Observer, 
   const state = {
     registry: isRegistry(registry) ? registry : null,
     block: null, blockKey: 'off', version: 0, drawn: new WeakMap(), observer: null, registered: false, practice: null,
-    view: { serial: 0, slot: null, page: null, rows: [], next: null, workspace: null, more: false, drawnFor: null, reloadedFor: null },
+    view: { serial: 0, slot: null, page: null, rows: [], next: null, workspace: null, more: false, drawnFor: null, reloadedFor: null, bills: false },
     funds: { dialog: null, busy: false, key: null, keys: new Map(), chosen: null },
     method: { busy: false },
   };
@@ -774,6 +774,8 @@ function createBilling({ registry, document: page, location: address, Observer, 
   // the view shown, and only for the practice the page shows
   function renderView(slot) {
     const view = state.view;
+    const bills = view.bills;  // this drawing was led by "See the bill" from another view
+    view.bills = false;
     view.serial += 1;
     view.slot = slot || null;
     if (!slot) return Promise.resolve();
@@ -782,10 +784,10 @@ function createBilling({ registry, document: page, location: address, Observer, 
       return Promise.resolve();
     }
     slot.innerHTML = messageMarkup(LOADING_TEXT);
-    return loadView(view.serial);
+    return loadView(view.serial, bills);
   }
 
-  async function loadView(serial) {
+  async function loadView(serial, bills) {
     const view = state.view;
     const answer = await ask(BILLING_URL);
     if (!current(serial)) return;
@@ -807,6 +809,17 @@ function createBilling({ registry, document: page, location: address, Observer, 
     setBlock(pageRead.billing, { fromView: true });
     view.drawnFor = state.blockKey;
     drawView(viewMarkup(pageRead));
+    if (bills) showBills();
+  }
+
+  // The Monthly bills brought into view, their heading focused
+  function showBills() {
+    const bills = viewShown() ? state.view.slot.querySelector?.('.billing-bills') : null;
+    const heading = bills?.querySelector?.('h2');
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    bills.scrollIntoView?.({ block: 'start' });
+    heading.focus?.({ preventScroll: true });
   }
 
   // The ledger's next page, appended (a row already shown is not drawn twice); a page of another practice than the
@@ -1013,10 +1026,14 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const act = typeof target?.closest === 'function' ? target.closest('[data-billing-act]') : null;
     if (!act || !state.registry || state.block === null) return;
     const name = act.dataset?.billingAct;
-    if (name === 'add-funds') {
+    if (name === 'add-funds' || name === 'bills') {
       event.preventDefault();
-      if (address && address.hash !== VIEW_HASH) address.hash = VIEW;
-      openFunds();
+      // clicked in another view, the act opens the Billing view first
+      const away = Boolean(address) && address.hash !== VIEW_HASH;
+      if (away) address.hash = VIEW;
+      if (name === 'add-funds') openFunds();
+      else if (away) state.view.bills = true;
+      else showBills();
     } else if (name === 'close') {
       event.preventDefault();
       closeFunds();
