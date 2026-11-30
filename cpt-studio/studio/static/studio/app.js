@@ -4955,7 +4955,8 @@ function onSession(listener) {
 
 // A view of another script: its own hash route, a menu entry before Team, drawn at once when already on its address.
 function registerView(name, spec) {
-  if (!VIEW_NAME.test(String(name)) || lookup(ROUTE_TITLES, name, null) !== null || name === 'doc' || state.views.has(name)) return false;
+  if (!VIEW_NAME.test(String(name)) || lookup(ROUTE_TITLES, name, null) !== null || name === 'doc' || state.views.has(name)
+    || document.getElementById?.(name)) return false;
   if (!spec || typeof spec.render !== 'function') return false;
   const title = text(spec.title) || name;
   state.views.set(name, { title, render: spec.render });

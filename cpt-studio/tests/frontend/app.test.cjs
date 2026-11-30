@@ -10962,3 +10962,38 @@ test('R4 (CU): the open drawer closes from its own button, from the entry of the
   closed('the skip link, the drawer closed');
   assert.equal(document.activeElement, element('main'));
 });
+
+// --- release 4, lane CU's round 4 repair -------------------------------------------------------------------------------
+
+test('R4 (CU): registerView refuses a name the page already holds as an element\'s id - the toast, the navigation, main - so a view never draws into or over it (CU-r4-1-4)', async () => {
+  // every id the shell draws, read from index.html: a browser's getElementById finds each
+  const shell = new Set([...fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8').matchAll(/\sid="([^"{}]+)"/g)].map(match => match[1]));
+  const named = ['toast', 'sidebar', 'main', 'insurance', 'specialty', 'i-coins'];  // ids a view's name may otherwise be
+  for (const id of named) assert.ok(shell.has(id), id);
+  assert.ok(!shell.has('billing') && !shell.has('notices'), 'CONTRACT D\'s view is no id of the shell');
+  await withPage({}, async ({ element }) => {
+    const nav = fakeElement({ inserted: [], insertBefore(node) { this.inserted.push(node.dataset.nav); } });
+    global.document.querySelector = selector => (selector === '#mainNav' ? nav : element(selector));
+    global.document.createElement = () => fakeElement({ dataset: {} });
+    const saved = { views: app.state.views, route: app.state.route };
+    try {
+      const register = (ids, name) => {
+        global.document.getElementById = id => (ids.has(id) ? element(`#${id}`) : null);
+        return app.registry().registerView(name, { title: 'X', render() { throw new Error('not drawn here'); } });
+      };
+      Object.assign(app.state, { views: new Map(), route: { name: 'workspace' } });
+      for (const id of shell) assert.equal(register(shell, id), false, id);
+      assert.deepEqual([...app.state.views.keys()], [], 'no view registered');
+      assert.deepEqual(nav.inserted, [], 'no menu entry');
+      // a name no element holds is a view's: lane CB's billing (CONTRACT D), or any other
+      assert.equal(register(shell, 'billing'), true);
+      assert.equal(register(shell, 'notices'), true);
+      assert.deepEqual(nav.inserted, ['billing', 'notices']);
+      // the control: on a page holding none of those ids, the same names pass every other rule of the registry
+      app.state.views = new Map();
+      for (const id of named) assert.equal(register(new Set(), id), true, id);
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});
