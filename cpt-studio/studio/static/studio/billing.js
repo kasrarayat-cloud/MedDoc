@@ -231,8 +231,14 @@ function figure(name, cents) {
   return `<b class="billing-figure" data-billing-figure="${name}">${escapeHtml(money(cents))}</b>`;
 }
 
+// Uploads are paused only while the server's figures say so and it would refuse one: under the installer's "record"
+// billing the figures read paused while nothing is refused (can_upload true), and no place then says paused
+function pausedNow(block) {
+  return block.state === 'paused' && block.can_upload !== true;
+}
+
 function toneOf(block) {
-  return block.state === 'paused' ? ' billing-bad' : block.state === 'low' ? ' billing-warn' : '';
+  return pausedNow(block) ? ' billing-bad' : block.state === 'low' ? ' billing-warn' : '';
 }
 
 function prepaidOwner(block) {
@@ -275,7 +281,7 @@ function notice(tone, inner, extra = '') {
 function noticesMarkup(block) {
   const parts = [];
   const unpaid = readBill(block.unpaid_bill);
-  if (block.state === 'paused') {
+  if (pausedNow(block)) {
     let inner = `<b>${escapeHtml(PAUSED_HEAD)}</b>`;
     if (block.paused === 'funds') {
       inner += ` ${escapeHtml(PAUSED_FUNDS)} ${prepaidOwner(block)
@@ -291,8 +297,8 @@ function noticesMarkup(block) {
       prepaidOwner(block) ? '<a href="#billing" data-billing-act="add-funds">Add funds</a>' : escapeHtml(ASK_FUNDS)}`;
     parts.push(notice('warn', inner, ' data-billing-notice="low"'));
   }
-  if (block.state !== 'paused' && unpaid && unpaid.state !== 'paid') {
-    parts.push(notice('warn', escapeHtml(unpaidText(unpaid)), ' data-billing-notice="bill"'));
+  if (!pausedNow(block) && unpaid && unpaid.state !== 'paid') {
+    parts.push(notice('warn', escapeHtml(unpaidText(unpaid, block.state === 'paused')), ' data-billing-notice="bill"'));
   }
   const inUse = inUseText(block);
   if (inUse) {
@@ -304,11 +310,12 @@ function noticesMarkup(block) {
 
 // The sidebar's line, linking to the Billing view
 function lineMarkup(block) {
+  const paused = pausedNow(block);
   let words;
-  if (block.state === 'paused' && block.paused === 'bill_overdue') words = '<b>Uploads paused</b>: a monthly bill is unpaid';
-  else if (block.method === 'monthly') words = block.state === 'paused' ? '<b>Uploads paused</b>' : `Pay as you go, ${figure('price', block.price_cents)} a document`;
+  if (paused && block.paused === 'bill_overdue') words = '<b>Uploads paused</b>: a monthly bill is unpaid';
+  else if (block.method === 'monthly') words = paused ? '<b>Uploads paused</b>' : `Pay as you go, ${figure('price', block.price_cents)} a document`;
   else {
-    const left = block.state === 'paused' ? 'no upload possible' : documentsText(block.documents_left);
+    const left = paused ? 'no upload possible' : documentsText(block.documents_left);
     words = `${figure('available', block.available_cents)} available${left ? `, ${escapeHtml(left)}` : ''}`;
   }
   return `<a class="billing-line${toneOf(block)}" href="#billing" data-billing-state="${escapeHtml(block.state)}">${words}</a>`;
@@ -317,7 +324,7 @@ function lineMarkup(block) {
 // The upload dialog's price line, or - while the server says uploads are paused - why, with its figures
 function priceMarkup(block) {
   const price = money(block.price_cents);
-  if (block.state === 'paused') {
+  if (pausedNow(block)) {
     let inner = '<b>Uploads are paused.</b>';
     if (block.paused === 'funds') {
       inner += ` What is available is ${figure('available', block.available_cents)}, and the price of one document is `

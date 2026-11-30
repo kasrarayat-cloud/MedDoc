@@ -440,7 +440,35 @@ test('"Using credit: $X of $Y" shows while the server\'s credit in use is above 
 test('the sidebar line says what the server says: available and documents, pay as you go, or paused', () => {
   assert.equal(billing.lineMarkup(block()), '<a class="billing-line" href="#billing" data-billing-state="ok"><b class="billing-figure" data-billing-figure="available">$48.00</b> available, 6 documents</a>');
   assert.equal(billing.lineMarkup(monthly()), '<a class="billing-line" href="#billing" data-billing-state="ok">Pay as you go, <b class="billing-figure" data-billing-figure="price">$8.00</b> a document</a>');
-  assert.match(billing.lineMarkup(block({ available_cents: -400, documents_left: 0, state: 'paused', paused: 'funds' })), />−\$4\.00<\/b> available, no upload possible</);
+  assert.match(billing.lineMarkup(block({ available_cents: -400, documents_left: 0, state: 'paused', paused: 'funds', can_upload: false })), />−\$4\.00<\/b> available, no upload possible</);
+});
+
+test('under the installer\'s "record" billing the figures read paused while uploads are admitted: no place says paused', () => {
+  // "record" writes every row and refuses nothing: the server's state reads paused while can_upload says an upload is
+  // admitted (CB-r1-0-4, CB-r1-2-2). A pause is drawn only while the server's can_upload is false
+  const textOf = markup => markup.replace(/<[^>]*>/g, ' ');
+  // a new practice that used its $16.00 limit on two documents, as the server serves it under record
+  const funds = block({ state: 'paused', paused: 'funds', balance_cents: -1600, held_cents: 0, credit_used_cents: 1600, available_cents: 0, documents_left: 0, can_upload: true });
+  const bills = monthly({ state: 'paused', paused: 'bill_overdue', can_upload: true,
+    unpaid_bill: bill({ period: '2026-09-01', documents: 1, amount_cents: 800, state: 'overdue', due_on: '2026-10-15', pauses_on: '2026-10-30' }) });
+  for (const canAct of [true, false]) {
+    for (const one of [{ ...funds, can_act: canAct }, { ...bills, can_act: canAct }]) {
+      const drawn = billing.SLOTS.map(name => billing.slotMarkup(name, one)).join('\n');
+      assert.doesNotMatch(textOf(drawn), /paused|no upload possible|Add funds in Billing first|If it is still unpaid/i, JSON.stringify(one));
+      assert.doesNotMatch(drawn, /billing-bad/, JSON.stringify(one));
+    }
+  }
+  assert.equal(billing.lineMarkup(funds), '<a class="billing-line" href="#billing" data-billing-state="paused"><b class="billing-figure" data-billing-figure="available">$0.00</b> available, 0 documents</a>');
+  assert.match(billing.priceMarkup(funds), /^<p class="billing-price"><b>The price of this document is \$8\.00\.<\/b> It is held when you upload, .* Available: <b class="billing-figure" data-billing-figure="available">\$0\.00<\/b>, not enough for one document\. <span data-billing-figure="in-use">Using credit: \$16\.00 of \$16\.00\.<\/span><\/p>$/);
+  assert.equal(billing.noticesMarkup(bills), '<div class="billing-notice billing-warn" data-billing-notice="bill"><p>The bill for September 2026, $8.00, was due on 15 October 2026.</p></div>');
+  // the same figures with can_upload false (as "enforce" serves them) draw every pause
+  const refusedFunds = { ...funds, can_upload: false };
+  assert.match(billing.lineMarkup(refusedFunds), /billing-line billing-bad.*no upload possible/);
+  assert.match(billing.noticesMarkup(refusedFunds), /data-billing-notice="paused"/);
+  assert.match(billing.priceMarkup(refusedFunds), /<b>Uploads are paused\.<\/b>/);
+  const refusedBills = { ...bills, can_upload: false };
+  assert.match(billing.lineMarkup(refusedBills), /<b>Uploads paused<\/b>: a monthly bill is unpaid/);
+  assert.match(billing.noticesMarkup(refusedBills), /data-billing-notice="paused".*The bill for September 2026, \$8\.00, was due on 15 October 2026\./);
 });
 
 test('the upload price line names the price, how it is paid, and the server\'s figures', () => {
