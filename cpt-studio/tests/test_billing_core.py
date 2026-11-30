@@ -977,6 +977,49 @@ class SplitRefundBillTests(BillingCase):
             self.assertEqual(self.figs().balance_cents, 200)
 
 
+# --- two practices: each reads, spends, is billed and pays from its own rows (refutation BC-r1-3-4) ---------------------
+
+class TwoPracticesTests(BillingCase):
+    """Every other money test builds one practice with billing rows, so dropping the account filter from the ledger's
+    sums or from the holds survived the whole suite: one practice could spend, be billed for, or be refused on
+    another's money."""
+
+    def second(self):
+        other = f.workspace('Synthetic second billing practice')
+        return other, f.member(other, role=models.Membership.OWNER), f.member(other)
+
+    def test_each_practice_reads_and_spends_only_its_own_balance_and_holds(self):
+        other, _owner, colleague = self.second()
+        self.upload(colleague, other), self.upload(colleague, other)  # the second practice holds its $16 of credit
+        self.upload()  # the first practice's own $16 of credit admits it, whatever the second holds
+        self.bonus(8000)
+        for ws, expected in ((self.ws, (8000, 800, 1600, 8800, None)), (other, (0, 1600, 1600, 0, 'funds'))):
+            for current in (billing.figures(self.account(ws)), billing.figures_for(ws)[1]):
+                with self.subTest(practice=ws.name):
+                    self.assertEqual((current.balance_cents, current.held_cents, current.credit_limit_cents,
+                                      current.available_cents, current.paused), expected)
+        with self.assertRaises(billing.Refused):  # never on the first practice's money
+            self.upload(colleague, other)
+
+    def test_each_monthly_practice_is_billed_and_paid_on_its_own_bill(self):
+        other, owner, colleague = self.second()
+        self.monthly()
+        billing.change_method(billing.account_for(other, create=True), method=billing.MONTHLY, by=owner)
+        documents = [self.upload(), self.upload(colleague, other), self.upload(colleague, other)]
+        with now_at(2026, 11, 20, 12):
+            for enc in documents:
+                self.end(enc, Round.DONE)
+        with now_at(2026, 12, 1, 0, 1):
+            self.assertEqual(billing.sweep()['bills_closed'], 2)
+            self.assertEqual([billing.bills(self.account(ws))[0][1:3] for ws in (self.ws, other)],
+                             [(1, 800), (2, 1600)])
+            self.assertEqual(sorted(models.MonthlyBill.objects.values_list('documents', 'amount_cents')),
+                             [(1, 800), (2, 1600)])
+            payment = self.pay(2000)
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts],
+                         [(800, date(2026, 11, 1)), (1200, None)])
+
+
 # --- the figures' budget and the ledger's pages -------------------------------------------------------------------------
 
 class FiguresAndLedgerTests(BillingCase):
