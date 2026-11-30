@@ -923,8 +923,9 @@ function createBilling({ registry, document: page, location: address, Observer, 
     const request = answer.body?.funds_request;
     const confirmed = (answer.status === 201 || answer.status === 200) && readRequest(request) !== null
       && typeof answer.body?.message === 'string' && answer.body.message.trim() !== '';
-    // the key reached a request already answered (sent again after its answer was lost, once CPT Studio recorded its
-    // payment): no new request was made, and the member is told so; the next Send is a new request
+    // a confirmation names the request made - unless the key reached one already answered (sent again after its answer
+    // was lost, once CPT Studio recorded its payment): then no request was made, the member is told so below
+    // (ANSWERED_TEXT), and the next Send is a new request
     if (confirmed && request.answered !== true) {
       forgetKeys();
       funds.chosen = null;
