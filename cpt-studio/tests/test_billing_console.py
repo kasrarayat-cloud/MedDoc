@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import html
 import io
+import json
 import re
 import threading
 import time
@@ -260,6 +261,27 @@ class AccountTests(ConsoleCase):
         self.assertNotIn('never sees who asked', page)
         self.assertIn("Who asked is not shown there, but it is recorded in the practice's audit trail, which the "
                       'practice receives with its data at the end of its contract.', page)
+
+    def test_the_page_says_what_of_each_act_the_practice_reads(self):
+        # round 2, BS-r2-0-1 (K22): the practice reads a bonus and a refund with their reason (CONTRACT J2: the reason's
+        # sentence), a payment with how it was received, and a credit limit with its new limit - never the limit's
+        # reason, which is written for the operator ('Its payments were late') - so the page says exactly that
+        self.assertBack(self.act('credit-limit', **limit_form()), 'done', 'credit_limit')
+        self.assertBack(self.act('bonus', **bonus_form()), 'done', 'bonus')
+        ledger = self.owner_client.get('/api/billing').json()['ledger']
+        text = self.owner_client.get('/api/billing/activity.csv').content.decode('utf-8')
+        detail = {row['kind']: row['detail'] for row in ledger}
+        self.assertEqual(detail[billing.CREDIT_LIMIT_CHANGED], billing_api.LIMIT_SET.format(amount='$40.00'))
+        self.assertIn(billing.BONUS_REASONS['service_down'], detail[billing.BONUS])
+        for reason in billing.CREDIT_LIMIT_REASONS.values():
+            with self.subTest(reason=reason):
+                self.assertNotIn(reason, json.dumps(ledger))
+                self.assertNotIn(reason, text)
+        page = self.page()
+        self.assertIn('The practice sees each act in its own account activity as CPT Studio\'s, never with your name - '
+                      'a bonus or a refund with its reason, a payment with how it was received, and a credit limit with '
+                      'its new limit but not its reason.', page)
+        self.assertNotIn("with its reason and as CPT Studio's", page)
 
     def test_a_later_page_follows_the_cursor_and_an_unreadable_one_shows_the_newest(self):
         account = self.account()
