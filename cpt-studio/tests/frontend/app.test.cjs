@@ -50,114 +50,8 @@ function render(doc, extra = {}) {
 }
 
 // --- a small DOM over the page's own markup: tag, #id, .class, [attr], [attr="value"], descendant and child ---------
-
-const VOID = new Set(['area', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#x60;': '`' };
-const decode = value => value.replace(/&(?:amp|lt|gt|quot|#x27|#x60);/g, entity => ENTITIES[entity]);
-
-class El {
-  constructor(tag, attrs, parent) {
-    this.tag = tag;
-    this.attrs = attrs;
-    this.parent = parent;
-    this.children = [];
-  }
-
-  get text() { return this.children.map(child => (typeof child === 'string' ? child : child.text)).join(''); }
-
-  attr(name) { return Object.hasOwn(this.attrs, name) ? this.attrs[name] : null; }
-
-  * walk() {
-    for (const child of this.children) {
-      if (child instanceof El) {
-        yield child;
-        yield* child.walk();
-      }
-    }
-  }
-
-  all(selector) {
-    const parsed = selectorSteps(selector);
-    return [...this.walk()].filter(el => matchSteps(el, parsed));
-  }
-
-  one(selector) { return this.all(selector)[0] || null; }
-}
-
-function compound(part) {
-  const out = { tag: null, id: null, classes: [], attrs: [] };
-  let rest = part;
-  const tag = /^[a-z][a-z0-9-]*/i.exec(rest);
-  if (tag) {
-    out.tag = tag[0].toLowerCase();
-    rest = rest.slice(tag[0].length);
-  }
-  while (rest) {
-    let m;
-    if ((m = /^#([\w-]+)/.exec(rest))) out.id = m[1];
-    else if ((m = /^\.([\w-]+)/.exec(rest))) out.classes.push(m[1]);
-    else if ((m = /^\[([\w-]+)(?:="([^"]*)")?\]/.exec(rest))) out.attrs.push([m[1], m[2]]);
-    else throw new Error(`selector part not understood: ${rest}`);
-    rest = rest.slice(m[0].length);
-  }
-  return out;
-}
-
-function selectorSteps(selector) {
-  const out = [];
-  let combinator = ' ';
-  for (const token of selector.trim().replace(/\s*>\s*/g, ' > ').split(/\s+/)) {
-    if (token === '>') {
-      combinator = '>';
-      continue;
-    }
-    out.push([combinator, compound(token)]);
-    combinator = ' ';
-  }
-  return out;
-}
-
-function matchCompound(el, part) {
-  if (part.tag && el.tag !== part.tag) return false;
-  if (part.id && el.attrs.id !== part.id) return false;
-  const classes = (el.attrs.class || '').split(/\s+/);
-  if (part.classes.some(name => !classes.includes(name))) return false;
-  return part.attrs.every(([name, value]) => Object.hasOwn(el.attrs, name) && (value === undefined || el.attrs[name] === value));
-}
-
-function matchSteps(el, parsed, index = parsed.length - 1) {
-  const [combinator, part] = parsed[index];
-  if (!(el instanceof El) || el.tag === '#root' || !matchCompound(el, part)) return false;
-  if (index === 0) return true;
-  if (combinator === '>') return matchSteps(el.parent, parsed, index - 1);
-  for (let up = el.parent; up; up = up.parent) if (matchSteps(up, parsed, index - 1)) return true;
-  return false;
-}
-
-function dom(html) {
-  const root = new El('#root', {}, null);
-  let node = root;
-  const token = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/g;
-  for (const m of html.matchAll(token)) {
-    if (m[5] !== undefined) {
-      node.children.push(decode(m[5]));
-      continue;
-    }
-    const tag = m[2].toLowerCase();
-    if (m[1]) {
-      let open = node;
-      while (open && open.tag !== tag) open = open.parent;
-      if (open && open.parent) node = open.parent;
-      continue;
-    }
-    const attrs = {};
-    for (const a of m[3].matchAll(/([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) attrs[a[1].toLowerCase()] = decode(a[2] ?? a[3] ?? a[4] ?? '');
-    const el = new El(tag, attrs, node);
-    node.children.push(el);
-    if (!VOID.has(tag) && !m[4]) node = el;
-  }
-  return root;
-}
+// (tests/frontend/mini_dom.cjs, shared with the structural hook reader)
+const { El, selectorSteps, matchSteps, dom } = require('./mini_dom.cjs');
 
 // --- what a customer surface must never carry ------------------------------------------------------------------------
 
@@ -9202,47 +9096,8 @@ test('I1-13 (session-0): an app tab acts on what those pages say as on another t
 // force, one withdrawn, a passage chosen earlier, the corrected date of service. Every other fixture carries the keys
 // empty, and with them the page is release 2's.
 
-const R3_FOUND = 'f9800000-0000-4000-8000-000000000001';
-const R3_CONFLICT = 'f9800000-0000-4000-8000-000000000002';
-const R3_IN_FORCE = 'f9800000-0000-4000-8000-000000000003';
-const R3_WITHDRAWN = 'f9800000-0000-4000-8000-000000000004';
-const R3_CHOSEN = 'f9800000-0000-4000-8000-000000000005';
-const R3_PASSAGE = 'A 12 mm pedunculated polyp in the descending colon was removed.';
-const R3_READING = 'The polyp was removed; the note does not say with what.';
-const R3_PLANNED = 'Upper endoscopy was planned but is not recorded as performed.';
-const R3_CECUM = 'The colonoscope was advanced to the cecum.';
-const R3_HOLD = 'Answers found in the document are paused; answer the question yourself.';
-const r3Choice = passage => `The document says: «${passage}»`;
-
-function r3Diagnosis(line, letter, code, extra = {}) {
-  return { line, letter, code, title: 'A synthetic official title', status: 'ready', status_label: 'Ready for approval', reason: 'Stated by the provider.',
-    second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: R3_PASSAGE, page: null }],
-    reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-11-05).', checked_on_read: false },
-    decision: null, allowed_actions: ['approve', 'reject'], ...extra };
-}
-
-function r3Doc() {
-  const doc = clone(fixture('encounter-awaiting-answer.json'));
-  const [first, second] = doc.questions;
-  first.found = { id: R3_FOUND, state: 'found', reading: R3_READING, quotes: [{ text: R3_PASSAGE, page: null }], options: [] };
-  second.found = { id: R3_CONFLICT, state: 'conflicting', reading: null, quotes: [{ text: R3_PLANNED, page: null }, { text: R3_CECUM, page: null }],
-    options: [{ text: R3_PLANNED, page: null, choice: r3Choice(R3_PLANNED) }, { text: R3_CECUM, page: null, choice: r3Choice(R3_CECUM) }] };
-  doc.diagnoses = [r3Diagnosis('D1', 'A', 'K63.5'), r3Diagnosis('D2', 'B', 'Z12.11')];
-  doc.codes[0].diagnoses = [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D2', code: 'Z12.11' }];
-  doc.codes[0].second_check_diagnoses = [{ letter: 'B', line: 'D2', code: 'Z12.11' }, { letter: null, line: 'D9', code: null }];
-  doc.codes[1].reference = { text: 'Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.' };
-  doc.answers = [
-    { question: 'Was a biopsy taken?', answer: '', by: 'Reviewer', at: '2026-11-20T09:00:00Z', kind: 'found', id: R3_IN_FORCE,
-      quotes: [{ text: R3_PASSAGE, page: null }], reading: 'A biopsy was taken.', withdrawn: null, can_change: true },
-    { question: 'How many polyps?', answer: '', by: 'CPT Studio', at: '2026-11-20T09:01:00Z', kind: 'found', id: R3_WITHDRAWN,
-      quotes: [{ text: R3_CECUM, page: null }], reading: 'Two.', withdrawn: '2026-11-22T10:00:00Z', can_change: true },
-    { question: 'Which site?', answer: r3Choice(R3_CECUM), by: 'Reviewer', at: '2026-11-20T09:02:00Z', kind: 'chosen', id: R3_CHOSEN,
-      quotes: [{ text: R3_CECUM, page: null }], reading: null, withdrawn: null, can_change: false },
-  ];
-  doc.service_date_corrected = { date: '2026-11-06', by: 'Owner', at: '2026-11-21T09:00:00Z' };
-  doc.can_correct_date = true;
-  return doc;
-}
+// (tests/frontend/r3_document.cjs, shared with the structural hook reader)
+const { R3_FOUND, R3_CONFLICT, R3_IN_FORCE, R3_WITHDRAWN, R3_CHOSEN, R3_PASSAGE, R3_READING, R3_PLANNED, R3_CECUM, R3_HOLD, r3Choice, r3Diagnosis, r3Doc } = require('./r3_document.cjs');
 
 test('R3: the release-3 document matches the contract, and with the keys empty every fixture draws as release 2 did', () => {
   assert.deepEqual(contractProblems(r3Doc(), CONTRACT.encounter, 'r3'), []);

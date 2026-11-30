@@ -876,6 +876,37 @@ def own_missing(made, corpus, selector):
     return missing
 
 
+# Round 1's CU-r1-0-2: the part reader above sees every tag, id, class and attribute somewhere in the files, never on one
+# element or through a combinator, so a structural break passed it. tests/frontend/hooks_drawn.cjs matches each
+# selector structurally against the pages app.js and the templates draw. What it finds on no page is exactly this set:
+# nodes made at run time - the pdf.js viewer's (its pages, text layer, marks, overprint copies and canvas, and the
+# framed mode its dataset sets), a modal dialog's [open] (showModal), and two made by DOM calls (filterRows' #searchEmpty,
+# showQuote's .selected). A hook newly drawn nowhere, or one of these drawn after all, changes the set and fails.
+RUN_TIME_SELECTORS = {
+    '#documentViewer .pdf-page[data-page="${number}"]', '#documentViewer .pdf-page[data-page="${wanted}"]',
+    '#documentViewer .pdf-page[data-page="${wanted}"] .pdf-text', '#documentViewer[data-mode="frame"] iframe', '.pdf-page',
+    '.pdf-page[data-page]', '.pdf-text', '.pdf-text .pdf-mark, .pdf-text mark', 'mark.pdf-mark[data-occurrence]',
+    'span[data-overprint="1"]', 'canvas', '[data-mode=frame]',
+    '#exportDialog[open]', '#reviewDialog[open]', '#uploadDialog[open]', 'dialog[open]',
+    '#searchEmpty', '.selected',
+}
+
+
+def drawn_hooks(test, selectors, app=None, templates=None):
+    """tests/frontend/hooks_drawn.cjs over `selectors` (and a copy of app.js and of the templates, for a control):
+    {'pages', 'elements', 'missing', 'unreadable'}."""
+    node = shutil.which('node')
+    if node is None:
+        test.skipTest('node is not installed; the structural hook reader needs it')
+    command = [node, str(ROOT / 'tests' / 'frontend' / 'hooks_drawn.cjs')]
+    command += ['--app', str(app)] if app else []
+    command += ['--templates', str(templates)] if templates else []
+    result = subprocess.run(command, input=json.dumps({'selectors': sorted(selectors)}), cwd=ROOT, capture_output=True,
+                            text=True, timeout=120, check=False)
+    test.assertEqual(result.returncode, 0, result.stderr[-3000:])
+    return json.loads(result.stdout)
+
+
 @override_settings(STORAGES=PLAIN_STATIC)
 class ReleaseFourShellTests(SimpleTestCase):
     def render_index(self):
@@ -894,6 +925,42 @@ class ReleaseFourShellTests(SimpleTestCase):
                          'form.login-form button[type="submit"]', '[data-action="send-changes"][data-place="date"]'} <= walk)
         self.assertTrue({'#billingLine', '#overviewBilling', '#uploadPrice', 'section.progress-panel[data-phase]'} <= contract)
         self.assertEqual(missing_hooks(walk | contract, self.page_files()), [])
+        # and structurally (CU-r1-0-2): each selector on the pages drawn, its parts on one element, each step kept
+        drawn = drawn_hooks(self, walk | contract)
+        self.assertEqual(drawn['unreadable'], [])
+        self.assertGreater(drawn['pages'], 30)  # the shell with each view, the sign-in page, every fixture's review
+        self.assertEqual(set(drawn['missing']), RUN_TIME_SELECTORS)
+
+    def test_the_structural_reader_sees_a_hook_drawn_in_the_wrong_shape(self):
+        # the control (CU-r1-0-2): three breaks the part reader passes - every tag, id, class and attribute still drawn
+        # somewhere - each reported by the structural reader as the walk would meet it: the codes list drawn as a div
+        # (walk.cjs 'ol#codesList > li.code-row'), the review heading's items as divs ('.review-meta > span', "Coding
+        # review N"), and the sign-in button moved out of its form ('form.login-form button[type="submit"]')
+        walk = walk_selectors(WALK.read_text(encoding='utf-8'))
+        contract = contract_selectors(UX.read_text(encoding='utf-8'))
+        sources = {'app.js': STATIC / 'app.js', 'index.html': TEMPLATES / 'index.html', 'login.html': TEMPLATES / 'login.html'}
+        script = sources['app.js'].read_text(encoding='utf-8')
+        codes = next(line for line in script.splitlines(True) if '<ol id="codesList"' in line)
+        meta = next(line for line in script.splitlines(True) if 'return [`<span>${stateBadge(doc?.state, doc?.state_label)}</span>`' in line)
+        breaks = [
+            ('app.js', codes, codes.replace('<ol id="codesList"', '<div id="codesList"').replace("join('')}</ol>`", "join('')}</div>`"),
+             {'ol#codesList', 'ol#codesList > li.code-row', 'ol#codesList > li.code-row[data-line][data-code][data-status]'}),
+            ('app.js', meta, meta.replace('<span>', '<div>').replace('</span>', '</div>'), {'.review-meta > span'}),
+            ('login.html', '      <button class="button primary" type="submit">Sign in</button>\n    </form>\n',
+             '    </form>\n      <button class="button primary" type="submit">Sign in</button>\n', {'form.login-form button[type="submit"]'}),
+        ]
+        for name, old, new, expected in breaks:
+            with self.subTest(expected=sorted(expected)), tempfile.TemporaryDirectory() as scratch:
+                texts = {file: path.read_text(encoding='utf-8') for file, path in sources.items()}
+                self.assertEqual(texts[name].count(old), 1)
+                self.assertNotEqual(old, new)
+                texts[name] = texts[name].replace(old, new)
+                for file, text in texts.items():
+                    (Path(scratch) / file).write_text(text, encoding='utf-8')
+                self.assertIn(new, (Path(scratch) / name).read_text(encoding='utf-8'), 'the break is applied')
+                self.assertEqual(missing_hooks(walk | contract, '\n'.join(texts.values())), [], 'the part reader passes it')
+                found = drawn_hooks(self, walk | contract, app=Path(scratch) / 'app.js', templates=scratch)
+                self.assertEqual(set(found['missing']) - RUN_TIME_SELECTORS, expected)
 
     def test_the_hook_reader_sees_a_hook_the_page_does_not_draw(self):
         # the control: hooks no file draws are each reported, a value of a known attribute included

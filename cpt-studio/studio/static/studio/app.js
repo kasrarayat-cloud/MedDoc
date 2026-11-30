@@ -5868,7 +5868,7 @@ if (typeof module === 'object' && module.exports) {
     CHOSEN_LABEL, CORRECT_DATE, SEND_CHANGES, CODE_CHARS, uiState,
     // release 4
     routeTitle, themeCookie, listHeader, nextSort, listAddress, queueBody, stateTiles, finishedMarkup, stateFilter,
-    tally, reviewBar, drawStateTiles, showView, appendRows, loadFinished, setListView, effectiveTheme, toggleTheme,
+    tally, reviewBar, drawStateTiles, showView, drawListMore, appendRows, loadFinished, setListView, effectiveTheme, toggleTheme,
     startTheme, setPasteMode, downloadBundle, jumpTo, apiPath, registryApi, notifySession, onSession, registerView, slot, confirmAsk, registry,
     STATE_TILES, QUEUE_GROUPS, FINISHED_URL, LIST_SORTS, SORT_COLUMNS, THEME_COOKIE, SLOTS, DESCRIPTOR_NOTE, DESCRIPTOR_LABEL,
     REASON_LABEL, NO_DIAGNOSES, DX_ORDER, DATE_NOTICE, NARROW, LIST_HEADER,
