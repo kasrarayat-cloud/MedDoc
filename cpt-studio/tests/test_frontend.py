@@ -1282,6 +1282,49 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
         # the control: the reader sees the design's sticky rule
         self.assertEqual(css_rules('.review-bar{position:sticky;bottom:12px;z-index:5}')[0][2]['position'], 'sticky')
 
+    def test_a_ticked_box_and_a_controls_edge_stand_three_to_one_in_every_theme(self):
+        # CU-r2-1-2 (WCAG 2.2 SC 1.4.11): a ticked checkbox or a chosen radio is painted in its accent colour, so the accent
+        # stands 3:1 from the ground it sits on in every theme - forest on the dark --soft was 1.35:1 (1.16:1 hovered), the
+        # box's outline gone; a field's and the theme switch's edge likewise from the page, its own fill and the switch's
+        # track - the owner's --edge on the light canvas was 2.84:1
+        tokens = css_tokens(self.css)
+
+        def channels(colour):
+            colour = colour.lstrip('#')
+            colour = ''.join(part * 2 for part in colour) if len(colour) == 3 else colour
+            return [int(colour[index:index + 2], 16) for index in (0, 2, 4)]
+
+        def value(theme, expression):
+            # var(--x), or color-mix(in srgb, var(--a) P%, var(--b)) as a browser mixes it (per channel, in sRGB)
+            plain = re.fullmatch(r'var\((--[\w-]+)\)', expression.strip())
+            if plain:
+                return tokens[theme][plain.group(1)]
+            mix = re.fullmatch(r'color-mix\(in srgb,\s*var\((--[\w-]+)\)\s+(\d+)%,\s*var\((--[\w-]+)\)\)', expression.strip())
+            self.assertIsNotNone(mix, expression)
+            share = int(mix.group(2)) / 100
+            pairs = zip(channels(tokens[theme][mix.group(1)]), channels(tokens[theme][mix.group(3)]))
+            return '#' + ''.join(f'{round(first * share + second * (1 - share)):02x}' for first, second in pairs)
+
+        def rule(selector):
+            found = [declared for block, written, declared in self.rules if block == '' and written == selector]
+            self.assertEqual(len(found), 1, selector)
+            return found[0]
+
+        field = 'input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea'
+        checks = [('.check-label input', rule('.check-label input')['accent-color'], [re.fullmatch(r'var\((--[\w-]+)\)', rule('.check-label')['background']).group(1)]),
+                  ('.found-option input', rule('.found-option input')['accent-color'], ['--paper']),  # the questions' card
+                  ('.theme-switch', re.fullmatch(r'1px solid (.+)', rule('.theme-switch')['border']).group(1), ['--canvas', '--soft']),
+                  (field, re.fullmatch(r'1px solid (.+)', rule(field)['border']).group(1), ['--canvas', '--paper'])]
+        for selector, colour, grounds in checks:
+            for theme in tokens:
+                for ground in grounds:
+                    with self.subTest(selector=selector, theme=theme, ground=ground):
+                        self.assertGreaterEqual(round(contrast(value(theme, colour), tokens[theme][ground]), 2), 3.0, colour)
+        # the controls: the measured failing pairs, and a mix as the verifier measured it in Chromium (light, 85%)
+        self.assertEqual(round(contrast('#183d35', '#19231f'), 2), 1.35)
+        self.assertEqual(round(contrast('#8a958c', '#f5f5ef'), 2), 2.84)
+        self.assertEqual(value('light', 'color-mix(in srgb,var(--edge) 85%,var(--ink))'), '#7a857d')
+
 
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):
