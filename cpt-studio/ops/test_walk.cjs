@@ -4176,17 +4176,26 @@ function j3Csv(ledger) {
 // `ledger(state)` gives at that moment, the CSV that ledger as J3 writes it (or `csv(state)`); the page's readers
 // answer `view` (readBillingDom) and `drawn` (billingViewDrawn). `anonymous` and `door` are main()'s two request
 // contexts, answering as the operator gate's positive control expects. `noBillingKey`: the session serves no billing key.
+// Round 3 of lane RL (RL-r3-0-0): J2 paged as the server pages it - newest first, STAND_IN_PAGE rows a page, `next` the
+// cursor of the page after (null on the last), `?before=<cursor>` that page - every cursor read kept in `s.reads` (null
+// for a first page) and every billing read and send, in order, in `s.log`; the encounter carries its upload time
+// (`created`) and its round's served times (`times(s)`: by default a round finished an hour ago; null serves none) and
+// its round 1 the `phase` given.
 const STAND_IN_ID = '11111111-2222-4333-8444-555555555555';
+const STAND_IN_PAGE = 50;  // J2's LEDGER_PAGE (lane BC's billing.py)
+const STAND_IN_CREATED = '2026-11-30T00:30:00Z';  // the stand-in document's upload: before every row charged(n) writes
+const anHourAgo = () => ({ finished_at: new Date(Date.now() - 3600000).toISOString(), server_time: new Date().toISOString() });
 function standInServer({ billing = billingBlock({ balance_cents: 800, available_cents: 2400, documents_left: 3, state: 'ok' }),
   ledger = () => [], csv = null, view = { menu: true, line: '$16.00 available, 2 documents', text: 'Billing · Account activity · Document Synthetic walk note -$8.00' },
-  drawn = true, noBillingKey = false } = {}) {
+  drawn = true, noBillingKey = false, created = STAND_IN_CREATED, times = anHourAgo, phase = 'done' } = {}) {
   const base = 'http://127.0.0.1:9';
   const admin = 'http://127.0.0.2:9';
   const title = 'Synthetic walk note';
   const question = { id: 'q1', text: 'Was a polyp removed?' };
-  const s = { round: 1, typed: null, url: `${base}/`, gets: [], posts: [], contexts: 0 };
+  const s = { round: 1, typed: null, url: `${base}/`, gets: [], posts: [], contexts: 0, reads: [], log: [] };
   const encounter = () => {
-    const common = { id: STAND_IN_ID, title, progress: { phase: 'done', busy: false }, codes: [], diagnoses: [] };
+    const common = { id: STAND_IN_ID, title, created_at: created,
+      progress: { phase: s.round === 1 ? phase : 'done', busy: false, ...(times ? times(s) : {}) }, codes: [], diagnoses: [] };
     if (s.round === 1) return { ...common, round: { number: 1, trigger: 'upload' }, questions: [{ ...question }], answers: [] };
     return { ...common, round: { number: s.round, trigger: 'answers' }, questions: [],
       answers: [{ kind: 'practice', question: question.text, answer: s.typed }] };
@@ -4207,7 +4216,15 @@ function standInServer({ billing = billingBlock({ balance_cents: 800, available_
     if (where === '/api/session') return reply(200, session(), to);
     if (where === `/api/encounters/${STAND_IN_ID}`) return reply(200, encounter(), to);
     if (where === '/api/billing' && billed) {
-      return reply(200, { billing, ledger: ledger(s), next: null, bills: [], funds_requests: [], workspace: session().workspace.id }, to);
+      const cursor = new URL(to).searchParams.get('before');
+      s.reads.push(cursor);
+      s.log.push(`GET /api/billing${cursor === null ? '' : `?before=${cursor}`}`);
+      const start = cursor === null ? 0 : Number((/^c([0-9]+)$/.exec(cursor) || [])[1]);
+      if (!Number.isInteger(start)) return reply(400, { error: 'That is not a page of this ledger.' }, to);
+      const rows = ledger(s);
+      const next = start + STAND_IN_PAGE < rows.length ? `c${start + STAND_IN_PAGE}` : null;
+      return reply(200, { billing, ledger: rows.slice(start, start + STAND_IN_PAGE), next, bills: [], funds_requests: [],
+        workspace: session().workspace.id }, to);
     }
     if (where === '/api/billing/activity.csv' && billed) {
       return reply(200, undefined, to, { type: 'text/csv; charset=utf-8', text: csv ? csv(s) : j3Csv(ledger(s)),
@@ -4238,6 +4255,7 @@ function standInServer({ billing = billingBlock({ balance_cents: 800, available_
       if (!found) throw new Error('the stand-in page: no response matches the wait');
       const where = new URL(found.url()).pathname;
       s.posts.push(where);
+      s.log.push(where.endsWith('/answers') ? 'POST answers' : `POST ${where}`);
       if (where === '/api/encounters') s.round = 1;  // a fresh upload: its first round, done
       else if (where.endsWith('/answers')) s.round += 1;  // the answers round: a new round, done
       return found;
@@ -4333,6 +4351,120 @@ test('release 4 (round 2, RL-r2-0-1): the answers-file run judges the later roun
     { mode: 'upload' });
   assert.equal(billingStatuses(again)['billing.charge.once'], 'fail');
   assert.equal(billingStatuses(again)['billing.csv.charge'], 'fail');
+});
+
+// Round 3 of lane RL (RL-r3-0-0): ledger rows of other documents, at a moment `ms` after 2026-11-30T00:00:00Z - the
+// stand-in document was uploaded at 00:30 (STAND_IN_CREATED), charged(1) is at 01:00 and charged(2) at 02:00. `newer(n)`:
+// n other documents' charges between charged(1) and charged(2), newest first; `older(n)`: n rows from before the upload.
+const ledgerAt = ms => new Date(Date.parse('2026-11-30T00:00:00Z') + ms).toISOString();
+const otherDocument = i => `ab000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+const otherCharge = (i, at) => ledgerEntry('document_charge', otherDocument(i), { id: `fd000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+  at, document: { id: otherDocument(i), title: `Other synthetic note ${i}` } });
+const newer = n => Array.from({ length: n }, (_, i) => otherCharge(i + 1, ledgerAt(3600000 + (i + 1) * 60000))).reverse();
+const older = n => Array.from({ length: n }, (_, i) => otherCharge(1000 + i, ledgerAt(-(i + 1) * 60000)));
+const chargeOnce = record => record.checks.find(item => item.id === 'billing.charge.once') || {};
+
+test('release 4 (round 3, RL-r3-0-0): the answers-file run counts the document\'s charges on every page of J2 back to its upload, before its round and after it - the same count wanted, so a never-billable document stays uncharged and a second charge is seen wherever the first sits', async () => {
+  const run = async (label, options) => {
+    const server = standInServer(options);
+    const record = await standInVerify(server);
+    assert.deepEqual(record.rounds.map(round => round && round.number), [1, 2], `${label}: the run made its round`);
+    return { server, record, once: chargeOnce(record) };
+  };
+  // (a) uploaded while billing was off, so no row names it before the round (R4-2: never billable), and its answers
+  // round charged: round 2's "at most one" passed it
+  const a = await run('never billable, charged by its answers round', { ledger: s => (s.round >= 2 ? [charged(2)] : []) });
+  assert.equal(a.once.status, 'fail', a.once.reason);
+  assert.equal(a.once.reason, '1 charge row(s) after 2 round(s), 0 before the walk\'s round: the same wanted - later rounds are free');
+  assert.deepEqual([a.record.billing.charges, a.record.billing.charges_before], [1, 0]);
+  // the count before was read before the answers were sent
+  const firstRead = a.server.s.log.findIndex(entry => entry.startsWith('GET /api/billing'));
+  assert.ok(firstRead >= 0 && firstRead < a.server.s.log.indexOf('POST answers'), JSON.stringify(a.server.s.log));
+  // (b) charged at round 1, then charged again by the answers round while 49 newer rows of other documents put the
+  // first charge on J2's second page: round 2's one read of the first page saw only the second
+  const b = await run('a second charge, the first on page 2', { ledger: s => (s.round >= 2
+    ? [charged(2), ...newer(49), charged(1), ...older(60)] : [...newer(49), charged(1), ...older(60)]) });
+  assert.equal(b.once.status, 'fail', b.once.reason);
+  assert.match(b.once.reason, /^2 charge row\(s\) after 2 round\(s\), 1 before the walk's round: the same wanted/);
+  assert.ok(b.server.s.reads.includes('c50'), `J2's second page was read: ${JSON.stringify(b.server.s.reads)}`);
+  // no false red, and the controls that must fail
+  for (const [label, ledger, want] of [
+    ['charged once by round 1', () => [charged(1)], 'pass'],
+    ['never billable and never charged', () => [], 'pass'],
+    ['the first charge beyond page 1 before the round and after it', () => [...newer(50), charged(1), ...older(60)], 'pass'],
+    ['the first charge moved from page 1 to page 2 during the round, no new charge', s => (s.round >= 2
+      ? [...newer(50), charged(1), ...older(60)] : [...newer(49), charged(1), ...older(60)]), 'pass'],
+    ['both charges on page 1', s => (s.round >= 2 ? [charged(2), charged(1)] : [charged(1)]), 'fail'],
+    ['two charges before the walk\'s round', () => [charged(2), charged(1)], 'fail']]) {
+    const { once } = await run(label, { ledger });
+    assert.equal(once.status, want, `${label}: ${once.reason}`);
+  }
+  assert.match((await run('two before', { ledger: () => [charged(2), charged(1)] })).once.reason,
+    /^2 charge row\(s\) named the document before the walk's round: at most one wanted$/);
+  // J2 is read back only to the document's upload: a page that ends on a row older than it is the last one read
+  const stop = await run('rows older than the upload follow', { ledger: () => [charged(1), ...older(200)] });
+  assert.equal(stop.once.status, 'pass', stop.once.reason);
+  assert.deepEqual(stop.server.s.reads.filter(cursor => cursor !== null), []);
+  const second = await run('the upload\'s time on page 2', { ledger: () => [...newer(50), charged(1), ...older(200)] });
+  assert.deepEqual(second.server.s.reads.filter(cursor => cursor !== null), ['c50', 'c50']);  // once before the round, once after
+  // more than LEDGER_PAGES_MAX pages back to the upload: never read as "no row"
+  const manyRows = (walk.LEDGER_PAGES_MAX + 1) * STAND_IN_PAGE + 1;  // every one newer than the upload, newest first
+  const many = Array.from({ length: manyRows }, (_, i) => otherCharge(i + 1, ledgerAt(1800000 + (manyRows - i) * 1000)));
+  const capped = await run('more than 100 pages', { ledger: () => many });
+  assert.equal(capped.once.status, 'fail');
+  assert.equal(capped.once.reason, `GET /api/billing more than ${walk.LEDGER_PAGES_MAX} pages back to the document's upload`);
+  assert.equal(capped.server.s.reads.filter(cursor => cursor !== null).length, 2 * (walk.LEDGER_PAGES_MAX - 1));
+  // the reader alone, on the stand-in: a ledger that is no answer stops it with its status
+  const broken = standInServer({ billing: null });
+  const ctx = { base: broken.base, scan: null, hits: null, idleStays: 0 };
+  const refusedRead = await walk.documentRowsFor(broken.page, ctx, { id: STAND_IN_ID, created_at: STAND_IN_CREATED },
+    rows => rows.length > 0, 60000);  // never waited on: a status that is not 200 ends the reading at once
+  assert.deepEqual([refusedRead.rows, refusedRead.status, broken.s.reads], [[], 404, []]);
+  assert.ok(refusedRead.waited_ms < 1000, String(refusedRead.waited_ms));
+  assert.equal(walk.ledgerReadProblem(404), 'GET /api/billing answered 404');
+  assert.equal(walk.ledgerReadProblem('served no ledger'), 'GET /api/billing served no ledger');
+});
+
+test('release 4 (round 3, RL-r3-0-0): before it counts, the answers-file run waits for a first charge still on its way - while its round finished under CHARGE_WAIT_MS ago, or when the round\'s times are not served - and not for a round that ended long ago or did not finish', async () => {
+  const late = async (label, options) => {
+    const started = Date.now();
+    const server = standInServer(options);
+    const record = await standInVerify(server);
+    return { record, once: chargeOnce(record), took: Date.now() - started, label };
+  };
+  // the round finished 2 s ago by the server's clock; its charge is written 4 s after the run began
+  let t0 = Date.now();
+  const recent = await late('finished 2 s ago', { times: () => ({ finished_at: new Date(t0 - 2000).toISOString(), server_time: new Date().toISOString() }),
+    ledger: () => (Date.now() - t0 > 4000 ? [charged(1)] : []) });
+  assert.equal(recent.once.status, 'pass', recent.once.reason);
+  assert.equal(recent.record.billing.charges_before, 1);
+  assert.ok(recent.record.billing.waited_before_ms >= 4000, JSON.stringify(recent.record.billing));
+  // a not-charged row of an earlier round names it already: the wait is for its charge, not for any row
+  t0 = Date.now();
+  const notCharged = ledgerEntry('not_charged', STAND_IN_ID, { id: 'fc000000-0000-4000-8000-0000000000ee', at: '2026-11-30T00:45:00Z',
+    amount_cents: 0, balance_after_cents: 1600 });
+  const afterFailed = await late('a not-charged row first', { times: () => ({ finished_at: new Date(t0 - 2000).toISOString(),
+    server_time: new Date().toISOString() }), ledger: () => (Date.now() - t0 > 4000 ? [charged(1), notCharged] : [notCharged]) });
+  assert.equal(afterFailed.once.status, 'pass', afterFailed.once.reason);
+  assert.equal(afterFailed.record.billing.charges_before, 1);
+  // no round times served: the walk cannot tell how long ago the round ended, so it waits as the upload run does
+  t0 = Date.now();
+  const untimed = await late('no times served', { times: null, ledger: () => (Date.now() - t0 > 4000 ? [charged(1)] : []) });
+  assert.equal(untimed.once.status, 'pass', untimed.once.reason);
+  assert.equal(untimed.record.billing.charges_before, 1);
+  // a never-billable document whose round finished an hour ago: read once, no wait - and still held to none
+  const quiet = await late('finished an hour ago', { ledger: () => [] });
+  assert.equal(quiet.once.status, 'pass', quiet.once.reason);
+  assert.ok(quiet.record.billing.waited_before_ms < 1000, JSON.stringify(quiet.record.billing));
+  const quietCharged = await late('finished an hour ago, charged by the answers round', { ledger: s => (s.round >= 2 ? [charged(2)] : []) });
+  assert.equal(quietCharged.once.status, 'fail', quietCharged.once.reason);
+  // a round that did not finish, 2 s ago: no answers go to it, and nothing is waited for
+  t0 = Date.now();
+  const failedRound = await late('round 1 failed 2 s ago', { phase: 'failed', ledger: () => [],
+    times: () => ({ finished_at: new Date(t0 - 2000).toISOString(), server_time: new Date().toISOString() }) });
+  assert.deepEqual(failedRound.record.rounds.map(round => round && round.number), [1]);
+  assert.equal(failedRound.once.status, 'pass', failedRound.once.reason);
+  assert.ok(failedRound.record.billing.waited_before_ms < 1000, JSON.stringify(failedRound.record.billing));
 });
 
 // A second copy of walk.cjs whose Playwright (CPT_VERIFY_PLAYWRIGHT) is a module of this test's own: no browser; its

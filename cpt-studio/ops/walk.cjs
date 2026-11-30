@@ -3457,6 +3457,46 @@ async function billingLedgerFor(page, ctx, enc, wanted = rows => rows.length > 0
   }
 }
 
+// Release 4 (round 3 of lane RL, RL-r3-0-0; J2): every ledger row that names the document, on every page J2 serves back
+// to its upload - the first page, then each later one by its `next` cursor (`?before=<cursor>`) until a page ends on a
+// row older than the document's upload or no page follows. J2 is newest first by the row's time, and no row of a
+// document is older than its upload (a charge, a not-charged row or a refund is written after a round of it ended), so
+// no later page can name it; an upload time that cannot be read stops nothing early. Read again every POLL_MS until
+// `wanted(rows)` or `waitMs` has passed; each page scanned and held to the contract as every customer answer is
+// (getJson). {rows, status, waited_ms}: status 200, or what stopped the reading - an answer that was not 200 (its
+// status), an answer with no ledger, or more than LEDGER_PAGES_MAX pages, which is never read as "no row".
+const LEDGER_PAGES_MAX = 100;
+async function documentRowsFor(page, ctx, enc, wanted = () => true, waitMs = 0) {
+  const started = Date.now();
+  const since = Date.parse(enc?.created_at);
+  for (;;) {
+    const rows = [];
+    let status = null;
+    let where = '/api/billing';
+    for (let pages = 1; status === null; pages += 1) {
+      const answer = await getJson(page, ctx, where);
+      const ledger = Array.isArray(answer.json?.ledger) ? answer.json.ledger : null;
+      if (answer.status !== 200 || ledger === null) {
+        status = answer.status !== 200 ? answer.status : 'served no ledger';
+        break;
+      }
+      rows.push(...ledger.filter(row => isObject(row?.document) && row.document.id === enc.id));
+      const next = typeof answer.json.next === 'string' && answer.json.next !== '' ? answer.json.next : null;
+      if (next === null || (ledger.length > 0 && Date.parse(ledger[ledger.length - 1]?.at) < since)) status = 200;
+      else if (pages >= LEDGER_PAGES_MAX) status = `more than ${LEDGER_PAGES_MAX} pages back to the document's upload`;
+      else where = `/api/billing?before=${encodeURIComponent(next)}`;
+    }
+    if (status !== 200 || wanted(rows) || Date.now() - started >= waitMs) return { rows, status, waited_ms: Date.now() - started };
+    await stayIfAsked(page, ctx);
+    await new Promise(resolve => setTimeout(resolve, POLL_MS));
+  }
+}
+
+// What a ledger read that did not answer 200 says (billingLedgerFor, documentRowsFor).
+function ledgerReadProblem(status) {
+  return typeof status === 'number' ? `GET /api/billing answered ${status}` : `GET /api/billing ${status ?? 'answered nothing'}`;
+}
+
 // Runs in the page: what the Billing view shows, as a doctor sees it - whether a menu entry "Billing" that is shown links
 // to #billing, the sidebar's #billingLine, and the text of the view's own root, #billing in #main (CONTRACT D: the place
 // the page draws for registerView('billing'), which CB's view fills) - null when it is not drawn. Never #main's own
@@ -5075,6 +5115,10 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
   // Release 4 (round 2 of lane RL, RL-r2-0-3): the practice's activity CSV as it stands right before this upload, so the
   // row its charge adds is told from every row an earlier document of the same title left (billing.csv.charge)
   let csvBefore = null;
+  // Release 4 (round 3 of lane RL, RL-r3-0-0): in the answers-file mode, the document's ledger rows as they stand before
+  // the walk's round (documentRowsFor, every page back to its upload; the 'billing.before' step), which billing.later
+  // holds the charges after that round to
+  let rowsBefore = null;
   try {
     if (mode === 'answers-file') {
       // the encounter the answers file is for, as it stands: no upload, its round as served
@@ -5191,6 +5235,22 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
       record.quote_marks = made.data;
       add(made);
     });
+    if (mode === 'answers-file' && billed !== null) {
+      // Release 4 (round 3 of lane RL, RL-r3-0-0): the document's charges before the walk's round, right before its
+      // answers are sent - every page of J2 back to the upload, since a first charge pushed past the first page is still
+      // its charge (one read of the first page after the round passed a second charge so, and a never-billable document
+      // charged by its answers round as "at most one"). A first charge still on its way is waited for as the upload run
+      // waits for it (CHARGE_WAIT_MS from its round's end): while the round shown was written done less than
+      // CHARGE_WAIT_MS ago by the server's own clock, the rest of it; when its served times cannot tell, all of it; for
+      // a round that did not finish, not at all (no answers are sent to it). A read that fails records no count, and
+      // billing.later fails on it; the answers are still sent.
+      await step('billing.before', async () => {
+        const age = Date.parse(enc.progress?.server_time) - Date.parse(enc.progress?.finished_at);
+        const waitMs = enc.progress?.phase !== 'done' ? 0
+          : Number.isFinite(age) ? Math.min(CHARGE_WAIT_MS, Math.max(0, CHARGE_WAIT_MS - age)) : CHARGE_WAIT_MS;
+        rowsBefore = await documentRowsFor(page, ctx, enc, rows => rows.some(row => row.kind === 'document_charge'), waitMs);
+      });
+    }
     await step('answers', async () => {
       if (mode === 'answers-file') {
         await sendTheAnswersFile();
@@ -5385,30 +5445,47 @@ async function verifyDocument(page, ctx, sessions, doc, opts = {}) {
     // Release 4 (R4-2: later rounds are free): after every round the walk made - and after the document's page was
     // measured at 390 (the viewport step), as it always was - the document is still charged once (or, never written done,
     // not at all), and the Billing view lists it. The answers-file mode is the run that makes a document's later round
-    // (--hold-answers, then --encounter with --answers), so it is judged too (round 2 of lane RL, RL-r2-0-1): the
-    // document an earlier run uploaded is never charged a second time - at most one charge, as it was uploaded while
-    // billing was on or off (R4-2: an upload while billing was off is never billable) - and the Billing view lists it
-    // whenever the ledger names it.
+    // (--hold-answers, then --encounter with --answers), so it is judged too (round 2 of lane RL, RL-r2-0-1): the walk's
+    // round charges the document an earlier run uploaded nothing - its charges on every page of J2 back to its upload
+    // are as many after that round as the 'billing.before' step read before it, and were at most one (round 3 of lane
+    // RL, RL-r3-0-0: round 2's rule, at most one charge on the first page read after the round, passed a document never
+    // billable - R4-2: an upload while billing was off is never charged - that its answers round charged, and a second
+    // charge once the first had left that page) - and the Billing view lists it whenever the ledger's first page, which
+    // the view shows, names it.
     if (billed !== null) {
       await step('billing.later', async () => {
         const done = record.phases.includes('done');
         const read = await billingLedgerFor(page, ctx, enc, () => true);
         const rows = (read.ledger || []).filter(row => isObject(row?.document) && row.document.id === enc.id);
-        const charges = rows.filter(row => row.kind === 'document_charge').length;
-        const once = mode === 'upload' ? charges === (done ? 1 : 0) : charges <= 1;
-        if (mode === 'answers-file') {
-          record.billing = { price_cents: billed, phase: enc.progress?.phase ?? null, rows: rows.length, charges, waited_ms: read.waited_ms };
-        }
-        add(check('billing.charge.once', read.status === 200 && once, read.status !== 200 ? `GET /api/billing answered ${read.status}`
-          : `${charges} charge row(s) after ${record.rounds.length} round(s): ${mode === 'upload' ? (done ? 'one' : 'none') : 'at most one'} wanted - later rounds are free`));
+        const chargesOf = found => found.filter(row => row.kind === 'document_charge').length;
         if (mode === 'upload') {
+          const charges = chargesOf(rows);
+          add(check('billing.charge.once', read.status === 200 && charges === (done ? 1 : 0), read.status !== 200 ? `GET /api/billing answered ${read.status}`
+            : `${charges} charge row(s) after ${record.rounds.length} round(s): ${done ? 'one' : 'none'} wanted - later rounds are free`));
           // round 2 of lane RL (RL-r2-0-3): the activity CSV holds the charge the ledger holds, once, as J3 writes it
           const csvAfter = await readBillingCsv(page, ctx, ctx.scan);
           add(...billingCsvChargeChecks(ctx.session, csvBefore, csvAfter, enc, billed, done),
             ...checkScan('scan.billing.later', [...(csvBefore?.hits?.header || []), ...(csvBefore?.hits?.file || []), ...csvAfter.hits.header,
               ...csvAfter.hits.file], 'the activity CSV read around the document\'s upload'));
+        } else {
+          const after = await documentRowsFor(page, ctx, enc);
+          const charges = chargesOf(after.rows);
+          const before = rowsBefore?.status === 200 ? chargesOf(rowsBefore.rows) : null;
+          record.billing = { price_cents: billed, phase: enc.progress?.phase ?? null, rows: after.rows.length, charges, charges_before: before,
+            waited_ms: read.waited_ms, waited_before_ms: rowsBefore?.waited_ms ?? null };
+          const rounds = `${record.rounds.length} round(s)`;
+          const problem = after.status !== 200 ? ledgerReadProblem(after.status)
+            : rowsBefore === null ? 'the ledger was not read before the walk\'s round'
+              : rowsBefore.status !== 200 ? `the read before the walk's round: ${ledgerReadProblem(rowsBefore.status)}`
+                : before > 1 ? `${before} charge row(s) named the document before the walk's round: at most one wanted`
+                  : charges !== before ? `${charges} charge row(s) after ${rounds}, ${before} before the walk's round: the same wanted - later rounds are free`
+                    : null;
+          add(check('billing.charge.once', problem === null, problem
+            ?? `${charges} charge row(s) after ${rounds}, as before the walk's round - later rounds are free`));
         }
-        const listed = mode === 'upload' || rows.length ? enc : null;  // a document no ledger row names was never billable
+        // a document no row of the ledger's first page names is not in the view, which shows that page: it was never
+        // billable, or its rows left that page
+        const listed = mode === 'upload' || rows.length ? enc : null;
         add(...billingViewChecks(ctx.session, await readBillingView(page, ctx, listed), listed));
       });
     } else if (ctx.session?.billing === null) {
@@ -5641,6 +5718,8 @@ module.exports = {
   priceLineShown, VIEW_SEEN_MS,
   // round 2 of lane RL (RL-r2-0-3): J3's rows and amounts, and the CSV read around an upload
   BILLING_CSV_AMOUNT, csvAmountOf, csvRowProblems, csvCellNames, billingCsvChargeChecks, readBillingCsv,
+  // round 3 of lane RL (RL-r3-0-0): the document's rows on every page of J2 back to its upload
+  LEDGER_PAGES_MAX, documentRowsFor, ledgerReadProblem,
 };
 
 if (require.main === module) {
