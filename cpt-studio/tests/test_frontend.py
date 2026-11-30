@@ -907,6 +907,27 @@ def drawn_hooks(test, selectors, app=None, templates=None):
     return json.loads(result.stdout)
 
 
+# The page's one global scope, measured (CU-r2-0-5): app.js, then the billing script, run as two classic scripts in one
+# context. It prints how many var and function bindings the page made, the second script's refusal if any (a name
+# declared again is a SyntaxError before it runs; any error stops it), and the page's bindings whose value it replaced.
+ONE_SCOPE = r"""
+const vm = require('node:vm');
+const fs = require('node:fs');
+const [app, billing] = process.argv.slice(-2);
+const page = vm.createContext({});
+vm.runInContext(fs.readFileSync(app, 'utf8'), page, { filename: 'app.js' });
+const before = Object.getOwnPropertyNames(page).map(name => [name, page[name]]);
+let refused = null;
+try {
+  vm.runInContext(fs.readFileSync(billing, 'utf8'), page, { filename: 'billing.js' });
+} catch (error) {
+  refused = error?.name === 'SyntaxError' ? error.message : `${error?.name}: ${error?.message}`;
+}
+const replaced = before.filter(([name, value]) => !Object.is(page[name], value)).map(([name]) => name);
+console.log(JSON.stringify({ names: before.length, refused, replaced }));
+"""
+
+
 @override_settings(STORAGES=PLAIN_STATIC)
 class ReleaseFourShellTests(SimpleTestCase):
     def render_index(self):
@@ -1060,15 +1081,32 @@ class ReleaseFourShellTests(SimpleTestCase):
         # app.js and billing.js are classic scripts sharing one global scope (CONTRACT D): a top-level const, let or class
         # of one declared again by the other is a SyntaxError and that script never runs; a function declared again
         # replaces the page's own. Round 1's CU-r1-0-4 verdict found lane CB's file declaring SLOTS, UUID and six more
-        # beside app.js, so the Billing view never appeared: the page's names stay its own (NEEDS.md)
-        def top_level(source):
-            return set(re.findall(r'(?m)^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)', source))
-        page = top_level((STATIC / 'app.js').read_text(encoding='utf-8'))
-        self.assertGreater(len(page), 300)
-        self.assertTrue({'SLOTS', 'UUID', 'escapeHtml', 'setBusy', 'boot'} <= page)
-        self.assertEqual(sorted(page & top_level('const SLOTS = {};\nasync function setBusy() {}\n  const kept = 1;\n')),
-                         ['SLOTS', 'setBusy'], 'the control: a top-level name is seen, an indented one (a block of its own) is not')
-        self.assertEqual(sorted(page & top_level((STATIC / 'billing.js').read_text(encoding='utf-8'))), [])
+        # beside app.js, so the Billing view never appeared: the page's names stay its own (NEEDS.md). Round 2's CU-r2-0-5:
+        # decided by running the two scripts in one context, not by reading declarations at column 0 - a destructuring, a
+        # second declarator or an indented line at the top level declares its names all the same
+        clean = {'names': self.one_scope('')['names'], 'refused': None, 'replaced': []}
+        self.assertGreater(clean['names'], 300)  # the page's own functions were read, so a page that never ran cannot pass
+        for source, name in (('const { api, slot } = window.CPTStudio;\n', 'api'), ('  const SLOTS = {};\n', 'SLOTS'),
+                             ('let billingShown = false, UUID = null;\n', 'UUID'), ('var billingShown, SLOTS;\n', 'SLOTS')):
+            with self.subTest(source):
+                self.assertEqual(self.one_scope(source)['refused'], f"Identifier '{name}' has already been declared")
+        self.assertEqual(self.one_scope('async function setBusy() {}\n')['replaced'], ['setBusy'])
+        self.assertEqual(self.one_scope("'use strict';\n{\n  const SLOTS = {};\n  function setBusy() {}\n}\n"), clean,
+                         'the control: a block of its own declares nothing in the page\'s scope')
+        self.assertEqual(self.one_scope((STATIC / 'billing.js').read_text(encoding='utf-8')), clean)
+
+    def one_scope(self, billing):
+        # node runs app.js, then `billing`, as two classic scripts in one context (ONE_SCOPE)
+        node = shutil.which('node')
+        if node is None:
+            self.skipTest('node is not installed; the page\'s one global scope is measured with it')
+        with tempfile.TemporaryDirectory() as scratch:
+            path = Path(scratch) / 'billing.js'
+            path.write_text(billing, encoding='utf-8')
+            result = subprocess.run([node, '-e', ONE_SCOPE, str(STATIC / 'app.js'), str(path)], capture_output=True,
+                                    text=True, timeout=60, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        return json.loads(result.stdout)
 
     def test_the_theme_is_a_cookie_never_web_storage(self):
         script = (STATIC / 'app.js').read_text(encoding='utf-8')
