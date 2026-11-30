@@ -255,16 +255,15 @@ function paidText(bill) {
   return bill.paid_cents > 0 ? ` ${money(bill.paid_cents)} of it is paid.` : '';
 }
 
-// An unpaid bill in words; while the server already says uploads are paused for it, no pause still to come is named
+// An unpaid bill in words that hold before its due day and after it (the page compares no days): its amount, its due
+// day, what is paid, and - unless uploads are already paused - the day uploads pause while it is still unpaid
 function unpaidText(bill, paused = false) {
-  if (!bill) return '';
-  const paid = paidText(bill);
-  if (bill.state === 'overdue') {
-    return `The bill for ${monthText(bill.period)}, ${money(bill.amount_cents)}, was due on ${dayText(bill.due_on)}.${paid}`
-      + (paused ? '' : ` If it is still unpaid on ${dayText(bill.pauses_on)}, uploads pause until CPT Studio records its payment.`);
-  }
-  if (bill.state === 'paid') return '';
-  return `The bill for ${monthText(bill.period)}, ${money(bill.amount_cents)}, is due on ${dayText(bill.due_on)}.${paid}`;
+  if (!bill || bill.state === 'paid') return '';
+  const head = bill.state === 'overdue'
+    ? `The bill for ${monthText(bill.period)}, ${money(bill.amount_cents)}, was due on ${dayText(bill.due_on)}.`
+    : `The bill for ${monthText(bill.period)} is ${money(bill.amount_cents)}, due on ${dayText(bill.due_on)}.`;
+  return head + paidText(bill)
+    + (paused ? '' : ` If it is still unpaid on ${dayText(bill.pauses_on)}, uploads pause until CPT Studio records its payment.`);
 }
 
 function notice(tone, inner, extra = '') {
@@ -293,7 +292,7 @@ function noticesMarkup(block) {
     parts.push(notice('warn', inner, ' data-billing-notice="low"'));
   }
   if (block.state !== 'paused' && unpaid && unpaid.state !== 'paid') {
-    parts.push(notice(unpaid.state === 'overdue' ? 'warn' : 'info', escapeHtml(unpaidText(unpaid)), ' data-billing-notice="bill"'));
+    parts.push(notice('warn', escapeHtml(unpaidText(unpaid)), ' data-billing-notice="bill"'));
   }
   const inUse = inUseText(block);
   if (inUse) {
@@ -377,7 +376,8 @@ function prepaidSummary(block) {
     + 'has paid in total.</p>'
     + (bill && owed(bill)
       ? `<p class="billing-small">Still on your monthly bill: ${escapeHtml(money(bill.amount_cents))}, `
-        + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}</p>` : '')
+        + `${escapeHtml(documentsText(bill.documents))}, due on ${escapeHtml(dayText(bill.due_on))}.${escapeHtml(paidText(bill))}`
+        + ` If it is still unpaid on ${escapeHtml(dayText(bill.pauses_on))}, uploads pause until CPT Studio records its payment.</p>` : '')
     + '</section>';
 }
 
@@ -456,7 +456,7 @@ function billState(bill) {
   if (bill.state === 'paid') return 'Paid';
   if (bill.state === 'open') return 'Open';
   if (bill.state === 'overdue') return `Overdue: uploads pause from ${dayText(bill.pauses_on)} while it is unpaid`;
-  return 'Due';
+  return `Due: uploads pause from ${dayText(bill.pauses_on)} if it is still unpaid`;
 }
 
 function billsMarkup(bills) {
