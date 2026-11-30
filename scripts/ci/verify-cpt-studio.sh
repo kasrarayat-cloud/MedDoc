@@ -479,7 +479,12 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # tests - six of the dev preview's billing (its two static files, billing off, every state against the contract and
 # its figures, the CSV, cents, the owner's acts) and nine of the walk's billing (the console's billing paths, the
 # funded practice, the summary and the CSV, the one charge, the price line, the Billing view, money and CSV reading,
-# the run's reads, the ledger's wait) - three of which are named here; the browser gate's floor 143.
+# the run's reads, the ledger's wait) - three of which are named here; the browser gate's floor 143. Release 4's
+# round 1 (lane RL): 101 with four more - the menu views measured once their route drew them, the price line and the
+# Billing view read as rendered, a run's billing-off sidebar line, the preview charging an upload - two of which are
+# named here; and two browser tests, the billing readers on pages of their own and the billing steps on the preview
+# with billing on (which runs only where lane CU's page and lane CB's billing.js are on the branch: the integration
+# head), so the browser gate's floor is 149.
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -487,7 +492,7 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 97 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 101 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
       || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
@@ -497,6 +502,8 @@ require_walk_passed() {  # <log>
       || ! grep -qE "^ok [0-9]+ - release 4 \(R4-2\): a document is charged once, minus its price, when its first round is written done, and never when it failed or was stopped$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 4 \(section R\): the console's billing pages, its export, the spending export and the five billing acts are probed 404 to the customer$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 4 \(J1, J2\): every billing state of the preview holds to the contract and adds up as the server's figures do$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 1, RL-r1-0-3\): the preview charges a document uploaded while billing is on once its first round settles - and no frozen row names an upload$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 1, RL-r1-0-6\): while billing is off a run reads the sidebar line where the page stands, and money there fails billing.view$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2
     exit 1

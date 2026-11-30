@@ -80,7 +80,10 @@
 // prepaid, low, paused, monthly, overdue). Then the session's billing block, in GET /api/session and in the shell's
 // data-session-json alike, is that state's figures, frozen here and made to add up as the server's would (the mock
 // computes no figure: the page draws the server's, CONTRACT section D); GET /api/billing answers its summary and its
-// ledger (the charges naming the fixtures' first documents), GET /api/billing/activity.csv its CSV; POST
+// ledger (the charges naming the fixtures' first documents, never the id an upload here is given), GET
+// /api/billing/activity.csv its CSV; a document uploaded while a state is asked for is that practice's: once its first
+// round has settled, its charge (written done) or its not-charged row (failed, stopped) leads that state's ledger and CSV
+// (round 1 of lane RL, RL-r1-0-3: so the walk's billing steps run against the preview in a browser); POST
 // /api/billing/funds-request and /api/billing/method answer as J4 and J5 say - an owner's 201 or 200 (the same
 // client_key from the same session again answers the same request, 200, and nothing changes), a non-owner's 403, an
 // amount's 400, a monthly practice's or the same method's 409 - and change no state: the next read is the state's own
@@ -475,6 +478,10 @@ const BILLING_PRICE = 800;
 const FUNDS_MIN = 800;
 const FUNDS_MAX = 200000;
 const billingRequests = new Map();  // '<session> <client_key>' -> the funds request it made (J4: the same key, the same)
+// round 1 of lane RL (RL-r1-0-3): each document uploaded here while a billing state was asked for -> {state, settled}:
+// its first round, once settled (settled: its phase, when and its title, kept from then on), is that practice's charge
+// (or its not-charged row) in GET /api/billing and its CSV
+const billingUploads = new Map();
 
 // A ledger row as J2 serves it; `document` names a fixture's document (its id and title) or none.
 function ledgerRow(number, kind, text, amount, balance, { detail = null, document = null, bill = null } = {}) {
@@ -485,11 +492,13 @@ function ledgerRow(number, kind, text, amount, balance, { detail = null, documen
 
 // The frozen states. Each adds up as the contract's figures do (J1: available = balance - held + credit limit, documents
 // left = floor(max(available, 0) / price), credit used = max(0, held - balance)); a bill's dates are its month's last day
-// plus 15 and 30 days (section 9). Built once the fixtures are read, so a charge names a fixture's document.
+// plus 15 and 30 days (section 9). Built once the fixtures are read, so a charge names a fixture's document - never the
+// one every upload here is given (encounter-reading.json's id): a frozen charge naming it would be read as the upload's
+// own (round 1 of lane RL, RL-r1-0-3: billing.charge.once passed with no upload charged).
 let billingStatesBuilt = null;
 function billingStates() {
   if (billingStatesBuilt) return billingStatesBuilt;
-  const rows = fixtures.encounters.encounters;
+  const rows = fixtures.encounters.encounters.filter(row => row.id !== fixtures.reading.id);
   const doc = index => ({ id: rows[index % rows.length].id, title: rows[index % rows.length].title });
   const november = { period: '2026-11-01', documents: 2, amount_cents: 1600, paid_cents: 0, state: 'open', due_on: '2026-12-15', pauses_on: '2026-12-30' };
   const october = { period: '2026-10-01', documents: 3, amount_cents: 2400, paid_cents: 0, state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' };
@@ -550,20 +559,53 @@ function billingCsv(ledger) {
   return `${[BILLING_CSV_HEADER, ...lines].join('\r\n')}\r\n`;
 }
 
-// The billing routes (J2 to J5): a 404 while billing is off, else the state's answers.
+// The rows the server writes for the documents a state's practice uploaded here (the lead's R4-2; round 1 of lane RL,
+// RL-r1-0-3), newest first, each once its first round has settled - the document read as it stands, never moved on by
+// this read: a charge of the price naming the document (its id and title) when that round was written done, on the
+// month's bill for a monthly practice; a not-charged row when it failed or was stopped; nothing while it runs. The first
+// settled round is kept, so a later round (an answers send, the automatic round) leaves the row as it was: later rounds
+// are free. The mock moves no figure (the session's block stays the state's own), so these rows carry no balance after
+// them.
+function uploadLedgerRows(state) {
+  const rows = [];
+  for (const [id, upload] of billingUploads) {
+    if (upload.state !== state) continue;
+    if (!upload.settled) {
+      const doc = encounterFor(id);
+      const phase = doc?.progress?.phase;
+      if (phase === 'done' || phase === 'failed' || phase === 'stopped') {
+        upload.settled = { phase, at: doc.progress.finished_at || doc.updated_at, title: doc.title };
+      }
+    }
+    if (!upload.settled) continue;
+    const { phase, at, title } = upload.settled;
+    const charged = phase === 'done';
+    const monthly = billingStates()[state].session.method === 'monthly';
+    rows.push({ id: `fb000000-0000-4000-8000-0000000001${String(rows.length).padStart(2, '0')}`, at,
+      kind: charged ? 'document_charge' : 'not_charged', text: charged ? 'Document' : 'Not charged',
+      detail: charged ? null : `The coding review ${phase === 'failed' ? 'could not finish' : 'was stopped'}.`,
+      document: { id, title }, amount_cents: charged ? -BILLING_PRICE : 0, on_bill: charged && monthly,
+      bill_period: charged && monthly ? '2026-11-01' : null, balance_after_cents: null });
+  }
+  return rows.reverse();
+}
+
+// The billing routes (J2 to J5): a 404 while billing is off, else the state's answers - its ledger the rows of this
+// preview's uploads (uploadLedgerRows) before the state's frozen ones.
 async function handleBilling(req, res, route, session) {
   const state = billingStateOf(req);
   if (state === null) return json(res, 404, BILLING_OFF);
   const frozen = billingStates()[state];
+  const ledger = [...uploadLedgerRows(state), ...frozen.ledger];
   if (route === '/api/billing') {
     if (req.method !== 'GET') return apiError(res, 405, 'Method not allowed.');
-    return json(res, 200, { billing: session.billing, ledger: frozen.ledger, next: null,
+    return json(res, 200, { billing: session.billing, ledger, next: null,
       bills: [session.billing.bill, session.billing.unpaid_bill].filter(Boolean), funds_requests: [], workspace: session.workspace.id });
   }
   if (route === '/api/billing/activity.csv') {
     if (req.method !== 'GET') return apiError(res, 405, 'Method not allowed.');
     const day = new Date().toISOString().slice(0, 10);
-    return send(res, 200, billingCsv(frozen.ledger), { 'Content-Type': 'text/csv; charset=utf-8',
+    return send(res, 200, billingCsv(ledger), { 'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="cpt-studio-billing-${day}.csv"` });
   }
   if (req.method !== 'POST') return apiError(res, 405, 'Method not allowed.');
@@ -1164,6 +1206,11 @@ async function handleApi(req, res, url) {
     const mediaType = file ? UPLOAD_TYPES[(/\.(pdf|docx|txt)$/i.exec(file) || [])[1]?.toLowerCase()] || 'text/plain' : 'text/plain';
     const shown = documentFor({ document: { name: file, kind: file ? 'upload' : 'paste', media_type: mediaType } });
     uploads.set(`${agent ? 'agent' : 'human'} ${key}`, id);
+    // round 1 of lane RL (RL-r1-0-3): an upload while a billing state is asked for is that practice's billable document
+    // (its round's row in GET /api/billing, uploadLedgerRows); one with billing off is never billable
+    const billed = billingStateOf(req);
+    if (billed === null) billingUploads.delete(id);
+    else billingUploads.set(id, { state: billed, settled: null });
     startPlay(id, {
       at: Date.now(), answers: [], round: 1, trigger: 'upload', release3: flags.release3,
       title: file ? file.replace(/\.(pdf|docx|txt)$/i, '') : 'Pasted clinical text', name: file || null, kind: file ? 'upload' : 'paste',
@@ -1314,6 +1361,7 @@ async function handle(req, res) {
     flags.release3 = false;
     flags.hold = false;
     billingRequests.clear();
+    billingUploads.clear();
     return send(res, 204, '');
   }
   // release 3 (D-X-72): uploads played through the answer step; the automatic round on the played upload; the hold
@@ -1416,5 +1464,6 @@ module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentByt
   retryAnswer, withContractKeys, contractRoundKeys, renderTemplate,
   // release 4 (lane S0's contract, J1 to J5)
   STATIC_TYPES, billingStates, billingStateOf, sessionFor, billingCsv, dollars, handleBilling, billingRequests, BILLING_OFF,
+  billingUploads, uploadLedgerRows,
   BILLING_CSV_HEADER, loadFixtures, setFixtures: value => { fixtures = value; billingStatesBuilt = null; }, handle,
   csrfToken: () => CSRF };

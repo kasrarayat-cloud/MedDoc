@@ -3312,6 +3312,9 @@ test('release 3 on the preview\'s switch: verifyDocument in the answers-file mod
   // walk asks for the bundle
   for (const id of ['change.request', 'change.saved', 'change.new_round', 'change.recorded']) assert.equal(status(id), 'pass', id);
   assert.ok(record.checks.some(item => item.id === 'bundle.fetched'), 'record.json is asked for through the bundle route');
+  // release 4 (round 1 of lane RL, RL-r1-0-3): the menu views measured in a page, and no step of the run stopped
+  assert.equal(status('viewport.390.views'), 'pass', JSON.stringify(record.checks.find(item => item.id === 'viewport.390.views')));
+  assert.deepEqual(record.checks.filter(item => /\.completed$/.test(item.id) && item.status === 'fail'), []);
   assert.ok(base);
 });
 
@@ -3664,6 +3667,158 @@ test('release 4 (J4, J5): the preview answers an owner\'s request to add funds o
 });
 
 // --- release 4: billing in the walk (the lead's R4-2, R4-3 and R4-6; lane S0's contract, J1 to J3, D and R) ----------
+
+// An upload as the page posts it (multipart; the preview reads the fields it checks), through the in-process preview.
+function previewUpload(headers, { name = 'synthetic-walk-note.txt', key = crypto.randomUUID() } = {}) {
+  const boundary = 'cptstudiowalkboundary';
+  const part = (field, value, file) => `--${boundary}\r\nContent-Disposition: form-data; name="${field}"${file ? `; filename="${file}"` : ''}\r\n`
+    + `${file ? 'Content-Type: text/plain\r\n' : ''}\r\n${value}\r\n`;
+  const body = [part('file', 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT', name), part('service_date', '2026-11-02'),
+    part('insurance', 'unknown'), part('synthetic_attestation', 'yes'), part('client_key', key)].join('') + `--${boundary}--\r\n`;
+  return previewCall('POST', '/api/encounters', { headers: { ...headers, 'Content-Type': `multipart/form-data; boundary=${boundary}` }, body });
+}
+
+test('release 4 (round 1, RL-r1-0-3): the preview charges a document uploaded while billing is on once its first round settles - and no frozen row names an upload', async () => {
+  assert.equal((await previewCall('POST', '/__preview__/reset')).status, 204);
+  const id = preview.loadFixtures().reading.id;  // the id every upload here is given
+  for (const [state, frozen] of Object.entries(preview.billingStates())) {
+    for (const row of frozen.ledger) assert.notEqual(row.document?.id, id, `${state} ${row.id}: a frozen row names the upload's id`);
+  }
+  for (const [state, onBill] of [['prepaid', false], ['monthly', true]]) {
+    const headers = { 'X-Preview-Billing': state };
+    const rowsOf = async () => (await previewCall('GET', '/api/billing', { headers })).json.ledger.filter(row => row.document?.id === id);
+    const uploaded = await previewUpload(headers);
+    assert.equal(uploaded.status, 201, uploaded.text);
+    assert.equal(uploaded.json.id, id);
+    assert.deepEqual(await rowsOf(), [], `${state}: a running round has no row yet`);
+    let doc = null;
+    for (let read = 0; read < 12 && doc?.progress?.busy !== false; read += 1) doc = (await previewCall('GET', `/api/encounters/${id}`)).json;
+    assert.equal(doc.progress.phase, 'done', state);
+    const rows = await rowsOf();
+    assert.equal(rows.length, 1, `${state}: ${JSON.stringify(rows)}`);
+    assert.deepEqual([rows[0].kind, rows[0].text, rows[0].amount_cents, rows[0].document, rows[0].on_bill],
+      ['document_charge', 'Document', -800, { id, title: doc.title }, onBill], state);
+    const summary = (await previewCall('GET', '/api/billing', { headers })).json;
+    assert.deepEqual(walk.shapeProblems(summary, CONTRACT.billing), [], state);
+    assert.equal(summary.ledger[0].document?.id, id, `${state}: the upload's row is the newest`);
+    assert.deepEqual(walk.chargeProblems(summary.ledger, doc, 800, 'done'), [], state);  // the walk's own judge of it
+    const csv = await previewCall('GET', '/api/billing/activity.csv', { headers });
+    assert.equal(walk.csvRows(csv.text).filter(row => row[2] === doc.title && row[1] === 'Document' && row[3] === '-8.00').length, 1, state);
+    // read again: the read moved nothing on, and wrote no second row
+    assert.equal((await rowsOf()).length, 1, state);
+  }
+  // a later round (release 3's automatic one, on its switch) leaves the first round's row as it was: later rounds are free
+  assert.equal((await previewCall('POST', '/__preview__/release3')).status, 204);
+  const prepaid = { 'X-Preview-Billing': 'prepaid' };
+  assert.equal((await previewUpload(prepaid)).status, 201);
+  let played = null;
+  for (let read = 0; read < 20 && played?.progress?.phase !== 'done'; read += 1) played = (await previewCall('GET', `/api/encounters/${id}`)).json;
+  assert.equal(played.progress.phase, 'done');
+  const charges = async () => (await previewCall('GET', '/api/billing', { headers: prepaid })).json.ledger
+    .filter(row => row.document?.id === id).map(row => [row.kind, row.amount_cents]);
+  assert.deepEqual(await charges(), [['document_charge', -800]]);
+  assert.equal((await previewCall('POST', '/__preview__/automatic')).status, 204);
+  const running = (await previewCall('GET', `/api/encounters/${id}`)).json;
+  assert.equal(running.progress.busy, true, 'the automatic round runs');
+  assert.notEqual(running.progress.phase, 'done');
+  assert.deepEqual(await charges(), [['document_charge', -800]]);  // still the one charge, while the later round runs
+  assert.equal((await previewCall('POST', '/__preview__/reset')).status, 204);
+  // an upload with billing off is never billable - not even in place of one that was (every upload here has one id) -
+  // and a reset forgets them all
+  const low = { 'X-Preview-Billing': 'low' };
+  assert.equal((await previewUpload(low)).status, 201);
+  assert.equal(preview.billingUploads.size, 1);
+  assert.equal((await previewUpload({})).status, 201);
+  assert.equal(preview.billingUploads.size, 0);
+  for (let read = 0; read < 12; read += 1) await previewCall('GET', `/api/encounters/${id}`);  // its round settles
+  assert.deepEqual((await previewCall('GET', '/api/billing', { headers: low })).json.ledger.filter(row => row.document?.id === id), []);
+  assert.equal((await previewUpload(low)).status, 201);
+  assert.equal(preview.billingUploads.size, 1);
+  assert.equal((await previewCall('POST', '/__preview__/reset')).status, 204);
+  assert.equal(preview.billingUploads.size, 0);
+});
+
+// Whether this tree's customer page bills: lane CB's billing.js in place of lane S0's stub, and lane CU's index.html
+// loading it. Until both are on the branch the walk's billing steps have no page to run in (they join RL last).
+function pageBills() {
+  const read = name => fs.readFileSync(path.join(__dirname, '..', 'studio', name), 'utf8');
+  return !read('static/studio/billing.js').includes("Lane S0's stub draws nothing")
+    && read('templates/studio/index.html').includes("studio/billing.js");
+}
+
+test('release 4 (round 1, RL-r1-0-3): with billing on, verifyDocument uploads on the preview and passes the price line, the one charge, the Billing view and the menu views - and without billing.js fails the two the page draws', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  if (!pageBills()) {
+    t.skip("lane CU's page and lane CB's billing.js are not on this branch: judged at the integration head's browser gate");
+    return;
+  }
+  const kit = await browserKit(t);
+  const { request: playwrightRequest } = require(walk.PLAYWRIGHT);
+  const anonymous = await playwrightRequest.newContext();
+  t.after(() => anonymous.dispose());
+  const run = async setup => {
+    const context = await kit.browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true,
+      extraHTTPHeaders: { 'X-Preview-Billing': 'prepaid' } });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    if (setup) await setup(page);
+    assert.equal((await page.request.post(`${kit.base}/__preview__/reset`)).status(), 204);
+    const session = await (await page.request.get(`${kit.base}/api/session`, { headers: walk.CLIENT_HEADERS })).json();
+    assert.ok(session.billing && typeof session.billing === 'object', 'the session read through the context carries a billing block');
+    const out = scratch();
+    const scan = () => walk.scanContext({ allowed: [new URL(kit.base).host] });
+    const ctx = { base: kit.base, deadlineSeconds: 120, session, idleStays: 0, out, docDir: out, scan: scan(),
+      hits: { json: [], header: [], dom: [], file: [], bundle: [] }, contract: new Set() };
+    const file = path.join(out, 'synthetic-walk-note.txt');
+    fs.writeFileSync(file, 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT\nDate of service: 2026-11-05\nColonoscopy with polypectomy.\n');
+    const doc = walk.documentsOf(file, { serviceDate: null, insurance: 'medicare' })[0];
+    const api = await walk.readBillingApi(page, ctx, scan());
+    const record = await walk.verifyDocument(page, ctx, { anonymous }, doc, { mode: 'upload' });
+    const status = id => (record.checks.find(item => item.id === id) || {}).status;
+    return { record, api, session, status };
+  };
+  const on = await run(null);
+  assert.deepEqual(failed(walk.billingApiChecks(on.session, on.api.summary)), []);
+  assert.deepEqual(failed(walk.billingCsvChecks(on.session, on.api.csv)), []);
+  for (const id of ['billing.price_line', 'billing.charge', 'billing.charge.once', 'billing.view', 'viewport.390.views']) {
+    assert.equal(on.status(id), 'pass', `${id}: ${JSON.stringify(on.record.checks.find(item => item.id === id))}`);
+  }
+  assert.deepEqual(on.record.checks.filter(item => /\.completed$/.test(item.id) && item.status === 'fail'), []);
+  // the negative: CB's billing.js answered as an empty script - the price line and the Billing view are gone, and the walk
+  // says so (the charge is the server's, so it still passes)
+  const without = await run(page => page.route('**/static/studio/billing.js', route => route.fulfill({ status: 200,
+    contentType: 'text/javascript; charset=utf-8', body: "'use strict';\n" })));
+  for (const id of ['billing.price_line', 'billing.view']) {
+    assert.equal(without.status(id), 'fail', `${id}: ${JSON.stringify(without.record.checks.find(item => item.id === id))}`);
+  }
+  assert.equal(without.status('billing.charge'), 'pass');
+  // RL-r1-0-2's false green, which only a page drawing both shows: a menu entry and a sidebar line the page drew itself,
+  // the view never registered, so #billing falls back to the Overview - whose newest list names a document. The walk
+  // must not read that as the Billing view listing it.
+  const context = await kit.browser.newContext({ viewport: { width: 1440, height: 1000 }, extraHTTPHeaders: { 'X-Preview-Billing': 'prepaid' } });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.route('**/static/studio/billing.js', route => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8',
+    body: "'use strict';\nconst entry = document.createElement('a');\nentry.href = '#billing';\nentry.textContent = 'Billing';\n"
+      + "document.getElementById('mainNav')?.appendChild(entry);\nconst line = document.getElementById('billingLine');\n"
+      + "if (line) line.textContent = '$32.00 available';\n" }));
+  assert.equal((await page.request.post(`${kit.base}/__preview__/reset`)).status(), 204);
+  const session = await (await page.request.get(`${kit.base}/api/session`, { headers: walk.CLIENT_HEADERS })).json();
+  const [newest] = (await (await page.request.get(`${kit.base}/api/encounters?list=recent`, { headers: walk.CLIENT_HEADERS })).json()).encounters;
+  const ctx = { base: kit.base, session, scan: walk.scanContext({ allowed: [new URL(kit.base).host] }),
+    hits: { json: [], header: [], dom: [], file: [], bundle: [] } };
+  const read = await walk.readBillingView(page, ctx, null);
+  assert.equal(read.menu, true, JSON.stringify(read));
+  assert.equal(read.line, '$32.00 available', JSON.stringify(read));
+  assert.ok((await page.evaluate(() => document.querySelector('#main')?.innerText || '')).includes(newest.title),
+    'the route fell back to a view naming the newest document');
+  const [result] = walk.billingViewChecks(session, read, { title: newest.title });
+  assert.equal(result.status, 'fail', result.reason);
+  assert.match(result.reason, /the route fell back/);
+});
 
 // The billing block of a prepaid practice that can upload, as GET /api/session serves it (J1)
 function billingBlock(fields = {}) {
