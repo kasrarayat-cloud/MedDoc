@@ -3,7 +3,9 @@
 {% block head_extra %}<link rel="icon" href="{% static 'studio/favicon.svg' %}" type="image/svg+xml">
   <script src="/static/studio/ops_second_factor.js" defer></script>{% endblock %}
 {% block body_class %} auth{% endblock %}
-{% block topbar_links %}<header class="auth-top"><a class="brand" href="/login/" aria-label="CPT Studio · Operator console">{% ops_mark %}<span class="wm" aria-hidden="true">QuillMD</span><span class="sep" aria-hidden="true"></span><span class="prod" aria-hidden="true">Operator console</span></a><span class="chip info">Synthetic data only</span>
+{% block topbar_links %}<header class="auth-top"><a class="brand" href="{% if user.is_authenticated %}/ops/{% else %}/login/{% endif %}" aria-label="CPT Studio · Operator console">{% ops_mark %}<span class="wm" aria-hidden="true">QuillMD</span><span class="sep" aria-hidden="true"></span><span class="prod" aria-hidden="true">Operator console</span></a><span class="chip info">Synthetic data only</span>
+    {# the brand leads a signed-in operator (the recovery codes setup ends on) to the console, as release 3's frame #}
+    {# did, and anyone else - setup's earlier steps are an anonymous session - to the sign-in (round 1, OP-r1-0-1) #}
     {# signed in (the recovery codes setup ends on, a step-up): the sign-out form ops_session.js arms its idle #}
     {# timer on, as on every console page (release 1 repair round 1, auth-1) #}
     {% if user.is_authenticated %}<form method="post" action="/logout/">{% csrf_token %}<button class="signout" type="submit">Sign out</button></form>{% endif %}</header>

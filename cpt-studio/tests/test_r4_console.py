@@ -18,12 +18,13 @@ from django.test import Client, RequestFactory, SimpleTestCase, TestCase, overri
 from django.utils import timezone
 from django.utils.html import escape
 
-from studio import jobs, models, operator, read_audit
+from studio import jobs, models, operator, read_audit, second_factor
 from studio.templatetags import ops_frame
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_admin_console import use_throttle
 from tests.test_frontend import PLAIN_STATIC, _audit
+from tests.test_second_factor import Authenticator, admin_client as door_client, enrolled_operator, options_of, password_step
 
 ROOT = Path(settings.BASE_DIR)
 TEMPLATES = ROOT / 'studio' / 'templates' / 'studio'
@@ -49,6 +50,10 @@ SIGNED_IN_PAGES = ('/ops/', '/ops/answers/holds', '/ops/people', '/ops/workspace
 NEVER_OPENED = {'ops_password.html'}
 BS_TEMPLATES = {'ops_billing.html', 'ops_billing_account.html', 'ops_billing_card.html', 'ops_billing_line.html'}
 NAV_LINK = re.compile(r'<a (?:class="sub" )?href="(/ops/[^"]*)"( aria-current="page")?>([^<]+)</a>')
+# the brand of a page before the console (ops_login, ops_second_factor, ops_enrol): the console for a signed-in visitor,
+# the sign-in for anyone else (round 1, OP-r1-0-1 and OP-r1-1-0)
+SIGNED_IN_BRAND = '<a class="brand" href="/ops/" aria-label="CPT Studio · Operator console">'
+SIGNED_OUT_BRAND = '<a class="brand" href="/login/" aria-label="CPT Studio · Operator console">'
 
 
 def text(response) -> str:
@@ -245,6 +250,50 @@ class SignInPagesTests(TestCase):
             with self.subTest(absent=absent):
                 self.assertNotIn(absent, body)
         self.assertIn('href="/static/studio/ops.css"', body)
+
+    def test_a_signed_in_operators_pages_before_the_console_lead_back_to_it(self):
+        """Round 1 (OP-r1-0-1, OP-r1-1-0): a page before the console that a signed-in operator is shown - the step-up's
+        key page and its recovery code page (an act's 303 lands there when the key is no longer recent), the sign-in
+        form itself, and the recovery codes setup ends on - names the console in its brand, as release 3's frame did:
+        never the sign-in form, whose form, sent, ends the live session (second_factor.begin). Signed out, and at a
+        sign-in's own key step (its session is anonymous: login() is not called before the key), it stays the sign-in."""
+        client = ops.admin_client(r.f.user('platform-operator'))
+        for address in ('/login/second-factor?next=%2Fops%2Fpeople', '/login/recovery?next=%2Fops%2Fpeople', '/login/'):
+            with self.subTest(address=address):
+                answer = client.get(address)
+                self.assertEqual(answer.status_code, 200)
+                body = text(answer)
+                self.assertTrue(SIGNED_IN_BRAND in body, f'{address}: the brand does not lead to the console')
+                self.assertFalse(SIGNED_OUT_BRAND in body, f'{address}: the brand leads to the sign-in form')
+        self.assertIn('<h1 id="factor-title">Confirm with your security key</h1>',
+                      text(client.get('/login/second-factor?next=%2Fops%2Fpeople')))  # the step-up, not a sign-in
+        # setup's last page: the recovery codes, shown signed in (fixed failure words: the page holds the codes)
+        operator = r.f.user('setup-operator')
+        ops.grant(operator)
+        operator.set_unusable_password()
+        operator.save()
+        _record, code = second_factor.issue_setup_code(operator, 'Synthetic Person')
+        door = door_client()
+        new = 'a new synthetic password only I know'
+        door.post('/login/enrol', {'step': 'code', 'code': code, 'new_password': new, 'new_password_again': new})
+        options = options_of(door, '/login/enrol/options')
+        codes = door.post('/login/enrol', {'step': 'key', 'label': 'Blue key',
+                                           'credential': json.dumps(Authenticator().register(options))})
+        body = text(codes)
+        self.assertEqual(codes.status_code, 200)
+        self.assertTrue('<h1 id="enrol-title">Your recovery codes</h1>' in body, 'setup did not end on its codes')
+        self.assertTrue(SIGNED_IN_BRAND in body, 'the codes page\'s brand does not lead to the console')
+        self.assertFalse(SIGNED_OUT_BRAND in body, 'the codes page\'s brand leads to the sign-in form')
+        # signed out, and at a sign-in's own key step, the brand is the sign-in
+        self.assertIn(SIGNED_OUT_BRAND, text(Client(HTTP_HOST=settings.ADMIN_HOST).get('/login/')))
+        keyed, _authenticator = enrolled_operator('keystep-operator')
+        signing_in = door_client()
+        first = password_step(signing_in, keyed)
+        self.assertEqual((first.status_code, first['Location']), (302, '/login/second-factor'))
+        page = text(signing_in.get('/login/second-factor'))
+        self.assertIn('<h1 id="factor-title">Your security key</h1>', page)
+        self.assertIn(SIGNED_OUT_BRAND, page)
+        self.assertNotIn(SIGNED_IN_BRAND, page)
 
 
 @override_settings(STORAGES=PLAIN_STATIC)
