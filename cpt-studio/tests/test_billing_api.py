@@ -965,6 +965,8 @@ class FundsRequestTests(BillingCase):
                                           'the payment details.')
         again = self.ask(client_key=key, amount_cents=16000)
         self.assertEqual((again.status_code, again.json()), (200, body))
+        again = self.ask(client_key=key, amount_cents=7)  # the same attempt is its request, whatever amount it repeats
+        self.assertEqual((again.status_code, again.json()), (200, body))
         self.assertEqual(FakeRequest.objects.count(), 1)
         self.assertEqual(FakeEntry.objects.filter(kind=billing.FUNDS_REQUESTED).count(), 1)
         self.assertEqual(models.AuditEvent.objects.filter(event='billing.funds_requested').count(), 1)
@@ -986,8 +988,9 @@ class FundsRequestTests(BillingCase):
                 response = self.ask(amount_cents=amount)
                 self.assertEqual((response.status_code, response.json()),
                                  (400, {'error': billing_api.amount_rule(), 'details': {}}))
-        # lane BS refuses them itself, before lane BC is asked (lane BC's own rule is a second guard)
-        self.assertEqual([call for call in self.fake.calls if call[0] == 'request_funds'], [])
+        # lane BS refuses them itself, before lane BC is asked (lane BC's own rule is a second guard): no call of lane
+        # BC's at all, so a refused request makes no account either (round 1, BS-r1-1-5)
+        self.assertEqual((self.fake.calls, FakeAccount.objects.count()), ([], 0))
         for amount in (800, 200000):  # the bounds themselves are admitted
             with self.subTest(amount=amount):
                 self.assertEqual(self.ask(amount_cents=amount).status_code, 201)
@@ -1146,3 +1149,66 @@ class ReadLockTests(ConcurrentCase):
                          [(row['id'], truth[row['id']]) for row in page['ledger']])
         self.assertEqual(page['ledger'][0]['balance_after_cents'], page['billing']['balance_cents'])
         self.assertEqual(len(page['ledger']), 31)  # the page is the moment its figures were read: the bonus is newer
+
+
+BARRIER = 2.0  # seconds a POST waits at the writer's door for the other one before it goes on alone
+
+
+class FundsRequestRaceTests(ConcurrentCase):
+    """Round 1, BS-r1-1-2 (CONTRACT J4: "the same client_key again answers the same request (200)"): two POSTs of one
+    attempt - a double send, or a retry while the first is in flight - each from its own connection, give one request,
+    answered 201 to one POST and 200 to the other."""
+    URL = '/api/billing/funds-request'
+
+    def setUp(self):
+        super().setUp()
+        self.fake.account_for(self.ws, create=True)  # a prepaid account, as the first billing read makes it
+
+    def race(self, interleaving):
+        """``held``: the first POST is held inside lane BC's writer - its lock taken, its row written, not committed -
+        while the second runs; ``looked``: both POSTs pass the view's first look before either writes (a door at the
+        writer, given up after BARRIER s when the other POST is held before it)."""
+        body = json.dumps({'amount_cents': 8000, 'client_key': str(uuid.uuid4())})
+        clients = {name: self.client_for(self.owner) for name in ('first', 'second')}
+        inside, door = threading.Event(), threading.Barrier(2)
+        record, request_funds = audit.record, billing.request_funds
+
+        def held_record(workspace, event, *args, **kwargs):
+            if (interleaving == 'held' and event == 'billing.funds_requested'
+                    and threading.current_thread().name == 'first'):
+                inside.set()
+                time.sleep(HOLD)
+            return record(workspace, event, *args, **kwargs)
+
+        def at_the_writer(account, **given):
+            if interleaving == 'looked':
+                try:
+                    door.wait(BARRIER)
+                except threading.BrokenBarrierError:
+                    pass  # the other POST did not reach the writer meanwhile: it waited for this one's commit
+            return request_funds(account, **given)
+
+        def send(name):
+            def post():
+                if name == 'second' and interleaving == 'held' and not inside.wait(30):
+                    raise AssertionError('the first POST never reached the writer')
+                return clients[name].post(self.URL, data=body, content_type='application/json')
+            return name, post
+        with mock.patch.object(audit, 'record', side_effect=held_record), \
+                mock.patch.object(billing, 'request_funds', side_effect=at_the_writer):
+            answers = self.in_threads(send('first'), send('second'))
+        return answers['first'], answers['second']
+
+    def check(self, interleaving):
+        first, second = self.race(interleaving)
+        self.assertEqual(sorted((first.status_code, second.status_code)), [200, 201], (first.content, second.content))
+        self.assertEqual(first.json(), second.json())  # the same request, the same message
+        self.assertEqual(FakeRequest.objects.count(), 1)
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.FUNDS_REQUESTED).count(), 1)
+        self.assertEqual(models.AuditEvent.objects.filter(event='billing.funds_requested').count(), 1)
+
+    def test_a_second_post_while_the_first_is_inside_the_writer_answers_its_request_200(self):
+        self.check('held')
+
+    def test_two_posts_past_the_first_look_together_answer_201_and_200(self):
+        self.check('looked')

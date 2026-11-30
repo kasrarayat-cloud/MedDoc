@@ -647,7 +647,12 @@ def funds_request(request):
     payment details of an amount. 201 {funds_request, message}, or 200 with the same request for its client_key again;
     403 another role, 400 the body, 409 a monthly account, a closed practice or a key used for another practice; 404
     while billing is off. Nothing is paid on this site; lane BC's request_funds writes the request, its ledger row of
-    amount 0 and its audit event."""
+    amount 0 and its audit event.
+
+    The amount of a new request is lane BS's rule, checked before lane BC is asked anything - neither its account nor
+    its writer (round 1, BS-r1-1-5). The attempt's request is looked for again under the account's lock, the lock lane
+    BC's writer takes first, so a second POST of one attempt sent while the first is in flight waits for the first's
+    commit and answers its request with 200, never a second 201 (round 1, BS-r1-1-2)."""
     _on()
     membership = active_membership(request.user)
     if not _owner(membership):
@@ -657,19 +662,23 @@ def funds_request(request):
     if not isinstance(key, str) or not CLIENT_KEY.fullmatch(key):
         raise ApiError(400, FUNDS_KEY)
     key = uuid.UUID(key)
-    account = billing.account_for(membership.workspace, create=True)
-    earlier = models.FundsRequest.objects.filter(requested_by_id=request.user.pk, client_key=key).first()
-    if earlier is not None:  # the same attempt again: its request, never a second one
-        if earlier.account_id != account.pk:
-            raise ApiError(409, FUNDS_OTHER_PRACTICE)
-        row, status = earlier, 200
-    else:
-        amount = _amount_asked(data.get('amount_cents'))
-        try:
-            row = billing.request_funds(account, amount_cents=amount, by=request.user, client_key=key)
-        except billing.ActRefused as refused:
-            raise _act_refusal(refused) from None
-        status = 201
+    attempt = models.FundsRequest.objects.filter(requested_by_id=request.user.pk, client_key=key)
+    earlier = attempt.first()
+    amount = None if earlier is not None else _amount_asked(data.get('amount_cents'))
+    with transaction.atomic():  # the account's lock first (CONTRACT P2): one attempt's POSTs are judged in turn
+        account = billing.account_for(membership.workspace, create=True, lock=True)
+        if earlier is None:
+            earlier = attempt.first()
+        if earlier is not None:  # the same attempt again: its request, never a second one
+            if earlier.account_id != account.pk:
+                raise ApiError(409, FUNDS_OTHER_PRACTICE)
+            row, status = earlier, 200
+        else:
+            try:
+                row = billing.request_funds(account, amount_cents=amount, by=request.user, client_key=key)
+            except billing.ActRefused as refused:
+                raise _act_refusal(refused) from None
+            status = 201
     answered = _requests(_with_person(models.FundsRequest.objects.filter(pk=row.pk)))
     return JsonResponse({'funds_request': request_json(answered[0]),
                          'message': FUNDS_RECEIVED.format(amount=money(row.amount_cents))}, status=status)
