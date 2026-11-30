@@ -18,14 +18,16 @@ from __future__ import annotations
 
 import inspect
 import json
+import threading
+import time
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from unittest import mock
 
 from django.apps.registry import Apps
-from django.db import connection, models as dj, transaction
+from django.db import DatabaseError, connection, models as dj, transaction
 from django.db.models import Sum
-from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -471,6 +473,71 @@ class BillingCase(FakeTables, r.CustomerCase, TestCase):
     def hard_hits(self, value, *, allowance=()):
         context = self.sc.scan_context(allowed=allowance)
         return [hit for hit in self.sc.scan_json(value, context) if hit['severity'] == 'hard']
+
+
+class CommittedFakeTables:
+    """The fake's tables for a TransactionTestCase: made and committed for the class, so every thread's own connection
+    sees them, emptied before each test (TransactionTestCase's flush knows only studio's tables) and dropped after the
+    class, so no later test meets them."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        with connection.schema_editor() as editor:
+            for model in FAKE_MODELS:
+                editor.create_model(model)
+
+    @classmethod
+    def tearDownClass(cls):
+        with connection.schema_editor() as editor:
+            for model in reversed(FAKE_MODELS):
+                editor.delete_model(model)
+        super().tearDownClass()
+
+    def setUp(self):
+        with connection.cursor() as cursor:
+            cursor.execute(f'TRUNCATE {", ".join(FAKE_TABLES)}')
+        super().setUp()
+
+
+@override_settings(BILLING=billing.ENFORCE)
+class ConcurrentCase(CommittedFakeTables, r.CustomerCase, TransactionTestCase):
+    """BillingCase's practice for races between real connections (round 1: BS-r1-0-2, BS-r1-1-2, BS-r1-2-1): each
+    request runs in a thread of its own with its own connection, and lane BC's part is FakeBilling over committed
+    tables. Nothing here holds a transaction open for the test, as production's views do not."""
+
+    def setUp(self):
+        super().setUp()
+        self.sc = r.scan_customer()
+        self.fake = FakeBilling()
+        for patcher in (mock.patch.multiple(models, create=True, **FAKE_NAMES),
+                        mock.patch.multiple(billing, **self.fake.functions())):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.owner = r.f.member(self.ws, role=OWNER)
+
+    def in_threads(self, *jobs, timeout=60):
+        """Run each (name, function) in a thread of that name, each closing its own connection; each one's answer, or
+        the exception it raised, re-raised here."""
+        answers = {}
+
+        def run(name, function):
+            try:
+                answers[name] = function()
+            except BaseException as exc:  # re-raised in the test's own thread below
+                answers[name] = exc
+            finally:
+                connection.close()  # this thread's connection only
+        threads = [threading.Thread(target=run, args=job, name=job[0]) for job in jobs]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout)
+            self.assertFalse(thread.is_alive(), f'{thread.name} did not finish')
+        for name, _function in jobs:
+            if isinstance(answers.get(name), BaseException):
+                raise answers[name]
+        return answers
 
 
 def figures(**changes):

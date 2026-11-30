@@ -53,6 +53,7 @@
       <label>Amount in dollars<input type="text" name="amount" inputmode="decimal" required maxlength="11" placeholder="80.00"></label>
       <label>Received by<select name="paid_by" required><option value="">Choose</option>{% for key, label in paid_by %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
       <label>Its reference<input type="text" name="reference" required maxlength="60"><span class="hint">Letters, digits, spaces and . _ : / # -, with at least one digit. Never patient details.</span></label>
+      <label><input type="checkbox" name="same_reference" value="yes"> Another payment with the same reference<span class="hint">Only when a payment received the same way with this reference is already recorded and this is a different one</span></label>
       <label>Day received (UTC)<input type="text" name="received_on" required maxlength="10" placeholder="{{ today }}" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"></label>
       {% if requests %}<label>Answers the request<select name="funds_request"><option value="">None</option>{% for item in requests %}{% if not item.answered %}<option value="{{ item.id }}">{{ item.amount }}, asked {{ item.at }} by {{ item.by }}</option>{% endif %}{% endfor %}</select></label>{% endif %}
       <label>Requested by<input type="text" name="requested_by" required maxlength="120"><span class="hint">Who at the practice asked, or a ticket number</span></label>

@@ -48,6 +48,7 @@ import uuid
 from datetime import date, datetime, time as dt_time, timezone as dt_timezone
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Exists, Max, OuterRef, Sum
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
@@ -91,6 +92,11 @@ ERRORS = {
                   "or a console address)."),
     'received_on': 'Give the day the payment was received, YYYY-MM-DD, no later than today (UTC).',
     'funds_request': "That request to add funds is not one of this practice's.",
+    'answered': ('That request to add funds already has a payment recorded, so nothing more was done. The page shows '
+                 'the account as it is now.'),
+    'same_reference': ('A payment received that way with that reference is already recorded for this practice, so '
+                       'nothing was done. If this is another payment with the same reference, tick "Another payment '
+                       'with the same reference" and send it again.'),
     'limit': ('Give the credit limit in dollars, such as 40.00 (0 or more), or choose the limit its payments give.'),
     'note': ('The note for the practice can be at most 200 characters, with a letter or digit, no character that '
              "cannot be seen, and nothing the practice never reads (credit, token, cost, provider, an AI vendor's "
@@ -426,7 +432,13 @@ def _note(request) -> str:
 @requires_recent_second_factor()
 def payment(request, workspace_id):
     """A payment received (R4-5): the amount in dollars, bank transfer or check, its reference, the day it was received,
-    the request to add funds it answers (optional), Requested by and the form's nonce."""
+    the request to add funds it answers (optional), Requested by and the form's nonce. One payment received is recorded
+    once (round 1, BS-r1-2-1; BL 3.2 keyed a payment by its outside reference, and CONTRACT M keys it by the form's nonce
+    alone, which every load of the page makes afresh): under the account's lock - the lock lane BC's writer takes first,
+    so forms sent at once are judged in turn - a payment naming a request that a payment already answers is refused
+    ('answered'; the page offers only one no payment answers), and so is one received the same way with a reference
+    already recorded for this practice, case and spaces aside ('same_reference'), unless the form says it is another
+    payment with the same reference."""
     def act(workspace):
         requested_by = _requested_by(request)
         amount = cents_of(request.POST.get('amount'))
@@ -443,19 +455,26 @@ def payment(request, workspace_id):
         if received_on is None:
             raise Refusal('received_on')
         nonce = _nonce(request)
-        _unused(nonce)
-        account = billing.account_for(workspace, create=True)
-        asked, funds_request = request.POST.get('funds_request', ''), None
-        if asked:
-            try:
-                funds_request = models.FundsRequest.objects.filter(pk=asked, account_id=account.pk).first()
-            except (ValueError, TypeError, ValidationError):
-                funds_request = None
-            if funds_request is None:
-                raise Refusal('funds_request')
-        billing.record_payment(account, amount_cents=amount, paid_by=paid_by, reference=reference,
-                               received_on=received_on, requested_by=requested_by, by=request.user, nonce=nonce,
-                               funds_request=funds_request)
+        with transaction.atomic():  # the account's lock first (CONTRACT P2): forms sent at once are judged in turn
+            account = billing.account_for(workspace, create=True, lock=True)
+            _unused(nonce)
+            asked, funds_request = request.POST.get('funds_request', ''), None
+            if asked:
+                try:
+                    funds_request = models.FundsRequest.objects.filter(pk=asked, account_id=account.pk).first()
+                except (ValueError, TypeError, ValidationError):
+                    funds_request = None
+                if funds_request is None:
+                    raise Refusal('funds_request')
+                if models.LedgerEntry.objects.filter(funds_request_id=funds_request.pk, kind=billing.PAYMENT).exists():
+                    raise Refusal('answered')
+            if request.POST.get('same_reference') != 'yes' and models.LedgerEntry.objects.filter(
+                    account_id=account.pk, kind=billing.PAYMENT, paid_by=paid_by,
+                    reference__iexact=reference).exists():
+                raise Refusal('same_reference')
+            billing.record_payment(account, amount_cents=amount, paid_by=paid_by, reference=reference,
+                                   received_on=received_on, requested_by=requested_by, by=request.user, nonce=nonce,
+                                   funds_request=funds_request)
     return _act(request, workspace_id, 'payment', act)
 
 

@@ -12,6 +12,9 @@ from __future__ import annotations
 import csv
 import html
 import io
+import re
+import threading
+import time
 import uuid
 from datetime import date, timedelta
 from unittest import mock
@@ -23,10 +26,11 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import billing, billing_console, models, read_audit, request_meta
+from studio import audit, billing, billing_console, models, read_audit, request_meta
 from tests.support import operator as ops
 from tests.support import rounds as r
-from tests.test_billing_api import S0_7_PHRASE, BillingCase, FakeAccount, FakeEntry, FakeRequest, utc
+from tests.test_billing_api import (S0_7_PHRASE, BillingCase, ConcurrentCase, FakeAccount, FakeEntry, FakeRequest,
+                                    utc)
 from tests.test_frontend import PLAIN_STATIC
 
 Round = models.CodingRound
@@ -327,9 +331,11 @@ class ActTests(ConsoleCase):
                          [])
 
     def test_amounts_are_read_as_exact_cents(self):
-        for typed, cents in (('80', 8000), ('80.00', 8000), ('0.01', 1), ('1234567.89', 123456789), (' 8.50 ', 850)):
-            with self.subTest(typed=typed):
-                self.assertBack(self.act('payment', **payment_form(amount=typed)), 'done', 'payment')
+        for index, (typed, cents) in enumerate((('80', 8000), ('80.00', 8000), ('0.01', 1), ('1234567.89', 123456789),
+                                                (' 8.50 ', 850))):
+            with self.subTest(typed=typed):  # five payments, five references (one reference twice is asked: BS-r1-2-1)
+                self.assertBack(self.act('payment', **payment_form(amount=typed, reference=f'WIRE {index}')),
+                                'done', 'payment')
                 self.assertEqual(self.writes()[-1][2], cents)
         for typed in ('0', '0.00', '-5', '8.5', '8.000', '1e3', '$8', '8,00', '', '12345678', '8.', '.50', '٨'):
             with self.subTest(typed=typed):
@@ -361,6 +367,48 @@ class ActTests(ConsoleCase):
         self.assertBack(self.act('payment', **payment_form(funds_request=str(mine.pk), paid_by=billing.CHECK)),
                         'done', 'payment')
         self.assertEqual(self.writes()[-1][3], billing.CHECK)
+
+    def test_one_payment_received_is_recorded_once_whichever_tab_sends_it(self):
+        # round 1, BS-r1-2-1: two loads of the page give two nonces, and both offer the owner's request; the payment sent
+        # from one answers it, and the same payment sent from the other is refused - the server holds the page's rule
+        asked = self.post(self.owner_client, '/api/billing/funds-request',
+                          {'amount_cents': 8000, 'client_key': str(uuid.uuid4())}).json()['funds_request']['id']
+        tabs = [self.page(), self.page()]
+        nonces = [re.search(rf'action="{self.url}/payment">.*?name="nonce" value="([0-9a-f-]{{36}})"', page, re.S)
+                  .group(1) for page in tabs]
+        self.assertNotEqual(nonces[0], nonces[1])
+        for page in tabs:
+            self.assertIn(f'<option value="{asked}">', page)
+        form = payment_form(amount='80.00', paid_by=billing.CHECK, reference='CHK 1001', funds_request=asked)
+        self.assertBack(self.act('payment', **{**form, 'nonce': nonces[0]}), 'done', 'payment')
+        self.assertNotIn(f'<option value="{asked}">', self.page())  # a fresh page no longer offers it
+        self.assertBack(self.act('payment', **{**form, 'nonce': nonces[1]}), 'error', 'answered')
+        # a payment naming the answered request is refused whatever its reference, until it names none
+        self.assertBack(self.act('payment', **{**form, 'reference': 'CHK 1002'}), 'error', 'answered')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.PAYMENT).count(), 1)
+        self.assertEqual(self.owner_client.get('/api/billing').json()['billing']['balance_cents'], 8000)
+        self.assertIn(billing_console.ERRORS['answered'], self.page(self.url, error='answered'))
+
+    def test_a_reference_already_recorded_is_refused_unless_another_payment_is_said(self):
+        # round 1, BS-r1-2-1: the payment's reference, as received, keys it - one check recorded twice from a stale tab
+        # or by two operators is refused; another payment that truly shares it is recorded when the form says so
+        self.assertBack(self.act('payment', **payment_form(paid_by=billing.CHECK, reference='CHK 1001')),
+                        'done', 'payment')
+        for reference in ('CHK 1001', 'chk  1001', ' Chk 1001 '):
+            with self.subTest(reference=reference):
+                self.assertBack(self.act('payment', **payment_form(paid_by=billing.CHECK, reference=reference)),
+                                'error', 'same_reference')
+        self.assertBack(self.act('payment', **payment_form(paid_by=billing.CHECK, reference='CHK 1001',
+                                                           same_reference='on')), 'error', 'same_reference')
+        self.assertEqual(len(self.writes()), 1)
+        for form in (payment_form(paid_by=billing.CHECK, reference='CHK 1001', same_reference='yes'),
+                     payment_form(paid_by=billing.CHECK, reference='CHK 1002'),
+                     payment_form(paid_by=billing.BANK_TRANSFER, reference='CHK 1001')):
+            with self.subTest(form=form):  # said to be another, another reference, received another way
+                self.assertBack(self.act('payment', **form), 'done', 'payment')
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.PAYMENT).count(), 4)
+        self.assertIn('<input type="checkbox" name="same_reference" value="yes">', self.page())
+        self.assertIn(billing_console.ERRORS['same_reference'], self.page(self.url, error='same_reference'))
 
     def test_a_bonus_takes_only_a_listed_amount_and_a_short_visible_note(self):
         for changes, code in (({'amount': '900'}, 'amount'), ({'amount': '800.00'}, 'amount'), ({'amount': ''}, 'amount'),
@@ -560,3 +608,45 @@ class ExportTests(ConsoleCase):
                        f'{self.operator.label()} ({self.operator.username})', '80.00', '', '80.00', 'Grace'], rows)
         record, = self.console_reads(read_audit.OPS_BILLING_EXPORT)
         self.assertEqual((record.count, set(record.encounter_ids)), (3, {str(first.pk), str(foreign.pk)}))
+
+
+HOLD = 1.5  # seconds a first send is held inside lane BC's writer, its row written and not yet committed
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class PaymentRaceTests(ConcurrentCase):
+    """Round 1, BS-r1-2-1: one payment received, sent from two tabs at the same moment - each send from its own
+    connection, the first held inside lane BC's writer (its row written under the account's lock, not yet committed)
+    while the second runs."""
+
+    def setUp(self):
+        super().setUp()
+        self.operator = r.f.user('platform-operator')
+        self.url = f'/ops/billing/{self.ws.pk}'
+        self.account = self.fake.account_for(self.ws, create=True)
+        self.asked = FakeRequest.objects.create(account=self.account, amount_cents=8000,
+                                                requested_by_id=self.owner.pk, client_key=uuid.uuid4())
+
+    def test_two_tabs_sending_one_payment_at_once_record_it_once(self):
+        tabs = {name: ops.admin_client(self.operator) for name in ('first', 'second')}
+        inside, record = threading.Event(), audit.record
+
+        def held(workspace, event, *args, **kwargs):
+            if event == 'billing.payment_recorded' and threading.current_thread().name == 'first':
+                inside.set()
+                time.sleep(HOLD)
+            return record(workspace, event, *args, **kwargs)
+
+        def send(name):
+            def post():
+                if name == 'second' and not inside.wait(30):
+                    raise AssertionError('the first send never reached the writer')
+                form = payment_form(paid_by=billing.CHECK, reference='CHK 1001', funds_request=str(self.asked.pk))
+                return tabs[name].post(f'{self.url}/payment', form, secure=True,
+                                       HTTP_REFERER=f'https://{settings.ADMIN_HOST}{self.url}')['Location']
+            return name, post
+        with mock.patch.object(audit, 'record', side_effect=held):
+            answers = self.in_threads(send('first'), send('second'))
+        self.assertEqual(answers, {'first': f'{self.url}?done=payment', 'second': f'{self.url}?error=answered'})
+        self.assertEqual(FakeEntry.objects.filter(kind=billing.PAYMENT).count(), 1)
+        self.assertEqual(models.AuditEvent.objects.filter(event='billing.payment_recorded').count(), 1)
