@@ -30,7 +30,8 @@ again. For a payment, a bonus and a credit limit that guard is the form's nonce,
 - judged under the account's lock, the lock lane BC's writer takes first, so a form sent again while the first send is
 still in flight waits for its commit and is refused too (round 2, BS-r2-1-1).
 A refund's nonce is read for its form only: CONTRACT M keys a refund by its charge (refund:<entry>), never by the nonce,
-so a refund is once per charge (lane BC's 'refunded'; round 1, BS-r1-1-0). A change of method carries the number of
+so a refund is once per charge (lane BC's 'refunded'; round 1, BS-r1-1-0), and a refund lane BC answers as a replay of
+the charge's earlier one is answered 'refunded' too (round 3, BS-r3-1-1). A change of method carries the number of
 changes of the method its page was drawn after: a form sent again once the method has changed since - its owner
 switching back meanwhile included - is refused as out of date ('form'; round 1, BS-r1-0-1), and a change to the method
 in force is refused ('same_method'). A closed practice's account is read-only. Each act answers 303 back to the
@@ -562,8 +563,11 @@ def refund(request, workspace_id):
     """The refund of one charged document of this practice (named by its id), a reason from its list, Requested by and
     the form's nonce, which is read for its form only (round 1, BS-r1-1-0): CONTRACT M keys a refund by its charge,
     refund:<entry>, so the same form sent again naming another charged document refunds that document too, once, and
-    the nonce keys no row. Once per charge: lane BC answers the same refund sent again with its first row and refuses
-    any other refund of that charge ('refunded')."""
+    the nonce keys no row. Once per charge: lane BC answers the same refund sent again (the same operator, reason and
+    Requested by) with its first row, marked replayed, which writes nothing - answered here as 'refunded', the document
+    already refunded, as is any other refund of that charge, which lane BC refuses ('refunded'); never 'done' for a send
+    that refunded nothing (round 3, BS-r3-1-1). Not 'reused': the nonce keys no row, so a form sent again and a second
+    tab cannot be told apart, and "already refunded" is true of both."""
     def act(workspace):
         requested_by = _requested_by(request)
         reason = _choice(request, 'reason', billing.REFUND_REASONS, 'reason')
@@ -576,8 +580,10 @@ def refund(request, workspace_id):
             account_id=account.pk, encounter_id=uuid.UUID(document), kind=billing.DOCUMENT_CHARGE).first()
         if entry is None:
             raise Refusal('not_charged')
-        billing.refund_document(account, entry=entry, reason=reason, requested_by=requested_by, by=request.user,
-                                nonce=nonce)
+        row = billing.refund_document(account, entry=entry, reason=reason, requested_by=requested_by, by=request.user,
+                                      nonce=nonce)
+        if getattr(row, 'replayed', False):  # lane BC answered the charge's earlier refund: nothing was written
+            raise Refusal('refunded')
     return _act(request, workspace_id, 'refund', act)
 
 

@@ -400,6 +400,8 @@ class ActTests(ConsoleCase):
             return self.act('refund', document=document, reason='uploaded_by_mistake', requested_by='Grace',
                             nonce=str(uuid.uuid4()))
         self.assertBack(refund(str(charged.pk)), 'done', 'refund')
+        # the same refund again: lane BC's writer (and the fake, since round 3) answers its first row, a replay that
+        # writes nothing - read as already refunded, never as done (round 3, BS-r3-1-1)
         self.assertBack(refund(str(charged.pk)), 'error', 'refunded')
         for document in (str(uncharged.pk), str(foreign.pk), 'not-a-document', '', str(uuid.uuid4())):
             with self.subTest(document=document):
@@ -421,7 +423,8 @@ class ActTests(ConsoleCase):
         form = {'reason': 'review_failed', 'requested_by': 'Grace', 'nonce': nonce}
         self.assertBack(self.act('refund', document=str(first.pk), **form), 'done', 'refund')
         self.assertBack(self.act('refund', document=str(second.pk), **form), 'done', 'refund')
-        self.act('refund', document=str(first.pk), **form)  # lane BC answers it as a replay, the fake as 'refunded'
+        # lane BC (and the fake) answers it as a replay, which writes nothing: already refunded (round 3, BS-r3-1-1)
+        self.assertBack(self.act('refund', document=str(first.pk), **form), 'error', 'refunded')
         refunds = FakeEntry.objects.filter(kind=billing.REFUND)
         self.assertEqual(sorted(refunds.values_list('refund_of_id', flat=True)), sorted(charge.pk for charge in charges))
         self.assertFalse(FakeEntry.objects.filter(idem_key=f'nonce:{nonce}').exists())  # the nonce keys no row
@@ -432,6 +435,40 @@ class ActTests(ConsoleCase):
                     sent['nonce'] = bad
                 self.assertBack(self.act('refund', document=str(second.pk), **sent), 'error', 'form')
         self.assertEqual(refunds.count(), 2)
+
+    def test_a_refund_sent_again_from_a_second_tab_is_answered_already_refunded_and_writes_nothing(self):
+        # round 3, BS-r3-1-1: two tabs of the account page, both drawn before any refund (each with its own nonce, both
+        # offering the document). The second tab's refund - the same document, reason and Requested by - is lane BC's
+        # replay of the first (it answers the first row and writes nothing), so the operator reads that the document
+        # was already refunded, as for another reason or another Requested by, never that it was refunded now
+        account = self.account()
+        charged = self.document('Synthetic refunded note')
+        self.fake.charge(account, charged)
+
+        def tab():
+            drawn = re.search(rf'action="{self.url}/refund">(.*?)</form>', self.page(), re.S).group(1)
+            self.assertIn(f'<option value="{charged.pk}">', drawn)  # the document is offered
+            return re.search(r'name="nonce" value="([^"]+)"', drawn).group(1)
+        first, second = tab(), tab()
+        self.assertNotEqual(first, second)
+        form = {'document': str(charged.pk), 'reason': 'review_failed', 'requested_by': 'Grace Mbeki, by phone'}
+        self.assertBack(self.act('refund', nonce=first, **form), 'done', 'refund')
+
+        def written():
+            return (FakeEntry.objects.filter(kind=billing.REFUND).count(),
+                    models.AuditEvent.objects.filter(event='billing.document_refunded').count())
+        self.assertEqual(written(), (1, 1))
+        for name, sent in (('the second tab', {**form, 'nonce': second}),
+                           ('the first tab sent again', {**form, 'nonce': first}),
+                           ('Requested by typed with other spaces', {**form, 'nonce': second,
+                                                                     'requested_by': '  Grace  Mbeki,  by phone '}),
+                           ('another reason', {**form, 'nonce': second, 'reason': 'uploaded_by_mistake'}),
+                           ('another Requested by', {**form, 'nonce': second, 'requested_by': 'Ticket 4471'})):
+            with self.subTest(name):
+                self.assertBack(self.act('refund', **sent), 'error', 'refunded')
+                self.assertEqual(written(), (1, 1))
+        self.assertIn(billing_console.ERRORS['refunded'], self.page(self.url, error='refunded'))
+        self.assertNotIn(f'<option value="{charged.pk}">', self.page())  # a page drawn now offers it no longer
 
     def test_amounts_are_read_as_exact_cents(self):
         for index, (typed, cents) in enumerate((('80', 8000), ('80.00', 8000), ('0.01', 1), ('1234567.89', 123456789),

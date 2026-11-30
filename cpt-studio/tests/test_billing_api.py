@@ -352,10 +352,16 @@ class FakeBilling:
             account = self._locked(account)
             if entry.kind != billing.DOCUMENT_CHARGE or entry.account_id != account.pk:
                 raise billing.ActRefused('not_charged')
+            earlier = FakeEntry.objects.filter(idem_key=f'refund:{entry.pk}').first()
+            if earlier is not None:  # as lane BC's writer (round 3, BS-r3-1-1): the same refund sent again - the same
+                # operator, reason and Requested by - answers its first row, marked replayed; any other is refused
+                if (earlier.actor_id, earlier.reason, earlier.requested_by) == (getattr(by, 'pk', None), reason,
+                                                                              requested_by):
+                    earlier.replayed = True
+                    return earlier
+                raise billing.ActRefused('refunded')
             if reason not in billing.REFUND_REASONS:
                 raise billing.ActRefused('reason')
-            if FakeEntry.objects.filter(refund_of=entry).exists():
-                raise billing.ActRefused('refunded')
             actor_id, actor_kind = self._actor(by)
             refund = FakeEntry.objects.create(
                 account=account, kind=billing.REFUND, amount_cents=-entry.amount_cents, on_bill=entry.on_bill,
@@ -365,6 +371,7 @@ class FakeBilling:
                          encounter=models.Encounter.objects.get(pk=entry.encounter_id),
                          amount_cents=-entry.amount_cents, reason=reason, on_bill=entry.on_bill,
                          refund_of=str(entry.pk), requested_by=requested_by)
+            refund.replayed = False
             return refund
 
     def set_credit_limit(self, account, *, limit_cents, reason, requested_by, by, nonce):
