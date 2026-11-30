@@ -220,7 +220,17 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   column or table, a constraint or any other unique index on an existing table,
   an index of a class the check does not read, `RunPython`, other SQL, a form
   the check does not read, a file in the migrations directory that is not a
-  migration) is refused. The receipt records each checked migration and why it
+  migration) is refused. A file of any shape but the plain one `makemigrations`
+  writes - imports, then one `class Migration(migrations.Migration)` whose body
+  is plain assignments of one name each, every value but `operations`' a
+  literal, each operation called by its own name in `django.db.migrations` - is
+  such a form, and is refused before any operation is read: Django runs whatever
+  the module leaves in `Migration.operations`, and a statement the check passed
+  over (`operations += [...]` in the class, `Migration.operations.append(...)`
+  after it, an operation imported under another's name) let a removed or added
+  column of an existing table, or a data migration, through unjudged (round 4
+  of lane RL, RL-r4-0-2). An argument's value is read as data, never run. The
+  receipt records each checked migration and why it
   passed. 0016 (the Fable coding build) passes: four new tables -
   `CodingRound` (its two nullable columns of the converted Word view among
   them), `CodingAnswer`, `CodeDecision` and `ExportArtifact` - and a constraint

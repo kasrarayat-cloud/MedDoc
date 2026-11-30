@@ -1032,6 +1032,15 @@ class InstallMdSaysTests(unittest.TestCase):
         self.assertNotIn('so the act run again - with another reason, or after the declaration was amended and committed '
                          'again - writes no second bonus', self.said)
 
+    def test_the_migration_gate_reads_only_the_plain_shape_makemigrations_writes(self):
+        # round 4, RL-r4-0-2: the image phase's gate passed over every statement of a migration file but its plain
+        # operations assignment, and this file said nothing of a file's shape
+        for phrase in ("A file of any shape but the plain one `makemigrations` writes - imports, then one `class "
+                       "Migration(migrations.Migration)` whose body is plain assignments of one name each",
+                       "is such a form, and is refused before any operation is read",
+                       "An argument's value is read as data, never run"):
+            self.assertIn(phrase, self.said)
+
 
 if __name__ == '__main__':
     unittest.main()

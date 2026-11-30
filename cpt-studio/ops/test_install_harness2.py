@@ -1047,9 +1047,11 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
     def operations(self, source):
         tree = ast.parse(source)
         migration = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Migration')
-        listed = next(item.value for item in migration.body
+        # the last assignment of each, as Django reads them (round 4 of lane RL, RL-r4-0-2: the first was read; the gate
+        # now refuses a file that assigns either twice)
+        listed = next(item.value for item in reversed(migration.body)
                       if isinstance(item, ast.Assign) and item.targets[0].id == 'operations')
-        dependencies = next(item.value for item in migration.body
+        dependencies = next(item.value for item in reversed(migration.body)
                             if isinstance(item, ast.Assign) and item.targets[0].id == 'dependencies')
         return [install._call(element)[0] for element in listed.elts], ast.literal_eval(dependencies)
 
@@ -1090,6 +1092,82 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
                     "fields=['title'], name='one_title')),")))):
             with self.subTest(label):
                 self.assertTrue(billing_verdict_problems(install.migration_verdict(source)))
+
+    def test_the_gate_reads_only_the_plain_shape_makemigrations_writes(self):
+        # Round 4 of lane RL (RL-r4-0-2): Django runs whatever the module leaves in Migration.operations once it is
+        # imported, and the gate read only the plain `operations = [...]` assignments of the class body, passing over
+        # every other statement. It now reads the one shape makemigrations writes - top-level imports, then one class
+        # Migration of migrations.Migration whose body is plain assignments of one name each, no name twice, every
+        # value but operations' a literal, each operation called by its own name in django.db.migrations - and
+        # refuses any other, for every migration it gates, naming why. Each shape is the contract's 0029 with one
+        # change. The first nine read safe while Django ran a column added to or removed from studio_encounter, a data
+        # migration or a field altered (the verifier's ten forms, the finding's own two among them); the rest are no
+        # wider for Django but are not the shape the reader can vouch for.
+        base = contract_shaped_0029()
+        title = "migrations.RemoveField(model_name='encounter', name='title')"
+        imports = 'from django.db import migrations, models\n'
+        in_class = 'a statement in class Migration this reader does not read'
+        at_module = 'a module-level statement this reader does not read'
+        not_plain = 'a class Migration other than a plain migrations.Migration'
+        for label, source, why in (
+                ('a column added and a data migration by += in the class (the finding)', base + (
+                    "    operations += [migrations.AddField(model_name='encounter', name='price_cents', "
+                    "field=models.IntegerField(default=800)), migrations.RunPython(migrations.RunPython.noop)]\n"), in_class),
+                ('a data migration alone by += in the class, which changes no state', base + (
+                    '    operations += [migrations.RunPython(migrations.RunPython.noop)]\n'), in_class),
+                ('operations.append in the class', base + f'    operations.append({title})\n', in_class),
+                ('an if block in the class', base + f'    if True:\n        operations = operations + [{title}]\n', in_class),
+                ('an annotated reassignment in the class', base + f'    operations: list = operations + [{title}]\n',
+                 in_class),
+                ('Migration.operations.append after the class (the finding)', base + f'\nMigration.operations.append({title})\n',
+                 at_module),
+                ('Migration.operations reassigned after the class', base + (
+                    f'\nMigration.operations = Migration.operations + [{title}]\n'), at_module),
+                ('a globals() append after the class, which never names Migration', base + (
+                    f"\nglobals()['Migration'].operations.append({title})\n"), at_module),
+                ('AlterField imported as AddField', contract_shaped_0029(extra=(
+                    "        AddField(model_name='encounter', name='title', field=models.CharField(max_length=4, null=True)),"))
+                 .replace(imports, imports + 'from django.db.migrations import AlterField as AddField\n', 1),
+                 'AddField, not called as django.db.migrations.AddField'),
+                ('operations assigned twice', base.replace('    operations = [', f'    operations = [{title}]\n    operations = [', 1),
+                 'operations assigned again in class Migration'),
+                ('dependencies, a value no literal', base.replace(
+                    "    dependencies = [('studio', '0028_r3_run_lookups')]",
+                    "    dependencies = list([('studio', '0028_r3_run_lookups')])", 1),
+                 'dependencies, a value this reader does not read'),
+                ('a class Migration of no base', base.replace('class Migration(migrations.Migration):', 'class Migration:', 1),
+                 not_plain),
+                ('a class Migration with a keyword', base.replace(
+                    'class Migration(migrations.Migration):', 'class Migration(migrations.Migration, metaclass=type):', 1),
+                 not_plain),
+                ('a decorated class Migration', base.replace(imports, 'import dataclasses\n' + imports, 1).replace(
+                    'class Migration(migrations.Migration):', '@dataclasses.dataclass\nclass Migration(migrations.Migration):', 1),
+                 not_plain),
+                ('a second class Migration after the first', base + (
+                    "\n\nclass Migration(migrations.Migration):\n    dependencies = [('studio', '0028_r3_run_lookups')]\n"
+                    '    operations = []\n'), at_module),
+                ('a statement before the class', base.replace('\n\n\nclass Migration', '\nEXTRA = []\n\n\nclass Migration', 1),
+                 at_module)):
+            with self.subTest(label):
+                self.assertNotEqual(source, base)
+                verdict = install.migration_verdict(source)
+                self.assertIs(verdict['safe'], False, verdict)
+                self.assertTrue(any(why in reason for reason in verdict['why']), verdict)
+                self.assertTrue(billing_verdict_problems(verdict))
+        # what makemigrations writes, and the forms of it the reader still reads: a module docstring, comments, another
+        # import, a class docstring, literal settings, an operation imported by its own name
+        for label, source in (
+                ('as written', base),
+                ('a module docstring and comments', '"""A synthetic 0029."""\n# Generated by Django\n' + base),
+                ('another import', base.replace(imports, 'from django.conf import settings\n' + imports, 1)),
+                ('a class docstring and literal settings', base.replace(
+                    'class Migration(migrations.Migration):\n',
+                    'class Migration(migrations.Migration):\n    """Billing\'s tables."""\n    initial = False\n    atomic = True\n', 1)),
+                ('an operation imported by its own name', contract_shaped_0029(extra=(
+                    "        AddIndex(model_name='ledgerentry', index=models.Index(fields=['id'], name='ledger_id_idx')),"))
+                 .replace(imports, imports + 'from django.db.migrations import AddIndex\n', 1))):
+            with self.subTest(label):
+                self.assertEqual(billing_verdict_problems(install.migration_verdict(source)), [])
 
 
 if __name__ == '__main__':

@@ -7189,6 +7189,48 @@ def _unique_field(field_kind, field) -> bool:
     return any(_literal(field[name]) is not False for name in ('unique', 'primary_key') if name in field)
 
 
+def _unread_shape(tree, imports) -> list:
+    """Why a migration file is not of the one shape migration_verdict reads ([] when it is): top-level imports, then
+    one `class Migration(migrations.Migration)` with no decorator or keyword, whose body is plain assignments of one
+    name each, no name twice, every value but operations' a literal, each operation called by its own name in
+    django.db.migrations (docstrings aside, at the top and in the class). It is the shape makemigrations writes and
+    every migration after ROLLING_BASELINE has. Django runs whatever the module leaves in Migration.operations once it
+    is imported, so a statement this reader would pass over - `operations += [...]` or `operations.append(...)` in the
+    class, an `if` there, an annotated assignment, Migration.operations changed after the class (by its name or through
+    globals()), a second class Migration, anything before the class - or an operation imported under another's name
+    (AlterField as AddField) is a form this reader does not read, and refused (round 4 of lane RL, RL-r4-0-2: each read
+    safe while Django ran a column added to or removed from an existing table, or a data migration). Argument values
+    are read as data, never run: what a call written inside one would do at import is not seen."""
+    def docstring(node):
+        return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
+    classes = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Migration'][:1]
+    why = [f'line {node.lineno}: a module-level statement this reader does not read' for node in tree.body
+           if not (isinstance(node, (ast.Import, ast.ImportFrom)) or docstring(node) or node in classes)]
+    for node in classes:
+        if (node.decorator_list or node.keywords or len(node.bases) != 1
+                or _dotted(node.bases[0], imports) != 'django.db.migrations.Migration'):
+            why.append(f'line {node.lineno}: a class Migration other than a plain migrations.Migration')
+        names = []
+        for item in node.body:
+            if docstring(item):
+                continue
+            if not (isinstance(item, ast.Assign) and len(item.targets) == 1 and isinstance(item.targets[0], ast.Name)):
+                why.append(f'line {item.lineno}: a statement in class Migration this reader does not read')
+                continue
+            name = item.targets[0].id
+            if name in names:
+                why.append(f'line {item.lineno}: {name} assigned again in class Migration')
+            names.append(name)
+            if name != 'operations' and _literal(item.value) is _UNREAD:
+                why.append(f'line {item.lineno}: {name}, a value this reader does not read')
+            elif name == 'operations' and isinstance(item.value, (ast.List, ast.Tuple)):
+                for element in item.value.elts:
+                    kind = _call(element)[0]
+                    if kind and _dotted(element.func, imports) != f'django.db.migrations.{kind}':
+                        why.append(f'line {element.lineno}: {kind}, not called as django.db.migrations.{kind}')
+    return why
+
+
 def migration_verdict(source: str) -> dict:
     """{'safe', 'why'} of one migration file, read with ast (nothing imported or run). Safe operations: CreateModel (a
     table no older revision reads); AddField to a table this migration creates, or nullable, or with db_default, or
@@ -7200,12 +7242,18 @@ def migration_verdict(source: str) -> dict:
     with no database default - is set (NON_UNIQUE_INDEXES, UNIQUE_INDEXES); AddConstraint on a table this migration
     creates; and RunSQL that only sets column defaults. Anything else - a removed, renamed or altered column or table,
     a constraint or another unique index on an existing table, an index of a class this check does not read,
-    RunPython, other SQL, a form this reader does not read - is not."""
+    RunPython, other SQL, a form this reader does not read - is not. A file of any shape but the plain one
+    makemigrations writes is a form this reader does not read, and is refused before any operation is read
+    (_unread_shape; round 4 of lane RL, RL-r4-0-2: a statement the reader passed over let Django run what it never
+    judged)."""
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return {'safe': False, 'why': ['the file does not parse']}
     imports = _imports(tree)
+    unread = _unread_shape(tree, imports)
+    if unread:
+        return {'safe': False, 'why': unread}
     operations = None
     for node in tree.body:
         if isinstance(node, ast.ClassDef) and node.name == 'Migration':
