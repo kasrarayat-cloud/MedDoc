@@ -4857,9 +4857,9 @@ function jumpTo(id) {
 
 // The registry (CONTRACT D). Its api answers {status, body} for any status, the page's ends kept; a path of the
 // customer API only, as written: one the browser would rewrite (a dot segment, an encoded dot, a fragment, a
-// backslash, an empty segment) is refused.
+// backslash, an empty segment, a space or a control character) is refused.
 function apiPath(path) {
-  if (typeof path !== 'string' || !path.startsWith('/api/') || /\/\/|\\|#/.test(path)) return false;
+  if (typeof path !== 'string' || !path.startsWith('/api/') || /\/\/|\\|#|[\x00-\x20]/.test(path)) return false;
   return !path.split('?')[0].split('/').some(segment => /^(?:\.|%2e){1,2}$/i.test(segment));
 }
 

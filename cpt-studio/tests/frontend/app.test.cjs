@@ -10266,7 +10266,10 @@ test('R4 (CU): the registry\'s api asks a path of the customer API as written; o
     assert.equal(app.apiPath(path), true, path);
   }
   for (const path of ['/api/../logout/', '/api/billing/../../session/activity', '/api/%2e%2e/ops/billing', '/api/%2E%2E/logout/', '/api/./billing',
-    '/api/billing#x', '/api//billing', '/api\\billing', '//api/billing', 'api/billing', '/ops/billing', 'https://page.invalid/api/billing', '', null, 7]) {
+    '/api/billing#x', '/api//billing', '/api\\billing', '//api/billing', 'api/billing', '/ops/billing', 'https://page.invalid/api/billing', '', null, 7,
+    // round 1's CU-r1-1-3: a URL parser drops a tab or line break anywhere, and trailing spaces and control characters
+    '/api/.\t./logout/everywhere', '/api/.\n./logout/', '/api/.\r\n./account/', '/api/.. ', '/api/..\u0001', '/api/%2\te%2\te/logout/',
+    '/api/billing/.\t./.\t./account/', '/api/billing ', '/api/billing\u0000']) {
     assert.equal(app.apiPath(path), false, String(path));
   }
 });
