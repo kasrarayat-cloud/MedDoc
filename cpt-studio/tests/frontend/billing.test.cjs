@@ -576,11 +576,23 @@ test('a closed practice\'s owner is told nothing only an open practice\'s owner 
     billing.viewMarkup(billing.readPage(billingPage({ billing: one })))]).join('\n');
   assert.doesNotMatch(drawn, /Ask one of your practice&#x27;s owners to add funds|change the method\. You can read|owners about the bill\./);
   assert.match(drawn, /Only your practice&#x27;s owners can add funds or change the method, and not while the practice is closed\. You can read everything here\./);
-  assert.match(drawn, /What is available is low: 2 documents left\.<\/b> Only your practice&#x27;s owners can add funds, and not while the practice is closed\./);
+  assert.match(drawn, /What is available is low\.<\/b> Only your practice&#x27;s owners can add funds, and not while the practice is closed\./);
   assert.match(drawn, /Ask one of your practice&#x27;s owners about the bill, unless the practice is closed\./);
   // the sidebar draws no count of documents while the server would admit no upload; an open practice's reader sees it
   assert.equal(billing.lineMarkup(block({ ...closed, available_cents: 1600, documents_left: 2 })), '<a class="billing-line" href="#billing" data-billing-state="ok"><b class="billing-figure" data-billing-figure="available">$16.00</b> available, no upload possible</a>');
   assert.match(billing.lineMarkup(block({ can_act: false })), /available, 6 documents<\/a>$/);
+  // nor does any other place (CB-r2-0-3): the Billing view's summary and the low notice, for a closed practice and for a
+  // pause for an overdue bill under "enforce"; under "record" (uploads admitted) the count stays, as in the sidebar
+  const overdue = block({ state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' }) });
+  for (const one of [block({ ...closed }), overdue, low]) {
+    const shown = [billing.prepaidSummary(one), billing.noticesMarkup(one), billing.viewMarkup(billing.readPage(billingPage({ billing: one })))].join('\n');
+    assert.doesNotMatch(shown, /enough for \d+ documents?|low: \d+ documents? left/, JSON.stringify(one));
+  }
+  assert.match(billing.prepaidSummary(block({ ...closed })), /\$48\.00<\/b> <span class="billing-muted">no upload possible<\/span>/);
+  assert.match(billing.prepaidSummary(overdue), /\$48\.00<\/b> <span class="billing-muted">no upload possible<\/span>/);
+  assert.match(billing.prepaidSummary(block({ ...closed, available_cents: 0, documents_left: 0 })), /not enough for one document/);
+  assert.match(billing.prepaidSummary(block({ ...overdue, can_upload: true })), /enough for 6 documents/);
+  assert.match(billing.noticesMarkup(block({ state: 'low', available_cents: 1600, documents_left: 2 })), /What is available is low: 2 documents left\./);
 });
 
 test('a session whose role is owner but whose block says can_act false acts on nothing', async () => {

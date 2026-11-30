@@ -315,7 +315,7 @@ function noticesMarkup(block) {
     }
     parts.push(notice('bad', inner, ' data-billing-notice="paused"'));
   } else if (block.state === 'low') {
-    const left = documentsText(block.documents_left);
+    const left = block.can_upload === true ? documentsText(block.documents_left) : '';
     const inner = `<b>${escapeHtml(left ? `What is available is low: ${left} left.` : 'What is available is low.')}</b> ${
       prepaidOwner(block) ? '<a href="#billing" data-billing-act="add-funds">Add funds</a>' : escapeHtml(ASK_FUNDS)}`;
     parts.push(notice('warn', inner, ' data-billing-notice="low"'));
@@ -386,7 +386,9 @@ function slotMarkup(name, block) {
 }
 
 function prepaidSummary(block) {
+  // no count of documents while the server would admit no upload (the sidebar's rule)
   const left = block.documents_left === 0 ? 'not enough for one document'
+    : block.can_upload !== true ? 'no upload possible'
     : documentsText(block.documents_left) ? `enough for ${documentsText(block.documents_left)}` : '';
   const inUse = inUseText(block);
   const bill = readBill(block.bill);
