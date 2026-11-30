@@ -138,7 +138,7 @@ select:disabled{opacity:.75}
 /* ---- the Overview ---- */
 .overview-billing{margin-bottom:16px}
 .state-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
-.state-tile{display:block;padding:18px 20px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);color:inherit;text-decoration:none;transition:border-color .15s}
+.state-tile{display:block;width:100%;text-align:left;padding:18px 20px;background:var(--paper);border:1px solid var(--line);border-radius:var(--r);color:inherit;text-decoration:none;transition:border-color .15s}
 .state-tile:hover{border-color:var(--edge)}
 .state-tile span{display:block;font-size:.8125rem;color:var(--muted)}
 .state-tile strong{display:block;margin-top:6px;font:500 1.9rem/1.1 var(--serif);font-variant-numeric:tabular-nums}

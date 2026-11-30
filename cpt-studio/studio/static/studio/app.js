@@ -1455,11 +1455,15 @@ function queueBody(rows, counts = null) {
   }).join('');
 }
 
-// The Overview's tiles: the server's counts (J7's counts.states), none while it gives none.
+// The Overview's tiles: the server's counts (J7's counts.states), none while it gives none; Reviewed's a button (CU-r2-0-3).
 function stateTiles(states) {
   const counts = record(states);
   if (!STATE_TILES.every(([key]) => Number.isInteger(counts[key]) && counts[key] >= 0)) return '';
-  return STATE_TILES.map(([key, label, route]) => `<a class="state-tile" href="#${route}" data-tile="${key}"><span>${escapeHtml(label)}</span><strong>${counts[key]}</strong></a>`).join('');
+  return STATE_TILES.map(([key, label, route]) => {
+    const inner = `<span>${escapeHtml(label)}</span><strong>${counts[key]}</strong>`;
+    return route === 'documents' ? `<button type="button" class="state-tile" data-tile="${key}">${inner}</button>`
+      : `<a class="state-tile" href="#${route}" data-tile="${key}">${inner}</a>`;
+  }).join('');
 }
 
 // The reviews finished since the previous sign-in (J7's list=finished): its total, and the newest few.
@@ -5651,11 +5655,17 @@ function onClick(event) {
     setListView({ sort: nextSort(state.listView.sort, sorted.dataset.sort) });
     return;
   }
-  // an Overview link into Documents opens it at its own status - a tile's, or every one (View all) - never at one
-  // chosen earlier; the browser follows the link itself
-  const into = target.closest('a.state-tile[href="#documents"], .list-card a[href="#documents"]');
+  // the tile into Documents opens it here at its status (CU-r2-0-3); View all at every status, never at one chosen
+  // earlier, the browser following the link itself
+  const tile = target.closest('button.state-tile[data-tile]');
+  if (tile) {
+    setListView({ state: tile.dataset.tile });
+    location.hash = 'documents';
+    return;
+  }
+  const into = target.closest('.list-card a[href="#documents"]');
   if (into && !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) {  // not one opened elsewhere
-    setListView({ state: into.dataset.tile || '' });
+    setListView({ state: '' });
     return;
   }
   const quote = target.closest('[data-quote]');

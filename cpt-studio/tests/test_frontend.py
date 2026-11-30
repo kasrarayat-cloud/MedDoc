@@ -1214,6 +1214,19 @@ class ReleaseFourStylesheetTests(SimpleTestCase):
                                         f'{color} at {opacity} on {background}')
         self.assertEqual(round(contrast('#5b665f', '#ffffff', 0.85), 2), 4.25, 'the control: the measured failing pair')
 
+    def test_the_tile_drawn_as_a_button_wears_the_link_tiles_look(self):
+        # CU-r2-0-3: the Reviewed tile is a button (the status it opens Documents at is this tab's choice, which a link
+        # opened in another tab could not carry); its rule fills the grid cell and sets its words left as the three link
+        # tiles show theirs, its font and colour the page's through the button reset
+        self.assertTrue('<button type="button" class="state-tile" data-tile=' in (STATIC / 'app.js').read_text(encoding='utf-8'),
+                        'the Reviewed tile is drawn as a button')
+        tile = [found for block, selector, found in self.rules if block == '' and selector == '.state-tile']
+        self.assertEqual(len(tile), 1)
+        self.assertEqual((tile[0].get('display'), tile[0].get('width'), tile[0].get('text-align'), tile[0].get('color')),
+                         ('block', '100%', 'left', 'inherit'))
+        reset = [found for block, selector, found in self.rules if block == '' and selector == 'button,input,select,textarea']
+        self.assertEqual(reset, [{'font': 'inherit', 'color': 'inherit'}])
+
 
 class BrowserLogicTests(SimpleTestCase):
     def setUp(self):

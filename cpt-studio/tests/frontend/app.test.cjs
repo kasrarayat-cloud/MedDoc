@@ -9728,10 +9728,12 @@ test('R4 (CU): the Overview draws the billing script\'s place, the finished list
   assert.ok(view.one('#recentInvite'));
   assert.ok(view.one('#documentsTable'));
   const states = { processing: 1, stopped: 0, failed: 2, awaiting_answer: 3, needs_review: 4, ready: 5, reviewed: 6, no_codes: 7, earlier: 8 };
-  const tiles = dom(app.stateTiles(states)).all('a.state-tile');
-  assert.deepEqual(tiles.map(tile => [tile.attr('data-tile'), tile.attr('href'), tile.one('span').text, tile.one('strong').text]), [
-    ['awaiting_answer', '#queue', 'Questions for you', '3'], ['needs_review', '#queue', 'Need your review', '4'],
-    ['ready', '#queue', 'Ready for approval', '5'], ['reviewed', '#documents', 'Reviewed', '6']]);
+  // the queue's tiles are links; the tile into Documents at its status a button, with no address another tab could
+  // open without the status (CU-r2-0-3)
+  const tiles = dom(app.stateTiles(states)).all('.state-tile');
+  assert.deepEqual(tiles.map(tile => [tile.tag, tile.attr('type'), tile.attr('data-tile'), tile.attr('href'), tile.one('span').text, tile.one('strong').text]), [
+    ['a', null, 'awaiting_answer', '#queue', 'Questions for you', '3'], ['a', null, 'needs_review', '#queue', 'Need your review', '4'],
+    ['a', null, 'ready', '#queue', 'Ready for approval', '5'], ['button', 'button', 'reviewed', null, 'Reviewed', '6']]);
   // no counts from the server, or one not a whole number: no tiles at all, never a page-made number
   for (const bad of [undefined, null, {}, [], { ...states, ready: '5' }, { ...states, reviewed: -1 }, { ...states, needs_review: 1.5 }, { awaiting_answer: 1, needs_review: 1, ready: 1 }]) {
     assert.equal(app.stateTiles(bad), '', JSON.stringify(bad));
@@ -10342,9 +10344,10 @@ test('R4 (CU): an Overview tile opens Documents at its own status and View all a
     try {
       Object.assign(app.state, { listView: { state: 'failed', sort: 'title' }, route: { name: 'workspace' } });  // chosen earlier
       const tiles = dom(app.stateTiles(counts));
-      clickOn(tiles.one('a.state-tile[data-tile="reviewed"]'));
+      clickOn(tiles.one('button.state-tile[data-tile="reviewed"]'));
       assert.deepEqual(app.state.listView, { state: 'reviewed', sort: 'title' }, 'the tile\'s own status; the sort kept');
-      assert.equal(calls.length, 0, 'nothing asked: the browser follows the link itself');
+      assert.equal(global.location.hash, 'documents', 'this tab goes to Documents (CU-r2-0-3)');
+      assert.equal(calls.length, 0, 'nothing asked until the address changes');
       global.location.hash = '#documents';
       app.route();
       await settle(() => table.rows.length > 0);
@@ -10355,10 +10358,16 @@ test('R4 (CU): an Overview tile opens Documents at its own status and View all a
       assert.deepEqual(app.state.listView, { state: 'failed', sort: 'title' }, 'a queue tile opens the queue, choosing nothing here');
       clickOn(dom(app.overviewView()).one('.list-card a[href="#documents"]'));
       assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, 'View all: every status');
-      // a tile opened in another tab or window (a key held) leaves this page's own list as it was
+      // View all opened in another tab or window (a key held) leaves this page's own list as it was; the tile, a
+      // button, opens nothing elsewhere - a key held, it opens its status here (CU-r2-0-3)
+      const viewAll = dom(app.overviewView()).one('.list-card a[href="#documents"]');
       for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
-        clickOn(tiles.one('a.state-tile[data-tile="reviewed"]'), { [key]: true });
-        assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, key);
+        Object.assign(app.state, { listView: { state: 'failed', sort: 'title' }, route: { name: 'workspace' } });
+        clickOn(viewAll, { [key]: true });
+        assert.deepEqual(app.state.listView, { state: 'failed', sort: 'title' }, `View all, ${key}`);
+        global.location.hash = '#workspace';
+        clickOn(tiles.one('button.state-tile[data-tile="reviewed"]'), { [key]: true });
+        assert.deepEqual([app.state.listView, global.location.hash], [{ state: 'reviewed', sort: 'title' }, 'documents'], `the tile, ${key}`);
       }
     } finally {
       Object.assign(app.state, saved);
