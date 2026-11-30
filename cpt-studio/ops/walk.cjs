@@ -123,6 +123,9 @@ const EVIDENCE_SCHEMA = 'cpt-studio-walk-evidence@2';
 const CLIENT_HEADERS = { 'X-CPT-Studio-Client': 'customer-2026-11-30' };
 const VIEWPORTS = { desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } };
 const UI_TIMEOUT_MS = 30000;
+// round 2 of lane RL (RL-r2-0-2): how long a step waits for the price line, or a Billing view with no document to name,
+// to be seen before it reads what is there
+const VIEW_SEEN_MS = 5000;
 const POLL_MS = 3000;
 // How long viewFor gives a page already on a document to draw the round served before it reloads it (two of the walk's
 // polls: a page that polls on its own draws a new round within one of its own).
@@ -3458,40 +3461,170 @@ async function billingLedgerFor(page, ctx, enc, wanted = rows => rows.length > 0
 // to #billing, the sidebar's #billingLine, and the text of the view's own root, #billing in #main (CONTRACT D: the place
 // the page draws for registerView('billing'), which CB's view fills) - null when it is not drawn. Never #main's own
 // text: a route that fell back fills #main with another view, which may name the document too (round 1, RL-r1-0-2).
-// Each is read as rendered (round 1, RL-r1-0-5): '' when drawn but not shown (checkVisibility: its hidden attribute,
-// display:none on it or around it), else its innerText, which leaves out what is hidden inside it - textContent reads
-// hidden text, and innerText alone reads an element that is not rendered as its textContent.
+// Each is read as rendered (round 1, RL-r1-0-5): '' when drawn but not seen, else its innerText, which leaves out what is
+// hidden inside it - textContent reads hidden text, and innerText alone reads an element that is not rendered as its
+// textContent.
+//
+// SEEN (round 2 of lane RL, RL-r2-0-2; the same block in every reader that runs in the page - readBillingDom,
+// readPriceLine, priceLineShown, billingViewDrawn - held identical by a test, because a page function carries nothing
+// of this module with it): an element is seen when it is rendered and not hidden (checkVisibility, with the opacity and
+// visibility options: its hidden attribute, display:none, visibility:hidden or opacity:0 on it or around it), its text
+// is not transparent, and a box of at least 2x2 px is left once every ancestor that clips (overflow hidden or clip) has
+// cut it down - an ancestor that scrolls keeps whatever its scrolling can reach, so a line merely scrolled out of a
+// dialog's or the sidebar's view is still seen, and no ancestor of a modal dialog (the top layer) clips it - and once
+// the page's own extent has: a box placed wholly beyond the page's left or top edge is not seen. checkVisibility()
+// alone read every one of opacity:0, the 1x1 clipped pattern, height:0 with overflow hidden, left:-10000px and
+// transparent text as shown (round 1's reading). NOT held, by measure: hiding inside a box that is seen (opacity, a
+// colour or clip-path on its contents), clip-path or mask on a full-size box, the deprecated clip property on a
+// full-size box, text the colour of its background, text moved out of its box (text-indent), a box drawn over it; and,
+// failing closed, a box positioned out of a clipping ancestor it does not belong to reads as clipped.
 function readBillingDom() {
   const words = value => String(value || '').replace(/\s+/g, ' ').trim();
-  const shown = element => (element ? (element.checkVisibility() ? words(element.innerText) : '') : null);
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
+  const shown = element => (element ? (seen(element) ? words(element.innerText) : '') : null);
   const menu = Array.from(document.querySelectorAll('a[href="#billing"]')).some(link => /\bBilling\b/.test(shown(link)));
   return { menu, line: shown(document.querySelector('#billingLine')), text: shown(document.querySelector('#main #billing')) };
 }
 
 // Runs in the page: the upload dialog's price line (#uploadPrice, CB's slot in CU's dialog) as the doctor sees it before
-// Start - null when it is not drawn, '' when it is drawn but not shown (checkVisibility: its hidden attribute, display:none
-// on it or around it), else its rendered text (innerText: what is hidden inside it - CB's own hidden slot root, a line
-// under visibility:hidden - is left out). textContent read a hidden line as naming the price, and innerText alone reads
-// a line that is not rendered as its textContent, so neither alone is the reading (round 1, RL-r1-0-5).
+// Start - null when it is not drawn, '' when it is drawn but not seen (SEEN, above readBillingDom), else its rendered
+// text (innerText: what is hidden inside it - CB's own hidden slot root, a line under visibility:hidden - is left out).
+// textContent read a hidden line as naming the price, and innerText alone reads a line that is not rendered as its
+// textContent, so neither alone is the reading (round 1, RL-r1-0-5).
 function readPriceLine() {
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
   const line = document.querySelector('#uploadPrice');
-  return line ? (line.checkVisibility() ? line.innerText : '') : null;
+  return line ? (seen(line) ? line.innerText : '') : null;
 }
 
-// Runs in the page: whether the Billing view's own root, #billing in #main, is drawn and shown (round 1, RL-r1-0-2).
-function billingViewDrawn() {
+// Runs in the page: whether the price line is drawn, seen (SEEN) and not blank - what the upload step waits for while
+// billing is on before it reads the line (round 2 of lane RL, RL-r2-0-2: a dialog's open animation reads opacity 0 at
+// its first frame).
+function priceLineShown() {
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
+  const line = document.querySelector('#uploadPrice');
+  return Boolean(line && seen(line) && line.innerText.trim() !== '');
+}
+
+// Runs in the page: whether the Billing view's own root, #billing in #main, is drawn and seen (round 1, RL-r1-0-2;
+// SEEN) - and, given a `title`, whether its rendered text names it (round 2 of lane RL, RL-r2-0-2: what readBillingView
+// waits for; a first view's entrance fade reads opacity 0 at its first frame).
+function billingViewDrawn(title = null) {
+  const seen = element => {
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    if (/^transparent$|^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\)$|\/\s*0(?:\.0+)?\)$/.test(getComputedStyle(element).color)) return false;
+    const own = element.getBoundingClientRect();
+    let x = [own.left, own.right];
+    let y = [own.top, own.bottom];
+    const wide = () => x[1] - x[0] >= 2 && y[1] - y[0] >= 2;
+    for (let box = element.parentElement; wide() && box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const style = getComputedStyle(box);
+      const edge = box.getBoundingClientRect();
+      if (/hidden|clip/.test(style.overflowX)) x = [Math.max(x[0], edge.left), Math.min(x[1], edge.right)];
+      else if (/auto|scroll/.test(style.overflowX)) {
+        x = [Math.max(x[0], edge.left - box.scrollLeft), Math.min(x[1], edge.left - box.scrollLeft + box.scrollWidth)];
+        if (wide()) x = [edge.left, edge.right];
+      }
+      if (/hidden|clip/.test(style.overflowY)) y = [Math.max(y[0], edge.top), Math.min(y[1], edge.bottom)];
+      else if (/auto|scroll/.test(style.overflowY)) {
+        y = [Math.max(y[0], edge.top - box.scrollTop), Math.min(y[1], edge.top - box.scrollTop + box.scrollHeight)];
+        if (wide()) y = [edge.top, edge.bottom];
+      }
+      if (box.matches(':modal')) break;
+    }
+    const page = document.documentElement;
+    x = [Math.max(x[0], -scrollX), Math.min(x[1], page.scrollWidth - scrollX)];
+    y = [Math.max(y[0], -scrollY), Math.min(y[1], page.scrollHeight - scrollY)];
+    return wide();
+  };
   const view = document.querySelector('#main #billing');
-  return Boolean(view && view.checkVisibility());
+  return Boolean(view && seen(view) && (title === null || title === undefined || view.innerText.includes(title)));
 }
 
-// Release 4: the Billing view drawn (#billing), its words scanned as every page's are (readDom), waiting at most
-// UI_TIMEOUT_MS for the view's own root to name the document when there is one to look for.
+// Release 4: the Billing view drawn (#billing), its words scanned as every page's are (readDom), waiting for the view's
+// own root to be seen (round 2 of lane RL, RL-r2-0-2: an entrance fade starts at opacity 0) - at most VIEW_SEEN_MS, or
+// UI_TIMEOUT_MS for it to name the document when there is one to look for.
 async function readBillingView(page, ctx, enc) {
   await page.goto(`${ctx.base}/#billing`, { waitUntil: 'domcontentloaded' });
-  if (enc) {
-    await page.waitForFunction(title => (document.querySelector('#main #billing')?.innerText || '').includes(title), collapse(enc.title),
-      { timeout: UI_TIMEOUT_MS }).catch(() => {});
-  }
+  await page.waitForFunction(billingViewDrawn, enc ? collapse(enc.title) : null, { timeout: enc ? UI_TIMEOUT_MS : VIEW_SEEN_MS }).catch(() => {});
   await readDom(page, ctx);
   return page.evaluate(readBillingDom);
 }
@@ -3547,10 +3680,7 @@ async function uploadDocument(page, ctx, doc) {
   // (readPriceLine; round 1, RL-r1-0-5) - filled from the session's billing while it is on, given a moment to be drawn
   // and shown, never waited on while billing is off
   if (isObject(ctx.session?.billing)) {
-    await page.waitForFunction(() => {
-      const line = document.querySelector('#uploadPrice');
-      return Boolean(line && line.checkVisibility() && line.innerText.trim() !== '');
-    }, null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(priceLineShown, null, { timeout: VIEW_SEEN_MS }).catch(() => {});
   }
   const priceLine = await page.evaluate(readPriceLine);
   const [response] = await Promise.all([
@@ -5507,6 +5637,8 @@ module.exports = {
   menuViewsChecks, billingViewDrawn, measureViewport,
   // round 1 of lane RL (RL-r1-0-5): the price line as the doctor sees it
   readPriceLine,
+  // round 2 of lane RL (RL-r2-0-2): the price line waited for as seen
+  priceLineShown, VIEW_SEEN_MS,
   // round 2 of lane RL (RL-r2-0-3): J3's rows and amounts, and the CSV read around an upload
   BILLING_CSV_AMOUNT, csvAmountOf, csvRowProblems, csvCellNames, billingCsvChargeChecks, readBillingCsv,
 };

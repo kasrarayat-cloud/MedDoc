@@ -2001,8 +2001,8 @@ function freePort() {
 test('the readers that run in the page are self-contained functions', () => {
   for (const reader of [walk.readEncounterDom, walk.collectDomStrings, walk.readViewer, walk.readPdfPage, walk.readTextFrame, walk.canvasBlocks,
     walk.seenGeometry, walk.scrollViewerTo, walk.fetchView, walk.pageScale, libraryReading,
-    // release 4 (round 1 of lane RL): the Billing view's readers and the price line's
-    walk.readBillingDom, walk.billingViewDrawn, walk.measureViewport, walk.readPriceLine]) {
+    // release 4 (round 1 of lane RL): the Billing view's readers and the price line's; round 2: the price line's wait
+    walk.readBillingDom, walk.billingViewDrawn, walk.measureViewport, walk.readPriceLine, walk.priceLineShown]) {
     const source = reader.toString();
     assert.match(source, /^function /);
     for (const outer of [/\bwalk\./, /\bcollapse\(/, /\bCLIENT_HEADERS\b/, /\brequire\(/, /\bisObject\(/, /\bSTEPS\b/]) {
@@ -3355,14 +3355,25 @@ test('release 3 (R3-18): the scorer\'s reading of a PDF is the walk\'s own - the
 });
 
 // Runs ``fn`` with ``document`` as the page's global, as page.waitForFunction runs its function in the page.
-function inPage(document, fn) {
-  const saved = globalThis.document;
-  globalThis.document = document;
+// Runs a reader that runs in the page against a document stood in for. Round 2 of lane RL (RL-r2-0-2): with the page's
+// globals the SEEN reading asks for - getComputedStyle (an element's `computed`, else plain black text that clips
+// nothing), scrollX and scrollY (`scroll`), and the document's own element (a 1440x1000 page) and body when the stand-in
+// names none.
+function inPage(document, fn, { scroll = [0, 0] } = {}) {
+  const names = ['document', 'getComputedStyle', 'scrollX', 'scrollY'];
+  const saved = Object.fromEntries(names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const page = Object.create(document);
+  if (!('documentElement' in document)) page.documentElement = { scrollWidth: 1440, scrollHeight: 1000 };
+  if (!('body' in document)) page.body = {};
+  Object.assign(globalThis, { document: page, scrollX: scroll[0], scrollY: scroll[1],
+    getComputedStyle: element => element.computed || { color: 'rgb(0, 0, 0)', overflowX: 'visible', overflowY: 'visible' } });
   try {
     return fn();
   } finally {
-    if (saved === undefined) delete globalThis.document;
-    else globalThis.document = saved;
+    for (const name of names) {
+      if (saved[name] === undefined) delete globalThis[name];
+      else Object.defineProperty(globalThis, name, saved[name]);
+    }
   }
 }
 
@@ -4019,7 +4030,7 @@ test('release 4 (CONTRACT D): the Billing view - the menu entry, the sidebar lin
   // the page-side reader: a menu entry linking to #billing, the sidebar line, and the text of the view's own root #billing
   // in #main (CONTRACT D) - never #main's own, which a route that fell back fills with another view (round 1, RL-r1-0-2)
   const page = ({ links = [], line = null, view: drawn = null, main = null } = {}) => {
-    const element = text => (text === null ? null : { textContent: text, innerText: text, checkVisibility: () => true });
+    const element = text => (text === null ? null : seenElement(text));
     return { querySelectorAll: selector => (selector === 'a[href="#billing"]' ? links.map(element) : []),
       querySelector: selector => ({ '#billingLine': element(line), '#main #billing': element(drawn), '#main': element(main) }[selector] ?? null) };
   };
@@ -4067,7 +4078,7 @@ test('release 4 (round 1, RL-r1-0-2): every menu view is measured only once its 
   assert.deepEqual(offRun.visited, ['#workspace', '#documents', '#queue']);  // no Billing view to measure while off (G1)
   assert.deepEqual(Object.keys(offRun.measured), ['#workspace', '#documents', '#queue']);
   // the page-side reader of the view's own root: shown, inside #main
-  const root = shown => ({ querySelector: selector => (selector === '#main #billing' ? { checkVisibility: () => shown } : null) });
+  const root = shown => ({ querySelector: selector => (selector === '#main #billing' ? seenElement('Billing', { shown }) : null) });
   assert.equal(inPage(root(true), walk.billingViewDrawn), true);
   assert.equal(inPage(root(false), walk.billingViewDrawn), false);
   assert.equal(inPage({ querySelector: () => null }, walk.billingViewDrawn), false);
@@ -4500,13 +4511,24 @@ test('release 4 (round 2, RL-r2-0-3): the activity CSV is J3\'s row by row, and 
   assert.ok(!later.checks.some(item => item.id === 'billing.csv.charge' || item.id === 'scan.billing.later'));
 });
 
-// An element as a page-side reader meets it: textContent all its words, innerText what is rendered (`rendered`), and
-// checkVisibility() whether it is shown (`shown`: its hidden attribute, display:none on it or around it).
-function seenElement(text, { shown = true, rendered = text } = {}) {
-  return { textContent: text, innerText: rendered, checkVisibility: () => shown };
+// An element as a page-side reader meets it (round 2 of lane RL, RL-r2-0-2: the SEEN reading asks all of this):
+// textContent all its words, innerText what is rendered (`rendered`); checkVisibility as the browser answers it - false
+// when it is not rendered or hidden (`shown`: its hidden attribute, display:none or visibility:hidden on it or around
+// it), and, asked about opacity, false when an opacity of 0 is on it or around it (`opacity`); its computed `color` and
+// `overflow`; its box (`box`: [left, top, width, height] in the viewport), its `scroll` extent and position; its
+// `parent`; and whether it is a modal dialog (`modal`).
+function seenElement(text, { shown = true, rendered = text, opacity = 1, color = 'rgb(0, 0, 0)', box = [10, 10, 200, 20], overflow = 'visible',
+  scroll = null, parent = null, modal = false } = {}) {
+  const [left, top, width, height] = box;
+  return { textContent: text, innerText: rendered, parentElement: parent,
+    checkVisibility: options => shown && !(options && options.opacityProperty && opacity === 0),
+    getBoundingClientRect: () => ({ left, top, right: left + width, bottom: top + height, width, height }),
+    computed: { color, overflowX: overflow, overflowY: overflow },
+    scrollLeft: scroll ? scroll.left : 0, scrollTop: scroll ? scroll.top : 0, scrollWidth: scroll ? scroll.width : width,
+    scrollHeight: scroll ? scroll.height : height, matches: selector => modal && selector === ':modal' };
 }
 
-test('release 4 (round 1, RL-r1-0-5): the price line and the Billing view are read as rendered - a line, an entry or a view drawn but not shown reads empty', () => {
+test('release 4 (round 1, RL-r1-0-5; round 2, RL-r2-0-2): the price line and the Billing view are read as seen - a line, an entry or a view with its hidden attribute, display:none or visibility:hidden on it or around it, or hidden inside, reads empty', () => {
   const PRICE = 'The price of this document is $8.00.';
   const priced = line => ({ querySelector: selector => (selector === '#uploadPrice' ? line : null) });
   assert.equal(inPage(priced(seenElement(PRICE)), walk.readPriceLine), PRICE);
@@ -4536,6 +4558,67 @@ test('release 4 (round 1, RL-r1-0-5): the price line and the Billing view are re
   const source = walk.uploadDocument.toString();
   assert.ok(source.includes('page.evaluate(readPriceLine)'), 'uploadDocument reads #uploadPrice with readPriceLine');
   assert.doesNotMatch(source, /textContent/);
+});
+
+test('release 4 (round 2, RL-r2-0-2): a line, an entry or a view is read only as seen - never at opacity 0, in transparent text, zero-sized, clipped away or placed off the page - and still when merely scrolled out of view', () => {
+  const PRICE = 'The price of this document is $8.00.';
+  const priced = line => ({ querySelector: selector => (selector === '#uploadPrice' ? line : null) });
+  const read = (line, scroll) => inPage(priced(line), walk.readPriceLine, { scroll });
+  const clipping = fields => seenElement('', { overflow: 'hidden', ...fields });  // an ancestor that clips
+  assert.equal(read(seenElement(PRICE)), PRICE);
+  for (const [label, line] of [
+    ['opacity 0 on it or around it', seenElement(PRICE, { opacity: 0 })],
+    ['transparent text', seenElement(PRICE, { color: 'rgba(0, 0, 0, 0)' })],
+    ['transparent, as the keyword', seenElement(PRICE, { color: 'transparent' })],
+    ['transparent, in the newer colour syntax', seenElement(PRICE, { color: 'color(srgb 0 0 0 / 0)' })],
+    ['a 1x1 box (the visually-hidden pattern)', seenElement(PRICE, { box: [10, 10, 1, 1] })],
+    ['no height', seenElement(PRICE, { box: [10, 10, 200, 0] })],
+    ['placed wholly left of the page', seenElement(PRICE, { box: [-10000, 10, 200, 20] })],
+    ['placed wholly above the page', seenElement(PRICE, { box: [10, -500, 200, 20] })],
+    ['inside an ancestor of no height that clips', seenElement(PRICE, { parent: clipping({ box: [10, 10, 200, 0] }) })],
+    ['inside a 1x1 ancestor that clips', seenElement(PRICE, { parent: clipping({ box: [10, 10, 1, 1] }) })],
+    ['outside an ancestor that clips', seenElement(PRICE, { box: [10, 400, 200, 20], parent: clipping({ box: [10, 10, 200, 100] }) })],
+    ['outside a scrolling box that cannot scroll to it', seenElement(PRICE, { box: [10, 900, 200, 20], parent: seenElement('', { overflow: 'auto',
+      box: [10, 10, 400, 300], scroll: { left: 0, top: 0, width: 400, height: 500 } }) })]]) {
+    assert.equal(read(line), '', label);
+  }
+  for (const [label, line, scroll] of [
+    ['half transparent', seenElement(PRICE, { color: 'rgba(0, 0, 0, 0.5)' })],
+    ['partly clipped', seenElement(PRICE, { box: [10, 90, 200, 20], parent: clipping({ box: [10, 10, 200, 100] }) })],
+    ['scrolled out of its dialog\'s view', seenElement(PRICE, { box: [10, -600, 200, 20], parent: seenElement('', { overflow: 'auto',
+      box: [10, 10, 400, 300], scroll: { left: 0, top: 700, width: 400, height: 1100 } }) })],
+    ['above the viewport on a page scrolled down', seenElement(PRICE, { box: [10, -200, 200, 20] }), [0, 300]],
+    ['in a modal dialog whose ancestor would clip it', seenElement(PRICE, { box: [600, 600, 200, 20], parent: seenElement('', { modal: true,
+      box: [500, 500, 400, 300], parent: clipping({ box: [0, 0, 100, 100] }) }) })]]) {
+    assert.equal(read(line, scroll), PRICE, label);
+  }
+  // the same reading in every reader that runs in the page
+  const VIEW = 'Billing · Account activity · Document Synthetic walk note -$8.00';
+  const billingPage = ({ link, line, view }) => ({ querySelectorAll: selector => (selector === 'a[href="#billing"]' ? [link] : []),
+    querySelector: selector => ({ '#billingLine': line, '#main #billing': view }[selector] ?? null) });
+  assert.deepEqual(inPage(billingPage({ link: seenElement('Billing', { opacity: 0 }), line: seenElement('$32.00 available', { color: 'transparent' }),
+    view: seenElement(VIEW, { box: [10, 10, 1, 1] }) }), walk.readBillingDom), { menu: false, line: '', text: '' });
+  assert.deepEqual(inPage(billingPage({ link: seenElement('Billing'), line: seenElement('$32.00 available'), view: seenElement(VIEW) }),
+    walk.readBillingDom), { menu: true, line: '$32.00 available', text: VIEW });
+  const root = element => ({ querySelector: selector => (selector === '#main #billing' ? element : null) });
+  assert.equal(inPage(root(seenElement(VIEW)), () => walk.billingViewDrawn()), true);
+  assert.equal(inPage(root(seenElement(VIEW, { opacity: 0 })), () => walk.billingViewDrawn()), false);  // an entrance fade's first frame
+  assert.equal(inPage(root(seenElement(VIEW)), () => walk.billingViewDrawn('Synthetic walk note')), true);
+  assert.equal(inPage(root(seenElement(VIEW)), () => walk.billingViewDrawn('Another note')), false);
+  assert.equal(inPage(root(seenElement(VIEW, { rendered: 'Billing' })), () => walk.billingViewDrawn('Synthetic walk note')), false);
+  assert.equal(inPage(priced(seenElement(PRICE)), walk.priceLineShown), true);
+  assert.equal(inPage(priced(seenElement('  ')), walk.priceLineShown), false);
+  assert.equal(inPage(priced(seenElement(PRICE, { opacity: 0 })), walk.priceLineShown), false);  // a dialog's open animation
+  assert.equal(inPage(priced(null), walk.priceLineShown), false);
+  // one predicate: the same block in each of the four readers, and in no other place of the walk
+  const block = fn => (/\n {2}const seen = element => \{\n[\s\S]*?\n {2}\};\n/.exec(fn.toString()) || [null])[0];
+  const blocks = [walk.readBillingDom, walk.readPriceLine, walk.priceLineShown, walk.billingViewDrawn].map(block);
+  assert.ok(blocks.every(Boolean), 'each reader carries the block');
+  assert.equal(new Set(blocks).size, 1, 'the four copies are one predicate');
+  assert.equal(fs.readFileSync(path.join(__dirname, 'walk.cjs'), 'utf8').split('const seen = element => {').length - 1, 4);
+  // and the steps wait with them: the upload step for the line seen, the Billing view for its root seen
+  assert.ok(walk.uploadDocument.toString().includes('page.waitForFunction(priceLineShown, null,'));
+  assert.ok(walk.readBillingView.toString().includes('page.waitForFunction(billingViewDrawn, enc ? collapse(enc.title) : null,'));
 });
 
 // A page of the test's own, served by page.route (no server): the upload dialog with the price line drawn as `line`
@@ -4661,6 +4744,150 @@ test('release 4 (round 1, RL-r1-0-2, -0-5 and -0-6): in a browser, the walk read
     const [result] = walk.billingViewChecks(off, await pageOff.evaluate(walk.readBillingDom), enc);
     assert.equal(result.status, status, `${label}: ${result.reason}`);
   }
+});
+
+// A page of the test's own for the SEEN reading (round 2 of lane RL, RL-r2-0-2), served by page.route: a fixed sidebar
+// (#sidebar, scrolling) holding the menu and the billing line, #main drawing per address (#billing the view's own
+// root), and the upload dialog with the price line - each part's markup given whole, so a hiding can sit on the element
+// the walk reads or on a wrapper around it.
+function seenPage({ css = '', menu = '<a href="#billing">Billing</a>', sidebar = '<div id="billingLine">$32.00 available, 4 documents</div>',
+  view = '<section id="billing">Billing · Account activity · Document Synthetic walk note −$8.00</section>',
+  price = '<div id="uploadPrice"><p>The price of this document is $8.00.</p></div>', around = ['', ''], extraNav = '' } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The walk's SEEN reading</title><style>
+body { margin: 0; font: 16px/1.4 sans-serif; color: #111; }
+#sidebar { position: fixed; left: 0; top: 0; width: 220px; height: 100vh; overflow: auto; }
+#mainNav a { display: block; }
+#main, #actions { margin-left: 240px; }
+${css}
+</style></head><body>
+<aside id="sidebar"><nav id="mainNav"><a href="#workspace">Overview</a>${menu}${extraNav}</nav>${sidebar}</aside>
+<main id="main"></main>
+<div id="actions"><button type="button" data-action="upload">Upload</button></div>
+${around[0]}<dialog id="uploadDialog"><form id="uploadForm">
+${price}
+<input type="file" id="uploadFile">
+<input id="serviceDate" type="date">
+<select id="insurance"><option value="medicare">Medicare</option><option value="unknown" selected>Not sure</option></select>
+<input id="syntheticAttestation" type="checkbox">
+<button type="submit" id="startReview">Start coding review</button>
+</form></dialog>${around[1]}
+<script>
+const VIEW = ${JSON.stringify(view)};
+function draw() {
+  document.getElementById('main').innerHTML = location.hash === '#billing' ? VIEW
+    : '<section id="overview">Overview · Newest documents · Synthetic walk note</section>';
+}
+window.addEventListener('hashchange', draw);
+draw();
+document.querySelector('[data-action="upload"]').addEventListener('click', () => document.getElementById('uploadDialog').showModal());
+document.getElementById('uploadForm').addEventListener('submit', event => {
+  event.preventDefault();
+  fetch('/api/encounters', { method: 'POST', body: '{}' });
+});
+</script></body></html>`;
+}
+
+test('release 4 (round 2, RL-r2-0-2): in a browser, a price line, sidebar line, menu entry or Billing view hidden by opacity, the 1x1 clipped pattern, no height, an off-page place or transparent text - on it or on a wrapper - reads empty, and one a doctor can see or scroll to still reads', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { chromium } = require(walk.PLAYWRIGHT);
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const base = 'http://walk-seen-reading.invalid';
+  const id = 'f1000000-0000-4000-8000-0000000000bb';
+  const enc = { id, title: 'Synthetic walk note' };
+  const dir = scratch();
+  const file = path.join(dir, 'synthetic-walk-note.txt');
+  fs.writeFileSync(file, 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT\nColonoscopy.\n');
+  const doc = { file, serviceDate: '2026-11-02', insurance: 'unknown' };
+  const open = async html => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/' && route.request().method() === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+      }
+      if (url.pathname === '/api/encounters' && route.request().method() === 'POST') {
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id }) });
+      }
+      return route.fulfill({ status: 404, contentType: 'text/plain', body: '' });
+    });
+    return page;
+  };
+  const ctxOf = session => ({ base, session, scan: walk.scanContext({ allowed: [new URL(base).host] }),
+    hits: { json: [], header: [], dom: [], file: [], bundle: [] } });
+  const on = billingSession(billingBlock({ balance_cents: 1600, available_cents: 3200, documents_left: 4, state: 'ok' }));
+  const off = billingSession(null);
+  // each part read where the walk reads it: the sidebar line, the menu entry and the view on the #billing route, the
+  // price line in the open dialog
+  const readAll = async html => {
+    const page = await open(html);
+    await page.goto(`${base}/#billing`, { waitUntil: 'domcontentloaded' });
+    const dom = await page.evaluate(walk.readBillingDom);
+    await page.click('[data-action="upload"]');
+    return { ...dom, price: await page.evaluate(walk.readPriceLine) };
+  };
+  const shownAll = await readAll(seenPage());
+  assert.deepEqual([shownAll.menu, shownAll.line, shownAll.text.includes(enc.title), shownAll.price],
+    [true, '$32.00 available, 4 documents', true, 'The price of this document is $8.00.'], JSON.stringify(shownAll));
+  const HIDINGS = [
+    ['opacity:0', 'opacity: 0;'],
+    ['the 1x1 clipped pattern', 'position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;'],
+    ['no height, overflow hidden', 'height: 0; overflow: hidden;'],
+    ['left:-10000px', 'position: relative; left: -10000px;'],
+    ['transparent text', 'color: transparent;']];
+  for (const [label, rule] of HIDINGS) {
+    // on the element the walk reads
+    const own = await readAll(seenPage({ css: `#billingLine, #mainNav a[href="#billing"], #main #billing, #uploadPrice { ${rule} }` }));
+    assert.deepEqual([own.menu, own.line, own.text, own.price], [false, '', '', ''], `${label} on the element: ${JSON.stringify(own)}`);
+    // on a wrapper around it
+    const wrapped = await readAll(seenPage({ css: `.wrap { display: block; ${rule} }`,
+      menu: '<span class="wrap"><a href="#billing">Billing</a></span>',
+      sidebar: '<div class="wrap"><div id="billingLine">$32.00 available, 4 documents</div></div>',
+      view: '<div class="wrap"><section id="billing">Billing · Account activity · Document Synthetic walk note −$8.00</section></div>',
+      price: '<div class="wrap"><div id="uploadPrice"><p>The price of this document is $8.00.</p></div></div>' }));
+    // (a link keeps the colour the browser gives links, so transparent text around the menu entry leaves it seen - as a
+    // doctor sees it)
+    assert.deepEqual([wrapped.menu, wrapped.line, wrapped.text, wrapped.price], [label === 'transparent text', '', '', ''],
+      `${label} on a wrapper: ${JSON.stringify(wrapped)}`);
+  }
+  // the walk's own steps on hidden parts: the upload step's price line, the Billing view's root
+  const hiddenPrice = await walk.uploadDocument(await open(seenPage({ css: '#uploadPrice { opacity: 0; }' })), ctxOf(on), doc);
+  assert.equal(walk.priceLineChecks(on, hiddenPrice.price_line)[0].status, 'fail', JSON.stringify(hiddenPrice.price_line));
+  const hiddenView = await walk.readBillingView(await open(seenPage({ css: '#billing { opacity: 0; }' })), ctxOf(on), null);
+  assert.match(walk.billingViewChecks(on, hiddenView, enc)[0].reason, /drew nothing/);
+  // no false red: a price line the walk's own filling scrolled out of a tall dialog's view; a dialog's open animation
+  // (opacity 0 for its first two seconds); a modal dialog inside a small box that clips; a first view's entrance fade; a
+  // sidebar scrolled so its line is out of view; money hidden in the sidebar while billing is off
+  const tall = await walk.uploadDocument(await open(seenPage({ css: '#uploadDialog { max-height: 300px; overflow: auto; } #uploadForm input, #uploadForm select { display: block; margin-top: 500px; }' })),
+    ctxOf(on), doc);
+  assert.equal(walk.priceLineChecks(on, tall.price_line)[0].status, 'pass', `the tall dialog: ${JSON.stringify(tall.price_line)}`);
+  const animated = await walk.uploadDocument(await open(seenPage({ css: 'dialog[open] { animation: pop 2s steps(1, end) both; } @keyframes pop { from { opacity: 0; } }' })),
+    ctxOf(on), doc);
+  assert.equal(walk.priceLineChecks(on, animated.price_line)[0].status, 'pass', `the open animation: ${JSON.stringify(animated.price_line)}`);
+  const boxed = await walk.uploadDocument(await open(seenPage({ around: ['<div style="width: 40px; height: 40px; overflow: hidden;">', '</div>'] })),
+    ctxOf(on), doc);
+  assert.equal(walk.priceLineChecks(on, boxed.price_line)[0].status, 'pass', `the boxed modal dialog: ${JSON.stringify(boxed.price_line)}`);
+  const fade = 'section#billing { animation: enter 2s steps(1, end) both; } @keyframes enter { from { opacity: 0; } }';
+  for (const asked of [enc, null]) {
+    const read = await walk.readBillingView(await open(seenPage({ css: fade })), ctxOf(on), asked);
+    assert.equal(walk.billingViewChecks(on, read, asked)[0].status, 'pass', `the entrance fade (${asked ? 'a document' : 'none'} to name): ${JSON.stringify(read)}`);
+  }
+  const scrolled = await open(seenPage({ extraNav: Array.from({ length: 60 }, (_, i) => `<a href="#workspace">Extra ${i + 1}</a>`).join(''),
+    sidebar: '' , menu: '<div id="billingLine">$32.00 available, 4 documents</div><a href="#billing">Billing</a>' }));
+  await scrolled.goto(`${base}/#billing`, { waitUntil: 'domcontentloaded' });
+  await scrolled.evaluate(() => { const side = document.getElementById('sidebar'); side.scrollTop = side.scrollHeight; });
+  assert.ok(await scrolled.evaluate(() => document.getElementById('billingLine').getBoundingClientRect().bottom < 0), 'the line is scrolled out of view');
+  const fromScrolled = await scrolled.evaluate(walk.readBillingDom);
+  assert.deepEqual([fromScrolled.menu, fromScrolled.line], [true, '$32.00 available, 4 documents'], JSON.stringify(fromScrolled));
+  const offPage = await open(seenPage({ sidebar: '<div id="billingLine" style="opacity: 0">$0.00 available</div>' }));
+  await offPage.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
+  assert.equal(walk.billingViewChecks(off, await offPage.evaluate(walk.readBillingDom), enc)[0].status, 'pass');
 });
 
 test('release 4: money as the page shows it, and a CSV read as RFC 4180', () => {
