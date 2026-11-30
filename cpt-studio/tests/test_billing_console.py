@@ -370,6 +370,22 @@ class ActTests(ConsoleCase):
             with self.subTest(amount=amount):
                 self.assertBack(self.act('bonus', **bonus_form(amount=str(amount), note='')), 'done', 'bonus')
 
+    def test_a_note_or_reference_the_practice_reads_holds_no_word_it_never_reads(self):
+        # a bonus's note and a payment's reference are shown to the practice (CONTRACT J2), so neither may carry a word
+        # CORE-UX-DESIGN.md section 0 rule 6 keeps from it, nor an AI vendor's or model's name (customer.shown)
+        for note in ('Two credits for you', 'tokens back', 'Our cost, not yours', 'The provider was down',
+                     'Claude was slow', 'GEMINI', 'Credit limit raised'):
+            with self.subTest(note=note):
+                self.assertBack(self.act('bonus', **bonus_form(note=note)), 'error', 'note')
+        for reference in ('CREDIT 1001', 'TOKEN 7', 'Fable 5', 'COST 12', 'provider 9'):
+            with self.subTest(reference=reference):
+                self.assertBack(self.act('payment', **payment_form(reference=reference)), 'error', 'reference')
+        self.assertEqual(self.writes(), [])
+        for note, reference in (('Credited in full, thank you 2', 'WIRE 2026-1130'), ('Thanks', 'CHK 1001')):
+            with self.subTest(note=note):  # a longer word is not the word
+                self.assertBack(self.act('bonus', **bonus_form(note=note)), 'done', 'bonus')
+                self.assertBack(self.act('payment', **payment_form(reference=reference)), 'done', 'payment')
+
     def test_a_method_change_to_the_method_in_force_or_an_unknown_one_is_refused(self):
         self.assertBack(self.act('method', method=billing.PREPAID, requested_by='Grace'), 'error', 'same_method')
         self.assertBack(self.act('method', method='payg', requested_by='Grace'), 'error', 'method')

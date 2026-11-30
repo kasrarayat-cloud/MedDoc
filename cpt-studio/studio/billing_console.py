@@ -86,12 +86,14 @@ ERRORS = {
     'payment_amount': 'Give the amount received in dollars, such as 80.00: more than $0.00, with at most two decimals.',
     'paid_by': 'Choose how the payment was received: a bank transfer or a check.',
     'reference': ("Give the payment's reference: at most 60 letters, digits, spaces and . _ : / # -, with at least "
-                  "one digit - never patient details."),
+                  "one digit - never patient details, and no word the practice never reads (credit, token, cost, "
+                  "provider, an AI vendor's name)."),
     'received_on': 'Give the day the payment was received, YYYY-MM-DD, no later than today (UTC).',
     'funds_request': "That request to add funds is not one of this practice's.",
     'limit': ('Give the credit limit in dollars, such as 40.00 (0 or more), or choose the limit its payments give.'),
-    'note': ('The note for the practice can be at most 200 characters, with a letter or digit and no character that '
-             'cannot be seen.'),
+    'note': ('The note for the practice can be at most 200 characters, with a letter or digit, no character that '
+             "cannot be seen, and no word the practice never reads (credit, token, cost, provider, an AI vendor's "
+             'name).'),
     'method': 'Choose how the practice pays: a prepaid balance or pay as you go.',
     'same_method': 'The practice already pays that way: nothing changed.',
     'not_charged': 'That document has no charge of this practice to refund.',
@@ -406,10 +408,15 @@ def day_of(value):
 
 
 def _note(request) -> str:
+    """A bonus's note for the practice (console._field's rules, at most 200 characters), refused when it holds a word the
+    practice never reads (billing_api.never_read)."""
     try:
-        return console._field(request, 'note', limit=200, label='The note')
+        note = console._field(request, 'note', limit=200, label='The note')
     except console.Refused:
         raise Refusal('note') from None
+    if billing_api.never_read(note):
+        raise Refusal('note')
+    return note
 
 
 @operator_view
@@ -429,6 +436,8 @@ def payment(request, workspace_id):
             reference = clean_reference(request.POST.get('reference'))
         except ValueError:
             raise Refusal('reference') from None
+        if billing_api.never_read(reference):  # the practice reads it (CONTRACT J2's payment detail)
+            raise Refusal('reference')
         received_on = day_of(request.POST.get('received_on'))
         if received_on is None:
             raise Refusal('received_on')

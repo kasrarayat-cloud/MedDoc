@@ -704,6 +704,19 @@ class SummaryTests(BillingCase):
         self.assertEqual({(hit['id'], hit['where']) for hit in hits},
                          {('credit', '$.ledger[0].text'), ('credit', '$.ledger[1].text')})
 
+    def test_an_operators_typed_words_reach_the_practice_without_a_vendors_name(self):
+        # a second guard behind the console's refusal: a note or reference written by any path is served as
+        # customer.shown serves the coding review's words - an AI vendor's or model's name read as "the system"
+        account = self.account()
+        self.fake.entry(account, billing.BONUS, amount=800, reason='goodwill', note='Claude was slow today.',
+                        at=utc(2026, 11, 1, 2))
+        self.fake.entry(account, billing.PAYMENT, amount=800, paid_by=billing.CHECK, reference='FABLE 5 REF',
+                        received_on=date(2026, 11, 1), at=utc(2026, 11, 1, 1))
+        page = self.page()
+        self.assertEqual([row['detail'] for row in page['ledger']],
+                         ['A goodwill bonus. The system was slow today.', 'Check, The system REF'])
+        self.assertEqual(self.hard_hits(page), [])
+
     def test_each_rows_balance_after_runs_down_from_the_balance_and_a_row_on_a_bill_shows_none(self):
         account = self.account()
         a, b = self.document('Synthetic note a'), self.document('Synthetic note b')

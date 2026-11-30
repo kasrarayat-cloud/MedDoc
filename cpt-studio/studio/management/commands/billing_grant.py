@@ -54,6 +54,9 @@ def clean_note(text) -> str:
         raise CommandError(f'--note is at most {NOTE_CHARS} characters; {NOTHING}')
     if note and not any(char.isalnum() for char in note):
         raise CommandError(f'--note needs a letter or a digit; {NOTHING}')
+    if billing_api.never_read(note):  # the practice reads it with its bonus
+        raise CommandError(f'--note holds a word the practice never reads (credit, token, cost, provider, an AI '
+                           f"vendor's name); {NOTHING}")
     return note
 
 

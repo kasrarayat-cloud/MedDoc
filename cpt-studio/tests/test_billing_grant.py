@@ -100,6 +100,8 @@ class GrantTests(BillingCase):
                 ({'note': 'x' * 201}, (self.ws.pk,), '--note is at most 200'),
                 ({'note': 'Hidden​mark'}, (self.ws.pk,), '--note holds a character'),
                 ({'note': '!!!'}, (self.ws.pk,), '--note needs a letter'),
+                ({'note': 'Ten credits of test money'}, (self.ws.pk,), '--note holds a word the practice never reads'),
+                ({'note': 'Claude test funds'}, (self.ws.pk,), '--note holds a word the practice never reads'),
                 ({}, ('not-a-workspace',), 'A --workspace is not a workspace id'),
                 ({}, (uuid.uuid4(),), 'No workspace has the id'),
                 ({}, (self.ws.pk, self.ws.pk), 'is named twice'),

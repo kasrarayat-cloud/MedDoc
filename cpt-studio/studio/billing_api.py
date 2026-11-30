@@ -103,6 +103,9 @@ NOT_CHARGED_EVENT, CREDIT_LIMIT_EVENT = 'billing.not_charged', 'billing.credit_l
 CSV_HEADER = ('When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after')
 FORMULA_START = ('=', '+', '-', '@', '\t', '\r')
 CLIENT_KEY = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
+# The words a practice never reads (CORE-UX-DESIGN.md section 0 rule 6; the customer denylist's word rules), whole words
+# in any case: text an operator types that the practice reads - a bonus's note, a payment's reference - holds none
+NEVER_READ = re.compile(r'\b(?:credits?|tokens?|costs?|providers?)\b', re.IGNORECASE)
 REQUESTS_SHOWN = 10  # the newest requests to add funds the billing page lists
 INTEGER_PKS = frozenset({'AutoField', 'BigAutoField', 'SmallAutoField', 'IntegerField', 'BigIntegerField',
                          'SmallIntegerField', 'PositiveIntegerField', 'PositiveBigIntegerField'})
@@ -161,6 +164,13 @@ def neutral(cell) -> str:
 
 def sentence(text) -> str:
     return text if not text or text[-1] in '.!?' else f'{text}.'
+
+
+def never_read(text) -> bool:
+    """Whether ``text``, typed by an operator for the practice to read, holds a word the practice never reads
+    (NEVER_READ) or an AI vendor's or model's name (studio.customer.shown would change it): such text is refused where it
+    is typed (the console's acts, billing_grant), and served through customer.shown wherever it came from."""
+    return bool(NEVER_READ.search(text or '')) or customer.shown(text or '') != (text or '')
 
 
 # --- the block (J1) -----------------------------------------------------------------------------------------------
@@ -358,10 +368,11 @@ def _detail(entry, ended, asked, limits) -> Optional[str]:
         return ENDED[how] if how else DID_NOT_FINISH
     if kind == billing.PAYMENT:
         how = billing.PAID_BY.get(entry.paid_by)
-        return ', '.join(part for part in (how, entry.reference) if part) or None
+        return ', '.join(part for part in (how, customer.shown(entry.reference)) if part) or None
     if kind == billing.BONUS:
         reason = billing.BONUS_REASONS.get(entry.reason)
-        return ' '.join(part for part in (sentence(reason) if reason else '', entry.note or '') if part) or None
+        note = customer.shown(entry.note or '')
+        return ' '.join(part for part in (sentence(reason) if reason else '', note) if part) or None
     if kind == billing.REFUND:
         reason = billing.REFUND_REASONS.get(entry.reason)
         return sentence(reason) if reason else None
