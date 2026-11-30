@@ -326,11 +326,11 @@ function noticesMarkup(block) {
   if (unpaid && unpaid.state !== 'paid' && !(paused && block.paused === 'bill_overdue')) {
     parts.push(notice('warn', escapeHtml(unpaidText(unpaid, block.state === 'paused')), ' data-billing-notice="bill"'));
   }
-  const inUse = inUseText(block);
-  if (inUse) {
-    parts.push(notice('info', `<span data-billing-figure="in-use">${escapeHtml(inUse)}</span> Your next payment covers it, after any monthly bill still owed.`,
-      ' data-billing-notice="in-use"'));
-  }
+  // a monthly practice has no credit limit (CONTRACT P2): its balance below zero is named without one
+  const inUse = block.method === 'prepaid' ? inUseText(block) : '';
+  const owing = inUse ? `<span data-billing-figure="in-use">${escapeHtml(inUse)}</span>`
+    : block.method === 'monthly' && block.balance_cents < 0 ? `Your balance is ${figure('balance', block.balance_cents)}.` : '';
+  if (owing) parts.push(notice('info', `${owing} Your next payment covers it, after any monthly bill still owed.`, ' data-billing-notice="in-use"'));
   return parts.join('');
 }
 

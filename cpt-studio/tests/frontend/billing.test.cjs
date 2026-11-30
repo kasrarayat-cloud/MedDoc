@@ -27,7 +27,7 @@ function block(changes = {}) {
 }
 
 function monthly(changes = {}) {
-  return block({ method: 'monthly', balance_cents: 0, held_cents: 0, credit_limit_cents: 0, available_cents: null,
+  return block({ method: 'monthly', balance_cents: 0, held_cents: 0, credit_limit_cents: 1600, available_cents: null,
     documents_left: null, bill: bill(), ...changes });
 }
 
@@ -215,6 +215,7 @@ function blocks() {
     list.push(block({ can_act: canAct, funds_request: request({ answered: true }), unpaid_bill: bill({ state: 'due' }) }));
     list.push(monthly({ can_act: canAct }));
     list.push(monthly({ can_act: canAct, balance_cents: 1600, bill: null }));
+    list.push(monthly({ can_act: canAct, balance_cents: -800, credit_used_cents: 800 }));
     list.push(monthly({ can_act: canAct, state: 'paused', paused: 'bill_overdue', can_upload: false, unpaid_bill: bill({ state: 'overdue' }) }));
     list.push(monthly({ can_act: canAct, unpaid_bill: bill({ period: '2026-10-01', state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' }) }));
     list.push(block({ can_act: canAct, can_upload: false }));
@@ -483,6 +484,26 @@ test('"Using credit: $X of $Y" shows while the server\'s credit in use is above 
   for (const used of [0, -100]) {
     const none = block({ credit_used_cents: used });
     assert.doesNotMatch([billing.noticesMarkup(none), billing.prepaidSummary(none), billing.priceMarkup(none)].join(''), /Using credit/);
+  }
+});
+
+test('a monthly practice is never shown a credit limit: a balance below zero is named without one', () => {
+  // lane BC serves the tier's limit and the credit in use for every method, and a practice that used $8.00 of credit
+  // before it switched to pay as you go keeps a balance of -$8.00; CONTRACT P2 says of monthly "No credit limit
+  // applies" (CB-r2-2-5): the Overview and the Billing view name the balance, never "Using credit: $8.00 of $16.00"
+  const owing = monthly({ balance_cents: -800, credit_limit_cents: 1600, credit_used_cents: 800, bill: bill({ documents: 0, amount_cents: 0 }) });
+  for (const one of [owing, { ...owing, credit_limit_cents: 0 }, { ...owing, bill: bill({ documents: 1, amount_cents: 800 }) }]) {
+    for (const markup of [billing.slotMarkup('overviewBilling', one), billing.viewMarkup(billing.readPage(billingPage({ billing: one })))]) {
+      assert.doesNotMatch(markup, /Using credit|credit limit/);
+      assert.match(markup, /data-billing-notice="in-use"><p>Your balance is <b class="billing-figure" data-billing-figure="balance">−\$8\.00<\/b>\. Your next payment covers it, after any monthly bill still owed\.<\/p>/);
+    }
+  }
+  // only a prepaid-era upload still held (balance $0): nothing is owed, nothing is said
+  assert.doesNotMatch(billing.noticesMarkup({ ...owing, balance_cents: 0, held_cents: 800 }), /Using credit|Your balance is/);
+  // a prepaid practice keeps "Using credit: $X of $Y", in the Overview and the Billing view
+  const prepaid = block({ balance_cents: -800, held_cents: 0, credit_used_cents: 800, available_cents: 800, documents_left: 1, state: 'low' });
+  for (const markup of [billing.noticesMarkup(prepaid), billing.viewMarkup(billing.readPage(billingPage({ billing: prepaid })))]) {
+    assert.match(markup, /Using credit: \$8\.00 of \$16\.00\./);
   }
 });
 
