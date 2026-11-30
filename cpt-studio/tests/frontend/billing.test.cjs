@@ -388,6 +388,12 @@ test('why uploads are paused follows the server\'s pause reason', () => {
   assert.match(billing.lineMarkup(bills), /<b>Uploads paused<\/b>: a monthly bill is unpaid/);
   // the plan's R4-14 sentence heads every paused notice
   assert.equal(billing.PAUSED_HEAD, 'Uploads, and retries of documents not yet charged, are paused.');
+  // paused with no reason given: the pause, and no reason the page made up
+  const unexplained = block({ state: 'paused', paused: null, can_upload: false, available_cents: 0, documents_left: 0 });
+  assert.equal(billing.noticesMarkup(unexplained), `<div class="billing-notice billing-bad" data-billing-notice="paused"><p><b>${billing.PAUSED_HEAD}</b></p></div>`);
+  assert.equal(billing.priceMarkup(unexplained), '<div class="billing-notice billing-bad" data-billing-notice="paused"><p><b>Uploads are paused.</b></p></div>');
+  // a bill the server calls paid is no unpaid bill
+  assert.equal(billing.noticesMarkup(monthly({ unpaid_bill: bill({ state: 'paid', paid_cents: 1600 }) })), '');
 });
 
 test('"Using credit: $X of $Y" shows while the server\'s credit in use is above zero, never capped at the limit', () => {
@@ -521,6 +527,18 @@ test('a request sent again after its answer was lost carries the same client key
   assert.equal(form2.parts['.billing-error'].textContent, 'Give an amount between $8 and $2,000, a multiple of $8.');
   await next.instance.submitFunds(form2);
   assert.notEqual(next.calls[0].options.json.client_key, next.calls[1].options.json.client_key, 'a refused request ends; the next is new');
+});
+
+test('a request after a confirmed one is a new request, even for the same amount', async () => {
+  const ui = harness({ answers: [{ status: 201, body: funds() }, { status: 201, body: funds({ funds_request: request({ id: 'second' }) }) }] });
+  ui.instance.start();
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+  ui.instance.openFunds();
+  await ui.instance.submitFunds(fakeForm({ ticked: '8000' }));
+  const [first, second] = ui.calls.map(call => call.options.json);
+  assert.deepEqual([first.amount_cents, second.amount_cents], [8000, 8000]);
+  assert.notEqual(first.client_key, second.client_key, 'the same key would answer the first request again');
 });
 
 test('another amount is another request: a new client key', async () => {
@@ -685,7 +703,9 @@ test('a refused switch shows the server\'s sentence and changes nothing on the p
 
 test('the switch\'s sentences say what changes, from the server\'s figures', () => {
   assert.equal(billing.methodConfirmText(block(), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC). Your balance of $40.00 is used first when it covers the price.');
-  assert.equal(billing.methodConfirmText(block({ balance_cents: -400 }), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC).');
+  for (const balance of [-400, 0]) {
+    assert.equal(billing.methodConfirmText(block({ balance_cents: balance }), 'monthly'), 'Switch to pay as you go? The price stays $8.00 per document. Each document is then added to a monthly bill, which closes at the end of each month (UTC).');
+  }
   assert.equal(billing.methodConfirmText(monthly(), 'prepaid'), "Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document. The $16.00 on this month's bill is still due on 15 December 2026.");
   assert.equal(billing.methodConfirmText(monthly({ bill: null }), 'prepaid'), 'Switch to a prepaid balance? The price stays $8.00 per document. It is then taken from your balance, and uploads pause when what is available is below the price of one document.');
 });
@@ -797,6 +817,13 @@ test('the view reads GET /api/billing and draws the server\'s summary, ledger, b
   assert.match(html, /<a href="#doc\/9d2c1f0e-0000-4000-8000-000000000003">Synthetic colonoscopy note<\/a>/);
   assert.match(html, /<td data-label="Document">A destroyed document<\/td>/);
   for (const line of billing.KNOW) assert.ok(html.includes(billing.escapeHtml(line)), line);
+  // a request the server says is answered draws no "received your request" notice; one waiting does
+  assert.doesNotMatch(html, /data-billing-notice="request"/);
+  assert.match(billing.requestsMarkup([request()]), /<td data-label="Payment">Waiting for the payment<\/td>/);
+  const waiting = billing.viewMarkup(billing.readPage(billingPage({ billing: block({ funds_request: request() }) })));
+  assert.match(waiting, /data-billing-notice="request"><p>CPT Studio received your request for \$80\.00 on 30 Nov 2026, 10:00 UTC\. It sends your practice the payment details, and your balance changes once it records the payment\.<\/p>/);
+  const answered = billing.viewMarkup(billing.readPage(billingPage({ billing: block({ funds_request: request({ answered: true }) }) })));
+  assert.doesNotMatch(answered, /data-billing-notice="request"/);
 });
 
 test('an empty ledger says so', async () => {
@@ -915,6 +942,22 @@ test('a session with a newer block reads the view again once for that block, nev
   shown.push(session(newer));
   await settle(12);
   assert.ok(shown.calls.length <= 3, `bounded: ${shown.calls.length}`);
+});
+
+test('a session block that the view\'s own answer keeps disagreeing with reads the view once, not again and again', async () => {
+  // the session says A; GET /api/billing says B each time it is read: one read for A, then none more for A
+  const a = block({ balance_cents: 1000, available_cents: 1800, documents_left: 2, state: 'low' });
+  const b = block({ balance_cents: 900, available_cents: 1700, documents_left: 2, state: 'low' });
+  const answers = Array.from({ length: 6 }, () => ({ status: 200, body: billingPage({ billing: b }) }));
+  const shown = harness({ hash: '#billing', answers });
+  shown.instance.start();
+  const slot = fakeElement();
+  await shown.views.get('billing').render(slot);
+  for (let turn = 0; turn < 4; turn += 1) {
+    shown.push(session(a));
+    await settle();
+  }
+  assert.equal(shown.calls.length, 2, `one read for the view, one for A: ${shown.calls.length}`);
 });
 
 test('a session with a new block while another view is shown reads nothing', async () => {
