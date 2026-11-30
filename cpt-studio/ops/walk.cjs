@@ -3367,16 +3367,28 @@ async function billingLedgerFor(page, ctx, enc, wanted = rows => rows.length > 0
   }
 }
 
-// Runs in the page: what the Billing view shows - whether a menu entry "Billing" links to #billing, the sidebar's
-// #billingLine, and the text of the view's own root, #billing in #main (CONTRACT D: the place the page draws for
-// registerView('billing'), which CB's view fills) - null when it is not drawn. Never #main's own text: a route that fell
-// back fills #main with another view, which may name the document too (round 1, RL-r1-0-2).
+// Runs in the page: what the Billing view shows, as a doctor sees it - whether a menu entry "Billing" that is shown links
+// to #billing, the sidebar's #billingLine, and the text of the view's own root, #billing in #main (CONTRACT D: the place
+// the page draws for registerView('billing'), which CB's view fills) - null when it is not drawn. Never #main's own
+// text: a route that fell back fills #main with another view, which may name the document too (round 1, RL-r1-0-2).
+// Each is read as rendered (round 1, RL-r1-0-5): '' when drawn but not shown (checkVisibility: its hidden attribute,
+// display:none on it or around it), else its innerText, which leaves out what is hidden inside it - textContent reads
+// hidden text, and innerText alone reads an element that is not rendered as its textContent.
 function readBillingDom() {
   const words = value => String(value || '').replace(/\s+/g, ' ').trim();
-  const menu = Array.from(document.querySelectorAll('a[href="#billing"]')).some(link => /\bBilling\b/.test(words(link.textContent)));
-  const line = document.querySelector('#billingLine');
-  const view = document.querySelector('#main #billing');
-  return { menu, line: line ? words(line.textContent) : null, text: view ? words(view.innerText || view.textContent) : null };
+  const shown = element => (element ? (element.checkVisibility() ? words(element.innerText) : '') : null);
+  const menu = Array.from(document.querySelectorAll('a[href="#billing"]')).some(link => /\bBilling\b/.test(shown(link)));
+  return { menu, line: shown(document.querySelector('#billingLine')), text: shown(document.querySelector('#main #billing')) };
+}
+
+// Runs in the page: the upload dialog's price line (#uploadPrice, CB's slot in CU's dialog) as the doctor sees it before
+// Start - null when it is not drawn, '' when it is drawn but not shown (checkVisibility: its hidden attribute, display:none
+// on it or around it), else its rendered text (innerText: what is hidden inside it - CB's own hidden slot root, a line
+// under visibility:hidden - is left out). textContent read a hidden line as naming the price, and innerText alone reads
+// a line that is not rendered as its textContent, so neither alone is the reading (round 1, RL-r1-0-5).
+function readPriceLine() {
+  const line = document.querySelector('#uploadPrice');
+  return line ? (line.checkVisibility() ? line.innerText : '') : null;
 }
 
 // Runs in the page: whether the Billing view's own root, #billing in #main, is drawn and shown (round 1, RL-r1-0-2).
@@ -3444,13 +3456,16 @@ async function uploadDocument(page, ctx, doc) {
   await page.fill('#serviceDate', doc.serviceDate);
   await page.selectOption('#insurance', doc.insurance);
   await page.check('#syntheticAttestation');
-  // release 4 (CONTRACT D): the dialog's price line, CB's #uploadPrice, read before Start (filled from the session's
-  // billing while it is on; given a moment to be drawn, never waited on while billing is off)
+  // release 4 (CONTRACT D): the dialog's price line, CB's #uploadPrice, read before Start as the doctor sees it
+  // (readPriceLine; round 1, RL-r1-0-5) - filled from the session's billing while it is on, given a moment to be drawn
+  // and shown, never waited on while billing is off
   if (isObject(ctx.session?.billing)) {
-    await page.waitForFunction(() => (document.querySelector('#uploadPrice')?.textContent || '').trim() !== '', null,
-      { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => {
+      const line = document.querySelector('#uploadPrice');
+      return Boolean(line && line.checkVisibility() && line.innerText.trim() !== '');
+    }, null, { timeout: 5000 }).catch(() => {});
   }
-  const priceLine = await page.evaluate(() => document.querySelector('#uploadPrice')?.textContent ?? null);
+  const priceLine = await page.evaluate(readPriceLine);
   const [response] = await Promise.all([
     page.waitForResponse(r => r.request().method() === 'POST' && pathnameOf(r.url()) === '/api/encounters', { timeout: 120000 }),
     page.click('#startReview'),
@@ -5376,6 +5391,8 @@ module.exports = {
   billingViewChecks, readBillingApi, billingLedgerFor, readBillingDom, readBillingView, measureMenuViews, probeOps,
   // round 1 of lane RL (RL-r1-0-2): the menu views' judge, the Billing view's own root, and the measure it is read with
   menuViewsChecks, billingViewDrawn, measureViewport,
+  // round 1 of lane RL (RL-r1-0-5): the price line as the doctor sees it
+  readPriceLine,
 };
 
 if (require.main === module) {

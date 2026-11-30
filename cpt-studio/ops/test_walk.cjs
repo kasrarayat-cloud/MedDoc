@@ -2001,8 +2001,8 @@ function freePort() {
 test('the readers that run in the page are self-contained functions', () => {
   for (const reader of [walk.readEncounterDom, walk.collectDomStrings, walk.readViewer, walk.readPdfPage, walk.readTextFrame, walk.canvasBlocks,
     walk.seenGeometry, walk.scrollViewerTo, walk.fetchView, walk.pageScale, libraryReading,
-    // release 4 (round 1 of lane RL): the Billing view's readers
-    walk.readBillingDom, walk.billingViewDrawn, walk.measureViewport]) {
+    // release 4 (round 1 of lane RL): the Billing view's readers and the price line's
+    walk.readBillingDom, walk.billingViewDrawn, walk.measureViewport, walk.readPriceLine]) {
     const source = reader.toString();
     assert.match(source, /^function /);
     for (const outer of [/\bwalk\./, /\bcollapse\(/, /\bCLIENT_HEADERS\b/, /\brequire\(/, /\bisObject\(/, /\bSTEPS\b/]) {
@@ -3895,6 +3895,161 @@ test('release 4 (round 1, RL-r1-0-2): every menu view is measured only once its 
   assert.equal(inPage(root(true), walk.billingViewDrawn), true);
   assert.equal(inPage(root(false), walk.billingViewDrawn), false);
   assert.equal(inPage({ querySelector: () => null }, walk.billingViewDrawn), false);
+});
+
+// An element as a page-side reader meets it: textContent all its words, innerText what is rendered (`rendered`), and
+// checkVisibility() whether it is shown (`shown`: its hidden attribute, display:none on it or around it).
+function seenElement(text, { shown = true, rendered = text } = {}) {
+  return { textContent: text, innerText: rendered, checkVisibility: () => shown };
+}
+
+test('release 4 (round 1, RL-r1-0-5): the price line and the Billing view are read as rendered - a line, an entry or a view drawn but not shown reads empty', () => {
+  const PRICE = 'The price of this document is $8.00.';
+  const priced = line => ({ querySelector: selector => (selector === '#uploadPrice' ? line : null) });
+  assert.equal(inPage(priced(seenElement(PRICE)), walk.readPriceLine), PRICE);
+  assert.equal(inPage(priced(null), walk.readPriceLine), null);  // not drawn
+  assert.equal(inPage(priced(seenElement(PRICE, { shown: false })), walk.readPriceLine), '');  // hidden, or display:none around it
+  assert.equal(inPage(priced(seenElement(PRICE, { rendered: '' })), walk.readPriceLine), '');  // hidden inside it, visibility:hidden
+  assert.deepEqual(failed(walk.priceLineChecks(billingSession(), '')), ['billing.price_line']);  // drawn, not shown: no price named
+  assert.deepEqual(failed(walk.priceLineChecks(billingSession(null), '')), []);
+  // the Billing view's readers alike
+  const enc = { title: 'Synthetic walk note' };
+  const VIEW = 'Billing · Account activity · Document Synthetic walk note -$8.00';
+  const billingPage = ({ link, line, view }) => ({ querySelectorAll: selector => (selector === 'a[href="#billing"]' ? [link] : []),
+    querySelector: selector => ({ '#billingLine': line, '#main #billing': view }[selector] ?? null) });
+  assert.deepEqual(inPage(billingPage({ link: seenElement('Billing'), line: seenElement('$32.00 available'), view: seenElement(VIEW) }),
+    walk.readBillingDom), { menu: true, line: '$32.00 available', text: VIEW });
+  const hidden = inPage(billingPage({ link: seenElement('Billing', { shown: false }), line: seenElement('$32.00 available', { shown: false }),
+    view: seenElement(VIEW, { shown: false }) }), walk.readBillingDom);
+  assert.deepEqual(hidden, { menu: false, line: '', text: '' });
+  const read = walk.billingViewChecks(billingSession(), hidden, enc);
+  assert.deepEqual(failed(read), ['billing.view']);
+  for (const said of [/no menu entry "Billing"/, /#billingLine is empty/, /drew nothing/]) assert.match(read[0].reason, said);
+  // what is hidden inside a view that is shown is left out: a title only textContent holds is not listed
+  const inner = inPage(billingPage({ link: seenElement('Billing'), line: seenElement('$32.00 available'),
+    view: seenElement(VIEW, { rendered: 'Billing · Account activity' }) }), walk.readBillingDom);
+  assert.match(walk.billingViewChecks(billingSession(), inner, enc)[0].reason, /does not list the document/);
+  // the upload step reads the line with that reader, after waiting for it as rendered - never by textContent
+  const source = walk.uploadDocument.toString();
+  assert.ok(source.includes('page.evaluate(readPriceLine)'), 'uploadDocument reads #uploadPrice with readPriceLine');
+  assert.doesNotMatch(source, /textContent/);
+});
+
+// A page of the test's own, served by page.route (no server): the upload dialog with the price line drawn as `line`
+// (styled by `css`), the menu, the sidebar line, and #main drawing per address - #billing the view's own root holding
+// `view` when one is given, any other address (and #billing when none is) an Overview naming the document.
+function billingReadersPage({ line = '', css = '', view = null, menu = '<a href="#billing">Billing</a>', sidebar = '' } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The walk's billing readers</title><style>
+.billing-slot[hidden] { display: none !important; }
+${css}
+</style></head><body>
+<nav id="mainNav"><a href="#workspace">Overview</a> ${menu}</nav>
+<div id="billingLine">${sidebar}</div>
+<main id="main"></main>
+<button type="button" data-action="upload">Upload</button>
+<dialog id="uploadDialog"><form id="uploadForm">
+${line}
+<input type="file" id="uploadFile">
+<input id="serviceDate" type="date">
+<select id="insurance"><option value="medicare">Medicare</option><option value="unknown" selected>Not sure</option></select>
+<input id="syntheticAttestation" type="checkbox">
+<button type="submit" id="startReview">Start coding review</button>
+</form></dialog>
+<script>
+const VIEW = ${JSON.stringify(view)};
+function draw() {
+  const main = document.getElementById('main');
+  main.innerHTML = location.hash === '#billing' && VIEW !== null ? '<section id="billing">' + VIEW + '</section>'
+    : '<section id="overview">Overview · Newest documents · Synthetic walk note</section>';
+}
+window.addEventListener('hashchange', draw);
+draw();
+document.querySelector('[data-action="upload"]').addEventListener('click', () => document.getElementById('uploadDialog').showModal());
+document.getElementById('uploadForm').addEventListener('submit', event => {
+  event.preventDefault();
+  fetch('/api/encounters', { method: 'POST', body: '{}' });
+});
+</script></body></html>`;
+}
+
+test('release 4 (round 1, RL-r1-0-2 and -0-5): in a browser, the walk reads the price line, the sidebar line and the Billing view as a doctor sees them', async t => {
+  if (playwrightMissing()) {
+    t.skip(`no Playwright at ${walk.PLAYWRIGHT}`);
+    return;
+  }
+  const { chromium } = require(walk.PLAYWRIGHT);
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const base = 'http://walk-billing-readers.invalid';
+  const id = 'f1000000-0000-4000-8000-0000000000aa';
+  const enc = { id, title: 'Synthetic walk note' };
+  const dir = scratch();
+  const file = path.join(dir, 'synthetic-walk-note.txt');
+  fs.writeFileSync(file, 'SYNTHETIC TEST DOCUMENT - FICTIONAL PATIENT\nColonoscopy.\n');
+  const doc = { file, serviceDate: '2026-11-02', insurance: 'unknown' };
+  const open = async html => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/' && route.request().method() === 'GET') {
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html });
+      }
+      if (url.pathname === '/api/encounters' && route.request().method() === 'POST') {
+        return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ id }) });
+      }
+      return route.fulfill({ status: 404, contentType: 'text/plain', body: '' });
+    });
+    return page;
+  };
+  const ctxOf = session => ({ base, session, scan: walk.scanContext({ allowed: [new URL(base).host] }),
+    hits: { json: [], header: [], dom: [], file: [], bundle: [] } });
+  const on = billingSession(billingBlock({ balance_cents: 1600, available_cents: 3200, documents_left: 4, state: 'ok' }));
+  const off = billingSession(null);
+  // RL-r1-0-5: the price line, drawn as CB draws it in CU's slot, and hidden four ways
+  const PRICE = '<p>The price of this document is $8.00.</p>';
+  const slot = (inner, hidden = false) => `<div class="upload-price" id="uploadPrice"><div class="billing-slot"${hidden ? ' hidden' : ''}>${inner}</div></div>`;
+  for (const [label, session, page, verdict] of [
+    ['shown', on, { line: slot(PRICE) }, 'pass'],
+    ['its hidden attribute', on, { line: '<p id="uploadPrice" hidden>The price of this document is $8.00.</p>' }, 'fail'],
+    ['display:none in the dialog', on, { line: slot(PRICE), css: '#uploadDialog .upload-price { display: none; }' }, 'fail'],
+    ['CB\'s slot root hidden', on, { line: slot(PRICE, true) }, 'fail'],
+    ['visibility:hidden', on, { line: slot(PRICE), css: '#uploadPrice { visibility: hidden; }' }, 'fail'],
+    ['billing off, the slot empty', off, { line: '<div class="upload-price" id="uploadPrice"></div>' }, 'pass'],
+    ['billing off, CB\'s empty root hidden', off, { line: slot('', true) }, 'pass']]) {
+    const uploaded = await walk.uploadDocument(await open(billingReadersPage(page)), ctxOf(session), doc);
+    assert.equal(uploaded.status, 201, label);
+    assert.equal(walk.priceLineChecks(session, uploaded.price_line)[0].status, verdict, `${label}: ${JSON.stringify(uploaded.price_line)}`);
+  }
+  // RL-r1-0-2 and -0-5: the Billing view read where its own root is drawn, shown; a fallback, or one hidden, fails
+  const VIEW = 'Billing · Account activity · Document Synthetic walk note −$8.00';
+  const SIDEBAR = '<span class="billing-slot"><a href="#billing">$32.00 available</a></span>';
+  for (const [label, page, said] of [
+    ['drawn and shown', { view: VIEW, sidebar: SIDEBAR }, null],
+    ['the route fell back', { sidebar: SIDEBAR }, /the route fell back/],
+    ['the view hidden', { view: VIEW, sidebar: SIDEBAR, css: '#billing { display: none; }' }, /drew nothing/],
+    ['the document hidden in the view', { view: `Billing · Account activity <span hidden>${enc.title}</span>`, sidebar: SIDEBAR },
+      /does not list the document/],
+    ['the menu entry hidden', { view: VIEW, sidebar: SIDEBAR, menu: '<a href="#billing" hidden>Billing</a>' }, /no menu entry "Billing"/],
+    ['the sidebar line hidden', { view: VIEW, sidebar: '<span class="billing-slot" hidden>$32.00 available</span>' }, /#billingLine is empty/]]) {
+    const pageOn = await open(billingReadersPage(page));
+    const read = await walk.readBillingView(pageOn, ctxOf(on), said === null ? enc : null);  // a wait only where the view will draw
+    const [result] = walk.billingViewChecks(on, read, enc);
+    assert.equal(result.status, said === null ? 'pass' : 'fail', `${label}: ${result.reason}`);
+    if (said) assert.match(result.reason, said, label);
+  }
+  // RL-r1-0-2: every menu view measured once its route drew it - #billing's own root, and #billing only while on
+  const drawn = await walk.measureMenuViews(await open(billingReadersPage({ view: VIEW, sidebar: SIDEBAR })), ctxOf(on));
+  assert.deepEqual(Object.keys(drawn), ['#workspace', '#documents', '#queue', '#billing']);
+  assert.equal(drawn['#billing'].drawn, true);
+  assert.equal(walk.menuViewsChecks(drawn)[0].status, 'pass', walk.menuViewsChecks(drawn)[0].reason);
+  const fell = await walk.measureMenuViews(await open(billingReadersPage({ sidebar: SIDEBAR })), ctxOf(on));
+  assert.equal(fell['#billing'].drawn, false);
+  assert.match(walk.menuViewsChecks(fell)[0].reason, /#billing drew no view of its own: the route fell back/);
+  const offViews = await walk.measureMenuViews(await open(billingReadersPage({})), ctxOf(off));
+  assert.deepEqual(Object.keys(offViews), ['#workspace', '#documents', '#queue']);
 });
 
 test('release 4: money as the page shows it, and a CSV read as RFC 4180', () => {
