@@ -635,6 +635,7 @@
     const state = {
       registry: isRegistry(registry) ? registry : null,
       block: null, blockKey: 'off', version: 0, drawn: new WeakMap(), observer: null, registered: false, practice: null,
+      lastSession: null,
       view: { serial: 0, slot: null, page: null, rows: [], next: null, workspace: null, more: false, drawnFor: null, reloadedFor: null, bills: false },
       funds: { dialog: null, busy: false, key: null, keys: new Map(), chosen: null },
       method: { busy: false },
@@ -727,6 +728,12 @@
     // being written for the first is never sent for the second, and the Billing view is read again even when the two
     // practices' blocks are alike
     function applySession(session) {
+      // the registry's cached session handed again: its block may be older than an answer's since (CB-r3-1-0)
+      if (session === state.lastSession) {
+        fillSlots();
+        return;
+      }
+      state.lastSession = session;
       const id = isObject(session) && isObject(session.workspace) ? session.workspace.id : null;
       const practice = typeof id === 'string' && id ? id : null;
       const moved = Boolean(practice && state.practice && practice !== state.practice);

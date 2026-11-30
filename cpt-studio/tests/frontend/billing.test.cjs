@@ -1724,6 +1724,47 @@ test('a page loaded at #billing reads the view once, when the registry draws a v
   assert.equal(overview.calls.length, 0);
 });
 
+test('a session the page hands again keeps the newer block an answer served since, in every place', async () => {
+  // CU's registry hands its cached session again whenever it draws a billing place (notifySession: the Overview, the
+  // upload dialog) until a read replaces it (CB-r3-1-0): GET /api/billing's block after a payment, or after the role
+  // was lowered, and an act's own answer are newer, so every place keeps them; a NEW session (a read) applies as before
+  const atLoad = session(block({ balance_cents: -1600, held_cents: 0, credit_used_cents: 1600, available_cents: 0,
+    documents_left: 0, state: 'paused', paused: 'funds', can_upload: false }));
+  const paid = block({ balance_cents: 6400, held_cents: 0, credit_limit_cents: 4000, credit_used_cents: 0,
+    available_cents: 10400, documents_left: 13, state: 'ok', paused: null, can_upload: true });
+  const owner = session(block({ balance_cents: 0, held_cents: 0, available_cents: 1600, documents_left: 2, state: 'low' }));
+  const reviewer = block({ balance_cents: 0, held_cents: 0, available_cents: 1600, documents_left: 2, state: 'low', can_act: false });
+  for (const [start, newer] of [[atLoad, paid], [owner, reviewer]]) {
+    const ui = harness({ hash: '#billing', start, drawsAtOnce: true, answers: [{ status: 200, body: billingPage({ billing: newer }) }] });
+    ui.instance.start();
+    await settle();
+    assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL]);
+    assert.deepEqual(ui.instance.state.block, newer);
+    // the member opens the Overview: CU draws #overviewBilling afresh and hands the same session object again
+    ui.location.hash = '#workspace';
+    ui.slots.get('overviewBilling').innerHTML = '';
+    ui.listeners.forEach(fn => fn(start));
+    assert.equal(ui.slots.get('overviewBilling').innerHTML, billing.slotMarkup('overviewBilling', newer), 'drawn at once');
+    ui.changed();
+    await settle();
+    assert.deepEqual(ui.instance.state.block, newer, 'the cached session did not take the newer block back');
+    for (const name of billing.SLOTS) assert.equal(ui.slots.get(name).innerHTML, billing.slotMarkup(name, newer), name);
+    assert.equal(ui.instance.openFunds(), newer.can_act === true, 'Add funds opens only as the newer block allows');
+    assert.equal(ui.calls.length, 1, 'nothing read again');
+    const later = session(block({ balance_cents: 5600, held_cents: 0, credit_limit_cents: 4000, available_cents: 9600, documents_left: 12 }));
+    ui.push(later);
+    assert.deepEqual(ui.instance.state.block, later.billing, 'a new session is applied');
+  }
+  // a switch confirmed, then the cached session handed again: the switch stays
+  const switched = harness({ answers: [{ status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }] });
+  switched.instance.start();
+  await switched.instance.switchMethod('monthly', fakeElement());
+  const cached = switched.registry.session();
+  switched.listeners.forEach(fn => fn(cached));
+  assert.deepEqual(switched.instance.state.block, monthly());
+  assert.match(switched.slots.get('billingLine').innerHTML, /Pay as you go/);
+});
+
 test('a session with a new block while another view is shown reads nothing', async () => {
   const shown = harness({ hash: '#workspace' });
   shown.instance.start();
