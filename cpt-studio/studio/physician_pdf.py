@@ -15,6 +15,12 @@ Safety properties the tests pin:
 
 Layout follows the owner-approved first-page design (handoff 2026-11-21, 01-APPROVED-MAIN-DESIGN.png) and the
 evidence-page treatment for continuation pages; longer cases flow onto more pages instead of shrinking text.
+
+Release 3.1 (R4-7): every page of every report carries the AMA's line (studio.ama.AMA_LINE), whole, on a line of its own
+under the running footer, in the footer's face and colour at 7 pt - drawn with the running header and footer, outside
+the body's frame, so the body lays out exactly as before, and drawn after them, so the running lines a reader takes
+first stay the brand, CPT STUDIO, the status, the identity and the footer. The PDF's Subject names the code set as the
+report's title does, "CPT® coding summary".
 """
 
 from __future__ import annotations
@@ -49,6 +55,8 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+
+from . import ama
 
 FONT_DIR = Path(__file__).resolve().parent / 'report_fonts'
 
@@ -85,6 +93,9 @@ FOOTER_RULE_Y = 43
 FRAME_TOP = HEADER_RULE_Y - 18
 FRAME_BOTTOM = FOOTER_RULE_Y + 14
 FRAME_HEIGHT = FRAME_TOP - FRAME_BOTTOM
+# Release 3.1 (R4-7): the AMA's line, under the footer's (FOOTER_RULE_Y - 15) and inside the page's bottom margin
+AMA_LINE_Y = FOOTER_RULE_Y - 25
+AMA_LINE_SIZE = 7
 
 APPROVED = 'approved'
 DRAFT = 'draft'
@@ -444,6 +455,8 @@ class _Pages:
         number = f'{page:02d}' if self.total is None else f'{page:02d} of {self.total:02d}'
         _draw_text(canv, right, FOOTER_RULE_Y - 15, f'{clean_text(report.report_ref)}   /   {number}', MONO_REGULAR, 7.5,
                    SECONDARY, align='right')
+        # release 3.1 (R4-7): the AMA's line, after the footer (module docstring)
+        _draw_text(canv, MARGIN_X, AMA_LINE_Y, ama.AMA_LINE, BODY, AMA_LINE_SIZE, SECONDARY)
         canv.restoreState()
 
 
@@ -857,7 +870,7 @@ def _build(report: PhysicianReport, total: int | None) -> tuple[bytes, int]:
     doc = BaseDocTemplate(
         buffer, pagesize=letter, leftMargin=MARGIN_X, rightMargin=MARGIN_X,
         topMargin=PAGE_HEIGHT - FRAME_TOP, bottomMargin=FRAME_BOTTOM,
-        title=clean_text(report.document_title), author='QuillMD CPT Studio', subject='CPT coding summary',
+        title=clean_text(report.document_title), author='QuillMD CPT Studio', subject='CPT® coding summary',
         creator='QuillMD CPT Studio', producer='QuillMD CPT Studio', keywords='', invariant=1, pageCompression=1,
         initialFontName=BODY,
     )

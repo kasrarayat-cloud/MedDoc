@@ -5,10 +5,12 @@ approved report list (only saved approvals in the approved one), the true review
 the record does not hold, the evidence and its locators, markup in saved text printed and never followed, no provider
 call and no write but the export row and its audit row, the same saved state giving the same document, a PDF that cannot
 be made storing nothing, and tenancy. Set CPT_PDF_DUMP_DIR to keep each scenario's PDF for a page-by-page look (the
-visual pagination check); nothing is written otherwise."""
+visual pagination check); nothing is written otherwise. Release 3.1 (R4-7): every page of both reports carries the AMA's
+line (studio.ama.AMA_LINE), whole, under the running footer, and the report names the CPT® code set with its mark."""
 import io
 import json
 import os
+import re
 import socket
 from datetime import datetime, timezone as dt_timezone
 from pathlib import Path
@@ -17,7 +19,7 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from pypdf import PdfReader
 
-from studio import exports, models, physician_pdf, state
+from studio import ama, exports, models, physician_pdf, state
 from studio.fable import client as fable_client
 from tests.support import rounds as r
 
@@ -32,6 +34,22 @@ def text_of(data: bytes) -> list:
 
 def flat(pages) -> str:
     return ' '.join(' '.join(pages).split())
+
+
+# Release 3.1 (R4-7): "CPT" naming the code set without its mark - never "CPT STUDIO" (the brand), the footer's
+# "CPT-<ref>" (the encounter) nor the AMA's own "CPT © 2026" (tests/test_frontend.py's UNMARKED_CPT)
+UNMARKED_CPT = re.compile(r'(?<![\w-])CPT(?![®\w-]|\s+(?:Studio|STUDIO|©))')
+
+
+def ama_lines(data: bytes) -> list:
+    """Each page's draws of the AMA's line, as pypdf reads the page: [(x, y, size) of each text run holding it whole]."""
+    out = []
+    for page in PdfReader(io.BytesIO(data)).pages:
+        found = []
+        page.extract_text(visitor_text=lambda text, cm, tm, font, size: found.append(
+            (round(tm[4], 2), round(tm[5], 2), size)) if ama.AMA_LINE in text else None)
+        out.append(found)
+    return out
 
 
 @override_settings(EXPORT_LIMIT_PER_MEMBER=(10_000, 600), EXPORT_LIMIT_PER_WORKSPACE=(10_000, 3600))  # C5: layout cases, not limits
@@ -91,7 +109,7 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
         data, _ = self.pdf(enc, 'draft', name='draft-mixed')
         pages = text_of(data)
         text = flat(pages)
-        for words in ('DRAFT · REVIEW REQUIRED', 'CPT coding summary', '45385', '45380', '45378',
+        for words in ('DRAFT · REVIEW REQUIRED', 'CPT® coding summary', '45385', '45380', '45378',
                       'Ready for approval', 'Needs your review', 'Needs your answer', 'Decision needed', 'Answer needed',
                       'Question: Was the cecum reached?', '1 code line has no saved decision: 45380 (L2).',
                       'Bowel preparation quality was not recorded.', 'Second check: disagrees.',
@@ -159,7 +177,7 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
         enc = self.encounter()
         r.write_round(enc, codes=[])
         text = flat(text_of(self.pdf(enc, 'draft', name='draft-no-codes')[0]))
-        self.assertIn('The coding review found no CPT code to report for this document.', text)
+        self.assertIn('The coding review found no CPT® code to report for this document.', text)
         self.assertIn('00 00 Complete Suggested codes Open review items Review status', text)
 
     # --- nothing inferred ------------------------------------------------------------------------------------------------
@@ -202,6 +220,8 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
             self.assertIn(item['code'], text)
         for number, page in enumerate(pages, start=1):
             self.assertIn(f'{number:02d} of {len(pages):02d}', page)
+        # release 3.1 (R4-7): the AMA's line on every page, once, in its place under the footer
+        self.assertEqual(ama_lines(data), [[(36.0, 18.0, 7.0)]] * len(pages))
 
     def test_the_excerpt_claim_is_true_of_what_is_printed(self):
         enc = self.encounter()
@@ -349,3 +369,57 @@ class PhysicianReportCase(r.CustomerCase, TestCase):
         mine = next(item for item in listed if item['id'] == body['id'])
         self.assertFalse(mine['current'])
         self.assertEqual(self.client.get(body['download_url']).content, data)
+
+    # --- release 3.1 (R4-7): the AMA's line on every page, and the ® mark --------------------------------------------------
+
+    def test_every_page_of_both_reports_carries_the_ama_line_whole_under_the_running_footer(self):
+        enc = self.encounter()
+        self.mixed_round(enc)
+        self.decide(enc, 'L1', '45385', 'approve')
+        for kind in ('draft', 'approved'):
+            with self.subTest(kind=kind):
+                data, _ = self.pdf(enc, kind, name=f'ama-{kind}')
+                pages = PdfReader(io.BytesIO(data)).pages
+                # once on each page, whole, at the left margin, 10 pt under the footer's line, in 7 pt
+                self.assertEqual(ama_lines(data), [[(physician_pdf.MARGIN_X, physician_pdf.FOOTER_RULE_Y - 25, 7.0)]]
+                                 * len(pages))
+                for page in pages:
+                    lines = [line.strip() for line in (page.extract_text() or '').split('\n')]
+                    # after the five running lines a reader takes first (ops/walk.cjs RUNNING_LINES) and the footer's
+                    # reference, before the body
+                    self.assertEqual(lines[4], 'Synthetic data · Not for billing or claims')
+                    self.assertTrue(lines[5].startswith('CPT-'), lines[5])
+                    self.assertEqual(lines[6], ama.AMA_LINE)
+                    self.assertEqual(lines.count(ama.AMA_LINE), 1)
+        # it fits the page's width at its size, so it is never shortened
+        width = physician_pdf.pdfmetrics.stringWidth(ama.AMA_LINE, physician_pdf.BODY, physician_pdf.AMA_LINE_SIZE)
+        self.assertLess(physician_pdf.MARGIN_X + width, physician_pdf.PAGE_WIDTH - physician_pdf.MARGIN_X)
+        self.assertEqual((physician_pdf.AMA_LINE_Y, physician_pdf.AMA_LINE_SIZE), (18, 7))
+
+    def test_the_line_is_read_from_its_constant_when_the_pdf_is_drawn(self):
+        enc = self.encounter()
+        self.mixed_round(enc)
+        with mock.patch.object(ama, 'AMA_LINE', 'A changed line for the check.'):
+            data, _ = self.pdf(enc, 'draft')
+        text = flat(text_of(data))
+        self.assertIn('A changed line for the check.', text)
+        self.assertNotIn('American Medical Association', text)
+
+    def test_both_reports_name_the_cpt_code_set_with_its_mark(self):
+        enc = self.encounter()
+        self.mixed_round(enc)
+        self.decide(enc, 'L1', '45385', 'approve')
+        expected = {'draft': ('CPT® coding summary', 'CPT® SUGGESTIONS', '01 45385 CPT® suggestion',
+                              '02 45380 CPT® suggestion', '03 45378 CPT® suggestion'),
+                    'approved': ('Approved CPT® codes', '01 45385 Approved code')}
+        for kind, words in expected.items():
+            with self.subTest(kind=kind):
+                data, _ = self.pdf(enc, kind)
+                text = flat(text_of(data))
+                for phrase in words:
+                    self.assertIn(phrase, text)
+                self.assertEqual(UNMARKED_CPT.findall(text), [])
+                self.assertIn('CPT STUDIO', text)  # the control: the brand keeps no mark
+                self.assertRegex(text, r'CPT-[0-9A-F]{8} · r1')  # nor the encounter's reference
+                self.assertEqual(PdfReader(io.BytesIO(data)).metadata['/Subject'], 'CPT® coding summary')
+        self.assertEqual(UNMARKED_CPT.findall('CPT coding summary · CPT SUGGESTIONS'), ['CPT', 'CPT'])  # the pattern reads

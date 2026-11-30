@@ -24,7 +24,8 @@ from tests.support import rounds as r
 Export = models.ExportArtifact
 ACK = decisions.ACKNOWLEDGEMENTS
 WHEN = r'\d{1,2} [A-Z][a-z]{2} \d{4}, \d\d:\d\d UTC'  # a saved time as the report prints it
-ROW = re.compile(r'(?<!\S)\d\d (\d{5}) (?:CPT suggestion|Approved code) ')  # a line of the report's codes table
+# a line of the report's codes table (release 3.1, R4-7: the draft's caption names the code set with its mark)
+ROW = re.compile(r'(?<!\S)\d\d (\d{5}) (?:CPT® suggestion|Approved code) ')
 ENTRY = re.compile(r'(?<!\S)\d\d (\d{5}) / ')  # a code's entry among the report's reasons
 ROWS_END = ('What still needs your decision', 'REVIEWER APPROVAL RECORD', 'APPROVED BY', 'THE REASONS, IN THE RECORD')
 ENTRIES_END = ('DOCUMENTATION NOTES', 'REVIEW SCOPE')
@@ -113,21 +114,21 @@ class DraftTests(ExportCase):
         for number, page in enumerate(pages, start=1):  # the synthetic notice frames every page, as the banners did
             with self.subTest(page=number):
                 self.assertIn('Synthetic data · Not for billing or claims', page)
-        for expected in ('DRAFT · REVIEW REQUIRED', 'CPT coding summary',
+        for expected in ('DRAFT · REVIEW REQUIRED', 'CPT® coding summary',
                          'Report format PDF · cpt-studio-customer-export@3',
                          'What still needs your decision Question: Which site was biopsied?',
                          'DOCUMENTATION NOTES – Bowel preparation quality was not recorded.'):
             with self.subTest(expected=expected):
                 self.assertIn(expected, text)
         # the encounter, its date of service and insurance, as the identity strip under its labels holds them
-        strip = text[text.index('DOCUMENT DATE OF SERVICE INSURANCE SPECIALTY ENCOUNTER'):text.index('CPT SUGGESTIONS')]
+        strip = text[text.index('DOCUMENT DATE OF SERVICE INSURANCE SPECIALTY ENCOUNTER'):text.index('CPT® SUGGESTIONS')]
         for expected in ('Synthetic EGD and colonoscopy', '2 Nov 2026', 'Medicare'):
             with self.subTest(strip=expected):
                 self.assertIn(expected, strip)
         self.assertRegex(text, rf'Prepared {WHEN} by {re.escape(self.reviewer.label())}(?!\w)')
         self.assertRegex(text, rf'Coding review Review 1, finished {WHEN}')
         # every code, numbered in the round's order, each line with its own status, modifiers and units
-        starts = [text.index(f'{number:02d} {code} CPT suggestion')
+        starts = [text.index(f'{number:02d} {code} CPT® suggestion')
                   for number, code in enumerate(('45385', '45380', '43239', '43251'), start=1)]
         self.assertEqual(starts, sorted(starts))
         for code, expected in (('45385', ('Ready for approval', 'Line L1 · Modifiers: none', 'UNITS 1')),
@@ -165,7 +166,7 @@ class DraftTests(ExportCase):
         self.approve('45385')
         text = self.report_text(self.enc, 'draft')
         self.assertIn('DRAFT · REVIEW REQUIRED', text)
-        starts = [text.index(f'{number:02d} {code} CPT suggestion')
+        starts = [text.index(f'{number:02d} {code} CPT® suggestion')
                   for number, code in enumerate(('45385', '45380', '43239', '43251'), start=1)]
         self.assertEqual(starts, sorted(starts))
         approved = self.row_of(text, '45385')
@@ -220,7 +221,7 @@ class ApprovedTests(ExportCase):
         row = self.export('approved').json()
         text = pdf_text(self.download(row).content)
         self.assertIn('APPROVED CODES', text)
-        self.assertIn('Approved CPT codes', text)
+        self.assertIn('Approved CPT® codes', text)
         # the two approved lines, in order, and no other
         self.assertEqual([match.group(1) for match in ROW.finditer(text)], ['45385', '45380'])
         self.assertLess(text.index('01 45385 Approved code'), text.index('02 45380 Approved code'))
