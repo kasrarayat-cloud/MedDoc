@@ -1803,15 +1803,19 @@ class UnnamedQuestionHoldTests(SimpleTestCase):
         self.assertEqual(statuses(on), reach['diagnosis'])
 
     def test_one_dispute_one_hold_releases_no_line_while_such_a_question_is_open(self):
-        question = {'id': 'Q1', 'question': self.QUESTION, 'affects': []}
-        found = rows_by_line(dispute(questions=[question]))
-        self.assertEqual((found['L1']['status'], found['L1'].get('studio_reason')), ('needs_review', None))
-        self.assert_held(found['D1'])
-        self.assertEqual(found['D2']['status'], 'needs_review')
-        # the control: the same round with the question naming the disputed D2 releases L1, as D-R32-6 does
-        found = rows_by_line(dispute(questions=[{**question, 'affects': ['D2']}]))
-        self.assertEqual((found['L1']['status'], found['D1']['status'], found['D2']['status']),
-                         ('ready', 'ready', 'needs_review'))
+        # the reader's question, and the checker's (the merged fix's refutation round 2, F-r2-1-1: with the reader's
+        # alone, a release that read only the reader's questions naming no line passed)
+        for whose, ident in (('questions', 'Q1'), ('checker_questions', 'C1')):
+            with self.subTest(question=whose):
+                question = {'id': ident, 'question': self.QUESTION, 'affects': []}
+                found = rows_by_line(dispute(**{whose: [question]}))
+                self.assertEqual((found['L1']['status'], found['L1'].get('studio_reason')), ('needs_review', None))
+                self.assert_held(found['D1'])
+                self.assertEqual(found['D2']['status'], 'needs_review')
+                # the control: the same round with the question naming the disputed D2 releases L1, as D-R32-6 does
+                found = rows_by_line(dispute(**{whose: [{**question, 'affects': ['D2']}]}))
+                self.assertEqual((found['L1']['status'], found['D1']['status'], found['D2']['status']),
+                                 ('ready', 'ready', 'needs_review'))
 
     def test_lines_not_ready_and_the_missed_lines_are_untouched(self):
         on, _off = both_modes(
@@ -1922,12 +1926,13 @@ class HeldCheckOnThePageTests(SimpleTestCase):
 # --- release 3.2, fix 6 (D-R32-6; FIX-PLAN.json fix 6): one dispute, one hold -------------------------------------------
 
 def dispute(line_review=None, *, reader_pointers=('D1', 'D2'), check_pointers=('D1',), dx_reviews=None,
-            diagnoses=None, missed_diagnoses=(), questions=(), extra_reviews=(), listed='ready', icd10=True,
-            sections_read=True, code='45385', line_fields=None):
+            diagnoses=None, missed_diagnoses=(), questions=(), checker_questions=(), extra_reviews=(),
+            listed='ready', icd10=True, sections_read=True, code='45385', line_fields=None):
     """A round coded with ICD-10 on: L1 ``code`` (``listed``) pointing at ``reader_pointers``; D1 K63.5 and D2 K57.30 the
     reader's diagnoses; L1's review (``line_review``: by default it disagrees, every correct_* field equal to the line,
     its pointers ``check_pointers``) and ``extra_reviews``; D1's review agrees and D2's disagrees (``dx_reviews``);
-    ``missed_diagnoses`` and ``questions``; ``line_fields`` written on L1 too. combine of the two answers as studio.jobs
+    ``missed_diagnoses``, the reader's ``questions`` and the checker's ``checker_questions``; ``line_fields`` written
+    on L1 too. combine of the two answers as studio.jobs
     reads them, with ``icd10`` and ``sections_read``."""
     line = f.code(code, listed, units=0 if listed == 'not_supported' else 1)
     if reader_pointers is not None:
@@ -1945,7 +1950,7 @@ def dispute(line_review=None, *, reader_pointers=('D1', 'D2'), check_pointers=('
     checker = f.checker_result([review, *extra_reviews], diagnosis_reviews=list(
         dx_reviews if dx_reviews is not None else [f.dx_review('D1', 'K63.5'),
                                                    f.dx_review('D2', 'K57.30', 'disagree', reason='Not stated.')]),
-                               missed_diagnoses=list(missed_diagnoses))
+                               missed_diagnoses=list(missed_diagnoses), questions=list(checker_questions))
     parsed = (result.read_reader(r.dx_reader_message(reader)), result.read_checker(r.dx_checker_message(checker)))
     if not icd10:
         return result.combine(*parsed)
