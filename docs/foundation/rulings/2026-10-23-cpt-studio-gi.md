@@ -5251,6 +5251,8 @@ entry.
   **Amended 2026-12-01 (D-R32-7, release 3.2 fix 7; the owner's D500, the lead's D502 (2)):** for release 3.2 the facts
   join the checker's request at the install (`ICD10=checker`) without I9's paired comparison, which does not exist; that
   residual is recorded with it (session record 2026-12-01, D-R32-7, below).
+  **Corrected the same day (D-R32-7's correction, below):** release 3's I9 ran, on release 3's code and texts; what
+  does not exist is a paired on/checker comparison of release 3.2.
 - **D-F-5.** Diagnoses are their own list (D1.. the reader's, E1.. the checker's additions) in a new nullable column, never
   inside `codes`. Pointers are kept on each CPT row exactly as written, the primary first, the checker's beside them
   (D-F-32). Nothing is capped or dropped: beyond 12 diagnoses or 4 pointers the page says so and the biller chooses.
@@ -8221,3 +8223,18 @@ settings, never the installer's (re-measured twice on F, D-F-42's blob gate unch
 and pinned and never installed; a release-2 pair ignores the setting. Named for the install declaration's switch-back
 section.
 (f) F goes live only after the owner's test and the release's review (D500); the install's declaration names (c).
+
+**Correction, the same session, 2026-12-01 (about 16:00Z).** (c) above says, with the lead's D502 (2), "no paired
+on/checker comparison exists", and D-F-4's dated sentence that the comparison "does not exist". The record is narrower
+than that. Release 3's I9 ran on 2026-11-29 in the paid program's format pair (`/home/claude/cpt-r3-20261126/paid/
+FORMAT-PAIR.md`; the comparisons `paid/format/i9/dev-ns03-egd-sedation-time.json` and
+`paid/format/i9/dev-a5-colonoscopy-addendum.json`): round 1 of the two DEV format documents with ICD10 `on` and again
+with `checker`, on release 3's code and texts - 0 differing diagnosis statuses (2 and 4 diagnoses) and 0 reader
+run-to-run differences; reported there, the judge's final run printed I9 PASS, and its first telling to the owner
+is FEATURES_NOTICE's sentence (D-X-154). Release 3 still installed `on`: D-X-87 and D-X-90 held `checker` unless I9's
+report was in before the revision the paid stands were taken on, and I9 was measured in those stands. So the residual is: **no paired on/checker
+comparison of release 3.2's code and texts exists** (the instruction fixes' texts and the checker's problems block, the
+logic fixes, the reference facts); release 3's I9 measured release 3 on two documents, and the plan's own fix-7 test (a
+category header, a code in no installed release, an all-valid control) was never run. Nothing else above changes:
+D500, as D502 (2) reads it, supersedes the hold for release 3.2. The install comment, ops/test_install_release3.py and
+ops/INSTALL.md say "of release 3.2" from the commit that appends this.

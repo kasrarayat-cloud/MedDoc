@@ -246,10 +246,11 @@ CODING_EFFORT = 'high'
 # image (oneshot, migrate_bounded, the dispose step). Release 3 installed ICD10 'on' (diagnoses read, stored and shown;
 # never 'checker' before I9's report, D-F-4); release 3.2 installs 'checker' ('on', and the official list's facts in the
 # checker's request: the owner's D500 supersedes that hold for this release, D-R32-7 and the lead's D502 (2), with its
-# residual - no paired on/checker comparison exists) and AUTO_ANSWER 'off' (no answer step: its paid coverage cannot
-# pass, the lead's D-X-140 (3), on D-X-131 and D-X-137; 'show' - answers found in the document shown, and used only
-# when a member clicks - comes only by a reviewed change once its gates pass, D-F-47, and 'auto' waits 14 days with no
-# switch-back, D-F-43), the answer sends at 'high' (inert while the answer step is off), in every workspace category:
+# residual - no paired on/checker comparison of release 3.2 exists) and AUTO_ANSWER 'off' (no answer step: its paid
+# coverage cannot pass, the lead's D-X-140 (3), on D-X-131 and D-X-137; 'show' - answers found in the document shown,
+# and used only when a member clicks - comes only by a reviewed change once its gates pass, D-F-47, and 'auto' waits
+# 14 days with no switch-back, D-F-43), the answer sends at 'high' (inert while the answer step is off), in every
+# workspace category:
 # FEATURE_SPECIALTIES ('all',), the three specialties and any category added later (the lead's D-X-90, D-X-92 and
 # D-X-140, on the owner's D458 and D459). A feature is turned on or off, or the scope narrowed to a list of slugs,
 # only by a reviewed change of its constant here and an app phase under its own small declaration (FEATURES-SPEC

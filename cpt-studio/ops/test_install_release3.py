@@ -12,7 +12,8 @@ is off), and the features in every workspace category, ('all',), written 'all' (
 owner's D458 and D459; the answer step off by the lead's D-X-140 (3): its coverage cannot pass, D-X-131). Release
 3.2 installs ICD-10 'checker' in its place - 'on', and the official list's facts in the checker's request - by D-R32-7
 (the owner's D500, the lead's D502 (2): D-F-4's and D-X-90's hold until I9's report superseded for this release; its
-residual, no paired on/checker comparison exists). These are declared values: a feature is turned on or off, or the scope narrowed to a list of slugs, only by a reviewed change
+residual, no paired on/checker comparison of release 3.2 exists). These are declared values: a feature is turned on or
+off, or the scope narrowed to a list of slugs, only by a reviewed change
 of its constant and an app phase (9.9), so a change to any of them fails here until this test changes with it, in that
 same reviewed commit. The names are the variables cptstudio/settings.py reads, and the installer's specialties are the
 settings' own slugs and its scope the settings' own FEATURE_SCOPE_ALL (both read from settings.py's source; nothing is
@@ -102,9 +103,10 @@ def settings_literal(name):
 class DeclaredValuesTests(unittest.TestCase):
     def test_release_3_2_installs_icd10_checker_the_answer_step_off_at_high_in_every_category(self):
         # D-R32-7: ICD-10 'checker' - D-X-90's 'on', never 'checker' before I9's report (D-F-4), superseded for release
-        # 3.2 by the owner's D500 (the lead's D502 (2)), no paired on/checker comparison existing; D-X-140 (3): the
-        # answer step 'off', its coverage cannot pass (D-X-131, D-X-137) - 'show' only by a reviewed change once its
-        # gates pass, 'auto' waiting 14 days (D-F-43); D-X-92: every workspace category, present and future (D459)
+        # 3.2 by the owner's D500 (the lead's D502 (2)), no paired on/checker comparison of release 3.2 existing;
+        # D-X-140 (3): the answer step 'off', its coverage cannot pass (D-X-131, D-X-137) - 'show' only by a reviewed
+        # change once its gates pass, 'auto' waiting 14 days (D-F-43); D-X-92: every workspace category, present and
+        # future (D459)
         self.assertEqual((install.ICD10, install.AUTO_ANSWER), ('checker', 'off'))
         self.assertEqual(install.ANSWER_EFFORT, 'high')
         self.assertEqual(install.FEATURE_SPECIALTIES, ('all',))

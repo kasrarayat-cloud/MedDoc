@@ -1202,7 +1202,7 @@ the worker starts with one.
 
 Release 3 installs `ICD10` `checker` from release 3.2 (D-R32-7: the owner's
 D500 supersedes D-F-4's hold until I9's report for this release, and no paired
-on/checker comparison exists; release 3 itself installed `on`) in every
+on/checker comparison of release 3.2 exists; release 3 itself installed `on`) in every
 workspace category (the lead's D-X-90 and D-X-92, on the owner's D458 and D459:
 every medical category, not gastroenterology alone) and `AUTO_ANSWER` `off`: the auto-answer's paid
 coverage cannot pass (the lead's D-X-140 (3), on D-X-131 and D-X-137), so no
@@ -1256,7 +1256,8 @@ declaration.**
 1. **The gate first.** A feature is turned on only when its own gates allow:
    `ICD10` `on` once its gates pass (FEATURES-SPEC 8), and `checker` only after
    I9's report (D-F-4; the owner's yes is given, D435) - superseded for release
-   3.2 by the owner's D500, no paired on/checker comparison existing (D-R32-7);
+   3.2 by the owner's D500, no paired on/checker comparison of release 3.2
+   existing (D-R32-7);
    `AUTO_ANSWER` `show`
    once the A gates pass with every decision-point kind asked at least once
    (D-F-47), and `auto` once they pass on the zero-touch path, the owner has
