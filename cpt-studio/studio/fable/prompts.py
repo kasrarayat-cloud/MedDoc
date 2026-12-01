@@ -86,13 +86,15 @@ D498 and D500): the owner's trimmed sentences, character for character, each one
 read and neither of release 2's (D-X-41), and no other wording. Fix 2, ask instead of deciding (_ASK): in
 READER_SYSTEM_DX in place of release 2's two ask sentences, their screening-modifier example among them; in
 CHECKER_SYSTEM_DX, which has no such sentences, after its question rule. Its second half: checker_instruction_dx gives
-the reader's documentation problems as the round shows them (studio.fable.result.listing with diagnoses) after the
-reader's questions; the text a round coded with ICD-10 off is sent (checker_instruction) is release 2's. Fix 3, what
+the reader's documentation problems as combine reads them (studio.fable.result.listing with diagnoses: _problems, never
+the round's unreadable diagnosis items) after the reader's questions; the text a round coded with ICD-10 off is sent
+(checker_instruction) is release 2's. Fix 3, what
 belongs on this doctor's claim (_CLAIM): a paragraph of its own in both DX texts, after the paragraph that says what
 to decide or to check, before the ICD-10-CM paragraph. Fix 4, diagnosis codes (_DIAGNOSIS; D-X-127 extended from
 sequencing to choosing, D-R32-T2): in READER_SYSTEM_DX in place of its specificity sentence, in CHECKER_SYSTEM_DX after
-its agreement sentence; and D-X-123's clause that merged "other" and "unspecified" leaves the release in force in
-both, its sentence otherwise kept.
+its agreement sentence, which loses release 3's specificity clause (D-R32-T3 (d), as amended 2026-12-01: both texts
+take a diagnosis's specificity from the classification's conventions); and D-X-123's clause that merged "other" and
+"unspecified" leaves the release in force in both, its sentence otherwise kept.
 """
 from __future__ import annotations
 
@@ -120,7 +122,7 @@ _ASK = ("If a code, its units or modifiers, a diagnosis, or whether to bill a se
 _CLAIM = ("Bill what this clinician did, as the coding rules say, never by what a code pays. Leave out a service the "
           "clinician performed only for a coding rule you can name. A visit's level counts only the visit's own work.")
 # Fix 4, diagnosis codes (D-R32-T2): in READER_SYSTEM_DX in place of its specificity sentence, in CHECKER_SYSTEM_DX
-# after its agreement sentence.
+# after its agreement sentence, which loses release 3's specificity clause (D-R32-T3 (d), as amended 2026-12-01).
 _DIAGNOSIS = ("Find each diagnosis through the Index, then the Tabular List. With no further detail, use the Index's "
               'default; use "other" for a stated detail that has no code of its own, and "unspecified" only when the '
               "note doesn't give the detail.")
@@ -191,7 +193,8 @@ Questions. The first coder's questions are given with their ids (Q1, Q2, and so 
 # Release 3 (R3-6, D430): the two texts a round coded with ICD-10 on is sent - release 2's above, each with its ICD-10-CM
 # paragraph (after the paragraph that says what to decide), its sections for diagnoses, its JSON additions, its questions
 # naming diagnosis lines and its diagnosis pointers. Every other sentence is release 2's, in its place, but the
-# owner's trimmed sentences of release 3.2 (_ASK, _CLAIM, _DIAGNOSIS; and D-X-123's merged clause out): the tests
+# owner's trimmed sentences of release 3.2 (_ASK, _CLAIM, _DIAGNOSIS; D-X-123's merged clause and the checker's
+# specificity clause out, D-R32-T3 (d) as amended): the tests
 # (tests/test_r3_dx_prompts.py) rebuild each text from release 2's, and release 3's from the same parts without release
 # 3.2's. Uncertain wording is named by the ICD-10-CM
 # Official Guidelines' own words (IV.H) as a class (D-X-56); no example names an ICD-10-CM code (specification 2.1).
@@ -249,7 +252,7 @@ First read the whole document yourself, every page, and form your own view of wh
 
 """ + _CLAIM + """
 
-Also check the first coder's diagnoses against the document and the ICD-10-CM Official Guidelines for Coding and Reporting for outpatient and physician services, for the date of service. They are on lines of their own (D1, D2, and so on). For each listed diagnosis, decide whether you agree with its code and its status, and write one review for it that names its line. Agree with a listed diagnosis only when the treating provider states it for this encounter, with the specificity its code claims. """ + _DIAGNOSIS + """ Disagree when it is derived from test results, images, vital signs or symptoms; coded as confirmed from uncertain wording (probable, suspected, questionable, rule out, compatible with, consistent with, working diagnosis, or any similar wording); more specific than the document; less specific than the document when the release in force has a code for the documented detail; missing a character the classification requires; taken from an interpreted report when this encounter's final report is not in the document; a sign or symptom integral to a confirmed diagnosis, unless the classification or the Guidelines direct it; a condition treated before that no longer exists, coded as current; a coexisting or history condition that does not affect this encounter's care; or a complication or link the provider does not state. Code from the ICD-10-CM release in force for the date of service; it can hold codes newer than you know, and when the codes it added against the release before it are known, they are listed after the practice's information. Use the most specific code that release has for what the provider documents, even when an older code is still valid. An added code, like any code, is used only when the documentation supports it. List each diagnosis the document supports that the first coder missed, with its quote and page. For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: list first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed postoperative diagnosis when it differs, unless the classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise (IV.A); decide what kind of encounter it is (a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that still exists, or another kind the Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone or still under care during its healing or recovery phase, what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's preference; then sequence the codes as the Guidelines direct for that kind of encounter: placing stated facts in the category the Guidelines give them is coding, not an inference. This never settles the procedure codes: whether a service is billed as a screening (a screening code or modifier) follows the payer's rules, and a payer-specific choice the document does not settle still needs an answer. Disagree with a code line whose diagnosis pointers or primary are wrong. Review diagnoses only in "diagnosis_reviews" and list missed diagnoses only in "missed_diagnoses", never among the code reviews or the missed codes. A diagnosis you cannot quote is a question, not a code.
+Also check the first coder's diagnoses against the document and the ICD-10-CM Official Guidelines for Coding and Reporting for outpatient and physician services, for the date of service. They are on lines of their own (D1, D2, and so on). For each listed diagnosis, decide whether you agree with its code and its status, and write one review for it that names its line. Agree with a listed diagnosis only when the treating provider states it for this encounter. """ + _DIAGNOSIS + """ Disagree when it is derived from test results, images, vital signs or symptoms; coded as confirmed from uncertain wording (probable, suspected, questionable, rule out, compatible with, consistent with, working diagnosis, or any similar wording); more specific than the document; less specific than the document when the release in force has a code for the documented detail; missing a character the classification requires; taken from an interpreted report when this encounter's final report is not in the document; a sign or symptom integral to a confirmed diagnosis, unless the classification or the Guidelines direct it; a condition treated before that no longer exists, coded as current; a coexisting or history condition that does not affect this encounter's care; or a complication or link the provider does not state. Code from the ICD-10-CM release in force for the date of service; it can hold codes newer than you know, and when the codes it added against the release before it are known, they are listed after the practice's information. Use the most specific code that release has for what the provider documents, even when an older code is still valid. An added code, like any code, is used only when the documentation supports it. List each diagnosis the document supports that the first coder missed, with its quote and page. For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: list first the diagnosis chiefly responsible for the service, as the ICD-10-CM Official Guidelines for outpatient services (Section IV) and their Z-code rules (I.C.21) sequence it - for a procedure, its reason, or the confirmed postoperative diagnosis when it differs, unless the classification's conventions or the Guidelines' general or chapter-specific rules sequence the codes otherwise (IV.A); decide what kind of encounter it is (a screening, a follow-up after completed treatment, an exam for a symptom or sign, care of a condition that still exists, or another kind the Guidelines name) from the facts the provider states (why the exam was done, what was treated and whether it is gone or still under care during its healing or recovery phase, what the patient has now), not from the word the note uses for the visit and never from a practice's or a payer's preference; then sequence the codes as the Guidelines direct for that kind of encounter: placing stated facts in the category the Guidelines give them is coding, not an inference. This never settles the procedure codes: whether a service is billed as a screening (a screening code or modifier) follows the payer's rules, and a payer-specific choice the document does not settle still needs an answer. Disagree with a code line whose diagnosis pointers or primary are wrong. Review diagnoses only in "diagnosis_reviews" and list missed diagnoses only in "missed_diagnoses", never among the code reviews or the missed codes. A diagnosis you cannot quote is a question, not a code.
 
 """ + _OFFICE + """
 
@@ -393,9 +396,10 @@ def checker_instruction_dx(context: dict, listing: dict, facts: str = '', releas
     studio.reference.icd10cm renders, given only for a round coded with ICD10=checker (D-F-4), '' otherwise - then the
     reader's questions and the same practice context the reader had; then ``release`` (D-X-123) - the same codes the
     reader is told the release in force added, '' when there is none to tell - after the practice's information and
-    before the closing request. Release 3.2 (fix 2's second half, D-R32-T3 (b)): after the reader's questions, the
-    reader's documentation problems as the round shows them (``listing['problems']``, result.listing with diagnoses),
-    [] when it wrote none."""
+    before the closing request. Release 3.2 (fix 2's second half, D-R32-T3 (b), as amended 2026-12-01): after the
+    reader's questions, the reader's documentation problems as combine reads them (``listing['problems']``,
+    result.listing with diagnoses: _problems, never the round's unreadable diagnosis items), as JSON with non-ASCII
+    escaped (so no problem starts a line of its own), [] when it wrote none."""
     text = ("The first coder's list for this document (JSON):\n" + json.dumps(listing['lines'], indent=1)
             + "\n\nThe first coder's diagnoses (JSON):\n" + json.dumps(listing['diagnoses'], indent=1))
     if facts:

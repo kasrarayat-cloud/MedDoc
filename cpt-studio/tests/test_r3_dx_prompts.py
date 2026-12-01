@@ -184,10 +184,13 @@ READER_LATER_RULES = (
     'List diagnoses only in "diagnoses", never in "codes".')
 # the checker's: its agreement sentence and its missed diagnoses' quote rule before the pointer rule, the procedure-codes
 # sentence, the pointer rule's own reason to disagree and the quote rules after it, to the paragraph's end (its reason
-# for a history coded as current and guideline-5's pointer latitude are held in their own places)
+# for a history coded as current and guideline-5's pointer latitude are held in their own places). Release 3.2
+# (D-R32-T3 (d), as amended 2026-12-01): the agreement sentence without release 3's specificity clause
+# (CHECKER_AGREES_R3), so that both texts take a diagnosis's specificity from fix 4's conventions (D-R32-T2)
+CHECKER_AGREES_R3 = ('Agree with a listed diagnosis only when the treating provider states it for this encounter, with '
+                     'the specificity its code claims.')
 CHECKER_EARLIER_RULES = (
-    'Agree with a listed diagnosis only when the treating provider states it for this encounter, with the specificity '
-    'its code claims.',
+    'Agree with a listed diagnosis only when the treating provider states it for this encounter.',
     'List each diagnosis the document supports that the first coder missed, with its quote and page.')
 CHECKER_LATER_RULES = (
     PROCEDURE_CODES,
@@ -341,15 +344,16 @@ CHECKER_ASKS_AFTER = 'List only questions the coding review did not already ask.
 CLAIM = ("Bill what this clinician did, as the coding rules say, never by what a code pays. Leave out a service the "
          "clinician performed only for a coding rule you can name. A visit's level counts only the visit's own work.")
 # fix 4, diagnosis codes: in the reader in place of its specificity sentence (SPECIFICITY), in the checker after its
-# agreement sentence (CHECKER_EARLIER_RULES[0]); and D-X-123's merged clause leaves the release in force in both
-# (D-R32-T2), its sentence otherwise kept
+# agreement sentence (CHECKER_EARLIER_RULES[0]), which loses release 3's specificity clause (CHECKER_AGREES_R3; D-R32-T3
+# (d), as amended 2026-12-01: both texts take a diagnosis's specificity from these conventions); and D-X-123's merged
+# clause leaves the release in force in both (D-R32-T2), its sentence otherwise kept
 DIAGNOSIS = ("Find each diagnosis through the Index, then the Tabular List. With no further detail, use the Index's "
              'default; use "other" for a stated detail that has no code of its own, and "unspecified" only when the note '
              "doesn't give the detail.")
 MERGED_CLAUSE = ': an "other" or "unspecified" code only when it has no code for the documented detail'
 RELEASE_IN_FORCE_R32 = once(RELEASE_IN_FORCE, MERGED_CLAUSE, '')
 READER_ICD_R32 = once(once(READER_ICD, SPECIFICITY, DIAGNOSIS), RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32)
-CHECKER_ICD_R32 = once(once(CHECKER_ICD, CHECKER_EARLIER_RULES[0], f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS}'),
+CHECKER_ICD_R32 = once(once(CHECKER_ICD, CHECKER_AGREES_R3, f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS}'),
                        RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32)
 # the checker's worst-outcome sentence stays release 2's (the plan's amended one is not built: D-R32-T3)
 WORST_OUTCOME = 'agreeing with a wrong code is the worst outcome, and an unnecessary question is the second worst.'
@@ -449,8 +453,10 @@ READER_SYSTEM_DX_R3_SHA256 = '2f92ae70f0e88733669e01b2dea9b3da4cc0758916b43bee0e
 CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462ccc5fceb9eb96753e'
 # the instruction fixes' growth over release 3's DX texts (D497: the instructions' length held near today's), as
 # measured on their branch: (release 3's characters, the bound; release 3's words - str.split -, the bound), each bound
-# the measured length, so a later sentence must move it on purpose
-GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8448, 1325, 1382), 'CHECKER_SYSTEM_DX': (9365, 10089, 1526, 1657)}
+# the measured length, so a later sentence must move it on purpose (the checker's re-measured 2026-12-01 when its
+# agreement sentence lost release 3's specificity clause, D-R32-T3 (d) as amended: 10,089 -> 10,051 characters,
+# 1,657 -> 1,651 words)
+GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8448, 1325, 1382), 'CHECKER_SYSTEM_DX': (9365, 10051, 1526, 1651)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1132,9 +1138,9 @@ class ClaimSentencesTests(SimpleTestCase):
 class DiagnosisSentencesTests(SimpleTestCase):
     """Release 3.2, fix 4 (D-R32-T3 (d); D-R32-T2, D-X-127 extended from sequencing to choosing): the owner's
     diagnosis sentences, character for character, once in each DX text from one constant - in the reader in place of
-    its specificity sentence, in the checker after its agreement sentence - and D-X-123's merged clause out of the
-    release in force in both, its sentence otherwise kept; the principle's own words unchanged; none of it in
-    release 2's texts (D-X-41)."""
+    its specificity sentence, in the checker after its agreement sentence, which has lost release 3's specificity
+    clause (D-R32-T3 (d), as amended 2026-12-01) - and D-X-123's merged clause out of the release in force in both,
+    its sentence otherwise kept; the principle's own words unchanged; none of it in release 2's texts (D-X-41)."""
     TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
 
     def test_the_constant_is_the_owner_s_sentences(self):
@@ -1164,6 +1170,17 @@ class DiagnosisSentencesTests(SimpleTestCase):
         self.assertEqual(text.count(DIAGNOSIS), 1)
         self.assertIn(f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS} Disagree when it is derived from test results', text)
         self.assertNotIn('Disagree with a diagnosis that does not follow these conventions', text)  # not built
+        # D-R32-T3 (d), as amended 2026-12-01 (round-1 finding I-r1-0-2): the agreement sentence has lost release 3's
+        # specificity clause, which told the checker to agree only with the specificity a code claims right before the
+        # sentence to use the Index's default; a code more or less specific than the document stays a reason to disagree
+        self.assertIn('Agree with a listed diagnosis only when the treating provider states it for this encounter. '
+                      f'{DIAGNOSIS} Disagree when it is derived', text)
+        self.assertNotIn(CHECKER_AGREES_R3, text)
+        self.assertNotIn('specificity its code claims', text)
+        self.assertEqual(text.count(f'{MORE_SPECIFIC} {LESS_SPECIFIC}'), 1)
+        for name in ('READER_SYSTEM_DX', 'READER_SYSTEM', 'CHECKER_SYSTEM'):  # never another text's, then or now
+            with self.subTest(name=name):
+                self.assertNotIn('specificity its code claims', getattr(prompts, name))
 
     def test_the_merged_clause_leaves_the_release_in_force_and_its_sentence_stays(self):
         for name in self.TEXTS:
@@ -1263,17 +1280,22 @@ class AcceptanceFileTests(SimpleTestCase):
 class OnlyTheOwnersSentencesTests(SimpleTestCase):
     """Release 3.2 (D-R32-T3: the owner's trimmed sentences, and no other wording). Against release 3's DX texts -
     rebuilt from their own parts and checked by their sha256 - the sentences each text gains are exactly the
-    owner's, in order, and D-X-123's sentence without its merged clause; the sentences it loses are exactly those
-    they replace: in the reader release 2's two ask sentences, the specificity sentence and D-X-123's sentence as it
-    was, in the checker D-X-123's sentence as it was. None of the sentences gained names a code or holds a digit."""
+    owner's, in order, and D-X-123's sentence without its merged clause - in the checker also its agreement sentence
+    without release 3's specificity clause (D-R32-T3 (d), as amended 2026-12-01: a deletion, no word added); the
+    sentences it loses are exactly those they replace: in the reader release 2's two ask sentences, the specificity
+    sentence and D-X-123's sentence as it was, in the checker its agreement sentence and D-X-123's sentence as they
+    were. None of the sentences gained names a code or holds a digit."""
 
     def test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace(self):
-        gained = sentences(ASK) + sentences(CLAIM) + sentences(DIAGNOSIS) + [RELEASE_IN_FORCE_SENTENCES[1]]
-        for name, base, replaced, inserted, sha256, lost in (
+        owners = sentences(ASK) + sentences(CLAIM) + sentences(DIAGNOSIS)
+        reader_gained = owners + [RELEASE_IN_FORCE_SENTENCES[1]]
+        checker_gained = (sentences(ASK) + sentences(CLAIM) + [CHECKER_EARLIER_RULES[0]] + sentences(DIAGNOSIS)
+                          + [RELEASE_IN_FORCE_SENTENCES[1]])
+        for name, base, replaced, inserted, sha256, gained, lost in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
-                 READER_SYSTEM_DX_R3_SHA256, [*ASK_R2, SPECIFICITY, RELEASE_IN_FORCE_SENTENCES[0]]),
+                 READER_SYSTEM_DX_R3_SHA256, reader_gained, [*ASK_R2, SPECIFICITY, RELEASE_IN_FORCE_SENTENCES[0]]),
                 ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
-                 CHECKER_SYSTEM_DX_R3_SHA256, [RELEASE_IN_FORCE_SENTENCES[0]])):
+                 CHECKER_SYSTEM_DX_R3_SHA256, checker_gained, [CHECKER_AGREES_R3, RELEASE_IN_FORCE_SENTENCES[0]])):
             release_3 = rebuilt(base, replaced, inserted, self.fail)
             old, new = sentences(release_3), sentences(getattr(prompts, name))
             with self.subTest(name=name):
@@ -1281,6 +1303,9 @@ class OnlyTheOwnersSentencesTests(SimpleTestCase):
                 self.assertEqual([part for part in new if part not in old], gained)
                 self.assertEqual([part for part in old if part not in new], lost)
                 self.assertEqual(len(new) - len(old), len(gained) - len(lost))  # nothing else added or doubled
-        self.assertEqual(codes_or_digits(' '.join(gained)), [])
-        self.assertEqual((len(gained), len(sentences(ASK)), len(sentences(CLAIM)), len(sentences(DIAGNOSIS))),
-                         (8, 2, 3, 2))  # the cut is the one read here
+                self.assertEqual(codes_or_digits(' '.join(gained)), [])
+        # the checker's agreement sentence is release 3's with its clause deleted, word for word: no word is added
+        self.assertEqual(CHECKER_AGREES_R3.replace(', with the specificity its code claims.', '.'),
+                         CHECKER_EARLIER_RULES[0])
+        self.assertEqual((len(reader_gained), len(checker_gained), len(sentences(ASK)), len(sentences(CLAIM)),
+                          len(sentences(DIAGNOSIS))), (8, 9, 2, 3, 2))  # the cut is the one read here

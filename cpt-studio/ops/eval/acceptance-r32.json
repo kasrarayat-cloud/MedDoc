@@ -1,7 +1,7 @@
 {
   "schema": "cpt-studio-eval-acceptance@r3",
   "status": "draft",
-  "status_note": "Draft of release 3.2's acceptance file (the accuracy plan's pins_that_change item 8 and validation item 5; rulings D-R32-T1 to D-R32-T3, recorded on fix/cpt-r32-accuracy-instructions-20261201). It commits, before any paid send, the template pins of the system texts the instruction fixes send - release 2's texts unchanged (D-X-41), the two DX texts as the owner's trimmed sentences make them, the answer step's unchanged - measured on that branch with python -B ops/eval/judge.py pins, so no text can move after a result is seen without the change showing; tests/test_r3_dx_prompts.py AcceptanceFileTests holds the file to the tree. Never final in a lane commit: the lead adds the paid program's own entries (the plan's synthetic pairs, one at a time, each run first on 04cce330 as its control; then the owner's own set, D494, after his upload, D501) and sets status final in a commit before the first paid send. A merge or a later instruction change that moves a text re-measures these pins with the same command.",
+  "status_note": "Draft of release 3.2's acceptance file (the accuracy plan's pins_that_change item 8 and validation item 5; rulings D-R32-T1 to D-R32-T3, recorded on fix/cpt-r32-accuracy-instructions-20261201). It commits, before any paid send, the template pins of the system texts the instruction fixes send - release 2's texts unchanged (D-X-41), the two DX texts as the owner's trimmed sentences make them, the answer step's unchanged - measured on that branch with python -B ops/eval/judge.py pins, so no text can move after a result is seen without the change showing; tests/test_r3_dx_prompts.py AcceptanceFileTests holds the file to the tree. Never final in a lane commit: the lead adds the paid program's own entries (the plan's synthetic pairs, one at a time, each run first on 04cce330 as its control; then the owner's own set, D494, after his upload, D501) and sets status final in a commit before the first paid send. A merge or a later instruction change that moves a text re-measures these pins with the same command. Re-measured 2026-12-01 with the same command when the checker's agreement sentence lost release 3's specificity clause (D-R32-T3 (d), as amended after the round-1 refutation): only coding_checker's DX hash moved.",
   "sources": "FIX-PLAN.json (sha256 21a767c19fe7909e4601c82af00fa129b8f9af60b5520181e86726392d075073): pins_that_change item 8, validation items 4 and 5; INSTRUCTION-SENTENCES-TRIMMED.md (sha256 3bead7a2e1909a7659a170d7376ccbdff23308d2757b822c34120f32e7e0a33e); rulings D-R32-T1 to D-R32-T3 (docs/foundation/rulings/2026-10-23-cpt-studio-gi.md, session record 2026-12-01); the owner's D497, D498, D500 and D501; release 3's final file acceptance-r3-final-3.json (its pins section, the DX texts' hashes moved).",
   "pins": {
     "about": "INVALID unless every sent request is a committed pin (8.2): a gate or reserve document's round-1 reader request equals gate.reader_round1_sha256; every other sent request's system text is one of its purpose's template sha256 and its parameters are exactly these.",
@@ -42,7 +42,7 @@
       "coding_checker": {
         "system_sha256": [
           "cdad57a0e6b460ae30fb83a83da8fc87ddd994a135ceb0ec0f62e23a5349185a",
-          "9d5b318194bcf0d39813e550a0a308fb0910c7d46ef7f865242d6506ad1fbb0b"
+          "577b124fd50e76bc6c42ccdf4aef8be0becfe198f19dd72321e12f048857bd1c"
         ],
         "params": {
           "model": "claude-fable-5-2",
