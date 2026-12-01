@@ -6,8 +6,9 @@ source (the layout from CMS's public FAQ and changes file: CMS serves the files 
 click-through agreement, D503's record) -; studio.reference.cms_facts' lookup and block - each key exactly as written,
 the date picking the MUE table and the modifiers by their window and the PTP edits from the newest version (its rows'
 own dates applied, refutation round 1's F-r1-1-0), a deleted edit and a terminated modifier not told, a modifier never
-given another row's facts, no CPT modifier's definition, nothing in our words, a size bound, Medicare's tables only on
-a Medicare claim (F-r1-0-0, F-r1-0-2) -; the round's sources kept in its context when it is made; and the coding path
+given another row's facts and told by its long descriptor, CMS's definition, never its short one (refutation round 2's
+F-r2-0-1 and F-r2-1-0), no CPT modifier's definition, nothing in our words, a size bound, Medicare's tables only on a
+Medicare claim (F-r1-0-0, F-r1-0-2) -; the round's sources kept in its context when it is made; and the coding path
 through the shipped job path with the fake coder: the block in the checker's facts slot only with CMS_FACTS 'checker'
 and only in a round coded with ICD-10 on, after the ICD-10-CM facts, the reader's request and release 2's requests and
 context unchanged, a Resume's checker request byte for byte the one first built, a database error leaving the block
@@ -62,7 +63,8 @@ HCPCS_MEMBER_OCT = 'HCPC2026_OCT_ANWEB_09232026.txt'
 def hcpcs_line(modifier, record_id, text, *, short='SYNTHETIC SHORT DESCRIPTOR', sequence='00100', added='20150101',
                terminated='', trimmed=False):
     """One modifier record in the file's layout: positions 1-3 blank, 4-5 the modifier, 6-10 the sequence, 11 the record
-    id, 12-91 the long descriptor's text; a first line (7) also 92-119 its short descriptor (``short``), 269-276 its
+    id, 12-91 the long descriptor's text (the one text kept); a first line (7) also 92-119 its short descriptor
+    (``short``: never kept - refutation round 2, F-r2-0-1 and F-r2-1-0 -, so every one here says SHORT), 269-276 its
     added date, 277-284 the action's date, 285-292 its termination date and 293 the action code. ``trimmed``: its
     trailing blanks cut, as the July and October 2026 files write every record."""
     assert len(text) <= 80 and len(short) <= 28, 'a field longer than the layout gives it'
@@ -85,16 +87,14 @@ def hcpcs_bytes(lines) -> bytes:
 HCPCS_LINES = [
     code_record('A9999', 'SYNTHETIC HCPCS CODE RECORD - NEVER READ'),
     code_record('A9999', 'ITS NEXT LINE - NEVER READ', record_id='4'),
-    hcpcs_line('LT', '7', 'SYNTHETIC LEFT SIDE LONG DESCRIPTOR', short='SYNTHETIC left side'),
-    # a long descriptor running on to a next line and speaking of charges and billing, as TC's own does (refutation
-    # round 1, F-r1-0-1): never kept - the short descriptor alone is
-    hcpcs_line('TC', '7', 'SYNTHETIC TECHNICAL COMPONENT; A CHARGE MAY BE MADE FOR THE TECHNICAL COMPONENT',
-               short='SYNTHETIC tech component'),
-    hcpcs_line('TC', '8', 'ALONE; SYNTHETIC CHARGES ARE NOT BILLED SEPARATELY BY PHYSICIANS', sequence='00200'),
-    hcpcs_line('XS', '7', 'SYNTHETIC SEPARATE STRUCTURE LONG DESCRIPTOR', short='SYNTHETIC separate structure'),
-    hcpcs_line('GZ', '7', 'SYNTHETIC TERMINATED MODIFIER LONG DESCRIPTOR', short='SYNTHETIC terminated',
-               added='20100101', terminated='20241231'),
-    hcpcs_line('AC', '7', 'SYNTHETIC MODIFIER ADDED IN THE QUARTER', short='SYNTHETIC added in quarter',
+    hcpcs_line('LT', '7', 'SYNTHETIC left side descriptor', short='SHORT left side'),
+    hcpcs_line('TC', '7', 'SYNTHETIC technical component descriptor, a first line of text that runs on to',
+               short='SHORT technical component'),
+    hcpcs_line('TC', '8', 'a second line', sequence='00200'),
+    hcpcs_line('XS', '7', 'SYNTHETIC separate structure descriptor', short='SHORT separate structure'),
+    hcpcs_line('GZ', '7', 'SYNTHETIC terminated modifier descriptor', short='SHORT terminated', added='20100101',
+               terminated='20241231'),
+    hcpcs_line('AC', '7', 'SYNTHETIC modifier added in the quarter', short='SHORT added in the quarter',
                added='20261115'),
     ' ' * 296,  # the blank record the real files end with
 ]
@@ -234,8 +234,9 @@ class HcpcsModifierImportTests(SourcesMixin, TestCase):
                                                                      'cms-hcpcs-modifiers-october2026', 'October-2026'))
         rows = {row.code: (row.modifier, row.facts) for row in source.facts.all()}
         self.assertEqual(set(rows), {'LT', 'TC', 'XS', 'GZ', 'AC'})  # no HCPCS code's record, no descriptor of one
-        self.assertEqual(rows['TC'], ('', {'short_descriptor': 'SYNTHETIC tech component', 'added': '2015-01-01',
-                                           'terminated': None}))
+        self.assertEqual(rows['TC'], ('', {'descriptor': 'SYNTHETIC technical component descriptor, a first line of '
+                                                         'text that runs on to a second line',
+                                           'added': '2015-01-01', 'terminated': None}))
         self.assertEqual(rows['GZ'][1]['terminated'], '2024-12-31')
         self.assertEqual(source.row_count, 5)
         self.assertNotIn('A9999', {row.code for row in ReferenceCodeFact.objects.all()})
@@ -245,29 +246,46 @@ class HcpcsModifierImportTests(SourcesMixin, TestCase):
         tables = {}
         for trimmed in (False, True):
             lines = [hcpcs_line(*args[:3], trimmed=trimmed, **args[3]) for args in (
-                ('LT', '7', 'SYNTHETIC LEFT SIDE LONG DESCRIPTOR', {'short': 'SYNTHETIC left side'}),
-                ('TC', '7', 'SYNTHETIC TECHNICAL COMPONENT; A CHARGE MAY BE MADE', {'short': 'SYNTHETIC tech component'}),
-                ('TC', '8', 'ALONE; SYNTHETIC CHARGES', {'sequence': '00200'}))]
+                ('LT', '7', 'SYNTHETIC left side descriptor', {'short': 'SHORT left side'}),
+                ('TC', '7', 'SYNTHETIC technical component descriptor, a first line of text that runs on to',
+                 {'short': 'SHORT technical component'}),
+                ('TC', '8', 'a second line', {'sequence': '00200'}))]
             tables[trimmed] = importers.parse_hcpcs_modifiers(zip_bytes(hcpcs_members(lines)), Q4['effective_start'])
-        self.assertEqual({code: facts['short_descriptor'] for code, _, facts in tables[True].rows},
-                         {'LT': 'SYNTHETIC left side', 'TC': 'SYNTHETIC tech component'})
+        self.assertEqual({code: facts['descriptor'] for code, _, facts in tables[True].rows},
+                         {'LT': 'SYNTHETIC left side descriptor',
+                          'TC': 'SYNTHETIC technical component descriptor, a first line of text that runs on to a '
+                                'second line'})
         self.assertEqual(tables[True].rows, tables[False].rows)
 
-    def test_a_modifier_is_kept_by_its_short_descriptor_never_its_long_one(self):
-        # refutation round 1, F-r1-0-1: a modifier's long descriptor can carry payment and billing policy - TC's speaks
-        # of charges and says physicians do not bill it separately - which D503 excludes; the record layout's short
-        # descriptor (field 8, positions 92-119 of its first line) is CMS's own text for every modifier, so it alone
-        # is kept, and so it alone can be told
-        self.load_hcpcs()
+    def test_a_modifier_is_told_by_its_long_descriptor_as_cms_wrote_it_never_its_short_one(self):
+        # refutation round 2, F-r2-0-1 and F-r2-1-0: D503 (2) names CMS's definitions of the modifiers, and a modifier's
+        # definition is its long descriptor. Its short descriptor (the layout's field 8, 28 characters or less) is an
+        # abbreviation that can drop the condition telling a right modifier from a wrong one - XU's non-overlapping
+        # test - or name a payment effect where the definition names the condition, as G7's does: so the short one is
+        # never kept, and the long one is told as CMS wrote it, whatever its words - one speaking of charges and
+        # billing, as TC's does, among them (refutation round 1's F-r1-0-1, a recorded residual for the lead): no word
+        # and no modifier chooses what is told (D497, D358)
+        lines = [hcpcs_line('XU', '7', 'SYNTHETIC UNUSUAL NON-OVERLAPPING SERVICE: IT DOES NOT OVERLAP THE MAIN SERVICE',
+                            short='SHORT unusual service'),
+                 hcpcs_line('G7', '7', 'SYNTHETIC CONDITION THE NOTE MUST STATE', short='SHORT payment effect'),
+                 hcpcs_line('TC', '7', 'SYNTHETIC TECHNICAL COMPONENT; A CHARGE MAY BE MADE FOR THE TECHNICAL COMPONENT',
+                            short='SHORT technical component'),
+                 hcpcs_line('TC', '8', 'ALONE; SYNTHETIC CHARGES ARE NOT BILLED SEPARATELY BY PHYSICIANS',
+                            sequence='00200')]
+        self.load_hcpcs(hcpcs_members(lines))
         for row in ReferenceCodeFact.objects.all():
             with self.subTest(modifier=row.code):
-                self.assertEqual(set(row.facts), {'short_descriptor', 'added', 'terminated'})
-                self.assertNotIn('LONG DESCRIPTOR', str(row.facts))
-                self.assertNotIn('CHARGE', str(row.facts).upper())
-        block = cms_facts.render(facts_for([line('L1', '74328', 'TC'), line('L2', '43239', 'LT')]))
-        self.assertEqual(block.split('\n')[2:], ['HCPCS Level II modifier TC (L1): SYNTHETIC tech component',
-                                                 'HCPCS Level II modifier LT (L2): SYNTHETIC left side'])
-        self.assertNotIn('CHARGE', block.upper())
+                self.assertEqual(set(row.facts), {'descriptor', 'added', 'terminated'})
+                self.assertNotIn('SHORT', str(row.facts))
+        block = cms_facts.render(facts_for([line('L1', '45385', 'XU'), line('L2', '43239', 'G7'),
+                                            line('L3', '74328', 'TC')]))
+        self.assertEqual(block.split('\n')[2:], [
+            'HCPCS Level II modifier XU (L1): SYNTHETIC UNUSUAL NON-OVERLAPPING SERVICE: IT DOES NOT OVERLAP THE MAIN '
+            'SERVICE',
+            'HCPCS Level II modifier G7 (L2): SYNTHETIC CONDITION THE NOTE MUST STATE',
+            'HCPCS Level II modifier TC (L3): SYNTHETIC TECHNICAL COMPONENT; A CHARGE MAY BE MADE FOR THE TECHNICAL '
+            'COMPONENT ALONE; SYNTHETIC CHARGES ARE NOT BILLED SEPARATELY BY PHYSICIANS'])
+        self.assertNotIn('SHORT', block)
 
     def test_a_modifier_of_cpt_s_shape_refuses_the_whole_file_and_writes_nothing(self):
         # two digits (a CPT modifier) or a digit and a letter (CPT's Category II): AMA content, never stored
@@ -292,7 +310,8 @@ class HcpcsModifierImportTests(SourcesMixin, TestCase):
             'not a calendar date': [hcpcs_line('XS', '7', 'SYNTHETIC text', added='20261341')],
             'sequence number': [first[:5] + '00A00' + first[10:]],
             'not a modifier record': ['   XS00100' + '5' + 'SYNTHETIC'.ljust(80)],
-            'has no short descriptor': [hcpcs_line('XS', '7', 'SYNTHETIC LONG TEXT', short='')],
+            'meet with no space': [hcpcs_line('XS', '7', 'Y' * 80), hcpcs_line('XS', '8', 'Z', sequence='00200')],
+            'has no descriptor': [hcpcs_line('XS', '7', '')],
             'holds no modifier record': [code_record('A9999', 'SYNTHETIC')],
         }
         for problem, lines in cases.items():
@@ -428,16 +447,18 @@ THREE_CODE_BLOCK = (
     'PTP edit: Column 1 45385, Column 2 45378, Modifier indicator 1\n'
     'PTP edit: Column 1 45380, Column 2 45378, Modifier indicator 0\n'
     "PTP modifier indicator legend, as the PTP file's header states it: 0=not allowed 1=allowed 9=not applicable\n"
-    'HCPCS Level II modifier XS (L2): SYNTHETIC separate structure\n'
-    'HCPCS Level II modifier TC (L3): SYNTHETIC tech component')
+    'HCPCS Level II modifier XS (L2): SYNTHETIC separate structure descriptor\n'
+    'HCPCS Level II modifier TC (L3): SYNTHETIC technical component descriptor, a first line of text that runs on to '
+    'a second line')
 # The same lines on a claim to another payer (refutation round 1, F-r1-0-0 and F-r1-0-2): Medicare's NCCI tables - its
 # MUEs and PTP edits - are kept only for a Medicare claim, so the modifiers alone are told
 MODIFIERS_ONLY_BLOCK = (
     "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of service "
     "2026-10-05 (CMS's own values and words; facts, not advice):\n"
     'Sources: CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file) October-2026, 2026-10-01 to 2026-12-31\n'
-    'HCPCS Level II modifier XS (L2): SYNTHETIC separate structure\n'
-    'HCPCS Level II modifier TC (L3): SYNTHETIC tech component')
+    'HCPCS Level II modifier XS (L2): SYNTHETIC separate structure descriptor\n'
+    'HCPCS Level II modifier TC (L3): SYNTHETIC technical component descriptor, a first line of text that runs on to '
+    'a second line')
 
 
 class LookupTests(SourcesMixin, TestCase):
@@ -500,7 +521,9 @@ class LookupTests(SourcesMixin, TestCase):
         # 26 is CPT's (never stored, never looked up); TC is told its own row; the code's MUE is its own row, the same
         # whatever modifier its line carries
         self.assertEqual([(i['modifier'], i['lines'], i['descriptor']) for i in found['modifiers']],
-                         [('TC', ['L2'], 'SYNTHETIC tech component'), ('LT', ['L3'], 'SYNTHETIC left side')])
+                         [('TC', ['L2'], 'SYNTHETIC technical component descriptor, a first line of text that runs on '
+                                         'to a second line'),
+                          ('LT', ['L3'], 'SYNTHETIC left side descriptor')])
         self.assertEqual([(i['code'], i['lines']) for i in found['mue']], [('74328', ['L1', 'L2']), ('43239', ['L3'])])
         self.assertEqual(facts_for([line('L1', '74328')])['mue'], facts_for([line('L1', '74328', 'TC')])['mue'])
         # terminated before the date, or added after it: not told
@@ -510,18 +533,19 @@ class LookupTests(SourcesMixin, TestCase):
 
     def test_no_cpt_modifier_definition_is_ever_told_even_if_a_row_held_one(self):
         ReferenceCodeFact.objects.create(source=self.sources['hcpcs4'], code='59', modifier='',
-                                         facts={'short_descriptor': 'SYNTHETIC CPT TEXT', 'added': '2000-01-01',
+                                         facts={'descriptor': 'SYNTHETIC CPT TEXT', 'added': '2000-01-01',
                                                 'terminated': None})
         block = cms_facts.render(facts_for([line('L1', '45385', '59'), line('L2', '45380', '25')]))
         self.assertNotIn('SYNTHETIC CPT TEXT', block)
         self.assertNotIn('modifier 59', block)
 
     def test_a_modifier_row_of_any_other_shape_fails_closed_never_told(self):
-        # refutation round 1, F-r1-0-1: a row as the first cut's importer wrote it - the long descriptor under
-        # 'descriptor' - or one carrying any key beside the short descriptor is not told: the round fails closed
+        # a row as refutation round 1's importer wrote it - the short descriptor under 'short_descriptor', which
+        # refutation round 2 took back (F-r2-0-1, F-r2-1-0) - or one carrying any key beside the long descriptor and its
+        # dates is not told: the round fails closed
         entry = cms_facts.context_entry(DAY, cms_facts.MEDICARE)
-        for facts in ({'descriptor': 'SYNTHETIC LONG TEXT', 'added': '2015-01-01', 'terminated': None},
-                      {'short_descriptor': 'SYNTHETIC tech component', 'descriptor': 'SYNTHETIC LONG TEXT',
+        for facts in ({'short_descriptor': 'SHORT technical component', 'added': '2015-01-01', 'terminated': None},
+                      {'descriptor': 'SYNTHETIC LONG TEXT', 'short_descriptor': 'SHORT technical component',
                        'added': '2015-01-01', 'terminated': None}):
             with self.subTest(facts=facts):
                 ReferenceCodeFact.objects.filter(source=self.sources['hcpcs4'], code='TC').update(facts=facts)

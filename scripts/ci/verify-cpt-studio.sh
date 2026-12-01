@@ -416,8 +416,9 @@ release3_pins=(
   tests.test_cms_facts.PtpNewestVersionTests.test_an_edit_the_newest_version_deleted_back_to_its_first_day_is_never_told
   tests.test_cms_facts.PtpNewestVersionTests.test_a_changed_modifier_indicator_is_told_as_the_newest_version_states_it
   tests.test_cms_facts.PtpNewestVersionTests.test_a_date_no_installed_version_s_quarter_holds_is_answered_by_the_rows_own_dates
-  # release 3.2's refutation round 1 (F-r1-0-1): a modifier's short descriptor alone, never its long one
-  tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_is_kept_by_its_short_descriptor_never_its_long_one
+  # release 3.2's refutation round 2 (F-r2-0-1, F-r2-1-0; it took back round 1's F-r1-0-1): a modifier told by its long
+  # descriptor, CMS's definition, as CMS wrote it - never its short one; a row of any other shape fails closed
+  tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_is_told_by_its_long_descriptor_as_cms_wrote_it_never_its_short_one
   tests.test_cms_facts.LookupTests.test_a_modifier_row_of_any_other_shape_fails_closed_never_told
 )
 require_release3_pins() {  # <log>

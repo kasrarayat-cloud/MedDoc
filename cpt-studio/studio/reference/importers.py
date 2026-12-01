@@ -1,10 +1,10 @@
 """Importers for public CMS reference files (ARCHITECTURE 5.5).
 
 Only code-keyed facts are stored; descriptor text is never read into a row - no CPT descriptor, and no HCPCS code's.
-The one text kept is CMS's own short descriptor of a HCPCS Level II modifier (release 3.2, D499 and D503: public CMS
-data, never AMA content; never its long descriptor, which can carry payment and billing policy - refutation round 1,
-F-r1-0-1), and a file holding a modifier of CPT's shape - one that begins with a digit - is refused whole, so no CPT
-modifier's definition is ever stored.
+The one text kept is CMS's own long descriptor of a HCPCS Level II modifier - its definition (release 3.2, D499 and
+D503 (2): public CMS data, never AMA content), never its short descriptor, an abbreviation (refutation round 2, F-r2-0-1
+and F-r2-1-0) -, and a file holding a modifier of CPT's shape - one that begins with a digit - is refused whole, so no
+CPT modifier's definition is ever stored.
 The archive is read once and its sha256 must equal the expected value before
 it is opened, so the bytes that were verified are the bytes that are parsed.
 Any row that does not match the expected layout refuses the whole import.
@@ -12,7 +12,7 @@ Any row that does not match the expected layout refuses the whole import.
 Release 3.2 (D503) adds two kinds, read only by studio.reference.cms_facts for the second check's facts block:
 - HCPCS_MODIFIERS: the modifier records of a quarter's Alpha-Numeric HCPCS file (HCPC<year>_<Mon>_ANWEB*.txt, record
   layout HCPC<year>_recordlayout.txt: record id 7 is a modifier's first line, 8 its next lines), one row per modifier
-  with its short descriptor, the date it was added and its termination date, as the file states them;
+  with its long descriptor, the date it was added and its termination date, as the file states them;
 - PTP: a quarter's NCCI practitioner procedure-to-procedure edit files (the version's parts, each a zip of its own,
   read as one source whose sha256 is that of a manifest naming each part and its sha256), one row per column 1 code
   holding, for each column 2 code, every edit row of the pair as the file states it - its effective and deletion dates
@@ -55,8 +55,8 @@ SCOPE_NOTES = {
     MUE: 'Medicare NCCI practitioner MUE values (units per day; not every payer)',
     PTP: ('Medicare NCCI practitioner procedure-to-procedure edits: column 1 and column 2 codes, effective and '
           'deletion dates, modifier indicator (not every payer)'),
-    HCPCS_MODIFIERS: ('HCPCS Level II modifiers and their CMS short descriptors (no long descriptor, no HCPCS code '
-                      'descriptor and no CPT modifier is imported)'),
+    HCPCS_MODIFIERS: ('HCPCS Level II modifiers and their CMS long descriptors (no HCPCS code descriptor and no CPT '
+                      'modifier is imported)'),
 }
 # Statements of fact, as LICENSE_NOTE is, for the two kinds whose files differ from it
 LICENSE_NOTES = {
@@ -96,9 +96,9 @@ UNITS = re.compile(r'[0-9]{1,6}')
 # Release 3.2 (D503): the Alpha-Numeric HCPCS file - 'HCPC2026_JAN_ANWEB_01122026.txt', 'HCPC2026_APR_ANWEB.txt' - and
 # its record layout (HCPC<year>_recordlayout.txt): 320 positions, the July and October 2026 files with each record's
 # trailing blanks cut. A modifier's records: positions 1-3 blank, 4-5 the modifier, 6-10 a sequence number, 11 the
-# record id (7 its first line, 8 each next line, which carries no detail), 12-91 the long descriptor (never kept), its
-# first line also 92-119 its short descriptor (field 8, "28 characters or less"), 269-276 the date it was added and
-# 285-292 its termination date (YYYYMMDD; blank: none).
+# record id (7 its first line, 8 each next line, which carries no detail), 12-91 the long descriptor, its first line
+# also 92-119 its short descriptor (field 8, never read), 269-276 the date it was added and 285-292 its termination date
+# (YYYYMMDD; blank: none).
 HCPCS_MEMBER = re.compile(r'HCPC(?P<year>[0-9]{4})_(?P<month>[A-Za-z]{3})_ANWEB(?:_[0-9]{8})?\.txt', re.IGNORECASE)
 HCPCS_RECORD = 320
 HCPCS_FIRST, HCPCS_NEXT = '7', '8'
@@ -337,20 +337,25 @@ def _calendar_date(value: str, member: str, number: int, name: str) -> Optional[
 
 def parse_hcpcs_modifiers(data: bytes, effective_start: date) -> ParsedTable:
     """The modifier records of a quarter's Alpha-Numeric HCPCS file (HCPCS_MEMBER, the record layout above): one row
-    per modifier, keyed by the modifier as the file writes it, holding {'short_descriptor': its short descriptor - the
-    layout's field 8, its first line's positions 92-119, each run of white space one space -, 'added': the date it was
-    added, 'terminated': its termination date} (ISO dates; None for none), as the file states them. No other text is
-    kept: no HCPCS code, no code's descriptor, no pricing - and no modifier's long descriptor (positions 12-91 of its
-    lines), which can carry payment and billing policy beside the modifier's meaning, as TC's does ("technical
-    component charges are institutional charges and not billed separately by physicians"; refutation round 1,
-    F-r1-0-1): the short descriptor is CMS's own text of every modifier, read the same way for each, so nothing chooses
-    among descriptors by their words.
+    per modifier, keyed by the modifier as the file writes it, holding its long descriptor - its lines' text joined,
+    each run of white space one space -, the date it was added and its termination date (ISO; None for none), as the
+    file states them. No other record is read: no HCPCS code, no code's descriptor, no short descriptor, no pricing.
+
+    The long descriptor is the modifier's definition, the fact D503 (2) names. The short descriptor (the layout's field
+    8, "28 characters or less") is CMS's abbreviation of it, and an abbreviation can drop the very condition that tells
+    a right modifier from a wrong one (XU's "non-overlapping", AS's non-physician assistant, KX's medical policy) or name
+    a payment effect where the definition names that condition (G7's): refutation round 1 kept it (F-r1-0-1), and
+    refutation round 2 took it back (F-r2-0-1, F-r2-1-0). The long descriptor is read the same way for every modifier,
+    whatever its words - one that speaks of payment, liability or billing as part of its definition, as TC's and GA's
+    do, is kept as CMS wrote it (refutation round 1's F-r1-0-1, a residual recorded for the lead) -, so nothing chooses
+    among definitions or cuts one by its words or by modifier (D497, D358).
 
     Refused whole: a file whose name's month is not the declared start's; a modifier that does not begin with a letter
     (CPT's shape: LEVEL_II_MODIFIER); a modifier's record out of its layout - longer than the record, a character that
     is not printable ASCII, a sequence number that is not five digits, a next line before its first line or of another
-    modifier, a next line with detail, a modifier written twice, no added date, a date that is no calendar date, no
-    short descriptor -; a record with no HCPCS code that is not a modifier's; and a file with no modifier."""
+    modifier, a next line with detail, a modifier written twice, no added date, a date that is no calendar date -; a
+    record with no HCPCS code that is not a modifier's; two lines of a descriptor that meet with no space on either side
+    (where they join cannot be told); a modifier with no descriptor; and a file with no modifier."""
     member, text = _member_text(data, HCPCS_MEMBER, 'HCPC<year>_<Mon>_ANWEB[_<MMDDYYYY>].txt file')
     match = HCPCS_MEMBER.fullmatch(member)
     month = match['month'].upper()
@@ -387,10 +392,7 @@ def parse_hcpcs_modifiers(data: bytes, effective_start: date) -> ParsedTable:
             added = _calendar_date(record[268:276], member, number, 'added date')
             if added is None:
                 _refuse_row(member, number, f'modifier {modifier} has no added date')
-            short = ' '.join(record[91:119].split())
-            if not short:
-                _refuse_row(member, number, f'modifier {modifier} has no short descriptor')
-            records[modifier] = {'short': short, 'added': added,
+            records[modifier] = {'number': number, 'chunks': [line[11:91]], 'added': added,
                                  'terminated': _calendar_date(record[284:292], member, number, 'termination date')}
             current = modifier
         else:
@@ -398,10 +400,18 @@ def parse_hcpcs_modifiers(data: bytes, effective_start: date) -> ParsedTable:
                 _refuse_row(member, number, f'a next line of modifier {modifier} that does not follow its first line')
             if line[91:].strip():
                 _refuse_row(member, number, f'a next line of modifier {modifier} carries detail')
+            records[modifier]['chunks'].append(line[11:91])
     rows = []
     for modifier, record in records.items():
+        chunks = record['chunks']
+        if any(len(left) == 80 and left[-1] != ' ' and right[:1] not in ('', ' ')
+               for left, right in zip(chunks, chunks[1:])):
+            _refuse_row(member, record['number'], f'two lines of modifier {modifier}\'s descriptor meet with no space')
+        descriptor = ' '.join(' '.join(chunks).split())
+        if not descriptor:
+            _refuse_row(member, record['number'], f'modifier {modifier} has no descriptor')
         terminated = record['terminated']
-        rows.append((modifier, '', {'short_descriptor': record['short'], 'added': record['added'].isoformat(),
+        rows.append((modifier, '', {'descriptor': descriptor, 'added': record['added'].isoformat(),
                                     'terminated': terminated.isoformat() if terminated else None}))
     if not rows:
         raise ReferenceImportError(f'{member} holds no modifier record.')
@@ -606,7 +616,7 @@ def import_cms_mue_practitioner(zip_path, *, expected_sha256, release, url, effe
 def import_cms_hcpcs_modifiers(zip_path, *, expected_sha256, release, url, effective_start, effective_end,
                                retrieved_at) -> ReferenceSource:
     """Load the Level II modifiers of a quarter's Alpha-Numeric HCPCS file (release 3.2, D503): each modifier's CMS
-    short descriptor, added date and termination date (parse_hcpcs_modifiers); nothing else of the file."""
+    long descriptor, added date and termination date (parse_hcpcs_modifiers); nothing else of the file."""
     declared = _declare(HCPCS_MODIFIERS, expected_sha256, release, url, effective_start, effective_end, retrieved_at)
     return _import(declared, zip_path, parse_hcpcs_modifiers, 'CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file)')
 
