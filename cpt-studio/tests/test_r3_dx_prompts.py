@@ -58,6 +58,11 @@
   add, the coder decides and does not ask again; a result not yet known is not a question - the plan's own
   meaning, restored by the lead and told to the owner, who may have them taken out; every other character of the
   trimmed sentence kept (AskSentenceTests).
+- Fix 2's sentence as the round-3 repair leaves it (D-R32-T3 (a), amended a fourth time 2026-12-01; findings
+  I-r3-0-0 and I-r3-0-1), by deletion only: the question is released only once the office has nothing to add - any
+  reply, one that settles nothing among them, had released it - and no text exempts a result not yet known, since a
+  code can depend on one; so it is the owner's trimmed sentence with one sentence of release after the sentence
+  that asks (AskSentenceTests).
 Synthetic text only; nothing reaches the network."""
 import ast
 import collections
@@ -346,18 +351,23 @@ CHECKER_POINTERS = once(once(CHECKER_POINTERS_R3, 'support its code, the primary
 # as the lead's D504 amended it (D-R32-T3 (a), amended a third time 2026-12-01; INSTRUCTION-SENTENCES-R32-AMENDED.md,
 # sha256 47f8c3e5..., character for character): the trimmed sentence (ASK_TRIMMED) with the two clauses its trim cut
 # put back (ASK_RESTORED: a sentence of its own after the one that asks, and a clause at the end of the one that says
-# what not to ask), the plan's own meaning, restored by the lead and told to the owner, who may have them taken out
+# what not to ask), the plan's own meaning, restored by the lead and told to the owner, who may have them taken out;
+# and as the round-3 repair leaves it (D-R32-T3 (a), amended a fourth time 2026-12-01; findings I-r3-0-0 and
+# I-r3-0-1), by deletion only: the release narrowed to the office having nothing to add (ASK_RELEASE: "answered, or
+# has " out of D504's) and the clause on a result not yet known out, so the trimmed sentence with ASK_RELEASE after
+# the sentence that asks
 ASK = ("If a code, its units or modifiers, a diagnosis, or whether to bill a service depends on a fact the note leaves "
        "missing, unclear or contradictory, on the doctor's own judgment, or on a payer or practice rule you don't know, "
-       "ask the doctor's office in plain words; don't decide it yourself. Once the office has answered, or has nothing "
-       "to add, decide it yourself; don't ask it again. Don't ask about what the code set or the national edits "
-       "already settle, or about a result not yet known.")
+       "ask the doctor's office in plain words; don't decide it yourself. Once the office has nothing to add, decide "
+       "it yourself; don't ask it again. Don't ask about what the code set or the national edits already settle.")
 ASK_TRIMMED = ("If a code, its units or modifiers, a diagnosis, or whether to bill a service depends on a fact the note "
                "leaves missing, unclear or contradictory, on the doctor's own judgment, or on a payer or practice rule "
                "you don't know, ask the doctor's office in plain words; don't decide it yourself. Don't ask about what "
                "the code set or the national edits already settle.")
+# D504's two clauses as it restored them, in no text since the round-3 repair; and its release as that repair left it
 ASK_RESTORED = ("Once the office has answered, or has nothing to add, decide it yourself; don't ask it again.",
                 ', or about a result not yet known')
+ASK_RELEASE = "Once the office has nothing to add, decide it yourself; don't ask it again."
 ASK_R2 = ("When a code depends on a fact the document leaves missing, unclear or contradictory, do not guess: mark it as "
           "needing an answer and write the question a coder would ask the physician's office, in plain words.",
           'A payer-specific choice that the document does not settle (for example a screening modifier that differs by '
@@ -502,8 +512,10 @@ CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462cc
 # 8,448 -> 8,346 characters and 1,382 -> 1,366 words, the checker's 10,051 -> 9,966 and 1,651 -> 1,637; both
 # re-measured 2026-12-01 when fix 2's sentence took back the two clauses its trim cut, the lead's D504, D-R32-T3 (a)
 # as amended a third time: the reader's 8,346 -> 8,472 characters and 1,366 -> 1,390 words, the checker's 9,966 ->
-# 10,092 and 1,637 -> 1,661)
-GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8472, 1325, 1390), 'CHECKER_SYSTEM_DX': (9365, 10092, 1526, 1661)}
+# 10,092 and 1,637 -> 1,661; both re-measured 2026-12-01 when the round-3 repair took "answered, or has " and ", or
+# about a result not yet known" out of fix 2's sentence, D-R32-T3 (a) as amended a fourth time: the reader's 8,472
+# -> 8,422 characters and 1,390 -> 1,380 words, the checker's 10,092 -> 10,042 and 1,661 -> 1,651)
+GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8422, 1325, 1380), 'CHECKER_SYSTEM_DX': (9365, 10042, 1526, 1651)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1089,34 +1101,67 @@ class AskSentenceTests(SimpleTestCase):
     character, once in each DX text from one constant - in the reader in place of release 2's two ask sentences
     (their screening-modifier example among them), in the checker, which has no such sentences, after its question
     rule - and in neither of release 2's texts (D-X-41). Since the lead's D504 (D-R32-T3 (a), amended a third time
-    2026-12-01) it is his trimmed sentence with the two clauses his trim cut put back, every other character kept."""
+    2026-12-01) it is his trimmed sentence with the two clauses his trim cut put back, every other character kept;
+    since the round-3 repair (amended a fourth time, findings I-r3-0-0 and I-r3-0-1) one of them, narrowed: the
+    question released once the office has nothing to add."""
     TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
 
     def test_the_constant_is_the_owner_s_sentence(self):
         self.assertEqual(prompts._ASK, ASK)
 
-    def test_it_is_the_trimmed_sentence_with_the_two_clauses_its_trim_cut(self):
-        # D504 (D-R32-T3 (a), amended a third time 2026-12-01): the owner's trimmed sentence with exactly the two
-        # clauses his trim cut put back, the plan's own meaning, restored by the lead and told to the owner, who may
-        # have them taken out - after the sentence that asks, a sentence of its own that releases the question once
-        # the office has answered or has nothing to add; at the end of the sentence that says what not to ask, a
-        # result not yet known. Every other character of the trimmed sentence stays, in its order
-        release, not_yet_known = ASK_RESTORED
+    def test_it_is_the_trimmed_sentence_with_the_release_after_nothing_to_add(self):
+        # D504 (D-R32-T3 (a), amended a third time) put back two clauses the owner's trim cut; the round-3 repair
+        # (amended a fourth time 2026-12-01, findings I-r3-0-0 and I-r3-0-1) took one back out and narrowed the
+        # other, deleting words only: the owner's trimmed sentence with exactly one sentence of its own after the
+        # sentence that asks - the question released once the office has nothing to add. Every character of the
+        # trimmed sentence stays, in its order
         asks, settled = sentences(ASK_TRIMMED)
-        self.assertEqual(sentences(prompts._ASK), [asks, release, f'{settled[:-1]}{not_yet_known}.'])
-        self.assertEqual(prompts._ASK, once(once(ASK_TRIMMED, f'{asks} ', f'{asks} {release} '),
-                                            'already settle.', f'already settle{not_yet_known}.'))
+        self.assertEqual(sentences(prompts._ASK), [asks, ASK_RELEASE, settled])
+        self.assertEqual(prompts._ASK, once(ASK_TRIMMED, f'{asks} ', f'{asks} {ASK_RELEASE} '))
 
         def words(text):
             return collections.Counter(word.strip('.,;:()') for word in text.split())
 
-        # as words (punctuation set aside) it gains exactly the two clauses' and loses none
-        self.assertEqual(words(prompts._ASK) - words(ASK_TRIMMED), words(f'{release}{not_yet_known}'))
+        # as words (punctuation set aside) it gains exactly the release's and loses none, and the release is D504's
+        # with words deleted and none added
+        self.assertEqual(words(prompts._ASK) - words(ASK_TRIMMED), words(ASK_RELEASE))
         self.assertEqual(words(ASK_TRIMMED) - words(prompts._ASK), collections.Counter())
-        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):  # in place of the trimmed sentence, in each DX text
+        self.assertEqual(words(ASK_RELEASE) - words(ASK_RESTORED[0]), collections.Counter())
+        for name in self.TEXTS:  # in place of the trimmed sentence, in each DX text
             with self.subTest(name=name):
                 self.assertNotIn(ASK_TRIMMED, getattr(prompts, name))
-                self.assertEqual(getattr(prompts, name).count(f'{asks} {release} {settled[:-1]}{not_yet_known}.'), 1)
+                self.assertEqual(getattr(prompts, name).count(f'{asks} {ASK_RELEASE} {settled}'), 1)
+
+    def test_the_question_is_released_only_once_the_office_has_nothing_to_add(self):
+        # round-3 finding I-r3-0-1 (D-R32-T3 (a), amended a fourth time): D504's release fired once the office "has
+        # answered", and the next round's user text lists every reply under "The practice answered earlier
+        # questions:" - one that settles nothing among them (the surgeon will send an addendum) - so a fact the
+        # office had not settled could be decided on a guess. It fires only once the office has nothing to add; a
+        # reply that leaves the fact unsettled leaves the sentence that asks in force
+        self.assertEqual(sentences(prompts._ASK)[1],
+                         "Once the office has nothing to add, decide it yourself; don't ask it again.")
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(ASK_RELEASE), 1)
+                self.assertNotIn('has answered', text)
+                self.assertNotIn(ASK_RESTORED[0], text)
+
+    def test_a_result_a_code_depends_on_is_asked_about_though_not_yet_known(self):
+        # round-3 finding I-r3-0-0 (D-R32-T3 (a), amended a fourth time): D504's ", or about a result not yet
+        # known" exempted every pending result, one a code itself depends on among them (a frozen section's
+        # impression, the final pathology pending), right after the sentence that asks; the sentence after the
+        # release is the owner's trimmed sentence again, character for character, and no text exempts a result not
+        # yet known
+        asks, settled = sentences(ASK_TRIMMED)
+        self.assertEqual(settled, "Don't ask about what the code set or the national edits already settle.")
+        self.assertEqual(sentences(prompts._ASK)[-1], settled)
+        for name in self.TEXTS:
+            with self.subTest(name=name):
+                self.assertEqual(getattr(prompts, name).count(f"don't ask it again. {settled}\n\n"), 1)
+        for name in self.TEXTS + ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            with self.subTest(name=name):
+                self.assertNotIn('not yet known', getattr(prompts, name))
 
     def test_both_dx_texts_take_it_from_the_one_constant_and_no_copy(self):
         for name in self.TEXTS:
@@ -1432,7 +1477,8 @@ class OnlyTheOwnersSentencesTests(SimpleTestCase):
     2's two ask sentences, the specificity sentence, D-X-123's sentence as it was and the link rule (D-R32-T3 (e)), in
     the checker its agreement sentence, its reasons to disagree and D-X-123's sentence as they were. None of the
     sentences gained names a code or holds a digit. Fix 2's are three since the lead's D504 (D-R32-T3 (a), amended a
-    third time): the owner's trimmed two, the clauses his trim cut put back."""
+    third time): the owner's trimmed two and the release his trim cut - put back by D504, narrowed by the round-3
+    repair to the office having nothing to add (amended a fourth time), the clause on a result not yet known out."""
 
     def test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace(self):
         owners = sentences(ASK) + sentences(CLAIM) + sentences(DIAGNOSIS)

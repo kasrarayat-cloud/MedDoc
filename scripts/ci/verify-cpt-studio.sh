@@ -432,9 +432,13 @@ release3_pins=(
   # (D-R32-T3 (d) as amended again, and (e); round-2 findings I-r2-0-0 and I-r2-0-1)
   tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_disagrees_with_a_code_more_specific_than_the_document
   tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_holds_the_link_rule
-  # fix 2's sentence as the lead's D504 amended it: the owner's trimmed sentence with exactly the two clauses his
-  # trim cut put back, every other character kept (D-R32-T3 (a), amended a third time)
-  tests.test_r3_dx_prompts.AskSentenceTests.test_it_is_the_trimmed_sentence_with_the_two_clauses_its_trim_cut
+  # fix 2's sentence as the lead's D504 amended it and the round-3 repair left it: the owner's trimmed sentence
+  # with exactly one sentence of release after the sentence that asks (D-R32-T3 (a), amended a third and a
+  # fourth time); the release only once the office has nothing to add, and no result a code depends on
+  # exempted from the ask (round-3 findings I-r3-0-1 and I-r3-0-0)
+  tests.test_r3_dx_prompts.AskSentenceTests.test_it_is_the_trimmed_sentence_with_the_release_after_nothing_to_add
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_question_is_released_only_once_the_office_has_nothing_to_add
+  tests.test_r3_dx_prompts.AskSentenceTests.test_a_result_a_code_depends_on_is_asked_about_though_not_yet_known
 )
 require_release3_pins() {  # <log>
   local pinned
