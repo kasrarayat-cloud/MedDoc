@@ -6925,6 +6925,10 @@ after. The old program's records stay as history; the judge is given the new pro
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's fix agent for the lead,
 session 799ffbc5.)
 
+*Amended 2026-12-01 (D-R32-T2 and D-R32-T3, release 3.2 fix 4; the owner's D497, D498 and D500).* D-X-123's
+release-in-force sentence loses its merged clause (': an "other" or "unspecified" code only when it has no code for
+the documented detail') in both DX texts, its intent kept (session record 2026-12-01, below).
+
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-127 to D-X-129 (the lead's decisions-24), recorded at the integration
 
 Recorded on `feat/cpt-r3-integration-20261128` for the lead (session 799ffbc5) by lane DX's principle fix agent,
@@ -6976,6 +6980,10 @@ one checker. Findings travel by file path, never sliced into a prompt (the last 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's principle fix agent for
 the lead, session 799ffbc5.)
 
+*Amended 2026-12-01 (D-R32-T2, release 3.2 fix 4; the owner's D497).* D-X-127's rule - the Guidelines' own rule stated
+as principle, never as arms, case lists or code lists - is extended from sequencing the diagnosis codes to choosing
+them; the principle's own words are unchanged (session record 2026-12-01, below).
+
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-130 and D-X-131 (the lead's decisions-25), recorded at the integration
 
 Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5) in the commit that adds the paid
@@ -7009,6 +7017,10 @@ format pair, the three gate pairs, the A5 supplement, S1 last.
 **The closed set of rulings** becomes D-X-35 to D-X-131 and decisions-2 to -25.
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by session 799ffbc5, the lead.)
+
+*Amended 2026-12-01 (D-R32-T1, release 3.2; the owner's D497, D498 and D500).* D-X-130's "final" stands for release
+3's texts and is superseded for the next DX texts, which release 3.2's instruction fixes change (session record
+2026-12-01, below).
 
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-132 to D-X-135 (the lead's decisions-26 and -27), recorded at the integration
 
@@ -7503,3 +7515,93 @@ the rest of round 2's agent sentence (what turning the agent on takes) kept, as 
 D-X-98 sentences, as the message said it; the message's own words are the told record, read back from the transcript.
 
 (Copied from the lead's decisions file named above, /home/claude/cpt-r3-20261126/lead/R3-LEAD-DECISIONS-34.md, by its sha256 da458585c768e55902a20160b6733771adddc00a447bce71dbe79c4b11c051a0, on 2026-11-30 by the lead, session 799ffbc5.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-T1 to D-R32-T3 (the accuracy plan's instruction fixes 2 to 4), recorded on the fixes' branch
+
+Recorded on `fix/cpt-r32-accuracy-instructions-20261201` (from main 2b480faea, release 3's code; live is 04cce3303c02)
+for the lead (session 799ffbc5) by the instruction fixes' build agent, documents only, in the first commit of the fixes
+they govern (AGENTS.md: rulings recorded by the receiving session before anything that depends on them). They are the
+rulings the accuracy plan's "validation" item 2 names for its instruction fixes (2: ask instead of deciding; 3: what
+belongs on this doctor's claim; 4: diagnosis codes), and the provenance of the wording those fixes are built with. The
+logic fixes 1, 5 and 6 are recorded on their own branch (`fix/cpt-r32-accuracy-logic-20261201`: D-R32-1, D-R32-5 and
+D-R32-6), which numbers its rulings by the plan's fix numbers; these are labelled T1 to T3 (the texts), so that the
+numbers 2, 3 and 4 still name the fixes themselves. Under the number-claim protocol a label is claimed only when its
+row lands on main; until then these refer to themselves by this branch. Nothing above is changed and no line is
+removed; the records of D-X-123, D-X-127 and D-X-130 each gain one dated sentence pointing here.
+
+**Source, read only, by sha256**: the fix plan `/home/claude/cpt-acc120-20261130/FIX-PLAN.json`
+(`21a767c19fe7909e4601c82af00fa129b8f9af60b5520181e86726392d075073`: its "plan" list, items order 2, 3 and 4, its
+"pins_that_change" and its "validation" items 2 and 4), the owner's trimmed sentences
+`/home/claude/cpt-acc120-20261130/INSTRUCTION-SENTENCES-TRIMMED.md`
+(`3bead7a2e1909a7659a170d7376ccbdff23308d2757b822c34120f32e7e0a33e`), and the owner's decisions D497, D498 and D500 in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`.
+
+**The owner's words these rest on.** D497 (2026-12-01): "make sure avoid of complciated ruels which make my agent crazy
+please" - an instruction change is at most a few short plain principles, no lists of rules, codes or special cases,
+with the instructions' length held near today's, and nothing that holds or overrules Fable (his D306 and D349). D498
+(2026-12-01): the plan's instruction drafts grew the texts 23% (the coder's) and 30% (the checker's); they were
+trimmed to a few plain sentences (INSTRUCTION-SENTENCES-TRIMMED.md), shown to him before any is built. D500
+(2026-12-01): "Fix those issue tho handle all the fixes asap i gotta run second paid test soon" - read as his approval
+of the trimmed wording and a direction to build every fix now.
+
+## D-R32-T1 - D-X-130's "final" superseded for the next DX texts
+D-X-130 made the DX texts final at 0cfce0004 (D-X-91: no high or medium left). That stands for release 3's texts, which
+stay as they are on the live revision 04cce3303c02. For the next DX texts it is superseded: release 3.2's instruction
+fixes change READER_SYSTEM_DX and CHECKER_SYSTEM_DX, on the owner's D497, D498 and D500, and the checker's user text of
+a round coded with ICD-10 on (checker_instruction_dx gains the reader's documentation problems: fix 2's second half).
+Release 2's READER_SYSTEM and CHECKER_SYSTEM, practice_context, reader_instruction and checker_instruction, and every
+request of a round coded with ICD-10 off, stay byte for byte release 2's (D-X-41). D-X-130's three recorded limits
+stay limits of the parts they name, which these fixes do not change. Whether the new texts are final is decided after
+their paid checks and the owner's own set (the plan's validation items 5 and 6), not here: a sentence the paid checks
+show does not pay comes out (INSTRUCTION-SENTENCES-TRIMMED.md; the owner's rule that scaffolding around Fable must
+pay).
+
+## D-R32-T2 - D-X-127 extended from sequencing to choosing
+D-X-127 states the first-listed rule by principle, not by arms: the ICD-10-CM Official Guidelines sequence the codes,
+and the texts say so in their words, with no arm, case list or code list. That rule is extended from sequencing the
+diagnosis codes to choosing them: how a diagnosis code is found, and how specific it is, follow the classification's
+own conventions - the Alphabetic Index, then the Tabular List; the Index's default for a condition given with no
+further detail; "other" for a stated detail that has no code of its own; "unspecified" only when the note does not give
+the detail - stated as principle, in fix 4's two sentences (D-R32-T3), in both DX texts. They take the place of the two
+wordings the accuracy test's diagnosis-convention misses traced to (FIX-PLAN.json fix 4: the Index default, and other
+against unspecified): the reader's specificity sentence ("Use the specificity the document supports, and the
+unspecified code when it supports no more.") and, in both texts, D-X-123's merged clause (': an "other" or
+"unspecified" code only when it has no code for the documented detail'). D-X-123's sentence otherwise stays ("Use the
+most specific code that release has for what the provider documents, even when an older code is still valid."), its
+intent kept. The principle's own words (D-X-127, as D-X-129's repair left them) are unchanged: the plan's longer draft
+of this extension - "then choose and sequence the codes as the Guidelines direct for that kind of encounter, applying
+each Z-code rule whole" in the principle, and a coding sentence for the reader - was trimmed out under D497 and is not
+built.
+
+## D-R32-T3 - The instruction fixes' wording: the owner's trimmed sentences (D497, D498, D500)
+Fixes 2, 3 and 4 are built with the trimmed sentences exactly, character for character, each from one module constant
+of studio/fable/prompts.py that both DX texts use (one source, as _OFFICE is), and with no other wording.
+(a) Fix 2, ask instead of deciding: "If a code, its units or modifiers, a diagnosis, or whether to bill a service
+depends on a fact the note leaves missing, unclear or contradictory, on the doctor's own judgment, or on a payer or
+practice rule you don't know, ask the doctor's office in plain words; don't decide it yourself. Don't ask about what
+the code set or the national edits already settle." In READER_SYSTEM_DX it replaces release 2's two ask sentences in
+the paragraph that says what to decide, their screening-modifier example among them; CHECKER_SYSTEM_DX carries no such
+sentences, so there it follows "List only questions the coding review did not already ask." (the plan's place).
+(b) Fix 2's second half: the checker's user text of a round coded with ICD-10 on (checker_instruction_dx) gains the
+reader's documentation problems as the round shows them (studio.fable.result.listing with diagnoses: 'problems', read
+as combine reads them), after the reader's questions, under "The first coder's documentation problems (JSON):". The
+listing without diagnoses and checker_instruction, which a round coded with ICD-10 off is sent, are unchanged.
+(c) Fix 3, what belongs on this doctor's claim: "Bill what this clinician did, as the coding rules say, never by what a
+code pays. Leave out a service the clinician performed only for a coding rule you can name. A visit's level counts only
+the visit's own work." Once in each DX text, a paragraph of its own after the paragraph that says what to decide (the
+reader's) or what to check (the checker's), before the ICD-10-CM paragraph.
+(d) Fix 4, diagnosis codes: "Find each diagnosis through the Index, then the Tabular List. With no further detail, use
+the Index's default; use "other" for a stated detail that has no code of its own, and "unspecified" only when the note
+doesn't give the detail." In READER_SYSTEM_DX in the specificity sentence's place; in CHECKER_SYSTEM_DX after "Agree
+with a listed diagnosis only when the treating provider states it for this encounter, with the specificity its code
+claims." (the plan's place); and the merged clause leaves D-X-123's sentence in both (D-R32-T2).
+Not built, being the plan's longer drafts or parts the trimmed set does not carry: the documentation_problems
+description's change, "waits on no answer" in the ready meaning, the checker's sentence on lines that wait on such a
+fact, the checker's amended worst-outcome sentence, the optional per-unit sentence, the principle's "choose and
+sequence" wording, the reader's coding sentence and its checker counterpart, and "Disagree with a diagnosis that does
+not follow these conventions." No list of rules or codes, no example and no digit is added, and nothing holds or
+overrules Fable (D306, D349). The texts' growth is measured and pinned on this branch against release 3's texts at
+04cce330, with the request pins, the blob rows and a new ops/eval acceptance file's template pins.
+
+(Recorded from the plan and the trimmed sentences named above by the instruction fixes' build agent, session 799ffbc5,
+on 2026-12-01.)
