@@ -1408,6 +1408,46 @@ class HoldSignalTests(SimpleTestCase):
                 self.assertEqual(on['codes'][0]['status'], 'ready')
                 self.assertNotIn('studio_reason', on['codes'][0])
 
+    def test_a_line_s_own_reference_naming_no_question_holds_it(self):
+        # D-R32-1 (a) as amended by refutation round 2 (L-r2-0-0): the reader's instructions give a code's and a
+        # diagnosis's question_ids as the ids of the questions it depends on, as the checker's give a review's - so a
+        # ready line whose own reference names no question (an id naming none, an item of question_ids naming nothing,
+        # a diagnosis's question in a shape no question has) goes to a person, as the same reference on its review does
+        # (L-r1-0-4). Nothing new is asked: a question the reader wrote with no id still names no line
+        plain = 'Was the polyp retrieved?'
+        cases = (('an id naming no question', {'question_ids': ['Q1']}, ()),
+                 ('an id naming no question, the question written as plain text', {'question_ids': ['Q1']}, (plain,)),
+                 ('an id the question does not carry', {'question_ids': ['Q1']},
+                  ({'id': 'Q-1', 'question': plain, 'affects': []},)),
+                 ('an integer id naming no question', {'question_ids': [7]}, ()),
+                 ('an id written alone, not in a list', {'question_ids': 'Q1'}, ()),
+                 ('an item of question_ids naming nothing', {'question_ids': [{'text': plain}]}, ()))
+        for name, change, questions in cases:
+            with self.subTest(line='L1', own=name):
+                on, off = both_modes(hold_reader([{**f.code('45385'), **change}], questions=questions),
+                                     hold_checker([r.review('L1')]))
+                self.assert_held(on['codes'][0], off['codes'][0])
+                self.assertEqual([question['lines'] for question in on['questions']], [[]] * len(questions))
+        for name, change in (('an id naming no question', {'question_ids': ['Q1']}),
+                             ('an item of question_ids naming nothing', {'question_ids': [{'text': plain}]}),
+                             ('a question in a shape no question has', {'question': 5})):
+            with self.subTest(line='D1', own=name):
+                on, _off = both_modes(hold_reader([f.code('45385')], [{**f.diagnosis('K63.5'), **change}]),
+                                      hold_checker([r.review('L1')]))
+                found = rows_by_line(on)
+                self.assert_held(found['D1'])
+                self.assertEqual(found['L1']['status'], 'ready')  # a diagnosis's own reference never holds a code line
+        # controls: a line whose question_ids name nothing - written empty, a null or a blank item, null - holds nothing
+        for name, change in (('an empty list', {'question_ids': []}), ('a null item', {'question_ids': [None]}),
+                             ('a blank id', {'question_ids': ['']}), ('null', {'question_ids': None})):
+            for line in ('L1', 'D1'):
+                with self.subTest(control=name, line=line):
+                    codes = [{**f.code('45385'), **change}] if line == 'L1' else [f.code('45385')]
+                    diagnoses = [{**f.diagnosis('K63.5'), **change}] if line == 'D1' else []
+                    on, _off = both_modes(hold_reader(codes, diagnoses), hold_checker([r.review('L1')]))
+                    row = rows_by_line(on)[line]
+                    self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+
     def test_a_ready_diagnosis_line_holds_on_the_same_signals(self):
         cases = (('another correct_code', [f.dx_review('D1', 'K63.5', correct_code='K63.50')], [], []),
                  # the status alone, no question naming the line: its own signal (refutation round 1, L-r1-2-4)
@@ -1693,15 +1733,16 @@ class HeldCheckOnThePageTests(SimpleTestCase):
 
 def dispute(line_review=None, *, reader_pointers=('D1', 'D2'), check_pointers=('D1',), dx_reviews=None,
             diagnoses=None, missed_diagnoses=(), questions=(), extra_reviews=(), listed='ready', icd10=True,
-            sections_read=True, code='45385'):
+            sections_read=True, code='45385', line_fields=None):
     """A round coded with ICD-10 on: L1 ``code`` (``listed``) pointing at ``reader_pointers``; D1 K63.5 and D2 K57.30 the
     reader's diagnoses; L1's review (``line_review``: by default it disagrees, every correct_* field equal to the line,
     its pointers ``check_pointers``) and ``extra_reviews``; D1's review agrees and D2's disagrees (``dx_reviews``);
-    ``missed_diagnoses`` and ``questions``. combine of the two answers as studio.jobs reads them, with ``icd10`` and
-    ``sections_read``."""
+    ``missed_diagnoses`` and ``questions``; ``line_fields`` written on L1 too. combine of the two answers as studio.jobs
+    reads them, with ``icd10`` and ``sections_read``."""
     line = f.code(code, listed, units=0 if listed == 'not_supported' else 1)
     if reader_pointers is not None:
         line = f.pointed(line, *reader_pointers)
+    line = {**line, **(line_fields or {})}
     review = line_review if line_review is not None else r.review('L1', verdict='disagree', status=listed,
                                                                  reason='Diverticulosis is not stated.')
     if check_pointers is not None and 'correct_diagnosis_pointers' not in review:
@@ -1743,6 +1784,11 @@ class OneDisputeOneHoldTests(SimpleTestCase):
         # a carried disagreement beside an exact agreement of the same line is released too: each review of it is the
         # one or the other (refutation round 1, L-r1-2-0's other direction)
         self.assertEqual(rows_by_line(dispute(extra_reviews=[r.review('L1')]))['L1']['status'], 'ready')
+        # and a line whose own question_ids name nothing - written empty, a null or a blank item - is released too: a
+        # reference the line writes is what holds it (refutation round 2, L-r2-0-0's controls)
+        for ids in ([], [None], ['']):
+            with self.subTest(question_ids=ids):
+                self.assertEqual(rows_by_line(dispute(line_fields={'question_ids': ids}))['L1']['status'], 'ready')
 
     def test_the_header_and_its_child_with_the_line_review_disagreeing_is_ready(self):
         # test_the_k21_0_header_and_its_child_added_by_the_check's round, the line's review set to disagree
@@ -1787,7 +1833,8 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
     """D-R32-6's mirrors - every hold it must leave alone: a pointer change the disputes do not carry, any other field
     changed, a disagreement that changes nothing, a pointer naming no diagnosis, an unclear verdict, another review's
     dispute or its agreement stating another field, an unplaced diagnosis review, unread sections, an undisputed
-    diagnosis with no review, no pointers written (absent or null), a question naming the line (D-R32-1), an unmatched
+    diagnosis with no review, no pointers written (absent, null, or the reader's written empty), a question naming the
+    line or a reference the line or a review of it writes (D-R32-1), an unmatched
     review, an unplaced code review, a line the reader did not list ready, and ICD-10 off. Each case's round is one the
     rule it pins alone decides. The mutants it exists to catch (BUILD.md; refutation round 1, L-r1-2-0 to L-r1-2-3;
     round 2, L-r2-2-1 and L-r2-2-2): any pointer-only disagreement released, the primary clause dropped, an agreeing
@@ -1893,6 +1940,10 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
                 line_review={**base, 'question_ids': [{'text': 'Was it whole?'}]}),
             "an exact agreement's own question beside it": dict(
                 extra_reviews=[{**r.review('L1'), 'question': 'Was it whole?'}]),
+            # nor a line that itself writes a reference to a question, one naming no question among them (D-R32-1 (a)
+            # and D-R32-6 as amended by refutation round 2, L-r2-0-0)
+            "the line's own id naming no question": dict(line_fields={'question_ids': ['Q1']}),
+            "the line's own item naming nothing": dict(line_fields={'question_ids': [{'text': 'Was it whole?'}]}),
             'a line the reader listed needs_answer': dict(listed='needs_answer'),
             'a line the reader listed not_supported': dict(listed='not_supported'),
             'ICD-10 off': dict(icd10=False)}

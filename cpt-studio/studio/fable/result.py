@@ -73,15 +73,16 @@ none of it runs, D-X-41): the rule also reads what each review that belongs to a
 correct_units, correct_modifiers and correct_status (a diagnosis review's correct_code and correct_status), each read
 losslessly as the line's own field is read, absent, null or blank stating nothing (_said) - and the round's questions.
 A ready line the rule above keeps goes to needs_review when a review of it states another value, a question of the
-round names it (_Questions.names), or a review of it writes a question, or a reference to one, on itself - its own text,
-a question object, an id (one naming no question too), an item of question_ids naming nothing: refutation round 1,
-L-r1-0-4; a not_supported line it keeps goes to needs_review when a review gives correct_status
-ready or needs_answer and no other code, one read then supporting that very code (_held); needs_answer lines and the
-missed lines are as before. When every review of a line held for what a review states agrees, its second check shows
-the first that states another value - every other line shows the review release 3 shows (refutation round 1,
-L-r1-1-0); and a line held while every review of it agrees carries CPT Studio's sentence, HELD_WHILE_AGREEING, under
-'studio_reason'. It
-only holds; pointers are not read here (guideline-5 carries a pointer dispute in the verdict).
+round names it (_Questions.names), the line itself writes a reference that names no question - an id naming none, an
+item of question_ids naming nothing, a diagnosis's question in a shape no question has: refutation round 2, L-r2-0-0
+(its own question text and question objects name it already) - or a review of it writes a question, or a reference to
+one, on itself - its own text, a question object, an id (one naming no question too), an item of question_ids naming
+nothing: refutation round 1, L-r1-0-4; a not_supported line it keeps goes to needs_review when a review gives
+correct_status ready or needs_answer and no other code, one read then supporting that very code (_held); needs_answer
+lines and the missed lines are as before. When every review of a line held for what a review states agrees, its second
+check shows the first that states another value - every other line shows the review release 3 shows (refutation round
+1, L-r1-1-0); and a line held while every review of it agrees carries CPT Studio's sentence, HELD_WHILE_AGREEING, under
+'studio_reason'. It only holds; pointers are not read here (guideline-5 carries a pointer dispute in the verdict).
 
 Release 3.2, fix 6 (D-R32-6; FIX-PLAN.json fix 6), the same rounds only, and only when their diagnosis sections read
 exactly and no diagnosis review is unplaced: one dispute, one hold. A code line the reader listed ready, held only by
@@ -91,10 +92,10 @@ leaving out, or adding, diagnoses the same check disputes (_disputed: a D line o
 agreement, and every E line, each only while the round holds it for a person - needs_review, and a decision can be
 recorded on it: refutation round 1, L-r1-0-0; a disputed line both lists name explains no difference in their order,
 L-r1-0-1), the check's list naming at least one line (L-r1-0-3), the primaries equal or the reader's a disputed line
-the check leaves out - at least one carried. It never releases a hold from
-D-R32-1, an unmatched or unplaced review or unread sections, nor a line a review of which writes a question, or a
-reference to one, on itself (L-r1-0-2), and never readies a line the reader did not list ready;
-the second check, the pointers and the questions stay as written, and the disputed diagnosis stays with a person.
+the check leaves out - at least one carried. It never releases a hold from D-R32-1, an unmatched or unplaced review or
+unread sections, nor a line a review of which writes a question, or a reference to one, on itself (L-r1-0-2), or that
+itself writes a reference to one (L-r2-0-0), and never readies a line the reader did not list ready; the second check,
+the pointers and the questions stay as written, and the disputed diagnosis stays with a person.
 
 Questions (FIX-SPEC 3; D370, D372: each question is written once, with an id, and lines refer to it). The round's
 questions are the reader's top-level questions in their order, then the checker's, then each line's own questions - its
@@ -587,8 +588,8 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
     cannot be read after the documentation problems. The code lines' combination is release 2's either way, but for
     release 3.2's D-R32-1 and D-R32-6 with ``diagnoses`` (module docstring: a line held, or moved from not_supported,
-    for what a review of it states, a question naming it or a review of it asking one; a ready line held only by a
-    disagreement its diagnosis disputes already carry, ready again): a diagnosis review never reaches a code line
+    for what a review of it states, a question naming it, or it or a review of it asking one; a ready line held only
+    by a disagreement its diagnosis disputes already carry, ready again): a diagnosis review never reaches a code line
     otherwise, nor a code review a diagnosis line (D-X-52).
 
     ``sections_read`` (D-X-83): whether the round's diagnosis sections could be read exactly - studio.jobs passes
@@ -657,13 +658,19 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
             row['second_check']['question'] = _question_text(questions.texts(review['asked'], review['named']))
     out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
     if diagnoses:
-        def asks(label):  # release 3.2 (D-R32-1 (a) as amended by refutation round 1, L-r1-0-4): a question of the round
-            # names the line, or a review that belongs to it writes a question, or a reference to one, on itself - its
-            # own text, a question object, an id (one naming no question too), an item of question_ids naming nothing;
-            # a review's question without an id is asked only by the fallback, so names() never sees it
-            return questions.names(label) or any(review['asked'] or review['refs'].ids or review['refs'].unread
-                                                 for review in matched.get(label, ()))
-        for row in rows:  # release 3.2 (D-R32-1 (a)): a ready line a question names, or a review of it asks, to a person
+        own_refs = {line['line']: line['refs'] for line in every}  # each line's own references (L-r2-0-0)
+
+        def asks(label):  # release 3.2 (D-R32-1 (a) as amended by refutation rounds 1 and 2, L-r1-0-4 and L-r2-0-0): a
+            # question of the round names the line; the line itself writes a reference - any id of its question_ids,
+            # an item of them naming nothing, on a diagnosis line a question in a shape no question has (one naming a
+            # question names the line already; one naming none still says the line depends on a question); or a review
+            # that belongs to it writes a question, or a reference to one, on itself - its own text, a question object,
+            # an id (one naming no question too), an item of question_ids naming nothing; a review's question without
+            # an id is asked only by the fallback, so names() never sees it
+            return (questions.names(label) or bool(own_refs[label].ids or own_refs[label].unread)
+                    or any(review['asked'] or review['refs'].ids or review['refs'].unread
+                           for review in matched.get(label, ())))
+        for row in rows:  # release 3.2 (D-R32-1 (a)): a ready line a question names, or it or a review of it asks, held
             if row['status'] == READY and row['listed_by'] == 'reader' and asks(row['line']):
                 row['status'] = NEEDS_REVIEW
                 held.add(row['line'])
