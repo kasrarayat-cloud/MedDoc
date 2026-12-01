@@ -100,6 +100,12 @@ sentence otherwise kept. Release 3's link rule leaves both DX texts (D-R32-T3 (e
 complication or a cause-and-effect link only when the provider states it, and the checker's matching reason to
 disagree, which beside these sentences pointed against the classification's "with" convention (I.A.15); a link
 the classification does not presume is still coded only when the provider states it.
+
+Fix 2's sentence as the lead's D504 amended it (D-R32-T3 (a), amended a third time 2026-12-01): the owner's trimmed
+sentence with the two clauses his trim cut put back - after the sentence that asks, one that releases the question
+once the office has answered or has nothing to add; at the end of the sentence that says what not to ask, a result
+not yet known - the plan's own meaning, restored by the lead and told to the owner, who may have them taken out;
+every other character of the trimmed sentence kept, and still the one constant both DX texts read.
 """
 from __future__ import annotations
 
@@ -117,11 +123,14 @@ _OFFICE = ("Write for the physician's office. Never mention artificial intellige
 # Release 3.2, the accuracy plan's instruction fixes (D-R32-T3; the owner's D497, D498 and D500): his trimmed
 # sentences, character for character, one constant each, which both DX texts read and neither of release 2's
 # (D-X-41). Fix 2, ask instead of deciding: in READER_SYSTEM_DX in place of release 2's two ask sentences, in
-# CHECKER_SYSTEM_DX after its question rule.
+# CHECKER_SYSTEM_DX after its question rule. As the lead's D504 amended it (D-R32-T3 (a), amended a third time
+# 2026-12-01; INSTRUCTION-SENTENCES-R32-AMENDED.md, character for character): his trimmed sentence with the two
+# clauses his trim cut put back, the plan's own meaning, told to him - he may have them taken out.
 _ASK = ("If a code, its units or modifiers, a diagnosis, or whether to bill a service depends on a fact the note leaves "
         "missing, unclear or contradictory, on the doctor's own judgment, or on a payer or practice rule you don't know, "
-        "ask the doctor's office in plain words; don't decide it yourself. Don't ask about what the code set or the "
-        "national edits already settle.")
+        "ask the doctor's office in plain words; don't decide it yourself. Once the office has answered, or has nothing "
+        "to add, decide it yourself; don't ask it again. Don't ask about what the code set or the national edits "
+        "already settle, or about a result not yet known.")
 # Fix 3, what belongs on this doctor's claim: a paragraph of its own in both DX texts, after the paragraph that says
 # what to decide (READER_SYSTEM_DX) or what to check (CHECKER_SYSTEM_DX), before the ICD-10-CM paragraph.
 _CLAIM = ("Bill what this clinician did, as the coding rules say, never by what a code pays. Leave out a service the "
@@ -201,7 +210,7 @@ Questions. The first coder's questions are given with their ids (Q1, Q2, and so 
 # naming diagnosis lines and its diagnosis pointers. Every other sentence is release 2's, in its place, but the
 # owner's trimmed sentences of release 3.2 (_ASK, _CLAIM, _DIAGNOSIS; D-X-123's merged clause, the checker's
 # specificity clause and its reason "more specific than the document", and release 3's link rule out, D-R32-T3 (d)
-# as amended twice and (e)): the tests
+# as amended twice and (e); _ASK as the lead's D504 amended it, D-R32-T3 (a) as amended a third time): the tests
 # (tests/test_r3_dx_prompts.py) rebuild each text from release 2's, and release 3's from the same parts without release
 # 3.2's. Uncertain wording is named by the ICD-10-CM
 # Official Guidelines' own words (IV.H) as a class (D-X-56); no example names an ICD-10-CM code (specification 2.1).

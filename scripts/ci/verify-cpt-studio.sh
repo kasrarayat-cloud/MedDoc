@@ -432,6 +432,9 @@ release3_pins=(
   # (D-R32-T3 (d) as amended again, and (e); round-2 findings I-r2-0-0 and I-r2-0-1)
   tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_disagrees_with_a_code_more_specific_than_the_document
   tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_holds_the_link_rule
+  # fix 2's sentence as the lead's D504 amended it: the owner's trimmed sentence with exactly the two clauses his
+  # trim cut put back, every other character kept (D-R32-T3 (a), amended a third time)
+  tests.test_r3_dx_prompts.AskSentenceTests.test_it_is_the_trimmed_sentence_with_the_two_clauses_its_trim_cut
 )
 require_release3_pins() {  # <log>
   local pinned
