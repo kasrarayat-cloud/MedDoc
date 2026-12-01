@@ -1545,6 +1545,47 @@ test('a switch agreed to after a billing answer named another practice is never 
   assert.match(back.slots.get('billingLine').innerHTML, /Pay as you go/);
 });
 
+test('a session of another practice that arrives while a switch is sent keeps its own block: the answer is never drawn as the page\'s', async () => {
+  // J5 names no practice, so the answer to a switch sent for one practice may carry that practice's block after a session
+  // of another has arrived (CU hands a new session object with each session read: the Overview, the upload dialog). Its
+  // message is said - the server did change something - and the places keep the session's block, with the member gone
+  // from the view or the view's read after the answer failing (CB-r5-0-0: round 4's rule covered a move a billing answer
+  // named, not one a session brought)
+  const other = block({ balance_cents: 20000, held_cents: 0, available_cents: 21600, documents_left: 27 });
+  const moved = session(other, { workspace: { id: OTHER_WORKSPACE, name: 'Neurosurgery', specialty: 'Neurosurgery' } });
+  for (const [name, leave] of [['the member left the view', true], ['the view\'s read after the answer fails', false]]) {
+    let answered;
+    const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() },
+      { status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' }, wait: new Promise(resolve => { answered = resolve; }) },
+      { status: 200, body: billingPage({ billing: other, workspace: OTHER_WORKSPACE }) }, { offline: true }] });
+    ui.instance.start();
+    await ui.views.get('billing').render(fakeElement());
+    const sending = ui.instance.switchMethod('monthly', fakeElement());
+    await settle();
+    assert.equal(ui.calls.filter(call => call.url === billing.METHOD_URL).length, 1, name);
+    if (leave) ui.location.hash = '#workspace';
+    ui.setSession(moved);
+    ui.push(moved);
+    await settle();
+    const line = ui.slots.get('billingLine').innerHTML;
+    assert.match(line, /\$216\.00<\/b> available, 27 documents/, name);
+    answered();
+    await sending;
+    await settle();
+    assert.deepEqual(ui.toasts, ['Your method is now pay as you go.'], name);
+    assert.equal(ui.slots.get('billingLine').innerHTML, line, name);
+    assert.deepEqual(ui.instance.state.block, other, name);
+  }
+  // nothing moved: the answer is the page's practice's, and it draws its block by itself (the read after it fails)
+  const still = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() },
+    { status: 200, body: { billing: monthly(), message: 'Your method is now pay as you go.' } }, { offline: true }] });
+  still.instance.start();
+  await still.views.get('billing').render(fakeElement());
+  await still.instance.switchMethod('monthly', fakeElement());
+  assert.match(still.slots.get('billingLine').innerHTML, /Pay as you go/);
+  assert.deepEqual(still.instance.state.block, monthly());
+});
+
 test('a switch to pay as you go the server would hold is not offered while uploads are paused, and never sent', async () => {
   // lane BS holds an owner's switch to pay as you go while uploads are paused (409 METHOD_HELD), and under enforce the
   // block's own pause says so - its state, and can_upload false - for funds, or for a bill left from before (CB-r4-1-2):

@@ -1095,8 +1095,9 @@
         return;
       }
       state.registry.toast(answer.body.message);
-      // J5 names no practice: once an answer named another, this answer's block is never drawn as the page's
-      if (state.elsewhere === null) setBlock(answer.body.billing, { fromView: true });
+      // J5 names no practice: once an answer named another practice, or a session of another arrived while it was sent,
+      // its block is never drawn as the page's (CB-r5-0-0)
+      if (state.elsewhere === null && state.practice === practice) setBlock(answer.body.billing, { fromView: true });
       await refreshView();
     }
 
