@@ -25,9 +25,13 @@ its first lookup found the lists holding a release: with none installed, or a lo
 exactly what a round coded with ICD10=on is sent - the DX texts with no facts block, never release 2's checker beside
 a DX reader (D-X-54) -, and the lists' staleness warning tells the operator (decisions-2 C-Q8, read so by decisions-3
 C-Q1). The round stores its diagnoses beside its codes, never inside them (CodingRound.diagnoses), and its lookups one
-entry each, as they were made (CodingRound.diagnosis_reference: D-X-81's nested shape, _diagnosis_fields). Nothing here
-holds, drops or changes a code or a status: the lists' facts are shown and, with 'checker', given to the checker (D358;
-the owner's D435).
+entry each, as they were made (CodingRound.diagnosis_reference: D-X-81's nested shape, _diagnosis_fields). The lists'
+facts are shown and, with 'checker', given to the checker (D358; the owner's D435); and - release 3.2, D-R32-5 (D-F-4
+as amended by the owner's D461: code around Fable checks its output against the official list and fails closed; D497)
+- a D line both reads keep ready stays ready only when the list confirms its code for the date, else it goes to a person
+with the list's sentence, and a D line the list rejects takes the second check's own code, still for a person, when
+every review of it names that code and the list confirms it (fable_result.checked_diagnoses). Nothing else here holds,
+drops or changes a code or a status, and no approval is refused for what the list says.
 
 The answer step (release 3, R3-11 and R3-12; lane A). With AUTO_ANSWER on, after the combination the round is written
 running with its codes and questions, the finder and the answer checker read its own document for the answers to its
@@ -830,7 +834,8 @@ def _code(job, round_):
     reader_read = fable_result.reader_sections_read(reader_message) if icd10 else True
     combined = fable_result.combine(reader, checker, diagnoses=bool(icd10), sections_read=sections_read,
                                     reader_read=reader_read)
-    found = _diagnosis_fields(round_, first, combined) if icd10 else {}  # release 3 (R3-8): the second lookup
+    # release 3 (R3-8): the second lookup; release 3.2 (D-R32-5): the official list read on the D lines
+    found = _diagnosis_fields(round_, first, combined, checker, sections_read) if icd10 else {}
     written = dict(checker_result=checker, codes=combined['codes'], questions=combined['questions'],
                    problems=combined['problems'],
                    citations=fable_result.citations(reader_message, checker_message, diagnoses=bool(icd10)), **found)
@@ -1478,10 +1483,17 @@ def _checker_facts(reader, lookup: dict) -> str:
                          for row in rows])
 
 
-def _diagnosis_fields(round_, first: dict, combined: dict) -> dict:
+def _diagnosis_fields(round_, first: dict, combined: dict, checker: Optional[dict] = None,
+                      sections_read: bool = False) -> dict:
     """The round row's release-3 fields (R3-8). ``diagnoses``: combine's D and E rows, each with its ``reference``, the
-    lists' fact of its code (lane R's icd10cm.FACT_KEYS: state, text, title, ...). ``diagnosis_reference``, nested per
-    lookup (D-X-81, decisions-2 C-Q3: a round makes two lookups, so no one release or state stands for it):
+    lists' fact of its code (lane R's icd10cm.FACT_KEYS: state, text, title, ...), and - release 3.2, D-R32-5 (D-F-4 as
+    amended by the owner's D461 and D497) - the official list read on the D lines (fable_result.checked_diagnoses): a
+    line both reads keep ready stays ready only when the list confirms its code, and a line the list rejects takes the
+    second check's own code, which the second lookup also asks about (under fable_result.CORRECTION_LABEL, a label no
+    line carries) when fable_result.diagnosis_corrections names it from ``checker`` and ``sections_read`` (without
+    them, none is named: no correction is ever taken on no word of the checker's).
+    ``diagnosis_reference``, nested per lookup (D-X-81, decisions-2 C-Q3: a round makes two lookups, so no one release
+    or state stands for it):
       {'service_date_used': the date the lists were asked for (ISO), or None,
        'lookups': [the first lookup, then the second when there was anything to ask - each {'lines': {line: the code
                    asked about}, 'result': {each code asked about: its fact}}; the first, when the reader listed a
@@ -1491,16 +1503,24 @@ def _diagnosis_fields(round_, first: dict, combined: dict) -> dict:
                      'dotted', 'state'}}}
     (D-X-74 (b) as the lead's D-X-101 amends it: lane U shows "{code} also reads as ICD-10-CM {dotted}; if it was
     meant as a diagnosis, it belongs with the diagnoses." beside such a line, its status unchanged). The second lookup: the checker's missed diagnoses and every code line it added whose code reads as one,
-    after the combination (D-X-53)."""
+    after the combination (D-X-53), and each candidate correction (release 3.2, D-R32-5)."""
     service_date = _lists_date(round_)
+    known = _references(first)  # the D lines' facts, from the first lookup: what a candidate correction is read from
+    candidates = fable_result.diagnosis_corrections(
+        [{**row, 'reference': known.get(row['line'], {'state': DX_NOT_CHECKED, 'written': row['code']})}
+         for row in combined['diagnoses']], checker, sections_read=sections_read)
     second = {row['line']: row['code'] for row in combined['diagnoses'] if row.get('listed_by') == 'checker'}
     second.update(_icd_lines(row for row in combined['codes'] if row.get('listed_by') == 'checker'))
+    second.update({fable_result.CORRECTION_LABEL.format(line=line): code for line, code in candidates.items()})
     lookups = [first] + ([_lookup(second, service_date)] if second else [])
     references = {}
     for lookup in lookups:
         references.update(_references(lookup))
     rows = [{**row, 'reference': references.get(row['line'], {'state': DX_NOT_CHECKED, 'written': row['code']})}
             for row in combined['diagnoses']]
+    rows = fable_result.checked_diagnoses(
+        rows, checker, {line: references.get(fable_result.CORRECTION_LABEL.format(line=line)) for line in candidates},
+        sections_read=sections_read)
     cpt_lines = {}
     for row in combined['codes']:
         dotted = fable_result.icd_reading(row.get('code'))

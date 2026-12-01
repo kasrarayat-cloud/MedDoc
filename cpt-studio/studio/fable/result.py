@@ -145,6 +145,14 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   never a code line; a code review never reaches a D or E line (D-X-52). Every missed diagnosis is needs_review. Release
   3.2 (D-R32-1): a D line is held, or moved from not_supported, on its reviews' correct_code and correct_status and on the
   round's questions exactly as a code line is;
+- the official list (release 3.2, D-R32-5: D-F-4 as amended by the owner's D461 and D497), read by studio.jobs on the
+  stored D rows through checked_diagnoses, each row carrying the list's fact of its code: a D line both reads keep ready
+  stays ready only when list_reading confirms its code (LIST_STATE_READINGS: every state of the lists classified once),
+  else needs_review with the fact's sentence under 'studio_reason'; a D line whose code the list rejects takes the
+  second check's own code when diagnosis_corrections names it (the sections read exactly, nothing unplaced, every review
+  of it disagreeing and naming that one code with correct_status ready or needs_answer, no other line carrying it) and
+  the list confirms that code - code the correction, listed_code the code listed, needs_review, LIST_CORRECTED; the
+  page shows CPT Studio's reason first (reason_shown_first). Between two codes the list accepts nothing changes;
 - pointers are kept exactly as written: an L row's diagnosis_pointers the reader's, an M row's the checker's, each only
   when written, and beside them on an L row's second check, as its diagnosis_pointers, the shown review's
   correct_diagnosis_pointers (D-F-32). A pointer names the D or E line whose label it is (resolve_pointers); one naming
@@ -315,6 +323,27 @@ STATED = ('correct_code', 'correct_units', 'correct_modifiers', 'correct_status'
 DX_STATED = ('correct_code', 'correct_status')
 HELD_WHILE_AGREEING = ("The second check's agreement does not settle this code: it listed another status, code, units "
                        "or modifiers for it, or a question in this review concerns it, so this code needs your review.")
+# Release 3.2, fix 5 (D-R32-5; D-F-4 as amended by the owner's D461 and D497; FIX-PLAN.json fix 5): what each state of
+# the official list's fact of a code says of it for a diagnosis line (list_reading) - every state of
+# studio.reference.icd10cm.STATES classified exactly once (tests/test_r3_dx_job.py holds the two equal): it confirms the
+# code can be submitted for the date, rejects the code, or leaves it undetermined; 'date_unknown' (no date entered)
+# confirms only where every installed release reads the code valid, and a state no reading classifies is undetermined.
+# This module never imports the lists: the facts are studio.jobs' to read and to pass in.
+LIST_CONFIRMS, LIST_REJECTS, LIST_UNDETERMINED = 'confirms', 'rejects', 'undetermined'
+LIST_CONFIRMS_IN_EVERY_RELEASE = 'confirms where every installed release reads it valid'
+LIST_STATE_READINGS = {'valid': LIST_CONFIRMS, 'date_unknown': LIST_CONFIRMS_IN_EVERY_RELEASE,
+                       'header': LIST_REJECTS, 'not_in_release': LIST_REJECTS, 'not_icd10cm': LIST_REJECTS,
+                       'not_a_shape': LIST_REJECTS, 'no_release_for_date': LIST_UNDETERMINED,
+                       'not_installed': LIST_UNDETERMINED, 'not_checked': LIST_UNDETERMINED}
+# the label studio.jobs' second lookup asks a candidate correction under: no line carries it (D-R32-5 (d))
+CORRECTION_LABEL = '{line} correction'
+# CPT Studio's own reasons, under 'studio_reason' on a D line D-R32-5 changes, which the page, the reports and the exports
+# show before the coding review's reason (studio.customer.diagnosis_json): the code listed on a line that took the second
+# check's code; and, on a line held for a list fact with no sentence (a stored lookup missing it), this one - a line held
+# for any other fact carries that fact's own sentence
+LIST_CORRECTED = ("The coding review listed {listed}, which the official ICD-10-CM list does not accept for this date of "
+                  "service; the code shown is the second check's, so it needs your review.")
+LIST_NO_FACT = 'The official ICD-10-CM list gave no fact for this code, so it was not checked.'
 
 
 # The CPT book's marks before a code: "+" an add-on, "#" a resequenced code, at most one of each, in either order.
@@ -952,6 +981,100 @@ def _unread_status(row: dict, reader_read: bool) -> str:
     if row.get('listed_by') == 'reader' and row.get('listed_status') == NOT_SUPPORTED:
         return NOT_SUPPORTED if reader_read or row.get('status') == NOT_SUPPORTED else NEEDS_REVIEW
     return NEEDS_REVIEW
+
+
+def list_reading(fact: object) -> str:
+    """What the official list's ``fact`` of a code (studio.reference.icd10cm's shape, or anything else) says of it for a
+    diagnosis line (release 3.2, D-R32-5 (c)): LIST_CONFIRMS, LIST_REJECTS or LIST_UNDETERMINED, by its state
+    (LIST_STATE_READINGS) - 'date_unknown' confirming only where 'releases' names at least one installed release and
+    every one reads the code valid; no fact, no state, or a state no reading classifies is undetermined."""
+    state = fact.get('state') if isinstance(fact, dict) else None
+    reading = LIST_STATE_READINGS.get(state, LIST_UNDETERMINED) if isinstance(state, str) else LIST_UNDETERMINED
+    if reading == LIST_CONFIRMS_IN_EVERY_RELEASE:
+        releases = fact.get('releases')
+        every = (isinstance(releases, list) and bool(releases)
+                 and all(isinstance(release, dict) and release.get('state') == 'valid' for release in releases))
+        return LIST_CONFIRMS if every else LIST_UNDETERMINED
+    return reading
+
+
+def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: bool) -> dict[str, str]:
+    """{D line: the second check's code for it (as read, dotted)} of a round's stored D and E rows, each D row with the
+    'reference' the round's first lookup gave its code (release 3.2, D-R32-5 (b)): the lines that take the second
+    check's code once the official list confirms it - studio.jobs asks the list next, under CORRECTION_LABEL, and
+    checked_diagnoses adopts. A line is named only when the round's diagnosis sections read exactly (``sections_read``,
+    D-X-83 and D-X-134); no diagnosis review is unplaced (nor one that cannot be read: the combination's own placement,
+    _dx_place); at least one diagnosis review belongs to the line and every one says exactly disagree and names one and
+    the same correct_code - with letter case and white space aside - other than the line's, with correct_status exactly
+    ready or needs_answer; the list's fact of the line's code is a rejection; and that correction is neither the code of
+    another D or E line nor the correction of another D line. Plumbing only: it reads what Fable and the list wrote,
+    never the note (D358, D461)."""
+    if not sections_read or not isinstance(diagnoses, list):
+        return {}
+    rows = [row for row in diagnoses if isinstance(row, dict) and isinstance(row.get('line'), str)
+            and isinstance(row.get('code'), str)]
+    by_label = {row['line']: row for row in rows if row.get('listed_by') == 'reader'}
+    matched: dict[str, list[dict]] = {label: [] for label in by_label}
+    for item in _dx_items(checker.get('diagnosis_reviews') if isinstance(checker, dict) else None):
+        review = _dx_review(item)
+        label = _dx_place(review, by_label) if review is not None else None
+        if label is None:
+            return {}  # an unplaced diagnosis review: the round adopts nothing
+        matched[label].append(review)
+    candidates = {}
+    for label, found in matched.items():
+        line = by_label[label]
+        if not found or list_reading(line.get('reference')) != LIST_REJECTS:
+            continue
+        if not all(review['verdict'] == DISAGREE and review['correct_status'] in (READY, NEEDS_ANSWER)
+                   and isinstance(review['correct_code'], str) for review in found):
+            continue
+        named = {_key(review['correct_code']) for review in found}
+        if len(named) == 1 and _key(found[0]['correct_code']) != _key(line['code']):
+            candidates[label] = found[0]['correct_code']
+    listed = [_key(row['code']) for row in rows]
+    proposed = [_key(code) for code in candidates.values()]
+    return {label: code for label, code in candidates.items()
+            if _key(code) not in listed and proposed.count(_key(code)) == 1}
+
+
+def checked_diagnoses(diagnoses: object, checker: object, corrections: object, *, sections_read: bool) -> list:
+    """A round's stored D and E rows, each with its 'reference' (the official list's fact of its code), with the list
+    read (release 3.2, D-R32-5): (a) a D line both reads keep ready stays ready only when list_reading confirms its
+    code; otherwise it is needs_review with the fact's sentence under 'studio_reason' (LIST_NO_FACT when the fact gives
+    none), its code and reference unchanged; (b) a D line diagnosis_corrections names takes that correction when
+    ``corrections`` - {D line: the list's fact of its correction, asked under CORRECTION_LABEL} - holds a fact of that
+    very code the list confirms: code = the correction, listed_code = the code listed, reference = the correction's fact,
+    status needs_review (one read supports it), LIST_CORRECTED naming the code listed under 'studio_reason'. Every other
+    row is as given. A copy: nothing given is changed. Between two codes the list accepts nothing changes (D358)."""
+    rows = [dict(row) if isinstance(row, dict) else row for row in (diagnoses if isinstance(diagnoses, list) else ())]
+    candidates = diagnosis_corrections(rows, checker, sections_read=sections_read)
+    corrections = corrections if isinstance(corrections, dict) else {}
+    for row in rows:
+        if not isinstance(row, dict) or row.get('listed_by') != 'reader':
+            continue
+        if row.get('line') in candidates:
+            code, fact = candidates[row['line']], corrections.get(row['line'])
+            if list_reading(fact) == LIST_CONFIRMS and fact.get('written') == code:
+                row.update(code=code, listed_code=row['code'], reference=fact, status=NEEDS_REVIEW,
+                           studio_reason=LIST_CORRECTED.format(listed=row['code']))
+            continue
+        if row.get('status') == READY and list_reading(row.get('reference')) != LIST_CONFIRMS:
+            fact = row.get('reference')
+            text = fact.get('text') if isinstance(fact, dict) else None
+            row.update(status=NEEDS_REVIEW, studio_reason=text if isinstance(text, str) and text.strip() else LIST_NO_FACT)
+    return rows
+
+
+def reason_shown_first(row: object) -> Optional[str]:
+    """CPT Studio's reason a page, a report or an export shows before a diagnosis's own reason (release 3.2, D-R32-5):
+    the row's 'studio_reason' - the official list's sentence on a line it held, or LIST_CORRECTED - when it is text and
+    neither SECTIONS_UNREAD (stored, not shown, as D-X-83 and D-X-134 built it) nor HELD_WHILE_AGREEING (shown as the
+    line's second check instead, D-R32-1 (e)); else None."""
+    reason = row.get('studio_reason') if isinstance(row, dict) else None
+    if not isinstance(reason, str) or not reason.strip() or reason in (SECTIONS_UNREAD, HELD_WHILE_AGREEING):
+        return None
+    return reason
 
 
 def reader_diagnoses(reader: dict) -> list[dict]:

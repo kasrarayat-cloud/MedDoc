@@ -491,7 +491,11 @@ RELEASE_3_BLOBS = {
     # check's reason (answers._lines), so their requests move, by design, in a round whose askable question names a
     # line D-R32-1 holds (needs_review where it was ready) - no pinned request is such a round; with ICD-10 off the
     # combination is release 2's (tests/test_r3_dx_parity.py); it was ee723c060ca860c7)
-    'studio/fable/result.py': '6d89ed82af91ac3ac25aa00289751a0bd5be305d',
+    # (release 3.2 fix 5, 2026-12-01: D-R32-5 - the official list's reading of the stored D rows, list_reading over every
+    # state of the lists, diagnosis_corrections and checked_diagnoses, which studio.jobs calls after the combination;
+    # combine is unchanged and no coder request reads them, so no request's bytes move and no pin moves; it was
+    # 6d89ed82af91ac3a)
+    'studio/fable/result.py': '23effcbc0701bdf56cd3c3f89808314ec42f2b5e',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

@@ -402,6 +402,17 @@ release3_pins=(
   tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_pointer_only_difference_under_agree_keeps_a_ready_line
   tests.test_r3_dx_result.HoldSignalCensusTests.test_a_line_moves_exactly_where_the_rule_says
   tests.test_r3_dx_result.HeldCheckOnThePageTests.test_the_held_line_shows_cpt_studio_s_sentence_in_place_of_agrees
+  # fix 5 (D-R32-5): the official list fails closed on a ready diagnosis line, and the second check's own valid code
+  # reaches a line the list rejects; every list state classified once
+  tests.test_r3_dx_job.ListsHoldReadyTests.test_a_ready_line_whose_code_the_list_rejects_goes_to_a_person
+  tests.test_r3_dx_job.ListsHoldReadyTests.test_the_control_a_code_the_list_confirms_stays_ready
+  tests.test_r3_dx_job.ListStateCensusTests.test_every_state_is_classified_exactly_once
+  tests.test_r3_dx_job.ListStateCensusTests.test_a_ready_agreed_line_stays_ready_exactly_when_the_state_confirms_its_code
+  tests.test_r3_dx_job.CorrectionReachesTheLineTests.test_the_second_check_s_valid_code_reaches_the_line_the_list_rejects
+  tests.test_r3_dx_job.CorrectionReachesTheLineTests.test_the_control_a_correction_the_list_does_not_confirm_is_never_adopted
+  tests.test_r3_dx_job.CorrectionCensusTests.test_adoption_happens_exactly_where_the_rule_says
+  tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_outside_the_rule
+  tests.test_r3_dx_job.IcdOnTests.test_the_lists_never_change_a_code_or_a_status_of_a_code_they_confirm
 )
 require_release3_pins() {  # <log>
   local pinned
