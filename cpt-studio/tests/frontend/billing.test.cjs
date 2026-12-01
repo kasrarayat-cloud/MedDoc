@@ -2175,6 +2175,37 @@ test('a later page with newer figures reads the view again from its first page: 
   assert.equal((slot.innerHTML.match(/<tr>/g) || []).length, 1 + 3);
 });
 
+test('a first page read again after a later page\'s newer figures that fails draws nothing of the older snapshot: it says why, with Try again', async () => {
+  // CB-r5-0-1: the page's block is the later page's from the moment that page came (CB-r4-0-1, mutant s4c), so the first
+  // page's summary, acts and rows are never drawn again beside it once the view's read fails - the places say the newest
+  // block, the view says why the read failed and offers Try again, and Try again reads the view on the newest block
+  const a = block({ balance_cents: 3200, held_cents: 0, credit_limit_cents: 4000, available_cents: 7200, documents_left: 9 });
+  const b = block({ balance_cents: 2400, held_cents: 0, credit_limit_cents: 4000, available_cents: 6400, documents_left: 8, can_act: false });
+  for (const [failure, sentence] of [[{ offline: true }, /The server could not be reached/],
+    [{ status: 503, body: { error: 'This could not be recorded, so nothing was shown.' } }, /This could not be recorded, so nothing was shown\./],
+    [{ status: 200, body: { billing: b } }, /The billing figures could not be read/]]) {
+    const ui = harness({ hash: '#billing', start: session(a), answers: [
+      { status: 200, body: billingPage({ billing: a, next: 'c1' }) },
+      { status: 200, body: billingPage({ billing: b, ledger: [row({ id: '0' })], next: null }) }, failure,
+      { status: 200, body: billingPage({ billing: b, next: 'c1' }) }] });
+    ui.instance.start();
+    const slot = fakeElement();
+    await ui.views.get('billing').render(slot);
+    await ui.instance.moreActivity(fakeElement());
+    assert.equal(ui.calls.length, 3);
+    assert.match(slot.innerHTML, sentence);
+    assert.match(slot.innerHTML, /data-billing-act="reload">Try again/);
+    assert.doesNotMatch(slot.innerHTML, /\$\d|<tr>|data-billing-act="(?:add-funds|method|more)"/);
+    assert.match(ui.slots.get('billingLine').innerHTML, /\$64\.00<\/b> available, 8 documents/);
+    const { event } = clickOn({ billingAct: 'reload' });
+    ui.pageListeners.click[0](event);
+    await settle();
+    assert.equal(ui.calls.length, 4);
+    assert.equal(/data-billing-figure="balance">([^<]*)</.exec(slot.innerHTML)?.[1], '$24.00');
+    assert.doesNotMatch(slot.innerHTML, /data-billing-act="(?:add-funds|method)"/);
+  }
+});
+
 test('a later page under the view\'s own block is appended: its block set as the page\'s, its bills and requests drawn', async () => {
   // the append path (CB-r3-1-3, CB-r4-0-1): a later page carrying the block the view drew joins its rows to the view's;
   // its block is set as the page's too - a session read since may have said otherwise, and the later page is the newest
