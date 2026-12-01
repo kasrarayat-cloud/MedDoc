@@ -1,7 +1,8 @@
 """Release 4, lane BS (PLAN 3.5; CONTRACT sections T, R and A): the operator console's billing pages, acts and fragments,
 studio.billing_console - every page recorded before it is built and naming documents by reference only; every act
-refused without a recent key, without "Requested by", with a reason outside its list, or with a nonce already used,
-and otherwise writing exactly its one row (lane BC's writer, which writes its audit event); a closed practice's account
+refused without a recent key, without "Requested by", with a reason outside its list, or with a nonce already used
+(a refund: once per charge, its nonce read for its form only - CONTRACT M keys it by its charge; NEEDS 21, G8's wording
+the lead's), and otherwise writing exactly its one row (lane BC's writer, which writes its audit event); a closed practice's account
 read-only; the workspace card and the document line in each of their forms; nothing at all while billing is off. Lane
 BC's part is played by tests.test_billing_api's FakeBilling (see that module).
 

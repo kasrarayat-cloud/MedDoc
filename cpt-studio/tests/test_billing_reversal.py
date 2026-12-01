@@ -26,7 +26,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.db import IntegrityError, connection, transaction
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -1287,3 +1287,147 @@ class ConsoleClosedPracticeTests(ConsoleReversalCase):
                                  nonce=str(uuid.uuid4())), 'done', 'bonus_reversed')
         self.assertEqual(Ledger.objects.filter(refund_of=after).count(), 1)
         self.assertFalse(Ledger.objects.filter(refund_of=before).exists())
+
+
+# --- one key on two practices at once, at every keyed act's door (round 1 of the integration's refutation) ------------
+
+ANOTHER_ACT = 'That key names another act.'
+LEDGER_INSERT = 'INSERT INTO "studio_ledgerentry"'
+KEY_LOCK = 'SELECT pg_advisory_xact_lock'
+
+
+def raised_of(response):
+    """The exception the server turned into ``response`` (a test client made with raise_request_exception=False keeps
+    it), or None."""
+    found = (getattr(response, 'exc_info', None) or (None, None, None))[1]
+    return None if found is None else (type(found).__name__, str(found))
+
+
+class ConsoleKeyOfAnotherPracticeTests(ConsoleReversalCase):
+    """INT-r1-2-3 and INT-r1-3-1 (BC NEEDS 3.4, BUILD L4): a form nonce another practice's act keys at the same moment
+    passes the console's own check (_unused: that act has not committed) and meets lane BC's key lock, whose writer
+    then raises ValueError('That key names another act.'). The reversal answered it 'reused' (M34); the payment, the
+    bonus and the credit limit let it out as a 500. M34's own pattern - _unused stepped over, as the race passes it -
+    for the three; the race itself, nothing patched, below."""
+
+    def test_a_nonce_lane_bc_finds_naming_another_act_is_answered_as_a_form_sent_again_on_every_keyed_form(self):
+        other = billing.give_bonus(billing.account_for(r.f.workspace('Synthetic other'), create=True),
+                                   amount_cents=800, reason='goodwill', note='', **self.acts())
+        nonce = other.idem_key.split(':')[1]
+        console = ops.admin_client(self.operator, raise_request_exception=False)
+        today = timezone.now().date().isoformat()
+        forms = {'payment': dict(amount='8.00', paid_by='check', reference='CHK 7001', received_on=today),
+                 'bonus': dict(amount='800', reason='goodwill', note=''),
+                 'credit-limit': dict(use='own', limit='40', reason='practice_asked')}
+        written = Ledger.objects.count()
+        for name, fields in forms.items():
+            with self.subTest(form=name), mock.patch.object(billing_console, '_unused'):
+                response = self.act(name, client=console, requested_by='Grace Mbeki', nonce=nonce, **fields)
+                self.assertEqual((response.status_code, response.get('Location'), raised_of(response)),
+                                 (303, f'{self.url}?error=reused', None))
+        self.assertEqual(Ledger.objects.count(), written)
+
+
+@override_settings(BILLING='enforce', STORAGES=PLAIN_STATIC)
+class KeyOnTwoPracticesRaceTests(TransactionTestCase):
+    """The same, raced on real connections with nothing patched (INT-r1-3-1): practice A's act is held just after its
+    ledger INSERT - its transaction open, its account and key locks held - while practice B's form, or an owner's funds
+    request now resolved to B, arrives with the same key through the whole stack (the test client's re-raise off, so
+    the status read is the server's). B is seen waiting on lane BC's key lock (so it passed every check lane BS makes),
+    then answered as a key used already - 303 ?error=reused in the console, 409 at the funds endpoint, as their
+    committed controls are - writing nothing, while A's act stands."""
+
+    def setUp(self):
+        self.ws_a = f.workspace('Synthetic practice A')
+        self.ws_b = f.workspace('Synthetic practice B')
+        self.operator = f.user('synthetic-racing-operator')
+        self.console = ops.admin_client(self.operator, raise_request_exception=False)
+        self.a = billing.account_for(self.ws_a, create=True)
+        self.b = billing.account_for(self.ws_b, create=True)
+
+    def writer(self, name):
+        acts = dict(requested_by='Synthetic contact, by phone', by=self.operator)
+        return {
+            'payment': lambda account, nonce: billing.record_payment(
+                account, amount_cents=800, paid_by=billing.CHECK, reference='CHK 1001',
+                received_on=timezone.now().date(), nonce=nonce, **acts),
+            'bonus': lambda account, nonce: billing.give_bonus(account, amount_cents=800, reason='goodwill', note='',
+                                                               nonce=nonce, **acts),
+            'credit-limit': lambda account, nonce: billing.set_credit_limit(account, limit_cents=4000,
+                                                                            reason='practice_asked', nonce=nonce,
+                                                                            **acts),
+        }[name]
+
+    def form(self, name, nonce):
+        return {'payment': {'amount': '8.00', 'paid_by': 'check', 'reference': 'CHK 2002',
+                            'received_on': timezone.now().date().isoformat()},
+                'bonus': {'amount': '800', 'reason': 'goodwill', 'note': ''},
+                'credit-limit': {'use': 'own', 'limit': '40', 'reason': 'practice_asked'}}[name] | {
+            'requested_by': 'Synthetic B contact', 'nonce': nonce}
+
+    def written_b(self):
+        return (Ledger.objects.filter(account_id=self.b.pk).count(),
+                models.AuditEvent.objects.filter(workspace=self.ws_b, event__startswith='billing.').count(),
+                models.BillingAccount.objects.get(pk=self.b.pk).credit_limit_cents)
+
+    def held_while(self, first, send):
+        """A's ``first`` (a callable) held after its ledger INSERT while ``send`` runs on another connection: (A's
+        outcome, ``send``'s answer, the statements it was seen waiting on)."""
+        out, answer = {}, {}
+        held = Held(lambda flat: flat.startswith(LEDGER_INSERT), before=False)
+        a = started(out, 'a', first, held)
+        self.assertTrue(held.reached.wait(30), "A's act never reached its ledger INSERT")
+
+        def run():
+            try:
+                answer['response'] = send()
+            finally:
+                connection.close()
+        b = threading.Thread(target=run)
+        b.start()
+        waits = lock_waits(b, timeout=10)
+        held.release.set()
+        a.join(60)
+        b.join(60)
+        return out.get('a'), answer.get('response'), waits
+
+    def test_the_consoles_keyed_forms_answer_reused_raced(self):
+        for first, second in (('payment', 'payment'), ('bonus', 'bonus'), ('credit-limit', 'credit-limit'),
+                              ('bonus', 'payment')):
+            with self.subTest(first=first, second=second):
+                nonce, before = str(uuid.uuid4()), self.written_b()
+                done, response, waits = self.held_while(
+                    lambda: self.writer(first)(self.a, nonce),
+                    lambda: self.console.post(f'/ops/billing/{self.ws_b.pk}/{second}', self.form(second, nonce),
+                                              secure=True,
+                                              HTTP_REFERER=f'https://{settings.ADMIN_HOST}/ops/billing/{self.ws_b.pk}'))
+                self.assertTrue(any(KEY_LOCK in statement for statement in waits), waits)  # a race, lane BC's lock
+                self.assertIsInstance(done, models.LedgerEntry)  # A's act stands
+                self.assertEqual((response.status_code, response.get('Location'), raised_of(response)),
+                                 (303, f'/ops/billing/{self.ws_b.pk}?error=reused', None))
+                self.assertEqual(self.written_b(), before)  # nothing written for B
+
+    def test_the_funds_endpoint_answers_409_raced(self):
+        owner = f.user('synthetic-racing-owner')
+        in_a = models.Membership.objects.create(user=owner, workspace=self.ws_a, role=models.Membership.OWNER)
+        models.Membership.objects.create(user=owner, workspace=self.ws_b, role=models.Membership.OWNER)
+        key = str(uuid.uuid4())
+
+        def post():
+            client = Client(raise_request_exception=False)
+            client.force_login(owner)
+            ops.mark_signed_in(client, door='cpt')
+            return client.post('/api/billing/funds-request', data=json.dumps({'amount_cents': 8000, 'client_key': key}),
+                               content_type='application/json')
+        before = self.written_b()
+
+        def second():
+            # another owner turned this owner's access to A off meanwhile: the server now resolves practice B
+            models.Membership.objects.filter(pk=in_a.pk).update(active=False)
+            return post()
+        done, response, waits = self.held_while(post, second)
+        self.assertTrue(any(KEY_LOCK in statement for statement in waits), waits)
+        self.assertEqual(done.status_code, 201)
+        self.assertEqual((response.status_code, raised_of(response)), (409, None))
+        self.assertEqual(json.loads(response.content)['error'], billing_api.FUNDS_OTHER_PRACTICE)
+        self.assertEqual(self.written_b()[:2], before[:2])

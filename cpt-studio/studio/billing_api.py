@@ -868,6 +868,8 @@ def funds_request(request):
                 row = billing.request_funds(account, amount_cents=amount, by=request.user, client_key=key)
             except billing.ActRefused as refused:
                 raise _act_refusal(refused) from None
+            except ValueError:  # the key another practice's request holds at once (round 1, INT-r1-3-1): as once
+                raise ApiError(409, FUNDS_OTHER_PRACTICE) from None  # that request has committed - never a 500
             status = 201
     answered = _requests(_with_person(models.FundsRequest.objects.filter(pk=row.pk)))
     return JsonResponse({'funds_request': request_json(answered[0]),

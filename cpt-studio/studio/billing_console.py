@@ -689,9 +689,12 @@ def payment(request, workspace_id):
                     account_id=account.pk, paid_by=paid_by).alias(
                     same_key=reference_key('reference')).filter(same_key=reference_key(Value(reference))).exists():
                 raise Refusal('same_reference')
-            billing.record_payment(account, amount_cents=amount, paid_by=paid_by, reference=reference,
-                                   received_on=received_on, requested_by=requested_by, by=request.user, nonce=nonce,
-                                   funds_request=funds_request)
+            try:
+                billing.record_payment(account, amount_cents=amount, paid_by=paid_by, reference=reference,
+                                       received_on=received_on, requested_by=requested_by, by=request.user,
+                                       nonce=nonce, funds_request=funds_request)
+            except ValueError:  # one nonce another practice's act keys at once (INT-r1-3-1): as _reverse answers
+                raise Refusal('reused') from None
     return _act(request, workspace_id, 'payment', act, amount='payment_amount', closed=True)
 
 
@@ -717,8 +720,11 @@ def bonus(request, workspace_id):
         with transaction.atomic():  # the account's lock first, as a payment's: forms sent at once are judged in turn
             account = billing.account_for(workspace, create=True, lock=True)
             _unused(nonce)
-            billing.give_bonus(account, amount_cents=amount, reason=reason, note=note, requested_by=requested_by,
-                               by=request.user, nonce=nonce)
+            try:
+                billing.give_bonus(account, amount_cents=amount, reason=reason, note=note, requested_by=requested_by,
+                                   by=request.user, nonce=nonce)
+            except ValueError:  # one nonce another practice's act keys at once (INT-r1-3-1): as _reverse answers
+                raise Refusal('reused') from None
     return _act(request, workspace_id, 'bonus', act, amount='amount', closed='reverses' in request.POST)
 
 
@@ -817,8 +823,11 @@ def credit_limit(request, workspace_id):
         with transaction.atomic():  # the account's lock first, as a payment's: forms sent at once are judged in turn
             account = billing.account_for(workspace, create=True, lock=True)
             _unused(nonce)
-            billing.set_credit_limit(account, limit_cents=limit, reason=reason, requested_by=requested_by,
-                                     by=request.user, nonce=nonce)
+            try:
+                billing.set_credit_limit(account, limit_cents=limit, reason=reason, requested_by=requested_by,
+                                         by=request.user, nonce=nonce)
+            except ValueError:  # one nonce another practice's act keys at once (INT-r1-3-1): as _reverse answers
+                raise Refusal('reused') from None
             return 'credit_limit_monthly' if account.method == billing.MONTHLY else None
     return _act(request, workspace_id, 'credit_limit', act, amount='limit')
 
