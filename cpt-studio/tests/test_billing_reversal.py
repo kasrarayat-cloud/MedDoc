@@ -17,14 +17,18 @@ Synthetic data only; nothing is sent."""
 from __future__ import annotations
 
 import html
+import io
 import json
+import os
 import re
+import tempfile
 import threading
 import uuid
 from datetime import date
 from unittest import mock
 
 from django.conf import settings
+from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -1484,3 +1488,54 @@ class KeyOnTwoPracticesRaceTests(TransactionTestCase):
         self.assertEqual((response.status_code, raised_of(response)), (409, None))
         self.assertEqual(json.loads(response.content)['error'], billing_api.FUNDS_OTHER_PRACTICE)
         self.assertEqual(self.written_b()[:2], before[:2])
+
+
+# --- the installer's grant run again after its bonus was reversed (round 1 of the integration's refutation) -----------
+
+GRANT_REASON = 'Release 4 install: test money for the synthetic practices (round 1, INT-r1-1-4).'
+GRANT_REF = 'R4-GRANT-PROBE-1'
+
+
+class GrantAfterReversalTests(ReversalCase):
+    """INT-r1-1-4: manage.py billing_grant run again after an operator reversed the bonus it granted (R4-19) grants
+    nothing - a reversal is never undone, and its fixed nonce replays the reversed bonus - but it said "1 already
+    granted", recorded already=1, and so read as the practice holding $40.00 it holds no more. It now says the bonus was
+    reversed since and counts it; a replay of a bonus that stands reads as before, byte for byte."""
+
+    def setUp(self):
+        super().setUp()
+        handle = tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8')
+        handle.write(GRANT_REASON)
+        handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        self.reason = handle.name
+
+    def grant(self, *workspaces):
+        out = io.StringIO()
+        call_command('billing_grant', *[f'--workspace={workspace}' for workspace in workspaces], '--amount-cents=4000',
+                     '--bonus-reason=welcome', f'--grant-ref={GRANT_REF}', '--by=Jordan Rivera',
+                     f'--reason-file={self.reason}', stdout=out)
+        return out.getvalue()
+
+    def counts(self):
+        return [(event.data['granted'], event.data['already'], event.data.get('reversed'))
+                for event in models.SecurityEvent.objects.filter(event='billing.grant_recorded').order_by('created_at')]
+
+    def replayed(self, *ids):
+        return (f'Billing grant {GRANT_REF}: a bonus of $40.00 recorded for 0 practice(s); {len(ids)} already granted '
+                f'by this reference: {", ".join(map(str, ids))}.')
+
+    def test_run_again_after_its_bonus_was_reversed_it_grants_nothing_and_says_the_bonus_was_reversed(self):
+        third = f.workspace('Synthetic third practice')
+        self.grant(self.ws.pk, third.pk)
+        self.reverse(Ledger.objects.get(kind=billing.BONUS, account=billing.account_for(self.ws)))
+        again = self.grant(self.ws.pk, third.pk)
+        ids = sorted((self.ws.pk, third.pk), key=str)
+        self.assertEqual(again, self.replayed(*ids) + f' 1 of them reversed since (none of that bonus is held now, and '
+                                                      f'this reference never gives it again): {self.ws.pk}.\n')
+        self.assertEqual(self.counts(), [(2, 0, 0), (0, 2, 1)])
+        self.assertEqual((billing.figures(self.account()).balance_cents,
+                          billing.figures(billing.account_for(third)).balance_cents), (0, 4000))  # nothing given again
+        # the control: a bonus that stands reads as before, byte for byte
+        self.assertEqual(self.grant(third.pk), self.replayed(third.pk) + '\n')
+        self.assertEqual(self.counts()[-1], (0, 1, 0))

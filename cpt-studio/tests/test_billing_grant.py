@@ -68,7 +68,7 @@ class GrantTests(BillingCase):
         event, = self.events()
         self.assertEqual((event.actor_label, event.data), ('Jordan Rivera', {
             'grant_ref': 'R4-GRANT-20261201', 'amount_cents': 4000, 'workspaces': 2, 'granted': 2, 'already': 0,
-            'reason_sha256': hashlib.sha256(REASON.encode()).hexdigest(), 'reason_chars': len(REASON)}))
+            'reversed': 0, 'reason_sha256': hashlib.sha256(REASON.encode()).hexdigest(), 'reason_chars': len(REASON)}))
         self.assertIn('a bonus of $40.00 recorded for 2 practice(s)', out)
         for private in ('test money', 'Jordan', 'Test money', REASON[:20]):
             self.assertNotIn(private, out)

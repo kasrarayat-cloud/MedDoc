@@ -8,7 +8,10 @@ paid on this site.
 
 Each named practice gets one bonus through lane BC's give_bonus (its ledger row and its billing.bonus_given event,
 CONTRACT P2 and A), keyed by a nonce made from the grant's reference and the practice (uuid5 of GRANT_NAMESPACE), so the
-same act run again grants nothing more: lane BC answers the row the nonce already keys. The reference is read case and
+same act run again grants nothing more: lane BC answers the row the nonce already keys - a bonus an operator reversed
+since (R4-19) included: it stays reversed (a reversal is never undone; another reference, or the console's bonus form,
+gives it anew), and the act says so and counts it in its SecurityEvent ('reversed'), never as money the practice holds
+(round 1 of the integration's refutation, INT-r1-1-4). The reference is read case and
 spaces aside - upper case, every space removed (folded; round 3, BS-r3-1-3) - so the same reference typed another way
 is the same act, and that one spelling is what the act keys, records and shows. Because the reference keys it,
 the act run again with another amount, reason or note is another act under that key, and is refused (ANOTHER) with
@@ -133,7 +136,7 @@ class Command(BaseCommand):
         note = clean_note(options['note'])
         workspaces = practices(options['workspace'])
         requested_by = f'Ruled act {grant_ref}'
-        granted, already = [], []
+        granted, already, taken_back = [], [], []
         try:
             with transaction.atomic():
                 for workspace in workspaces:
@@ -150,9 +153,15 @@ class Command(BaseCommand):
                     if (entry.amount_cents, entry.reason, entry.note) != (amount, bonus_reason, note):
                         raise CommandError(ANOTHER)  # the contract's writer answered an earlier, other bonus
                     (already if before else granted).append(workspace.pk)
+                    # R4-19: a bonus an operator reversed since stays reversed - a replay never gives it again - and is
+                    # never reported as money the practice holds (INT-r1-1-4); read under the account's lock, which a
+                    # reversal takes first
+                    if before and models.LedgerEntry.objects.filter(reverses_id=entry.pk).exists():
+                        taken_back.append(workspace.pk)
                 security_events.record(EVENT, actor_label=by, grant_ref=grant_ref, amount_cents=amount,
                                        workspaces=len(workspaces), granted=len(granted), already=len(already),
-                                       reason_sha256=reason_digest(reason), reason_chars=len(reason))
+                                       reversed=len(taken_back), reason_sha256=reason_digest(reason),
+                                       reason_chars=len(reason))
         except billing.ActRefused as refused:
             raise CommandError(f'A bonus was refused ({refused.code}); {NOTHING}') from None
         except DatabaseError as exc:
@@ -160,4 +169,6 @@ class Command(BaseCommand):
         self.stdout.write(
             f'Billing grant {grant_ref}: a bonus of {billing_api.money(amount)} recorded for {len(granted)} '
             f'practice(s){": " if granted else ""}{", ".join(map(str, granted))}; {len(already)} already granted by '
-            f'this reference{": " if already else ""}{", ".join(map(str, already))}.')
+            f'this reference{": " if already else ""}{", ".join(map(str, already))}.'
+            + (f' {len(taken_back)} of them reversed since (none of that bonus is held now, and this reference never '
+               f'gives it again): {", ".join(map(str, taken_back))}.' if taken_back else ''))
