@@ -399,6 +399,32 @@ require_release3_pins() {  # <log>
 PYTHONUNBUFFERED=1 "$python" manage.py test "${release3_pins[@]}" --noinput -v 2 2>&1 | tee "$log"
 require_release3_pins "$log"
 
+# Release 4 (lane S0's contract, section 10; the lead's R4-1 to R4-6): lane S0's scaffold runs here whole - billing's
+# settings, every hook inert while off and each in its place, the routes and their stubs' markers, the contract's
+# billing entries - and must run and pass with none skipped, judged as the pins above are: a bare 'OK' summary, and
+# each of its test classes named in the log by a passing test, so no class of it leaves the gate by vanishing, by a
+# rename or by a skip. Each lane's own pins join release4_pins at integration, as its NEEDS.md names them.
+release4_pins=(
+  tests.test_r4_scaffold
+)
+release4_classes=(SettingsTests SourceTests OffTests SettleHookTests UploadHookTests RestartHookTests
+  AnswersRestartHookTests SessionHookTests SweepHookTests ConsoleSlotTests RouteTests ContractTests)
+require_release4_pins() {  # <log>
+  local class
+  if ! grep -qx 'OK' "$1"; then
+    echo "Release 4's pins: a test of the run failed or was skipped." >&2
+    exit 1
+  fi
+  for class in "${release4_classes[@]}"; do
+    if ! grep -qE "\\(tests\\.test_r4_scaffold\\.${class}\\.[A-Za-z0-9_]+\\) \\.\\.\\. ok$" "$1"; then
+      echo "Release 4's pin: tests.test_r4_scaffold.${class} did not run and pass." >&2
+      exit 1
+    fi
+  done
+}
+PYTHONUNBUFFERED=1 "$python" manage.py test "${release4_pins[@]}" --noinput -v 2 2>&1 | tee "$log"
+require_release4_pins "$log"
+
 # Installer, sign-in verifier, customer-scanner, verification and browser-walk unit
 # tests: no Docker or sudo. Every suite must show that it ran: a count floor per
 # runner, and at least one PASSING test in each named ops module (a module whose
@@ -420,8 +446,12 @@ require_ran "$log" 'ops unit tests'
 # evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
 # and that module must show a passing test like the others.
 # Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
+# Release 4 (lane RL): test_install_release4 (billing's mode and price in every container, --billing, the receipt,
+# preflight and verify, manage billing-grant, the vhost admitting billing's routes) and test_walk_contract (the
+# two contract readers held to each other, the billing answers among them).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
-    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval; do
+    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval test_install_release4 \
+    test_walk_contract; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"
@@ -445,7 +475,27 @@ require_module_passed "$log" test_generate 'The verification generator suite tes
 # never downloaded on live (decisions-3 M-Q2); 80 at release 3's test wave 1, which counted 79 on the integrated tree
 # and added the view read as it draws the round served (an automatic round the page did not start); the browser gate's
 # floor (F14) is at least 105 plus every new walk test: 128 with lane M's twenty-three (one in M1, seventeen and three
-# browser tests in M2, one after decisions-3, one in test wave 1).
+# browser tests in M2, one after decisions-3, one in test wave 1). Release 4 (lane RL): 97 with fifteen new non-browser
+# tests - six of the dev preview's billing (its two static files, billing off, every state against the contract and
+# its figures, the CSV, cents, the owner's acts) and nine of the walk's billing (the console's billing paths, the
+# funded practice, the summary and the CSV, the one charge, the price line, the Billing view, money and CSV reading,
+# the run's reads, the ledger's wait) - three of which are named here; the browser gate's floor 143. Release 4's
+# round 1 (lane RL): 101 with four more - the menu views measured once their route drew them, the price line and the
+# Billing view read as rendered, a run's billing-off sidebar line, the preview charging an upload - two of which are
+# named here; and two browser tests, the billing readers on pages of their own and the billing steps on the preview
+# with billing on (which runs only where lane CU's page and lane CB's billing.js are on the branch: the integration
+# head), so the browser gate's floor is 149. Release 4's round 2 (lane RL): 105 with four more - the answers-file run
+# judging its later round's billing, main() never stopping that run for money, the activity CSV read around the
+# upload and held to J3 row by row, the price line and the Billing view read only as seen - two of which are named
+# here; and one browser test, the SEEN reading on pages of its own, so the browser gate's floor is 154. Release 4's
+# round 3 (lane RL): 108 with three more - the answers-file run counting the document's charges on every page of J2
+# back to its upload before and after its round, and its wait for a first charge still on its way, and the Billing
+# view listing the walk's document only by its own row - two of which are named here; and one browser test, that
+# row read on pages of its own, so the browser gate's floor is 158. Release 4's round 4 (lane RL): 113 with five
+# more - the activity CSV's refusal scanned as an API answer is (its reader, and main() whole), the credit phrases
+# taking node's own white space between their words, and the page's uncaught errors as the run check page.errors
+# (its check, and main() whole) - three of which are named here; and one browser test, page.errors on pages of its
+# own, so the browser gate's floor is 164.
 require_walk_passed() {  # <log>
   local passed failed todo todo_lines skipped_otherwise
   passed=$(sed -nE 's/^# pass ([0-9]+)$/\1/p' "$1" | tail -n 1)
@@ -453,13 +503,25 @@ require_walk_passed() {  # <log>
   todo=$(sed -nE 's/^# todo ([0-9]+)$/\1/p' "$1" | tail -n 1)
   todo_lines=$(grep -cE ' # TODO( |$)' "$1" || true)
   skipped_otherwise=$(grep -E ' # SKIP' "$1" | grep -cvE ' # SKIP no Playwright at ' || true)
-  if [[ -z "$passed" || "$passed" -lt 80 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
+  if [[ -z "$passed" || "$passed" -lt 113 || "$failed" != 0 || "$todo" != 0 || "$todo_lines" != 0 \
         || "$skipped_otherwise" != 0 ]] \
       || ! grep -qE '^ok [0-9]+ - the denylist scan finds exactly what every vector of customer-denylist\.json says, as its other readers do$' "$1" \
       || ! grep -qE "^ok [0-9]+ - the shared quote-match vectors: the walk's own copy of the viewer's rule gives every case's answer$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 3 on the page \(R3-16; D-X-74, D-X-76\): the diagnoses outside the codes list, the pointers, found answers with nothing picked, the earlier answers, the date and the banner$" "$1" \
       || ! grep -qE "^ok [0-9]+ - release 3 \(D-X-76; decisions-2 Q9\): the answers file goes in one send - every found answer used, the file's answers typed, the corrected date - and its round lists them$" "$1" \
       || ! grep -qE "^ok [0-9]+ - every /ops/ path is 404 to the customer and never 200 to nobody, its POSTs with the session's CSRF token$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(R4-2\): a document is charged once, minus its price, when its first round is written done, and never when it failed or was stopped$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(section R\): the console's billing pages, its export, the spending export and the five billing acts are probed 404 to the customer$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(J1, J2\): every billing state of the preview holds to the contract and adds up as the server's figures do$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 1, RL-r1-0-3\): the preview charges a document uploaded while billing is on once its first round settles - and no frozen row names an upload$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 1, RL-r1-0-6\): while billing is off a run reads the sidebar line where the page stands, and money there fails billing.view$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 2, RL-r2-0-1\): the answers-file run judges the later round it makes - never a second charge, the Billing view listing the document the ledger names$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 2, RL-r2-0-3\): the activity CSV is J3's row by row, and is read again once the upload settled - one new charge row, minus the price as J3 writes it$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 3, RL-r3-0-0\): the answers-file run counts the document's charges on every page of J2 back to its upload, before its round and after it - the same count wanted, so the walk's round charges a never-billable document nothing and a second charge is seen wherever the first sits$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 3, RL-r3-0-1\): the Billing view lists the walk's document only by its own row - a row of an earlier document of the same title, drawn where this one's is not, fails billing\.view$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 4, RL-r4-0-0\): the activity CSV's answer is scanned whatever its status - a refusal's body as an API answer is, so a leak in billing off's 404 fails scan\.billing as one in GET /api/billing's does$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 4, RL-r4-0-3\): main\(\) records every uncaught page error as the run check page\.errors, which fails the run whatever the billing mode$" "$1" \
+      || ! grep -qE "^ok [0-9]+ - release 4 \(round 4, RL-r4-0-4\): the credit phrases take node's own white space between their words and nothing else - the set ops/scan_customer\.py is held to$" "$1" \
       || ! grep -qE "^ok [0-9]+ - the operator gate's control needs no operator: the admin gate, the doctors' 404, the member refused \(A11\)$" "$1"; then
     echo "Browser-walk tests: passed ${passed:-none}, failed ${failed:-unknown}, todo ${todo:-unknown} (${todo_lines} TODO lines), ${skipped_otherwise} skipped for a reason other than no Playwright, or a named test did not run." >&2
     exit 1

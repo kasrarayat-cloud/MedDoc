@@ -9,7 +9,9 @@ links, retrieval logs and rule ids out of every customer screen, API response an
 (cpt-studio/CORE-UX-DESIGN.md sections 5 and 7). This tool signs a CUSTOMER account in and makes only GET requests:
 
   GET /                         the customer page, and each same-origin script and stylesheet its HTML names (script src,
-                                link rel stylesheet, modulepreload or preload): scanned whole. Not the PDF library the
+                                link rel stylesheet, modulepreload or preload): scanned whole; since release 4 its
+                                scripts are exactly app.js then billing.js, both its own, and no inline script
+                                (bundle.scripts; lane S0's contract, section 10). Not the PDF library the
                                 page imports on demand to draw a PDF (studio/static/studio/lib/pdfjs-<version>/, named on
                                 <body> as data-pdf-module and data-pdf-worker): third-party files byte-identical to their
                                 npm package, sealed by sha256 - in its MANIFEST.json, and by the Django suite's own digest
@@ -17,6 +19,14 @@ links, retrieval logs and rule ids out of every customer screen, API response an
                                 fails the suite until that line changes too - and never scanned as CPT Studio's own
                                 wording (DECISIONS D368; the shared denylist's 'bundle' surface states the exception)
   GET /api/session              against the customer contract's session keys, scanned
+  GET /api/billing              release 4 (the contract's J2): the contract's billing answer, scanned, while the session
+                                serves a billing block; 404 {"error": "Not found."} while it is null (billing off)
+  GET /api/billing/activity.csv release 4 (J3): a CSV download - text/csv, cpt-studio-billing-<day>.csv, the header row
+                                When, What, Document, Amount, On the monthly bill, Balance after - scanned cell by cell,
+                                while billing is on; 404 while it is off. A body that is not a 200 - that 404 among them -
+                                is scanned as an API answer is, whatever billing's state (round 4 of lane RL, RL-r4-0-0)
+  GET every console billing URL each must answer 404 to this session (/ops/billing, its export, the practice's account
+                                page, the spending export: lane S0's contract, section R)
   GET /api/encounters           the list's first page, against the contract's list keys, scanned; with --all also its
                                 later pages (?before=<the page's next>, release 2's paged list: R2-19, R2-24) until
                                 --limit documents are listed or none follows, each held to the contract and scanned -
@@ -103,6 +113,11 @@ FLAGS = re.ASCII | re.IGNORECASE
 PATTERNS = [(p['id'], p['severity'], frozenset(p['surfaces']),
              re.compile(p['source'], re.ASCII if p.get('case_sensitive') is True else FLAGS))
             for p in DENYLIST['patterns']]
+# Release 4 (the lead's R4-3; lane S0's contract, S0-7): the phrases removed on the surfaces each names only, after the
+# 'allowed' strings and before any pattern runs - 'Using credit:' and 'credit limit' on the page, the JSON and the files
+# (the denylist's allowed_phrases_about) - matched as the patterns are, as the walk reads them
+ALLOWED_PHRASES = [(p['id'], frozenset(p['surfaces']), re.compile(p['source'], FLAGS))
+                   for p in DENYLIST.get('allowed_phrases', [])]
 FORBIDDEN_KEYS = frozenset(DENYLIST['forbidden_keys'])
 DENY_SHAPE = re.compile(DENYLIST['deny_value_shape'])
 ISO_TIMESTAMP = re.compile(CONTRACT['iso_pattern'])
@@ -122,6 +137,24 @@ UNSCANNED_HEADERS = frozenset({'set-cookie', 'date', 'etag', 'last-modified', 'c
 # for everyone - the earlier trace, the earlier operator API and its script - each 404 whoever asks.
 OPS_GET_PATHS = ('/ops/', '/ops/encounters/{id}', '/ops/encounters/{id}/original')
 REMOVED_PATHS = ('/api/encounters/{id}/trace', '/ops/api/encounters/{id}', '/ops/assets/ops.js')
+# Release 4 (lane S0's contract, section R): the console's billing pages, its export and the spending export, each 404 to
+# a customer as every console page is ({ws}: the session's own practice, the account page an operator would open).
+OPS_BILLING_PATHS = ('/ops/billing', '/ops/billing/export.csv', '/ops/billing/{ws}', '/ops/spending/export.csv')
+# Release 4 (the contract's J1 to J3): the practice's billing - the summary and its ledger page, and the activity CSV, a
+# download outside the client contract - read while the session serves a billing block and answered 404 while it is
+# null (billing off: nothing read or recorded)
+BILLING_PATH, BILLING_CSV_PATH = '/api/billing', '/api/billing/activity.csv'
+BILLING_CSV_HEADER = ['When', 'What', 'Document', 'Amount', 'On the monthly bill', 'Balance after']
+BILLING_CSV_NAME = re.compile(r'attachment; filename="?cpt-studio-billing-[0-9]{4}-[0-9]{2}-[0-9]{2}\.csv"?')
+# J3's amount cell (round 2 of lane RL, RL-r2-0-3): a sign, whole dollars and two decimals ('-8.00', '0.00') - never
+# cents, a dollar sign, a separator or a neutralising apostrophe (lane BS's plain_amount writes it so)
+BILLING_CSV_AMOUNT = re.compile(r'-?[0-9]+\.[0-9]{2}')
+BILLING_OFF = {'error': 'Not found.'}
+# Release 4 (lane S0's contract, section 10; the repair of S0's review finding 5): the customer page's scripts - exactly
+# app.js and then billing.js, each as {% static %} names it (WhiteNoise's manifest adds a 12-hex hash), from the page's
+# own origin; no inline script and nothing from another origin
+PAGE_SCRIPTS = ('app', 'billing')
+PAGE_SCRIPT = re.compile(r'/static/studio/(app|billing)(?:\.[0-9a-f]{12})?\.js')
 MAX_HITS = 60
 
 
@@ -162,6 +195,17 @@ NEVER_QUOTED = re.compile(r'\.modifiers\[\d+\]$|\.reading$|\.(?:diagnoses|second
 CHOSEN_RENDERING = re.compile(r'The document says: «(.+)»(?: \(page [1-9][0-9]*\))?', re.DOTALL)
 
 
+def without_allowed(text: str, ctx: ScanContext, surface: str) -> str:
+    """``text`` with every 'allowed' string removed (each read as a space), then every allowed phrase of ``surface``
+    (ALLOWED_PHRASES: release 4's credit wording, on the page, the JSON and the files only)."""
+    for allowed in ctx.allowed:
+        text = text.replace(allowed, ' ')
+    for _phrase, surfaces, regex in ALLOWED_PHRASES:
+        if surface in surfaces:
+            text = regex.sub(' ', text)
+    return text
+
+
 def scan_text(text, ctx: ScanContext, surface: str, where: str = '', hits: list | None = None,
               quotable: bool = True) -> list:
     """The hits of one string on one surface ({id, severity, surface, where, match}). A string that is a substring of
@@ -176,9 +220,7 @@ def scan_text(text, ctx: ScanContext, surface: str, where: str = '', hits: list 
     chosen = CHOSEN_RENDERING.fullmatch(raw) if quotable and surface != 'bundle' and ctx.document_text else None
     if chosen is not None and chosen.group(1) in ctx.document_text:
         raw = raw[:chosen.start(1)] + ' ' + raw[chosen.end(1):]  # the passage set aside; the rendering's words scanned
-    cleaned = raw
-    for allowed in ctx.allowed:
-        cleaned = cleaned.replace(allowed, ' ')
+    cleaned = without_allowed(raw, ctx, surface)
     for pattern_id, severity, surfaces, regex in PATTERNS:
         if surface not in surfaces:
             continue
@@ -210,6 +252,21 @@ def scan_json(value, ctx: ScanContext, where: str = '$', hits: list | None = Non
             scan_text(key, ctx, surface, f'{where}.{key} (key)', hits)
             scan_json(item, ctx, f'{where}.{key}', hits, surface)
     return hits
+
+
+def csv_row_problems(rows: list) -> list:
+    """What is wrong with J3's data rows (round 2 of lane RL, RL-r2-0-3: the header alone was read): each holds the
+    header's six cells, its Amount is J3's amount and its Balance after empty (a row on a monthly bill) or J3's amount;
+    [] when nothing is. Rows are named by their number, never by what they hold."""
+    problems = []
+    for number, row in enumerate(rows, start=1):
+        if len(row) != len(BILLING_CSV_HEADER):
+            problems.append(f'row {number} holds {len(row)} cell(s), not {len(BILLING_CSV_HEADER)}')
+        elif not BILLING_CSV_AMOUNT.fullmatch(row[3]):
+            problems.append(f'row {number}: its Amount is not J3\'s -8.00 form')
+        elif row[5] != '' and not BILLING_CSV_AMOUNT.fullmatch(row[5]):
+            problems.append(f'row {number}: its Balance after is neither empty nor J3\'s -8.00 form')
+    return problems
 
 
 def csv_rows(text: str) -> list:
@@ -503,11 +560,7 @@ def _scan_joint(first: str, second: str, ctx: ScanContext, where: str, hits: lis
     match that starts in the first line and ends in the second reported. Never joined with nothing between them: most
     line ends fall between words, and two words read as one fail clean reports (refutation round 3), so a token the
     layout cuts mid-word is read as two (a known limit; the page JSON holds it whole while its round is current)."""
-    cleaned = []
-    for line in (first, second):
-        for allowed in ctx.allowed:
-            line = line.replace(allowed, ' ')
-        cleaned.append(line)
+    cleaned = [without_allowed(line, ctx, 'file') for line in (first, second)]
     joined, joint = f'{cleaned[0]} {cleaned[1]}', len(cleaned[0])
     for pattern_id, severity, surfaces, regex in PATTERNS:
         if 'file' not in surfaces:
@@ -739,6 +792,7 @@ class _Assets(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.assets, self.scripts, self.inline, self._in_script, self._script_text = [], 0, 0, False, ''
+        self.script_sources = []  # release 4: each script's src, in the page's order
 
     def handle_starttag(self, tag, attrs):
         attrs = {name: value or '' for name, value in attrs}
@@ -746,6 +800,7 @@ class _Assets(HTMLParser):
             if attrs.get('src'):
                 self.scripts += 1
                 self.assets.append(attrs['src'])
+                self.script_sources.append(attrs['src'])
             else:
                 self._in_script, self._script_text = True, ''
         elif tag == 'link' and attrs.get('href') and set(attrs.get('rel', '').lower().split()) & {'stylesheet', 'modulepreload', 'preload'}:
@@ -767,6 +822,29 @@ def page_assets(body: bytes) -> _Assets:
     parser.feed(body.decode('utf-8', 'replace'))
     parser.close()
     return parser
+
+
+def script_problems(assets: _Assets, origin: str) -> list:
+    """What makes the customer page's scripts other than release 4's two (PAGE_SCRIPTS: app.js, then billing.js, each a
+    path of this origin, a manifest hash allowed, no query or fragment), each named once - [] when they are exactly
+    those. An inline script, a script of another origin, a third script, either one missing and the two in the other
+    order are each a problem; a stylesheet is no script."""
+    problems = [f'{assets.inline} inline script(s)'] if assets.inline else []
+    named = []
+    for source in assets.script_sources:
+        parts = urlsplit(source)
+        if (parts.scheme or parts.netloc) and f'{parts.scheme}://{parts.netloc}' != origin:
+            problems.append(f'a script from another origin: {source}')
+            continue
+        page = PAGE_SCRIPT.fullmatch(parts.path) if not (parts.query or parts.fragment) else None
+        if page is None:
+            problems.append(f'a script that is not one of the page\'s two: {source}')
+            continue
+        named.append(page.group(1))
+    if not problems and named != list(PAGE_SCRIPTS):
+        problems.append(f'the page names {", ".join(f"{name}.js" for name in named) or "no script"}, not '
+                        + ' then '.join(f'{name}.js' for name in PAGE_SCRIPTS))
+    return problems
 
 
 class Scanner:
@@ -833,9 +911,92 @@ class Scanner:
                 self.checks.append(login.check('bundle.read', 'hard', False, f'GET {where} answered HTTP {asset.status}'))
                 continue
             scan_text(asset.body.decode('utf-8', 'replace'), ctx, 'bundle', f'GET {where}', self.hits['bundle'])
-        self.checks.append(login.check('bundle.one_script', 'hard', assets.scripts == 1 and assets.inline == 0 and not foreign,
-                                       f'{assets.scripts} script(s) loaded by the customer page, {assets.inline} inline'
-                                       + (f'; from another origin: {", ".join(foreign)}' if foreign else '')))
+        wrong = script_problems(assets, self.origin)
+        self.checks.append(login.check('bundle.scripts', 'hard', not wrong and not foreign,
+                                       '; '.join(wrong + ([f'from another origin: {", ".join(foreign)}'] if foreign else []))
+                                       or 'the customer page loads app.js then billing.js, both its own, and no inline '
+                                          'script'))
+
+    def billing(self, ctx: ScanContext, session) -> None:
+        """Release 4 (the contract's J1 to J3, section R): the practice's billing as the session says it stands. While
+        its billing is null (billing off) GET /api/billing answers 404 {"error": "Not found."} and its CSV 404; while
+        it is a block, GET /api/billing is the contract's billing answer and GET /api/billing/activity.csv a CSV
+        download - text/csv, cpt-studio-billing-<day>.csv, the contract's header row - scanned cell by cell. Every
+        answer's body and headers are scanned: the CSV's, whatever its status and whatever billing's state, a 200 as a
+        file and a refusal - billing off's 404 among them - as an API answer, on the json surface (round 4 of lane RL,
+        RL-r4-0-0: that body was read and never scanned). Then every console billing page (OPS_BILLING_PATHS) answers
+        404 to this session, as every console page does. A session that was not read leaves billing unknown: a failure,
+        never read as off."""
+        if not isinstance(session, dict) or 'billing' not in session:
+            self.checks.append(login.check('billing.read', 'hard', False, f'GET {login.SESSION_PATH} served no billing key, '
+                                           'so whether billing is on is not known; nothing of billing was judged'))
+            return
+        block = session.get('billing')
+        answer, data = self.json_get(BILLING_PATH, ctx)
+        if block is None:
+            self.checks.append(login.check('billing.read', 'hard', answer.status == 404 and data == BILLING_OFF,
+                                           f'billing is off and GET {BILLING_PATH} answered HTTP {answer.status} '
+                                           f'{json.dumps(data)[:120]}' if (answer.status, data) != (404, BILLING_OFF)
+                                           else f'billing is off: GET {BILLING_PATH} answered 404 {json.dumps(BILLING_OFF)}'))
+        else:
+            self.checks.append(check_contract(data, 'billing', 'billing.read') if answer.status == 200 else
+                               login.check('billing.read', 'hard', False, f'the session serves a billing block and GET '
+                                           f'{BILLING_PATH} answered HTTP {answer.status}'))
+        csv = self.get(BILLING_CSV_PATH, 'text/csv')
+        scan_headers(csv.headers, ctx, f'GET {BILLING_CSV_PATH}', self.hits['header'])
+        # round 4 of lane RL (RL-r4-0-0): the CSV's body is scanned whatever its status and whatever billing's state - a
+        # 200 as the file it is, cell by cell; a refusal (billing off's 404 among them) as every API answer is
+        # (json_get), on the json surface. It was scanned only while billing was on and it answered 200, so a leak in
+        # billing off's 404 passed where the same body on GET /api/billing failed.
+        if csv.status == 200:
+            scan_file(csv.body.decode('utf-8', 'replace'), ctx, 'billing.csv', 'csv', self.hits['file'])
+        else:
+            refused = csv.json()
+            if refused is None:
+                scan_text(csv.body.decode('utf-8', 'replace'), ctx, 'json', f'GET {BILLING_CSV_PATH} ({csv.status})',
+                          self.hits['json'])
+            else:
+                scan_json(refused, ctx, f'GET {BILLING_CSV_PATH} ({csv.status})', self.hits['json'])
+        if block is None:
+            self.checks.append(login.check('billing.csv', 'hard', csv.status == 404,
+                                           f'billing is off: GET {BILLING_CSV_PATH} answered HTTP {csv.status}'))
+        else:
+            headers = csv.headers.items() if isinstance(csv.headers, dict) else csv.headers
+            named = {name.lower(): str(value) for name, value in headers}
+            text = csv.body.decode('utf-8', 'replace')
+            rows = csv_rows(text)
+            problems = ([] if csv.status == 200 else [f'HTTP {csv.status}'])
+            if csv.status == 200:
+                if named.get('content-type', '').split(';', 1)[0].strip().lower() != 'text/csv':
+                    problems.append(f'served as {named.get("content-type")!r}, not text/csv')
+                if not BILLING_CSV_NAME.fullmatch(named.get('content-disposition', '')):
+                    problems.append(f'named {named.get("content-disposition")!r}, not an attachment '
+                                    'cpt-studio-billing-<day>.csv')
+                if not rows or rows[0] != BILLING_CSV_HEADER:
+                    problems.append(f'its header row is {rows[0] if rows else "missing"}, not {BILLING_CSV_HEADER}')
+                else:
+                    wrong = csv_row_problems(rows[1:])
+                    if wrong:
+                        problems.append(f'{len(wrong)} row(s) not as J3 writes them: ' + '; '.join(wrong[:3])
+                                        + ('; ...' if len(wrong) > 3 else ''))
+            self.checks.append(login.check('billing.csv', 'hard', not problems,
+                                           f'GET {BILLING_CSV_PATH}: ' + '; '.join(problems) if problems else
+                                           f'GET {BILLING_CSV_PATH}: a CSV of {max(len(rows) - 1, 0)} row(s) under the '
+                                           'contract\'s header, each as J3 writes it, scanned cell by cell'))
+        workspace = (session.get('workspace') or {}).get('id') if isinstance(session.get('workspace'), dict) else None
+        probe, wrong = scan_context(), []
+        for template in OPS_BILLING_PATHS:
+            if '{ws}' in template and not (isinstance(workspace, str) and UUID.match(workspace)):
+                wrong.append(f'{template}: the session names no practice to ask for')
+                continue
+            where = template.format(ws=workspace)
+            got = self.get(where)
+            scan_text(got.body.decode('utf-8', 'replace'), probe if got.status == 404 else ctx, 'json',
+                      f'GET {where} ({got.status})', self.hits['json'])
+            if got.status != 404:
+                wrong.append(f'GET {where} -> {got.status}')
+        self.checks.append(login.check('authorization.billing', 'hard', not wrong, '; '.join(wrong)
+                                       or f'{len(OPS_BILLING_PATHS)} console billing URL(s), each 404 to the customer'))
 
     def json_get(self, where: str, ctx: ScanContext):
         answer = self.get(where)
@@ -959,6 +1120,7 @@ def run(transport, origin: str, username: str, password: str, encounters: list, 
             reply, data = scanner.json_get(login.SESSION_PATH, base)
             scanner.checks.append(check_contract(data, 'session', 'session.contract') if reply.status == 200
                                   else login.check('session.contract', 'hard', False, f'GET {login.SESSION_PATH} answered HTTP {reply.status}'))
+            scanner.billing(base, data if reply.status == 200 else None)  # release 4 (J1 to J3)
             listed, rows = scanner.json_get('/api/encounters', base)
             scanner.checks.append(check_contract(rows, 'list', 'customer.list_contract') if listed.status == 200
                                   else login.check('customer.list_contract', 'hard', False, f'GET /api/encounters answered HTTP {listed.status}'))

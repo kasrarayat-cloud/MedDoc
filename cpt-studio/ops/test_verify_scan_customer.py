@@ -87,6 +87,61 @@ def session_json() -> dict:
             'billing': None}  # release 4 (lane S0): null while billing is off
 
 
+# Release 4 (the contract's J1 to J3): a prepaid practice using $8.00 of its $16.00 credit limit - one document charged
+# with nothing paid yet - as GET /api/session's billing block, GET /api/billing and its activity CSV serve it, every
+# ledger row of every kind J2 names with the sentence the server writes (the samples hold to customer-contract.json:
+# BillingSampleTests). Credit appears only in R4-3's own wording, 'Using credit:' and 'credit limit' (S0-7).
+FUNDS_REQUEST_ID = 'f6000000-0000-4000-8000-0000000000f1'
+
+
+def billing_session_json() -> dict:
+    return {'method': 'prepaid', 'price_cents': 800, 'balance_cents': -800, 'held_cents': 0, 'credit_limit_cents': 1600,
+            'credit_used_cents': 800, 'available_cents': 800, 'documents_left': 1, 'state': 'low', 'paused': None,
+            'can_upload': True, 'can_act': False, 'bill': None, 'unpaid_bill': None,
+            'funds_request': {'id': FUNDS_REQUEST_ID, 'amount_cents': 4000, 'at': '2026-11-20T08:00:00Z',
+                              'by': 'Practice owner', 'answered': False}}
+
+
+def ledger_row(number, kind, text, detail=None, document=None, amount=0, balance=-800, on_bill=False) -> dict:
+    return {'id': f'f6000000-0000-4000-8000-0000000001{number:02d}', 'at': f'2026-11-20T08:{number:02d}:00Z',
+            'kind': kind, 'text': text, 'detail': detail, 'document': document, 'amount_cents': amount,
+            'on_bill': on_bill, 'bill_period': '2026-11-01' if on_bill else None, 'balance_after_cents': balance}
+
+
+def billing_json() -> dict:
+    """GET /api/billing's answer, newest first: every ledger row adds up to the session block's balance (-$8.00 on a
+    $16.00 limit, $8.00 paid in total: the first tier), one row of every kind J2 names."""
+    third, fourth = 'f6000000-0000-4000-8000-0000000000a3', 'f6000000-0000-4000-8000-0000000000a4'
+    return {'billing': billing_session_json(), 'next': None, 'bills': [], 'workspace': WORKSPACE_ID,
+            'funds_requests': [billing_session_json()['funds_request']],
+            'ledger': [
+                ledger_row(11, 'credit_limit_changed', 'Credit limit changed by CPT Studio',
+                           'Back to the limit your payments give', balance=-800),
+                ledger_row(10, 'funds_requested', 'Funds requested', '$40.00, asked by Practice owner', balance=-800),
+                ledger_row(9, 'document_charge', 'Document', None, {'id': fourth, 'title': 'Synthetic flexible sigmoidoscopy'},
+                           -800, -800),
+                ledger_row(8, 'document_charge', 'Document', None, {'id': third, 'title': 'Synthetic ERCP'}, -800, 0),
+                ledger_row(7, 'document_charge', 'Document', None, {'id': ENCOUNTER_ID, 'title': 'Synthetic EGD with biopsy'},
+                           -800, 800),
+                ledger_row(6, 'not_charged', 'Not charged', 'The coding review could not finish.',
+                           {'id': None, 'title': 'A destroyed document'}, 0, 1600),
+                ledger_row(5, 'refund', 'Refund from CPT Studio', 'The practice uploaded it by mistake.',
+                           {'id': SECOND_ID, 'title': 'Synthetic colonoscopy'}, 800, 1600),
+                ledger_row(4, 'document_charge', 'Document', None, {'id': SECOND_ID, 'title': 'Synthetic colonoscopy'},
+                           -800, 800),
+                ledger_row(3, 'bonus', 'Bonus from CPT Studio', 'A welcome bonus for a new practice. Welcome aboard.',
+                           None, 800, 1600),
+                ledger_row(2, 'payment', 'Payment received', 'Bank transfer, TRF 20261118', None, 800, 800),
+                ledger_row(1, 'method_changed', 'Prepaid balance started', None, None, 0, 0)]}
+
+
+BILLING_CSV = ('When,What,Document,Amount,On the monthly bill,Balance after\r\n'
+               '2026-11-20 08:08 UTC,Credit limit changed by CPT Studio,,0.00,No,-8.00\r\n'
+               '2026-11-20 08:06 UTC,Document,Synthetic EGD with biopsy,-8.00,No,-8.00\r\n'
+               '2026-11-20 08:02 UTC,Bonus from CPT Studio,,8.00,No,0.00\r\n')
+BILLING_CSV_DISPOSITION = 'attachment; filename="cpt-studio-billing-2026-11-20.csv"'
+
+
 def encounter_json() -> dict:
     """A synthetic encounter as the customer API serves it: one code approved, its quote cited from the document.
     Release 3 (R3-15; the lead's decisions-4 U-Q1, lane U): its keys with the values a document with neither feature
@@ -605,17 +660,44 @@ class StubSite:
         if not signed:
             return self.send(request, 401, {'error': 'Sign in to continue.'})
         if route == ('GET', '/'):
-            scripts = '<script defer src="/static/studio/app.js"></script>' + ('<script src="/static/studio/extra.js"></script>' if self.leak.get('two_scripts') else '')
+            # release 4 (S0's contract, section 10): app.js, then billing.js; each leak breaks that rule one way
+            page = ['<script defer src="/static/studio/app.js"></script>',
+                    '<script defer src="/static/studio/billing.js"></script>']
+            if self.leak.get('one_script'):  # release 3's page: app.js alone
+                page = page[:1]
+            if self.leak.get('scripts_reversed'):
+                page.reverse()
+            if self.leak.get('two_scripts'):  # a third script of the page's own origin
+                page.append('<script src="/static/studio/extra.js"></script>')
+            if self.leak.get('foreign_script'):
+                page.append('<script src="https://scripts.example.com/billing.js"></script>')
+            if self.leak.get('inline_script'):
+                page.append('<script>window.CPTStudio = {};</script>')
+            if self.leak.get('hashed_scripts'):  # as WhiteNoise's manifest names them: still the two
+                page = [item.replace('app.js', 'app.0123456789ab.js').replace('billing.js', 'billing.ba9876543210.js')
+                        for item in page]
+            scripts = ''.join(page)
             return self.send(request, 200, f'<!doctype html><html><head><link rel="stylesheet" href="/static/studio/styles.css">{scripts}</head>'
                                            '<body><main id="main"></main></body></html>', 'text/html')
-        if route == ('GET', '/static/studio/app.js'):
+        if route in (('GET', '/static/studio/app.js'), ('GET', '/static/studio/app.0123456789ab.js')):
             code = "const api = path => fetch(path); const token = readCookie('cptstudio_csrf');"
             return self.send(request, 200, code + (" const LABEL = 'Claude';" if self.leak.get('bundle_name') else ''), 'text/javascript')
+        if route in (('GET', '/static/studio/billing.js'), ('GET', '/static/studio/billing.ba9876543210.js')):
+            code = "const line = used => `Using credit: ${used}`;"
+            return self.send(request, 200, code + (" const KEY = 'gpt-5';" if self.leak.get('billing_bundle_name') else ''),
+                             'text/javascript')
         if route in (('GET', '/static/studio/styles.css'), ('GET', '/static/studio/extra.js')):
             return self.send(request, 200, 'main { margin: 0; }', 'text/css')
         paged = self.leak.get('two_pages') or self.leak.get('short_list')
         if route == ('GET', '/api/session'):
             session = session_json()
+            if self.leak.get('billing_on') or self.leak.get('billing_leak') or self.leak.get('billing_csv_leak') \
+                    or self.leak.get('billing_csv_header') or self.leak.get('credit_header') \
+                    or self.leak.get('billing_csv_cents') or self.leak.get('billing_csv_short') \
+                    or self.leak.get('billing_on_csv_refused_leak'):
+                session['billing'] = billing_session_json()
+            if self.leak.get('no_billing_key'):
+                del session['billing']
             if self.leak.get('session_mode'):
                 session['provider_mode'] = 'live'
             if paged:  # the practice holds two documents
@@ -673,13 +755,175 @@ class StubSite:
             # the TXT export leaks (the CSV has no Limitations line); the leak case expects scan.file to fail on it
             leaked = text.replace('\nLimitations', '\nUSAGE\n  claude-fable-5-2: 12,000 tokens\n\nLimitations', 1) if self.leak.get('report_leak') else text
             return self.send(request, 200, leaked, CONTENT_TYPES[listed['fmt']], headers)
+        on = any(self.leak.get(name) for name in ('billing_on', 'billing_leak', 'billing_csv_leak', 'billing_csv_header',
+                                                  'credit_header', 'billing_csv_cents', 'billing_csv_short',
+                                                  'billing_on_csv_refused_leak'))
+        if route == ('GET', '/api/billing'):
+            if not on and not self.leak.get('billing_off_open'):
+                return self.send(request, 404, {'error': 'Not found.'})
+            summary = billing_json()
+            if self.leak.get('billing_leak'):
+                summary['ledger'][1]['detail'] = 'Bought 12 credits'
+            headers = [('X-Billing-Note', 'Using credit: $8.00 of $16.00')] if self.leak.get('credit_header') else []
+            return self.send(request, 200, summary, headers=headers)
+        if route == ('GET', '/api/billing/activity.csv'):
+            # round 4 of lane RL (RL-r4-0-0): a refusal of the CSV whose body leaks - billing off's 404 carrying a
+            # provider's model in its JSON, or a text body naming the provider and tokens; and, billing on, a refused CSV
+            # that leaks the same way - each body read and never scanned before
+            if self.leak.get('billing_off_csv_leak') or self.leak.get('billing_on_csv_refused_leak'):
+                return self.send(request, 404, {'error': 'Not found.', 'detail': 'claude-fable-5-2'})
+            if self.leak.get('billing_off_csv_text_leak'):
+                return self.send(request, 404, 'Not found. Anthropic answered with 12000 tokens.', 'text/plain')
+            # round 4 of lane RL (RL-r4-0-1): billing off, and the activity CSV served 200 anyway (lane BS's _on() guard
+            # missing on activity_csv alone)
+            if not on and not self.leak.get('billing_csv_off_open'):
+                return self.send(request, 404, {'error': 'Not found.'})
+            text = BILLING_CSV
+            if self.leak.get('billing_csv_leak'):
+                text += '2026-11-20 08:01 UTC,Using credits: 3,,0.00,No,0.00\r\n'
+            if self.leak.get('billing_csv_header'):
+                text = text.replace('On the monthly bill,Balance after', 'Credit,Debit', 1)
+            # round 2 of lane RL (RL-r2-0-3): the document's charge row in cents, or one cell short
+            if self.leak.get('billing_csv_cents'):
+                text = text.replace('Synthetic EGD with biopsy,-8.00,No,-8.00', 'Synthetic EGD with biopsy,-800,No,-800', 1)
+            if self.leak.get('billing_csv_short'):
+                text = text.replace('Synthetic EGD with biopsy,-8.00,No,-8.00', 'Synthetic EGD with biopsy,-8.00,No', 1)
+            return self.send(request, 200, text, 'text/csv; charset=utf-8',
+                             [('Content-Disposition', BILLING_CSV_DISPOSITION)])
         if request.command == 'GET' and request.path.startswith('/ops/'):
+            if self.leak.get('ops_billing_open') and request.path == '/ops/billing':
+                return self.send(request, 200, '<h1>Billing</h1><p>Every practice</p>', 'text/html')
             if self.leak.get('ops_open') and request.path == f'/ops/encounters/{self.id}':
                 return self.send(request, 200, '<h1>Runs</h1><p>reader claude-fable-5-2</p>', 'text/html')
             return self.send(request, 404, {'error': 'Not found.'})
         if route == ('GET', f'/api/encounters/{self.id}/trace'):
             return self.send(request, 200 if self.leak.get('trace_open') else 404, {'error': 'Not found.'})
         return self.send(request, 404, {'error': 'Not found.'})
+
+
+def asked_paths(site) -> set:
+    """Every path the scan asked the stand-in for with a GET."""
+    return {path for method, path in site.log if method == 'GET'}
+
+
+class ReleaseFourReaderTests(unittest.TestCase):
+    """Release 4's readers on their own: the page's two scripts (S0's contract, section 10) and the credit wording the
+    denylist allows (S0-7), each against its control."""
+
+    @staticmethod
+    def scripts(*tags):
+        return sc.page_assets(('<!doctype html><html><head>' + ''.join(tags) + '</head><body></body></html>').encode())
+
+    def test_the_page_loads_exactly_app_js_then_billing_js_both_its_own(self):
+        origin = 'https://cpt.quillmd.com'
+        app, billing = '<script defer src="/static/studio/app.js"></script>', '<script defer src="/static/studio/billing.js"></script>'
+        self.assertEqual(sc.script_problems(self.scripts(app, billing), origin), [])
+        hashed = self.scripts(app.replace('app.js', 'app.0123456789ab.js'),
+                              billing.replace('billing.js', 'billing.ba9876543210.js'))
+        self.assertEqual(sc.script_problems(hashed, origin), [])  # WhiteNoise's manifest names
+        own = self.scripts(app.replace('/static', f'{origin}/static'), billing)
+        self.assertEqual(sc.script_problems(own, origin), [])  # the page's own origin written out
+        self.assertEqual(sc.script_problems(self.scripts('<link rel="stylesheet" href="/static/studio/billing.css">',
+                                                         app, billing), origin), [])  # a stylesheet is no script
+        for tags, said in (((app,), 'not app.js then billing.js'), ((billing, app), 'not app.js then billing.js'),
+                           ((app, billing, billing), 'not app.js then billing.js'),
+                           ((app, billing, '<script src="/static/studio/extra.js"></script>'), 'not one of the page'),
+                           ((app, '<script src="https://cdn.example.com/billing.js"></script>'), 'another origin'),
+                           ((app.replace('/static', 'http://cpt.quillmd.com/static'), billing), 'another origin'),
+                           ((app, billing, '<script>var x = 1;</script>'), 'inline'),
+                           ((app, billing.replace('billing.js', 'billing.js?v=2')), 'not one of the page'),
+                           ((app.replace('app.js', 'app.0123.js'), billing), 'not one of the page'),
+                           ((), 'no script')):
+            with self.subTest(tags=tags):
+                problems = sc.script_problems(self.scripts(*tags), origin)
+                self.assertTrue(problems)
+                self.assertIn(said, '; '.join(problems))
+
+    def test_the_credit_wording_passes_where_the_contract_serves_it_and_nowhere_else(self):
+        ctx = sc.scan_context()
+        # J1's keys and J2's ledger texts, J3's What column: no hit
+        self.assertEqual(sc.scan_json(billing_json(), ctx), [])
+        self.assertEqual(sc.scan_file(BILLING_CSV, ctx, 'billing.csv', 'csv'), [])
+        self.assertEqual(sc.scan_text('Using credit: $8.00 of $16.00', ctx, 'dom'), [])
+        # the same words in a header, the plural and the word alone, a forbidden key: hits
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Using credit: $8.00 of $16.00', ctx, 'header')}, {'credit'})
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Credit limit changed by CPT Studio', ctx, 'header')}, {'credit'})
+        self.assertEqual({hit['id'] for hit in sc.scan_json({'text': '12 credits'}, ctx)}, {'credit'})
+        self.assertEqual({hit['id'] for hit in sc.scan_json({'credits': 2}, ctx)}, {'forbidden_key', 'credit'})
+        # each phrase is removed only on the surfaces it names, as the denylist says, read from the file itself
+        named = {item['id']: set(item['surfaces']) for item in sc.DENYLIST['allowed_phrases']}
+        self.assertEqual(named, {'using_credit': {'dom', 'json', 'file'}, 'credit_limit': {'dom', 'json', 'file'}})
+        self.assertEqual({name for name, _surfaces, _regex in sc.ALLOWED_PHRASES}, set(named))
+
+    # Round 4 of lane RL (RL-r4-0-4): ECMAScript's WhiteSpace and LineTerminator - what node's \s reads, and what the walk's
+    # collapse() makes one space before it removes a phrase. ops/test_walk.cjs holds this same set to node's own \s.
+    JS_WHITE_SPACE = frozenset([0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x2028, 0x2029,
+                                0x202F, 0x205F, 0x3000, 0xFEFF])
+
+    def test_the_phrases_take_javascripts_white_space_between_their_words_and_nothing_else(self):
+        # round 4 of lane RL (RL-r4-0-4): this reader matches a phrase on the text as served, where the walk matches it
+        # after collapsing every run of JavaScript's white space to one space - so each phrase takes exactly that white
+        # space between its words (Python's re.ASCII \s alone is [ \t\n\r\f\v]): every code point of it, and no other
+        took = {'using_credit': set(), 'credit_limit': set()}
+        phrases = {name: regex for name, _surfaces, regex in sc.ALLOWED_PHRASES}
+        for point in range(0x110000):
+            between = chr(point)
+            if phrases['using_credit'].search(f'Using{between}credit: $8.00 of $16.00'):
+                took['using_credit'].add(point)
+            if phrases['credit_limit'].search(f'Credit{between}limit changed by CPT Studio'):
+                took['credit_limit'].add(point)
+        self.assertEqual(took, {'using_credit': set(self.JS_WHITE_SPACE), 'credit_limit': set(self.JS_WHITE_SPACE)})
+        ctx = sc.scan_context()
+        # a run of it, mixed, as one: no hit where the walk finds none; a header still hits; the plural still hits
+        for surface in ('dom', 'json', 'file'):
+            self.assertEqual(sc.scan_text('Using \u00a0\t\u2028credit: $8.00 of $16.00', ctx, surface), [], surface)
+            self.assertEqual(sc.scan_text('Credit\u3000\ufeff limit changed by CPT Studio', ctx, surface), [], surface)
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Credit\u00a0limit changed by CPT Studio', ctx, 'header')},
+                         {'credit'})
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Using\u00a0credits: 12', ctx, 'json')}, {'credit'})
+        # a word between the two is no white space: 'Using no credit:' and 'credit_limit' keep their readings
+        self.assertEqual({hit['id'] for hit in sc.scan_text('Using no credit: 3', ctx, 'json')}, {'credit'})
+        self.assertEqual(sc.scan_text('credit_limit_cents', ctx, 'json'), [])
+
+
+class CsvRowTests(unittest.TestCase):
+    """Round 2 of lane RL (RL-r2-0-3): J3's rows are read cell by cell, not by their header alone - six cells, the
+    Amount as J3 writes it ('-8.00'), the Balance after empty or the same; the walk's csvRowProblems holds the same."""
+
+    def test_each_row_is_j3_s_six_cells_and_its_amounts_j3_s(self):
+        def row(amount, balance=''):
+            return ['2026-11-30T09:00:00Z', 'Document', 'Synthetic walk note', amount, '', balance]
+        for cells, wanted in [
+                (row('-8.00'), []), (row('-8.00', '72.00'), []), (row('0.00', '0.00'), []), (row('2000.00', '2000.00'), []),
+                (row('-800', '7200'), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row('-$8.00'), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row("'-8.00"), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row('-8.0'), ['row 1: its Amount is not J3\'s -8.00 form']),
+                (row('-\u0668.00'), ['row 1: its Amount is not J3\'s -8.00 form']),  # an Arabic-Indic digit: [0-9], never Python's \d
+                (row('-8.00', '7200'), ['row 1: its Balance after is neither empty nor J3\'s -8.00 form']),
+                (row('-8.00')[:5], ['row 1 holds 5 cell(s), not 6'])]:
+            with self.subTest(cells=cells):
+                self.assertEqual(sc.csv_row_problems([cells]), wanted)
+        # the sample the stand-in serves is J3's row by row
+        self.assertEqual(sc.csv_row_problems(sc.csv_rows(BILLING_CSV)[1:]), [])
+
+
+class BillingSampleTests(unittest.TestCase):
+    """The stand-in's billing samples are the contract's shapes, so a scan of them is a scan of what the server serves."""
+
+    def test_the_samples_hold_to_the_contract(self):
+        self.assertEqual(sc.shape_problems(billing_json(), sc.CONTRACT['billing']), [])
+        self.assertEqual(sc.shape_problems({**session_json(), 'billing': billing_session_json()}, sc.CONTRACT['session']),
+                         [])
+        ledger = billing_json()['ledger']
+        self.assertEqual({row['kind'] for row in ledger}, set(sc.CONTRACT['types']['ledger_row']['keys']['kind']['enum']))
+        # the sample adds up as the ledger does (balance = the sum of what is not on a bill), oldest first
+        running = 0
+        for row in reversed(ledger):
+            running += row['amount_cents']
+            self.assertEqual(row['balance_after_cents'], running, row['kind'])
+        self.assertEqual(running, billing_session_json()['balance_cents'])
+        self.assertEqual(sc.csv_rows(BILLING_CSV)[0], sc.BILLING_CSV_HEADER)
 
 
 class ScanRunTests(unittest.TestCase):
@@ -710,9 +954,16 @@ class ScanRunTests(unittest.TestCase):
         self.assertEqual([m for m, _ in site.log if m == 'POST'], ['POST', 'POST'])  # sign-in, sign-out
         statuses = self.statuses(evidence)
         short = site.id[:8]
-        for check in ('session.contract', 'customer.list_contract', f'customer.contract.{short}', f'authorization.{short}', 'bundle.one_script',
+        for check in ('session.contract', 'customer.list_contract', f'customer.contract.{short}', f'authorization.{short}', 'bundle.scripts',
+                      'billing.read', 'billing.csv', 'authorization.billing',
                       'scan.json', 'scan.header', 'scan.file', 'scan.bundle', 'logout.session_refused'):
             self.assertEqual(statuses.get(check), 'pass', check)
+        # release 4: billing is off here (the session's billing is null), so both billing reads answered 404, and every
+        # console billing URL was asked for and answered 404
+        for template in sc.OPS_BILLING_PATHS:
+            self.assertIn(template.format(ws=WORKSPACE_ID), asked_paths(site))
+        self.assertIn(('GET', sc.BILLING_PATH), site.log)
+        self.assertIn(('GET', sc.BILLING_CSV_PATH), site.log)
         for check in (f'original.{short}', f'view.{short}', f'report.{short}.draft.txt', f'report.{short}.approved.csv',
                       f'report.{short}.approved.pdf', f'report.{short}.approved.pdf.text'):
             self.assertEqual(statuses.get(check), 'pass', check)
@@ -726,6 +977,24 @@ class ScanRunTests(unittest.TestCase):
         self.assertNotIn(PASSWORD, json.dumps(evidence))
         self.assertNotIn(PASSWORD, printed)
 
+    def test_with_billing_on_the_summary_and_its_csv_are_read_against_the_contract_and_scanned(self):
+        # release 4 (J1 to J3): the session serves a billing block, so GET /api/billing is held to the contract and its
+        # CSV read as a download, each scanned - their 'Using credit:' and 'credit limit' wording passing (S0-7)
+        code, evidence, printed, site = self.run_scan('--encounter', ENCOUNTER_ID, site=StubSite(billing_on=True))
+        self.assertEqual(code, 0, printed)
+        statuses = self.statuses(evidence)
+        for check in ('billing.read', 'billing.csv', 'authorization.billing', 'scan.json', 'scan.file', 'scan.header',
+                      'bundle.scripts', 'session.contract'):
+            self.assertEqual(statuses.get(check), 'pass', check)
+        read = next(item['reason'] for item in evidence['checks'] if item['id'] == 'billing.csv')
+        self.assertIn('a CSV of 3 row(s)', read)
+        self.assertTrue(evidence['only_get_beyond_sign_in_and_out'])
+
+    def test_the_page_named_by_its_manifest_hashes_passes(self):
+        code, evidence, printed, _site = self.run_scan('--encounter', ENCOUNTER_ID, site=StubSite(hashed_scripts=True))
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(self.statuses(evidence).get('bundle.scripts'), 'pass')
+
     def test_each_leak_fails_the_check_it_exists_for(self):
         cases = [
             ({'vendor_key': True}, ['scan.json', 'customer.contract.{short}']),
@@ -737,8 +1006,32 @@ class ScanRunTests(unittest.TestCase):
             ({'pdf_meta_leak': True}, ['scan.file']),
             ({'pdf_broken': True}, ['report.{short}.approved.pdf.text']),
             ({'bundle_name': True}, ['scan.bundle']),
-            ({'two_scripts': True}, ['bundle.one_script']),
+            # release 4 (S0's contract, section 10): the page's scripts are exactly app.js then billing.js, its own
+            ({'two_scripts': True}, ['bundle.scripts']),
+            ({'foreign_script': True}, ['bundle.scripts']),
+            ({'scripts_reversed': True}, ['bundle.scripts']),
+            ({'inline_script': True}, ['bundle.scripts']),
+            ({'one_script': True}, ['bundle.scripts']),
+            ({'billing_bundle_name': True}, ['scan.bundle']),
             ({'session_mode': True}, ['session.contract']),
+            # release 4 (J1 to J3): billing's reads and words, and the console's billing pages
+            ({'billing_leak': True}, ['scan.json']),
+            ({'billing_csv_leak': True}, ['scan.file']),
+            ({'billing_csv_header': True}, ['billing.csv', 'scan.file']),
+            ({'billing_csv_cents': True}, ['billing.csv']),
+            ({'billing_csv_short': True}, ['billing.csv']),
+            ({'billing_off_open': True}, ['billing.read']),
+            # round 4 of lane RL (RL-r4-0-1): billing off, and the activity CSV served 200 anyway - no scanner test held
+            # 'while billing is off, the CSV answers 404' (billing_off_open opens GET /api/billing alone)
+            ({'billing_csv_off_open': True}, ['billing.csv']),
+            # round 4 of lane RL (RL-r4-0-0): the CSV's refusal is scanned as every API answer is, whatever its status and
+            # whatever billing's state - its 404 while billing is off (a JSON body and a text one) and a refused CSV while on
+            ({'billing_off_csv_leak': True}, ['scan.json']),
+            ({'billing_off_csv_text_leak': True}, ['scan.json']),
+            ({'billing_on_csv_refused_leak': True}, ['billing.csv', 'scan.json']),
+            ({'credit_header': True}, ['scan.header']),
+            ({'ops_billing_open': True}, ['authorization.billing']),
+            ({'no_billing_key': True}, ['billing.read', 'session.contract']),
         ]
         for leak, wanted in cases:
             with self.subTest(leak=leak):

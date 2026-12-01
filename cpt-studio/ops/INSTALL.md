@@ -86,7 +86,7 @@ directory. Exit 0 = done; 1 = refused or failed (the receipt says which and why)
 | 3 | `image` | — | builds `cpt-studio:<sha12>` |
 | 4 | `db` | — | network, two volumes, database container; release 1: an existing container's memory and swap set to 512m/512m in place (`docker update`, no restart) when its peak allows, and its statement logging set (`ALTER SYSTEM`, a reload, no restart) |
 | 4a | `converter` | — | `cpt-studio-converter` and its volume from this revision's image (release 1, A7): started, kept, or replaced; before `app` |
-| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
+| 5 | `app` | `--coding-mode live --authorization-ref docs/foundation/rulings/2026-10-23-cpt-studio-gi.md` (or `--coding-mode disabled`) and `--billing enforce` (or `record` or `off`; release 4, **Release 4's billing**: always explicit too, refused when not given): the Fable coder's mode, always explicit (`CPT_STUDIO_CODING_MODE`; live needs `--authorization-ref` and `/etc/cpt-studio/anthropic-credentials.env`, mounted read-only into the worker alone); Corti, the participants and the interpreter are started disabled, and their arguments are a `switch-back`'s alone | migrations; web and worker containers - on a served site blue/green: the incoming web on the idle port, the worker handed over, the vhost's upstream switched (`nginx -t`, a graceful reload: the two `sudo -n` commands), the old web drained and stopped, an availability record of the public `/health/` in the receipt |
 | 6 | `reference` | `--pfs-zip <abs> --pfs-retrieved-at <ISO> --mue-zip <abs> --mue-retrieved-at <ISO>` | reference copies in the files volume; two `ReferenceSource` imports |
 | 6a | `icd10cm` | `--icd10cm-<release>-zip <abs> --icd10cm-<release>-retrieved-at <ISO>` for every release of `ICD10CM_FILES`, `<release>` its version in lower case: `fy2026-october`, `fy2026-april`, `fy2027` | the official ICD-10-CM lists (release 3, R3-4), after `app` (migration 0022, checked by `migrate --check`): each pinned archive copied into the files volume (`reference/<sha256>.zip`) and imported (`DiagnosisRelease`, `DiagnosisCode`, one `reference.icd10cm_imported` SecurityEvent per release; 294,775 rows on a first run, none on a rerun); the read-back's lines in the receipt (**The ICD-10-CM lists**, below) |
 | 7 | `passages` | — | each committed `studio/reference/data/` file imported (`PassageSource`, `ReferencePassage`); idempotent |
@@ -215,12 +215,42 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   with no database default, and one the index holds - is set
   (`condition=Q(<column>__isnull=False)`: an older pair never writes that
   column, so its rows hold NULL there and stay outside the index, and none of
-  its writes is refused); a constraint on a new table; SQL
-  that only sets column defaults. Anything else (a removed, renamed or altered
-  column or table, a constraint or any other unique index on an existing table,
+  its writes is refused); a constraint on a new table; SQL each statement of
+  which is exactly one `ALTER TABLE ... ALTER COLUMN ... SET DEFAULT` of a
+  literal - a quoted string (a quote in it doubled, no backslash or semicolon;
+  optionally cast, as `'{}'::jsonb`), a number, `true` or `false` - with at
+  most one closing semicolon: PostgreSQL runs every statement of a `RunSQL`
+  string and every action of one `ALTER TABLE`, and a NULL default is none for
+  a NOT NULL column, so a statement after the default or a second action read
+  safe while the server deleted rows, or dropped a column or the very default
+  the column was credited with, and a NULL default read as a default for a
+  NOT NULL column, whose older pair's inserts the server then refuses (round 5
+  of lane RL, RL-r5-1-1; the rule had read only a statement's first words).
+  Anything else (a removed, renamed or altered column or table, a constraint
+  or any other unique index on an existing table,
   an index of a class the check does not read, `RunPython`, other SQL, a form
   the check does not read, a file in the migrations directory that is not a
-  migration) is refused. The receipt records each checked migration and why it
+  migration) is refused. A file of any shape but the plain one `makemigrations`
+  writes - imports, then one `class Migration(migrations.Migration)` whose body
+  is plain assignments of one name each, every value but `operations`' a
+  literal, each operation called by its own name in `django.db.migrations`,
+  then nothing - is such a form, and is refused before any operation is read:
+  Django runs whatever the module leaves in `Migration.operations`, and a
+  statement the check passed over (`operations += [...]` in the class,
+  `Migration.operations.append(...)` after it, an operation imported under
+  another's name) let a removed or added column of an existing table, or a
+  data migration, through unjudged (round 4 of lane RL, RL-r4-0-2). An import
+  after the class is such a form too: the class body runs with the names bound
+  before it, so an operation imported under another's name before the class
+  and imported again by its own name after it read as itself while Django ran
+  the other - a column removed, a table deleted, a data migration (round 5,
+  RL-r5-0-0 and RL-r5-1-0). So is an assignment expression anywhere in the
+  file: in one operation's argument, `(AddField := migrations.RemoveField)`
+  makes the next `AddField(...)` a `RemoveField` (round 5, RL-r5-0-1). An
+  argument's value is read as data, never run: what a call written in one
+  would do at import - `vars().update(...)` rebinding a later operation's name
+  among it - is not seen, nor what an imported module's own code does. The
+  receipt records each checked migration and why it
   passed. 0016 (the Fable coding build) passes: four new tables -
   `CodingRound` (its two nullable columns of the converted Word view among
   them), `CodingAnswer`, `CodeDecision` and `ExportArtifact` - and a constraint
@@ -1282,8 +1312,8 @@ declaration.**
 4. **The phases**, as for any new revision (**Reinstalling a new revision**),
    with `converter` before `app`, which refuses until a healthy converter of
    this revision runs: `preflight`, `image`, `converter`, `app` in the running
-   pair's coding mode (on the live site `--coding-mode live --authorization-ref
-   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md`) and under the door's
+   pair's coding mode and billing mode (on the live site `--coding-mode live --authorization-ref
+   docs/foundation/rulings/2026-10-23-cpt-studio-gi.md --billing enforce`) and under the door's
    ceiling (**Invocation**), `passages`, `license-note`, `verify`. `app` is the blue/green switch: nobody is signed
    out, a tab open across it is asked to reload, and coding pauses while the
    worker is handed over.
@@ -1335,6 +1365,169 @@ settings' slugs equal to `provision`'s and to the installer's names, and `all`
 equal to none of them). `cptstudio/settings.py`'s own default stays
 `gastroenterology`, release 2's behaviour (D-X-41).
 
+## Release 4's billing (the lead's R4-1 to R4-6; lane S0's contract, sections 0, 9 and 10)
+
+Release 4 charges a flat price a document - $8.00, once, when the document's
+first coding review finishes (R4-2) - from a prepaid balance that may go below
+zero down to the practice's credit limit (R4-3), or on a monthly bill (R4-4).
+There is no payment company (D478, R4-5): no card, key, checkout page or
+webhook, so the `secrets` phase copies nothing new, no credentials file is
+mounted for billing, and there is no `--payment-mode`. An operator records a
+payment on the admin host's console; a practice's owner asks to add funds.
+
+**The mode is the `app` phase's `--billing`**, written by `runtime_env` into the
+web and the worker that phase starts (the incoming web of a blue/green switch
+and the new worker, or both of a swap), beside the price:
+
+| environment | written | allowed |
+|---|---|---|
+| `CPT_STUDIO_BILLING` | `--billing`, always named (`app` refuses without it) | `off` (release 3's behaviour byte for byte: no billing row written, nothing refused for money, every hook reads nothing); `record` (every row written, nothing refused); `enforce` (also the refusals: uploads, and retries of documents not yet charged, pause when what is available cannot pay for one more document, or when a monthly bill is 15 days past its due date) |
+| `CPT_STUDIO_DOCUMENT_PRICE_CENTS` | the revision's `cptstudio/settings.py` default, read with `ast` (`billing_figures`, as the coder's two figures are); a switch-back's earlier pair with billing on: its own revision's (below) | whole US cents, at least 1 |
+
+Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
+`cptstudio/settings.py`'s default stays `off`, so every pin holds on every head.
+
+- **`app` always names `--billing`**, as it names `--coding-mode` (the plan's
+  R4-16; round 1 of lane RL, RL-r1-0-4): an `app` line without it - release 3's
+  copied, or a re-run that leaves it out - is refused before anything runs,
+  so an enforcing pair is never restarted with billing off unnoticed (verify,
+  the walk and the scan stay green with billing off). Every re-run of `app`
+  this file prescribes - a recovery's, a key rotation's, a restore's, coming
+  back to a revision, a feature change - gives the mode the serving pair runs:
+  its last `app` receipt's `billing.mode`, which `preflight` reports
+  (`serving_billing`). The receipt still says whether it was given
+  (`billing.given`: always true through the command line), and the release's
+  declaration names the mode its post-check holds both containers to.
+- **Every other container runs billing `off`**: every one-shot of the app image
+  (the migrate, the dispose step, `manage`, every in-image script). The two
+  exceptions: `manage billing-grant` (below), whose one-shot is given the
+  serving pair's own mode, and a `switch-back`'s earlier pair, which is given
+  the `--billing` the switch-back names - the previous pair's, as its own `app`
+  gave it (round 1 of lane RL, RL-r1-0-7). Not given, it is `off`: release 3's
+  pair reads no billing setting, so a switch-back to release 3 leaves it out. A
+  release-4 pair should be given the mode its own `app` gave it (its `app`
+  receipt's `billing.mode`); a mode other than `off` for a revision whose tree
+  has no `studio/billing.py` is refused before anything starts, so the receipt
+  never names a mode the pair cannot run. With billing on, the earlier pair
+  is given its own revision's price, never this revision's (round 3 of lane
+  RL, RL-r3-0-2): it is read from that revision's `cptstudio/settings.py`
+  with `ast` (`revision_billing_figures`, `git show` of its tree, nothing
+  imported or run) before anything starts, and a revision whose price cannot
+  be read is refused with nothing started or stopped. This revision's price
+  would reach it - its settings read `CPT_STUDIO_DOCUMENT_PRICE_CENTS` before
+  their own default - and its uploads would be stored, and charged, at a
+  price that revision never gave them. With billing `off` the pair is given
+  this revision's price, which nothing reads while billing is off. The
+  switch-back's receipt records `billing` as an `app` receipt does (`mode`,
+  `given`, `env` - the price the pair was started with), in a success and in
+  a failure from B2 on, and its summary names a mode other than `off`.
+- **The price changes only with the revision**, as the coder's figures do: it is
+  no argument, and no file on the host holds it; each pair runs at its own
+  revision's (a switch-back's earlier pair too, above). The price in force at
+  upload is stored on the document and is the price charged (R4-2). The credit
+  tiers and the money terms are constants of the release (S0-2), which no
+  container is given.
+- **The receipt**: `app` records `billing` - `mode`, `given` (whether
+  `--billing` was named) and `env` (the two variables as its pair was started
+  with them) - in the receipt of a success and in that of a failure once the new
+  pair runs; a blue/green switch that fails from S1 on records the same `env`
+  under `billing` beside release 3's `features`. Its summary names the mode
+  (`...(coding live, effort high); billing enforce; ...`).
+- **`preflight` and `verify` report the serving pair's billing**
+  (`serving_billing`, `container_billing`): each container's two variables as it
+  was started with them, read from its `Config.Env` by name alone - the
+  env-file's secrets are there too, and no other value is ever read. `verify`
+  refuses a pair whose web and worker were started with different settings
+  (`pair_billing_problem`); a pair that names none, release 3's, is no
+  difference.
+- **Migration 0029** (lane BC's `studio/migrations/0029_r4_billing.py`) creates
+  billing's tables and their constraints and indexes only - what the image
+  phase's gate reads safe - and changes no existing table, so release 3 serves
+  beside them unchanged (`ops/test_install_harness2.py` reads its verdict).
+
+### `manage billing-grant`: test money for a synthetic practice
+
+One bonus into one practice's balance (the plan's R4-18, read with the lead's
+R4-5): the walk's practice and every open synthetic practice named in the
+release's declaration. A new prepaid practice may already upload two documents
+on its $16.00 credit limit (R4-3); a grant is what keeps the walk's practice
+funded across installs.
+
+    bash scripts/run-ruled-mutation.sh --declaration <committed declaration> -- \
+        python3 -B cpt-studio/ops/install.py --phase manage --revision <sha> --receipts <dir> \
+        --command billing-grant --workspace-id <uuid> --amount-cents <800|1600|4000|8000> \
+        --bonus-reason <review_failed|service_down|welcome|goodwill> --reason-file <file> --by <person>
+
+- **Approved by the committed declaration**: the run refuses, nothing run,
+  unless the declaration it is bound to has the line
+  `Approved: --billing-grant <workspace-id> <amount-cents>` (or the same in
+  backticks), naming the grant nowhere else - as a re-grant of an operator is
+  approved (`declaration_names`).
+- **One of the bonus amounts and its reasons**, as an operator's bonus in the
+  console (lane S0's contract, P2: `BONUS_AMOUNTS`, `BONUS_REASONS`); anything
+  else is refused before anything runs.
+- **Only into a balance billing reads**: the serving web and worker must run
+  billing `record` or `enforce`, in one mode (`serving_billing`), which the
+  grant's one-shot is given; `off`, two modes or no pair refuses, nothing run.
+- **Once per approval line**: the command is given a nonce, uuid5 of what the
+  approval line names - the declaration's repository path, the practice and
+  the amount (`billing_grant_nonce`) - and never of what it does not: not the
+  declaration's commit (an amendment moves it while the line stays) nor the
+  bonus reason (the line names none). Lane BC's ledger keeps one row a nonce
+  (`idem_key` `nonce:<uuid>`), so the act run again writes no second bonus.
+  With the same reason (after an amendment of the declaration too) the
+  command answers `1 already granted by this reference` and exits 0. With
+  another reason it refuses (`This grant reference already granted a
+  practice another amount, reason or note; nothing was granted.`, exit 1:
+  lane BC's writer refuses a key reused for another act, and lane BS's
+  command checks the row it is answered with), and the phase fails,
+  `manage billing_grant failed (exit 1)`, with nothing granted (round 3 of
+  lane RL, RL-r3-0-3). Either way the first run's reason is the one the
+  practice reads. A line in
+  another declaration is another grant: renaming the declaration's file
+  (`git mv`) makes it a new one, so an approved line is never moved to a new
+  path to run it twice.
+- The command line it runs is lane BS's command's own: `manage billing_grant
+  --workspace <uuid> --amount-cents <n> --bonus-reason <key> --grant-ref
+  "R4 grant <nonce>" --reason-file /run/cpt-manage/reason --by <person>`. The
+  reference (45 characters) is one the command's reference rule keeps (at most
+  60 letters, digits, spaces and `. _ : / # -`, with a digit), and the command
+  reads it case and spaces aside (lane BS's round 3, BS-r3-1-3: upper case,
+  every space removed) and keys the practice's bonus by that one spelling, so
+  the approval line still fixes the bonus. The console's Requested by, the
+  act's SecurityEvent and the command's output show that spelling, with the
+  nonce upper-cased: "Ruled act R4GRANT<NONCE>" as who asked. The receipt
+  keeps the reference as given, with the nonce in lower case (round 4 of lane
+  RL, RL-r4-0-6: this said the console shows "Ruled act R4 grant <nonce>",
+  which lane BS's command no longer writes). The declaration and
+  its commit stay in the receipt (the door), never on the command line.
+  `ops/test_install_release4.py` parses the line with the command's own
+  arguments (read from its source) once lane BS's file is on the branch. The
+  receipt keeps `grant` (the practice, the amount, the reason, the nonce, the
+  reference, the mode), the reason's sha256 and size, the exit code and the
+  log, never the reason's text.
+
+### The vhost admits billing's routes as it is
+
+Release 4 changes nothing under `deploy/nginx/` (the plan's R4-10). Every new
+route - `GET /api/billing`, `GET /api/billing/activity.csv`, `POST
+/api/billing/funds-request`, `POST /api/billing/method`, the console's `GET
+/ops/billing`, `/ops/billing/export.csv`, `/ops/billing/<workspace>` and
+`/ops/spending/export.csv`, and its five `POST /ops/billing/<workspace>/...`
+acts - is served by the one proxied location (`location /`): a body of at most
+64 KiB (each billing POST is a small JSON or form body, as a decision's is), a
+POST counted in the write zone (`cpt_write`, 5 a second per client) and every
+request in the site-wide zone (`cpt_all`), no other zone.
+`ops/test_install_release4.py` reads the vhost's own locations and maps to hold
+it.
+
+### Switching back
+
+A switch-back to release 3 leaves billing's tables as they are; release 3
+reads none of them. Its uploads write no billable document, so they are never
+charged; a round of a billable document that finishes during it is settled by
+lane BC's sweep once release 4 serves again (the plan's section 6.6).
+
 ## Switching back (post-success rollback without interruption)
 
 Run `preflight` again right before `switch-back` (as before any `app`): the
@@ -1362,7 +1555,7 @@ the owner's path is a fix forward (a revision with disposal, by its `app`). A
 `switch-back` to a revision that has disposal is not affected.
 
 `--phase switch-back --provider-mode <mode> [--astra-mode …] [--fable-mode …]
-[--interpreter-mode …] [--coding-mode …] [--authorization-ref …]` runs under this
+[--interpreter-mode …] [--coding-mode …] [--billing …] [--authorization-ref …]` runs under this
 revision's declaration and installer
 (an older installer cannot switch: `check_tree` binds a phase to its own
 revision) and returns to the pair this revision's last successful `app`
@@ -2020,7 +2213,7 @@ recomputes every state.
   specialty is provisioned with `manage provision` directly.
 - Rotating the coder's key: the owner replaces its source; remove
   `/etc/cpt-studio/anthropic-credentials.env` by hand (root), run `secrets`,
-  which copies the new source, then `app` with the same `--coding-mode`: the
+  which copies the new source, then `app` with the same `--coding-mode` and `--billing`: the
   running worker's mount holds the file it was started with. `secrets` refuses a
   copy that differs from its source rather than replace it.
 - A staged `.anthropic-credentials.env.new` in `/etc/cpt-studio/` from an
@@ -2203,7 +2396,7 @@ serves both kinds of host (refutation round 3, installer-0):
    revision must have disposal); with no pair at all the replay runs too,
    since nothing serves.
 5. Start a pair. On the serving host rerun `app` with the `--coding-mode` (and
-   `--authorization-ref`) it was installed with - with its web stopped, `app`
+   `--authorization-ref`) and the `--billing` it was installed with - with its web stopped, `app`
    replaces the pair on the port the vhost names - or start the stopped pair
    as root: `docker start cpt-studio-web cpt-studio-worker`. On a fresh
    server, `app`, and only then `http-vhost`, `cert` and `ingress`, in that
@@ -2214,7 +2407,7 @@ serves both kinds of host (refutation round 3, installer-0):
 A backup from before this revision's migrations (the dump taken before an
 install) is replayed onto only once it is migrated, and only `app` migrates:
 `migrate --check` refuses the replay until then. Run that `app` with
-`--coding-mode disabled`, so its worker sends nothing, then stop the pair at
+`--coding-mode disabled`, so its worker sends nothing (and the `--billing` the site runs), then stop the pair at
 once as in step 1 and go on from step 3; on the serving host its web serves
 the restored copy in between (**Known limits**). The ledger's MAC is keyed by the
 application's `CPT_STUDIO_SECRET_KEY` (`/etc/cpt-studio/app.env`), so a restore

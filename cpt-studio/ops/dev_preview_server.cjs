@@ -74,6 +74,21 @@
 // played document accepts plays one more coding review, numbered one higher than the one the page showed, as the send's
 // 201 answer says - and so does the automatic round - so a second send is round 3, never round 2 again (decisions-3,
 // M-Q5).
+// Release 4 (lane S0's contract, J1 to J5 and section 10; lane RL): billing.js and billing.css are served as the page's
+// other two files are. Billing is off - release 3's behaviour (G1): the session's billing null, and every billing route
+// 404 {"error": "Not found."} - unless the request names a state with "X-Preview-Billing: <state>" (BILLING_STATES:
+// prepaid, low, paused, monthly, overdue). Then the session's billing block, in GET /api/session and in the shell's
+// data-session-json alike, is that state's figures, frozen here and made to add up as the server's would (the mock
+// computes no figure: the page draws the server's, CONTRACT section D); GET /api/billing answers its summary and its
+// ledger (the charges naming the fixtures' first documents, never the id an upload here is given), GET
+// /api/billing/activity.csv its CSV; a document uploaded while a state is asked for is that practice's: once its first
+// round has settled, its charge (written done) or its not-charged row (failed, stopped) leads that state's ledger and CSV
+// (round 1 of lane RL, RL-r1-0-3: so the walk's billing steps run against the preview in a browser); POST
+// /api/billing/funds-request and /api/billing/method answer as J4 and J5 say - an owner's 201 or 200 (the same
+// client_key from the same session again answers the same request, 200, and nothing changes), a non-owner's 403, an
+// amount's 400, a monthly practice's or the same method's 409 - and change no state: the next read is the state's own
+// again. "X-Preview-Session: owner" serves the reviewer fixture's session as an owner's (role owner, team managed), so
+// the owner's acts show; billing's can_act follows it.
 
 const http = require('node:http');
 const fs = require('node:fs');
@@ -92,7 +107,9 @@ const MAX_BODY = 16 * 1024 * 1024;
 const MAX_ANSWER_CHARS = 2000;
 const CSRF = crypto.randomBytes(16).toString('hex');
 const STATIC_TYPES = { 'styles.css': 'text/css; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8', 'session_news.js': 'text/javascript; charset=utf-8',
-  'favicon.svg': 'image/svg+xml' };
+  'favicon.svg': 'image/svg+xml',
+  // release 4 (lane S0's contract, section 10): the page's second script and its stylesheet (lane CB's files)
+  'billing.js': 'text/javascript; charset=utf-8', 'billing.css': 'text/css; charset=utf-8' };
 // The PDF library the review page loads for a PDF view (studio/static/studio/lib/): exactly the files its manifest lists,
 // served with exactly the headers the site sends for them (Django and WhiteNoise, through studio.access.
 // SecurityHeadersMiddleware, which wraps WhiteNoise: tests/test_frontend.py holds the two equal), so a local check sees
@@ -444,6 +461,184 @@ const plays = new Map();
 const reports = new Map();
 const flags = { outdated: false, offline: false, unrecorded: false, release3: false, hold: false };
 const NOT_RECORDED = 'This could not be recorded, so nothing was shown.';  // studio/read_audit.py's, word for word
+
+// --- release 4: billing (lane S0's contract, J1 to J5) ------------------------------------------------------------------
+
+const BILLING_OFF = { error: 'Not found.' };
+const BILLING_CSV_HEADER = 'When,What,Document,Amount,On the monthly bill,Balance after';
+// the sentences this mock answers with; the page shows whatever the server serves (lane BS's own may differ but for J4's)
+const FUNDS_ONLY_OWNERS = "Only your practice's owners can add funds.";
+const FUNDS_AMOUNT = 'Give an amount between $8 and $2,000, a multiple of $8.';
+const FUNDS_MONTHLY = 'Your practice pays as you go, so there is no balance to add funds to.';
+const METHOD_ONLY_OWNERS = "Only your practice's owners can change how it pays.";
+const METHOD_UNKNOWN = 'Choose a prepaid balance or pay as you go.';
+const METHOD_SAME = 'That is already how your practice pays.';
+const METHOD_DONE = { monthly: 'Your method is now pay as you go.', prepaid: 'Your method is now a prepaid balance.' };
+const BILLING_PRICE = 800;
+const FUNDS_MIN = 800;
+const FUNDS_MAX = 200000;
+const billingRequests = new Map();  // '<session> <client_key>' -> the funds request it made (J4: the same key, the same)
+// round 1 of lane RL (RL-r1-0-3): each document uploaded here while a billing state was asked for -> {state, settled}:
+// its first round, once settled (settled: its phase, when and its title, kept from then on), is that practice's charge
+// (or its not-charged row) in GET /api/billing and its CSV
+const billingUploads = new Map();
+
+// A ledger row as J2 serves it; `document` names a fixture's document (its id and title) or none.
+function ledgerRow(number, kind, text, amount, balance, { detail = null, document = null, bill = null } = {}) {
+  return { id: `fb000000-0000-4000-8000-0000000000${String(number).padStart(2, '0')}`,
+    at: `2026-11-2${Math.min(number, 9)}T09:${String(number).padStart(2, '0')}:00Z`, kind, text, detail, document,
+    amount_cents: amount, on_bill: bill !== null, bill_period: bill, balance_after_cents: bill === null ? balance : null };
+}
+
+// The frozen states. Each adds up as the contract's figures do (J1: available = balance - held + credit limit, documents
+// left = floor(max(available, 0) / price), credit used = max(0, held - balance)); a bill's dates are its month's last day
+// plus 15 and 30 days (section 9). Built once the fixtures are read, so a charge names a fixture's document - never the
+// one every upload here is given (encounter-reading.json's id): a frozen charge naming it would be read as the upload's
+// own (round 1 of lane RL, RL-r1-0-3: billing.charge.once passed with no upload charged).
+let billingStatesBuilt = null;
+function billingStates() {
+  if (billingStatesBuilt) return billingStatesBuilt;
+  const rows = fixtures.encounters.encounters.filter(row => row.id !== fixtures.reading.id);
+  const doc = index => ({ id: rows[index % rows.length].id, title: rows[index % rows.length].title });
+  const november = { period: '2026-11-01', documents: 2, amount_cents: 1600, paid_cents: 0, state: 'open', due_on: '2026-12-15', pauses_on: '2026-12-30' };
+  const october = { period: '2026-10-01', documents: 3, amount_cents: 2400, paid_cents: 0, state: 'overdue', due_on: '2026-11-15', pauses_on: '2026-11-30' };
+  const started = ledgerRow(1, 'method_changed', 'Prepaid balance started', 0, 0);
+  const welcome = (amount, balance) => ledgerRow(2, 'bonus', 'Bonus from CPT Studio', amount, balance, { detail: 'A welcome bonus for a new practice' });
+  const charge = (number, index, balance) => ledgerRow(number, 'document_charge', 'Document', -BILLING_PRICE, balance, { document: doc(index) });
+  const monthly = ledgerRow(1, 'method_changed', 'Pay as you go started', 0, 0);
+  const block = figures => ({ method: 'prepaid', price_cents: BILLING_PRICE, held_cents: 0, credit_limit_cents: 1600, paused: null,
+    can_upload: true, can_act: false, bill: null, unpaid_bill: null, funds_request: null, ...figures });
+  billingStatesBuilt = {
+    prepaid: { session: block({ balance_cents: 7200, credit_used_cents: 0, available_cents: 8800, documents_left: 11, state: 'ok' }),
+      ledger: [charge(3, 0, 7200), welcome(8000, 8000), started] },
+    low: { session: block({ balance_cents: 0, held_cents: 800, credit_used_cents: 800, available_cents: 800, documents_left: 1, state: 'low' }),
+      ledger: [charge(3, 0, 0), welcome(800, 800), started] },
+    paused: { session: block({ balance_cents: -1600, credit_used_cents: 1600, available_cents: 0, documents_left: 0, state: 'paused',
+      paused: 'funds', can_upload: false }), ledger: [charge(5, 2, -1600), charge(4, 1, -800), charge(3, 0, 0), welcome(800, 800), started] },
+    monthly: { session: block({ method: 'monthly', balance_cents: 0, credit_limit_cents: 0, credit_used_cents: 0, available_cents: null,
+      documents_left: null, state: 'ok', bill: november }),
+    ledger: [ledgerRow(3, 'document_charge', 'Document', -BILLING_PRICE, null, { document: doc(1), bill: '2026-11-01' }),
+      ledgerRow(2, 'document_charge', 'Document', -BILLING_PRICE, null, { document: doc(0), bill: '2026-11-01' }), monthly] },
+    overdue: { session: block({ method: 'monthly', balance_cents: 0, credit_limit_cents: 0, credit_used_cents: 0, available_cents: null,
+      documents_left: null, state: 'paused', paused: 'bill_overdue', can_upload: false, bill: november, unpaid_bill: october }),
+    ledger: [ledgerRow(2, 'document_charge', 'Document', -BILLING_PRICE, null, { document: doc(0), bill: '2026-11-01' }), monthly] },
+  };
+  return billingStatesBuilt;
+}
+
+// The state a request names ("X-Preview-Billing: <state>"), or null: billing off.
+function billingStateOf(req) {
+  const name = String(req.headers['x-preview-billing'] || '');
+  return Object.hasOwn(billingStates(), name) ? name : null;
+}
+
+// The session a request is served: the agent's, an owner's (the reviewer fixture as an owner's), or the reviewer's;
+// with the billing block of the state it names (can_act for an owner), or null.
+function sessionFor(req) {
+  const asked = req.headers['x-preview-session'];
+  const base = asked === 'agent' ? fixtures.agent : fixtures.session;
+  const owner = asked === 'owner';
+  const state = billingStateOf(req);
+  const billing = state === null ? null : { ...billingStates()[state].session, can_act: owner };
+  return { ...base, ...(owner ? { role: 'owner', can_review: true, can_manage_team: true } : {}), billing };
+}
+
+// Whole cents as dollars, sign first, two decimals - integer arithmetic only: J3's '-8.00' (no separator, so a
+// spreadsheet reads the number), and with `grouped` a sentence's '2,000.00'.
+function dollars(cents, grouped = false) {
+  if (!Number.isSafeInteger(cents)) throw new Error(`not a whole number of cents: ${cents}`);
+  const whole = String(Math.floor(Math.abs(cents) / 100));
+  return `${cents < 0 ? '-' : ''}${grouped ? whole.replace(/\B(?=(\d{3})+$)/g, ',') : whole}.${String(Math.abs(cents) % 100).padStart(2, '0')}`;
+}
+
+// J3: the activity as a CSV, its amounts in dollars with a sign, never Credit or Debit.
+function billingCsv(ledger) {
+  const cell = value => (/[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+  const lines = ledger.map(row => [row.at.replace('T', ' ').replace(/:00Z$/, ' UTC'), row.text, row.document?.title || '',
+    dollars(row.amount_cents), row.on_bill ? 'Yes' : 'No', row.balance_after_cents === null ? '' : dollars(row.balance_after_cents)].map(cell).join(','));
+  return `${[BILLING_CSV_HEADER, ...lines].join('\r\n')}\r\n`;
+}
+
+// The rows the server writes for the documents a state's practice uploaded here (the lead's R4-2; round 1 of lane RL,
+// RL-r1-0-3), newest first, each once its first round has settled - the document read as it stands, never moved on by
+// this read: a charge of the price naming the document (its id and title) when that round was written done, on the
+// month's bill for a monthly practice; a not-charged row when it failed or was stopped; nothing while it runs. The first
+// settled round is kept, so a later round (an answers send, the automatic round) leaves the row as it was: later rounds
+// are free. The mock moves no figure (the session's block stays the state's own), so these rows carry no balance after
+// them.
+function uploadLedgerRows(state) {
+  const rows = [];
+  for (const [id, upload] of billingUploads) {
+    if (upload.state !== state) continue;
+    if (!upload.settled) {
+      const doc = encounterFor(id);
+      const phase = doc?.progress?.phase;
+      if (phase === 'done' || phase === 'failed' || phase === 'stopped') {
+        upload.settled = { phase, at: doc.progress.finished_at || doc.updated_at, title: doc.title };
+      }
+    }
+    if (!upload.settled) continue;
+    const { phase, at, title } = upload.settled;
+    const charged = phase === 'done';
+    const monthly = billingStates()[state].session.method === 'monthly';
+    rows.push({ id: `fb000000-0000-4000-8000-0000000001${String(rows.length).padStart(2, '0')}`, at,
+      kind: charged ? 'document_charge' : 'not_charged', text: charged ? 'Document' : 'Not charged',
+      detail: charged ? null : `The coding review ${phase === 'failed' ? 'could not finish' : 'was stopped'}.`,
+      document: { id, title }, amount_cents: charged ? -BILLING_PRICE : 0, on_bill: charged && monthly,
+      bill_period: charged && monthly ? '2026-11-01' : null, balance_after_cents: null });
+  }
+  return rows.reverse();
+}
+
+// The billing routes (J2 to J5): a 404 while billing is off, else the state's answers - its ledger the rows of this
+// preview's uploads (uploadLedgerRows) before the state's frozen ones.
+async function handleBilling(req, res, route, session) {
+  const state = billingStateOf(req);
+  if (state === null) return json(res, 404, BILLING_OFF);
+  const frozen = billingStates()[state];
+  const ledger = [...uploadLedgerRows(state), ...frozen.ledger];
+  if (route === '/api/billing') {
+    if (req.method !== 'GET') return apiError(res, 405, 'Method not allowed.');
+    return json(res, 200, { billing: session.billing, ledger, next: null,
+      bills: [session.billing.bill, session.billing.unpaid_bill].filter(Boolean), funds_requests: [], workspace: session.workspace.id });
+  }
+  if (route === '/api/billing/activity.csv') {
+    if (req.method !== 'GET') return apiError(res, 405, 'Method not allowed.');
+    const day = new Date().toISOString().slice(0, 10);
+    return send(res, 200, billingCsv(ledger), { 'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="cpt-studio-billing-${day}.csv"` });
+  }
+  if (req.method !== 'POST') return apiError(res, 405, 'Method not allowed.');
+  const body = parseJson(await readBody(req));
+  if (route === '/api/billing/funds-request') {
+    if (session.role !== 'owner') return apiError(res, 403, FUNDS_ONLY_OWNERS);
+    if (!body || !new RegExp(`^${UUID}$`).test(String(body.client_key || ''))) {
+      return apiError(res, 400, 'This request could not be identified. Reload the page and try again.');
+    }
+    const amount = body.amount_cents;
+    if (!Number.isInteger(amount) || amount < FUNDS_MIN || amount > FUNDS_MAX || amount % BILLING_PRICE !== 0) {
+      return apiError(res, 400, FUNDS_AMOUNT);
+    }
+    if (session.billing.method !== 'prepaid') return apiError(res, 409, FUNDS_MONTHLY);
+    const key = `${session.user.id} ${body.client_key}`;
+    const seen = billingRequests.get(key);
+    if (seen) return json(res, 200, seen);
+    const answer = { funds_request: { id: crypto.randomUUID(), amount_cents: amount, at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+      by: session.user.label, answered: false },
+    message: `CPT Studio received your request for $${dollars(amount, true)}. It will send your practice the payment details.` };
+    billingRequests.set(key, answer);
+    return json(res, 201, answer);
+  }
+  if (route === '/api/billing/method') {
+    if (session.role !== 'owner') return apiError(res, 403, METHOD_ONLY_OWNERS);
+    const method = body?.method;
+    if (!Object.hasOwn(METHOD_DONE, String(method))) return apiError(res, 400, METHOD_UNKNOWN);
+    if (method === session.billing.method) return apiError(res, 409, METHOD_SAME);
+    const other = billingStates()[method === 'monthly' ? 'monthly' : 'prepaid'].session;
+    return json(res, 200, { billing: { ...other, can_act: true }, message: METHOD_DONE[method] });
+  }
+  return apiError(res, 404, 'Not found.');
+}
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' }[ch]));
@@ -979,7 +1174,8 @@ async function handleApi(req, res, url) {
   if (flags.outdated) return json(res, 409, { error: 'CPT Studio was updated. Reload the page.', error_code: 'client_outdated' });
   const agent = req.headers['x-preview-session'] === 'agent';
   const session = agent ? fixtures.agent : fixtures.session;
-  if (method === 'GET' && route === '/api/session') return json(res, 200, session);
+  if (method === 'GET' && route === '/api/session') return json(res, 200, sessionFor(req));
+  if (route === '/api/billing' || route.startsWith('/api/billing/')) return handleBilling(req, res, route, sessionFor(req));
   if (method === 'GET' && route === '/api/encounters') {
     const which = url.searchParams.has('list') ? url.searchParams.get('list') : 'documents';
     if (!['documents', 'queue', 'recent'].includes(which)) return json(res, 400, { error: LIST_UNKNOWN });
@@ -1010,6 +1206,11 @@ async function handleApi(req, res, url) {
     const mediaType = file ? UPLOAD_TYPES[(/\.(pdf|docx|txt)$/i.exec(file) || [])[1]?.toLowerCase()] || 'text/plain' : 'text/plain';
     const shown = documentFor({ document: { name: file, kind: file ? 'upload' : 'paste', media_type: mediaType } });
     uploads.set(`${agent ? 'agent' : 'human'} ${key}`, id);
+    // round 1 of lane RL (RL-r1-0-3): an upload while a billing state is asked for is that practice's billable document
+    // (its round's row in GET /api/billing, uploadLedgerRows); one with billing off is never billable
+    const billed = billingStateOf(req);
+    if (billed === null) billingUploads.delete(id);
+    else billingUploads.set(id, { state: billed, settled: null });
     startPlay(id, {
       at: Date.now(), answers: [], round: 1, trigger: 'upload', release3: flags.release3,
       title: file ? file.replace(/\.(pdf|docx|txt)$/i, '') : 'Pasted clinical text', name: file || null, kind: file ? 'upload' : 'paste',
@@ -1159,6 +1360,8 @@ async function handle(req, res) {
     flags.unrecorded = false;
     flags.release3 = false;
     flags.hold = false;
+    billingRequests.clear();
+    billingUploads.clear();
     return send(res, 204, '');
   }
   // release 3 (D-X-72): uploads played through the answer step; the automatic round on the played upload; the hold
@@ -1192,7 +1395,7 @@ async function handle(req, res) {
   }
   if (req.method === 'GET' && url.pathname === '/') {
     // the shell as studio.views.index renders it, carrying the session GET /api/session would answer this request
-    const session = req.headers['x-preview-session'] === 'agent' ? fixtures.agent : fixtures.session;
+    const session = sessionFor(req);
     const shell = renderTemplate('index.html', { specialty: fixtures.session.workspace.specialty, session_json: JSON.stringify(session) });
     return send(res, 200, shell, {
       'Content-Type': 'text/html; charset=utf-8', 'Set-Cookie': `cptstudio_csrf=${CSRF}; Path=/; SameSite=Strict`,
@@ -1258,4 +1461,9 @@ if (require.main === module) {
 module.exports = { SYNTHETIC_DOCUMENTS, syntheticPdf, syntheticDocx, documentBytes, viewBytes, documentFor, decisionAnswer, reportAnswer, reportFile, CHANGED, FORMAT_REQUIRED, STATIC_CSP,
   viewTag, namesTag, listAnswer, searchAnswer, rowText, RECONVERTED_LINE,
   answersAnswer, answeringStage, releaseThreeAsking, automaticAnswers, HOLD, flags, startPlay, encounterFor, beginAutomatic, plays,
-  retryAnswer, withContractKeys, contractRoundKeys, renderTemplate };
+  retryAnswer, withContractKeys, contractRoundKeys, renderTemplate,
+  // release 4 (lane S0's contract, J1 to J5)
+  STATIC_TYPES, billingStates, billingStateOf, sessionFor, billingCsv, dollars, handleBilling, billingRequests, BILLING_OFF,
+  billingUploads, uploadLedgerRows,
+  BILLING_CSV_HEADER, loadFixtures, setFixtures: value => { fixtures = value; billingStatesBuilt = null; }, handle,
+  csrfToken: () => CSRF };

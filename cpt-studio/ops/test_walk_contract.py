@@ -143,17 +143,60 @@ def listing():
                             'kind': 'paste', 'opens_pdf': False}], 'next': None, 'total': 1, 'workspace': 'w1'}
 
 
+# Release 4 (lane S0's contract, J1 to J6): the practice's billing as the session's block and the billing answers carry
+# it - a prepaid practice using $8.00 of its $16.00 credit limit, a monthly bill, a funds request - each made anew
+def billing_session():
+    return {'method': 'prepaid', 'price_cents': 800, 'balance_cents': -800, 'held_cents': 0, 'credit_limit_cents': 1600,
+            'credit_used_cents': 800, 'available_cents': 800, 'documents_left': 1, 'state': 'low', 'paused': None,
+            'can_upload': True, 'can_act': True, 'bill': None, 'unpaid_bill': None, 'funds_request': funds_request()}
+
+
+def funds_request():
+    return {'id': 'f1', 'amount_cents': 4000, 'at': '2026-11-20T10:00:00Z', 'by': 'Coder1', 'answered': False}
+
+
+def monthly_bill():
+    return {'period': '2026-11-01', 'documents': 2, 'amount_cents': 1600, 'paid_cents': 0, 'state': 'open',
+            'due_on': '2026-12-15', 'pauses_on': '2026-12-30'}
+
+
+def billing():
+    return {'billing': billing_session(), 'next': None, 'bills': [monthly_bill()], 'funds_requests': [funds_request()],
+            'workspace': 'w1',
+            'ledger': [{'id': 'l2', 'at': '2026-11-20T10:05:00Z', 'kind': 'credit_limit_changed',
+                        'text': 'Credit limit changed by CPT Studio', 'detail': '$16.00', 'document': None,
+                        'amount_cents': 0, 'on_bill': False, 'bill_period': None, 'balance_after_cents': -800},
+                       {'id': 'l1', 'at': '2026-11-20T10:04:59Z', 'kind': 'document_charge', 'text': 'Document',
+                        'detail': None, 'document': {'id': 'e1', 'title': 'Synthetic'}, 'amount_cents': -800,
+                        'on_bill': False, 'bill_period': None, 'balance_after_cents': -800}]}
+
+
 def mutated(make, change):
     value = make()
     change(value)
     return value
 
 
+def conforming():
+    """[schema, value] pairs: each kind as served, and what the contract allows to be null, null."""
+    return [['encounter', encounter()], ['session', session()], ['list', listing()],
+            ['encounter', mutated(encounter, lambda e: e.update(round=None, codes=[], reports=[]))],
+            # release 4: the session with billing on, and each billing answer
+            ['session', mutated(session, lambda s: s.update(billing=billing_session()))],
+            ['session', mutated(session, lambda s: s.update(billing={
+                **billing_session(), 'method': 'monthly', 'available_cents': None, 'documents_left': None,
+                'state': 'paused', 'paused': 'bill_overdue', 'can_upload': False, 'funds_request': None,
+                'bill': monthly_bill(), 'unpaid_bill': {**monthly_bill(), 'state': 'overdue'}}))],
+            ['billing', billing()],
+            ['billing_funds_request', {'funds_request': funds_request(),
+                                       'message': 'CPT Studio received your request for $40.00.'}],
+            ['billing_method', {'billing': billing_session(), 'message': 'Your method is now pay as you go.'}],
+            ['billing_refused', {'error': 'Uploads are paused.', 'details': {'billing': 'funds'}}]]
+
+
 def cases():
-    """[schema, value] pairs: each kind as served, and every way a payload can differ from its contract."""
-    out = [['encounter', encounter()], ['session', session()], ['list', listing()],
-           # what the contract allows to be null, null: still no difference
-           ['encounter', mutated(encounter, lambda e: e.update(round=None, codes=[], reports=[]))]]
+    """[schema, value] pairs: each kind as served (conforming), and every way a payload can differ from its contract."""
+    out = conforming()
     changes = [
         lambda e: e.update(internal_round_id='x'),
         lambda e: e['document'].update(storage_hint='x'),
@@ -203,6 +246,24 @@ def cases():
             ['list', mutated(listing, lambda r: r['encounters'][0].update(kind='upload', extra=1))],
             ['list', mutated(listing, lambda r: r.update(encounters=None))],
             ['list', 'not an object']]
+    # release 4: every way a billing payload can differ - a key added or missing, a word outside an enum, a number as
+    # text, a null where none is allowed - in the session's block and in each answer
+    out += [['session', mutated(session, lambda s: s.pop('billing'))],
+            ['session', mutated(session, lambda s: s.update(billing={**billing_session(), 'credits': 2}))],
+            ['session', mutated(session, lambda s: s.update(billing={**billing_session(), 'state': 'empty'}))],
+            ['session', mutated(session, lambda s: s.update(billing={**billing_session(), 'paused': 'cost'}))],
+            ['session', mutated(session, lambda s: s.update(billing={**billing_session(), 'price_cents': '800'}))],
+            ['session', mutated(session, lambda s: s.update(billing={**billing_session(), 'credit_used_cents': None}))],
+            ['billing', mutated(billing, lambda b: b['ledger'][0].update(kind='credit'))],
+            ['billing', mutated(billing, lambda b: b['ledger'][1].update(document={'title': 'Synthetic'}))],
+            ['billing', mutated(billing, lambda b: b['bills'][0].update(state='late'))],
+            ['billing', mutated(billing, lambda b: b['bills'][0].update(due_on='2026-12-15T00:00:00Z'))],
+            ['billing', mutated(billing, lambda b: b.update(next=5))],
+            ['billing', mutated(billing, lambda b: b.pop('workspace'))],
+            ['billing_funds_request', {'funds_request': {**funds_request(), 'answered': 'no'}, 'message': 'x'}],
+            ['billing_method', {'billing': None, 'message': 'x'}],
+            ['billing_refused', {'error': 'x', 'details': {'billing': 'paused'}}],
+            ['billing_refused', {'error': 'x', 'details': {}}]]
     return out
 
 
@@ -219,10 +280,13 @@ class ContractReadersAgreeTests(unittest.TestCase):
         return json.loads(done.stdout)
 
     def test_a_conforming_payload_of_each_kind_has_no_difference_for_either_reader(self):
-        battery = cases()[:4]
+        battery = conforming()
         python = [sc.shape_problems(copy.deepcopy(value), CONTRACT[schema]) for schema, value in battery]
-        self.assertEqual(python, [[], [], [], []])
+        self.assertEqual(python, [[]] * len(battery))
         self.assertEqual(self.walk_problems(battery), python)
+        # release 4: every billing answer the contract names is among them
+        self.assertLessEqual({'billing', 'billing_funds_request', 'billing_method', 'billing_refused'},
+                             {schema for schema, _value in battery})
 
     def test_both_readers_give_the_same_sentences_for_every_difference(self):
         battery = cases()
@@ -233,7 +297,7 @@ class ContractReadersAgreeTests(unittest.TestCase):
             with self.subTest(schema=schema, value=json.dumps(value)[:120]):
                 self.assertEqual(found, expected)
         # and the battery is not vacuous: every changed payload differs from its contract, one by more than 60
-        self.assertTrue(all(problems for problems in python[4:]))
+        self.assertTrue(all(problems for problems in python[len(conforming()):]))
         self.assertGreater(max(len(problems) for problems in python), 60)
 
 

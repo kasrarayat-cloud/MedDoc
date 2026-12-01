@@ -104,8 +104,8 @@ class ParticipantArgumentTests(unittest.TestCase):
                           '--fable-mode', 'disabled')
         self.assertEqual((args.astra_mode, args.fable_mode), ('disabled', 'disabled'))
         self.assertEqual(self.parse('--phase', 'passages').phase, 'passages')
-        # an app phase names none: its pair runs them disabled
-        args = self.parse('--phase', 'app', '--coding-mode', 'disabled')
+        # an app phase names none: its pair runs them disabled (release 4, RL-r1-0-4: it names billing's mode)
+        args = self.parse('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off')
         self.assertEqual((args.astra_mode, args.fable_mode, args.provider_mode), ('disabled', 'disabled', None))
 
     def test_refusals(self):
@@ -831,7 +831,8 @@ class NoCredentialValueLeavesTheInstallerTests(TemporaryDirectoryTest):
             patcher.start()
         try:
             code = install.main(['--phase', 'app', '--revision', REVISION, '--receipts', str(receipts),
-                                 '--coding-mode', 'live', '--authorization-ref', RULING])
+                                 '--coding-mode', 'live', '--authorization-ref', RULING,
+                                 '--billing', 'off'])  # release 4 (RL-r1-0-4): the mode is always named
         finally:
             for patcher in reversed(patches):
                 patcher.stop()
