@@ -16,6 +16,7 @@ import re
 import tempfile
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
+from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
@@ -993,11 +994,24 @@ class ActTests(BillingCase):
                   'amount'),
                  (lambda: billing.request_funds(account, amount_cents=200800, by=self.owner, client_key=uuid.uuid4()),
                   'amount')]
-        for act, code in cases:
-            with self.subTest(code=code), self.assertRaises(billing.ActRefused) as refused:
-                act()
-            self.assertEqual(refused.exception.code, code)
+        # integer cents at every money writer, not the bonus's alone (refutation BC-r4-2-0): a float, a Decimal or a
+        # boolean amount is refused though the writer's bounds would admit it (800.0 alone reaches the funds request's
+        # integer check: 800.5 and True fail its price multiple and its least first)
+        for amount in (800.5, 800.0, Decimal('800'), True):
+            cases += [(lambda amount=amount: self.pay(amount), 'amount'),
+                      (lambda amount=amount: billing.set_credit_limit(account, limit_cents=amount, reason='closing',
+                                                                      **self.acts()), 'amount'),
+                      (lambda amount=amount: billing.request_funds(account, amount_cents=amount, by=self.owner,
+                                                                   client_key=uuid.uuid4()), 'amount')]
+        for index, (act, code) in enumerate(cases):
+            with self.subTest(case=index, code=code):  # each case judged in its own subtest: every bad one is reported
+                with self.assertRaises(billing.ActRefused) as refused:
+                    act()
+                self.assertEqual(refused.exception.code, code)
         self.assertEqual(Ledger.objects.count(), 0)
+        self.assertFalse(models.FundsRequest.objects.exists())
+        self.assertFalse(models.AuditEvent.objects.filter(event__startswith='billing.').exists())
+        self.assertIsNone(billing.account_for(self.ws).credit_limit_cents)
         for shape in (lambda: billing.give_bonus(account, amount_cents=800, reason='goodwill', note='', by=self.operator,
                                                  requested_by=' ', nonce=uuid.uuid4()),
                       lambda: billing.give_bonus(account, amount_cents=800, reason='goodwill', note='x' * 201,
