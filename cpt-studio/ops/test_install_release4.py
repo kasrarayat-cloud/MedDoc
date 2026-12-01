@@ -1047,7 +1047,8 @@ class MigrationGateSqlTests(unittest.TestCase):
                 ('a backslash in the quoted default, which a server not conforming to the standard reads as an escape',
                  f"{state} 'a\\'' , DROP COLUMN title -- '", True),
                 ('an escape string', f"{state} E'none'", True),
-                ('a comment after the default', f"{state} 'none' -- why", True)):
+                ('a comment after the default', f"{state} 'none' -- why", True),
+                ('a cast to no type name, which the server refuses', f"{state} ''::12", True)):
             with self.subTest(label):
                 found = sql_verdict(*([NOT_NULL_COLUMN] if credited else []), f'migrations.RunSQL(sql={sql!r})')
                 self.assertIs(found['safe'], False, found)

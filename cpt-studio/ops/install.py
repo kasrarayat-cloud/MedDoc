@@ -7096,12 +7096,15 @@ def phase_secrets(ctx) -> dict:
 ROLLING_BASELINE = 5
 MIGRATION_FILE_RE = re.compile(r'(\d{4})_\w+\.py')
 # Exactly one ALTER TABLE ... ALTER COLUMN ... SET DEFAULT whose default is one literal - a quoted string (a quote in it
-# only doubled; no backslash or semicolon), optionally cast (::jsonb), a number, true or false - and at most one closing
-# semicolon. Django's postgresql backend sends a RunSQL string whole and the server runs every statement in it, and
-# every action of one ALTER TABLE; a NULL default is none for a NOT NULL column (round 5 of lane RL, RL-r5-1-1: `\S.*`
-# under re.DOTALL read a statement after the default, a second action and a NULL default as setting it).
+# only doubled; no backslash or semicolon), optionally cast to a type name (::jsonb), a number, true or false - and at
+# most one closing semicolon. Django's postgresql backend sends a RunSQL string whole and the server runs every
+# statement in it, and every action of one ALTER TABLE; a NULL default is none for a NOT NULL column (round 5 of lane
+# RL, RL-r5-1-1: `\S.*` under re.DOTALL read a statement after the default, a second action and a NULL default as
+# setting it; a differential check against a lexer of the server's literals then narrowed the cast's name to start as
+# a name does).
 SET_DEFAULT_RE = re.compile(r'\s*ALTER\s+TABLE\s+"?(\w+)"?\s+ALTER\s+COLUMN\s+"?(\w+)"?\s+SET\s+DEFAULT\s+'
-                            r"(?:'(?:[^';\\]|'')*'(?:::\w+)?|-?\d+(?:\.\d+)?|true|false)\s*;?\s*", re.IGNORECASE)
+                            r"(?:'(?:[^';\\]|'')*'(?:::[A-Za-z_]\w*)?|-?\d+(?:\.\d+)?|true|false)\s*;?\s*",
+                            re.IGNORECASE)
 _UNREAD = object()
 
 
