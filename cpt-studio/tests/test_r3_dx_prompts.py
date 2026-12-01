@@ -43,14 +43,22 @@
   among them) and after the checker's question rule; and the checker's user text gives the reader's documentation
   problems after its questions (DiagnosisCheckerInstructionTests). Fix 3 (ClaimSentencesTests): the claim sentences,
   a paragraph of their own after the paragraph that says what to decide or to check, before the ICD-10-CM paragraph.
-  Release 2's texts, and every text a round coded with ICD-10 off is sent, hold none of it (D-X-41).
+  Fix 4 (DiagnosisSentencesTests; D-R32-T2, D-X-127 extended from sequencing to choosing): the diagnosis sentences in
+  place of the reader's specificity sentence and after the checker's agreement sentence, and D-X-123's merged clause
+  out of the release in force in both, the principle's own words unchanged. Each text grows by at most its pinned
+  bound over release 3's (GrowthBoundTests), and the new acceptance file pins the texts this tree sends
+  (AcceptanceFileTests). Release 2's texts, and every text a round coded with ICD-10 off is sent, hold none of it
+  (D-X-41).
 Synthetic text only; nothing reaches the network."""
 import ast
 import hashlib
+import importlib
 import inspect
 import json
 import re
+from pathlib import Path
 
+from django.conf import settings
 from django.test import SimpleTestCase
 
 from studio.fable import prompts
@@ -153,13 +161,15 @@ INTEGRAL_UNLESS = 'unless the classification or the Guidelines direct it'
 # history, link, interpreted-report and required-character rules; every quote rule - after the principle, to the
 # paragraph's end, in this order; and before it the rules decisions-23 kept whole ("code only what the treating provider
 # states"), the uncertain wording and the specificity, then the release in force (D-X-128); the integral-sign rule
-# with other-1's qualifier
+# with other-1's qualifier. Release 3.2 (D-R32-T2): fix 4's diagnosis sentences in the specificity sentence's place
 READER_EARLIER_RULES = (
     'Code only what the treating provider states for this encounter; never derive a diagnosis from test results, '
     'images, vital signs or symptoms.',
     f'A diagnosis written with uncertainty {IV_H} is not coded as confirmed: code the signs, symptoms, findings or reason '
     'for the visit instead.',
-    SPECIFICITY)
+    "Find each diagnosis through the Index, then the Tabular List. With no further detail, use the Index's default; use "
+    '"other" for a stated detail that has no code of its own, and "unspecified" only when the note doesn\'t give the '
+    'detail.')
 READER_LATER_RULES = (
     PROCEDURE_CODES,
     "Code a coexisting condition only when the document states it and it affects this encounter's care, and do not "
@@ -329,6 +339,17 @@ CHECKER_ASKS_AFTER = 'List only questions the coding review did not already ask.
 # says what to decide (the reader's) or what to check (the checker's), before the ICD-10-CM paragraph
 CLAIM = ("Bill what this clinician did, as the coding rules say, never by what a code pays. Leave out a service the "
          "clinician performed only for a coding rule you can name. A visit's level counts only the visit's own work.")
+# fix 4, diagnosis codes: in the reader in place of its specificity sentence (SPECIFICITY), in the checker after its
+# agreement sentence (CHECKER_EARLIER_RULES[0]); and D-X-123's merged clause leaves the release in force in both
+# (D-R32-T2), its sentence otherwise kept
+DIAGNOSIS = ("Find each diagnosis through the Index, then the Tabular List. With no further detail, use the Index's "
+             'default; use "other" for a stated detail that has no code of its own, and "unspecified" only when the note '
+             "doesn't give the detail.")
+MERGED_CLAUSE = ': an "other" or "unspecified" code only when it has no code for the documented detail'
+RELEASE_IN_FORCE_R32 = once(RELEASE_IN_FORCE, MERGED_CLAUSE, '')
+READER_ICD_R32 = once(once(READER_ICD, SPECIFICITY, DIAGNOSIS), RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32)
+CHECKER_ICD_R32 = once(once(CHECKER_ICD, CHECKER_EARLIER_RULES[0], f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS}'),
+                       RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32)
 # the checker's worst-outcome sentence stays release 2's (the plan's amended one is not built: D-R32-T3)
 WORST_OUTCOME = 'agreeing with a wrong code is the worst outcome, and an unnecessary question is the second worst.'
 
@@ -417,14 +438,18 @@ CHECKER_INSERTED_R3 = [(CHECKER_ICD, OFFICE), (CHECKER_POINTERS, None)]
 # release 3.2 (D-R32-T3): the texts are release 3's with exactly the instruction fixes' parts - a replaced sentence of
 # release 2's whose replacement is None is deleted, with the spaces before it
 READER_REPLACED = READER_REPLACED_R3 + [(ASK_R2[0], ASK), (ASK_R2[1], None)]
-READER_INSERTED = [(CLAIM, OFFICE)] + READER_INSERTED_R3
+READER_INSERTED = [(CLAIM, OFFICE), (READER_ICD_R32, OFFICE), (READER_POINTERS, 'Status meanings.')]
 CHECKER_REPLACED = CHECKER_REPLACED_R3 + [(CHECKER_ASKS_AFTER, f'{CHECKER_ASKS_AFTER} {ASK}')]
-CHECKER_INSERTED = [(CLAIM, OFFICE)] + CHECKER_INSERTED_R3
+CHECKER_INSERTED = [(CLAIM, OFFICE), (CHECKER_ICD_R32, OFFICE), (CHECKER_POINTERS, None)]
 # release 3's DX texts as the live revision (04cce3303c02) sends them - the template pins of
 # ops/eval/acceptance-r3-final-3.json: the release-3 rebuild gives exactly these, so the release-3.2 parts above are
 # the whole of what the instruction fixes change
 READER_SYSTEM_DX_R3_SHA256 = '2f92ae70f0e88733669e01b2dea9b3da4cc0758916b43bee0e871dc096d5e023'
 CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462ccc5fceb9eb96753e'
+# the instruction fixes' growth over release 3's DX texts (D497: the instructions' length held near today's), as
+# measured on their branch: (release 3's characters, the bound; release 3's words - str.split -, the bound), each bound
+# the measured length, so a later sentence must move it on purpose
+GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8448, 1325, 1382), 'CHECKER_SYSTEM_DX': (9365, 10089, 1526, 1657)}
 
 
 def rebuilt(text, replaced, inserted, fail):
@@ -710,15 +735,18 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
         # D-X-123's instruction half: the reader after its specificity sentence, the checker after its reasons to
         # disagree and before its missed diagnoses (so its agreement sentence and its reasons stay one pair); the
         # checker's reason for a code less specific than the release in force allows, after its reason for one more
-        # specific than the document
-        for name, after in (('READER_SYSTEM_DX', SPECIFICITY), ('CHECKER_SYSTEM_DX', STATED)):
+        # specific than the document. Release 3.2 (D-R32-T2, D-R32-T3 (d); DiagnosisSentencesTests): the reader's
+        # specificity sentence is fix 4's diagnosis sentences, which also stand between the checker's agreement
+        # sentence and its reasons, and D-X-123's merged clause has left the release in force in both texts
+        for name, after in (('READER_SYSTEM_DX', DIAGNOSIS), ('CHECKER_SYSTEM_DX', STATED)):
             text = getattr(prompts, name)
             with self.subTest(name=name):
-                self.assertEqual(text.count(RELEASE_IN_FORCE), 1)
-                self.assertIn(f'{after} {RELEASE_IN_FORCE}', text)
-        self.assertIn(f'{RELEASE_IN_FORCE} List each diagnosis the document supports that the first coder missed',
+                self.assertEqual(text.count(RELEASE_IN_FORCE_R32), 1)
+                self.assertIn(f'{after} {RELEASE_IN_FORCE_R32}', text)
+        self.assertIn(f'{RELEASE_IN_FORCE_R32} List each diagnosis the document supports that the first coder missed',
                       prompts.CHECKER_SYSTEM_DX)
-        self.assertIn(f'{CHECKER_EARLIER_RULES[0]} Disagree when it is derived from', prompts.CHECKER_SYSTEM_DX)
+        self.assertIn(f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS} Disagree when it is derived from',
+                      prompts.CHECKER_SYSTEM_DX)
         self.assertIn(f'{MORE_SPECIFIC} {LESS_SPECIFIC}', prompts.CHECKER_SYSTEM_DX)
         self.assertEqual(prompts.CHECKER_SYSTEM_DX.count(LESS_SPECIFIC), 1)
         self.assertNotIn(LESS_SPECIFIC, prompts.READER_SYSTEM_DX)  # a reason to disagree is the checker's alone
@@ -744,7 +772,8 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
         # focused pass's repair put in the DX texts
         for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
             text = getattr(prompts, name)
-            for part in (PRINCIPLE[1:], CODING_NOT_AN_INFERENCE, PROCEDURE_CODES, RELEASE_IN_FORCE, LESS_SPECIFIC,
+            for part in (PRINCIPLE[1:], CODING_NOT_AN_INFERENCE, PROCEDURE_CODES, RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32,
+                         LESS_SPECIFIC,
                          TREATED_BEFORE_AS_CURRENT, POINTER_LIMIT, POINTER_CHOICE, 'Section IV', 'I.C.21', 'Z-code',
                          'kind of encounter', 'still exists', 'what the patient has now', 'chiefly responsible',
                          IV_A_PRECEDENCE, 'IV.A', 'chapter-specific', STILL_UNDER_CARE,
@@ -762,10 +791,11 @@ class PrincipleTextTests(SimpleTestCase):
 
     def test_the_reader_s_first_listed_rule_is_the_principle(self):
         # the whole first-listed sentence (its arms and bounds) and the category sentence are the principle: after the
-        # release in force, before the sentence that it never settles the procedure codes; one first-listed rule
+        # release in force, before the sentence that it never settles the procedure codes; one first-listed rule (release
+        # 3.2, D-R32-T2: fix 4's diagnosis sentences in the specificity sentence's place, the merged clause out)
         text = prompts.READER_SYSTEM_DX
         self.assertEqual(text.count(READER_PRINCIPLE), 1)
-        self.assertIn(f'{SPECIFICITY} {RELEASE_IN_FORCE} {READER_PRINCIPLE} {PROCEDURE_CODES}', text)
+        self.assertIn(f'{DIAGNOSIS} {RELEASE_IN_FORCE_R32} {READER_PRINCIPLE} {PROCEDURE_CODES}', text)
         self.assertEqual(text.count('List first'), 1)
         self.assertEqual(text.count('chiefly responsible'), 1)
 
@@ -1047,3 +1077,133 @@ class ClaimSentencesTests(SimpleTestCase):
         for words in ('for example', 'e.g.', 'such as'):
             with self.subTest(words=words):
                 self.assertNotIn(words, CLAIM)
+
+
+class DiagnosisSentencesTests(SimpleTestCase):
+    """Release 3.2, fix 4 (D-R32-T3 (d); D-R32-T2, D-X-127 extended from sequencing to choosing): the owner's
+    diagnosis sentences, character for character, once in each DX text from one constant - in the reader in place of
+    its specificity sentence, in the checker after its agreement sentence - and D-X-123's merged clause out of the
+    release in force in both, its sentence otherwise kept; the principle's own words unchanged; none of it in
+    release 2's texts (D-X-41)."""
+    TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
+
+    def test_the_constant_is_the_owner_s_sentences(self):
+        self.assertEqual(prompts._DIAGNOSIS, DIAGNOSIS)
+
+    def test_both_dx_texts_take_them_from_the_one_constant_and_no_copy(self):
+        for name in self.TEXTS:
+            with self.subTest(name=name):
+                self.assertEqual(names_in(name).count('_DIAGNOSIS'), 1)
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            with self.subTest(name=name):
+                self.assertNotIn('_DIAGNOSIS', names_in(name))
+        for sentence in sentences(DIAGNOSIS):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertEqual(literals_holding(sentence), 1)  # the constant's own literal: no copy anywhere
+
+    def test_the_reader_s_specificity_sentence_is_replaced_in_its_place(self):
+        text = prompts.READER_SYSTEM_DX
+        self.assertEqual(text.count(DIAGNOSIS), 1)
+        self.assertIn('code the signs, symptoms, findings or reason for the visit instead. '
+                      f'{DIAGNOSIS} Code from the ICD-10-CM release in force for the date of service;', text)
+        self.assertNotIn(SPECIFICITY, text)
+        self.assertNotIn('the unspecified code when it supports no more', text)
+
+    def test_the_checker_takes_them_after_its_agreement_sentence(self):
+        text = prompts.CHECKER_SYSTEM_DX
+        self.assertEqual(text.count(DIAGNOSIS), 1)
+        self.assertIn(f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS} Disagree when it is derived from test results', text)
+        self.assertNotIn('Disagree with a diagnosis that does not follow these conventions', text)  # not built
+
+    def test_the_merged_clause_leaves_the_release_in_force_and_its_sentence_stays(self):
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertNotIn(MERGED_CLAUSE, text)
+                self.assertEqual(text.count(RELEASE_IN_FORCE), 0)
+                self.assertEqual(text.count(RELEASE_IN_FORCE_R32), 1)
+                self.assertEqual(text.count('Use the most specific code that release has for what the provider '
+                                            'documents, even when an older code is still valid.'), 1)
+        self.assertEqual(prompts.CHECKER_SYSTEM_DX.count(LESS_SPECIFIC), 1)  # D-X-123's checker reason stays
+
+    def test_the_principle_s_own_words_are_unchanged(self):
+        # D-R32-T2: the plan's longer draft of the extension - "choose and sequence ... applying each Z-code rule
+        # whole" in the principle, the reader's coding sentence and the checker's longer one - is not built
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(PRINCIPLE[1:]), 1)
+                for words in ('choose and sequence', 'Z-code rule whole', "waits for the Guidelines' word"):
+                    self.assertNotIn(words, text)
+        self.assertNotIn(CODING_NOT_AN_INFERENCE, prompts.READER_SYSTEM_DX)
+        self.assertEqual(prompts.CHECKER_SYSTEM_DX.count(CODING_NOT_AN_INFERENCE), 1)
+
+    def test_release_2_s_texts_hold_none_of_it(self):
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            text = getattr(prompts, name)
+            for sentence in sentences(DIAGNOSIS):
+                with self.subTest(name=name, sentence=sentence[:40]):
+                    self.assertNotIn(sentence, text)
+            self.assertEqual(text, getattr(release2.module('prompts'), name))
+
+    def test_they_name_no_code_hold_no_digit_and_give_no_example(self):
+        self.assertEqual(codes_or_digits(DIAGNOSIS), [])
+        for words in ('for example', 'e.g.', 'such as'):
+            with self.subTest(words=words):
+                self.assertNotIn(words, DIAGNOSIS)
+
+
+class GrowthBoundTests(SimpleTestCase):
+    """Release 3.2 (D497: the instructions' length held near today's): each DX text grows by at most its pinned
+    bound over release 3's - rebuilt here from its own parts and checked by its sha256 - in characters and in words."""
+
+    def test_each_dx_text_grows_by_at_most_its_pinned_bound_over_release_3_s(self):
+        for name, base, replaced, inserted, sha256 in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
+                 READER_SYSTEM_DX_R3_SHA256),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
+                 CHECKER_SYSTEM_DX_R3_SHA256)):
+            release_3 = rebuilt(base, replaced, inserted, self.fail)
+            chars, char_bound, words, word_bound = GROWTH_BOUND[name]
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256(release_3.encode('utf-8')).hexdigest(), sha256)
+                self.assertEqual((len(release_3), len(release_3.split())), (chars, words))
+                self.assertLessEqual(len(text), char_bound)
+                self.assertLessEqual(len(text.split()), word_bound)
+                self.assertLess(len(text) - chars, chars // 10)  # under a tenth: the plan's drafts grew 23% and 30%
+
+
+class AcceptanceFileTests(SimpleTestCase):
+    """Release 3.2: the new acceptance file (ops/eval/acceptance-r32.json), committed before the instruction fixes'
+    first paid send, pins the system texts this tree sends - by the sha256 ops/eval/judge.py template_pins computes,
+    for each purpose's constants - so a text that moves after it fails here until the file moves with it. Release
+    2's texts (D-X-41), the answer step's and every request parameter are release 3's final file's."""
+    PATH = Path(settings.BASE_DIR) / 'ops' / 'eval' / 'acceptance-r32.json'
+    RELEASE_3 = Path(settings.BASE_DIR) / 'ops' / 'eval' / 'acceptance-r3-final-3.json'
+    CONSTANTS = {'coding_reader': ['studio.fable.prompts:READER_SYSTEM', 'studio.fable.prompts:READER_SYSTEM_DX'],
+                 'coding_checker': ['studio.fable.prompts:CHECKER_SYSTEM', 'studio.fable.prompts:CHECKER_SYSTEM_DX'],
+                 'answer_finder': ['studio.fable.answers:FINDER_SYSTEM'],
+                 'answer_checker': ['studio.fable.answers:ANSWER_CHECKER_SYSTEM']}
+
+    def test_its_template_pins_are_the_texts_this_tree_sends(self):
+        pins = json.loads(self.PATH.read_text(encoding='utf-8'))['pins']
+        self.assertEqual(pins['system_constants'], self.CONSTANTS)
+        for purpose, names in self.CONSTANTS.items():
+            measured = [hashlib.sha256(getattr(importlib.import_module(module), constant).encode('utf-8')).hexdigest()
+                        for module, _, constant in (name.partition(':') for name in names)]
+            with self.subTest(purpose=purpose):
+                self.assertEqual(pins['template'][purpose]['system_sha256'], measured)
+
+    def test_only_the_dx_texts_moved_from_release_3_s_final_file(self):
+        new = json.loads(self.PATH.read_text(encoding='utf-8'))['pins']['template']
+        old = json.loads(self.RELEASE_3.read_text(encoding='utf-8'))['pins']['template']
+        self.assertEqual(sorted(new), sorted(old))
+        for purpose in old:
+            with self.subTest(purpose=purpose):
+                self.assertEqual(new[purpose]['params'], old[purpose]['params'])
+                if purpose.startswith('coding_'):  # release 2's text first, kept; the DX text moved
+                    self.assertEqual(new[purpose]['system_sha256'][0], old[purpose]['system_sha256'][0])
+                    self.assertNotEqual(new[purpose]['system_sha256'][1], old[purpose]['system_sha256'][1])
+                else:
+                    self.assertEqual(new[purpose]['system_sha256'], old[purpose]['system_sha256'])

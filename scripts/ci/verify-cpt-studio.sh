@@ -409,6 +409,19 @@ release3_pins=(
   tests.test_r3_dx_prompts.ClaimSentencesTests.test_the_checker_s_worst_outcome_sentence_stays_release_2_s
   tests.test_r3_dx_prompts.ClaimSentencesTests.test_release_2_s_texts_hold_none_of_it
   tests.test_r3_dx_prompts.ClaimSentencesTests.test_they_name_no_code_hold_no_digit_and_give_no_example
+  # fix 4's diagnosis sentences and the merged clause out (D-X-127 extended from sequencing to choosing, the principle's
+  # own words unchanged), the texts' pinned growth bound over release 3's, and the new acceptance file's template pins
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_constant_is_the_owner_s_sentences
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_both_dx_texts_take_them_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_reader_s_specificity_sentence_is_replaced_in_its_place
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_checker_takes_them_after_its_agreement_sentence
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_merged_clause_leaves_the_release_in_force_and_its_sentence_stays
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_principle_s_own_words_are_unchanged
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_they_name_no_code_hold_no_digit_and_give_no_example
+  tests.test_r3_dx_prompts.GrowthBoundTests.test_each_dx_text_grows_by_at_most_its_pinned_bound_over_release_3_s
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_its_template_pins_are_the_texts_this_tree_sends
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_only_the_dx_texts_moved_from_release_3_s_final_file
 )
 require_release3_pins() {  # <log>
   local pinned
