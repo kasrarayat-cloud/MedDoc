@@ -8238,3 +8238,101 @@ logic fixes, the reference facts); release 3's I9 measured release 3 on two docu
 category header, a code in no installed release, an all-valid control) was never run. Nothing else above changes:
 D500, as D502 (2) reads it, supersedes the hold for release 3.2. The install comment, ops/test_install_release3.py and
 ops/INSTALL.md say "of release 3.2" from the commit that appends this.
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-1, D-R32-5 and D-R32-T3 amended by the merged fix's refutation round 1, recorded on the merged fix branch
+
+Recorded on `fix/cpt-r32-accuracy-merged-20261201` (from `0c8106d69`, the merged fix F's head) for the lead (session
+799ffbc5) by the merged fix's round-1 repair agent, documents only, in the first commit of the repair it governs
+(AGENTS.md: rulings recorded before anything that depends on them). Refutation round 1 over F's whole diff (the lead's
+D510; AGENTS.md: the adversarial pass is mandatory on the clinical generation path) found defects in what D-R32-1,
+D-R32-5 and D-R32-T3 (f) say, or in how F built them, and its verifiers confirmed each by probes of their own; each
+amendment below names its finding (F-r1-x-y: the round's verified findings, in
+`/home/claude/cpt-r32-20261201/merged/r1/` - not the reference facts' own round-1 findings, which carry ids of the same
+form). The wording above, every earlier amendment among it, is kept exactly as written; these sentences amend it. The
+two logic amendments only hold a line or narrow an adoption - none moves a line toward ready - and what they read is
+what Fable wrote, a question and the lines it names, a review's correct_status, never a code's meaning, a word or the
+note (D306, D349, D358, D497). The one wording change is the deletion the lead's D510 pre-approved. Release 2's path
+(ICD-10 off) is untouched (D-X-41).
+
+**D-R32-1, amended.**
+(a) A question of the round that names no line - its affects naming none of the round's lines, and no line or review
+naming it by an id or writing it on itself, so that its stored lines are empty - holds every line the reader listed
+ready, code and diagnosis lines alike: nothing says which line it concerns, so none of them is ready while it is open,
+as release 2's rule sends every line to a person for a review placed nowhere (BUILD-SPEC 4.5) (F-r1-0-2: acc120's
+doc-3rqpn2ts round 1 - the one stored question, of 60, that names no line - a reader question with an empty affects,
+which the office's answer settled by replacing D3's code, while D3 and every other line read "Ready for approval": the
+rule held only a line a question names, so the shape fix 2's ask sentence leans on fix 1 for - a reader that asks and
+leaves its lines ready - was not held when the question named no line). The lines go to needs_review with CPT Studio's
+sentence (HELD_WHILE_AGREEING), D-R32-6 releases none of them, and nothing new is asked: the question is asked as
+written. needs_answer and not_supported lines, the missed lines (M and E) and every round coded with ICD-10 off are as
+before. Measured by the finding's verifier on acc120's 169 stored rounds: 7 lines of that one round move (L1, L2 and
+D1 to D5, ready to needs_review), its questions and problems unchanged; the repair repeats that replay on the built
+code.
+
+**D-R32-5, amended.**
+(b) Every diagnosis review of the line gives correct_status exactly ready - no longer "ready or needs_answer": a
+correction whose own review says it needs an answer is a code the second check did not decide (its text tells it to
+ask the doctor's office, and not to decide it itself, when a diagnosis depends on a fact the note leaves missing or
+unclear), so the line keeps the code listed, with no listed_code and no CPT Studio sentence, and stays with a person
+while the question is asked (F-r1-0-0: with ICD10 'checker' (D-R32-7) the checker is told a listed code is a category
+header; a review of D1 naming its valid child as correct_code with correct_status needs_answer and its question was
+adopted - the page showed the child as the second check's code, "needs your review", approve and reject offered while
+the question was open, and nothing on the line said the check could not decide). D435's wording, "it never changes a
+code by itself", then holds in the sense D-R32-5 gives it: the code adopted is one the second check decided. Measured
+by the finding's verifier: acc120's one stored adoption (doc-mhkvmqhj round 2, D1) gave ready, so it is kept, and
+under release 3's texts no stored diagnosis review disagreed with needs_answer (0 of 850). D-R32-1 (b)'s "ready or
+needs_answer" - a not_supported line an agreeing review supports - is another rule and is unchanged.
+
+*D-R32-T3 amended a sixth time 2026-12-01, by the lead's D510 (2026-12-01T15:40:00Z; in
+/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md), before the change it governs. The words
+above, the fifth amendment's (f) among them, are kept as written; this amends (f).*
+(f) The link sentence loses " between two conditions" - three words by str.split, 23 characters with the space before
+them (D510 says "four") - the one wording change D510 lets this repair make: "Where a guideline requires a documented
+link, code the link only when the provider documents it; otherwise ask." (111 characters, 18 words; no code, digit or
+example). Each DX text is 23 characters and 3 words shorter (READER_SYSTEM_DX 8,477 -> 8,454 characters and 1,388 ->
+1,385 words; CHECKER_SYSTEM_DX 10,097 -> 10,074 and 1,659 -> 1,656); still one constant, _LINK, read by both DX texts
+right after _DIAGNOSIS and by nothing else.
+Why (F-r1-0-1 and F-r1-2-0, both medium). "Between two conditions" is I.A.15's own phrase. I.B.16 bases a complication
+code on the provider's documentation of the relationship "between the condition and the care or procedure", and says to
+query the provider when that relationship is not clear - a link between a condition and the care, which the three words
+did not reach, though (f), the code's comments and the tests said the sentence covered complications of care. With
+release 3's link rule out of both texts ((e)), neither DX text named that relationship, and the checker had no reason
+to dispute a complication code the provider never tied to the care; release 3's reads had asked all four of acc120's
+complication points in round 1. D510: "if a lens shows _LINK's 'between two conditions' misses a link a guideline
+requires documented (I.B.16, a condition and its care), those four words are deleted - fewer words, the same
+principle - and the owner is told."
+Its reach, stated as it is (F-r1-2-3; this corrects (f)'s "Narrowed against I.A.15"). I.A.15's second paragraph - and
+I.C.9.a's for hypertension - is itself a guideline that requires provider documentation to link two conditions the
+classification's relational terms do not link ("For conditions not specifically linked by these relational terms in the
+classification or when a guideline requires that a linkage between two conditions be explicitly documented, provider
+documentation must link the conditions in order to code them as related."), so the sentence reached, before this
+deletion and after it, every link the classification does not presume, not only I.A.15's exception; the "with" pairs
+the classification presumes stay unreached, as (f) said. Its "otherwise ask" reaches those links too - in the reader,
+as release 3's rule did, and, new in release 3.2, in the checker, whose question holds a ready line it names
+(D-R32-1 (a)) - and where the Guidelines direct no query about such a link, the classification's default (fix 4's
+sentence) and "Don't ask about what the code set or the national edits already settle" (fix 2's) point the other way.
+After the deletion the sentence also reaches the relationship of a condition to the care or a procedure (I.B.16), and
+any other link a guideline requires documented; for I.B.16 the Guidelines themselves say to query the provider when the
+relationship is not clear.
+Not built, the lead's call (D510 lets this repair make no other wording change):
+- F-r1-2-3 (medium) and F-r1-2-2 (low): deleting "; otherwise ask", so the sentence reads "Where a guideline requires a
+  documented link, code the link only when the provider documents it." - a coding rule over its whole reach, the ask
+  left to fix 2's sentence, which asks what the note leaves unclear or the doctor must judge and releases once the
+  office has nothing to add. It would remove the checker's new ask, which D-R32-1 (a) turns into a hold on a correct
+  ready line (F-r1-2-3: the Index's default codes held for a question about a link the Guidelines direct no query on),
+  and the two opposite orders one round-2 request carries after "nothing to add" (F-r1-2-2: "otherwise ask" beside
+  fix 2's release). Its cost: the explicit round-1 ask where the Guidelines do direct a query (I.C.1.d.1.a, I.B.16)
+  would rest on fix 2's sentence and the general instruction to follow the Guidelines - unmeasured without a provider
+  call. Keeping the ask only where the Guidelines direct a query needs new words (the owner's, D497).
+- F-r1-0-3 (low): the reader's status meaning "needs_answer": the code depends on a fact the document does not
+  settle" stays true after the office has nothing to add, beside fix 2's release, so CPT Studio's own question can be
+  asked again in each answers round. Proposed, seven words of the release's own, in READER_SYSTEM_DX's meaning only:
+  ", until the office has nothing to add" after "does not settle". New words (the owner's, D497), and it touches his
+  open decision the fourth amendment records (whether a fact the office cannot settle stays held after "nothing to
+  add").
+What moves with the deletion: every ICD-10-on reader and checker request (re-measured twice), prompts.py's blob row,
+ops/eval/acceptance-r32.json's two DX hashes (the file still a draft), the texts' growth bound and the link sentence's
+test constant. Unchanged: _ASK, _CLAIM and _DIAGNOSIS, character for character; release 2's texts and every request of
+a round coded with ICD-10 off (D-X-41); the answer step's texts; checker_instruction_dx. The owner is told (D510), and
+INSTRUCTION-SENTENCES-R32-AMENDED.md, the lead's file, takes a dated _LINK line from the lead. A narrow second
+refutation round over this repair runs before F is frozen (D510: the repair touched code for medium findings).
