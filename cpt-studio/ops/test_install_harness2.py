@@ -1098,11 +1098,15 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
         # imported, and the gate read only the plain `operations = [...]` assignments of the class body, passing over
         # every other statement. It now reads the one shape makemigrations writes - top-level imports, then one class
         # Migration of migrations.Migration whose body is plain assignments of one name each, no name twice, every
-        # value but operations' a literal, each operation called by its own name in django.db.migrations - and
-        # refuses any other, for every migration it gates, naming why. Each shape is the contract's 0029 with one
-        # change. The first nine read safe while Django ran a column added to or removed from studio_encounter, a data
-        # migration or a field altered (the verifier's ten forms, the finding's own two among them); the rest are no
-        # wider for Django but are not the shape the reader can vouch for.
+        # value but operations' a literal, each operation called by its own name in django.db.migrations, then
+        # nothing - and refuses any other, for every migration it gates, naming why. Each shape is the contract's 0029
+        # with one change. The first nine read safe while Django ran a column added to or removed from
+        # studio_encounter, a data migration or a field altered (the verifier's ten forms, the finding's own two among
+        # them); so did the four after them (round 5, RL-r5-0-0 and RL-r5-1-0: an operation imported under another's
+        # name before the class and by its own name again after it - the class body runs with the names bound before
+        # it, while the reader resolved each name through its last import wherever it stood - and Django ran a column
+        # removed, a table deleted or a data migration); the rest are no wider for Django but are not the shape the
+        # reader can vouch for.
         base = contract_shaped_0029()
         title = "migrations.RemoveField(model_name='encounter', name='title')"
         imports = 'from django.db import migrations, models\n'
@@ -1129,6 +1133,24 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
                     "        AddField(model_name='encounter', name='title', field=models.CharField(max_length=4, null=True)),"))
                  .replace(imports, imports + 'from django.db.migrations import AlterField as AddField\n', 1),
                  'AddField, not called as django.db.migrations.AddField'),
+                ('RemoveField imported as AddField, AddField imported again after the class (RL-r5-0-0)',
+                 contract_shaped_0029(extra=("        AddField(model_name='encounter', name='title', "
+                                             "field=models.CharField(max_length=4, null=True)),"))
+                 .replace(imports, imports + 'from django.db.migrations import RemoveField as AddField\n', 1)
+                 + '\n\nfrom django.db.migrations import AddField  # noqa: E402,F811\n', at_module),
+                ('RemoveField imported as CreateModel, CreateModel imported again after the class (RL-r5-0-0)',
+                 contract_shaped_0029(extra="        CreateModel(name='title', model_name='encounter'),")
+                 .replace(imports, imports + 'from django.db.migrations import RemoveField as CreateModel\n', 1)
+                 + '\n\nfrom django.db.migrations import CreateModel  # noqa: E402,F811\n', at_module),
+                ('DeleteModel imported as CreateModel, CreateModel imported again after the class (RL-r5-1-0)',
+                 contract_shaped_0029(extra="        CreateModel(name='Encounter'),")
+                 .replace(imports, imports + 'from django.db.migrations import DeleteModel as CreateModel\n', 1)
+                 + '\n\nfrom django.db.migrations import CreateModel\n', at_module),
+                ('RunPython imported as CreateModel, CreateModel imported again after the class (RL-r5-1-0)',
+                 contract_shaped_0029(extra=("        CreateModel(code=lambda apps, schema_editor: "
+                                             "schema_editor.execute('DELETE FROM studio_encounter')),"))
+                 .replace(imports, imports + 'from django.db.migrations import RunPython as CreateModel\n', 1)
+                 + '\n\nfrom django.db.migrations import CreateModel\n', at_module),
                 ('operations assigned twice', base.replace('    operations = [', f'    operations = [{title}]\n    operations = [', 1),
                  'operations assigned again in class Migration'),
                 ('dependencies, a value no literal', base.replace(
@@ -1147,7 +1169,11 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
                     "\n\nclass Migration(migrations.Migration):\n    dependencies = [('studio', '0028_r3_run_lookups')]\n"
                     '    operations = []\n'), at_module),
                 ('a statement before the class', base.replace('\n\n\nclass Migration', '\nEXTRA = []\n\n\nclass Migration', 1),
-                 at_module)):
+                 at_module),
+                ('the real CreateModel imported before the class, DeleteModel as CreateModel after it (RL-r5-1-0)',
+                 contract_shaped_0029(extra="        CreateModel(name='Thing', fields=[]),")
+                 .replace(imports, imports + 'from django.db.migrations import CreateModel\n', 1)
+                 + '\n\nfrom django.db.migrations import DeleteModel as CreateModel\n', at_module)):
             with self.subTest(label):
                 self.assertNotEqual(source, base)
                 verdict = install.migration_verdict(source)

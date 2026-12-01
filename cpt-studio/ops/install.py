@@ -7193,19 +7193,27 @@ def _unread_shape(tree, imports) -> list:
     """Why a migration file is not of the one shape migration_verdict reads ([] when it is): top-level imports, then
     one `class Migration(migrations.Migration)` with no decorator or keyword, whose body is plain assignments of one
     name each, no name twice, every value but operations' a literal, each operation called by its own name in
-    django.db.migrations (docstrings aside, at the top and in the class). It is the shape makemigrations writes and
-    every migration after ROLLING_BASELINE has. Django runs whatever the module leaves in Migration.operations once it
-    is imported, so a statement this reader would pass over - `operations += [...]` or `operations.append(...)` in the
-    class, an `if` there, an annotated assignment, Migration.operations changed after the class (by its name or through
-    globals()), a second class Migration, anything before the class - or an operation imported under another's name
-    (AlterField as AddField) is a form this reader does not read, and refused (round 4 of lane RL, RL-r4-0-2: each read
-    safe while Django ran a column added to or removed from an existing table, or a data migration). Argument values
-    are read as data, never run: what a call written inside one would do at import is not seen."""
+    django.db.migrations, then nothing (docstrings aside, at the top, in the class and after it). It is the shape
+    makemigrations writes and every migration after ROLLING_BASELINE has. Django runs whatever the module leaves in
+    Migration.operations once it is imported, so a statement this reader would pass over - `operations += [...]` or
+    `operations.append(...)` in the class, an `if` there, an annotated assignment, Migration.operations changed after
+    the class (by its name or through globals()), a second class Migration, anything before the class - or an operation
+    imported under another's name (AlterField as AddField) is a form this reader does not read, and refused (round 4 of
+    lane RL, RL-r4-0-2: each read safe while Django ran a column added to or removed from an existing table, or a data
+    migration). So is an import after the class (round 5 of lane RL, RL-r5-0-0 and RL-r5-1-0): the class body runs
+    with the names bound before it, while _imports keeps a name's last top-level binding wherever it stands, so
+    `RemoveField as AddField` before the class and `AddField` imported again after it read as AddField while Django
+    ran RemoveField; with every import before the class, the binding _imports reads is the one the class body runs
+    with. Argument values are read as data, never run: what a call written inside one would do at import is not seen,
+    nor what an imported module's own code does."""
     def docstring(node):
         return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
     classes = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Migration'][:1]
-    why = [f'line {node.lineno}: a module-level statement this reader does not read' for node in tree.body
-           if not (isinstance(node, (ast.Import, ast.ImportFrom)) or docstring(node) or node in classes)]
+    end = tree.body.index(classes[0]) if classes else len(tree.body)  # imports stand before the class, never after it
+    why = [f'line {node.lineno}: a module-level statement this reader does not read'
+           for index, node in enumerate(tree.body)
+           if not ((isinstance(node, (ast.Import, ast.ImportFrom)) and index < end) or docstring(node)
+                   or node in classes)]
     for node in classes:
         if (node.decorator_list or node.keywords or len(node.bases) != 1
                 or _dotted(node.bases[0], imports) != 'django.db.migrations.Migration'):

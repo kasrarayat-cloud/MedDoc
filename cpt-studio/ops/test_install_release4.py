@@ -1057,6 +1057,16 @@ class InstallMdSaysTests(unittest.TestCase):
                        "An argument's value is read as data, never run"):
             self.assertIn(phrase, self.said)
 
+    def test_the_migration_gate_reads_an_import_before_the_class_only(self):
+        # round 5, RL-r5-0-0 and RL-r5-1-0: an import after the class rebound a name the gate resolved operations
+        # through, so an operation imported under another's name read as itself, and this file said "imports, then one
+        # class Migration" of a shape the gate did not hold
+        for phrase in ("each operation called by its own name in `django.db.migrations`, then nothing - is such a form",
+                       "An import after the class is such a form too: the class body runs with the names bound before "
+                       "it, so an operation imported under another's name before the class and imported again by its "
+                       "own name after it read as itself while Django ran the other"):
+            self.assertIn(phrase, self.said)
+
 
 if __name__ == '__main__':
     unittest.main()
