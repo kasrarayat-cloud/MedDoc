@@ -979,17 +979,19 @@ def spending_page(request):
     return render(request, 'studio/ops_spending.html', _context('spending', **figures))
 
 
-CSV_FORMULA_STARTS = ('=', '+', '-', '@', '\t', '\r')
 SPENDING_CSV_HEADER = ('Section', 'Day', 'Workspace', 'Document', 'Runs', 'Cost (USD, estimated)', 'Not priced',
                        'At most (USD)')
 
 
 def csv_cell(value) -> str:
-    """A CSV cell that a spreadsheet reads as text: a value beginning with = + - @, a tab or a carriage return gets an
-    apostrophe in front, so it is never taken for a formula (the workspace names this page writes may begin with a
-    hyphen)."""
-    text = '' if value is None else str(value)
-    return "'" + text if text.startswith(CSV_FORMULA_STARTS) else text
+    """A CSV cell that a spreadsheet reads as text: lane BS's billing_api.neutral, the rule of both billing files - the
+    cell on one line, and an apostrophe before a formula's character at its start, after leading white space or after a
+    ';' inside it, and after a ';' that ends it, for a spreadsheet whose list separator is ';' (round 1 of the
+    integration's refutation, INT-r1-2-1: the first character alone was checked, and a workspace name manage.py
+    provision stores as given reaches this file, as it reaches the billing export). Workspace names may begin with a
+    hyphen."""
+    from . import billing_api  # here, not at the top: lane BS's module (as _workspace_context reads billing_console)
+    return billing_api.neutral(value)
 
 
 def spending_rows(figures) -> list:

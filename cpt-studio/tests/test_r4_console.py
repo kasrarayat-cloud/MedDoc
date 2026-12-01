@@ -23,6 +23,7 @@ from studio.templatetags import ops_frame
 from tests.support import operator as ops
 from tests.support import rounds as r
 from tests.test_admin_console import use_throttle
+from tests.test_billing_csv import live_when_read_with_semicolons, records_read
 from tests.test_frontend import PLAIN_STATIC, _audit
 from tests.test_r3_dx_job import facts_text, lists_answer, not_checked_answer
 from tests.test_second_factor import Authenticator, admin_client as door_client, enrolled_operator, options_of, password_step
@@ -691,10 +692,22 @@ class SpendingRangeTests(ConsoleCase):
         self.assertNotIn('Synthetic exported note', response.content.decode('utf-8'))
         row = models.AccessRecord.objects.get(view=read_audit.OPS_SPENDING)
         self.assertEqual((row.encounter_ids, row.filters), ([str(enc.pk)], {'range': '7d', 'format': 'csv'}))
-        for value, cell in (('=1+1', "'=1+1"), ('+1', "'+1"), ('-2', "'-2"), ('@x', "'@x"), ('\tx', "'\tx"),
-                            ('\rx', "'\rx"), ('Plain', 'Plain'), (3, '3'), (None, '')):
+        # lane BS's rule, billing_api.neutral, the billing files' (round 1 of the integration's refutation, INT-r1-2-1:
+        # the first character alone let a formula through after a ';' or leading white space): the cell on one line,
+        # so a tab or a carriage return becomes a space - the two rows moved on purpose, as BS-r3-2-0 moved its own
+        for value, cell in (('=1+1', "'=1+1"), ('+1', "'+1"), ('-2', "'-2"), ('@x', "'@x"), ('\tx', ' x'),
+                            ('\rx', ' x'), ('\t=1+1', "' =1+1"), (' =1+2 Clinic', "' =1+2 Clinic"),
+                            ('Acme Clinic;=1+2;', "Acme Clinic;'=1+2;'"), ('Acme; @SUM(1+2)', "Acme; '@SUM(1+2)"),
+                            ('Acme\n=1+2;', "Acme =1+2;'"), ('Plain', 'Plain'), (3, '3'), (None, '')):
             with self.subTest(value=value):
                 self.assertEqual(console.csv_cell(value), cell)
+        # a workspace name manage.py provision stores as given (the console's form refuses ';'): inert read with ';'
+        for name in ('Acme Clinic;=1+2;', 'Acme; @SUM(1+2)', 'Acme\n=1+2;'):
+            with self.subTest(name=name):
+                models.Workspace.objects.filter(pk=self.ws.pk).update(name=name)
+                body = self.ops.get('/ops/spending/export.csv?range=7d').content.decode('utf-8')
+                self.assertEqual(live_when_read_with_semicolons(body), [])
+                self.assertEqual(records_read(body, ';'), records_read(body, ','))
         # a read that cannot be recorded serves nothing
         with mock.patch.object(read_audit, 'record', side_effect=read_audit.NotRecorded()):
             refused = self.ops.get('/ops/spending/export.csv')
