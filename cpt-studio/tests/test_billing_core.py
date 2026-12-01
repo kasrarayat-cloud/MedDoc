@@ -1554,13 +1554,18 @@ class RoundColumnsTests(BillingCase):
     Col.as_sql (they come from field.column), so billing_writes records the table of every statement billing's own
     code sends that writes, raw SQL included, and each must be one of billing's tables or its audit rows - never a
     round, a job or a document (refutation BC-r4-3-1: billing rewriting a failed round's sentence passed every test).
-    Every public function of billing is driven, on a ledger holding each kind of row and a destroyed document - the
-    settle's monthly charge and the sweep's bill close and overdue record in the second test, where an audit row's
-    workspace_id and data are allowed only in a statement pinned to billing's own billing.bill_overdue (refutations
-    BC-r3-3-7: no test closed a bill here, so both monthly bodies of the sweep ran unrecorded; BC-r4-3-2: nor did a
-    monthly charge's settle run under the recorder). A regex over the statements' text saw only the bare table's
-    columns - 10 of the 44 statements hold the rounds as an aliased subquery - and a query that loads whole rows names
-    none of their content in billing's source, so SourceRuleTests' scan of names cannot see it either."""
+    The recorders see only what runs inside their windows, so each path is driven inside one (refutation BC-r5-0-0:
+    the settle of a charged document and the restart guard of a document charged or written done return before any
+    lock - round 4's returns, refutation BC-r4-1-0 - and none ran in a window, so a read of the note's text or a
+    round's write there passed every test; the settle's charged return is its commonest path, every member's decision
+    queues it). Every public function of billing is driven, with those returns, on a ledger holding each kind of row
+    and a destroyed document - the settle's monthly charge and the sweep's bill close and overdue record in the second
+    test, where an audit row's workspace_id and data are allowed only in a statement pinned to billing's own
+    billing.bill_overdue (refutations BC-r3-3-7: no test closed a bill here, so both monthly bodies of the sweep ran
+    unrecorded; BC-r4-3-2: nor did a monthly charge's settle run under the recorder). A regex over the statements'
+    text saw only the bare table's columns - 10 of the 44 statements hold the rounds as an aliased subquery - and a
+    query that loads whole rows names none of their content in billing's source, so SourceRuleTests' scan of names
+    cannot see it either."""
     ALLOWED = {'studio_codinground': {'number', 'state', 'finished_at', 'encounter_id'},
                'studio_job': {'kind', 'encounter_id', 'stop_requested_at', 'created_at'},
                'studio_auditevent': {'event', 'encounter_id', 'created_at'},
@@ -1641,7 +1646,16 @@ class RoundColumnsTests(BillingCase):
         read(lambda: billing.settle_soon(failed.pk))  # its not-charged row
         read(lambda: billing.settle_soon(destroyed.pk))  # its charge, from the kept audit row
         read(lambda: restart(failed))  # not yet charged, under enforce
+        self.assertFalse(Ledger.objects.filter(encounter=done).exists())  # written done, its charge not yet written:
+        read(lambda: restart(done))  # its guard takes no lock (refutation BC-r4-1-0)
         read(billing.sweep)  # the safety net settles the other: its charge
+        # a charged document's settle and restart return before any lock (refutation BC-r4-1-0), recorded too
+        # (refutation BC-r5-0-0: none of the three returns ran under the recorder, so a read of the note's text there
+        # passed every test)
+        self.assertEqual(Ledger.objects.filter(encounter__in=(done, destroyed), kind=billing.DOCUMENT_CHARGE)
+                         .count(), 2)
+        read(lambda: (billing.settle_soon(done.pk), billing.settle_soon(destroyed.pk)))
+        read(lambda: restart(done))
         read(lambda: billing.check_upload(self.membership()))
         read(lambda: (billing.figures(self.account()), billing.figures_for(self.ws)))
         self.assertEqual(sorted(Ledger.objects.filter(encounter__in=(failed, done, destroyed))
