@@ -6991,6 +6991,14 @@ state". Beside release 3.2's sentences it contradicted the classification's own 
 coexisting, integral-sign, history, interpreted-report and required-character rules and every quote rule stay
 (session record 2026-12-01, below).
 
+*Amended a third time 2026-12-01 (D-R32-T3, amended a fourth time: the instruction fixes' round-3 repair).* Of the
+rules "Kept as repaired" above, the sentence that this never settles the procedure codes (guideline-4) loses its last
+clause in both DX texts, ", and a payer-specific choice the document does not settle still needs an answer", and
+reads "This never settles the procedure codes: whether a service is billed as a screening (a screening code or
+modifier) follows the payer's rules." Beside fix 2's release once the office has nothing to add, the clause ordered
+the opposite for a payer choice; a payer rule the coder doesn't know is still asked about through fix 2's sentence
+(session record 2026-12-01, below).
+
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-130 and D-X-131 (the lead's decisions-25), recorded at the integration
 
 Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5) in the commit that adds the paid
@@ -7749,3 +7757,79 @@ Unchanged: _CLAIM and _DIAGNOSIS, character for character; release 2's texts and
 ICD-10 off; the answer step's texts; checker_instruction_dx. A third refutation round over the finished instruction
 diff - the first two amendments' deletions and this amended sentence - runs before the merge (D504; AGENTS.md: the
 adversarial pass is mandatory on the clinical generation path).
+
+*Amended a fourth time 2026-12-01, after the instruction fixes' round-3 refutation (its verified findings I-r3-0-0
+to I-r3-1-0; recorded by the fixes' round-3 repair agent for the lead, session 799ffbc5, before the repair it
+governs). The words above are kept as written; this amends (a) and the first amendment's "Kept (finding I-r1-0-5)",
+and corrects the third amendment, where it says so.*
+(a) amended a fourth time, by deletion only: no word is added. Fix 2's sentence reads "If a code, its units or
+modifiers, a diagnosis, or whether to bill a service depends on a fact the note leaves missing, unclear or
+contradictory, on the doctor's own judgment, or on a payer or practice rule you don't know, ask the doctor's office
+in plain words; don't decide it yourself. Once the office has nothing to add, decide it yourself; don't ask it again.
+Don't ask about what the code set or the national edits already settle." It is the third amendment's sentence with
+", or about a result not yet known" and "answered, or has " deleted: the owner's trimmed sentence, every character in
+its order, with one sentence of its own after the sentence that asks. It stays one module constant (_ASK) in its two
+places and in neither of release 2's texts (D-X-41); each DX text is 50 characters and 10 words (str.split) shorter
+for it.
+- ", or about a result not yet known" out (finding I-r3-0-0). It exempted every pending result, one a procedure code
+itself depends on among them, right after the sentence that asks when a code depends on a fact the note leaves
+missing. For a craniotomy whose frozen section favours a meningioma, with the final pathology pending, the code turns
+on that result (61512 for a meningioma, 61510 for another tumour; an excision's code turns on its pathology the same
+way): the one question that settles it was a question about a result not yet known, so neither read could write it,
+and a code taken from a provisional impression could reach READY. Release 3 said to mark such a code as needing an
+answer and write the question. Corrected (the same finding): the third amendment's "a result not yet known, such as
+pathology still pending, is not a question (the plan's Pair B)" left out Pair B's condition, "every deciding fact
+stated, plus a pending result", which the clause did not carry. With the clause out, the sentence that asks governs a
+result a code depends on, and a pending result that nothing depends on is still not a question, since that sentence
+asks only when something depends on the missing fact. Cost: the first amendment's residual for I-r1-0-4 is open
+again - a diagnosis with pathology still pending may draw a question, the second-worst outcome where the clause risked
+the worst. Keeping the exemption for a result no code depends on needs the owner's words, for example ", or about a
+result not yet known that no code depends on" at the sentence's end (not built).
+- "answered, or has " out (finding I-r3-0-1). The release fired once the office "has answered", and the round's user
+text lists every reply under "The practice answered earlier questions:", one that settles nothing among them (to a
+question about which knee was operated on, a reply that the surgeon is in clinic and will send an addendum); no
+sentence said that such a reply is not an answer, so "decide it yourself; don't ask it again" could put on the claim a
+side the surgeon never settled. Now it fires only once the office has nothing to add - the owner's test's default
+answer, for which D504 restored it. A reply that settles the fact is applied as release 3 applied the practice's
+answers (the fact is no longer missing); one that defers leaves the fact missing, and the sentence that asks governs.
+Cost: after a real but incomplete answer the reads may ask again, as release 3's did. Still not built, as the first
+amendment records: what "decide it yourself" decides after "nothing to add" (the plan's "Leaving it out or taking a
+less specific code decides it too"); and whether a fact the office cannot settle, such as a side conflict, stays held
+even after "nothing to add" is the owner's product decision.
+- D-X-127's procedure-codes sentence loses its payer clause (finding I-r3-0-3), reversing the first amendment's "Kept
+(finding I-r1-0-5)": in both DX texts it reads "This never settles the procedure codes: whether a service is billed as
+a screening (a screening code or modifier) follows the payer's rules." The deleted ", and a payer-specific choice the
+document does not settle still needs an answer" held a payer choice once the office had nothing to add, where the
+release decides it, and no record said which governs; the owner's test answers every question that way. Now the
+release is the one direction then. Round 1 still asks about a payer rule the coder doesn't know (the ask sentence's
+"or on a payer or practice rule you don't know"), and no sentence asks about one it knows. Cost: the second, stronger
+round-1 ask I-r1-0-5 kept for a commercial or not-given payer's screening modifier (acc120's doc-s4vdybqq) is gone;
+the ask sentence alone carries it. Holding a payer choice after "nothing to add", release 3's direction, needs the
+owner's words (not built). Each DX text is 80 characters and 13 words shorter for it. This deletion is its own
+commit, after the other two, so it can be taken back alone. D-X-127's record gains a dated sentence.
+Not built, needing the owner's words (finding I-r3-0-2). Neither DX text names a link that a guideline requires the
+provider to document - the exception I.A.15 itself makes to its "with" presumption: the sepsis guideline for an acute
+organ dysfunction not clearly associated with the sepsis (I.C.1.d.1.a: no severe sepsis code unless severe sepsis or
+an associated acute organ dysfunction is documented, and a query to the provider when the association is unclear),
+and complications of care (I.B.16). (e)'s "a link the classification does not presume ... is still not coded unless
+the provider states it" does not reach a link the Index presumes and a guideline excepts: for an ERCP report with
+sepsis secondary to cholangitis and an acute kidney injury nothing ties to it, both reads may take severe sepsis from
+the Index's "with organ dysfunction" with no question and no named reason to dispute it, resting only on the general
+instruction to follow the Official Guidelines (a model that knows I.A.15's exception may still ask, under fix 2's "on
+the doctor's own judgment"); release 3's link rule asked. No deletion restores the guard: release 3's link rule would
+reopen I-r2-0-1's "with" pairs, and "more specific than the document" I-r2-0-0. Proposed for the owner - one
+sentence, one module constant that both DX texts read right after the diagnosis sentences and neither of release 2's
+does: "Where a guideline requires a documented link between two conditions, code the link only when the provider
+documents it; otherwise ask." (134 characters, 21 words; no code, digit or example; the "with" pairs stay as they
+are, since no guideline requires those links to be documented). Until he approves words, the residual stands, told to
+him with the sepsis example.
+Added with this amendment, tests only (finding I-r3-1-0): the checker's problems block is held with five problems,
+one of them repeated, each whole and in order. No fixture held more than three problems or a repeat, so a block cut
+to three, or with a repeat dropped, failed only the blob row.
+So the third amendment's "So, from this amendment, ..." now holds as: once the office has nothing to add, the coder
+decides and does not ask it again; and no DX text exempts a result not yet known - for it the first amendment's "Also
+not built" holds again. Unchanged: _CLAIM and _DIAGNOSIS, character for character; release 2's texts and every
+request of a round coded with ICD-10 off; the answer step's texts; checker_instruction_dx. The three deletions are
+the repair's, not the owner's words: the lead tells him of them with these findings before his second paid send, and
+any of them can be put back as a text change with its pins re-measured. A fourth refutation round over this repair's
+diff runs before the merge (AGENTS.md: the adversarial pass is mandatory on the clinical generation path).
