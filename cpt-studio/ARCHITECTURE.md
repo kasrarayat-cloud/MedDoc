@@ -230,7 +230,11 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   `correct_modifiers` or `correct_status` (read losslessly as the line's own field; absent, null or blank states nothing)
   or a question of the round names it, and a `not_supported` line when an agreeing review gives `ready` or
   `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds, and CPT Studio's
-  sentence says why where the check agreed. A review that names no line, an unknown line, or a line with another code
+  sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their diagnosis
+  sections read exactly, no diagnosis review unplaced): a ready line held only by a disagreement that changes none of
+  its `correct_*` fields and whose pointers differ only by diagnoses the same check disputes (the primaries equal, or
+  the reader's disputed) is ready again - the disputed diagnosis stays with a person, and the line's second check keeps
+  the disagreement as written. A review that names no line, an unknown line, or a line with another code
   is kept for the operator, shown to the customer as a note on the encounter with its reason, and sends every line it
   names, or whose code it carries, to `needs_review` - or every line of the round when it reaches none that way: the
   code never picks a line for it. A verdict that is neither exactly `agree` nor exactly `disagree` is no clear verdict,

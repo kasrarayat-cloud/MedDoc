@@ -495,7 +495,11 @@ RELEASE_3_BLOBS = {
     # state of the lists, diagnosis_corrections and checked_diagnoses, which studio.jobs calls after the combination;
     # combine is unchanged and no coder request reads them, so no request's bytes move and no pin moves; it was
     # 6d89ed82af91ac3a)
-    'studio/fable/result.py': '23effcbc0701bdf56cd3c3f89808314ec42f2b5e',
+    # (release 3.2 fix 6, 2026-12-01: D-R32-6 - one dispute, one hold: in a round coded with ICD-10 on whose diagnosis
+    # sections read exactly, a ready line held only by a disagreement its diagnosis disputes already carry is ready
+    # again; no coder request's bytes move and no pin moves; the answer step's requests never list such a line, which no
+    # question names; it was 23effcbc0701bdf5)
+    'studio/fable/result.py': 'c71f222e712d73bde4c514810ad66406162ffaa8',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

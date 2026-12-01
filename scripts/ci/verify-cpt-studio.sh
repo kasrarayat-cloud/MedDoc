@@ -413,6 +413,12 @@ release3_pins=(
   tests.test_r3_dx_job.CorrectionCensusTests.test_adoption_happens_exactly_where_the_rule_says
   tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_outside_the_rule
   tests.test_r3_dx_job.IcdOnTests.test_the_lists_never_change_a_code_or_a_status_of_a_code_they_confirm
+  # fix 6 (D-R32-6): one dispute, one hold - the release, every hold it must leave alone, and the page
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_line_whose_only_dispute_is_a_diagnosis_the_check_disputes_is_ready
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_the_header_and_its_child_with_the_line_review_disagreeing_is_ready
+  tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_reader_primary_the_check_disputes_moves_with_its_diagnosis
+  tests.test_r3_dx_result.OneDisputeOneHoldMirrorTests.test_every_hold_it_does_not_carry_stays
+  tests.test_customer_r3.OneDisputeOneHoldPageTests.test_a_released_line_reads_ready_with_its_disagreeing_check_and_the_encounter_waits_for_the_diagnosis
 )
 require_release3_pins() {  # <log>
   local pinned
