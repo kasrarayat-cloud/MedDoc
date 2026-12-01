@@ -39,8 +39,12 @@ The hooks, each named with its caller (lane S0 made every call; no other lane ed
                                              the account's lock across the restart's commit for a billable document
                                              not yet charged (no other is refused or has its hold moved by a restart,
                                              so no other takes the lock: refutation BC-r4-1-0), and under enforce
-                                             Refused for a billable document not yet charged while uploads are paused
-                                             (PLAN R4-14).
+                                             Refused for a billable document not yet charged by its own method's rule
+                                             at its stored price (PLAN R4-14 as BC reads it, NEEDS 1.11, 2.5): a bill
+                                             overdue, either method; a prepaid document's price not covered by what is
+                                             available, its own hold aside - so a pay-as-you-go document, or a prepaid
+                                             one its stored price still covers, is admitted though the practice's
+                                             uploads are paused for funds (refutation BC-r4-2-1).
     sweep(now=None)                          studio.maintenance.billing_sweep, every tick of the worker (60 s): the
                                              safety net of settle_soon, the monthly bills whose month closed, and the
                                              bills that became overdue. None while billing is off (the caller asks
@@ -76,10 +80,15 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   owes, and the rest into the balance. So no bill is ever paid beyond what it asked, no credit used is left unasked
   for once a later bill is due, and no cent is lost or made.
 - **Paused**: a bill closed, unpaid, from its pause day (any method), or a prepaid account whose available is below the
-  price. Under enforce an upload is refused while paused; so is a restart of a document not yet charged (none of its
-  rounds written done), judged by the rules of its own method at its stored price and without its own hold - which
-  may refuse it while uploads are open (a prepaid document after a switch to pay as you go, or a price change), with
-  its own sentence, RESTART_PREPAID_SHORT, and code 'funds'. A closed practice's restart meets the coding path's own
+  price. Under enforce an upload is refused while paused. A restart of a document not yet charged (none of its rounds
+  written done) is judged by the rules of its own method at its stored price and without its own hold: refused while a
+  bill is overdue (either method), and a prepaid document's while what is available, its own hold aside, is below its
+  stored price - which may refuse it while uploads are open (a prepaid document after a switch to pay as you go, or a
+  price change), with its own sentence, RESTART_PREPAID_SHORT, and code 'funds', and may admit it while uploads are
+  paused for funds: a document uploaded under pay as you go (its method has no funds rule; its charge goes on its bill
+  or comes from the balance), or a prepaid one stored below a since-raised price that what is available still covers
+  (refutation BC-r4-2-1: PLAN R4-14's and CONTRACT P1's "refused while paused" read both directions; NEEDS 1.11, 2.5
+  are the lead's). A closed practice's restart meets the coding path's own
   closed refusal first.
 - **Lock order**: the account's row first, then the encounter's, and - at the commit - the practice's row (KEY SHARE:
   an audit row's workspace key is deferred); never inside the coding path (the charge runs after the round's commit).
@@ -1166,7 +1175,9 @@ def record_billable(encounter, admission: Optional[Admission]) -> None:
 def _restart_pause(document) -> Optional[tuple]:
     """Why a restart of ``document`` - billable, not yet charged, its account locked - is refused, or None: (the code,
     the sentence). Its practice's bill overdue (any method); or, for a document uploaded under prepaid, what is
-    available without the document's own hold below its stored price - so its restart is checked as its upload was.
+    available without the document's own hold below its stored price. A document uploaded under pay as you go is never
+    refused for funds, and a prepaid one is judged at its own stored price, so either may be admitted while the
+    practice's figures say uploads are paused for funds (refutation BC-r4-2-1: pinned both ways, RestartTests).
     The sentence is RESTART_PAUSED while the practice's own figures say uploads are paused, else the document's own
     rule's, RESTART_PREPAID_SHORT (refutation BC-r1-2-0: after a switch to pay as you go, or a price change, the
     practice-wide sentence was untrue beside its figures)."""
@@ -1221,10 +1232,13 @@ def restart_guard(encounter):
     practice's account lock across the restart's commit for a billable document not yet charged (the account first,
     then the encounter, which the restart locks inside it); a document charged or written done, never refused and its
     hold never moved by a restart, takes no lock (refutation BC-r4-1-0: its report's render holds its row) - and under
-    enforce Refused for a billable document not yet charged - none of its rounds written
-    done - while uploads are paused (RESTART_PAUSED), or while its own prepaid rule at its stored price refuses it with
-    uploads open (RESTART_PREPAID_SHORT), so its restart is checked as its upload was; a document one of whose rounds
-    was written done is charged (or its charge row is on its way), and its later rounds are never refused. Review again
+    enforce Refused for a billable document not yet charged - none of its rounds written done - by its own method's
+    rule at its stored price, its own hold aside (_restart_pause): while a bill is overdue, either method; and a
+    prepaid document's while what is available is below its stored price - RESTART_PAUSED while the practice's figures
+    say uploads are paused, else RESTART_PREPAID_SHORT. So a document uploaded under pay as you go, or a prepaid one its
+    stored price still covers after a price rise, is admitted though the figures say uploads are paused for funds
+    (refutation BC-r4-2-1: the lead's reading to ratify, NEEDS 1.11, 2.5). A document one of whose rounds was written
+    done is charged (or its charge row is on its way), and its later rounds are never refused. Review again
     of an earlier review is never billable, so it is never refused. A closed practice's restart is not judged for money:
     the call's own refusal (jobs.CLOSED_MESSAGE) answers it. A refusal of the call's own (decisions.Refused,
     jobs.Refused) passes through the guard unchanged."""

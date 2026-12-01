@@ -558,6 +558,73 @@ class RestartTests(BillingCase):
         self.assertEqual((self.figs().available_cents, self.figs().state), (1000, 'low'))
         self.refused_by_its_own_rule(failed)
 
+    # --- the other direction (refutation BC-r4-2-1): a restart admitted while the figures say paused 'funds' ----------
+    # the rule is the document's own method at its stored price (NEEDS 1.11, 2.5: the lead's reading to ratify); were
+    # PLAN R4-14's "refused while paused" applied to every uncharged restart, both tests below turn red
+
+    def restarted(self, enc, number):
+        """A restart as every guarded path runs it - the guard around the start of the next round: ('admitted',), or
+        ('refused', its code, its sentence)."""
+        try:
+            with billing.restart_guard(enc):
+                self.round(enc, number, Round.QUEUED)
+        except billing.Refused as exc:
+            return ('refused', exc.code, exc.message)
+        return ('admitted',)
+
+    def upload_refused_code(self):
+        with self.assertRaises(billing.Refused) as refused:
+            billing.check_upload(self.membership())
+        return refused.exception.code
+
+    def test_a_pay_as_you_go_documents_retry_is_admitted_while_the_now_prepaid_practice_is_paused_for_funds(self):
+        with now_at(2026, 12, 1, 9):
+            self.monthly()
+            old = self.upload()  # uploaded on pay as you go; its round fails: not charged
+            self.end(old, Round.FAILED)
+            billing.change_method(self.account(), method=billing.PREPAID, by=self.owner)
+            control = self.upload()  # uploaded on the prepaid balance; its round fails too
+            self.end(control, Round.FAILED)
+            self.upload(), self.upload()  # the $16 of credit (nothing paid yet) held by two running reviews
+            before = self.figs()
+            self.assertEqual((before.method, before.available_cents, before.state, before.paused,
+                              self.upload_refused_code()), ('prepaid', 0, 'paused', 'funds', 'funds'))
+            self.assertEqual(self.restarted(control, 2), ('refused', 'funds', billing.RESTART_PAUSED))
+            self.assertEqual(self.restarted(old, 2), ('admitted',))  # its method has no funds rule
+        with now_at(2026, 12, 1, 10):
+            self.end(old, Round.DONE, 2)
+            after = self.figs()
+        # its charge on this month's bill, as a pay-as-you-go document's is; the credit in use unchanged
+        self.assertEqual(self.rows(old), [('not_charged', 0, 'failed', 1, False, None),
+                                          ('document_charge', -800, '', 2, True, date(2026, 12, 1))])
+        self.assertEqual((after.balance_cents, after.held_cents, after.credit_used_cents, after.available_cents,
+                          after.paused, after.open_bill.amount_cents), (0, 1600, 1600, 0, 'funds', 800))
+
+    def test_a_prepaid_document_its_stored_price_still_covers_is_admitted_while_uploads_are_paused_at_a_higher_price(
+            self):
+        account = billing.account_for(self.ws, create=True)
+        self.pay(4100, account=account)  # $41 paid: the $40 tier
+        old = self.upload()  # stored at $8.00; its round fails
+        self.end(old, Round.FAILED)
+        with override_settings(DOCUMENT_PRICE_CENTS=1200):
+            control = self.upload()  # stored at $12.00; its round fails too
+            self.end(control, Round.FAILED)
+            for _ in range(6):
+                self.upload()  # 6 x $12 held: available $41 - $72 + $40 = $9
+            before = self.figs()
+            self.assertEqual((before.price_cents, before.available_cents, before.state, before.paused,
+                              self.upload_refused_code()), (1200, 900, 'paused', 'funds', 'funds'))
+            self.assertEqual(self.restarted(control, 2), ('refused', 'funds', billing.RESTART_PAUSED))
+            self.assertEqual(self.restarted(old, 2), ('admitted',))  # $9 available covers its stored $8
+            after = self.figs()
+            self.assertEqual((after.held_cents, after.available_cents, after.paused), (8000, 100, 'funds'))
+            for enc_id in Round.objects.filter(state=Round.QUEUED).values_list('encounter_id', flat=True):
+                self.end(models.Encounter.objects.get(pk=enc_id), Round.DONE)
+            final = self.figs()
+        # every held review finished: the balance stays within the credit limit
+        self.assertEqual((final.balance_cents, final.held_cents, final.credit_used_cents), (4100 - 7200 - 800, 0, 3900))
+        self.assertGreaterEqual(final.balance_cents, -final.credit_limit_cents)
+
     def test_a_restart_is_refused_while_a_bill_is_overdue_whatever_the_documents_method(self):
         # refutation BC-r1-3-3: only the funds arm was tested; the overdue arm could be deleted with every test green
         account = self.monthly()
