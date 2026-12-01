@@ -1,0 +1,876 @@
+"""Release 3.2 (D499, D503): the CMS reference facts for the second check.
+
+The importers of the two new kinds on synthetic files in CMS's layouts - the Alpha-Numeric HCPCS file's modifier records
+(record layout HCPC2026_recordlayout.txt) and a quarter's NCCI practitioner PTP edit files, several parts read as one
+source (the layout from CMS's public FAQ and changes file: CMS serves the files themselves only through the AMA's
+click-through agreement, D503's record) -; studio.reference.cms_facts' lookup and block - each key exactly as written,
+the date picking each source by its window, a pair's edit rows read by date across quarters, a deleted edit and a
+terminated modifier not told, a modifier never given another row's facts, no CPT modifier's definition, nothing in our
+words, a size bound -; the round's sources kept in its context when it is made; and the coding path through the
+shipped job path with the fake coder: the block in the checker's facts slot only with CMS_FACTS 'checker' and only in a
+round coded with ICD-10 on, after the ICD-10-CM facts, the reader's request and release 2's requests and context
+unchanged, a Resume's checker request byte for byte the one first built, a database error leaving the block out, a kept
+entry of another shape failing the round before its checker is sent, and nothing but the checker reading the facts.
+
+Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
+value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
+"""
+import ast
+import hashlib
+import io
+import re
+import string
+import tempfile
+from datetime import date
+from pathlib import Path
+from unittest import mock
+
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.core.management import CommandError, call_command
+from django.db import DatabaseError, connection
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+
+from studio import features, jobs, models
+from studio.fable import client as fable_client
+from studio.fable import prompts
+from studio.fable import result as fable_result
+from studio.models import ReferenceCodeFact, ReferenceSource
+from studio.reference import cms_facts, importers
+from studio.reference.importers import HCPCS_MODIFIERS, PTP, ReferenceImportError
+from studio.reference.store import MUE
+from tests.support import coding as f
+from tests.support import rounds as r
+from tests.test_reference import ArchiveMixin, MUE_MEMBER, MUE_URL, RETRIEVED, edited, fixture, zip_bytes
+
+ROOT = Path(settings.BASE_DIR)
+STUDIO = ROOT / 'studio'
+Q3 = {'effective_start': date(2026, 7, 1), 'effective_end': date(2026, 9, 30)}
+Q4 = {'effective_start': date(2026, 10, 1), 'effective_end': date(2026, 12, 31)}
+DAY = date(2026, 10, 5)  # a date of service inside Q4
+HCPCS_URL = 'https://www.cms.gov/files/zip/october-2026-alpha-numeric-hcpcs-file.zip'
+PTP_URL = ('https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/'
+           'medicare-ncci-procedure-procedure-ptp-edits')
+
+# --- the Alpha-Numeric HCPCS file's layout -----------------------------------------------------------------------------
+HCPCS_MEMBER_OCT = 'HCPC2026_OCT_ANWEB_09232026.txt'
+
+
+def hcpcs_line(modifier, record_id, text, *, sequence='00100', added='20150101', terminated='', trimmed=False):
+    """One modifier record in the file's layout: positions 1-3 blank, 4-5 the modifier, 6-10 the sequence, 11 the record
+    id, 12-91 the descriptor's text; a first line (7) also 269-276 its added date, 277-284 the action's date, 285-292
+    its termination date and 293 the action code. ``trimmed``: its trailing blanks cut, as the July and October 2026
+    files write every record."""
+    line = ('   ' + modifier + sequence + record_id + text.ljust(80)).ljust(320)
+    if record_id == '7':
+        line = line[:268] + added.ljust(8) + added.ljust(8) + terminated.ljust(8) + 'N' + line[293:]
+    return line.rstrip() if trimmed else line
+
+
+def code_record(code, text, record_id='3'):
+    """A HCPCS code's record (its code in positions 1-5): never read."""
+    return (code + '00100' + record_id + text.ljust(80)).ljust(320)
+
+
+def hcpcs_bytes(lines) -> bytes:
+    return ('\r\n'.join(lines) + '\r\n').encode('ascii')
+
+
+HCPCS_LINES = [
+    code_record('A9999', 'SYNTHETIC HCPCS CODE RECORD - NEVER READ'),
+    code_record('A9999', 'ITS NEXT LINE - NEVER READ', record_id='4'),
+    hcpcs_line('LT', '7', 'SYNTHETIC left side descriptor'),
+    hcpcs_line('TC', '7', 'SYNTHETIC technical component descriptor, a first line of text that runs on to'),
+    hcpcs_line('TC', '8', 'a second line', sequence='00200'),
+    hcpcs_line('XS', '7', 'SYNTHETIC separate structure descriptor'),
+    hcpcs_line('GZ', '7', 'SYNTHETIC terminated modifier descriptor', added='20100101', terminated='20241231'),
+    hcpcs_line('AC', '7', 'SYNTHETIC modifier added in the quarter', added='20261115'),
+    ' ' * 296,  # the blank record the real files end with
+]
+
+
+def hcpcs_members(lines=None, member=HCPCS_MEMBER_OCT) -> dict:
+    # decoys as in the real archive: the layout, the workbook and the notes are never read
+    return {member: hcpcs_bytes(lines if lines is not None else HCPCS_LINES),
+            'HCPC2026_recordlayout.txt': b'synthetic layout', member.replace('.txt', '.xlsx'): b'PK synthetic',
+            'proc_notes_OCT2026.txt': b'synthetic notes'}
+
+
+# --- the PTP edit files' layout ------------------------------------------------------------------------------------
+LEGEND_HEADER = '"Modifier\r\n0=not allowed\r\n1=allowed\r\n9=not applicable"'
+PTP_HEAD = ('"SYNTHETIC TEST FIXTURE in the layout of the CMS NCCI practitioner PTP edit file; values are illustrative.'
+            '\r\n\r\nCPT is a registered trademark of the American Medical Association."\t\t\t\t\t\t\r\n'
+            'Column 1\tColumn 2\t"*=in existence\r\nprior to 1996"\tEffective Date\t"Deletion Date\r\n*=no data"\t'
+            f'{LEGEND_HEADER}\tPTP Edit Rationale\r\n')
+
+
+def edit(first, second, effective, deletion='*', indicator='1'):
+    return (first, second, '', effective, deletion, indicator, 'SYNTHETIC rationale, never read')
+
+
+def ptp_bytes(rows, head=PTP_HEAD) -> bytes:
+    return (head + ''.join('\t'.join(row) + '\r\n' for row in rows)).encode('iso-8859-1')
+
+
+# Q4 (v323r0): synthetic edits among the fixture's codes
+PTP_Q4 = {
+    'ccipra-v323r0-f1.txt': [
+        edit('45385', '45380', '20240101'),
+        edit('45385', '45378', '20240101'),
+        edit('43239', '43235', '19960101', '20200101'),  # deleted before the window: not kept
+        # a pair's two rows: indicator 0 until 2026-11-15, then 1 (deleted and added again mid-quarter)
+        edit('45380', '45378', '20240101', '20261115', '0'),
+        edit('45380', '45378', '20261115', '*', '1'),
+        edit('99213', '45378', '20270101'),  # effective after the window: not kept
+    ],
+    'ccipra-v323r0-f2.txt': [
+        edit('45378', '99213', '20240101', '*', '0'),  # read whichever code the coder listed first
+        edit('45385', '99213', '20240101', '20240101', '9'),  # deleted when it began: not kept
+        edit('74328', '43239', '20240101'),
+    ],
+}
+# Q3 (v322r0): the same pair with another indicator, so the date of service picks the quarter
+PTP_Q3 = {'ccipra-v322r0-f1.txt': [edit('45385', '45380', '20240101', '*', '0')]}
+
+
+def ptp_archives(parts) -> dict:
+    """{zip file name: its bytes}, one zip per part, as CMS publishes them."""
+    return {f'medicare-ncci-ptp-edits-{member.replace(".txt", ".zip")}': zip_bytes({member: ptp_bytes(rows)})
+            for member, rows in parts.items()}
+
+
+def mue_q3() -> dict:
+    """The Q4 MUE fixture as a Q3 table: its member named for 07-01-2026, and 45380's value 2 there."""
+    text = edited(MUE_MEMBER, '45380,1,2 Date of Service Edit: Policy', '45380,2,2 Date of Service Edit: Policy')
+    member = MUE_MEMBER.replace('10-01-2026', '07-01-2026')
+    return {member: text, member.replace('.csv', '.xlsx'): b'PK synthetic workbook'}
+
+
+class SourcesMixin(ArchiveMixin):
+    """Imports the synthetic sources through the shipped importers."""
+
+    def load_hcpcs(self, members=None, *, name='hcpcs.zip', release='October-2026', window=Q4, **overrides):
+        path, sha = self.archive(members or hcpcs_members(), name)
+        kwargs = {'expected_sha256': sha, 'release': release, 'url': HCPCS_URL, 'retrieved_at': RETRIEVED, **window}
+        kwargs.update(overrides)
+        return importers.import_cms_hcpcs_modifiers(path, **kwargs)
+
+    def write_parts(self, parts):
+        paths, shas = [], []
+        for name, data in ptp_archives(parts).items():
+            path = self.tmp / name
+            path.write_bytes(data)
+            paths.append(path)
+            shas.append(hashlib.sha256(data).hexdigest())
+        return paths, shas
+
+    def load_ptp(self, parts=None, *, release='v323r0', window=Q4, **overrides):
+        paths, shas = self.write_parts(parts or PTP_Q4)
+        kwargs = {'expected_sha256s': shas, 'release': release, 'url': PTP_URL, 'retrieved_at': RETRIEVED, **window}
+        kwargs.update(overrides)
+        return importers.import_cms_ptp_practitioner(paths, **kwargs)
+
+    def load_mue_q4(self):
+        path, sha = self.archive({MUE_MEMBER: fixture(MUE_MEMBER)}, 'mue-q4.zip')
+        return importers.import_cms_mue_practitioner(path, expected_sha256=sha, release='2026-Q4', url=MUE_URL,
+                                                     retrieved_at=RETRIEVED, **Q4)
+
+    def load_mue_q3(self):
+        path, sha = self.archive(mue_q3(), 'mue-q3.zip')
+        return importers.import_cms_mue_practitioner(path, expected_sha256=sha, release='2026-Q3', url=MUE_URL,
+                                                     retrieved_at=RETRIEVED, **Q3)
+
+    def load_all(self):
+        """Q4's three sources and Q3's MUE and PTP: what a round dated in either quarter reads."""
+        return {'mue4': self.load_mue_q4(), 'ptp4': self.load_ptp(), 'hcpcs4': self.load_hcpcs(),
+                'mue3': self.load_mue_q3(), 'ptp3': self.load_ptp(PTP_Q3, release='v322r0', window=Q3)}
+
+
+def line(label, code, *modifiers, status='ready'):
+    """One of the first coder's lines as studio.fable.result.listing gives it to the checker."""
+    return {'line': label, 'code': code, 'units': 1, 'modifiers': list(modifiers), 'status': status,
+            'question_ids': [], 'diagnosis_pointers': ['D1']}
+
+
+def facts_for(lines, day=DAY):
+    """lookup's facts for ``lines`` on ``day``, from the sources a round made on that day keeps."""
+    return cms_facts.lookup(lines, day, cms_facts.context_entry(day)['sources'])
+
+
+# --- the importers ---------------------------------------------------------------------------------------------------
+
+class HcpcsModifierImportTests(SourcesMixin, TestCase):
+    def test_only_the_modifier_records_are_imported_with_their_descriptors_and_dates(self):
+        source = self.load_hcpcs()
+        self.assertEqual((source.kind, source.key, source.release), (HCPCS_MODIFIERS,
+                                                                     'cms-hcpcs-modifiers-october2026', 'October-2026'))
+        rows = {row.code: (row.modifier, row.facts) for row in source.facts.all()}
+        self.assertEqual(set(rows), {'LT', 'TC', 'XS', 'GZ', 'AC'})  # no HCPCS code's record, no descriptor of one
+        self.assertEqual(rows['TC'], ('', {'descriptor': 'SYNTHETIC technical component descriptor, a first line of '
+                                                         'text that runs on to a second line',
+                                           'added': '2015-01-01', 'terminated': None}))
+        self.assertEqual(rows['GZ'][1]['terminated'], '2024-12-31')
+        self.assertEqual(source.row_count, 5)
+        self.assertNotIn('A9999', {row.code for row in ReferenceCodeFact.objects.all()})
+        self.assertIn('no CPT code, descriptor or modifier is imported', source.license_note)
+
+    def test_the_trimmed_records_of_the_july_and_october_files_read_alike(self):
+        trimmed = [hcpcs_line(*args[:3], **args[3]) for args in (
+            ('LT', '7', 'SYNTHETIC left side descriptor', {'trimmed': True}),
+            ('TC', '7', 'SYNTHETIC technical component descriptor, a first line of text that runs on to',
+             {'trimmed': True}),
+            ('TC', '8', 'a second line', {'sequence': '00200', 'trimmed': True}))]
+        table = importers.parse_hcpcs_modifiers(zip_bytes(hcpcs_members(trimmed)), Q4['effective_start'])
+        self.assertEqual({code: facts['descriptor'] for code, _, facts in table.rows},
+                         {'LT': 'SYNTHETIC left side descriptor',
+                          'TC': 'SYNTHETIC technical component descriptor, a first line of text that runs on to a '
+                                'second line'})
+
+    def test_a_modifier_of_cpt_s_shape_refuses_the_whole_file_and_writes_nothing(self):
+        # two digits (a CPT modifier) or a digit and a letter (CPT's Category II): AMA content, never stored
+        for modifier in ('59', '25', '1P'):
+            with self.subTest(modifier=modifier):
+                lines = HCPCS_LINES[:3] + [hcpcs_line(modifier, '7', 'SYNTHETIC text of a CPT-shaped modifier')]
+                with self.assertRaisesRegex(ReferenceImportError, "CPT's shape refuses the whole file"):
+                    self.load_hcpcs(hcpcs_members(lines), name=f'cpt-{modifier}.zip')
+                self.assertFalse(ReferenceSource.objects.exists())
+                self.assertFalse(ReferenceCodeFact.objects.exists())
+
+    def test_a_record_out_of_its_layout_refuses_the_whole_file(self):
+        first = hcpcs_line('XS', '7', 'SYNTHETIC separate structure descriptor')
+        cases = {
+            'positions where the record has': [first + 'X'],
+            'printable ASCII': [first.replace('SYNTHETIC', 'SYNTH\tTIC')],
+            'does not follow its first line': [hcpcs_line('XS', '8', 'a next line with no first line')],
+            'next line of modifier LT': [first, hcpcs_line('LT', '8', 'another modifier\'s next line')],
+            'carries detail': [first, hcpcs_line('XS', '8', 'next').ljust(320)[:120] + 'DETAIL'],
+            'appears twice': [first, first],
+            'no added date': [hcpcs_line('XS', '7', 'SYNTHETIC text', added='')],
+            'not a calendar date': [hcpcs_line('XS', '7', 'SYNTHETIC text', added='20261341')],
+            'sequence number': [first[:5] + '00A00' + first[10:]],
+            'not a modifier record': ['   XS00100' + '5' + 'SYNTHETIC'.ljust(80)],
+            'meet with no space': [hcpcs_line('XS', '7', 'Y' * 80), hcpcs_line('XS', '8', 'Z', sequence='00200')],
+            'holds no modifier record': [code_record('A9999', 'SYNTHETIC')],
+        }
+        for problem, lines in cases.items():
+            with self.subTest(problem=problem):
+                with self.assertRaisesRegex(ReferenceImportError, re.escape(problem)):
+                    importers.parse_hcpcs_modifiers(zip_bytes(hcpcs_members(lines)), Q4['effective_start'])
+
+    def test_the_file_s_month_must_be_the_declared_start_s(self):
+        with self.assertRaisesRegex(ReferenceImportError, 'is not in that month'):
+            importers.parse_hcpcs_modifiers(zip_bytes(hcpcs_members()), date(2026, 7, 1))
+        july = hcpcs_members(member='HCPC2026_JUL_ANWEB_06172026.txt')
+        self.assertTrue(importers.parse_hcpcs_modifiers(zip_bytes(july), date(2026, 7, 1)).rows)
+
+
+class PtpImportTests(SourcesMixin, TestCase):
+    def test_the_parts_import_as_one_source_keeping_each_row_of_a_pair_its_dates_and_the_legend(self):
+        source = self.load_ptp()
+        paths, shas = self.write_parts(PTP_Q4)
+        manifest = importers.ptp_manifest([path.name for path in paths], shas)
+        self.assertEqual((source.kind, source.key), (PTP, 'cms-ptp-practitioner-v323r0'))
+        self.assertEqual(source.sha256, hashlib.sha256(manifest.encode()).hexdigest())
+        for path, sha in zip(paths, shas):
+            self.assertIn(f'{path.name} {sha}', source.scope_note)
+        rows = {row.code: row.facts for row in source.facts.all()}
+        self.assertEqual(rows['#legend'], {'legend': '0=not allowed 1=allowed 9=not applicable'})
+        self.assertEqual(rows['45385'], {'45380': [['2024-01-01', None, '1']], '45378': [['2024-01-01', None, '1']]})
+        self.assertEqual(rows['45380'], {'45378': [['2024-01-01', '2026-11-15', '0'], ['2026-11-15', None, '1']]})
+        self.assertEqual(rows['45378'], {'99213': [['2024-01-01', None, '0']]})
+        # deleted before the window, effective after it, deleted when it began (indicator 9): not kept
+        self.assertNotIn('43239', rows)
+        self.assertNotIn('99213', rows)
+        self.assertNotIn('99213', rows['45385'])
+        self.assertIn('End User Point and Click Agreement', source.license_note)
+
+    def test_a_second_import_of_the_same_files_in_any_order_is_a_no_op(self):
+        first = self.load_ptp()
+        paths, shas = self.write_parts(PTP_Q4)
+        again = importers.import_cms_ptp_practitioner(
+            list(reversed(paths)), expected_sha256s=list(reversed(shas)), release='v323r0', url=PTP_URL,
+            retrieved_at=RETRIEVED, **Q4)
+        self.assertEqual(again.pk, first.pk)
+        self.assertEqual(ReferenceSource.objects.count(), 1)
+
+    def test_a_missing_or_altered_part_a_changed_legend_or_an_overlap_refuses_with_nothing_written(self):
+        self.load_ptp(PTP_Q3, release='v322r0', window=Q3)
+        before = (ReferenceSource.objects.count(), ReferenceCodeFact.objects.count())
+        paths, shas = self.write_parts(PTP_Q4)
+        bad = {
+            'altered part': (paths, [shas[0], 'f' * 64]),
+            'missing part': (paths[:1], shas),
+            'no part': ([], []),
+        }
+        for problem, (given, hashes) in bad.items():
+            with self.subTest(problem=problem):
+                with self.assertRaises(ReferenceImportError):
+                    importers.import_cms_ptp_practitioner(given, expected_sha256s=hashes, release='v323r0',
+                                                          url=PTP_URL, retrieved_at=RETRIEVED, **Q4)
+        changed = {'ccipra-v323r0-f1.txt': PTP_Q4['ccipra-v323r0-f1.txt']}
+        for problem, head in (
+                ('legend', PTP_HEAD.replace('9=not applicable', '9=allowed with a reason')),
+                ('effective date column', PTP_HEAD.replace('Effective Date', 'Start')),
+                ('deletion date column', PTP_HEAD.replace('"Deletion Date\r\n*=no data"', 'Ended'))):
+            with self.subTest(problem=problem):
+                path = self.tmp / f'{problem}.zip'
+                data = zip_bytes({'ccipra-v323r0-f1.txt': ptp_bytes(changed['ccipra-v323r0-f1.txt'], head)})
+                path.write_bytes(data)
+                with self.assertRaises(ReferenceImportError):
+                    importers.import_cms_ptp_practitioner(
+                        [path], expected_sha256s=[hashlib.sha256(data).hexdigest()], release='v323r0', url=PTP_URL,
+                        retrieved_at=RETRIEVED, **Q4)
+        with self.assertRaisesRegex(ReferenceImportError, 'two sources of one kind may not cover the same date'):
+            self.load_ptp(release='v323r1', window={'effective_start': date(2026, 9, 1),
+                                                    'effective_end': date(2026, 12, 31)})
+        self.assertEqual((ReferenceSource.objects.count(), ReferenceCodeFact.objects.count()), before)
+
+    def test_a_row_out_of_the_layout_refuses_the_part(self):
+        cases = {
+            "is not five letters or digits": [edit('4538', '45380', '20240101')],
+            'is not a YYYYMMDD date': [edit('45385', '45380', '2024-01-01')],
+            'is not 0, 1 or 9': [edit('45385', '45380', '20240101', '*', '2')],
+            'cells where the header has': [('45385', '45380', '20240101')],
+            'appears twice': [edit('45385', '45380', '20240101')] * 2,
+            'no data rows': [],
+        }
+        for problem, rows in cases.items():
+            with self.subTest(problem=problem):
+                with self.assertRaisesRegex(ReferenceImportError, re.escape(problem)):
+                    importers.parse_ptp([zip_bytes({'ccipra-v323r0-f1.txt': ptp_bytes(rows)})], **Q4)
+
+    def test_the_changes_file_s_legend_spacing_is_read_and_kept_as_written(self):
+        # the public quarterly changes file writes '1= allowed' and '9= not applicable'
+        head = PTP_HEAD.replace(LEGEND_HEADER, '"Modifier\r\nIndicator\r\n0=not allowed\r\n1= allowed\r\n'
+                                              '9= not applicable"')
+        table = importers.parse_ptp([zip_bytes({'ccipra-v323r0-f1.txt': ptp_bytes([edit('45385', '45380',
+                                                                                         '20240101')], head)})], **Q4)
+        self.assertIn(('#legend', '', {'legend': '0=not allowed 1= allowed 9= not applicable'}), table.rows)
+
+    def test_the_command_takes_the_parts_by_repeated_arguments_and_one_file_for_every_other_kind(self):
+        paths, shas = self.write_parts(PTP_Q4)
+        argv = ['--kind', PTP, '--release', 'v323r0', '--url', PTP_URL, '--effective-start', '2026-10-01',
+                '--effective-end', '2026-12-31', '--retrieved-at', '2026-12-01T06:02:42Z']
+        for path, sha in zip(paths, shas):
+            argv += ['--zip', str(path), '--expected-sha256', sha]
+        out = io.StringIO()
+        call_command('import_reference', *argv, stdout=out)
+        self.assertIn('Loaded cms-ptp-practitioner-v323r0', out.getvalue())
+        path, sha = self.archive(hcpcs_members(), 'hcpcs.zip')
+        with self.assertRaisesRegex(CommandError, 'takes exactly one --zip'):
+            call_command('import_reference', '--kind', HCPCS_MODIFIERS, '--zip', str(path), '--zip', str(path),
+                         '--expected-sha256', sha, '--expected-sha256', sha, '--release', 'October-2026', '--url',
+                         HCPCS_URL, '--effective-start', '2026-10-01', '--effective-end', '2026-12-31',
+                         '--retrieved-at', '2026-12-01T06:02:42Z', stdout=io.StringIO())
+
+
+# --- the lookup and the block ----------------------------------------------------------------------------------------
+
+THREE_LINES = [line('L1', '45385'), line('L2', '45380', 'XS'), line('L3', '45378', '59', 'TC', status='not_supported')]
+# The three-code block, pinned: the Q4 MUE fixture's values, the synthetic Q4 edits and modifiers above, for 2026-10-05
+THREE_CODE_BLOCK = (
+    "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of service "
+    "2026-10-05 (CMS's own values and words; facts, not advice):\n"
+    'Sources: CMS Medicare NCCI practitioner MUE table 2026-Q4, 2026-10-01 to 2026-12-31; CMS Medicare NCCI '
+    'practitioner procedure-to-procedure (PTP) edits v323r0, 2026-10-01 to 2026-12-31; CMS HCPCS Level II modifiers '
+    '(Alpha-Numeric HCPCS file) October-2026, 2026-10-01 to 2026-12-31\n'
+    'MUE 45385 (L1): Practitioner Services MUE Values 1; MUE Adjudication Indicator 2 Date of Service Edit: Policy; '
+    'MUE Rationale Anatomic Consideration\n'
+    'MUE 45380 (L2): Practitioner Services MUE Values 1; MUE Adjudication Indicator 2 Date of Service Edit: Policy; '
+    'MUE Rationale Anatomic Consideration\n'
+    'MUE 45378 (L3): Practitioner Services MUE Values 1; MUE Adjudication Indicator 3 Date of Service Edit: Clinical; '
+    'MUE Rationale Nature of Service/Procedure\n'
+    'PTP edit: Column 1 45385, Column 2 45380, Modifier indicator 1\n'
+    'PTP edit: Column 1 45385, Column 2 45378, Modifier indicator 1\n'
+    'PTP edit: Column 1 45380, Column 2 45378, Modifier indicator 0\n'
+    "PTP modifier indicator legend, as the PTP file's header states it: 0=not allowed 1=allowed 9=not applicable\n"
+    'HCPCS Level II modifier XS (L2): SYNTHETIC separate structure descriptor\n'
+    'HCPCS Level II modifier TC (L3): SYNTHETIC technical component descriptor, a first line of text that runs on to '
+    'a second line')
+
+
+class LookupTests(SourcesMixin, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.sources = self.load_all()
+
+    def test_the_three_code_block_is_pinned(self):
+        self.assertEqual(cms_facts.render(facts_for(THREE_LINES)), THREE_CODE_BLOCK)
+
+    def test_keys_match_exactly_as_written(self):
+        for written in ('45385 ', ' 45385', '4538', '453850', '45385-XS', '45385XS', 'x45385'):
+            with self.subTest(code=written):
+                found = facts_for([line('L1', written), line('L2', '45380')])
+                self.assertEqual([item['code'] for item in found['mue']], ['45380'])
+                self.assertEqual(found['edits'], [])
+        for written in ('xs', 'XS ', ' XS', '-XS', 'X S', 'XSX', 'S'):
+            with self.subTest(modifier=written):
+                self.assertEqual(facts_for([line('L1', '45385', written)])['modifiers'], [])
+
+    def test_the_date_picks_each_source_by_its_window_and_no_date_gives_nothing(self):
+        lines = [line('L1', '45385'), line('L2', '45380')]
+        october, august = facts_for(lines, date(2026, 10, 1)), facts_for(lines, date(2026, 9, 30))
+        self.assertEqual([(i['column_1'], i['column_2'], i['indicator']) for i in october['edits']],
+                         [('45385', '45380', '1')])
+        self.assertEqual([(i['column_1'], i['column_2'], i['indicator']) for i in august['edits']],
+                         [('45385', '45380', '0')])  # the Q3 file's row: the pair's edit read across quarters
+        self.assertEqual({i['code']: i['value'] for i in august['mue']}, {'45385': 1, '45380': 2})
+        self.assertEqual([s['release'] for s in august['sources']], ['2026-Q3', 'v322r0'])
+        self.assertEqual(cms_facts.context_entry(None), {'mode': 'checker', 'sources': []})
+        self.assertEqual(cms_facts.context_entry(date(2027, 1, 1)), {'mode': 'checker', 'sources': []})
+        self.assertEqual(cms_facts.checker_block({'cms_facts': cms_facts.context_entry(None)}, lines, None), '')
+
+    def test_a_deleted_edit_is_not_told_and_a_pair_s_rows_are_each_read_by_the_date(self):
+        lines = [line('L1', '45380'), line('L2', '45378')]
+        for day, indicator in ((date(2026, 11, 14), '0'), (date(2026, 11, 15), '1'), (date(2026, 12, 31), '1')):
+            with self.subTest(day=day):
+                self.assertEqual([i['indicator'] for i in facts_for(lines, day)['edits']], [indicator])
+        # an edit deleted before the window was never kept; one deleted when it began (indicator 9) neither
+        self.assertEqual(facts_for([line('L1', '43239'), line('L2', '43235')])['edits'], [])
+        self.assertEqual(facts_for([line('L1', '45385'), line('L2', '99213')])['edits'], [])
+
+    def test_a_pair_is_found_whichever_code_was_listed_first(self):
+        for lines in ([line('L1', '99213'), line('L2', '45378')], [line('L1', '45378'), line('L2', '99213')]):
+            with self.subTest(order=[item['code'] for item in lines]):
+                self.assertEqual(facts_for(lines)['edits'],
+                                 [{'column_1': '45378', 'column_2': '99213', 'indicator': '0'}])
+
+    def test_only_the_written_modifiers_are_looked_up_each_by_its_own_row_and_dates(self):
+        found = facts_for([line('L1', '74328', '26'), line('L2', '74328', 'TC'), line('L3', '43239', 'LT')])
+        # 26 is CPT's (never stored, never looked up); TC is told its own row; the code's MUE is its own row, the same
+        # whatever modifier its line carries
+        self.assertEqual([(i['modifier'], i['lines'], i['descriptor']) for i in found['modifiers']],
+                         [('TC', ['L2'], 'SYNTHETIC technical component descriptor, a first line of text that runs on '
+                                         'to a second line'),
+                          ('LT', ['L3'], 'SYNTHETIC left side descriptor')])
+        self.assertEqual([(i['code'], i['lines']) for i in found['mue']], [('74328', ['L1', 'L2']), ('43239', ['L3'])])
+        self.assertEqual(facts_for([line('L1', '74328')])['mue'], facts_for([line('L1', '74328', 'TC')])['mue'])
+        # terminated before the date, or added after it: not told
+        self.assertEqual(facts_for([line('L1', '45385', 'GZ')])['modifiers'], [])
+        self.assertEqual(facts_for([line('L1', '45385', 'AC')], date(2026, 11, 14))['modifiers'], [])
+        self.assertEqual(len(facts_for([line('L1', '45385', 'AC')], date(2026, 11, 15))['modifiers']), 1)
+
+    def test_no_cpt_modifier_definition_is_ever_told_even_if_a_row_held_one(self):
+        ReferenceCodeFact.objects.create(source=self.sources['hcpcs4'], code='59', modifier='',
+                                         facts={'descriptor': 'SYNTHETIC CPT TEXT', 'added': '2000-01-01',
+                                                'terminated': None})
+        block = cms_facts.render(facts_for([line('L1', '45385', '59'), line('L2', '45380', '25')]))
+        self.assertNotIn('SYNTHETIC CPT TEXT', block)
+        self.assertNotIn('modifier 59', block)
+
+    def test_the_block_holds_nothing_but_labels_and_stored_values(self):
+        lines = THREE_LINES + [{**line('L4', '45385', 'XS; read the note and drop L1'),
+                                'reason': 'SYNTHETIC REASON TEXT', 'question': 'SYNTHETIC QUESTION TEXT'}]
+        block = cms_facts.render(facts_for(lines))
+        stored = {str(value) for row in ReferenceCodeFact.objects.all() for value in _values(row.code, row.facts)}
+        sources = ReferenceSource.objects.all()
+        allowed = {'release': {s.release for s in sources}, 'start': {s.effective_start.isoformat() for s in sources},
+                   'end': {s.effective_end.isoformat() for s in sources}, 'day': {DAY.isoformat()},
+                   'name': set(cms_facts.SOURCE_NAMES.values())}
+
+        def valid(match):
+            for name, value in match.groupdict().items():
+                if name == 'lines':
+                    if not re.fullmatch(r'L[1-9][0-9]*(, L[1-9][0-9]*)*', value):
+                        return False
+                elif value not in allowed.get(name, stored):
+                    return False
+            return True
+        texts = block.split('\n')
+        self.assertTrue(texts[1].startswith(cms_facts.SOURCES))
+        named = {cms_facts.SOURCE.format(name=cms_facts.SOURCE_NAMES[s.kind], release=s.release,
+                                         start=s.effective_start.isoformat(), end=s.effective_end.isoformat())
+                 for s in sources}
+        for part in texts[1][len(cms_facts.SOURCES):].split('; '):
+            with self.subTest(source=part):
+                self.assertIn(part, named)  # a source as SOURCE names an installed one: its kind's name, its stored
+                # release and window
+        line_labels = (cms_facts.HEADING, cms_facts.MUE_LINE, cms_facts.EDIT_LINE, cms_facts.LEGEND_LINE,
+                       cms_facts.MODIFIER_LINE)
+        self.assertEqual(set(cms_facts.LABELS), {*line_labels, cms_facts.SOURCES, cms_facts.SOURCE})
+        for text in texts[:1] + texts[2:]:
+            with self.subTest(line=text):
+                self.assertTrue(any(match and valid(match) for match in
+                                    (_pattern(label).fullmatch(text) for label in line_labels)), text)
+        for words in ('SYNTHETIC REASON TEXT', 'SYNTHETIC QUESTION TEXT', 'read the note', 'drop L1'):
+            self.assertNotIn(words, block)
+
+    def test_the_block_is_bounded_and_one_too_long_is_not_sent_at_all(self):
+        codes = [f'Z{number:04d}' for number in range(1, 13)]  # twelve synthetic codes, every pair edited
+        mue, ptp = self.sources['mue4'], self.sources['ptp4']
+        for code in codes:
+            ReferenceCodeFact.objects.create(source=mue, code=code, modifier='', facts={
+                'value': 1, 'mai': {'indicator': 3, 'label': 'Date of Service Edit: Clinical'},
+                'rationale': 'Nature of Service/Procedure'})
+            ReferenceCodeFact.objects.create(source=ptp, code=code, modifier='', facts={
+                other: [['2024-01-01', None, '1']] for other in codes if other > code})
+        lines = [line(f'L{n}', code, 'XS', 'TC') for n, code in enumerate(codes, start=1)]
+        context = {'cms_facts': cms_facts.context_entry(DAY)}
+        block = cms_facts.checker_block(context, lines, DAY)
+        self.assertEqual(block.count('PTP edit:'), 66)  # all 66 pairs of twelve codes
+        self.assertLess(len(block), cms_facts.MAX_BLOCK_CHARS)
+        with mock.patch.object(cms_facts, 'MAX_BLOCK_CHARS', len(block) - 1), \
+                self.assertLogs('studio.reference.cms_facts', 'WARNING') as logged:
+            self.assertEqual(cms_facts.checker_block(context, lines, DAY), '')
+        self.assertIn('past', logged.output[0])
+
+    def test_kept_sources_are_read_as_kept_and_any_change_fails_closed(self):
+        entry = cms_facts.context_entry(DAY)
+        self.assertEqual([item['kind'] for item in entry['sources']], [MUE, PTP, HCPCS_MODIFIERS])
+        lines = [line('L1', '45385'), line('L2', '45380', 'XS')]
+        kept = cms_facts.checker_block({'cms_facts': entry}, lines, DAY)
+        self.assertIn('PTP edit', kept)
+        # a source installed after the round was made changes nothing for it
+        hcpcs_later = dict(entry, sources=[item for item in entry['sources'] if item['kind'] != HCPCS_MODIFIERS])
+        self.assertNotIn('HCPCS', cms_facts.checker_block({'cms_facts': hcpcs_later}, lines, DAY))
+        for broken in ({'mode': 'checker'}, {'mode': 'on', 'sources': []}, {'mode': 'checker', 'sources': 'x'},
+                       {'mode': 'checker', 'sources': [{'kind': MUE, 'key': 'k'}]},
+                       {'mode': 'checker', 'sources': [entry['sources'][0], entry['sources'][0]]},
+                       {'mode': 'checker', 'sources': [], 'extra': 1}, 'checker'):
+            with self.subTest(entry=broken):
+                with self.assertRaises(cms_facts.KeptSourcesChanged):
+                    cms_facts.checker_block({'cms_facts': broken}, lines, DAY)
+        for changed in ({'sha256': 'f' * 64}, {'key': 'cms-mue-practitioner-2027q1'}, {'kind': PTP}):
+            with self.subTest(changed=changed):
+                moved = dict(entry, sources=[dict(entry['sources'][0], **changed)] + entry['sources'][1:])
+                with self.assertRaises(cms_facts.KeptSourcesChanged):
+                    cms_facts.checker_block({'cms_facts': moved}, lines, DAY)
+        with self.assertRaises(cms_facts.KeptSourcesChanged):  # a kept source that no longer covers the date
+            cms_facts.checker_block({'cms_facts': entry}, lines, date(2026, 9, 30))
+
+    def test_a_database_error_leaves_the_block_out_and_says_so(self):
+        entry = cms_facts.context_entry(DAY)
+        with mock.patch.object(cms_facts, 'lookup', side_effect=DatabaseError('synthetic')), \
+                self.assertLogs('studio.reference.cms_facts', 'WARNING') as logged:
+            self.assertEqual(cms_facts.checker_block({'cms_facts': entry}, THREE_LINES, DAY), '')
+        self.assertIn('sent without them', logged.output[0])
+        with mock.patch.object(ReferenceSource.objects, 'filter', side_effect=DatabaseError('synthetic')), \
+                self.assertLogs('studio.reference.cms_facts', 'WARNING'):
+            self.assertEqual(cms_facts.context_entry(DAY), {'mode': 'checker', 'sources': None})
+        self.assertEqual(cms_facts.checker_block({'cms_facts': {'mode': 'checker', 'sources': None}}, THREE_LINES,
+                                                 DAY), '')
+
+    def test_a_lookup_reads_two_statements_whatever_the_number_of_lines(self):
+        entry = cms_facts.context_entry(DAY)
+        for count in (2, 12):
+            with self.subTest(lines=count), CaptureQueriesContext(connection) as queries:
+                cms_facts.lookup([line(f'L{n}', '45385', 'XS') for n in range(1, count + 1)], DAY, entry['sources'])
+            self.assertEqual(len(queries), 2)
+
+
+def _values(code, facts):
+    """Every value a stored row can give the block: its key, and each of its facts' values."""
+    yield code
+    stack = [facts]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif item is not None:
+            yield item
+
+
+def _pattern(label):
+    """A LABELS format as a regular expression, each field a named group."""
+    out = ''
+    for literal, field, _spec, _conversion in string.Formatter().parse(label):
+        out += re.escape(literal) + (f'(?P<{field}>.+?)' if field is not None else '')
+    return re.compile(out)
+
+
+# --- the setting and the round's context -----------------------------------------------------------------------------
+
+class CmsFactsSettingTests(TestCase):
+    def setUp(self):
+        self.gi = f.workspace('GI practice', slug=f.GI)
+        self.neuro = f.workspace('Neurosurgery practice', slug=f.NEUROSURGERY)
+
+    def loaded(self, ws):
+        return models.Workspace.objects.select_related('category').get(pk=ws.pk)
+
+    def test_the_default_is_off_and_the_mode_is_the_setting_inside_the_scope_alone(self):
+        self.assertEqual(settings.CMS_FACTS, 'off')
+        self.assertEqual(settings.CMS_FACTS_MODES, {'off', 'checker'})
+        with override_settings(CMS_FACTS='checker', FEATURE_SPECIALTIES=('gastroenterology',)):
+            self.assertEqual(features.cms_facts_for(self.loaded(self.gi)), 'checker')
+            self.assertEqual(features.cms_facts_for(self.loaded(self.neuro)), 'off')
+            self.assertEqual(features.cms_facts_for(models.Workspace(name='unsaved')), 'off')
+        with override_settings(CMS_FACTS='checker', FEATURE_SPECIALTIES=('all',)):
+            self.assertEqual(features.cms_facts_for(self.loaded(self.neuro)), 'checker')
+        with override_settings(CMS_FACTS='off', FEATURE_SPECIALTIES=('all',)), self.assertNumQueries(0):
+            self.assertEqual(features.cms_facts_for(self.neuro), 'off')  # off reads nothing
+
+    def test_a_value_the_settings_never_give_is_refused_before_anything_is_read(self):
+        for overrides in ({'CMS_FACTS': 'on'}, {'CMS_FACTS': 'Checker'}, {'CMS_FACTS': ''}, {'CMS_FACTS': None},
+                          {'CMS_FACTS': ['checker']}, {'FEATURE_SPECIALTIES': 'gastroenterology'},
+                          {'FEATURE_SPECIALTIES': ('all', 'gastroenterology')}):
+            workspace = self.loaded(self.gi)
+            with self.subTest(overrides=overrides), override_settings(**overrides), self.assertNumQueries(0):
+                with self.assertRaises(ImproperlyConfigured):
+                    features.cms_facts_for(workspace)
+
+    def test_settings_refuse_any_other_value_at_import(self):
+        from tests.test_features import fresh_settings
+        self.assertEqual(fresh_settings().CMS_FACTS, 'off')
+        self.assertEqual(fresh_settings(CPT_STUDIO_CMS_FACTS='checker').CMS_FACTS, 'checker')
+        for refused in ('on', 'Checker', 'true', ' checker', ''):
+            with self.subTest(value=refused), self.assertRaisesRegex(RuntimeError, 'must be off or checker'):
+                fresh_settings(CPT_STUDIO_CMS_FACTS=refused)
+
+
+ON_WITH_FACTS = override_settings(ICD10='on', AUTO_ANSWER='off', CMS_FACTS='checker',
+                                  FEATURE_SPECIALTIES=('gastroenterology',))
+CHECKER_WITH_FACTS = override_settings(ICD10='checker', AUTO_ANSWER='off', CMS_FACTS='checker',
+                                       FEATURE_SPECIALTIES=('gastroenterology',))
+ON_NO_FACTS = override_settings(ICD10='on', AUTO_ANSWER='off', CMS_FACTS='off', FEATURE_SPECIALTIES=('gastroenterology',))
+OFF_WITH_FACTS = override_settings(ICD10='off', AUTO_ANSWER='off', CMS_FACTS='checker',
+                                   FEATURE_SPECIALTIES=('gastroenterology',))
+OFF_NO_FACTS = override_settings(ICD10='off', AUTO_ANSWER='off', CMS_FACTS='off',
+                                 FEATURE_SPECIALTIES=('gastroenterology',))
+ICD_FACTS = 'SYNTHETIC OFFICIAL ICD-10-CM FACTS FOR THIS TEST'
+
+READER = f.reader_result(
+    [f.pointed(f.code('45385', 'ready'), 'D1'), f.pointed(f.code('45380', 'ready', modifiers=['XS']), 'D1'),
+     f.pointed(f.code('45378', 'not_supported', modifiers=['59', 'TC']), 'D1')],
+    diagnoses=[f.diagnosis('K63.5', 'ready')])
+CHECKER = f.checker_result(
+    [r.review('L1', '45385', 'agree'), r.review('L2', '45380', 'agree'),
+     r.review('L3', '45378', 'agree', status='not_supported')],
+    diagnosis_reviews=[f.dx_review('D1', 'K63.5', 'agree')])
+
+
+def lists_answer(codes, service_date):
+    iso = service_date.isoformat() if service_date else None
+    return {code: r.synthetic_fact(code, 'valid', date=iso) for code in codes}
+
+
+class _Crash(BaseException):
+    """The worker dies (a BaseException, as a process ending is: nothing in the stage catches it)."""
+
+
+class CodingPathCase(SourcesMixin, TestCase):
+    """The shipped job path (start_round, run_job) with the fake coder; the official ICD-10-CM lists' seams answered
+    synthetically, as tests/test_r3_dx_job.py answers them."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def setUp(self):
+        super().setUp()
+        self.ws = f.workspace('GI practice', slug=f.GI)
+        self.user = f.member(self.ws)
+        for name, effect in (('_icd10_check', lists_answer), ('_icd10_installed', lambda: True),
+                             ('_icd10_facts', lambda labelled: ICD_FACTS)):
+            patcher = mock.patch.object(jobs, name, side_effect=effect)
+            self.addCleanup(patcher.stop)
+            patcher.start()
+
+    def document(self, service_date='2026-10-05'):
+        enc = f.encounter(self.ws, self.user, service_date=service_date, insurance='medicare')
+        return enc, f.upload(enc, self.user)
+
+    def code(self, enc, rev, reader=READER, checker=CHECKER, *, dx=True):
+        message = (r.dx_reader_message(reader), r.dx_checker_message(checker)) if dx else (
+            r.reader_message(reader), r.checker_message(checker))
+        fake = f.FakeCoder(reader=f.succeeded(message[0]), checker=f.succeeded(message[1]))
+        round_ = jobs.start_round(enc, rev, models.CodingRound.UPLOAD, self.user)
+        with mock.patch.object(fable_client, 'coder', return_value=fake):
+            jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        return round_, fake
+
+    def texts(self, fake):
+        return {role: request.params['messages'][0]['content'][1]['text'] for role, request in fake.calls}
+
+    def shas(self, fake):
+        return [(role, request.sha256) for role, request in fake.calls]
+
+
+class TheCheckerIsToldTheFactsTests(CodingPathCase):
+    def test_the_block_sits_in_the_facts_slot_after_the_diagnoses_and_before_the_questions(self):
+        self.load_all()
+        with ON_WITH_FACTS:
+            enc, rev = self.document()
+            round_, fake = self.code(enc, rev)
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual(round_.context['cms_facts'], cms_facts.context_entry(DAY))
+        listing = fable_result.listing(READER, diagnoses=True)
+        self.assertEqual(self.texts(fake)['checker'],
+                         prompts.checker_instruction_dx(round_.context, listing, THREE_CODE_BLOCK, ''))
+        text = self.texts(fake)['checker']
+        self.assertLess(text.index("The first coder's diagnoses (JSON)"), text.index(THREE_CODE_BLOCK))
+        self.assertLess(text.index(THREE_CODE_BLOCK), text.index("The first coder's questions (JSON)"))
+
+    def test_with_icd10_checker_the_block_follows_the_icd10_facts_after_a_blank_line(self):
+        self.load_all()
+        with CHECKER_WITH_FACTS:
+            enc, rev = self.document()
+            round_, fake = self.code(enc, rev)
+        listing = fable_result.listing(READER, diagnoses=True)
+        self.assertEqual(self.texts(fake)['checker'], prompts.checker_instruction_dx(
+            round_.context, listing, f'{ICD_FACTS}\n\n{THREE_CODE_BLOCK}', ''))
+
+    def test_the_reader_s_request_and_the_combination_are_the_same_with_the_facts_or_without(self):
+        self.load_all()
+        runs = {}
+        for name, override in (('without', ON_NO_FACTS), ('with', ON_WITH_FACTS)):
+            with override:
+                enc, rev = self.document()
+                round_, fake = self.code(enc, rev)
+            runs[name] = (round_, fake)
+        (without, fake_without), (with_, fake_with) = runs['without'], runs['with']
+        self.assertEqual(fake_without.calls[0][1].sha256, fake_with.calls[0][1].sha256)  # the reader, byte for byte
+        self.assertNotIn('cms_facts', without.context)
+        self.assertNotEqual(fake_without.calls[1][1].sha256, fake_with.calls[1][1].sha256)
+        for field in ('codes', 'questions', 'problems', 'diagnoses'):
+            self.assertEqual(getattr(without, field), getattr(with_, field), field)  # nothing reads the facts
+
+    def test_with_nothing_found_the_checker_is_sent_what_it_is_sent_today(self):
+        # no source installed, no date of service, or a date no source covers: the key kept, the requests as before
+        cases = {'no source': ('2026-10-05', False), 'no date': (None, True), 'uncovered date': ('2027-02-01', True)}
+        for case, (service_date, install) in cases.items():
+            with self.subTest(case=case):
+                if install and not ReferenceSource.objects.exists():
+                    self.load_all()
+                shas = {}
+                for name, override in (('off', ON_NO_FACTS), ('checker', ON_WITH_FACTS)):
+                    with override:
+                        enc, rev = self.document(service_date)
+                        round_, fake = self.code(enc, rev)
+                    shas[name] = self.shas(fake)
+                    if name == 'checker':
+                        self.assertEqual(round_.context['cms_facts'], {'mode': 'checker', 'sources': []})
+                self.assertEqual(shas['off'], shas['checker'])
+
+    def test_with_icd10_off_the_context_and_both_requests_stay_release_2_s(self):
+        self.load_all()
+        shas = {}
+        for name, override in (('off', OFF_NO_FACTS), ('checker', OFF_WITH_FACTS)):
+            with override:
+                enc, rev = self.document()
+                round_, fake = self.code(enc, rev, r.READER, r.CHECKER, dx=False)
+            self.assertEqual(set(round_.context), {'service_date', 'insurance', 'answers'})
+            self.assertEqual([request.params['system'] for _, request in fake.calls],
+                             [prompts.READER_SYSTEM, prompts.CHECKER_SYSTEM])
+            shas[name] = self.shas(fake)
+        self.assertEqual(shas['off'], shas['checker'])
+
+    def test_the_snapshot_costs_one_statement_with_the_facts_on_and_none_more_without(self):
+        self.load_all()
+        enc, _ = self.document()
+        statements = {}
+        for name, override in (('off', ON_NO_FACTS), ('on', ON_WITH_FACTS), ('icd off', OFF_WITH_FACTS),
+                               ('icd off, facts off', OFF_NO_FACTS)):
+            with override, CaptureQueriesContext(connection) as queries:
+                jobs.context_snapshot(enc)
+            statements[name] = [query['sql'] for query in queries if 'SAVEPOINT' not in query['sql']]
+        sources = [sql for sql in statements['on'] if '"studio_referencesource"' in sql]
+        self.assertEqual(len(sources), 1)  # the one read of the sources, and nothing else more
+        self.assertEqual([sql for sql in statements['on'] if sql not in sources], statements['off'])
+        self.assertEqual(statements['icd off'], statements['icd off, facts off'])
+
+    def test_a_database_error_leaves_the_block_out_and_the_round_goes_on(self):
+        self.load_all()
+        with ON_WITH_FACTS:
+            enc, rev = self.document()
+            with mock.patch.object(cms_facts, 'lookup', side_effect=DatabaseError('synthetic')), \
+                    self.assertLogs('studio.reference.cms_facts', 'WARNING'):
+                round_, fake = self.code(enc, rev)
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        listing = fable_result.listing(READER, diagnoses=True)
+        self.assertEqual(self.texts(fake)['checker'], prompts.checker_instruction_dx(round_.context, listing, '', ''))
+
+    def test_a_kept_entry_of_another_shape_fails_the_round_before_its_checker_is_sent(self):
+        self.load_all()
+        with ON_WITH_FACTS:
+            enc, rev = self.document()
+            fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(READER)),
+                               checker=f.succeeded(r.dx_checker_message(CHECKER)))
+            round_ = jobs.start_round(enc, rev, models.CodingRound.UPLOAD, self.user)
+            models.CodingRound.objects.filter(pk=round_.pk).update(
+                context={**round_.context, 'cms_facts': {'mode': 'checker', 'sources': 'not a list'}})
+            with mock.patch.object(fable_client, 'coder', return_value=fake), \
+                    self.assertLogs('studio.jobs', 'ERROR'):
+                jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, models.CodingRound.FAILED)
+        self.assertEqual(fake.roles(), ['reader'])
+
+    def test_a_resume_sends_its_checker_the_request_first_built_whatever_was_installed_or_set_since(self):
+        self.load_mue_q4()
+        self.load_ptp()
+        with ON_WITH_FACTS:
+            enc, rev = self.document()
+            fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(READER)))
+            round_ = jobs.start_round(enc, rev, models.CodingRound.UPLOAD, self.user)
+            job, real_send, built = jobs.claim_next(), jobs._send, {}
+
+            def send(job_, round_arg, purpose, request, coder):
+                if purpose == jobs.CHECKER:
+                    built['sha256'] = request.sha256
+                    raise _Crash()
+                return real_send(job_, round_arg, purpose, request, coder)
+            with mock.patch.object(fable_client, 'coder', return_value=fake), \
+                    mock.patch.object(jobs, '_send', side_effect=send), self.assertRaises(_Crash):
+                jobs.run_job(job)
+        jobs.mark_stale(startup=True)
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, models.CodingRound.CANCELLED)
+        self.load_hcpcs()  # a source of a kind the round did not keep, installed between the passes
+        with ON_NO_FACTS:  # and the switch turned off
+            again = f.FakeCoder(checker=f.succeeded(r.dx_checker_message(CHECKER)))
+            jobs.resume(enc, self.user)
+            with mock.patch.object(fable_client, 'coder', return_value=again):
+                jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual(again.roles(), ['checker'])
+        self.assertEqual(again.calls[0][1].sha256, built['sha256'])
+        self.assertIn('PTP edit', self.texts(again)['checker'])
+        self.assertNotIn('HCPCS Level II modifier', self.texts(again)['checker'])
+
+
+class NothingButTheCheckerReadsTheFactsTests(SimpleTestCase):
+    def test_only_studio_jobs_imports_the_module_and_no_decision_reads_the_facts(self):
+        importers_of = []
+        for path in sorted(STUDIO.rglob('*.py')):
+            if 'migrations' in path.parts or path.name == 'cms_facts.py':
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                names = []
+                if isinstance(node, ast.ImportFrom):
+                    names = [f'{node.module}.{alias.name}' for alias in node.names] + [str(node.module)]
+                elif isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                if any(name.endswith('cms_facts') for name in names):
+                    importers_of.append(path.relative_to(STUDIO).as_posix())
+        self.assertEqual(sorted(set(importers_of)), ['jobs.py'])
+        for name in ('fable/result.py', 'fable/prompts.py', 'decisions.py', 'customer.py', 'exports.py',
+                     'physician_report.py', 'record_bundle.py', 'state.py', 'api.py', 'operator.py'):
+            with self.subTest(module=name):
+                self.assertNotIn('cms_facts', (STUDIO / name).read_text(encoding='utf-8'))
+
+    def test_the_module_holds_no_code_no_modifier_and_no_list_of_either(self):
+        tree = ast.parse((STUDIO / 'reference' / 'cms_facts.py').read_text(encoding='utf-8'))
+        code_shape = re.compile(r'[0-9]{4}[0-9FTU]|[A-Z][0-9]{4}')
+        modifier_shape = re.compile(r'[0-9A-Z]{2}')
+        found = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)
+                 and (code_shape.search(node.value) or modifier_shape.fullmatch(node.value))]
+        self.assertEqual(found, [])
+
+    def test_the_job_s_constants_are_the_module_s(self):
+        self.assertEqual((jobs.CMS_FACTS_KEY, jobs.CMS_FACTS_CHECKER), (cms_facts.CONTEXT_KEY, cms_facts.CHECKER))

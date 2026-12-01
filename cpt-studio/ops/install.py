@@ -343,6 +343,58 @@ REFERENCE_FILES = {
                              'url': 'https://www.cms.gov/files/zip/'
                                     'medicare-ncci-2026-q4-practitioner-services-mue-table.zip'},
 }
+# Release 3.2 (D503; the owner's D499): the CMS files the second check's reference facts read
+# (studio.reference.cms_facts), every 2026 quarter of each, pinned by size and sha256 as REFERENCE_FILES are: the
+# practitioner MUE tables (the 2026-Q4 one is REFERENCE_FILES' own file, the same pins) and the Alpha-Numeric HCPCS
+# files, whose Level II modifiers alone are imported. Each URL is the file's own link on CMS's public page (the MUE page
+# and its archive; the HCPCS quarterly update page), no agreement in front of it; each was fetched on 2026-12-01 at
+# 06:02Z (the reference facts' BUILD record keeps the receipts). The windows are the quarters the files are effective
+# for. No phase imports them yet: CMS_FACTS is off wherever this installs (cptstudio/settings.py's default), and a live
+# import is a ruled act under a committed declaration; cms_facts_command gives a test copy each import's command. The
+# NCCI practitioner PTP edit files are not here: CMS serves them only through the AMA's End User Point and Click
+# Agreement, which is the owner's to accept or not (D503's record), so none was fetched.
+CMS_FACTS_FILES = (
+    {'kind': 'cms-mue-practitioner', 'release': '2026-Q1', 'effective_start': '2026-01-01',
+     'effective_end': '2026-03-31', 'name': 'medicare-ncci-2026-q1-practitioner-services-mue-table.zip', 'size': 403260,
+     'sha256': 'e8d68e1fd9838db169771e9621e89f5cf2f781e9f562eed9e2af10ec8a3a4ccf',
+     'url': 'https://www.cms.gov/files/zip/medicare-ncci-2026-q1-practitioner-services-mue-table.zip'},
+    {'kind': 'cms-mue-practitioner', 'release': '2026-Q2', 'effective_start': '2026-04-01',
+     'effective_end': '2026-06-30', 'name': 'medicare-ncci-2026-q2-practitioner-services-mue-table.zip', 'size': 404835,
+     'sha256': '76a94f1fe345ade25d0ccca8f83db9813236316d158097e03308d1e35f5e3011',
+     'url': 'https://www.cms.gov/files/zip/medicare-ncci-2026-q2-practitioner-services-mue-table.zip'},
+    {'kind': 'cms-mue-practitioner', 'release': '2026-Q3', 'effective_start': '2026-07-01',
+     'effective_end': '2026-09-30', 'name': 'medicare-ncci-2026-q3-practitioner-services-mue-table.zip', 'size': 405262,
+     'sha256': '8b288fb8ba11c81cf8e4c47f8437d1a4919e9beca60d131fa660d5b6afd1f744',
+     'url': 'https://www.cms.gov/files/zip/medicare-ncci-2026-q3-practitioner-services-mue-table.zip'},
+    {'kind': 'cms-mue-practitioner', 'release': '2026-Q4', 'effective_start': '2026-10-01',
+     'effective_end': '2026-12-31', 'name': 'medicare-ncci-2026-q4-practitioner-services-mue-table.zip', 'size': 407831,
+     'sha256': '4574336755ba4e49b7c8ec07de5b74d3f0b8593e3e6192013631724981180d00',
+     'url': 'https://www.cms.gov/files/zip/medicare-ncci-2026-q4-practitioner-services-mue-table.zip'},
+    {'kind': 'cms-hcpcs-modifiers', 'release': 'January-2026', 'effective_start': '2026-01-01',
+     'effective_end': '2026-03-31', 'name': 'january-2026-alpha-numeric-hcpcs-file.zip', 'size': 2519574,
+     'sha256': '8f4a26de1eca89205be02fbe48cc899c6c5930cf5d4f6b8c5a227f64450157b0',
+     'url': 'https://www.cms.gov/files/zip/january-2026-alpha-numeric-hcpcs-file.zip'},
+    {'kind': 'cms-hcpcs-modifiers', 'release': 'April-2026', 'effective_start': '2026-04-01',
+     'effective_end': '2026-06-30', 'name': 'april-2026-alpha-numeric-hcpcs-file.zip', 'size': 2526235,
+     'sha256': 'c4c2d3d22507a498520e80ce292449fb80e4521f8735d40091729d127ac18421',
+     'url': 'https://www.cms.gov/files/zip/april-2026-alpha-numeric-hcpcs-file.zip'},
+    {'kind': 'cms-hcpcs-modifiers', 'release': 'July-2026', 'effective_start': '2026-07-01',
+     'effective_end': '2026-09-30', 'name': 'july-2026-alpha-numeric-hcpcs-file.zip', 'size': 2499217,
+     'sha256': '5591fed257e4d2307c1d2dc9c66abc8e346b1f4c076e9e48559799e2de14b70a',
+     'url': 'https://www.cms.gov/files/zip/july-2026-alpha-numeric-hcpcs-file.zip'},
+    {'kind': 'cms-hcpcs-modifiers', 'release': 'October-2026', 'effective_start': '2026-10-01',
+     'effective_end': '2026-12-31', 'name': 'october-2026-alpha-numeric-hcpcs-file.zip', 'size': 2518755,
+     'sha256': '08c2202fa92c1d1fb6f31b808b61c767bc487954f6930b6a0f8d09c89af5992f',
+     'url': 'https://www.cms.gov/files/zip/october-2026-alpha-numeric-hcpcs-file.zip'},
+)
+
+
+def cms_facts_command(pinned, path, retrieved_at) -> list:
+    """The importer's command for one file of CMS_FACTS_FILES (``pinned``, one of its entries), as reference_command
+    gives REFERENCE_FILES' (studio/management/commands/import_reference.py): every pin by argument."""
+    return ['manage', 'import_reference', '--kind', pinned['kind'], '--zip', path, '--expected-sha256',
+            pinned['sha256'], '--release', pinned['release'], '--url', pinned['url'], '--effective-start',
+            pinned['effective_start'], '--effective-end', pinned['effective_end'], '--retrieved-at', retrieved_at]
 # Release 3 (RELEASE-3 R3-4; D-F-2, D-F-3, D-F-30; D-X-46 to D-X-49): the three official ICD-10-CM code-descriptions
 # archives the icd10cm phase imports, in the order it imports them - each release before the one after it, so a later
 # release's delta is read against the release in force before it. Each URL is a literal, never derived (CMS changed a

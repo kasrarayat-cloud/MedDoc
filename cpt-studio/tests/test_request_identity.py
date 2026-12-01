@@ -569,6 +569,16 @@ RELEASE_3_BLOBS = {
     # (lane A, repair round 3, 2026-11-28: the docstring's and a comment's lines wrapped - no code moves; it was
     # 0a4bf65d)
     'studio/fable/answers.py': '9ee65ce64fa2c1dac9a0b8828d72078b082531f6',
+    # release 3.2 (D503; the owner's D499): the second check's CMS reference facts - what a checker is told of the codes
+    # and modifiers its first coder wrote, read from the sources its round keeps (studio.jobs._with_cms_facts) - new,
+    # and pinned from the commit that adds it. Only a round coded with ICD-10 on and made with CMS_FACTS 'checker'
+    # reads it (off by default, as every pinned request here is coded), so no pin moves: tests/test_cms_facts.py pins
+    # its block and the requests that carry it
+    'studio/reference/cms_facts.py': '5caadf462ddc722ca62f44563365801d65c2359f',
+    # release 3.2 (D503): the window rule cms_facts reuses to choose a round's sources (store.applied_sources), so a
+    # change to it is a change to what a checker can be told (the design's refutation, finding 11) - pinned at release
+    # 3's blob, unchanged
+    'studio/reference/store.py': 'd9c260700648b8c6ef60c2ab58356ffb9e10bd32',
 }
 
 

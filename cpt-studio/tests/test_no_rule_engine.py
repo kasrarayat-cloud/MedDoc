@@ -2,8 +2,13 @@
 dormant endoscopy rule set of studio/reference/passages.py - its retrieval, the rules that grouped codes into endoscopic
 families and picked NCCI rules by code ranges and code lists, and the constants only they used - is gone; the passage
 data files and their import stay. No product module carries a CPT code range or a per-code rule table. Read-only:
-nothing is imported but the passages module."""
+nothing is imported but the passages module.
+
+Release 3.2 (D503; the owner's D499, D351 and D358: never the old engine again): the second check's CMS reference facts
+(studio/reference/cms_facts.py) hold no code, no modifier and no bound of a range, and read their rows only by the keys
+the first coder wrote - never by a range, a prefix or a pattern of codes."""
 import ast
+import re
 from pathlib import Path
 
 from django.conf import settings
@@ -44,3 +49,15 @@ class NoRuleSetTests(SimpleTestCase):
                 if isinstance(node, (ast.Tuple, ast.List, ast.Set)) and any(code_number(item) for item in node.elts):
                     found.append(f'{path.relative_to(STUDIO)}:{node.lineno}')
         self.assertEqual(found, [])
+
+    def test_the_reference_facts_hold_no_code_and_read_no_range_of_codes(self):
+        source = (STUDIO / 'reference' / 'cms_facts.py').read_text(encoding='utf-8')
+        code = re.compile(r'(?<![0-9A-Za-z])(?:[0-9]{4}[0-9FTU]|[A-Z][0-9]{4})(?![0-9A-Za-z])')
+        modifier = re.compile(r'[0-9A-Z]{2}')
+        literals = [node.value for node in ast.walk(ast.parse(source))
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+        self.assertEqual([value for value in literals if code.search(value) or modifier.fullmatch(value)], [])
+        for lookup in ('__range', '__gt', '__lt', '__startswith', '__istartswith', '__regex', '__iregex', '__contains',
+                       '__icontains', '__endswith'):
+            with self.subTest(lookup=lookup):
+                self.assertNotIn(lookup, source)

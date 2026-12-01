@@ -36,6 +36,16 @@ each send under the same discipline, a paid answer read never sent again, and no
 failing, cancelling or queuing the round again. In mode auto, a round whose every question was found starts the
 automatic round, which never searches. PURPOSES counts the four coding sends; DECIDING_PURPOSES the two that decide
 how a round ends. The next round's context names the found answers in force (context_snapshot's found).
+
+The CMS reference facts (release 3.2, D503; the owner's D499). A round coded with ICD-10 on and made while
+studio.features.cms_facts_for gives 'checker' keeps, in its context under CMS_FACTS_KEY, the CMS sources that apply to
+its date of service (studio.reference.cms_facts.context_entry), so every pass of it reads the same ones; its checker's
+facts slot (prompts.checker_instruction_dx's facts, after the ICD-10-CM facts when there are any, a blank line between)
+then also holds the facts cms_facts reads from them for the first coder's codes and modifiers, exactly as written:
+the NCCI practitioner PTP edits of its code pairs, the HCPCS Level II modifiers' descriptors and its codes'
+practitioner MUEs (_with_cms_facts). A round coded with ICD-10 off never carries the key, so its context and both its
+requests stay release 2's; nor does one made with the switch off, whose requests are as before. The reader is never
+told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
 """
 from __future__ import annotations
 
@@ -100,6 +110,11 @@ ADAPTER_VERSION = 'cptstudio-fable-coder@2'  # release 3 (R3-8): a label on ever
 ICD10_ON, ICD10_CHECKER = 'on', 'checker'
 ICD10_MODES = (ICD10_ON, ICD10_CHECKER)
 ICD10_KEY = 'icd10'
+# Release 3.2 (D503): the CMS reference facts' mode that puts them in a round, and the round's context key that keeps
+# the sources it reads (studio.reference.cms_facts.CHECKER and CONTEXT_KEY; held equal by tests/test_cms_facts.py) -
+# kept only in a round coded with ICD-10 on, and only when the mode is 'checker'
+CMS_FACTS_CHECKER = 'checker'
+CMS_FACTS_KEY = 'cms_facts'
 # Release 3 (D-X-65, R3-14; lane A): the date of service a member corrected, the key of Encounter.user_values the answers
 # endpoint writes and of a round's context (context_snapshot) - only in a round coded with an ICD-10 mode
 CORRECTED_DATE_KEY = 'service_date_corrected'
@@ -251,12 +266,14 @@ def context_snapshot(encounter) -> dict:
                'answers': [{'question': answer.question,
                             'answer': answer.answer if answer.chosen_from_id is None else prompts._one_line(answer.answer)}
                            for answer in answers]}
-    icd10 = icd10_mode_for(encounter)
+    icd10, cms_facts = modes_for(encounter)
     if icd10 in ICD10_MODES:
         context[ICD10_KEY] = icd10
         corrected = values.get(CORRECTED_DATE_KEY)
         if isinstance(corrected, str) and corrected.strip():
             context[CORRECTED_DATE_KEY] = corrected
+        if cms_facts == CMS_FACTS_CHECKER:  # release 3.2 (D503): only with ICD-10 on, so release 2's context holds
+            context[CMS_FACTS_KEY] = _cms_facts_entry(context)
     found = found_answers_in_force(encounter.pk)
     if found:  # D-X-65: the key only when one is in force, so a round with none keeps release 2's context
         context[FOUND_KEY] = [{'found_answer': str(row.pk), 'question': row.question, 'reading': row.answer,
@@ -299,9 +316,16 @@ def icd10_mode_for(encounter) -> str:
     """The ICD-10 mode in force now for ``encounter``'s workspace: studio.features.for_workspace's (lane F; D-F-55: the
     setting within the features' scope, 'off' outside it), its workspace read with its category in one statement.
     Read when a round is made; a round is coded by the mode it stored (round_icd10)."""
+    return modes_for(encounter)[0]
+
+
+def modes_for(encounter) -> tuple:
+    """(the ICD-10 mode, the CMS reference facts' mode) in force now for ``encounter``'s workspace: icd10_mode_for's,
+    and - release 3.2, D503 - studio.features.cms_facts_for's ('off' or 'checker', within the same scope), from the one
+    read of the workspace with its category, so a round's snapshot costs no statement more for it."""
     workspace = models.Workspace.objects.select_related('category').get(pk=encounter.workspace_id)
     icd10, _auto_answer = features.for_workspace(workspace)
-    return icd10
+    return icd10, features.cms_facts_for(workspace)
 
 
 def round_icd10(round_) -> Optional[str]:
@@ -808,7 +832,7 @@ def _code(job, round_):
         checker_system = prompts.CHECKER_SYSTEM_DX
         checker_instruction = prompts.checker_instruction_dx(
             context, fable_result.listing(reader, diagnoses=True),
-            _checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', release)
+            _with_cms_facts(_checker_facts(reader, first) if icd10 == ICD10_CHECKER else '', round_, reader), release)
     else:
         checker_system = prompts.CHECKER_SYSTEM
         checker_instruction = prompts.checker_instruction(context, fable_result.listing(reader))
@@ -1390,6 +1414,28 @@ def _lists_date(round_) -> Optional[date]:
         return date.fromisoformat(chosen)
     except ValueError:
         return None
+
+
+def _cms_facts_entry(context: dict) -> dict:
+    """Release 3.2 (D503): what a round made with the CMS facts' mode 'checker' keeps under CMS_FACTS_KEY -
+    studio.reference.cms_facts.context_entry for the date of service its ``context`` gives as _lists_date reads it (the
+    corrected date first), so the sources it reads are chosen once, when it is made."""
+    from .reference import cms_facts
+    return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)))
+
+
+def _with_cms_facts(facts: str, round_, reader) -> str:
+    """The checker's facts slot (prompts.checker_instruction_dx's ``facts``) for a round coded with ICD-10 on: ``facts``
+    - the official ICD-10-CM facts, '' unless ICD10=checker - then, release 3.2 (D503), a blank line and the CMS
+    reference facts studio.reference.cms_facts renders for the first coder's lines as the checker is given them, from
+    the sources the round kept; either alone when the other is ''. A round made without them, or for which nothing was
+    found, gives ``facts`` exactly, so its request is as before, byte for byte. A database error leaves the block out
+    (cms_facts.checker_block logs it); a kept entry or source that is not as it was made fails the round before its
+    checker is sent (cms_facts.KeptSourcesChanged, fail closed)."""
+    from .reference import cms_facts
+    block = cms_facts.checker_block(round_.context, fable_result.listing(reader, diagnoses=True)['lines'],
+                                    _lists_date(round_))
+    return '\n\n'.join(part for part in (facts, block) if part)
 
 
 def _icd_lines(rows) -> dict:

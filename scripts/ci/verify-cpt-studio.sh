@@ -386,6 +386,27 @@ release3_pins=(
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_an_answers_round_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_retry_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_date_corrected_with_the_answers_chooses_the_next_round_s_release
+  # release 3.2, the reference facts (D503; the owner's D499; D-X-42): the checker alone told CMS's facts for the codes
+  # and modifiers the first coder wrote, only with CMS_FACTS checker and only in a round coded with ICD-10 on, release
+  # 2's context and requests kept, the reader's request unchanged, a Resume's checker request the one first built,
+  # each key exactly as written, a pair's rows read by date, no CPT modifier's definition, nothing but labels and stored
+  # values, a size bound, and no module but studio.jobs reading the facts
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_the_block_sits_in_the_facts_slot_after_the_diagnoses_and_before_the_questions
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_icd10_checker_the_block_follows_the_icd10_facts_after_a_blank_line
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_the_reader_s_request_and_the_combination_are_the_same_with_the_facts_or_without
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_nothing_found_the_checker_is_sent_what_it_is_sent_today
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_icd10_off_the_context_and_both_requests_stay_release_2_s
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_resume_sends_its_checker_the_request_first_built_whatever_was_installed_or_set_since
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_kept_entry_of_another_shape_fails_the_round_before_its_checker_is_sent
+  tests.test_cms_facts.LookupTests.test_the_three_code_block_is_pinned
+  tests.test_cms_facts.LookupTests.test_keys_match_exactly_as_written
+  tests.test_cms_facts.LookupTests.test_a_deleted_edit_is_not_told_and_a_pair_s_rows_are_each_read_by_the_date
+  tests.test_cms_facts.LookupTests.test_no_cpt_modifier_definition_is_ever_told_even_if_a_row_held_one
+  tests.test_cms_facts.LookupTests.test_the_block_holds_nothing_but_labels_and_stored_values
+  tests.test_cms_facts.LookupTests.test_the_block_is_bounded_and_one_too_long_is_not_sent_at_all
+  tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_of_cpt_s_shape_refuses_the_whole_file_and_writes_nothing
+  tests.test_cms_facts.NothingButTheCheckerReadsTheFactsTests.test_only_studio_jobs_imports_the_module_and_no_decision_reads_the_facts
+  tests.test_no_rule_engine.NoRuleSetTests.test_the_reference_facts_hold_no_code_and_read_no_range_of_codes
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -420,8 +441,9 @@ require_ran "$log" 'ops unit tests'
 # evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
 # and that module must show a passing test like the others.
 # Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
+# Release 3.2 (D503): test_install_cms_facts (the CMS files the reference facts read, pinned).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
-    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval; do
+    test_install_icd10cm test_install_fk_targets test_install_answer_step test_install_cms_facts eval.test_eval; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"

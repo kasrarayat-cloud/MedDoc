@@ -286,13 +286,26 @@ operator's reconcile (who looked, what they found): until it is recorded the pag
 
 ### 5.5 Reference sources (`studio/reference/`)
 
-CMS reference data, installed by management command and never read by the coding path: `import_reference` reads the
-PFS RVU and practitioner MUE files (sha256 checked before opening; code-keyed facts only, descriptors never imported) and
-`store.py` answers date-applicable lookups (a source applies only inside its effective window; two covering one date are
-ambiguous and neither is used); `import_passages` loads the bundled, sha256-pinned CMS policy passages
-(`reference/data/`), which `passages.py` reads and stores. The retrieval that read passages for a code, with its
-dormant endoscopy code-family rule set, was deleted (FIX-SPEC-2 section 8): nothing reads a passage for a code, and no
-code-family or code-range rule is kept anywhere (`tests/test_no_rule_engine.py`).
+CMS reference data, installed by management command: `import_reference` reads the PFS RVU and practitioner MUE files
+(sha256 checked before opening; code-keyed facts only, descriptors never imported) and `store.py` answers
+date-applicable lookups (a source applies only inside its effective window; two covering one date are ambiguous and
+neither is used); `import_passages` loads the bundled, sha256-pinned CMS policy passages (`reference/data/`), which
+`passages.py` reads and stores. The retrieval that read passages for a code, with its dormant endoscopy code-family rule
+set, was deleted (FIX-SPEC-2 section 8): nothing reads a passage for a code, and no code-family or code-range rule is
+kept anywhere (`tests/test_no_rule_engine.py`).
+
+Release 3.2 (D503; the owner's D499): the coding path reads this data in one place, for the second check alone.
+`import_reference` also reads the Level II modifiers of a quarter's Alpha-Numeric HCPCS file (each modifier's CMS
+long descriptor and dates; a file holding a modifier of CPT's shape is refused whole) and a quarter's NCCI practitioner
+PTP edit files as one source (each part sha256-checked; every edit row of a pair kept with its dates and modifier
+indicator, and the file's own indicator legend). With `CPT_STUDIO_CMS_FACTS=checker` (off by default; read by
+`studio.features.cms_facts_for` alone), a round coded with ICD-10 on keeps, in its context, the sources
+`store.applied_sources` applies to its date of service, and its checker's facts slot also holds what
+`reference/cms_facts.py` reads from them for the first coder's codes and modifiers, each exactly as written: the PTP
+edits of each pair of its codes in effect on the date, the HCPCS Level II modifiers' descriptors and each code's
+practitioner MUE - CMS's values and words under this module's labels, never a sentence of ours, never AMA content. The
+reader is never told them and nothing else reads them: the combination stays the only decision logic. The PTP files
+sit behind CMS's AMA click-through agreement, so none is installed until the owner decides.
 
 ### 5.6 Encounter state (`studio/state.py`)
 
