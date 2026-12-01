@@ -1056,8 +1056,9 @@ class CorrectionReachesTheLineTests(DiagnosisJobCase):
     it disagrees naming that one code, with correct_status ready or needs_answer, the round's diagnosis sections read
     exactly, nothing is unplaced, the list confirms the code and no other line carries it - stored needs_review with
     the code listed kept, CPT Studio's sentence, and the pointers following the line. Fails first on release 3 (main
-    2b480faea), where the correction never reached the line. The mutant it exists to catch (BUILD.md): the correction
-    adopted without the list's check of it."""
+    2b480faea), where the correction never reached the line. The mutants it exists to catch (BUILD.md; refutation round
+    2, L-r2-1-0): the correction adopted without the list's check of it, the line's own review read as a note tied to
+    no line once the line carries the correction."""
 
     READER = f.reader_result([f.pointed(f.code('45385'), 'D1'), f.pointed(f.code('45380'), 'D1')],
                              diagnoses=[f.diagnosis('K63.5', reason='A polyp is stated.')])
@@ -1093,6 +1094,13 @@ class CorrectionReachesTheLineTests(DiagnosisJobCase):
         (shown,) = page['diagnoses']
         self.assertEqual((shown['code'], shown['reason']),
                          ('K63.4', f"{fable_result.LIST_CORRECTED.format(listed='K63.5')} A polyp is stated."))
+        # the line's own review stays placed on it, by the code it listed (D-R32-5 (b) as amended by refutation round
+        # 2, L-r2-1-0): the page, the draft PDF and record.json carry no note saying the second check made a comment
+        # that could not be tied to one line, and the page counts no unplaced review - as the combination counted
+        self.assertEqual(fable_result.unplaced_diagnosis_reviews(round_.diagnoses, round_.checker_result), [])
+        self.assertEqual((d1['second_check']['unplaced'], customer.notes_json(round_), page['notes']), (0, [], []))
+        self.assertEqual((shown['second_check']['agrees'], shown['second_check']['reason']),
+                         (False, 'The code listed is not in this release.'))
 
     def test_nothing_is_adopted_through_the_job_on_unread_sections(self):
         # the adopting round above with either reply's diagnosis sections unread (a bullet before the reader's DX
@@ -1146,8 +1154,9 @@ class CorrectionCensusTests(SimpleTestCase):
     state is a rejection, the correction's is a confirmation and its status ready or needs_answer - a code the list
     accepts is never replaced, and no undetermined state swaps anything; and nothing is adopted on unread sections, with
     an unplaced review, with divided corrections, an agreeing review or none, or when the correction is already a line.
-    The mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-7): adopting whatever the line's state,
-    adopting on an unread round, a diagnosis review placed on an E line."""
+    The mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-7 and L-r2-1-0): adopting whatever the line's
+    state, adopting on an unread round, a diagnosis review placed on an E line, an adopted line's reviews placed by the
+    code it now carries."""
 
     def rows(self, state='not_icd10cm'):
         return [r.diagnosis_row('D1', 'K63.5', 'needs_review', agrees=False, reference=r.synthetic_fact('K63.5', state)),
@@ -1229,3 +1238,24 @@ class CorrectionCensusTests(SimpleTestCase):
         self.assertEqual(self.adopted(self.rows(), self.checker(disagree), confirmed), 'K63.4')
         # a fact for another code than the one proposed adopts nothing
         self.assertEqual(self.adopted(self.rows(), self.checker(disagree), {'D1': r.synthetic_fact('K63.3')}), 'K63.5')
+
+    def test_an_adopted_line_keeps_its_reviews_placed_by_the_code_it_listed(self):
+        # D-R32-5 (b) as amended by refutation round 2 (L-r2-1-0): every review of an adopted line names the code the
+        # line listed - adoption needs each placed - so the stored rows place it by listed_code, never by the second
+        # check's code the line now carries: no review of it reads as a comment tied to no line
+        disagree = f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4')
+        checked = fable_result.checked_diagnoses(self.rows(), self.checker(disagree), {'D1': r.synthetic_fact('K63.4')},
+                                                 sections_read=True)
+        self.assertEqual((checked[0]['code'], checked[0]['listed_code']), ('K63.4', 'K63.5'))
+        self.assertEqual(fable_result.unplaced_diagnosis_reviews(checked, self.checker(disagree)), [])
+        # what stays unplaced, as release 3 placed it: a review naming the adopted line by the correction (the
+        # combination never placed one there: the line listed another code), one naming another code on a line that
+        # took none, and one naming no line
+        stray = [f.dx_review('D1', 'K63.4'), f.dx_review('D2', 'K57.31'), f.dx_review('D9', 'K63.5')]
+        self.assertEqual([item['number'] for item in fable_result.unplaced_diagnosis_reviews(
+            checked, f.checker_result([], diagnosis_reviews=[disagree, f.dx_review('D2', 'K57.30'), *stray]))],
+            [3, 4, 5])
+        # a row's listed_code that is no text places nothing by it: the row's code, as release 3 reads it
+        rows = [{**checked[0], 'listed_code': None}, checked[1]]
+        self.assertEqual([item['number'] for item in fable_result.unplaced_diagnosis_reviews(
+            rows, self.checker(disagree))], [1])

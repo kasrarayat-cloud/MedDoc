@@ -172,7 +172,9 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   second check's own code when diagnosis_corrections names it (the sections read exactly, nothing unplaced, every review
   of it disagreeing and naming that one code with correct_status ready or needs_answer, no other line carrying it) and
   the list confirms that code - code the correction, listed_code the code listed, needs_review, LIST_CORRECTED; the
-  page shows CPT Studio's reason first (reason_shown_first). Between two codes the list accepts nothing changes;
+  page shows CPT Studio's reason first (reason_shown_first), and the line's reviews, which name the code listed, stay
+  placed on it (unplaced_diagnosis_reviews; refutation round 2, L-r2-1-0). Between two codes the list accepts nothing
+  changes;
 - pointers are kept exactly as written: an L row's diagnosis_pointers the reader's, an M row's the checker's, each only
   when written, and beside them on an L row's second check, as its diagnosis_pointers, the shown review's
   correct_diagnosis_pointers (D-F-32). A pointer names the D or E line whose label it is (resolve_pointers); one naming
@@ -1168,8 +1170,11 @@ def unplaced_diagnosis_reviews(diagnoses: object, checker: object) -> list[dict]
     """The diagnosis reviews of a round that belong to no D line - the combination's own placement (_dx_place) over the
     round's stored diagnosis rows - in the checker's order: each {'number' (its place in diagnosis_reviews, from 1),
     'review' (exactly as written), 'reason' (as read; None for one that cannot be read)}. Each sent every D and E line
-    to review and no code line (D-X-52); the page reads its reason as a note on the encounter."""
-    by_label = ({row['line']: row for row in diagnoses if isinstance(row, dict) and row.get('listed_by') == 'reader'
+    to review and no code line (D-X-52); the page reads its reason as a note on the encounter. A D row that took the
+    second check's code (D-R32-5 (b), 'listed_code') is placed by the code it listed, as the combination placed its
+    reviews - adoption needs every one of them placed there (refutation round 2, L-r2-1-0)."""
+    by_label = ({row['line']: ({**row, 'code': row['listed_code']} if isinstance(row.get('listed_code'), str) else row)
+                 for row in diagnoses if isinstance(row, dict) and row.get('listed_by') == 'reader'
                  and isinstance(row.get('line'), str) and isinstance(row.get('code'), str)}
                 if isinstance(diagnoses, list) else {})
     reviews = checker.get('diagnosis_reviews') if isinstance(checker, dict) else None

@@ -526,7 +526,11 @@ RELEASE_3_BLOBS = {
     # (release 3.2 logic fixes, refutation round 2 repair, 2026-12-01: D-R32-6 as amended - the reader's pointers name
     # only its own D lines, so an E label it writes names no diagnosis and is never carried, L-r2-0-1; it only narrows the
     # release toward ready; no coder request's bytes move and no pin moves; it was 74be35b1caa95aef)
-    'studio/fable/result.py': '2fd9f3884f0eb624873c05083c7df90b28c00067',
+    # (release 3.2 logic fixes, refutation round 2 repair, 2026-12-01: D-R32-5 (b) as amended - unplaced_diagnosis_reviews
+    # places a D row that took the second check's code by the code it listed, as the combination placed its reviews, so the
+    # page, the draft PDF and record.json no longer show such a line's own review as a note tied to no line, L-r2-1-0; no
+    # status moves; no coder request's bytes move and no pin moves; it was 2fd9f3884f0eb624)
+    'studio/fable/result.py': '947b668ab494902e6e56cc0d152860941c5af6c5',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

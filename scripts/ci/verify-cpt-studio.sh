@@ -418,6 +418,7 @@ release3_pins=(
   tests.test_r3_dx_job.CorrectionReachesTheLineTests.test_nothing_is_adopted_through_the_job_on_unread_sections
   tests.test_r3_dx_job.CorrectionCensusTests.test_adoption_happens_exactly_where_the_rule_says
   tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_outside_the_rule
+  tests.test_r3_dx_job.CorrectionCensusTests.test_an_adopted_line_keeps_its_reviews_placed_by_the_code_it_listed
   tests.test_r3_dx_job.IcdOnTests.test_the_lists_never_change_a_code_or_a_status_of_a_code_they_confirm
   # fix 6 (D-R32-6): one dispute, one hold - the release, every hold it must leave alone, and the page
   tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_line_whose_only_dispute_is_a_diagnosis_the_check_disputes_is_ready
