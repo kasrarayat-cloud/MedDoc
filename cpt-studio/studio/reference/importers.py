@@ -15,7 +15,8 @@ Release 3.2 (D503) adds two kinds, read only by studio.reference.cms_facts for t
 - PTP: a quarter's NCCI practitioner procedure-to-procedure edit files (the version's parts, each a zip of its own,
   read as one source whose sha256 is that of a manifest naming each part and its sha256), one row per column 1 code
   holding, for each column 2 code, every edit row of the pair as the file states it - its effective and deletion dates
-  and its modifier indicator - and one row holding the modifier indicator legend as the file's header states it.
+  and its modifier indicator, the rows deleted before the quarter among them (the file's history: refutation round 1,
+  F-r1-1-0) - and one row holding the modifier indicator legend as the file's header states it.
   CMS serves these files only through the AMA's End User Point and Click Agreement, which nobody has accepted for CPT
   Studio (D503's record), so their layout is read from CMS's public description of it - the FAQ's columns: column 1,
   column 2, the effective date, the deletion date (column E) and the modifier indicator (column F) - and from the
@@ -419,11 +420,15 @@ def _named_column(names: list[str], name: str, member: str) -> int:
 
 def parse_ptp_part(data: bytes, effective_start: date, effective_end: date) -> tuple[str, str, list]:
     """One part of a quarter's PTP edit files: (its member, the modifier indicator legend as its header cell states it -
-    the words after 'Modifier' (and 'Indicator'), each run of white space one space -, and every edit row that can be
-    in effect on a day of [effective_start, effective_end] as (column 1, column 2, effective date, deletion date or
-    None, indicator as written)). An edit is in effect from its effective date up to, and not on, its deletion date
-    (CMS's FAQ: an active edit has an effective date and no deletion date); so a row deleted on or before the window's
-    first day, or effective after its last, is not kept, and every other row is, its dates applied when it is read.
+    the words after 'Modifier' (and 'Indicator'), each run of white space one space -, and every edit row that was in
+    effect on some day up to effective_end as (column 1, column 2, effective date, deletion date or None, indicator as
+    written)). An edit is in effect from its effective date up to, and not on, its deletion date (CMS's FAQ: an active
+    edit has an effective date and no deletion date). The file is the edits' history as well as the quarter's edits
+    (CMS's FAQ: its "effective dates and deletion dates ... include historical information"; refutation round 1,
+    F-r1-1-0), so a row deleted before the window's first day is kept, its dates applied when it is read, and the newest
+    version answers every earlier date of service (studio.reference.cms_facts); a row effective after the window's last
+    day, or deleted on or before the day it began (never in effect: CMS deletes an edit back to its first day that
+    way, with indicator 9), is not kept.
 
     Refused whole: no header row naming 'Column 1' and 'Column 2' first; not exactly one effective date, deletion date
     and modifier column; a legend that is not 0, 1 and 9 as PTP_LEGEND reads them; a row of another width; a code that
@@ -472,7 +477,7 @@ def parse_ptp_part(data: bytes, effective_start: date, effective_end: date) -> t
         if indicator not in PTP_INDICATORS:
             _refuse_row(member, number, f'modifier indicator {indicator!r} is not 0, 1 or 9')
         read += 1
-        if start <= effective_end and (end is None or end > effective_start):
+        if start <= effective_end and (end is None or end > start):
             kept.append((first, second, start, end, indicator))
     if not read:
         raise ReferenceImportError(f'{member} has no data rows.')

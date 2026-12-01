@@ -8,8 +8,8 @@ The lead's first cut (D503), three facts, each from one installed kind (studio.r
 1. PTP (cms-ptp-practitioner): for each pair of distinct codes the first coder listed - every line, whatever its status
    - each edit row of the pair, either code in column 1, in effect on the date of service (effective on or before it,
    and deleted, if at all, after it - so a pair's several rows are each read, and a deleted edit is not told): its
-   column 1 and column 2 codes and its modifier indicator, as the file writes them; and once, when an edit is told, the
-   indicator legend as the file's own header states it.
+   column 1 and column 2 codes and its modifier indicator, as the newest installed version's file writes them (the
+   sources, below); and once, when an edit is told, the indicator legend as the file's own header states it.
 2. HCPCS_MODIFIERS (cms-hcpcs-modifiers): for each modifier written on a listed line, exactly as written, CMS's long
    descriptor, when the quarter's HCPCS file holds that modifier and it is in effect on the date (added on or before
    it, terminated, if at all, on or after it). A modifier the file does not hold is told nothing - every CPT modifier
@@ -20,8 +20,13 @@ A code, a pair or a modifier no row holds is told nothing, and no sentence says 
 Nothing is looked up by a code family, a range, a list, a specialty or the note's words, and this module holds no code.
 
 The sources (context_entry, checker_block). Which source of each kind a round reads is chosen when the round is made:
-the one store.applied_sources applies to its date of service - its window holds the date, and no other source of its
-kind does - kept in the round's context under CONTEXT_KEY by kind, key and sha256. So every pass of a round reads the
+for the MUE table and the HCPCS modifiers, the one store.applied_sources applies to its date of service - its window
+holds the date, and no other source of its kind does; for the PTP edits, the newest installed version whose window
+does not end before the date (refutation round 1, F-r1-1-0: CMS's newest file states every edit's history by its own
+effective and deletion dates and corrects the versions before it - a deletion back to an edit's first day, a changed
+modifier indicator - so a superseded version is never read because the date falls in its quarter, and a date in a
+quarter whose version is published nowhere is answered too; its block names it by its version alone, PTP_SOURCE) -
+kept in the round's context under CONTEXT_KEY by kind, key and sha256. So every pass of a round reads the
 same sources: a source installed between two passes - a Resume, a requeue - changes nothing for it (R3-6), and a kept
 source that is no longer installed as kept fails the round before its checker is sent (KeptSourcesChanged: fail
 closed, as studio.jobs._told_release is). No date of service, or no source covering it: nothing is kept, and the
@@ -37,11 +42,12 @@ consultation, orthotic or bone graft line; a bilateral code's MUE of 1, Medicare
 format is the question).
 
 The block (render): HEADING - its only framing, as icd10cm.FACTS_HEADING is the ICD-10-CM facts' -, the sources it
-draws on with their releases and windows, then one line per code's MUE, per edit and per modifier, each label this
-module's (LABELS) and each value a stored row's, word for word, each value on one line. Nothing of the note, the
-reader's reasons or questions reaches it: a code or a modifier is written only when a stored row is keyed by it, a line
-label only as the first coder's line list gives it. A block longer than MAX_BLOCK_CHARS is not sent at all (logged),
-never cut: a reader that listed more codes than any note holds gives no facts rather than part of them.
+draws on with their releases and windows (a PTP version by its release alone), then one line per code's MUE, per edit
+and per modifier, each label this module's (LABELS) and each value a stored row's, word for word, each value on one
+line. Nothing of the note, the reader's reasons or questions reaches it: a code or a modifier is written only when a
+stored row is keyed by it, a line label only as the first coder's line list gives it. A block longer than
+MAX_BLOCK_CHARS is not sent at all (logged), never cut: a reader that listed more codes than any note holds gives no
+facts rather than part of them.
 """
 from __future__ import annotations
 
@@ -80,13 +86,16 @@ SOURCE_NAMES = {PTP: 'CMS Medicare NCCI practitioner procedure-to-procedure (PTP
                 MUE: 'CMS Medicare NCCI practitioner MUE table',
                 HCPCS_MODIFIERS: 'CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file)'}
 SOURCE = '{name} {release}, {start} to {end}'
+# a PTP version by its release alone: the newest version answers every earlier date by its rows' own dates, so the
+# quarter it is effective for need not hold the date of service (refutation round 1, F-r1-1-0)
+PTP_SOURCE = '{name} {release}'
 MUE_LINE = ('MUE {code} ({lines}): Practitioner Services MUE Values {value}; MUE Adjudication Indicator {indicator} '
             '{label}; MUE Rationale {rationale}')
 EDIT_LINE = 'PTP edit: Column 1 {column_1}, Column 2 {column_2}, Modifier indicator {indicator}'
 LEGEND_LINE = "PTP modifier indicator legend, as the PTP file's header states it: {legend}"
 MODIFIER_LINE = 'HCPCS Level II modifier {modifier} ({lines}): {descriptor}'
 # every label a block is made of, for the provenance test (tests/test_cms_facts.py)
-LABELS = (HEADING, SOURCES, SOURCE, MUE_LINE, EDIT_LINE, LEGEND_LINE, MODIFIER_LINE)
+LABELS = (HEADING, SOURCES, SOURCE, PTP_SOURCE, MUE_LINE, EDIT_LINE, LEGEND_LINE, MODIFIER_LINE)
 
 
 class KeptSourcesChanged(ValueError):
@@ -107,11 +116,12 @@ def kinds_for(insurance) -> tuple:
 def context_entry(service_date: Optional[date], insurance) -> dict:
     """What a round made with CMS_FACTS 'checker' keeps under CONTEXT_KEY: {'mode': 'checker', 'sources': [{'kind',
     'key', 'sha256'}, ...]} - for each kind kinds_for(``insurance``) gives (the round's insurance as its context keeps
-    it: Medicare's NCCI tables only for a Medicare claim), the source store.applied_sources applies to ``service_date``
-    (the round's date of service as studio.jobs._lists_date reads it), in KINDS' order; [] with no date or no source
-    covering it; None when the sources could not be read (a database error, logged: that round is told no facts). One
-    statement, none without a date, in a savepoint of its own (its two statements beside it), so a failed read never
-    aborts the transaction the round is made in."""
+    it: Medicare's NCCI tables only for a Medicare claim), the source that applies to ``service_date`` (the round's
+    date of service as studio.jobs._lists_date reads it) - store.applied_sources' for the MUE table and the modifiers,
+    newest_ptp's for the PTP edits -, in KINDS' order; [] with no date or no source covering it; None when the sources
+    could not be read (a database error, logged: that round is told no facts). One statement, none without a date, in a
+    savepoint of its own (its two statements beside it), so a failed read never aborts the transaction the round is
+    made in."""
     if service_date is None:
         return {'mode': CHECKER, 'sources': []}
     kinds = kinds_for(insurance)
@@ -121,9 +131,28 @@ def context_entry(service_date: Optional[date], insurance) -> dict:
     except DatabaseError:
         log.warning('the CMS reference sources could not be read for a new round; it is told no CMS facts')
         return {'mode': CHECKER, 'sources': None}
-    applied = store.applied_sources(installed, service_date)
+    applied = store.applied_sources([source for source in installed if source.kind != PTP], service_date)
+    newest = newest_ptp(installed, service_date)
+    if newest is not None:
+        applied[PTP] = newest
     return {'mode': CHECKER, 'sources': [{'kind': kind, 'key': applied[kind].key, 'sha256': applied[kind].sha256}
                                          for kind in kinds if kind in applied]}
+
+
+def newest_ptp(installed, service_date: date):
+    """The PTP version a round dated ``service_date`` reads (refutation round 1, F-r1-1-0): of the ``installed`` sources
+    (store.source_info's) of kind PTP whose window does not end before the date, the newest - the latest window start;
+    None when no version's window reaches the date, or when two versions start on that day (which one is current cannot
+    be told, as store.applied_sources leaves two sources covering one date; the importer refuses both). CMS's newest
+    file states every edit's history by its effective and deletion dates and corrects the versions before it, so it
+    answers each earlier date, its rows' own dates applied when they are read (_in_effect)."""
+    reaching = [source for source in installed
+                if source.kind == PTP and service_date <= date.fromisoformat(source.effective_end)]
+    if not reaching:
+        return None
+    start = max(source.effective_start for source in reaching)
+    newest = [source for source in reaching if source.effective_start == start]
+    return newest[0] if len(newest) == 1 else None
 
 
 def kept_sources(entry, insurance) -> Optional[list]:
@@ -158,13 +187,15 @@ def lookup(lines: list, service_date: date, kept: list) -> dict:
        'legend': the PTP file's legend when an edit is told, else None,
        'modifiers': [{'modifier', 'lines', 'descriptor'} per written modifier with a row in effect on the date]}
     Each key as written - nothing trimmed, folded or corrected. Two statements: the kept sources, then their rows for
-    these keys. KeptSourcesChanged when a kept source is not installed as kept or does not cover the date."""
+    these keys. KeptSourcesChanged when a kept source is not installed as kept or does not cover the date - a PTP
+    version covering every date up to its window's end (newest_ptp), any other source its window alone."""
     sources = {row.key: row for row in ReferenceSource.objects.filter(key__in=[item['key'] for item in kept])}
     by_kind = {}
     for item in kept:
         row = sources.get(item['key'])
         if (row is None or row.kind != item['kind'] or row.sha256 != item['sha256']
-                or not row.effective_start <= service_date <= row.effective_end):
+                or service_date > row.effective_end
+                or (row.kind != PTP and service_date < row.effective_start)):
             raise KeptSourcesChanged(f'the CMS source {item["key"]} this round was made with is not installed as it '
                                      'was, or does not cover its date of service')
         by_kind[item['kind']] = row
@@ -293,8 +324,9 @@ def render(found: dict) -> str:
     modifier; '' when nothing was found."""
     if not (found['mue'] or found['edits'] or found['modifiers']):
         return ''
-    names = '; '.join(SOURCE.format(name=SOURCE_NAMES[item['kind']], release=_one_line(item['release']),
-                                    start=item['start'], end=item['end']) for item in found['sources'])
+    names = '; '.join((PTP_SOURCE if item['kind'] == PTP else SOURCE).format(
+        name=SOURCE_NAMES[item['kind']], release=_one_line(item['release']), start=item['start'], end=item['end'])
+        for item in found['sources'])
     lines = [HEADING.format(day=found['date']), f'{SOURCES}{names}']
     lines += [MUE_LINE.format(code=_one_line(item['code']), lines=', '.join(item['lines']), value=item['value'],
                               indicator=item['indicator'], label=_one_line(item['label']),

@@ -298,9 +298,12 @@ Release 3.2 (D503; the owner's D499): the coding path reads this data in one pla
 `import_reference` also reads the Level II modifiers of a quarter's Alpha-Numeric HCPCS file (each modifier's CMS
 long descriptor and dates; a file holding a modifier of CPT's shape is refused whole) and a quarter's NCCI practitioner
 PTP edit files as one source (each part sha256-checked; every edit row of a pair kept with its dates and modifier
-indicator, and the file's own indicator legend). With `CPT_STUDIO_CMS_FACTS=checker` (off by default; read by
-`studio.features.cms_facts_for` alone), a round coded with ICD-10 on keeps, in its context, the sources
-`store.applied_sources` applies to its date of service, and its checker's facts slot also holds what
+indicator - the rows deleted before the quarter too, the file's history - and the file's own indicator legend). With
+`CPT_STUDIO_CMS_FACTS=checker` (off by default; read by `studio.features.cms_facts_for` alone), a round coded with
+ICD-10 on keeps, in its context, the sources that apply to its date of service - the MUE table and the modifiers whose
+window holds it (`store.applied_sources`), and the newest installed PTP version whose window does not end before it,
+since CMS's newest file states each edit's history by its own dates and corrects the versions before it (refutation
+round 1, F-r1-1-0) - and its checker's facts slot also holds what
 `reference/cms_facts.py` reads from them for the first coder's codes and modifiers, each exactly as written: the HCPCS
 Level II modifiers' descriptors and - only for a Medicare claim, since they are Medicare's NCCI tables (refutation round
 1, F-r1-0-0 and F-r1-0-2) - the PTP edits of each pair of its codes in effect on the date and each code's practitioner

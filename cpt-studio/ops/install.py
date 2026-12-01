@@ -352,7 +352,9 @@ REFERENCE_FILES = {
 # for. No phase imports them yet: CMS_FACTS is off wherever this installs (cptstudio/settings.py's default), and a live
 # import is a ruled act under a committed declaration; cms_facts_command gives a test copy each import's command. The
 # NCCI practitioner PTP edit files are not here: CMS serves them only through the AMA's End User Point and Click
-# Agreement, which is the owner's to accept or not (D503's record), so none was fetched.
+# Agreement, which is the owner's to accept or not (D503's record), so none was fetched. If they are, CMS's newest
+# version alone answers every 2026 date of service - its rows' own effective and deletion dates, the history CMS's FAQ
+# says the file includes (refutation round 1, F-r1-1-0) - so no earlier quarter's version is needed.
 CMS_FACTS_FILES = (
     {'kind': 'cms-mue-practitioner', 'release': '2026-Q1', 'effective_start': '2026-01-01',
      'effective_end': '2026-03-31', 'name': 'medicare-ncci-2026-q1-practitioner-services-mue-table.zip', 'size': 403260,

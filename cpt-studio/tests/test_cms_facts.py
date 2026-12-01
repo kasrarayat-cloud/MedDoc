@@ -4,13 +4,15 @@ The importers of the two new kinds on synthetic files in CMS's layouts - the Alp
 (record layout HCPC2026_recordlayout.txt) and a quarter's NCCI practitioner PTP edit files, several parts read as one
 source (the layout from CMS's public FAQ and changes file: CMS serves the files themselves only through the AMA's
 click-through agreement, D503's record) -; studio.reference.cms_facts' lookup and block - each key exactly as written,
-the date picking each source by its window, a pair's edit rows read by date across quarters, a deleted edit and a
-terminated modifier not told, a modifier never given another row's facts, no CPT modifier's definition, nothing in our
-words, a size bound -; the round's sources kept in its context when it is made; and the coding path through the
-shipped job path with the fake coder: the block in the checker's facts slot only with CMS_FACTS 'checker' and only in a
-round coded with ICD-10 on, after the ICD-10-CM facts, the reader's request and release 2's requests and context
-unchanged, a Resume's checker request byte for byte the one first built, a database error leaving the block out, a kept
-entry of another shape failing the round before its checker is sent, and nothing but the checker reading the facts.
+the date picking the MUE table and the modifiers by their window and the PTP edits from the newest version (its rows'
+own dates applied, refutation round 1's F-r1-1-0), a deleted edit and a terminated modifier not told, a modifier never
+given another row's facts, no CPT modifier's definition, nothing in our words, a size bound, Medicare's tables only on
+a Medicare claim (F-r1-0-0, F-r1-0-2) -; the round's sources kept in its context when it is made; and the coding path
+through the shipped job path with the fake coder: the block in the checker's facts slot only with CMS_FACTS 'checker'
+and only in a round coded with ICD-10 on, after the ICD-10-CM facts, the reader's request and release 2's requests and
+context unchanged, a Resume's checker request byte for byte the one first built, a database error leaving the block
+out, a kept entry of another shape failing the round before its checker is sent, and nothing but the checker reading
+the facts.
 
 Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
 value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
@@ -130,8 +132,20 @@ PTP_Q4 = {
         edit('74328', '43239', '20240101'),
     ],
 }
-# Q3 (v322r0): the same pair with another indicator, so the date of service picks the quarter
+# Q3 (v322r0): the same pair with another indicator - superseded by v323r0, whose rows answer Q3's dates too
 PTP_Q3 = {'ccipra-v322r0-f1.txt': [edit('45385', '45380', '20240101', '*', '0')]}
+# Refutation round 1, F-r1-1-0: a later version corrects the versions before it, by its rows' own dates - CMS's FAQ: the
+# PTP files "include the edits' effective dates and deletion dates, and therefore, include historical information"
+PTP_Q3_HISTORY = {'ccipra-v322r0-f1.txt': [
+    edit('45385', '45380', '20260701', '*', '0'),  # in effect from 2026-07-01, as v322r0 states it
+    edit('36836', '36901', '20230101', '*', '1'),  # indicator 1, as v322r0 states it
+]}
+PTP_Q4_HISTORY = {'ccipra-v323r0-f1.txt': [
+    edit('45385', '45380', '20260701', '20260701', '9'),  # deleted on the day it began: never in effect (CMS's FAQ)
+    edit('36836', '36901', '20230101', '*', '0'),  # its indicator now 0, from the day it began
+    edit('45378', '99213', '20240101', '20260301', '0'),  # deleted 2026-03-01: in effect on the year's first dates
+    edit('43239', '43235', '19960101', '20200101'),  # deleted in 2020: history, in effect on no 2026 date
+]}
 
 
 def ptp_archives(parts) -> dict:
@@ -284,8 +298,9 @@ class PtpImportTests(SourcesMixin, TestCase):
         self.assertEqual(rows['45385'], {'45380': [['2024-01-01', None, '1']], '45378': [['2024-01-01', None, '1']]})
         self.assertEqual(rows['45380'], {'45378': [['2024-01-01', '2026-11-15', '0'], ['2026-11-15', None, '1']]})
         self.assertEqual(rows['45378'], {'99213': [['2024-01-01', None, '0']]})
-        # deleted before the window, effective after it, deleted when it began (indicator 9): not kept
-        self.assertNotIn('43239', rows)
+        # refutation round 1, F-r1-1-0: an edit deleted before the window is the file's history, kept and read by its
+        # dates; one effective after the window, or deleted on the day it began (indicator 9: never in effect), is not
+        self.assertEqual(rows['43239'], {'43235': [['1996-01-01', '2020-01-01', '1']]})
         self.assertNotIn('99213', rows)
         self.assertNotIn('99213', rows['45385'])
         self.assertIn('End User Point and Click Agreement', source.license_note)
@@ -378,8 +393,8 @@ THREE_CODE_BLOCK = (
     "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of service "
     "2026-10-05 (CMS's own values and words; facts, not advice):\n"
     'Sources: CMS Medicare NCCI practitioner MUE table 2026-Q4, 2026-10-01 to 2026-12-31; CMS Medicare NCCI '
-    'practitioner procedure-to-procedure (PTP) edits v323r0, 2026-10-01 to 2026-12-31; CMS HCPCS Level II modifiers '
-    '(Alpha-Numeric HCPCS file) October-2026, 2026-10-01 to 2026-12-31\n'
+    'practitioner procedure-to-procedure (PTP) edits v323r0; CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file) '
+    'October-2026, 2026-10-01 to 2026-12-31\n'
     'MUE 45385 (L1): Practitioner Services MUE Values 1; MUE Adjudication Indicator 2 Date of Service Edit: Policy; '
     'MUE Rationale Anatomic Consideration\n'
     'MUE 45380 (L2): Practitioner Services MUE Values 1; MUE Adjudication Indicator 2 Date of Service Edit: Policy; '
@@ -422,15 +437,21 @@ class LookupTests(SourcesMixin, TestCase):
             with self.subTest(modifier=written):
                 self.assertEqual(facts_for([line('L1', '45385', written)])['modifiers'], [])
 
-    def test_the_date_picks_each_source_by_its_window_and_no_date_gives_nothing(self):
+    def test_the_date_picks_the_mue_and_modifiers_by_window_and_the_newest_ptp_version_for_earlier_dates(self):
         lines = [line('L1', '45385'), line('L2', '45380')]
         october, august = facts_for(lines, date(2026, 10, 1)), facts_for(lines, date(2026, 9, 30))
         self.assertEqual([(i['column_1'], i['column_2'], i['indicator']) for i in october['edits']],
                          [('45385', '45380', '1')])
+        # refutation round 1, F-r1-1-0: a Q3 date reads v323r0's row, which supersedes v322r0's (a later version
+        # corrects the ones before it), by its own dates
         self.assertEqual([(i['column_1'], i['column_2'], i['indicator']) for i in august['edits']],
-                         [('45385', '45380', '0')])  # the Q3 file's row: the pair's edit read across quarters
+                         [('45385', '45380', '1')])
         self.assertEqual({i['code']: i['value'] for i in august['mue']}, {'45385': 1, '45380': 2})
-        self.assertEqual([s['release'] for s in august['sources']], ['2026-Q3', 'v322r0'])
+        self.assertEqual([s['release'] for s in august['sources']], ['2026-Q3', 'v323r0'])
+        february = facts_for(lines, date(2026, 2, 10))  # no MUE table covers it; the PTP rows' own dates do
+        self.assertEqual([(i['column_1'], i['column_2'], i['indicator']) for i in february['edits']],
+                         [('45385', '45380', '1')])
+        self.assertEqual([s['release'] for s in february['sources']], ['v323r0'])
         self.assertEqual(cms_facts.context_entry(None, cms_facts.MEDICARE), {'mode': 'checker', 'sources': []})
         self.assertEqual(cms_facts.context_entry(date(2027, 1, 1), cms_facts.MEDICARE),
                          {'mode': 'checker', 'sources': []})
@@ -442,7 +463,8 @@ class LookupTests(SourcesMixin, TestCase):
         for day, indicator in ((date(2026, 11, 14), '0'), (date(2026, 11, 15), '1'), (date(2026, 12, 31), '1')):
             with self.subTest(day=day):
                 self.assertEqual([i['indicator'] for i in facts_for(lines, day)['edits']], [indicator])
-        # an edit deleted before the window was never kept; one deleted when it began (indicator 9) neither
+        # an edit deleted before the date is not told (kept as the file's history: refutation round 1, F-r1-1-0); one
+        # deleted on the day it began (indicator 9) was never in effect and is not kept
         self.assertEqual(facts_for([line('L1', '43239'), line('L2', '43235')])['edits'], [])
         self.assertEqual(facts_for([line('L1', '45385'), line('L2', '99213')])['edits'], [])
 
@@ -495,16 +517,18 @@ class LookupTests(SourcesMixin, TestCase):
             return True
         texts = block.split('\n')
         self.assertTrue(texts[1].startswith(cms_facts.SOURCES))
-        named = {cms_facts.SOURCE.format(name=cms_facts.SOURCE_NAMES[s.kind], release=s.release,
-                                         start=s.effective_start.isoformat(), end=s.effective_end.isoformat())
+        named = {(cms_facts.PTP_SOURCE if s.kind == PTP else cms_facts.SOURCE).format(
+                     name=cms_facts.SOURCE_NAMES[s.kind], release=s.release, start=s.effective_start.isoformat(),
+                     end=s.effective_end.isoformat())
                  for s in sources}
         for part in texts[1][len(cms_facts.SOURCES):].split('; '):
             with self.subTest(source=part):
                 self.assertIn(part, named)  # a source as SOURCE names an installed one: its kind's name, its stored
-                # release and window
+                # release and window - a PTP version by its release alone (PTP_SOURCE)
         line_labels = (cms_facts.HEADING, cms_facts.MUE_LINE, cms_facts.EDIT_LINE, cms_facts.LEGEND_LINE,
                        cms_facts.MODIFIER_LINE)
-        self.assertEqual(set(cms_facts.LABELS), {*line_labels, cms_facts.SOURCES, cms_facts.SOURCE})
+        self.assertEqual(set(cms_facts.LABELS),
+                         {*line_labels, cms_facts.SOURCES, cms_facts.SOURCE, cms_facts.PTP_SOURCE})
         for text in texts[:1] + texts[2:]:
             with self.subTest(line=text):
                 self.assertTrue(any(match and valid(match) for match in
@@ -596,6 +620,74 @@ class LookupTests(SourcesMixin, TestCase):
             with self.subTest(lines=count), CaptureQueriesContext(connection) as queries:
                 cms_facts.lookup([line(f'L{n}', '45385', 'XS') for n in range(1, count + 1)], DAY, entry['sources'])
             self.assertEqual(len(queries), 2)
+
+
+class PtpNewestVersionTests(SourcesMixin, TestCase):
+    """Refutation round 1, F-r1-1-0. CMS's newest PTP file states every edit's history by its own effective and deletion
+    dates, and a later version corrects the ones before it - a deletion back to the day an edit began (CMS's FAQ: "An
+    edit is not active if the effective and deletion date are the same and the CCMI is 9"), a changed modifier
+    indicator. So a round reads the newest installed version whose window does not end before its date of service, its
+    rows' own dates applied - never a superseded version because the date falls in its quarter - and a date in a quarter
+    whose version is published nowhere (v32.0, v32.1) is answered too."""
+
+    def setUp(self):
+        super().setUp()
+        self.q3 = self.load_ptp(PTP_Q3_HISTORY, release='v322r0', window=Q3)
+        self.q4 = self.load_ptp(PTP_Q4_HISTORY, release='v323r0', window=Q4)
+
+    def edits(self, codes, day):
+        found = facts_for([line(f'L{n}', code) for n, code in enumerate(codes, start=1)], day)
+        return [(item['column_1'], item['column_2'], item['indicator']) for item in found['edits']]
+
+    def kept_ptp(self, day):
+        return [item['key'] for item in cms_facts.context_entry(day, cms_facts.MEDICARE)['sources']
+                if item['kind'] == PTP]
+
+    def test_every_date_up_to_the_newest_version_s_window_s_end_reads_it_and_none_after(self):
+        for day in (date(2019, 12, 31), date(2026, 2, 10), date(2026, 8, 14), date(2026, 9, 30), date(2026, 10, 1),
+                    date(2026, 12, 31)):
+            with self.subTest(day=day):
+                self.assertEqual(self.kept_ptp(day), [self.q4.key])
+        self.assertEqual(self.kept_ptp(date(2027, 1, 1)), [])  # no version's window reaches it
+
+    def test_an_edit_the_newest_version_deleted_back_to_its_first_day_is_never_told(self):
+        # v322r0 has it in effect from 2026-07-01; v323r0 deletes it on the day it began (indicator 9)
+        for day in (date(2026, 7, 1), date(2026, 8, 14), date(2026, 9, 30), date(2026, 11, 12)):
+            with self.subTest(day=day):
+                self.assertEqual(self.edits(['45385', '45380'], day), [])
+
+    def test_a_changed_modifier_indicator_is_told_as_the_newest_version_states_it(self):
+        # v322r0 states 1; v323r0 states 0 for the same row, from the day it began
+        for day in (date(2026, 3, 15), date(2026, 9, 15), date(2026, 10, 15)):
+            with self.subTest(day=day):
+                self.assertEqual(self.edits(['36836', '36901'], day), [('36836', '36901', '0')])
+
+    def test_a_date_no_installed_version_s_quarter_holds_is_answered_by_the_rows_own_dates(self):
+        self.assertEqual(self.edits(['45378', '99213'], date(2026, 2, 28)), [('45378', '99213', '0')])
+        self.assertEqual(self.edits(['45378', '99213'], date(2026, 3, 1)), [])  # its deletion date applied
+        self.assertEqual(self.edits(['43239', '43235'], date(2026, 2, 10)), [])  # deleted in 2020
+        self.assertEqual(self.edits(['43239', '43235'], date(2019, 12, 31)), [('43239', '43235', '1')])
+        found = facts_for([line('L1', '45378'), line('L2', '99213')], date(2026, 2, 10))
+        self.assertEqual([item['release'] for item in found['sources']], ['v323r0'])
+        self.assertEqual(cms_facts.render(found).split('\n')[1],
+                         'Sources: CMS Medicare NCCI practitioner procedure-to-procedure (PTP) edits v323r0')
+
+    def test_a_kept_version_is_read_for_any_date_up_to_its_window_s_end_and_fails_closed_after_it(self):
+        day = date(2026, 2, 10)
+        entry = cms_facts.context_entry(day, cms_facts.MEDICARE)
+        lines = [line('L1', '45378'), line('L2', '99213')]
+        self.assertIn('PTP edit: Column 1 45378, Column 2 99213, Modifier indicator 0',
+                      cms_facts.checker_block(kept(entry), lines, day))
+        with self.assertRaises(cms_facts.KeptSourcesChanged):
+            cms_facts.checker_block(kept(entry), lines, date(2027, 1, 1))
+
+    def test_two_versions_starting_on_one_day_are_ambiguous_and_neither_is_read(self):
+        # the importer refuses two versions whose windows overlap; a store holding them anyway reads neither
+        fields = {name: getattr(self.q4, name) for name in (
+            'kind', 'publisher', 'title', 'release', 'url', 'retrieved_at', 'effective_start', 'effective_end',
+            'license_note', 'scope_note', 'row_count')}
+        ReferenceSource.objects.create(key='cms-ptp-practitioner-v323r9', sha256='e' * 64, **fields)
+        self.assertEqual(self.kept_ptp(date(2026, 8, 14)), [])
 
 
 def _values(code, facts):
@@ -775,6 +867,39 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
             round_, fake = self.code(enc, rev)
         self.assertEqual(self.texts(fake)['checker'],
                          prompts.checker_instruction_dx(round_.context, listing, THREE_CODE_BLOCK, ''))
+
+    def test_an_earlier_quarter_s_round_is_told_the_edits_as_the_newest_ptp_version_states_them(self):
+        # refutation round 1, F-r1-1-0, through the shipped job path: a round dated in Q3 with v322r0 and v323r0
+        # installed keeps v323r0, so an edit v323r0 deleted back to its first day is not told (v322r0 had it, indicator
+        # 0) and a pair's changed indicator is told as v323r0 states it (0; v322r0 had 1)
+        self.load_mue_q3()
+        self.load_ptp(PTP_Q3_HISTORY, release='v322r0', window=Q3)
+        newest = self.load_ptp(PTP_Q4_HISTORY, release='v323r0', window=Q4)
+        reader = f.reader_result([f.pointed(f.code(code, 'ready'), 'D1') for code in ('45385', '45380', '36836', '36901')],
+                                 diagnoses=[f.diagnosis('K63.5', 'ready')])
+        checker = f.checker_result([r.review(f'L{n}', code, 'agree') for n, code in
+                                    enumerate(('45385', '45380', '36836', '36901'), start=1)],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', 'agree')])
+        with ON_WITH_FACTS:
+            enc, rev = self.document(service_date='2026-08-14')
+            round_, fake = self.code(enc, rev, reader, checker)
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        self.assertEqual([item['key'] for item in round_.context['cms_facts']['sources'] if item['kind'] == PTP],
+                         [newest.key])
+        block = (
+            "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of "
+            "service 2026-08-14 (CMS's own values and words; facts, not advice):\n"
+            'Sources: CMS Medicare NCCI practitioner MUE table 2026-Q3, 2026-07-01 to 2026-09-30; CMS Medicare NCCI '
+            'practitioner procedure-to-procedure (PTP) edits v323r0\n'
+            'MUE 45385 (L1): Practitioner Services MUE Values 1; MUE Adjudication Indicator 2 Date of Service Edit: '
+            'Policy; MUE Rationale Anatomic Consideration\n'
+            'MUE 45380 (L2): Practitioner Services MUE Values 2; MUE Adjudication Indicator 2 Date of Service Edit: '
+            'Policy; MUE Rationale Anatomic Consideration\n'
+            'PTP edit: Column 1 36836, Column 2 36901, Modifier indicator 0\n'
+            "PTP modifier indicator legend, as the PTP file's header states it: 0=not allowed 1=allowed 9=not "
+            'applicable')
+        self.assertEqual(self.texts(fake)['checker'], prompts.checker_instruction_dx(
+            round_.context, fable_result.listing(reader, diagnoses=True), block, ''))
 
     def test_another_payer_s_claim_with_no_level_ii_modifier_is_sent_what_it_is_sent_today(self):
         # refutation round 1, F-r1-0-0: the design's must-not-move control - lines with no Level II modifier on a

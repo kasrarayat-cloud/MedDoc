@@ -411,6 +411,11 @@ release3_pins=(
   tests.test_cms_facts.LookupTests.test_only_a_medicare_claim_keeps_medicare_s_tables
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_is_told_the_modifiers_alone_never_a_medicare_table
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_with_no_level_ii_modifier_is_sent_what_it_is_sent_today
+  # release 3.2's refutation round 1 (F-r1-1-0): the PTP edits as CMS's newest version states them, for every date
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_an_earlier_quarter_s_round_is_told_the_edits_as_the_newest_ptp_version_states_them
+  tests.test_cms_facts.PtpNewestVersionTests.test_an_edit_the_newest_version_deleted_back_to_its_first_day_is_never_told
+  tests.test_cms_facts.PtpNewestVersionTests.test_a_changed_modifier_indicator_is_told_as_the_newest_version_states_it
+  tests.test_cms_facts.PtpNewestVersionTests.test_a_date_no_installed_version_s_quarter_holds_is_answered_by_the_rows_own_dates
 )
 require_release3_pins() {  # <log>
   local pinned
