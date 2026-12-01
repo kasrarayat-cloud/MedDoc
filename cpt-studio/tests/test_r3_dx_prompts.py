@@ -73,6 +73,13 @@
   link is presumed, stands, and release 3's link rule stays out (ConventionsOverRelease3RulesTests); the one sentence
   each text gains that is not the owner's: the round-3 reviewer's principle, in the words the lead decided, told to
   him - he may have it taken out (OnlyTheOwnersSentencesTests).
+- The link sentence as amended a sixth time (D-R32-T3, 2026-12-01: the lead's D510; the merged fix's round-1
+  findings F-r1-0-1 and F-r1-2-0), by deletion only: " between two conditions" out - I.A.15's own phrase, which did
+  not reach the link I.B.16 requires the provider to document, between a condition and the care or procedure,
+  though the words above said it did (LinkSentenceTests). Its reach, stated as it is (F-r1-2-3): every link a
+  guideline requires documented - I.A.15's second paragraph is itself such a guideline for two conditions the
+  classification's relational terms do not link - not only I.A.15's exception; the "with" pairs the
+  classification presumes stay unreached.
 Synthetic text only; nothing reaches the network."""
 import ast
 import collections
@@ -424,9 +431,16 @@ DISAGREE = once(once(DISAGREE_R3, f'{MORE_SPECIFIC} ', ''), CHECKER_REASONS_END_
 # document (I.A.15's own exception to its "with" presumption: the sepsis guideline, complications of care), coded only
 # when the provider documents it; narrowed to that, so the "with" pairs stay as (e) left them and release 3's rule
 # (LINK_RULE) stays out. The round-3 reviewer's principle, in the words the lead decided, told to the owner, who may
-# have it taken out
-LINK = ('Where a guideline requires a documented link between two conditions, code the link only when the provider '
-        'documents it; otherwise ask.')
+# have it taken out. LINK_D507 is that sentence as the fifth amendment wrote it; LINK is it as amended a sixth time
+# 2026-12-01 (the lead's D510; the merged fix's round-1 findings F-r1-0-1 and F-r1-2-0): " between two
+# conditions" deleted, nothing added - I.A.15's phrase did not reach the link I.B.16 requires the provider to
+# document, between a condition and the care or procedure. Its reach (F-r1-2-3): every link a guideline requires
+# documented, I.A.15's second paragraph among those guidelines - every link the classification does not
+# presume - and never the "with" pairs it presumes
+LINK_D507 = ('Where a guideline requires a documented link between two conditions, code the link only when the '
+             'provider documents it; otherwise ask.')
+LINK = ('Where a guideline requires a documented link, code the link only when the provider documents it; '
+        'otherwise ask.')
 # (and since the round-3 repair, D-R32-T3 amended a fourth time: the procedure-codes sentence without its payer clause;
 # and since the lead's D507, D-R32-T3 amended a fifth time: the link sentence right after the diagnosis sentences)
 READER_ICD_R32 = once(once(once(once(READER_ICD, SPECIFICITY, f'{DIAGNOSIS} {LINK}'), RELEASE_IN_FORCE,
@@ -546,8 +560,10 @@ CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462cc
 # a fourth time: the reader's 8,422 -> 8,342 characters and 1,380 -> 1,367 words, the checker's 10,042 -> 9,962
 # and 1,651 -> 1,638; both re-measured 2026-12-01 when the link sentence joined them right after the diagnosis
 # sentences, D-R32-T3 as amended a fifth time, the lead's D507: the reader's 8,342 -> 8,477 characters and 1,367 ->
-# 1,388 words, the checker's 9,962 -> 10,097 and 1,638 -> 1,659)
-GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8477, 1325, 1388), 'CHECKER_SYSTEM_DX': (9365, 10097, 1526, 1659)}
+# 1,388 words, the checker's 9,962 -> 10,097 and 1,638 -> 1,659; both re-measured 2026-12-01 when the link
+# sentence lost " between two conditions", D-R32-T3 as amended a sixth time, the lead's D510: the reader's 8,477
+# -> 8,454 characters and 1,388 -> 1,385 words, the checker's 10,097 -> 10,074 and 1,659 -> 1,656)
+GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8454, 1325, 1385), 'CHECKER_SYSTEM_DX': (9365, 10074, 1526, 1656)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1433,7 +1449,12 @@ class LinkSentenceTests(SimpleTestCase):
     requires the provider to document the link (I.A.15's own exception: the sepsis guideline, I.C.1.d.1.a;
     complications of care, I.B.16), so the classification's "with" convention, where the link is presumed, stays as
     D-R32-T3 (e) left it, and release 3's link rule stays out (ConventionsOverRelease3RulesTests). The round-3
-    reviewer's principle, in the words the lead decided, told to the owner, who may have it taken out."""
+    reviewer's principle, in the words the lead decided, told to the owner, who may have it taken out. As amended a
+    sixth time (the lead's D510; the merged fix's round-1 findings F-r1-0-1 and F-r1-2-0), by deletion only: without
+    " between two conditions", I.A.15's phrase, it reaches the link I.B.16 requires the provider to document,
+    between a condition and the care or procedure, which those words left out; its reach (F-r1-2-3) is every link a
+    guideline requires documented - I.A.15's second paragraph among those guidelines, so every link the
+    classification does not presume, not only I.A.15's exception - and never the "with" pairs it presumes."""
     TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
 
     def constant(self):
@@ -1443,6 +1464,16 @@ class LinkSentenceTests(SimpleTestCase):
 
     def test_the_constant_is_the_sentence_the_lead_decided(self):
         self.assertEqual(self.constant(), LINK)
+
+    def test_it_names_any_link_a_guideline_requires_never_only_one_between_two_conditions(self):
+        # D-R32-T3 (f), amended a sixth time (the lead's D510; the merged fix's round-1 findings F-r1-0-1 and
+        # F-r1-2-0): "between two conditions", I.A.15's own phrase, left out the link I.B.16 requires the provider
+        # to document, between a condition and the care or procedure; the three words are deleted and nothing is
+        # added - the fifth amendment's sentence with exactly those 23 characters out
+        found = self.constant()
+        self.assertNotIn('two conditions', found)
+        self.assertEqual(LINK_D507.replace(' between two conditions', '', 1), found)
+        self.assertEqual((len(LINK_D507) - len(found), len(found), len(found.split())), (23, 111, 18))
 
     def test_both_dx_texts_take_it_from_the_one_constant_and_no_copy(self):
         for name in self.TEXTS:

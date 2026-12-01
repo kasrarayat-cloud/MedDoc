@@ -546,6 +546,10 @@ release3_pins=(
   tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_one_dispute_one_hold_releases_no_line_while_such_a_question_is_open
   tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_lines_not_ready_and_the_missed_lines_are_untouched
   tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_the_control_a_round_whose_every_question_names_a_line_holds_only_those
+  # (merged/r1, F-r1-0-1 and F-r1-2-0; the lead's D510, D-R32-T3 amended a sixth time): the link sentence names any
+  # link a guideline requires documented, never only one between two conditions - the fifth amendment's sentence
+  # with exactly " between two conditions" deleted
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_any_link_a_guideline_requires_never_only_one_between_two_conditions
 )
 require_release3_pins() {  # <log>
   local pinned

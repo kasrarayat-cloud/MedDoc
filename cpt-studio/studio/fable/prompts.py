@@ -123,6 +123,14 @@ sepsis, and complications of care (I.B.16) - is coded only when the provider doc
 Narrowed to where a guideline requires the documented link, so the classification's "with" convention, where the
 link is presumed, stands, and release 3's link rule stays out; the round-3 reviewer's principle, in the words the
 lead decided, told to the owner, who may have it taken out.
+
+The link sentence as amended a sixth time (D-R32-T3, 2026-12-01: the lead's D510; the merged fix's round-1 findings
+F-r1-0-1 and F-r1-2-0), by deletion only: it loses " between two conditions", I.A.15's own phrase, which did not
+reach the link I.B.16 requires the provider to document - between a condition and the care or procedure - though
+the paragraph above said it did. Its reach, stated as it is (F-r1-2-3): every link a guideline requires documented -
+I.A.15's second paragraph is itself such a guideline for two conditions the classification's relational terms do
+not link - not only I.A.15's exception, and never the "with" pairs the classification presumes; its "otherwise ask"
+reaches them all, in both DX texts.
 """
 from __future__ import annotations
 
@@ -164,8 +172,10 @@ _DIAGNOSIS = ("Find each diagnosis through the Index, then the Tabular List. Wit
 # requires the provider to document (I.A.15's own exception: the sepsis guideline, complications of care), coded only
 # when the provider documents it; narrowed to that, so the "with" convention's presumed links stand. The round-3
 # reviewer's principle, in the words the lead decided (INSTRUCTION-SENTENCES-R32-AMENDED.md's _LINK), told to the
-# owner, who may have it taken out.
-_LINK = ("Where a guideline requires a documented link between two conditions, code the link only when the provider "
+# owner, who may have it taken out. Amended a sixth time 2026-12-01 (the lead's D510; the merged fix's round-1
+# findings F-r1-0-1 and F-r1-2-0), by deletion only: " between two conditions" out, so it reaches a condition and
+# the care or procedure (I.B.16); its reach is every link a guideline requires documented (F-r1-2-3).
+_LINK = ("Where a guideline requires a documented link, code the link only when the provider "
          "documents it; otherwise ask.")
 
 READER_SYSTEM = """You are an experienced certified medical coder (CPC/CCS) working for a physician practice. You code one clinical document at a time for professional (physician) billing in the United States, using CPT codes with HCPCS Level II and CPT modifiers, CPT guidelines, NCCI policy and CMS rules current as of 2026.
@@ -238,7 +248,8 @@ Questions. The first coder's questions are given with their ids (Q1, Q2, and so 
 # specificity clause and its reason "more specific than the document", and release 3's link rule out, D-R32-T3 (d)
 # as amended twice and (e); _ASK as the lead's D504 amended it and the round-3 repair narrowed it, D-R32-T3 (a) as
 # amended a third and a fourth time; the procedure-codes sentence's payer clause out, the fourth amendment) and the
-# link sentence right after _DIAGNOSIS (_LINK; the lead's D507, the fifth amendment): the tests
+# link sentence right after _DIAGNOSIS (_LINK; the lead's D507, the fifth amendment; " between two conditions" out by
+# the lead's D510, the sixth): the tests
 # (tests/test_r3_dx_prompts.py) rebuild each text from release 2's, and release 3's from the same parts without release
 # 3.2's. Uncertain wording is named by the ICD-10-CM
 # Official Guidelines' own words (IV.H) as a class (D-X-56); no example names an ICD-10-CM code (specification 2.1).
