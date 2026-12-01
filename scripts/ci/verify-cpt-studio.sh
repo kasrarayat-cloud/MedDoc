@@ -402,6 +402,13 @@ release3_pins=(
   tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_checker_is_shown_the_reader_s_documentation_problems_after_its_questions
   tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_problems_block_reads_what_the_reader_wrote_in_every_shape
   tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_a_round_coded_with_icd10_off_is_given_release_2_s_listing_and_text
+  # fix 3's claim sentences, a paragraph of their own in both DX texts, the checker's worst-outcome sentence release 2's
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_the_constant_is_the_owner_s_sentences
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_both_dx_texts_take_them_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_a_paragraph_of_their_own_before_the_diagnosis_paragraph
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_the_checker_s_worst_outcome_sentence_stays_release_2_s
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_they_name_no_code_hold_no_digit_and_give_no_example
 )
 require_release3_pins() {  # <log>
   local pinned

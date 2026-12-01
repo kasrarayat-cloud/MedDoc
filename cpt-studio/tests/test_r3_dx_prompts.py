@@ -41,8 +41,9 @@
   the release-3 rebuild gives release 3's texts by their sha256 (DiagnosisTextsAreReleaseTwosRebuiltTests). Fix 2
   (AskSentenceTests): the ask sentence in place of the reader's two ask sentences (their screening-modifier example
   among them) and after the checker's question rule; and the checker's user text gives the reader's documentation
-  problems after its questions (DiagnosisCheckerInstructionTests). Release 2's texts, and every text a round coded
-  with ICD-10 off is sent, hold none of it (D-X-41).
+  problems after its questions (DiagnosisCheckerInstructionTests). Fix 3 (ClaimSentencesTests): the claim sentences,
+  a paragraph of their own after the paragraph that says what to decide or to check, before the ICD-10-CM paragraph.
+  Release 2's texts, and every text a round coded with ICD-10 off is sent, hold none of it (D-X-41).
 Synthetic text only; nothing reaches the network."""
 import ast
 import hashlib
@@ -324,6 +325,12 @@ ASK_R2 = ("When a code depends on a fact the document leaves missing, unclear or
           'A payer-specific choice that the document does not settle (for example a screening modifier that differs by '
           'payer) also needs an answer.')
 CHECKER_ASKS_AFTER = 'List only questions the coding review did not already ask.'
+# fix 3, what belongs on this doctor's claim: once in each DX text, a paragraph of its own after the paragraph that
+# says what to decide (the reader's) or what to check (the checker's), before the ICD-10-CM paragraph
+CLAIM = ("Bill what this clinician did, as the coding rules say, never by what a code pays. Leave out a service the "
+         "clinician performed only for a coding rule you can name. A visit's level counts only the visit's own work.")
+# the checker's worst-outcome sentence stays release 2's (the plan's amended one is not built: D-R32-T3)
+WORST_OUTCOME = 'agreeing with a wrong code is the worst outcome, and an unnecessary question is the second worst.'
 
 # (release 2's sentence, what replaces it in its own place): the reader's text as release 3 sent it
 READER_REPLACED_R3 = [
@@ -410,9 +417,9 @@ CHECKER_INSERTED_R3 = [(CHECKER_ICD, OFFICE), (CHECKER_POINTERS, None)]
 # release 3.2 (D-R32-T3): the texts are release 3's with exactly the instruction fixes' parts - a replaced sentence of
 # release 2's whose replacement is None is deleted, with the spaces before it
 READER_REPLACED = READER_REPLACED_R3 + [(ASK_R2[0], ASK), (ASK_R2[1], None)]
-READER_INSERTED = READER_INSERTED_R3
+READER_INSERTED = [(CLAIM, OFFICE)] + READER_INSERTED_R3
 CHECKER_REPLACED = CHECKER_REPLACED_R3 + [(CHECKER_ASKS_AFTER, f'{CHECKER_ASKS_AFTER} {ASK}')]
-CHECKER_INSERTED = CHECKER_INSERTED_R3
+CHECKER_INSERTED = [(CLAIM, OFFICE)] + CHECKER_INSERTED_R3
 # release 3's DX texts as the live revision (04cce3303c02) sends them - the template pins of
 # ops/eval/acceptance-r3-final-3.json: the release-3 rebuild gives exactly these, so the release-3.2 parts above are
 # the whole of what the instruction fixes change
@@ -987,3 +994,56 @@ class AskSentenceTests(SimpleTestCase):
         for token in ('4', '45385', 'XS', 'K63.5'):
             with self.subTest(control=token):
                 self.assertIn(token, found)
+
+
+class ClaimSentencesTests(SimpleTestCase):
+    """Release 3.2, fix 3 (D-R32-T3 (c); the owner's D497, D498 and D500): his claim sentences, character for
+    character, once in each DX text from one constant - a paragraph of their own after the paragraph that says what
+    to decide (the reader's) or what to check (the checker's), before the ICD-10-CM paragraph - and in neither of
+    release 2's texts (D-X-41)."""
+    TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
+
+    def test_the_constant_is_the_owner_s_sentences(self):
+        self.assertEqual(prompts._CLAIM, CLAIM)
+
+    def test_both_dx_texts_take_them_from_the_one_constant_and_no_copy(self):
+        for name in self.TEXTS:
+            with self.subTest(name=name):
+                self.assertEqual(names_in(name).count('_CLAIM'), 1)
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            with self.subTest(name=name):
+                self.assertNotIn('_CLAIM', names_in(name))
+        for sentence in sentences(CLAIM):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertEqual(literals_holding(sentence), 1)  # the constant's own literal: no copy anywhere
+
+    def test_a_paragraph_of_their_own_before_the_diagnosis_paragraph(self):
+        for name, before, after in (
+                ('READER_SYSTEM_DX', f'not what is typical. {ASK}', 'Also code the diagnoses for this encounter in '),
+                ('CHECKER_SYSTEM_DX', f'{CHECKER_ASKS_AFTER} {ASK}', "Also check the first coder's diagnoses against ")):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(CLAIM), 1)
+                self.assertIn(f'{before}\n\n{CLAIM}\n\n{after}', text)
+                self.assertEqual(text.split('\n\n').count(CLAIM), 1)  # the whole paragraph, nothing beside it
+
+    def test_the_checker_s_worst_outcome_sentence_stays_release_2_s(self):
+        # the plan's amended sentence ('or with leaving out a supported one') is not the owner's wording: not built
+        for name in ('CHECKER_SYSTEM', 'CHECKER_SYSTEM_DX'):
+            with self.subTest(name=name):
+                self.assertEqual(getattr(prompts, name).count(WORST_OUTCOME), 1)
+        self.assertNotIn('leaving out a supported one', prompts.CHECKER_SYSTEM_DX)
+
+    def test_release_2_s_texts_hold_none_of_it(self):
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            text = getattr(prompts, name)
+            for sentence in sentences(CLAIM):
+                with self.subTest(name=name, sentence=sentence[:40]):
+                    self.assertNotIn(sentence, text)
+            self.assertEqual(text, getattr(release2.module('prompts'), name))
+
+    def test_they_name_no_code_hold_no_digit_and_give_no_example(self):
+        self.assertEqual(codes_or_digits(CLAIM), [])
+        for words in ('for example', 'e.g.', 'such as'):
+            with self.subTest(words=words):
+                self.assertNotIn(words, CLAIM)
