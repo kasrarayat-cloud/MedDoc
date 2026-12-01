@@ -5,8 +5,9 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
 - runtime_env writes BILLING_ENV (CPT_STUDIO_BILLING) and the price (CPT_STUDIO_DOCUMENT_PRICE_CENTS, the revision's
   settings value, read with ast as the coder's figures are) into every container it starts, each once: the mode the
   app phase's --billing gives into its web and worker - the incoming web of a blue/green install and the new worker -
-  the mode a switch-back's --billing gives the earlier pair it starts (round 1, RL-r1-0-7: off when not given, and a
-  mode other than off only for a revision with billing; recorded in its receipt) - with billing on, at that
+  the mode a switch-back's --billing gives the earlier pair it starts (round 1, RL-r1-0-7: off when not given to a
+  revision without billing - one with billing is refused unless it is named, INT-r1-5-3 - and a mode other than off
+  only for a revision with billing; recorded in its receipt) - with billing on, at that
   revision's own price, read from its tree before anything starts (round 3, RL-r3-0-2) - and 'off' everywhere
   else: every one-shot, the migrate and dispose ones included.
   An app line names --billing always, as it names --coding-mode (round 1, RL-r1-0-4: one without it is refused before
@@ -49,7 +50,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import install  # noqa: E402
-from test_install import TemporaryDirectoryTest, guard_host, release_host  # noqa: E402
+from test_install import REAL_HAS_BILLING, TemporaryDirectoryTest, guard_host, release_host  # noqa: E402
 from test_install_harness import AppWorld, app_args  # noqa: E402  (phase_app with Docker and the database stood in for)
 import test_install_bluegreen as bluegreen  # noqa: E402  (phase_app's blue/green switch on its fake host)
 import test_install_r1 as r1  # noqa: E402  (the manage phase's host, ManageWorld)
@@ -249,13 +250,40 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
         given = dict(entries(argv))
         return {name: given.get(name) for name in ('CPT_STUDIO_BILLING', 'CPT_STUDIO_DOCUMENT_PRICE_CENTS')}
 
+    def test_a_revision_with_billing_is_never_started_off_by_an_omitted_mode(self):
+        """INT-r1-5-3 (the half RL-r1-0-7 left for a release 4.1): a switch-back to a revision WITH billing that names
+        no --billing - a line copied from release 3's - is refused before anything starts or stops (this revision's
+        app receipt is not read for it: its billing names this revision's pair's mode, never the earlier pair's); one
+        to a revision without billing (release 3's pair) leaves it out and runs off as before, its summary unchanged."""
+        world = self.world()
+        with mock.patch.object(install, 'has_billing', return_value=True) as asked, \
+                mock.patch.object(install, 'revision_billing_figures', side_effect=AssertionError('priced')):
+            details, error = self.switch_back(world)
+        self.assertIsNone(details, 'the switch-back passed')
+        self.assertIsInstance(error, install.InstallError)
+        self.assertIn(f'--phase switch-back to {bluegreen.OLD[:12]} needs an explicit --billing', str(error))
+        self.assertIn('nothing was started or stopped', str(error))
+        asked.assert_called_once_with(bluegreen.OLD)
+        self.assertEqual(world.acts('run', 'stop', 'rename', 'rm', 'start'), [])  # nothing started or stopped
+        self.assertNotIn('billing', error.details or {})
+        world = self.world()
+        with mock.patch.object(install, 'has_billing', return_value=False) as asked:
+            details, error = self.switch_back(world)
+        self.assertIsNone(error, error and str(error))
+        asked.assert_called_once_with(bluegreen.OLD)
+        for role in ('web', 'worker'):
+            self.assertEqual(self.started_with(world, role), {'CPT_STUDIO_BILLING': 'off', **PRICE}, role)
+        self.assertEqual(details.get('billing'), {'mode': 'off', 'given': False,
+                                                  'env': {'CPT_STUDIO_BILLING': 'off', **PRICE}})
+        self.assertNotIn('billing', details['summary'])
+
     def test_the_earlier_pair_runs_the_mode_given_and_the_receipt_says_so(self):
-        for billing, mode in ((None, 'off'), ('off', 'off'), ('record', 'record'), ('enforce', 'enforce')):
+        for billing, mode in (('off', 'off'), ('record', 'record'), ('enforce', 'enforce')):
             with self.subTest(billing=billing):
                 world = self.world()
                 with mock.patch.object(install, 'has_billing', return_value=True) as asked, \
                         mock.patch.object(install, 'revision_billing_figures', return_value=PRICE) as priced:
-                    details, error = self.switch_back(world, **({'billing': billing} if billing else {}))
+                    details, error = self.switch_back(world, billing=billing)
                 self.assertIsNone(error, error and str(error))
                 # the previous revision's tree is asked only for a mode other than off (release 3's has no billing),
                 # and so is its price (round 3, RL-r3-0-2: release 3's tree has none)
@@ -385,9 +413,11 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
 
     def test_has_billing_reads_the_revisions_tree(self):
         # this checkout's own head has studio/billing.py (lane S0's stub on); main's base 31e44a32, release 3's tree,
-        # has none - read as has_converter reads the converter (a revision it cannot read is refused, never guessed)
+        # has none - read as has_converter reads the converter (a revision it cannot read is refused, never guessed).
+        # INT-r1-5-3: the real function (the host guard answers has_billing from BILLING_REVISIONS)
+        has_billing = REAL_HAS_BILLING
         head = install.git('rev-parse', 'HEAD')
-        self.assertTrue(install.has_billing(head))
+        self.assertTrue(has_billing(head))
         # round 3, RL-r3-0-2: and its price is read from its own tree, as committed (the real git)
         self.assertEqual(install.revision_billing_figures(head), PRICE)
         with self.assertRaises(install.InstallError):
@@ -396,14 +426,14 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
         if install.run(['git', '-C', str(install.ROOT), 'cat-file', '-e', f'{base}^{{commit}}'], check=False,
                        quiet=True).returncode:
             self.skipTest('main\'s base 31e44a32 is not in this checkout')
-        self.assertFalse(install.has_billing(base))
+        self.assertFalse(has_billing(base))
         with self.assertRaises(install.InstallError) as caught:  # release 3's tree gives no price
             install.revision_billing_figures(base)
         self.assertIn('gives DOCUMENT_PRICE_CENTS 0 defaults', str(caught.exception))
         with self.assertRaises(install.InstallError):
-            install.has_billing('f' * 40)  # a revision this checkout cannot read
+            has_billing('f' * 40)  # a revision this checkout cannot read
         with self.assertRaises(install.InstallError):
-            install.has_billing('HEAD')  # not a 40-character revision
+            has_billing('HEAD')  # not a 40-character revision
 
 
 class ArgumentTests(unittest.TestCase):

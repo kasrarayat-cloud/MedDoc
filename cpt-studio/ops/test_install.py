@@ -156,6 +156,19 @@ def _guarded_disposal_counts(image_id, env_bytes):
     return dict(DISPOSAL_COUNTS_ANSWER)
 
 
+# Release 4 (INT-r1-5-3): whether a revision has billing is read from its git tree (install.has_billing), and a
+# switch-back to one names --billing. Under the guard a test revision has it exactly when a test puts it in
+# BILLING_REVISIONS (empty: every world's earlier pair is release 3's, which reads no billing setting, so a switch-back
+# that leaves --billing out goes on as before) or patches has_billing; the real function, REAL_HAS_BILLING, is tested on
+# its own.
+REAL_HAS_BILLING = install.has_billing
+BILLING_REVISIONS = set()
+
+
+def _guarded_has_billing(revision):
+    return revision in BILLING_REVISIONS
+
+
 # Release 1 (A13): main() appends the phase's one-shot journal to the host's /var/log/cpt-studio through a root helper
 # at the end of every phase. Under the guard it is kept in JOURNALS_FLUSHED instead (the real flush, REAL_FLUSH_JOURNAL,
 # is tested on its own with its helper stood in for).
@@ -190,7 +203,8 @@ def guard_host():
                                    tls_policy_report=_guarded_tls_policy_report,
                                    has_health_digest=_guarded_has_health_digest,
                                    has_session_policy=_guarded_has_session_policy,
-                                   has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts),
+                                   has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts,
+                                   has_billing=_guarded_has_billing),
                mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': str(
                    2 * install.STOP_SECONDS['worker'] + install.WORKER_PHASE_MARGIN)})]
     for patcher in patches:

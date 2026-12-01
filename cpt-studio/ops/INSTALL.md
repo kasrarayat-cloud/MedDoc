@@ -1405,8 +1405,12 @@ Release 4 installs `--billing enforce` (lane S0's contract, S0-1).
   the `--billing` the switch-back names - the previous pair's, as its own `app`
   gave it (round 1 of lane RL, RL-r1-0-7). Not given, it is `off`: release 3's
   pair reads no billing setting, so a switch-back to release 3 leaves it out. A
-  release-4 pair should be given the mode its own `app` gave it (its `app`
-  receipt's `billing.mode`); a mode other than `off` for a revision whose tree
+  release-4 pair is given the mode its own `app` gave it (its `app` receipt's
+  `billing.mode`, `off` included): a switch-back that names no `--billing` to
+  a revision whose tree has `studio/billing.py` is refused before anything
+  starts (INT-r1-5-3: a line copied from release 3's would restart an
+  enforcing pair with billing off, its summary reading as before); a mode
+  other than `off` for a revision whose tree
   has no `studio/billing.py` is refused before anything starts, so the receipt
   never names a mode the pair cannot run. With billing on, the earlier pair
   is given its own revision's price, never this revision's (round 3 of lane

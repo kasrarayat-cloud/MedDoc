@@ -266,8 +266,9 @@ FEATURE_SPECIALTIES = ('all',)
 # the worker the app phase starts (service_args), and nowhere else: every one-shot and every other phase's container
 # is given 'off', release 3's behaviour byte for byte (G1: every hook reads nothing) - save the manage phase's
 # billing-grant, whose one-shot is given the serving pair's own mode (serving_billing), and a switch-back's earlier
-# pair, which is given the --billing the switch-back names, the previous pair's (off when not given; a mode other than
-# off only for a revision with billing, has_billing: round 1 of lane RL, RL-r1-0-7), recorded in its receipt. An app
+# pair, which is given the --billing the switch-back names, the previous pair's (off when not given, which only a
+# revision without billing takes - one with billing is refused unless it is named, INT-r1-5-3; a mode other than off
+# only for a revision with billing, has_billing: round 1 of lane RL, RL-r1-0-7), recorded in its receipt. An app
 # phase names --billing always, as it names --coding-mode (argument_problem refuses the line without it: round 1 of
 # lane RL, RL-r1-0-4); its receipt says whether it was given, and the release's declaration names the mode its
 # post-check holds both containers to. The price of one document (BILLING_FIGURES:
@@ -810,7 +811,7 @@ def parse_args(argv=None):
                         help='billing (release 4, CPT_STUDIO_BILLING), required by app - off (release 3\'s '
                              'behaviour), record (every row written, nothing refused) or enforce (the refusals too); '
                              'given to the web and the worker, never to a one-shot; a switch-back gives the previous '
-                             'pair\'s (off when not given)')
+                             'pair\'s (off when not given, which a switch-back to a revision with billing refuses)')
     parser.add_argument('--provider-mode', choices=('disabled', 'live'),
                         help='switch-back only, and required there: Corti\'s mode for the previous pair (the Fable '
                              'coding build has no Corti); release 1 refuses live (A8: no BAA)')
@@ -8040,6 +8041,14 @@ def phase_switch_back(ctx) -> dict:
     # D83: the receipt the target is read from - the newest successful app receipt, or after a same-revision re-run the
     # newest since the last switch-back naming another revision whose image is present - and the since is read from it
     entry, prev_image, prev_revision = switch_back_target(ctx, require_receipt_entry(ctx, 'app'))
+    # INT-r1-5-3 (the half RL-r1-0-7 left for a release 4.1): a revision with billing is never started off because
+    # --billing was left out - a line copied from release 3's switch-back would restart an enforcing pair with billing
+    # off, its summary reading as before (RL-r1-0-4's hazard at app) - so its mode is named (off included); release
+    # 3's pair, which reads none, still leaves it out. Read before anything starts (has_converter reads this tree too).
+    if getattr(ctx.args, 'billing', None) is None and has_billing(prev_revision):
+        raise InstallError(f'--phase switch-back to {prev_revision[:12]} needs an explicit --billing (off, record or '
+                           'enforce): that revision runs billing, so name the mode its own app gave its pair (its app '
+                           'receipt\'s billing.mode); nothing was started or stopped.')
     if billed != 'off' and not has_billing(prev_revision):
         raise InstallError(f'--billing {billed} names a mode the previous revision {prev_revision[:12]} does not run: its '
                            'tree has no studio/billing.py, so its pair reads no billing setting. Give --billing off, or '
