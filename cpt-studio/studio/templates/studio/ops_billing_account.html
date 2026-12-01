@@ -88,7 +88,7 @@
       <h3>Give a bonus</h3>
       <label>Amount<select name="amount" required><option value="">Choose</option>{% for value, label in bonus_amounts %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
       <label>Reason<select name="reason" required><option value="">Choose a reason</option>{% for key, label in bonus_reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
-      <label>Note for the practice (optional)<textarea name="note" maxlength="200"></textarea><span class="hint">Shown in the practice's account activity</span></label>
+      <label>Note for the practice (optional)<textarea name="note" maxlength="200"></textarea><span class="hint">Shown in the practice's account activity. Never patient details.</span></label>
       <label>Requested by<input type="text" name="requested_by" required maxlength="120"></label>
       <p class="muted">A bonus always goes into the balance. For a practice that pays as it goes, the balance is used first, before anything is added to its bill.</p>
       <div class="actions"><button type="submit">Give the bonus</button></div>

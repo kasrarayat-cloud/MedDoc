@@ -1660,3 +1660,57 @@ class ConsoleReadsNoTitleTests(ConsoleReversalCase):
                 body, titles = self.captured(self.owner_client, url)
                 self.assertTrue(titles)
                 self.assertEqual(sum(f'Synthetic console canary QZ7 {index}' in body for index in range(3)), 3)
+
+
+# --- a whole practice's destruction keeps its billing records, and its certificate says so (round 1) -----------------
+
+class DisposalKeepsBillingTests(ReversalCase):
+    """INT-r1-5-4 (low): a whole-practice destruction keeps billing's tables (KEPT_MODELS: a closed practice may still
+    owe or be owed money), whose ledger keeps three fields an operator types - a bonus's note, Requested by and a
+    payment's reference - beside each destroyed document's id; KEPT_MODELS said billing's rows hold 'ids, cents, fixed
+    keys and dates only', and the certificate, which names what a disposal keeps, named none of it. It now names the
+    billing records - never their words - and the rows stay as they were."""
+
+    def dispose(self, *args):
+        out = io.StringIO()
+        call_command('dispose', *args, stdout=out)
+        return out.getvalue()
+
+    def reason(self):
+        handle = tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False, encoding='utf-8')
+        handle.write('Synthetic: the practice ended its contract and chose destruction in writing.')
+        handle.close()
+        self.addCleanup(os.unlink, handle.name)
+        return handle.name
+
+    def test_a_whole_practice_destruction_keeps_its_billing_rows_and_its_certificate_names_them(self):
+        note, who, reference = "Goodwill for Mrs Example's report", 'Dr A. Example', 'Check 1001 Example'
+        self.bonus(800, note=note, requested_by=who)
+        self.pay(1600, reference=reference, requested_by=who)
+        enc = self.upload()
+        self.end(enc, Round.DONE)
+        rows = lambda: sorted((row.kind, row.amount_cents, row.encounter_id, row.note, row.requested_by, row.reference)
+                              for row in Ledger.objects.filter(account=self.account()))  # noqa: E731
+        before = rows()
+        self.dispose('--close', '--workspace', str(self.ws.pk), '--by', 'Synthetic Operator', '--reason-file',
+                     self.reason())
+        self.dispose('--plan', '--workspace', str(self.ws.pk), '--by', 'Synthetic Operator', '--reason-file',
+                     self.reason())
+        plan = models.DisposalEvent.objects.filter(stage=models.DisposalEvent.PLANNED).latest('created_at')
+        with mock.patch.dict(os.environ, {disposal.SWITCH_STATE_VARIABLE: disposal.SWITCH_IDLE}):
+            certificate = self.dispose('--execute', '--plan', str(plan.pk), '--by', 'Synthetic Operator',
+                                       '--approved-by', 'Synthetic Approver', '--authorization-ref',
+                                       'docs/foundation/mutations/synthetic-disposal.md@0000000')
+        self.assertTrue(models.Encounter._base_manager.get(pk=enc.pk).destroyed_at)  # the destruction happened
+        self.assertEqual(rows(), before)  # every billing row kept as it was, the typed words included
+        self.assertIn("The billing records it keeps (release 4; a closed practice may still owe or be owed money, "
+                      "R4-20)", certificate)
+        self.assertIn("keeps what an operator typed - a bonus's note, who at the practice asked and a payment's "
+                      'reference', certificate)
+        for typed in (note, who, reference):
+            self.assertNotIn(typed, certificate)
+        # and the bonus's note asks for no patient details, as Requested by and the reference already did
+        page = (Path(__file__).resolve().parents[1] / 'studio' / 'templates' / 'studio' /
+                'ops_billing_account.html').read_text(encoding='utf-8')
+        self.assertIn('<textarea name="note" maxlength="200"></textarea><span class="hint">Shown in the practice\'s '
+                      'account activity. Never patient details.</span>', page)

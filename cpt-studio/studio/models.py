@@ -1586,9 +1586,11 @@ class SessionAccountLink(models.Model):
 
 # --- release 4: billing (lane BC; migration 0029_r4_billing; studio.billing is the one writer) -------------------------
 # New tables only, so release 3 serving beside them reads and writes none of them (ops/install.py migration_verdict:
-# CreateModel and constraints on the tables it creates). Every amount is integer US cents. No row holds PHI: ids,
-# cents, fixed keys and dates only - never a title, a file name or a note's text - so studio.disposal keeps every one
-# of these tables (KEPT_MODELS), and a destroyed document's rows read "A destroyed document". No card, payment company
+# CreateModel and constraints on the tables it creates). Every amount is integer US cents. No row holds a title, a file
+# name or a document's text: ids, cents, fixed keys and dates, and three fields an operator types (LedgerEntry's note,
+# requested_by and reference; never patient details) - so studio.disposal keeps every one of these tables
+# (KEPT_MODELS) and names them in every certificate (CANNOT_REACH; round 1, INT-r1-5-4), and a destroyed document's
+# rows read "A destroyed document". No card, payment company
 # or provider field anywhere (the lead's R4-5, D478).
 
 BILLING_METHODS = [('prepaid', 'Prepaid balance'), ('monthly', 'Pay as you go')]
