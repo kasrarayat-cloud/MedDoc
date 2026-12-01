@@ -3,6 +3,7 @@ released together by a barrier. The account's row lock (taken first by every wri
 are what keep one row. Synthetic data only."""
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import time
@@ -14,7 +15,7 @@ from django.db import OperationalError, close_old_connections, connection, trans
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
-from studio import audit, billing, decisions, disposal, intake, models
+from studio import audit, billing, decisions, disposal, exports, intake, models
 from tests.support import coding as f
 from tests.support import rounds as r
 
@@ -309,13 +310,14 @@ class RaceTests(TransactionTestCase):
         # refutation BC-r2-1-1: the settle takes the practice's row only at its commit (KEY SHARE, for the audit row's
         # deferred workspace key) - after the encounter, as decisions._locked needs: the encounter, then the practice
         # FOR UPDATE. The finding's proposed fix (the practice right after the account, before the encounter) made a
-        # member's decision on the document being settled deadlock; here it is recorded and nothing raises
+        # member's decision on the document being settled deadlock; here it is recorded and nothing raises. The document
+        # is written done and NOT yet charged (refutation BC-r4-1-0: a charged document's settle returns before any
+        # lock, so it is the settle that writes the charge which still takes the account, then the encounter)
         enc = self.upload(self.reviewer)
         now = timezone.now()
         Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=now,
                                                    codes=[r.row('45385', 'ready', line='L1')])
         models.Job.objects.filter(encounter=enc).update(state=models.Job.SUCCEEDED, finished_at=now)
-        billing.settle_soon(enc.pk)  # charged: from here a settle of it locks and reads, and writes nothing
         membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
         ready, go, out = threading.Event(), threading.Event(), {}
 
@@ -354,9 +356,10 @@ class RaceTests(TransactionTestCase):
         settler.join(timeout=60)
         decider.join(timeout=60)
         close_old_connections()
-        self.assertEqual((out.get('decide'), out.get('settle')), (decisions.REJECT, {'charged': 0, 'not_charged': 0}))
+        self.assertEqual((out.get('decide'), out.get('settle')), (decisions.REJECT, {'charged': 1, 'not_charged': 0}))
         self.assertEqual(list(models.CodeDecision.objects.filter(encounter=enc).values_list('action', flat=True)),
                          [decisions.REJECT])
+        self.assertEqual(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE).count(), 1)
 
     # --- the sweep's bill close and overdue record under the account's lock (refutation BC-r3-1-1) ------------------
 
@@ -789,3 +792,157 @@ class ClosedPracticeRaceTests(TransactionTestCase):
         self.against_a_decision(lambda: billing.give_bonus(
             self.account, amount_cents=800, reason='goodwill', note='', requested_by=REQUESTED, by=self.operator,
             nonce=str(uuid.uuid4())), enc)
+
+
+# --- a report being made, and its practice's other work (refutation BC-r4-1-0) ----------------------------------------
+
+QUESTION = {'id': 'q1', 'text': 'Which site was biopsied?', 'codes': ['43239'], 'source': 'reader'}
+
+
+@override_settings(BILLING='enforce')
+class ReportRenderTests(TransactionTestCase):
+    """Refutation BC-r4-1-0: release 1's UP-4, "a report being made blocks no other work in its practice" -
+    studio.exports.create holds the document's row alone (FOR UPDATE OF self) across render_pdf. An act on that very
+    document waited on its row while holding the practice's billing account - the restart guard of an answers send,
+    or the settle a member's decision queues - so every upload, restart, act and settle of the practice waited for the
+    render. A document whose report can be made has its latest round written done: it is charged (or its charge is
+    owed), so its restart is never refused and its hold never moves, and a charged document's settle has nothing to
+    write - neither takes the account's lock now. Real threads and connections; only exports.render_pdf is replaced,
+    by a stand-in that holds the render open, and nothing in studio.billing, studio.decisions or studio.intake is
+    patched."""
+
+    def setUp(self):
+        self.ws = f.workspace('Synthetic rendering practice')
+        self.owner = f.member(self.ws, role=models.Membership.OWNER)
+        self.reviewer = f.member(self.ws)
+        self.operator = f.user('synthetic-render-operator')
+        self.account = billing.account_for(self.ws, create=True)
+        billing.give_bonus(self.account, amount_cents=8000, reason='goodwill', note='', requested_by=REQUESTED,
+                           by=self.operator, nonce=str(uuid.uuid4()))
+
+    def upload(self, user=None):
+        user = user or self.owner
+        return intake.create_encounter(membership=models.Membership.objects.get(user=user, workspace=self.ws),
+                                       user=user, title='Synthetic rendering note', text=f.NOTE,
+                                       client_key=str(uuid.uuid4()))
+
+    def written_done(self, enc, *, question=False):
+        """Round 1 of ``enc`` written done (its job succeeded), as the worker's plain path leaves it - not settled."""
+        now = timezone.now()
+        codes = [r.row('45385', 'ready', line='L1')]
+        if question:
+            codes.append(r.row('43239', 'needs_answer', line='L2', question=QUESTION['text']))
+        Round.objects.filter(encounter=enc, number=1).update(state=Round.DONE, finished_at=now, codes=codes,
+                                                             questions=[QUESTION] if question else [])
+        models.Job.objects.filter(encounter=enc).update(state=models.Job.SUCCEEDED, finished_at=now)
+        return Round.objects.get(encounter=enc, number=1)
+
+    def charged(self, *, question=False):
+        """A document of the practice, its round 1 written done and charged: (it, its round 1)."""
+        enc = self.upload(self.reviewer)
+        round_ = self.written_done(enc, question=question)
+        billing.settle_soon(enc.pk)
+        self.assertEqual(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE).count(), 1)
+        return enc, round_
+
+    @contextlib.contextmanager
+    def rendering(self, enc, *, queued=None):
+        """A draft report of ``enc`` being made - studio.exports.create in a thread of its own, its render held open
+        until the block ends. ``queued(maker)``, when given, runs once the report is started and before its render
+        begins (what it waits behind may commit there). Yields the report's outcome dict once the render has begun."""
+        begun, finish, out = threading.Event(), threading.Event(), {}
+
+        def held_render(snap, encounter, round_):
+            begun.set()
+            finish.wait(60)
+            return b'%PDF-1.7\n% synthetic held render\n%%EOF\n'
+        with mock.patch.object(exports, 'render_pdf', held_render):
+            maker = started(out, 'report', lambda: exports.create(enc, self.reviewer, 'draft', 'pdf', round_number=1))
+            try:
+                if queued is not None:
+                    queued(maker)
+                self.assertTrue(begun.wait(30), 'the report never reached its render')
+                yield out
+            finally:
+                finish.set()
+                maker.join(60)
+
+    def others(self, waiting_settle):
+        """The practice's other work, each act in a thread of its own: an upload, the worker's settle of another
+        document written done, and an operator's bonus - each takes the practice's account lock."""
+        return {'upload': lambda: self.upload().pk, 'settle': lambda: billing.settle_soon(waiting_settle.pk),
+                'bonus': lambda: billing.give_bonus(self.account, amount_cents=800, reason='goodwill', note='',
+                                                    requested_by=REQUESTED, by=self.operator,
+                                                    nonce=str(uuid.uuid4())).pk}
+
+    def finished_while_rendering(self, acts, timeout=10):
+        """Start each of ``acts`` and wait for all, at most ``timeout`` seconds, the render still held: (the names
+        still running then, their outcomes, their threads)."""
+        out = {}
+        threads = {name: started(out, name, act) for name, act in acts.items()}
+        deadline = time.monotonic() + timeout
+        for thread in threads.values():
+            thread.join(max(0.0, deadline - time.monotonic()))
+        return [name for name, thread in threads.items() if thread.is_alive()], out, threads
+
+    def judge(self, stuck, out, threads, report, waiting_settle, extra):
+        for thread in threads.values():
+            thread.join(60)
+        close_old_connections()
+        outcome = {'still running while the report rendered': stuck, **{name: repr(value)[:100] for name, value in
+                                                                         {**out, **extra}.items()}}
+        self.assertEqual(stuck, [], outcome)
+        for name, value in {**out, **extra, 'report': report.get('report')}.items():
+            self.assertNotIsInstance(value, Exception, (name, outcome))
+        self.assertIsInstance(report.get('report'), models.ExportArtifact, outcome)
+        self.assertEqual(models.LedgerEntry.objects.filter(encounter=waiting_settle,
+                                                           kind=billing.DOCUMENT_CHARGE).count(), 1)
+
+    def test_answers_on_a_charged_document_being_rendered_leave_the_practices_other_work_free(self):
+        # the restart guard of a charged document takes no lock: the answers send waits on the document alone
+        enc, round1 = self.charged(question=True)
+        waiting_settle = self.upload()
+        self.written_done(waiting_settle)  # its settle comes next (the worker's on_commit)
+        qid, sent = decisions.question_id(round1, QUESTION), {}
+
+        def answers():  # studio.api.answers' order: the guard around decisions.record_answers
+            with billing.restart_guard(enc):
+                return decisions.record_answers(enc, self.reviewer, [(qid, 'The sigmoid colon.')]).number
+        with self.rendering(enc) as report:
+            sender = started(sent, 'answers', answers)
+            self.assertTrue(lock_waits(sender, timeout=10), 'the answers never waited on the document being rendered')
+            stuck, out, threads = self.finished_while_rendering(self.others(waiting_settle))
+        sender.join(60)
+        self.judge(stuck, out, threads, report, waiting_settle, sent)
+        self.assertEqual(sent.get('answers'), 2)  # the answers started round 2, once the report was made
+        self.assertEqual(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE).count(), 1)
+
+    def test_a_decision_on_a_charged_document_then_its_report_leave_the_practices_other_work_free(self):
+        # the commonest trigger, no restart at all: a member's decision queues the settle of its (charged) document,
+        # which runs after its commit - by then the report waiting behind the decision holds the row and renders
+        enc, _round1 = self.charged(question=True)
+        waiting_settle = self.upload()
+        self.written_done(waiting_settle)
+        membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
+        holding, go, decided = threading.Event(), threading.Event(), {}
+
+        def decide():  # its commit held until the report waits behind it; its settle then runs in this thread
+            with transaction.atomic():
+                decision = decisions.record(enc, self.reviewer, membership, round_number=1, line='L1', code='45385',
+                                            action=decisions.REJECT, note='Synthetic reject')
+                holding.set()
+                go.wait(30)
+            return decision.action
+        decider = started(decided, 'decide', decide)
+        self.assertTrue(holding.wait(30), 'the decision never held the document')
+
+        def behind_the_decision(maker):
+            self.assertTrue(lock_waits(maker, timeout=10), 'the report never waited behind the decision')
+            go.set()
+        with self.rendering(enc, queued=behind_the_decision) as report:
+            lock_waits(decider, timeout=3)  # the decision's settle, beside the render (it ends, or waits on a lock)
+            stuck, out, threads = self.finished_while_rendering(self.others(waiting_settle))
+        decider.join(60)
+        self.judge(stuck, out, threads, report, waiting_settle, decided)
+        self.assertEqual(decided.get('decide'), decisions.REJECT)
+        self.assertEqual(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE).count(), 1)

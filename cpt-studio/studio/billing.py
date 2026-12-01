@@ -20,7 +20,9 @@ The hooks, each named with its caller (lane S0 made every call; no other lane ed
                                              outermost commit - outside the encounter's lock - and only while billing
                                              is on (the hook registers nothing while it is off): settles the document's
                                              charge, or its not-charged rows, from its rounds' state, number and
-                                             finished_at. Never raises into its caller.
+                                             finished_at - a charged document's returns before any lock, having
+                                             nothing more to write (refutation BC-r4-1-0). Never raises into its
+                                             caller.
     check_upload(membership)                 studio.intake._create, inside the upload's transaction, after the closed
                                              practice's check and before the encounter is made: None while billing is
                                              off (nothing read); else an Admission, under the practice's billing
@@ -33,9 +35,12 @@ The hooks, each named with its caller (lane S0 made every call; no other lane ed
                                              correction), studio.api.resume, studio.api.retry (Review again included)
                                              and studio.operator.retry; tests/test_r4_scaffold.py holds that no other
                                              call starts a round: a context manager - contextlib.nullcontext() while
-                                             billing is off (no transaction, nothing read); else the account's lock
-                                             held across the restart's commit, and under enforce Refused for a
-                                             billable document not yet charged while uploads are paused (PLAN R4-14).
+                                             billing is off (no transaction, nothing read); else a transaction holding
+                                             the account's lock across the restart's commit for a billable document
+                                             not yet charged (no other is refused or has its hold moved by a restart,
+                                             so no other takes the lock: refutation BC-r4-1-0), and under enforce
+                                             Refused for a billable document not yet charged while uploads are paused
+                                             (PLAN R4-14).
     sweep(now=None)                          studio.maintenance.billing_sweep, every tick of the worker (60 s): the
                                              safety net of settle_soon, the monthly bills whose month closed, and the
                                              bills that became overdue. None while billing is off (the caller asks
@@ -85,7 +90,10 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   or the settle (logged; the sweep settles it, a destroyed document from its kept audit row). The six writers (an
   operator's or an owner's act) read a practice found open again under its row's lock, taken after the account's -
   FOR NO KEY UPDATE, a refund its charge's encounter first (_closed_now) - so an act and the practice's close are
-  ordered (refutation BC-r3-1-0).
+  ordered (refutation BC-r3-1-0). The settle of a charged document, and the restart guard of a document charged or
+  written done, take no lock at all (refutation BC-r4-1-0): only such a document has a report to make, whose row
+  studio.exports.create holds across the render, and the account held while waiting on that row held every upload,
+  restart, act and settle of the practice for the render (release 1's UP-4).
 
 D358 and D461: nothing here reads a note's meaning or changes a code a coding review returned. Billing reads three
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
@@ -982,7 +990,8 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
     first round written done - and for a round resumed after a cancellation, that first run's end, whatever the round is
     now and whenever this runs (refutation BC-r3-2-0) - and its one charge once a round is written done. Idempotent (the
     rows' keys); the account is locked first, then the encounter, and the practice's row at the commit (the module's
-    Lock order). Reads each round's number, state and finished_at, and when the encounter's code jobs were made and
+    Lock order) - and a charged document, which has nothing more to write, returns before any lock (refutation
+    BC-r4-1-0). Reads each round's number, state and finished_at, and when the encounter's code jobs were made and
     which carry a stop request (whether a member stopped that round: "stopped", else "interrupted"; and whether a
     second job, a Resume's, was made in its life).
     ``now`` is the charge's moment, which decides a monthly charge's bill - the clock read once the locks are held when
@@ -991,6 +1000,13 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
     counts = {'charged': 0, 'not_charged': 0}
     document = models.BillableDocument.objects.filter(encounter_id=encounter_id).first()
     if document is None:  # never billable: an earlier review, before billing, a switch-back's upload
+        return counts
+    if models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=encounter_id).exists():
+        # charged: nothing more is ever written for it (its earlier rounds' rows were written with its charge, in that
+        # settle's transaction, and its later rounds are free), so no lock - every refresh of it (a member's decision)
+        # queues this settle, and its wait on the document's row while a report of it was made held the practice's
+        # account for the render: every upload, restart, act and settle of the practice waited (refutation BC-r4-1-0,
+        # release 1's UP-4). The sweep never lists a charged document either (_unsettled)
         return counts
     with transaction.atomic():
         account = _locked(document.account_id)
@@ -1078,8 +1094,9 @@ def _settle(encounter_id, *, now: Optional[datetime] = None) -> dict:
 
 def settle_soon(encounter_id) -> None:
     """studio.state.refresh's hook (transaction.on_commit, while billing is on): settle the document's charge or its
-    not-charged rows - the account locked first, then the encounter, the practice's row at the commit; idempotent;
-    never raises into its caller (it logs the error's class and leaves the work to the sweep)."""
+    not-charged rows - the account locked first, then the encounter, the practice's row at the commit; a charged
+    document's returns before any lock (refutation BC-r4-1-0); idempotent; never raises into its caller (it logs the
+    error's class and leaves the work to the sweep)."""
     if not enabled():
         return None
     try:
@@ -1143,15 +1160,26 @@ def _restart_pause(document) -> Optional[tuple]:
     return NO_FUNDS, RESTART_PAUSED if current.paused else RESTART_PREPAID_SHORT
 
 
+def _uncharged(encounter_id) -> bool:
+    """Whether the document is not yet charged: none of its rounds written done and no charge row. Once False it stays
+    False for a live document (a round written done is never undone, a charge row never removed), so a False read
+    without a lock holds."""
+    return not (Round.objects.filter(encounter_id=encounter_id, state=Round.DONE).exists()
+                or models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE, encounter_id=encounter_id).exists())
+
+
 @contextlib.contextmanager
 def _guarded_restart(encounter):
     with transaction.atomic():
         document = models.BillableDocument.objects.filter(encounter_id=encounter.pk).first()
-        if document is not None:  # never billable: never held, never charged, never refused
+        # never billable: never held, never charged, never refused. Charged, or one of its rounds written done: never
+        # refused, and a restart never moves its hold (a charge is owed from its first done write), so no account lock -
+        # and only such a document has a report to make, whose row studio.exports.create holds across its render: a
+        # restart waiting on that row while holding the account held every upload, restart, act and settle of the
+        # practice for the render (refutation BC-r4-1-0, release 1's UP-4)
+        if document is not None and _uncharged(encounter.pk):
             document.account = _locked(document.account_id)  # the account locked, with its practice's closed_at
-            uncharged = not (Round.objects.filter(encounter_id=encounter.pk, state=Round.DONE).exists()
-                             or models.LedgerEntry.objects.filter(kind=DOCUMENT_CHARGE,
-                                                                  encounter_id=encounter.pk).exists())
+            uncharged = _uncharged(encounter.pk)  # read again under the lock: a round written done meanwhile
             # a closed practice starts no coding: the call's own refusal (jobs.CLOSED_MESSAGE) answers it, as intake
             # answers a closed practice's upload before check_upload (refutation BC-r1-2-1; a practice never reopens)
             if enforced() and uncharged and not _closed(document.account):
@@ -1166,9 +1194,11 @@ def restart_guard(encounter):
     """The hook of every path that starts a document's next round, around its call into studio.jobs or
     studio.decisions - studio.api.answers (answers, a change, a date correction: decisions.record_answers and
     record_changes), studio.api.resume, studio.api.retry and studio.operator.retry: a context manager.
-    contextlib.nullcontext() while billing is off - no transaction, nothing read. Else a transaction holding the
-    practice's account lock across the restart's commit (the account first, then the encounter, which the restart
-    locks inside it), and under enforce Refused for a billable document not yet charged - none of its rounds written
+    contextlib.nullcontext() while billing is off - no transaction, nothing read. Else a transaction - holding the
+    practice's account lock across the restart's commit for a billable document not yet charged (the account first,
+    then the encounter, which the restart locks inside it); a document charged or written done, never refused and its
+    hold never moved by a restart, takes no lock (refutation BC-r4-1-0: its report's render holds its row) - and under
+    enforce Refused for a billable document not yet charged - none of its rounds written
     done - while uploads are paused (RESTART_PAUSED), or while its own prepaid rule at its stored price refuses it with
     uploads open (RESTART_PREPAID_SHORT), so its restart is checked as its upload was; a document one of whose rounds
     was written done is charged (or its charge row is on its way), and its later rounds are never refused. Review again
