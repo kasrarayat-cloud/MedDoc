@@ -173,7 +173,8 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   else needs_review with the fact's sentence under 'studio_reason'; a D line whose code the list rejects takes the
   second check's own code when diagnosis_corrections names it (the sections read exactly, nothing unplaced, every review
   of it disagreeing and naming that one code with correct_status ready - never needs_answer, a code the second check
-  did not decide: the merged fix's refutation round 1, F-r1-0-0 -, no other line carrying it) and
+  did not decide: the merged fix's refutation round 1, F-r1-0-0 - and writing no question, or reference to one, on
+  itself - its code then depends on a question still open: round 2, F-r2-0-1 -, no other line carrying it) and
   the list confirms that code - code the correction, listed_code the code listed, needs_review, LIST_CORRECTED; the
   page shows CPT Studio's reason first (reason_shown_first), and the line's reviews, which name the code listed, stay
   placed on it (unplaced_diagnosis_reviews; refutation round 2, L-r2-1-0). Between two codes the list accepts nothing
@@ -1065,7 +1066,11 @@ def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: 
     _dx_place); at least one diagnosis review belongs to the line and every one says exactly disagree and names one and
     the same correct_code - with letter case and white space aside - other than the line's, with correct_status exactly
     ready (never needs_answer: a correction its review says needs an answer is a code the second check did not decide -
-    the merged fix's refutation round 1, F-r1-0-0); the list's fact of the line's code is a rejection; and that
+    the merged fix's refutation round 1, F-r1-0-0) and writing no question, or reference to one, on itself - its own
+    text, a question object, an id (one naming no question too), an item of question_ids naming nothing, a question in
+    a shape no question has: the checker's text gives a review's question_ids as the ids of the questions its code
+    depends on, so a review that asks depends on a question still open, whatever its status says (round 2, F-r2-0-1;
+    the reading combine's asks() gives a review, L-r1-0-4); the list's fact of the line's code is a rejection; and that
     correction is neither the code of another D or E line nor the correction of another D line. Plumbing only: it reads
     what Fable and the list wrote, never the note (D358, D461)."""
     if not sections_read or not isinstance(diagnoses, list):
@@ -1086,6 +1091,7 @@ def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: 
         if not found or list_reading(line.get('reference')) != LIST_REJECTS:
             continue
         if not all(review['verdict'] == DISAGREE and review['correct_status'] == READY
+                   and not (review['asked'] or review['refs'].ids or review['refs'].unread)
                    and isinstance(review['correct_code'], str) for review in found):
             continue
         named = {_key(review['correct_code']) for review in found}

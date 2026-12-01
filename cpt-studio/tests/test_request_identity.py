@@ -585,7 +585,12 @@ RELEASE_3_BLOBS = {
     # releases none of them while it is open, F-r1-0-2; it only holds; no coder request's bytes move and no pin moves;
     # the answer step's requests move only in a round whose askable question names a line this holds - no pinned
     # request is such a round; it was 8624b221)
-    'studio/fable/result.py': '88e7b7a6219bfda5df2dffcd25923befd751582c',
+    # (release 3.2's merged fix, refutation round 2 repair, 2026-12-01: D-R32-5 (b) as amended again - a line takes the
+    # second check's code only when no review of it writes a question, or a reference to one, on itself: its code then
+    # depends on a question still open, F-r2-0-1; it only narrows the adoption; no coder request's bytes move and no pin
+    # moves; the answer step's requests move only in a round whose askable question names a D line that now keeps the
+    # code listed - no pinned request is such a round; it was 88e7b7a6)
+    'studio/fable/result.py': '2bd1bef5ffaf2d5ab07429d7309d02ed2f40d550',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

@@ -1159,7 +1159,11 @@ class UndecidedCorrectionTests(DiagnosisJobCase):
     listed_code and no CPT Studio sentence, no lookup asks the proposed code, and the question is asked about the code
     listed. Fails first on the merged fix F (0c8106d69), which adopted the proposed code: shown as the second check's,
     approve and reject offered while the question was open. The control: the same correction marked ready is adopted,
-    as before. Synthetic states only: no state here is the lists' word on a real code."""
+    as before. And as amended by round 2 (F-r2-0-1): only when no review of it writes a question, or a reference to
+    one, on itself - the checker's text gives a review's question_ids as the ids of the questions its code depends on,
+    so a correction whose review asks depends on a question still open, whatever its correct_status says; marked ready,
+    the line keeps the code listed and no lookup asks the proposed code (fails first on the merged fix at 813e11707,
+    which adopted it). Synthetic states only: no state here is the lists' word on a real code."""
 
     READER = f.reader_result([f.pointed(f.code('45385'), 'D1', 'D2')],
                              diagnoses=[f.diagnosis('K57.3'), f.diagnosis('K92.2')])
@@ -1207,6 +1211,42 @@ class UndecidedCorrectionTests(DiagnosisJobCase):
         self.assertEqual(d1['reference'], fact('K57.30'))
         self.assertEqual(round_.questions, [])
 
+    def coded_review(self, review, questions=()):
+        """The round above with D1's review ``review`` and the checker's ``questions``: (the round, the fake)."""
+        self.check.side_effect = lists_with({'K57.3': 'header'})  # synthetic: K57.3 a header, every other code valid
+        checker = f.checker_result([r.review('L1', '45385')], diagnosis_reviews=[review, f.dx_review('D2', 'K92.2')],
+                                   questions=list(questions))
+        with CHECKER:
+            enc, rev = self.document()
+            return self.code(enc, rev, self.READER, checker)
+
+    def test_a_correction_whose_review_asks_is_not_adopted_though_it_says_ready(self):
+        # D-R32-5 (b) as amended by the merged fix's refutation round 2 (F-r2-0-1): a review that writes a question, or a
+        # reference to one, on itself says its code depends on a question still open, so its correction is a code the
+        # second check did not decide, whatever its correct_status says. Marked ready, the line keeps the code listed,
+        # no lookup asks the proposed code, and the question is asked as written. The merged fix at 813e11707 adopted
+        # K57.30 in each case: the child shown as the second check's code, approve and reject offered while it was open
+        text = 'Is bleeding from the diverticula documented?'
+        ready = f.dx_review('D1', 'K57.3', 'disagree', correct_code='K57.30',
+                            reason='The code listed is a category, not a code.')
+        cases = (("question_ids naming the checker's question about D1", {'question_ids': ['C1']},
+                  [{'id': 'C1', 'question': text, 'affects': ['D1']}], [(['D1'], ['K57.3'])]),
+                 ('its own question text', {'question': text}, [], []),  # asked only by the fallback, as today
+                 ('a question object with an id in its question_ids',
+                  {'question_ids': [{'id': 'C1', 'question': text}]}, [], [(['D1'], ['K57.3'])]))
+        for name, change, questions, asked in cases:
+            with self.subTest(review=name):
+                round_, _fake = self.coded_review({**ready, **change}, questions)
+                self.assertEqual([lookup['lines'] for lookup in round_.diagnosis_reference['lookups']],
+                                 [{'D1': 'K57.3', 'D2': 'K92.2'}])  # 813e11707: a second lookup, 'D1 correction'
+                d1 = round_.diagnoses[0]
+                self.assertEqual((d1['code'], d1.get('listed_code'), d1['status'], d1.get('studio_reason')),
+                                 ('K57.3', None, 'needs_review', None))
+                self.assertEqual(d1['reference'], fact('K57.3', 'header'))
+                self.assertEqual((d1['second_check']['correct_code'], d1['second_check']['correct_status']),
+                                 ('K57.30', 'ready'))  # the second check as read, beside the line
+                self.assertEqual([(question['lines'], question['codes']) for question in round_.questions], asked)
+
 
 class CorrectionCensusTests(SimpleTestCase):
     """D-R32-5 (b) over STATES x STATES x correct_status: the second check's code is adopted exactly where the line's
@@ -1214,7 +1254,8 @@ class CorrectionCensusTests(SimpleTestCase):
     merged fix's refutation round 1, F-r1-0-0: a correction marked needs_answer is a code the second check did not
     decide, never adopted; it was ready or needs_answer) - a code the list
     accepts is never replaced, and no undetermined state swaps anything; and nothing is adopted on unread sections, with
-    an unplaced review, with divided corrections, an agreeing review or none, or when the correction is already a line.
+    an unplaced review, with divided corrections, an agreeing review or none, when the correction is already a line, or
+    when a review of the line writes a question, or a reference to one, on itself (as amended by round 2, F-r2-0-1).
     The mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-7 and L-r2-1-0): adopting whatever the line's
     state, adopting on an unread round, a diagnosis review placed on an E line, an adopted line's reviews placed by the
     code it now carries."""
@@ -1270,6 +1311,19 @@ class CorrectionCensusTests(SimpleTestCase):
                 'D1', 'K63.5', 'disagree', correct_code='K63.3')), True),
             'one review agreeing': (self.rows(), self.checker(disagree, f.dx_review('D1', 'K63.5')), True),
             'an unclear verdict': (self.rows(), self.checker({**disagree, 'verdict': 'Disagree'}), True),
+            # a review marked ready that writes a question, or a reference to one, on itself: its code depends on a
+            # question still open (the merged fix's refutation round 2, F-r2-0-1) - an id, its own text, a question
+            # object, an item of question_ids naming nothing, a question in a shape no question has
+            'the review naming a question by its id': (
+                self.rows(), self.checker({**disagree, 'question_ids': ['C1']}), True),
+            'the review writing its own question': (
+                self.rows(), self.checker({**disagree, 'question': 'Is it confirmed?'}), True),
+            'the review writing a question object': (
+                self.rows(), self.checker({**disagree, 'question_ids': [{'question': 'Is it confirmed?'}]}), True),
+            "the review's item of question_ids naming nothing": (
+                self.rows(), self.checker({**disagree, 'question_ids': [{'text': 'Is it confirmed?'}]}), True),
+            "the review's question in a shape no question has": (
+                self.rows(), self.checker({**disagree, 'question': 5}), True),
             'no review': (self.rows(), self.checker(), True),
             # a fact the list's reading cannot classify is undetermined, never a rejection, whatever a review proposes
             # (refutation round 1, L-r1-2-7: each with a disagreeing review and a confirmed correction)
@@ -1297,6 +1351,11 @@ class CorrectionCensusTests(SimpleTestCase):
                 self.assertEqual(self.adopted(rows, checker, confirmed, sections_read), 'K63.5')
         # the control: the same round as the cases, within the rule
         self.assertEqual(self.adopted(self.rows(), self.checker(disagree), confirmed), 'K63.4')
+        # and a review whose question_ids name nothing - written empty, a null or a blank item - or whose question is
+        # blank asks nothing: the correction is adopted as before (F-r2-0-1's controls)
+        for change in ({'question_ids': []}, {'question_ids': [None]}, {'question_ids': ['']}, {'question': ' '}):
+            with self.subTest(control=change):
+                self.assertEqual(self.adopted(self.rows(), self.checker({**disagree, **change}), confirmed), 'K63.4')
         # a fact for another code than the one proposed adopts nothing
         self.assertEqual(self.adopted(self.rows(), self.checker(disagree), {'D1': r.synthetic_fact('K63.3')}), 'K63.5')
 

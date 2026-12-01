@@ -550,6 +550,9 @@ release3_pins=(
   # link a guideline requires documented, never only one between two conditions - the fifth amendment's sentence
   # with exactly " between two conditions" deleted
   tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_any_link_a_guideline_requires_never_only_one_between_two_conditions
+  # release 3.2, the merged fix's refutation round 2 (merged/r2, F-r2-0-1): D-R32-5 (b) as amended again - a correction
+  # whose review writes a question, or a reference to one, on itself is never adopted, though it says ready
+  tests.test_r3_dx_job.UndecidedCorrectionTests.test_a_correction_whose_review_asks_is_not_adopted_though_it_says_ready
 )
 require_release3_pins() {  # <log>
   local pinned
