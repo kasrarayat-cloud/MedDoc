@@ -47,8 +47,9 @@
   place of the reader's specificity sentence and after the checker's agreement sentence, and D-X-123's merged clause
   out of the release in force in both, the principle's own words unchanged. Each text grows by at most its pinned
   bound over release 3's (GrowthBoundTests), and the new acceptance file pins the texts this tree sends
-  (AcceptanceFileTests). Release 2's texts, and every text a round coded with ICD-10 off is sent, hold none of it
-  (D-X-41).
+  (AcceptanceFileTests). Against release 3's texts, the sentences each text gains are exactly the owner's and those
+  it loses exactly the ones they replace (OnlyTheOwnersSentencesTests). Release 2's texts, and every text a round
+  coded with ICD-10 off is sent, hold none of it (D-X-41).
 Synthetic text only; nothing reaches the network."""
 import ast
 import hashlib
@@ -450,6 +451,12 @@ CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462cc
 # measured on their branch: (release 3's characters, the bound; release 3's words - str.split -, the bound), each bound
 # the measured length, so a later sentence must move it on purpose
 GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8448, 1325, 1382), 'CHECKER_SYSTEM_DX': (9365, 10089, 1526, 1657)}
+# D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
+RELEASE_IN_FORCE_SENTENCES = (
+    'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
+    'only when it has no code for the documented detail, even when an older code is still valid.',
+    'Use the most specific code that release has for what the provider documents, even when an older code is still '
+    'valid.')
 
 
 def rebuilt(text, replaced, inserted, fail):
@@ -1207,3 +1214,29 @@ class AcceptanceFileTests(SimpleTestCase):
                     self.assertNotEqual(new[purpose]['system_sha256'][1], old[purpose]['system_sha256'][1])
                 else:
                     self.assertEqual(new[purpose]['system_sha256'], old[purpose]['system_sha256'])
+
+
+class OnlyTheOwnersSentencesTests(SimpleTestCase):
+    """Release 3.2 (D-R32-T3: the owner's trimmed sentences, and no other wording). Against release 3's DX texts -
+    rebuilt from their own parts and checked by their sha256 - the sentences each text gains are exactly the
+    owner's, in order, and D-X-123's sentence without its merged clause; the sentences it loses are exactly those
+    they replace: in the reader release 2's two ask sentences, the specificity sentence and D-X-123's sentence as it
+    was, in the checker D-X-123's sentence as it was. None of the sentences gained names a code or holds a digit."""
+
+    def test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace(self):
+        gained = sentences(ASK) + sentences(CLAIM) + sentences(DIAGNOSIS) + [RELEASE_IN_FORCE_SENTENCES[1]]
+        for name, base, replaced, inserted, sha256, lost in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
+                 READER_SYSTEM_DX_R3_SHA256, [*ASK_R2, SPECIFICITY, RELEASE_IN_FORCE_SENTENCES[0]]),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
+                 CHECKER_SYSTEM_DX_R3_SHA256, [RELEASE_IN_FORCE_SENTENCES[0]])):
+            release_3 = rebuilt(base, replaced, inserted, self.fail)
+            old, new = sentences(release_3), sentences(getattr(prompts, name))
+            with self.subTest(name=name):
+                self.assertEqual(hashlib.sha256(release_3.encode('utf-8')).hexdigest(), sha256)
+                self.assertEqual([part for part in new if part not in old], gained)
+                self.assertEqual([part for part in old if part not in new], lost)
+                self.assertEqual(len(new) - len(old), len(gained) - len(lost))  # nothing else added or doubled
+        self.assertEqual(codes_or_digits(' '.join(gained)), [])
+        self.assertEqual((len(gained), len(sentences(ASK)), len(sentences(CLAIM)), len(sentences(DIAGNOSIS))),
+                         (8, 2, 3, 2))  # the cut is the one read here

@@ -422,6 +422,8 @@ release3_pins=(
   tests.test_r3_dx_prompts.GrowthBoundTests.test_each_dx_text_grows_by_at_most_its_pinned_bound_over_release_3_s
   tests.test_r3_dx_prompts.AcceptanceFileTests.test_its_template_pins_are_the_texts_this_tree_sends
   tests.test_r3_dx_prompts.AcceptanceFileTests.test_only_the_dx_texts_moved_from_release_3_s_final_file
+  # and against release 3's texts, the sentences gained are exactly the owner's, those lost exactly what they replace
+  tests.test_r3_dx_prompts.OnlyTheOwnersSentencesTests.test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace
 )
 require_release3_pins() {  # <log>
   local pinned
