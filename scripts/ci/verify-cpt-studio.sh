@@ -439,6 +439,9 @@ release3_pins=(
   tests.test_r3_dx_prompts.AskSentenceTests.test_it_is_the_trimmed_sentence_with_the_release_after_nothing_to_add
   tests.test_r3_dx_prompts.AskSentenceTests.test_the_question_is_released_only_once_the_office_has_nothing_to_add
   tests.test_r3_dx_prompts.AskSentenceTests.test_a_result_a_code_depends_on_is_asked_about_though_not_yet_known
+  # the procedure-codes sentence ends at the payer's rules: no payer choice held against the release after
+  # "nothing to add" (D-R32-T3, amended a fourth time; D-X-127; round-3 finding I-r3-0-3)
+  tests.test_r3_dx_prompts.RepairPartsKeptTests.test_the_procedure_codes_sentence_ends_at_the_payer_s_rules
 )
 require_release3_pins() {  # <log>
   local pinned

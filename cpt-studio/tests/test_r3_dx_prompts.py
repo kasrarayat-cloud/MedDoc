@@ -62,7 +62,9 @@
   I-r3-0-0 and I-r3-0-1), by deletion only: the question is released only once the office has nothing to add - any
   reply, one that settles nothing among them, had released it - and no text exempts a result not yet known, since a
   code can depend on one; so it is the owner's trimmed sentence with one sentence of release after the sentence
-  that asks (AskSentenceTests).
+  that asks (AskSentenceTests). And the procedure-codes sentence loses its payer clause in both DX texts (D-R32-T3,
+  amended a fourth time, and D-X-127; finding I-r3-0-3), a deletion: it held a payer choice once the office had
+  nothing to add, where the release decides it (RepairPartsKeptTests; release 3's form PROCEDURE_CODES_R3).
 Synthetic text only; nothing reaches the network."""
 import ast
 import collections
@@ -108,9 +110,14 @@ def once(text, old, new):
 # its bounds, the screening and symptom arms and the category sentence are one principle (PRINCIPLE, below); the coding
 # sentence, the procedure-codes sentence and the checker's reason stay as they were.
 CODING_NOT_AN_INFERENCE = 'placing stated facts in the category the Guidelines give them is coding, not an inference.'
-PROCEDURE_CODES = ('This never settles the procedure codes: whether a service is billed as a screening (a screening code '
-                   "or modifier) follows the payer's rules, and a payer-specific choice the document does not settle "
-                   'still needs an answer.')
+# guideline-4's sentence as release 3 sent it (PROCEDURE_CODES_R3), and as the round-3 repair leaves it in both DX
+# texts (D-R32-T3, amended a fourth time, and D-X-127; finding I-r3-0-3): its payer clause, which held a payer choice
+# once the office had nothing to add where fix 2's release decides it, deleted, no word added
+PROCEDURE_CODES_R3 = ('This never settles the procedure codes: whether a service is billed as a screening (a '
+                      "screening code or modifier) follows the payer's rules, and a payer-specific choice the "
+                      'document does not settle still needs an answer.')
+PAYER_CLAUSE = ', and a payer-specific choice the document does not settle still needs an answer'
+PROCEDURE_CODES = once(PROCEDURE_CODES_R3, PAYER_CLAUSE, '')
 TREATED_BEFORE = 'a condition treated before that no longer exists;'
 TREATED_BEFORE_AS_CURRENT = 'a condition treated before that no longer exists, coded as current;'
 # D-X-123 (class B): the release in force, in both texts; the checker's reason for a code less specific than it allows
@@ -325,11 +332,11 @@ READER_FIRST_LISTED_R3 = (
     'postoperative diagnosis when it differs; when the visit is for a screening, the screening code, with any condition '
     'found listed after it; when the exam was done for a symptom, it is not a screening: list the symptom, or the '
     'condition the exam confirmed.')
-READER_FIRST_LISTED = f'{READER_PRINCIPLE} {PROCEDURE_CODES}'
+READER_FIRST_LISTED = f'{READER_PRINCIPLE} {PROCEDURE_CODES_R3}'
 CHECKER_FIRST_LISTED_R3 = (
     'For each code line, give the diagnoses that support it, the primary first, naming listed or missed diagnoses: for '
     'a procedure, its reason or the confirmed postoperative diagnosis; for a screening visit, the screening code first.')
-CHECKER_FIRST_LISTED = f'{CHECKER_PRINCIPLE} {PROCEDURE_CODES}'
+CHECKER_FIRST_LISTED = f'{CHECKER_PRINCIPLE} {PROCEDURE_CODES_R3}'
 READER_ICD = once(once(once(READER_ICD_R3, SPECIFICITY, f'{SPECIFICITY} {RELEASE_IN_FORCE}'),
                        READER_FIRST_LISTED_R3, READER_FIRST_LISTED),
                   f'{INTEGRAL_RULE}.', f'{INTEGRAL_RULE} {INTEGRAL_UNLESS}.')
@@ -403,10 +410,12 @@ DISAGREE_R3 = ('Disagree when it is derived from test results, images, vital sig
                "requires; taken from an interpreted report when this encounter's final report is not in the document; "
                f'{INTEGRAL_REASON}, {INTEGRAL_UNLESS}; {CHECKER_REASONS_END_R3}')
 DISAGREE = once(once(DISAGREE_R3, f'{MORE_SPECIFIC} ', ''), CHECKER_REASONS_END_R3, CHECKER_REASONS_END)
-READER_ICD_R32 = once(once(once(READER_ICD, SPECIFICITY, DIAGNOSIS), RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32),
-                      f' {LINK_RULE}', '')
-CHECKER_ICD_R32 = once(once(once(CHECKER_ICD, CHECKER_AGREES_R3, f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS}'),
-                            RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32), DISAGREE_R3, DISAGREE)
+# (and since the round-3 repair, D-R32-T3 amended a fourth time: the procedure-codes sentence without its payer clause)
+READER_ICD_R32 = once(once(once(once(READER_ICD, SPECIFICITY, DIAGNOSIS), RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32),
+                           f' {LINK_RULE}', ''), PROCEDURE_CODES_R3, PROCEDURE_CODES)
+CHECKER_ICD_R32 = once(once(once(once(CHECKER_ICD, CHECKER_AGREES_R3, f'{CHECKER_EARLIER_RULES[0]} {DIAGNOSIS}'),
+                                 RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32), DISAGREE_R3, DISAGREE),
+                       PROCEDURE_CODES_R3, PROCEDURE_CODES)
 # the checker's worst-outcome sentence stays release 2's (the plan's amended one is not built: D-R32-T3)
 WORST_OUTCOME = 'agreeing with a wrong code is the worst outcome, and an unnecessary question is the second worst.'
 
@@ -514,8 +523,11 @@ CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462cc
 # as amended a third time: the reader's 8,346 -> 8,472 characters and 1,366 -> 1,390 words, the checker's 9,966 ->
 # 10,092 and 1,637 -> 1,661; both re-measured 2026-12-01 when the round-3 repair took "answered, or has " and ", or
 # about a result not yet known" out of fix 2's sentence, D-R32-T3 (a) as amended a fourth time: the reader's 8,472
-# -> 8,422 characters and 1,390 -> 1,380 words, the checker's 10,092 -> 10,042 and 1,661 -> 1,651)
-GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8422, 1325, 1380), 'CHECKER_SYSTEM_DX': (9365, 10042, 1526, 1651)}
+# -> 8,422 characters and 1,390 -> 1,380 words, the checker's 10,092 -> 10,042 and 1,661 -> 1,651; both re-measured
+# 2026-12-01 when the round-3 repair took the payer clause out of the procedure-codes sentence, D-R32-T3 as amended
+# a fourth time: the reader's 8,422 -> 8,342 characters and 1,380 -> 1,367 words, the checker's 10,042 -> 9,962
+# and 1,651 -> 1,638)
+GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8342, 1325, 1367), 'CHECKER_SYSTEM_DX': (9365, 9962, 1526, 1638)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -901,7 +913,7 @@ class DecisionsTwentyThreeTextTests(SimpleTestCase):
         for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
             text = getattr(prompts, name)
             for part in (PRINCIPLE[1:], CODING_NOT_AN_INFERENCE, PROCEDURE_CODES, RELEASE_IN_FORCE, RELEASE_IN_FORCE_R32,
-                         LESS_SPECIFIC,
+                         LESS_SPECIFIC, PROCEDURE_CODES_R3,
                          TREATED_BEFORE_AS_CURRENT, POINTER_LIMIT, POINTER_CHOICE, 'Section IV', 'I.C.21', 'Z-code',
                          'kind of encounter', 'still exists', 'what the patient has now', 'chiefly responsible',
                          IV_A_PRECEDENCE, 'IV.A', 'chapter-specific', STILL_UNDER_CARE,
@@ -983,12 +995,14 @@ class RepairPartsKeptTests(SimpleTestCase):
     """The adversarial pass over decisions-23's fix (lane DX repair) as decisions-24 keeps it: the sentence that the
     first-listed rule never settles the procedure codes (guideline-4), after the principle in both texts, and the checker
     told which pointer differences are a reason to disagree (guideline-5). The arm's bounds (guideline-0, -2 and -7) and
-    the category sentence's "For the diagnoses" went with the arm (PrincipleTextTests)."""
+    the category sentence's "For the diagnoses" went with the arm (PrincipleTextTests). Since the round-3 repair
+    (D-R32-T3, amended a fourth time; D-X-127) the procedure-codes sentence ends at the payer's rules."""
 
     def test_the_first_listed_rule_never_settles_the_procedure_codes(self):
         # guideline-4, kept by D-X-127: once in each text, right after the principle (the checker's after D-X-122's
         # coding sentence); the reader's CPT payer question, release 2's sentence, is fix 2's ask sentence in the DX
-        # text now (release 3.2, D-R32-T3 (a): AskSentenceTests) and still release 2's own in release 2's text
+        # text now (release 3.2, D-R32-T3 (a): AskSentenceTests) and still release 2's own in release 2's text; the
+        # sentence without its payer clause since the round-3 repair (the next test)
         for name, before in (('READER_SYSTEM_DX', READER_PRINCIPLE), ('CHECKER_SYSTEM_DX', CODING_NOT_AN_INFERENCE)):
             text = getattr(prompts, name)
             with self.subTest(name=name):
@@ -996,6 +1010,38 @@ class RepairPartsKeptTests(SimpleTestCase):
                 self.assertIn(f'{before} {PROCEDURE_CODES}', text)
         self.assertEqual(prompts.READER_SYSTEM_DX.count(ASK_R2[1]), 0)
         self.assertEqual(prompts.READER_SYSTEM.count(ASK_R2[1]), 1)
+
+    def test_the_procedure_codes_sentence_ends_at_the_payer_s_rules(self):
+        # round-3 finding I-r3-0-3 (D-R32-T3, amended a fourth time; D-X-127): beside fix 2's release once the office
+        # has nothing to add, the clause "and a payer-specific choice the document does not settle still needs an
+        # answer" held the same payer choice, and no record said which governs; it is deleted, no word added, so the
+        # release is the one direction then - round 1 still asks about a payer rule the coder doesn't know (the ask
+        # sentence). Release 3's texts held it (the controls), and release 2's reader keeps its own payer sentence
+        self.assertTrue(PROCEDURE_CODES.endswith("follows the payer's rules."))
+        for name in ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX'):
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count("follows the payer's rules. "), 1)
+                self.assertNotIn(PAYER_CLAUSE, text)
+                for words in ('payer-specific', 'still needs an answer'):
+                    self.assertNotIn(words, text)
+        for name, base, replaced, inserted, sha256 in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
+                 READER_SYSTEM_DX_R3_SHA256),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
+                 CHECKER_SYSTEM_DX_R3_SHA256)):
+            release_3 = rebuilt(base, replaced, inserted, self.fail)
+            with self.subTest(release_3=name):
+                self.assertEqual(hashlib.sha256(release_3.encode('utf-8')).hexdigest(), sha256)
+                self.assertEqual(release_3.count(PROCEDURE_CODES_R3), 1)
+
+        def words(text):
+            return collections.Counter(word.strip('.,;:()') for word in text.split())
+
+        # a deletion: as words (punctuation set aside) the sentence gains none and loses exactly the clause's
+        self.assertEqual(words(PROCEDURE_CODES) - words(PROCEDURE_CODES_R3), collections.Counter())
+        self.assertEqual(words(PROCEDURE_CODES_R3) - words(PROCEDURE_CODES), words(PAYER_CLAUSE.lstrip(', ')))
+        self.assertEqual(prompts.READER_SYSTEM.count('payer-specific'), 1)  # release 2's own payer sentence, kept
 
     def test_the_checker_is_told_which_pointer_differences_are_a_reason_to_disagree(self):
         # guideline-5 (D-F-5): after the claim's limit, before "Choose them", in the checker's pointer paragraph alone
@@ -1478,20 +1524,22 @@ class OnlyTheOwnersSentencesTests(SimpleTestCase):
     the checker its agreement sentence, its reasons to disagree and D-X-123's sentence as they were. None of the
     sentences gained names a code or holds a digit. Fix 2's are three since the lead's D504 (D-R32-T3 (a), amended a
     third time): the owner's trimmed two and the release his trim cut - put back by D504, narrowed by the round-3
-    repair to the office having nothing to add (amended a fourth time), the clause on a result not yet known out."""
+    repair to the office having nothing to add (amended a fourth time), the clause on a result not yet known out.
+    And since the round-3 repair each text gains the procedure-codes sentence without its payer clause and loses it
+    as release 3 sent it (D-R32-T3, amended a fourth time, and D-X-127: a deletion, no word added)."""
 
     def test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace(self):
         owners = sentences(ASK) + sentences(CLAIM) + sentences(DIAGNOSIS)
-        reader_gained = owners + [RELEASE_IN_FORCE_SENTENCES[1]]
+        reader_gained = owners + [RELEASE_IN_FORCE_SENTENCES[1], PROCEDURE_CODES]
         checker_gained = (sentences(ASK) + sentences(CLAIM) + [CHECKER_EARLIER_RULES[0]] + sentences(DIAGNOSIS)
-                          + [DISAGREE, RELEASE_IN_FORCE_SENTENCES[1]])
+                          + [DISAGREE, RELEASE_IN_FORCE_SENTENCES[1], PROCEDURE_CODES])
         for name, base, replaced, inserted, sha256, gained, lost in (
                 ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
                  READER_SYSTEM_DX_R3_SHA256, reader_gained,
-                 [*ASK_R2, SPECIFICITY, RELEASE_IN_FORCE_SENTENCES[0], LINK_RULE]),
+                 [*ASK_R2, SPECIFICITY, RELEASE_IN_FORCE_SENTENCES[0], PROCEDURE_CODES_R3, LINK_RULE]),
                 ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
                  CHECKER_SYSTEM_DX_R3_SHA256, checker_gained,
-                 [CHECKER_AGREES_R3, DISAGREE_R3, RELEASE_IN_FORCE_SENTENCES[0]])):
+                 [CHECKER_AGREES_R3, DISAGREE_R3, RELEASE_IN_FORCE_SENTENCES[0], PROCEDURE_CODES_R3])):
             release_3 = rebuilt(base, replaced, inserted, self.fail)
             old, new = sentences(release_3), sentences(getattr(prompts, name))
             with self.subTest(name=name):
@@ -1512,5 +1560,9 @@ class OnlyTheOwnersSentencesTests(SimpleTestCase):
         self.assertEqual(words(DISAGREE) - words(DISAGREE_R3), collections.Counter())
         self.assertEqual(words(DISAGREE_R3) - words(DISAGREE),
                          words('more specific than the document a complication or link the provider does not state'))
+        # and the procedure-codes sentence is release 3's with its payer clause deleted (D-R32-T3, amended a fourth
+        # time): as words it gains none and loses exactly the clause's
+        self.assertEqual(words(PROCEDURE_CODES) - words(PROCEDURE_CODES_R3), collections.Counter())
+        self.assertEqual(words(PROCEDURE_CODES_R3) - words(PROCEDURE_CODES), words(PAYER_CLAUSE.lstrip(', ')))
         self.assertEqual((len(reader_gained), len(checker_gained), len(sentences(ASK)), len(sentences(CLAIM)),
-                          len(sentences(DIAGNOSIS))), (9, 11, 3, 3, 2))  # the cut is the one read here
+                          len(sentences(DIAGNOSIS))), (10, 12, 3, 3, 2))  # the cut is the one read here
