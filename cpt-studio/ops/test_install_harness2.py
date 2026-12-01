@@ -1102,17 +1102,28 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
         # nothing - and refuses any other, for every migration it gates, naming why. Each shape is the contract's 0029
         # with one change. The first nine read safe while Django ran a column added to or removed from
         # studio_encounter, a data migration or a field altered (the verifier's ten forms, the finding's own two among
-        # them); so did the four after them (round 5, RL-r5-0-0 and RL-r5-1-0: an operation imported under another's
+        # them); so did the eight after them (round 5: RL-r5-0-0 and RL-r5-1-0, an operation imported under another's
         # name before the class and by its own name again after it - the class body runs with the names bound before
-        # it, while the reader resolved each name through its last import wherever it stood - and Django ran a column
-        # removed, a table deleted or a data migration); the rest are no wider for Django but are not the shape the
-        # reader can vouch for.
+        # it, while the reader resolved each name through its last import wherever it stood - and RL-r5-0-1, an
+        # assignment expression in one operation's argument rebinding the name the next is called by, the finding's
+        # form and three others; Django ran a column removed, a table deleted or a data migration); the rest are no
+        # wider for Django but are not the shape the reader can vouch for.
         base = contract_shaped_0029()
         title = "migrations.RemoveField(model_name='encounter', name='title')"
         imports = 'from django.db import migrations, models\n'
         in_class = 'a statement in class Migration this reader does not read'
         at_module = 'a module-level statement this reader does not read'
         not_plain = 'a class Migration other than a plain migrations.Migration'
+        walrus = 'an assignment expression, a binding this reader does not read'
+
+        def rebinding(argument):
+            # the contract's 0029 with two operations added: the first holds ``argument``, the second is called by
+            # the name AddField, which the file imports by its own name (round 5, RL-r5-0-1)
+            return contract_shaped_0029(extra=(
+                "        migrations.AddField(model_name='encounter', name='note_a', field=models.IntegerField(\n"
+                f"            null=True, {argument})),\n"
+                "        AddField(model_name='encounter', name='title', field=models.CharField(max_length=4, null=True)),"
+            )).replace(imports, imports + 'from django.db.migrations import AddField\n', 1)
         for label, source, why in (
                 ('a column added and a data migration by += in the class (the finding)', base + (
                     "    operations += [migrations.AddField(model_name='encounter', name='price_cents', "
@@ -1151,6 +1162,14 @@ class ReleaseFourBillingMigrationTests(unittest.TestCase):
                                              "schema_editor.execute('DELETE FROM studio_encounter')),"))
                  .replace(imports, imports + 'from django.db.migrations import RunPython as CreateModel\n', 1)
                  + '\n\nfrom django.db.migrations import CreateModel\n', at_module),
+                ('an assignment expression in an argument rebinding the next operation (RL-r5-0-1)',
+                 rebinding("help_text=(AddField := migrations.RemoveField) and ''"), walrus),
+                ('the same in an f-string (RL-r5-0-1)', rebinding("help_text=f'{(AddField := migrations.RemoveField)}'"),
+                 walrus),
+                ('the same in a lambda default (RL-r5-0-1)',
+                 rebinding('default=lambda x=(AddField := migrations.RemoveField): 0'), walrus),
+                ('the same in a list (RL-r5-0-1)', rebinding('validators=[(AddField := migrations.RemoveField)][:0]'),
+                 walrus),
                 ('operations assigned twice', base.replace('    operations = [', f'    operations = [{title}]\n    operations = [', 1),
                  'operations assigned again in class Migration'),
                 ('dependencies, a value no literal', base.replace(

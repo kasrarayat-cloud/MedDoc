@@ -7204,8 +7204,11 @@ def _unread_shape(tree, imports) -> list:
     with the names bound before it, while _imports keeps a name's last top-level binding wherever it stands, so
     `RemoveField as AddField` before the class and `AddField` imported again after it read as AddField while Django
     ran RemoveField; with every import before the class, the binding _imports reads is the one the class body runs
-    with. Argument values are read as data, never run: what a call written inside one would do at import is not seen,
-    nor what an imported module's own code does."""
+    with. So is an assignment expression anywhere in the file (round 5 of lane RL, RL-r5-0-1): it binds a name while
+    the module runs, and in one operation's argument `(AddField := migrations.RemoveField)` makes the next
+    `AddField(...)` a RemoveField, which the callee's import alone vouched for as AddField. Argument values are read as
+    data, never run: what a call written inside one would do at import is not seen - `vars().update(...)` rebinding a
+    later operation's name among it - nor what an imported module's own code does."""
     def docstring(node):
         return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
     classes = [node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == 'Migration'][:1]
@@ -7236,6 +7239,10 @@ def _unread_shape(tree, imports) -> list:
                     kind = _call(element)[0]
                     if kind and _dotted(element.func, imports) != f'django.db.migrations.{kind}':
                         why.append(f'line {element.lineno}: {kind}, not called as django.db.migrations.{kind}')
+    # round 5 of lane RL, RL-r5-0-1: an assignment expression rebinds a name while the class body runs - in one
+    # operation's argument, `(AddField := migrations.RemoveField)` makes the next `AddField(...)` a RemoveField
+    why += [f'line {node.lineno}: an assignment expression, a binding this reader does not read'
+            for node in ast.walk(tree) if isinstance(node, ast.NamedExpr)]
     return why
 
 

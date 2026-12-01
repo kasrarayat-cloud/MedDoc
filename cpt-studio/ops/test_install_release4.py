@@ -1067,6 +1067,13 @@ class InstallMdSaysTests(unittest.TestCase):
                        "own name after it read as itself while Django ran the other"):
             self.assertIn(phrase, self.said)
 
+    def test_the_migration_gate_refuses_an_assignment_expression(self):
+        # round 5, RL-r5-0-1: an assignment expression in one operation's argument rebound the name the next operation
+        # is called by, inside the plain shape this file says the gate vouches for
+        for phrase in ("So is an assignment expression anywhere in the file: in one operation's argument, `(AddField := "
+                       "migrations.RemoveField)` makes the next `AddField(...)` a `RemoveField`",):
+            self.assertIn(phrase, self.said)
+
 
 if __name__ == '__main__':
     unittest.main()

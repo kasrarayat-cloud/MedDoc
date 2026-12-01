@@ -234,7 +234,12 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   before it, so an operation imported under another's name before the class
   and imported again by its own name after it read as itself while Django ran
   the other - a column removed, a table deleted, a data migration (round 5,
-  RL-r5-0-0 and RL-r5-1-0). An argument's value is read as data, never run. The
+  RL-r5-0-0 and RL-r5-1-0). So is an assignment expression anywhere in the
+  file: in one operation's argument, `(AddField := migrations.RemoveField)`
+  makes the next `AddField(...)` a `RemoveField` (round 5, RL-r5-0-1). An
+  argument's value is read as data, never run: what a call written in one
+  would do at import - `vars().update(...)` rebinding a later operation's name
+  among it - is not seen, nor what an imported module's own code does. The
   receipt records each checked migration and why it
   passed. 0016 (the Fable coding build) passes: four new tables -
   `CodingRound` (its two nullable columns of the converted Word view among
