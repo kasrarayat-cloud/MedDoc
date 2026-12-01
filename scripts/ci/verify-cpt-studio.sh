@@ -492,6 +492,48 @@ release3_pins=(
   tests.test_r3_dx_prompts.LinkSentenceTests.test_it_follows_the_diagnosis_sentences_in_each_dx_text
   tests.test_r3_dx_prompts.LinkSentenceTests.test_release_2_s_texts_hold_none_of_it
   tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_no_code_holds_no_digit_and_gives_no_example
+  # release 3.2, the reference facts (D503; the owner's D499; D-X-42): the checker alone told CMS's facts for the codes
+  # and modifiers the first coder wrote, only with CMS_FACTS checker and only in a round coded with ICD-10 on, release
+  # 2's context and requests kept, the reader's request unchanged, a Resume's checker request the one first built,
+  # each key exactly as written, a pair's rows read by date, no CPT modifier's definition, nothing but labels and stored
+  # values, a size bound, and no module but studio.jobs reading the facts
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_the_block_sits_in_the_facts_slot_after_the_diagnoses_and_before_the_questions
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_icd10_checker_the_block_follows_the_icd10_facts_after_a_blank_line
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_the_reader_s_request_and_the_combination_are_the_same_with_the_facts_or_without
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_nothing_found_the_checker_is_sent_what_it_is_sent_today
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_with_icd10_off_the_context_and_both_requests_stay_release_2_s
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_resume_sends_its_checker_the_request_first_built_whatever_was_installed_or_set_since
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_kept_entry_of_another_shape_fails_the_round_before_its_checker_is_sent
+  tests.test_cms_facts.LookupTests.test_the_three_code_block_is_pinned
+  tests.test_cms_facts.LookupTests.test_keys_match_exactly_as_written
+  tests.test_cms_facts.LookupTests.test_a_deleted_edit_is_not_told_and_a_pair_s_rows_are_each_read_by_the_date
+  tests.test_cms_facts.LookupTests.test_no_cpt_modifier_definition_is_ever_told_even_if_a_row_held_one
+  tests.test_cms_facts.LookupTests.test_the_block_holds_nothing_but_labels_and_stored_values
+  tests.test_cms_facts.LookupTests.test_the_block_is_bounded_and_one_too_long_is_not_sent_at_all
+  tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_of_cpt_s_shape_refuses_the_whole_file_and_writes_nothing
+  tests.test_cms_facts.NothingButTheCheckerReadsTheFactsTests.test_only_studio_jobs_imports_the_module_and_no_decision_reads_the_facts
+  tests.test_no_rule_engine.NoRuleSetTests.test_the_reference_facts_hold_no_code_and_read_no_range_of_codes
+  # release 3.2's refutation round 1 (F-r1-0-0, F-r1-0-2): Medicare's NCCI tables only on a Medicare claim
+  tests.test_cms_facts.LookupTests.test_only_a_medicare_claim_keeps_medicare_s_tables
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_is_told_the_modifiers_alone_never_a_medicare_table
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_with_no_level_ii_modifier_is_sent_what_it_is_sent_today
+  # release 3.2's refutation round 1 (F-r1-1-0): the PTP edits as CMS's newest version states them, for every date
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_an_earlier_quarter_s_round_is_told_the_edits_as_the_newest_ptp_version_states_them
+  tests.test_cms_facts.PtpNewestVersionTests.test_an_edit_the_newest_version_deleted_back_to_its_first_day_is_never_told
+  tests.test_cms_facts.PtpNewestVersionTests.test_a_changed_modifier_indicator_is_told_as_the_newest_version_states_it
+  tests.test_cms_facts.PtpNewestVersionTests.test_a_date_no_installed_version_s_quarter_holds_is_answered_by_the_rows_own_dates
+  # release 3.2's refutation round 2 (F-r2-0-1, F-r2-1-0; it took back round 1's F-r1-0-1): a modifier told by its long
+  # descriptor, CMS's definition, as CMS wrote it - never its short one; a row of any other shape fails closed
+  tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_is_told_by_its_long_descriptor_as_cms_wrote_it_never_its_short_one
+  tests.test_cms_facts.LookupTests.test_a_modifier_row_of_any_other_shape_fails_closed_never_told
+  # release 3.2's refutation round 2 (F-r2-0-0): an MUE of 0, Medicare's non-payment, told on no line - the Medicare
+  # bone graft lines ready or not supported and a GY line its must-not-move controls
+  tests.test_cms_facts.LookupTests.test_an_mue_of_0_is_never_told_and_names_no_source
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_medicare_fusion_s_bone_graft_lines_ready_or_not_supported_are_told_no_mue_of_0
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_gy_line_whose_code_s_mue_is_0_is_told_its_modifier_alone
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_round_whose_only_facts_would_be_mues_of_0_is_sent_what_it_is_sent_today
+  # release 3.2's refutation round 2 (F-r2-1-1): every PTP part CMS's file of the declared version, or nothing imported
+  tests.test_cms_facts.PtpImportTests.test_each_part_must_be_the_declared_release_s_own_file_or_nothing_is_imported
 )
 require_release3_pins() {  # <log>
   local pinned
@@ -526,8 +568,9 @@ require_ran "$log" 'ops unit tests'
 # evaluation tools' tests as eval.test_eval - the scorer's planted-error self-test and its per-kind mutants among them -
 # and that module must show a passing test like the others.
 # Release 3 (lane A, phase A2): test_install_answer_step (the close settles the answer runs; X7's list).
+# Release 3.2 (D503): test_install_cms_facts (the CMS files the reference facts read, pinned).
 for module in test_install test_install_coding test_verify_login test_verify_scan_customer test_install_release3 \
-    test_install_icd10cm test_install_fk_targets test_install_answer_step eval.test_eval; do
+    test_install_icd10cm test_install_fk_targets test_install_answer_step test_install_cms_facts eval.test_eval; do
   require_module_passed "$log" "$module" "The ops suite $module"
 done
 "$python" -B -m unittest discover -s ops/verification -p 'test_*.py' -v 2>&1 | tee "$log"

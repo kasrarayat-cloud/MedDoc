@@ -657,6 +657,30 @@ RELEASE_3_BLOBS = {
     # (lane A, repair round 3, 2026-11-28: the docstring's and a comment's lines wrapped - no code moves; it was
     # 0a4bf65d)
     'studio/fable/answers.py': '9ee65ce64fa2c1dac9a0b8828d72078b082531f6',
+    # release 3.2 (D503; the owner's D499): the second check's CMS reference facts - what a checker is told of the codes
+    # and modifiers its first coder wrote, read from the sources its round keeps (studio.jobs._with_cms_facts) - new,
+    # and pinned from the commit that adds it. Only a round coded with ICD-10 on and made with CMS_FACTS 'checker'
+    # reads it (off by default, as every pinned request here is coded), so no pin moves: tests/test_cms_facts.py pins
+    # its block and the requests that carry it
+    # (refutation round 1, 2026-12-01, F-r1-0-0 and F-r1-0-2: Medicare's NCCI tables - the MUEs and the PTP edits -
+    # kept only for a Medicare claim, chosen when the round is made and checked when it is read; no pinned request
+    # moves; it was 5caadf46)
+    # (refutation round 1, F-r1-1-0: the PTP edits read from the newest installed version whose window does not end
+    # before the date of service, its rows' own dates applied, and named by their version alone; no pinned request
+    # moves; it was ed30eb29)
+    # (refutation round 1, F-r1-0-1: a modifier told by CMS's short descriptor, the one text the importer keeps - never
+    # its long descriptor, which can carry payment and billing policy; a row of any other shape fails closed; no pinned
+    # request moves; it was 88e5adef)
+    # (refutation round 2, F-r2-0-1 and F-r2-1-0: a modifier told by CMS's long descriptor again - its definition; the
+    # short descriptor is an abbreviation that can drop the modifier's condition or name a payment effect in its place
+    # - a row of any other shape, the short one's among them, failing closed; no pinned request moves; it was e75c3a56)
+    # (refutation round 2, F-r2-0-0: an MUE of 0 - Medicare's non-payment of the code under another column's name -
+    # told on no claim, its row's shape still checked first; no pinned request moves; it was d5b7c1a4)
+    'studio/reference/cms_facts.py': '38acf531e1184eb4a6d79a3761df5eba9fdfe3d3',
+    # release 3.2 (D503): the window rule cms_facts reuses to choose a round's sources (store.applied_sources), so a
+    # change to it is a change to what a checker can be told (the design's refutation, finding 11) - pinned at release
+    # 3's blob, unchanged
+    'studio/reference/store.py': 'd9c260700648b8c6ef60c2ab58356ffb9e10bd32',
 }
 
 
