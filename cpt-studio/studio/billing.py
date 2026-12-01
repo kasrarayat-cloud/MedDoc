@@ -78,7 +78,11 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   first"), then goes against the account's bills still owed, oldest first (the current month's included), up to what
   each owes, and the rest into the balance; a refund of a charge on a bill comes off that bill up to what it still
   owes, and the rest into the balance. So no bill is ever paid beyond what it asked, no credit used is left unasked
-  for once a later bill is due, and no cent is lost or made.
+  for once a later bill is due, and no cent is lost or made. A bonus (always into the balance: BL R12) and the part of
+  a refund beyond its own bill never pay another bill still owed - a bill is paid only by payments recorded against
+  it (CONTRACT P2) - so a practice may be paused bill_overdue while its balance holds what that bill owes, until the
+  payment is recorded (R4-4); the balance then pays its next documents first (refutation BC-r5-1-1; NEEDS 2.9, the
+  lead's to keep or change).
 - **Paused**: a bill closed, unpaid, from its pause day (any method), or a prepaid account whose available is below the
   price. Under enforce an upload is refused while paused. A restart of a document not yet charged (none of its rounds
   written done) is judged by the rules of its own method at its stored price and without its own hold: refused while a

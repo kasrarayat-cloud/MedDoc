@@ -919,6 +919,122 @@ class MonthlyTests(BillingCase):
             billing.sweep(now=at(2026, 11, 30, 23, 59, 59))
         self.assertEqual(self.rows(late)[0][4:], (True, date(2026, 12, 1)))
 
+    # --- refutation BC-r5-1-1: money a bonus or a refund puts in the balance never pays a bill already owed ---------
+    # a bill is paid only by payments recorded against it (CONTRACT P2), a bonus always goes into the balance (BL R12),
+    # and so does the part of a refund beyond what its own bill still owes (NEEDS 2.2) - so a practice may be paused
+    # bill_overdue while its balance holds what that bill owes, until the payment is recorded (R4-4); the balance then
+    # pays its next documents first, and no cent is made or lost. The lead's to keep or change (NEEDS 2.9): these pin
+    # the rule as built, each beside its control, so a change to it is a deliberate one
+
+    def october_on_its_bill(self):
+        """A pay-as-you-go practice whose one document went on October's bill ($8.00), unpaid: its account."""
+        with now_at(2026, 10, 1, 9):
+            account = self.monthly()
+        with now_at(2026, 10, 10, 12):
+            first = self.upload()
+            self.end(first, Round.DONE)
+        self.assertEqual(self.rows(first), [('document_charge', -800, '', 1, True, date(2026, 10, 1))])
+        return account
+
+    def test_a_bonus_into_the_balance_never_pays_a_bill_owed_so_uploads_pause_on_its_pause_day(self):
+        account = self.october_on_its_bill()
+        with now_at(2026, 11, 20, 12):
+            billing.sweep()  # October's bill row is written
+            bonus = self.bonus(800, reason='review_failed')
+        with now_at(2026, 11, 29, 23, 59, 59):  # the moment before October's pause day
+            before = self.figs()
+        with now_at(2026, 11, 30, 0, 0, 1):
+            during = self.figs()
+            with self.assertRaises(billing.Refused) as refused:
+                self.upload()
+            with self.assertRaises(billing.ActRefused) as nothing:  # no act moves the balance onto the bill
+                self.pay(0, account=account)
+        self.assertEqual((bonus.amount_cents, bonus.on_bill, bonus.bill_period), (800, False, None))
+        self.assertEqual((before.balance_cents, before.paused, before.unpaid_bill.state), (800, None, 'due'))
+        unpaid = during.unpaid_bill
+        self.assertEqual((during.balance_cents, during.paused, unpaid.period, unpaid.amount_cents, unpaid.paid_cents,
+                          unpaid.state), (800, 'bill_overdue', date(2026, 10, 1), 800, 0, 'overdue'))
+        self.assertEqual((refused.exception.code, nothing.exception.code), ('bill_overdue', 'amount'))
+        with now_at(2026, 11, 30, 12):  # the way out: the payment, which pays October; the bonus stays in the balance
+            paid = self.pay(800, account=account)
+            after = self.figs()
+        with now_at(2026, 12, 1, 12):  # and the balance pays the next document first
+            second = self.upload()
+            self.end(second, Round.DONE)
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in paid.parts], [(800, date(2026, 10, 1))])
+        self.assertEqual((after.balance_cents, after.paused, after.unpaid_bill), (800, None, None))
+        self.assertEqual(self.rows(second), [('document_charge', -800, '', 1, False, None)])
+        self.assertEqual(sum(Ledger.objects.values_list('amount_cents', flat=True)), 0)  # no cent made or lost
+
+    def test_the_control_the_same_eight_dollars_recorded_as_a_payment_pays_october_and_nothing_pauses(self):
+        account = self.october_on_its_bill()
+        with now_at(2026, 11, 20, 12):
+            billing.sweep()
+            paid = self.pay(800, account=account)
+        with now_at(2026, 11, 30, 0, 0, 1):
+            during = self.figs()
+            billing.check_upload(self.membership())  # admitted
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in paid.parts], [(800, date(2026, 10, 1))])
+        self.assertEqual((during.balance_cents, during.paused, during.unpaid_bill), (0, None, None))
+
+    def test_a_refund_beyond_its_paid_bill_never_pays_the_next_bill_owed_so_uploads_pause_on_its_pause_day(self):
+        account = self.october_on_its_bill()
+        charge = Ledger.objects.get(kind=billing.DOCUMENT_CHARGE)
+        with now_at(2026, 11, 5, 12):
+            billing.sweep()  # October closes
+            paid = self.pay(800, account=account)  # oldest first: October
+            second = self.upload()
+            self.end(second, Round.DONE)  # nothing in the balance: on November's bill
+        with now_at(2026, 11, 25, 12):
+            refund = billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
+        with now_at(2026, 12, 29, 23, 59, 59):  # the moment before November's pause day
+            billing.sweep()  # November closes
+            before = self.figs()
+        with now_at(2026, 12, 30, 0, 0, 1):
+            during = self.figs()
+            with self.assertRaises(billing.Refused) as refused:
+                self.upload()
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in paid.parts], [(800, date(2026, 10, 1))])
+        self.assertEqual(self.rows(second), [('document_charge', -800, '', 1, True, date(2026, 11, 1))])
+        # October owes nothing, so all of the refund goes into the balance
+        self.assertEqual([(part.amount_cents, part.on_bill, part.bill_period) for part in refund.parts],
+                         [(800, False, None)])
+        self.assertEqual((before.balance_cents, before.paused, before.unpaid_bill.period, before.unpaid_bill.state),
+                         (800, None, date(2026, 11, 1), 'due'))
+        unpaid = during.unpaid_bill
+        self.assertEqual((during.balance_cents, during.paused, unpaid.period, unpaid.amount_cents - unpaid.paid_cents,
+                          unpaid.state), (800, 'bill_overdue', date(2026, 11, 1), 800, 'overdue'))
+        self.assertEqual(refused.exception.code, 'bill_overdue')
+
+    def test_the_control_a_refund_while_its_own_bill_owes_comes_off_that_bill_and_nothing_pauses(self):
+        account = self.october_on_its_bill()
+        charge = Ledger.objects.get(kind=billing.DOCUMENT_CHARGE)
+        with now_at(2026, 11, 20, 12):
+            billing.sweep()
+            refund = billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
+        with now_at(2026, 11, 30, 0, 0, 1):
+            during = self.figs()
+        self.assertEqual([(part.amount_cents, part.on_bill, part.bill_period) for part in refund.parts],
+                         [(800, True, date(2026, 10, 1))])
+        self.assertEqual((during.balance_cents, during.paused, during.unpaid_bill), (0, None, None))
+
+    def test_the_control_a_refund_before_the_next_charge_is_used_first_and_nothing_pauses(self):
+        account = self.october_on_its_bill()
+        charge = Ledger.objects.get(kind=billing.DOCUMENT_CHARGE)
+        with now_at(2026, 11, 5, 12):
+            billing.sweep()
+            self.pay(800, account=account)  # October paid
+            refund = billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
+            second = self.upload()
+            self.end(second, Round.DONE)  # the balance - the refund - is used first: nothing on November's bill
+        with now_at(2026, 12, 30, 0, 0, 1):
+            billing.sweep()
+            during = self.figs()
+        self.assertEqual([(part.amount_cents, part.on_bill, part.bill_period) for part in refund.parts],
+                         [(800, False, None)])
+        self.assertEqual(self.rows(second), [('document_charge', -800, '', 1, False, None)])
+        self.assertEqual((during.balance_cents, during.paused, during.unpaid_bill), (0, None, None))
+
 
 # --- where a payment goes: the credit in use first (R4-3), then the bills still owed, then the balance ----------------
 
