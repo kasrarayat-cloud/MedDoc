@@ -7567,3 +7567,10 @@ branch does not accept it and does not fetch the files behind it: it builds (1)'
 synthetic files only, and (1) shows nothing until the owner decides and the files are fetched and pinned. The MUE
 tables (2026-Q1 to Q4) and the HCPCS Alpha-Numeric files (January, April, July and October 2026) are linked directly,
 with no agreement page, and are fetched and pinned.
+
+**Correction, the same session, 2026-12-01 (about 07:30Z).** The paragraph above says CMS serves "v32.0 to v32.3"
+only through the agreement page. What was read is narrower: CMS's PTP page lists v32.2 (2026-Q3) and v32.3 (2026-Q4),
+four parts each, every part linked only through `/license/ama?file=...`; v32.0 and v32.1 (2026-Q1 and Q2) are linked
+from no CMS page read (the PTP page, the NCCI landing page), and no PTP archive page was found, so whether and how CMS
+serves them was not established. Nothing else above changes: no PTP file was fetched, and the PTP part waits for the
+owner either way.
