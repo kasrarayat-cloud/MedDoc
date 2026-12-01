@@ -775,6 +775,10 @@ UX = ROOT / 'CORE-UX-DESIGN.md'
 BILLING_SLOTS = ('billingLine', 'overviewBilling', 'uploadPrice')
 # what a browser or Playwright writes, never the page: a modal dialog's open (showModal) and Playwright's :visible
 BROWSER_SET = {'open'}
+# a browser's own state the walk tests on an element it already holds, never a hook the page draws: box.matches(':modal'),
+# where the walk's reading of a line "only as seen" stops at a modal dialog (lane RL's round 2, RL-r2-0-2; met at release
+# 4's join of lane RL, where the structural reader called it unreadable)
+BROWSER_STATES = {':modal'}
 # a hook drawn under a name given at run time: the registered billing view's place (app.js showView, its node test)
 RUN_TIME_IDS = {'billing'}
 # the elements a selector of section 8 may name (its other backticked words - payload keys, files - are not selectors)
@@ -794,7 +798,8 @@ def walk_selectors(source):
     for _, selector in found:
         selector = re.sub(r'\$\{REVIEW_DIALOG\.(\w+)\}', lambda m: dialog[m.group(1)], selector)
         selector = re.sub(r'^\$\{row\}\s*', 'li.code-row[data-line] ', selector)
-        out.add(selector)
+        if selector not in BROWSER_STATES:
+            out.add(selector)
     return out
 
 
@@ -822,7 +827,9 @@ def selector_parts(selector):
         tag = re.match(r'[a-z][a-z0-9]*', compound)
         if tag:
             parts.append(('tag', tag.group(0), None))
-        parts += [('id', name, None) for name in re.findall(r'#([\w-]+)', compound)]
+        # outside an attribute's value, as a class is - its bracket cut short too, where a run-time value's '>' split
+        # it (release 4's join of lane RL: a[href="#doc/${id}"] names no element #doc)
+        parts += [('id', name, None) for name in re.findall(r'#([\w-]+)', re.sub(r'\[[^\]]*\]?', '', compound))]
         parts += [('class', name, None) for name in re.findall(r'\.([\w-]+)', re.sub(r'\[[^\]]*\]', '', compound))]
         for name, value in re.findall(r'\[([\w-]+)(?:=([^\]]*))?\]', compound):
             value = value.strip('"\'')
@@ -871,7 +878,9 @@ def own_missing(made, corpus, selector):
             continue
         ok = name in made[kind]
         if ok and kind == 'attr' and values:
-            ok = all(f'{name}="{value}"' in corpus or value in made['string'] for value in values)
+            ok = all(f'{name}="{value}"' in corpus or value in made['string']
+                     # a run-time view's address, the registry's menu entry (app.js registerView: link.href = `#${name}`)
+                     or (name == 'href' and value[1:] in RUN_TIME_IDS and value.startswith('#')) for value in values)
         if not ok:
             missing.append(f'{kind} {name}{"=" + "|".join(values) if values else ""}')
     return missing
@@ -883,8 +892,11 @@ def own_missing(made, corpus, selector):
 # nodes made at run time - the pdf.js viewer's (its pages, text layer, marks, overprint copies and canvas, and the
 # framed mode its dataset sets, and its marks as the walk reads them through closest()), a modal dialog's [open]
 # (showModal), and three made by DOM calls (filterRows' #searchEmpty, showQuote's .selected, and paintFrame's
-# mark[data-quote-mark], drawn in the text frame's own document; round 2's CU-r2-0-6). A hook newly drawn nowhere, or
-# one of these drawn after all, changes the set and fails.
+# mark[data-quote-mark], drawn in the text frame's own document; round 2's CU-r2-0-6). Release 4's join of lane RL adds
+# the two hooks of lane RL's walk the billing script brings at run time (lane CU's NEEDS, round 1, item 3): the Billing
+# menu entry the registry draws when billing.js registers its view (registerView: link.href = `#${name}`), and the
+# ledger row's document link billing.js's ledgerRow draws inside that view's place (CONTRACT D; lane RL's NEEDS 16).
+# A hook newly drawn nowhere, or one of these drawn after all, changes the set and fails.
 RUN_TIME_SELECTORS = {
     '#documentViewer .pdf-page[data-page="${number}"]', '#documentViewer .pdf-page[data-page="${wanted}"]',
     '#documentViewer .pdf-page[data-page="${wanted}"] .pdf-text', '#documentViewer[data-mode="frame"] iframe', '.pdf-page',
@@ -892,6 +904,7 @@ RUN_TIME_SELECTORS = {
     'span[data-overprint="1"]', 'canvas', '[data-mode=frame]', '.pdf-mark, mark',
     '#exportDialog[open]', '#reviewDialog[open]', '#uploadDialog[open]', 'dialog[open]',
     '#searchEmpty', '.selected', 'mark[data-quote-mark]',
+    'a[href="#billing"]', '#main #billing a[href="#doc/${id}"]',
 }
 
 
@@ -990,8 +1003,11 @@ class ReleaseFourShellTests(SimpleTestCase):
     def test_the_hook_reader_sees_a_hook_the_page_does_not_draw(self):
         # the control: hooks no file draws are each reported, a value of a known attribute included
         files = self.page_files()
-        planted = {'#noSuchHook', 'li.no-such-class', '[data-no-such-hook]', '[data-action="no-such-action"]', 'blink'}
-        self.assertEqual(len(missing_hooks(planted, files)), 5)
+        planted = {'#noSuchHook', 'li.no-such-class', '[data-no-such-hook]', '[data-action="no-such-action"]', 'blink',
+                   'a[href="#noSuchView"]', '#noSuchPlace a[href="#doc/${id}"]'}
+        self.assertEqual(len(missing_hooks(planted, files)), 7)
+        # release 4's join of lane RL: the registered view's own address is drawn, an id inside a value is no id
+        self.assertEqual(missing_hooks({'a[href="#billing"]', '#main #billing a[href="#doc/${id}"]'}, files), [])
         self.assertEqual(missing_hooks({'#codesList', 'button[data-decision]'}, files), [])
         self.assertEqual(selector_parts('.progress-step[data-step=reading|checking|finished][data-state]'),
                          [('class', 'progress-step', None), ('attr', 'data-step', ['reading', 'checking', 'finished']),
