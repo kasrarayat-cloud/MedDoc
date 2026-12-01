@@ -539,6 +539,13 @@ release3_pins=(
   # 'checker' as the merged fix installs it; the same correction marked ready is, as before
   tests.test_r3_dx_job.UndecidedCorrectionTests.test_a_correction_its_review_marks_needs_answer_is_not_adopted
   tests.test_r3_dx_job.UndecidedCorrectionTests.test_the_control_the_same_correction_marked_ready_is_adopted
+  # (merged/r1, F-r1-0-2): D-R32-1 (a) as amended - a question of the round that names no line holds every line the
+  # reader listed ready, D-R32-6 releasing none while it is open; lines not ready and the missed lines untouched
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_a_reader_that_asks_naming_no_line_and_leaves_every_line_ready
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_every_way_a_question_names_no_line_holds_the_ready_lines
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_one_dispute_one_hold_releases_no_line_while_such_a_question_is_open
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_lines_not_ready_and_the_missed_lines_are_untouched
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_the_control_a_round_whose_every_question_names_a_line_holds_only_those
 )
 require_release3_pins() {  # <log>
   local pinned

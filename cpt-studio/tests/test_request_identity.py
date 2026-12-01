@@ -576,7 +576,12 @@ RELEASE_3_BLOBS = {
     # the second check did not decide, F-r1-0-0; it only narrows the adoption; no coder request's bytes move and no pin
     # moves; the answer step's requests move only in a round whose askable question names a D line that now keeps the
     # code listed - no pinned request is such a round; it was 60144f8e)
-    'studio/fable/result.py': '8624b22192a25b19c51f71b5703786697905ac0a',
+    # (release 3.2's merged fix, refutation round 1 repair, 2026-12-01: D-R32-1 (a) as amended - a question of the
+    # round that names no line holds every line the reader listed ready, code and diagnosis lines alike, and D-R32-6
+    # releases none of them while it is open, F-r1-0-2; it only holds; no coder request's bytes move and no pin moves;
+    # the answer step's requests move only in a round whose askable question names a line this holds - no pinned
+    # request is such a round; it was 8624b221)
+    'studio/fable/result.py': '88e7b7a6219bfda5df2dffcd25923befd751582c',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

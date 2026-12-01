@@ -73,11 +73,13 @@ none of it runs, D-X-41): the rule also reads what each review that belongs to a
 correct_units, correct_modifiers and correct_status (a diagnosis review's correct_code and correct_status), each read
 losslessly as the line's own field is read, absent, null or blank stating nothing (_said) - and the round's questions.
 A ready line the rule above keeps goes to needs_review when a review of it states another value, a question of the
-round names it (_Questions.names), the line itself writes a reference that names no question - an id naming none, an
-item of question_ids naming nothing, a diagnosis's question in a shape no question has: refutation round 2, L-r2-0-0
-(its own question text and question objects name it already) - or a review of it writes a question, or a reference to
-one, on itself - its own text, a question object, an id (one naming no question too), an item of question_ids naming
-nothing: refutation round 1, L-r1-0-4; a not_supported line it keeps goes to needs_review when a review gives
+round names it (_Questions.names) or names no line at all - its stored lines empty, so it may concern any line, as a
+review placed nowhere reaches every line: the merged fix's refutation round 1, F-r1-0-2 -, the line itself writes a
+reference that names no question - an id naming none, an item of question_ids naming nothing, a diagnosis's question
+in a shape no question has: refutation round 2, L-r2-0-0 (its own question text and question objects name it
+already) - or a review of it writes a question, or a reference to one, on itself - its own text, a question object, an
+id (one naming no question too), an item of question_ids naming nothing: refutation round 1, L-r1-0-4; a
+not_supported line it keeps goes to needs_review when a review gives
 correct_status ready or needs_answer and no other code, one read then supporting that very code (_held); needs_answer
 lines and the missed lines are as before. When every review of a line held for what a review states agrees, its second
 check shows the first that states another value - every other line shows the review release 3 shows (refutation round
@@ -667,15 +669,20 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
     if diagnoses:
         own_refs = {line['line']: line['refs'] for line in every}  # each line's own references (L-r2-0-0)
+        # a question of the round that names no line (its stored lines empty): nothing says which line it concerns, so
+        # it concerns every ready line, as a review placed nowhere reaches every line (D-R32-1 (a) as amended by the
+        # merged fix's refutation round 1, F-r1-0-2)
+        unnamed = any(not question['lines'] for question in out['questions'])
 
-        def asks(label):  # release 3.2 (D-R32-1 (a) as amended by refutation rounds 1 and 2, L-r1-0-4 and L-r2-0-0): a
+        def asks(label):  # release 3.2 (D-R32-1 (a) as amended by refutation rounds 1 and 2, L-r1-0-4 and L-r2-0-0, and
+            # by the merged fix's round 1, F-r1-0-2): a question of the round names no line at all; a
             # question of the round names the line; the line itself writes a reference - any id of its question_ids,
             # an item of them naming nothing, on a diagnosis line a question in a shape no question has (one naming a
             # question names the line already; one naming none still says the line depends on a question); or a review
             # that belongs to it writes a question, or a reference to one, on itself - its own text, a question object,
             # an id (one naming no question too), an item of question_ids naming nothing; a review's question without
             # an id is asked only by the fallback, so names() never sees it
-            return (questions.names(label) or bool(own_refs[label].ids or own_refs[label].unread)
+            return (unnamed or questions.names(label) or bool(own_refs[label].ids or own_refs[label].unread)
                     or any(review['asked'] or review['refs'].ids or review['refs'].unread
                            for review in matched.get(label, ())))
         for row in rows:  # release 3.2 (D-R32-1 (a)): a ready line a question names, or it or a review of it asks, held

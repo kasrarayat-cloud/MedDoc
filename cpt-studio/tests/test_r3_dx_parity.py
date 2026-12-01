@@ -58,7 +58,9 @@ CHECKER_ASKS = f.checker_result([r.review('L1', '45385', 'agree', question='Was 
 # a reader whose ready lines write on themselves only references that name no question - L1 an id naming none (its one
 # question written as plain text, with no id), L3 an item of question_ids naming nothing - beside L2, whose
 # question_ids name nothing at all: D-R32-1 (a) as amended by refutation round 2 (L-r2-0-0) holds L1 and L3 wherever
-# release 2 keeps them ready, never L2 (CHECKER_ASKS' exact agreement with L2 is that control)
+# release 2 keeps them ready, never L2 for its own references (CHECKER_ASKS' exact agreement with L2 was that control
+# until the merged fix's refutation round 1, F-r1-0-2: the plain-text question names no line, so beside CHECKER_ASKS
+# L2 is held for that; tests/test_r3_dx_result.py's controls keep L-r2-0-0's, in rounds that ask nothing)
 READER_ASKS = f.reader_result(
     [{**f.code('45385'), 'question_ids': ['Q9']}, {**f.code('45380'), 'question_ids': [None, '']},
      {**f.code('43239'), 'question_ids': [{'text': 'Was a biopsy taken?'}]}],
@@ -174,7 +176,8 @@ MAY_END = {'REVIEW D1 K63.5', *MARKER_LED, 'Line 2 45380', 'REVIEW L0 43239', 'R
 # each names), a review that belongs to it states another correct_code, correct_units, correct_modifiers or
 # correct_status, or - D-R32-1 (a) as amended by refutation round 1, L-r1-0-4 - a review that belongs to it writes a
 # question, or a reference to one, on itself (its own text, a question object, any id, an item naming nothing), or -
-# as amended by round 2, L-r2-0-0 - the line itself writes such a reference in its question_ids; a
+# as amended by round 2, L-r2-0-0 - the line itself writes such a reference in its question_ids, or - as amended by
+# the merged fix's refutation round 1, F-r1-0-2 - a question of the round names no line at all; a
 # not_supported line release 2 keeps goes to a person when a review of it gives correct_status ready or needs_answer
 # and no other code; each such line carries CPT Studio's sentence. The lines it moves are held to a fixed set
 # (MAY_HOLD), so a wider rule shows on the corpus's own lines; the ICD-10-off leg stays release 2's exactly (refutation
@@ -228,6 +231,7 @@ def held_by_fix_1(expected, reader, checker):
     out = copy.deepcopy(expected)
     items = {f'L{number}': item for number, item in enumerate(reader.get('codes') or (), start=1)}
     named = {line for question in expected['questions'] for line in question['lines']}
+    unnamed = any(not question['lines'] for question in expected['questions'])  # F-r1-0-2: it holds every line
     moved = []
     for row in out['codes']:
         if row['listed_by'] != 'reader' or row['status'] != row['listed_status']:
@@ -237,7 +241,8 @@ def held_by_fix_1(expected, reader, checker):
                    and item['code'].strip().lstrip('+#').upper() == row['code']]
         if row['status'] == 'ready':
             contrary = [item for item in reviews if _stated(item, row)]
-            if (row['line'] not in named and not contrary and not any(_asks(item) for item in reviews)
+            if (not unnamed and row['line'] not in named and not contrary
+                    and not any(_asks(item) for item in reviews)
                     and not _references(items[row['line']])):
                 continue
             # the second check shows the first review stating another field: in this corpus the first that belongs
@@ -261,13 +266,15 @@ def held_by_fix_1(expected, reader, checker):
 # ready for that very code, (b) (refutation round 2, L-r2-1-1); and READER_ASKS' L1 and L3, held by their own
 # references wherever release 2 keeps them ready - beside coding_job.CHECKER, L1 (its L2, ready, is held for the
 # needs_answer status that checker gives it), and beside CHECKER_ASKS - never its L2, whose question_ids name nothing
-# (refutation round 2, L-r2-0-0); every other checker places a review nowhere for it, so release 2 holds its lines
+# (refutation round 2, L-r2-0-0) - until the merged fix's refutation round 1 (F-r1-0-2): READER_ASKS' plain-text
+# question names no line, so beside CHECKER_ASKS, which agrees with every line exactly, its L2 is held too; every
+# other checker places a review nowhere for it, so release 2 holds its lines
 MAY_HOLD = {(f'{case} ({builder})', line) for builder in ('coding', 'rounds', 'crafted')
             for case, line in (('READER_IDS x coding_job.CHECKER', 'L1'), ('rounds.READER x CHECKER_ASKS', 'L1'),
                                ('identity.RELEASE_1_READER x CHECKER_ASKS', 'L1'), ('READER_IDS x CHECKER_ASKS', 'L1'),
                                ('READER_IDS x CHECKER_ASKS', 'L3'), ('READER_ASKS x coding_job.CHECKER', 'L1'),
                                ('READER_ASKS x coding_job.CHECKER', 'L2'), ('READER_ASKS x CHECKER_ASKS', 'L1'),
-                               ('READER_ASKS x CHECKER_ASKS', 'L3'))}
+                               ('READER_ASKS x CHECKER_ASKS', 'L3'), ('READER_ASKS x CHECKER_ASKS', 'L2'))}
 
 
 def corpus():

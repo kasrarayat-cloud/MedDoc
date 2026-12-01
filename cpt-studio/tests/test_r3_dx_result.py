@@ -1651,6 +1651,107 @@ class HoldSignalMirrorTests(SimpleTestCase):
         self.assertNotIn('studio_reason', on['codes'][0])
 
 
+class UnnamedQuestionHoldTests(SimpleTestCase):
+    """D-R32-1 (a) as amended by the merged fix's refutation round 1 (F-r1-0-2): a question of the round that names no
+    line - none of its affects naming a line of the round, no line or review naming it by an id or writing it on
+    itself, so its stored lines are empty - holds every line the reader listed ready, code and diagnosis lines alike,
+    with CPT Studio's sentence: nothing says which line it concerns, as a review placed nowhere reaches every line.
+    Fails first on the merged fix F (0c8106d69), where such a question held no line (acc120's doc-3rqpn2ts round 1:
+    every line read "Ready for approval" while the question that settled D3's code was open). Nothing new is asked;
+    needs_answer and not_supported lines, the missed lines and every round coded with ICD-10 off are as before, and
+    D-R32-6 releases none of the held lines."""
+
+    QUESTION = 'Which polyp was sent in the separate jar?'
+
+    def assert_held(self, row):
+        self.assertEqual((row['status'], row.get('studio_reason')), ('needs_review', result.HELD_WHILE_AGREEING))
+        self.assertIs(row['second_check']['agrees'], True)  # the second check's own verdict, kept as written
+
+    def test_a_reader_that_asks_naming_no_line_and_leaves_every_line_ready(self):
+        # doc-3rqpn2ts round 1's shape in synthetic codes: two code lines and five diagnoses listed ready, one code line
+        # not_supported, and one reader question with an empty affects; the check agrees with every line exactly and
+        # asks nothing - every ready line goes to a person, the not_supported line stays as listed
+        diagnoses = ('K63.5', 'K57.30', 'K64.8', 'D12.5', 'Z86.010')
+        on, off = both_modes(
+            hold_reader([f.code('45385'), f.code('45380'), f.code('43239', 'not_supported')],
+                        [f.diagnosis(code) for code in diagnoses],
+                        questions=[{'id': 'Q1', 'question': self.QUESTION, 'affects': []}]),
+            hold_checker([r.review('L1'), r.review('L2', '45380'), r.review('L3', '43239', status='not_supported')],
+                         [f.dx_review(f'D{number}', code) for number, code in enumerate(diagnoses, start=1)]))
+        self.assertEqual([(question['text'], question['lines']) for question in on['questions']],
+                         [(self.QUESTION, [])])  # asked as written, naming no line
+        found = rows_by_line(on)
+        for line in ('L1', 'L2', 'D1', 'D2', 'D3', 'D4', 'D5'):
+            with self.subTest(line=line):
+                self.assert_held(found[line])
+        self.assertEqual((found['L3']['status'], found['L3'].get('studio_reason')), ('not_supported', None))
+        # release 2's reading of the same answers: the reader's statuses, no CPT Studio sentence
+        self.assertEqual([(row['status'], row.get('studio_reason')) for row in off['codes']],
+                         [('ready', None), ('ready', None), ('not_supported', None)])
+
+    def test_every_way_a_question_names_no_line_holds_the_ready_lines(self):
+        cases = (('a reader question whose affects is empty', [{'id': 'Q1', 'question': self.QUESTION, 'affects': []}],
+                  []),
+                 ('a reader question with no affects', [{'id': 'Q1', 'question': self.QUESTION}], []),
+                 ('a reader question written as plain text', [self.QUESTION], []),
+                 ('a checker question whose affects is empty', [],
+                  [{'id': 'C1', 'question': self.QUESTION, 'affects': []}]),
+                 ('a question naming a label no line has', [{'id': 'Q1', 'question': self.QUESTION, 'affects': ['D9']}],
+                  []),
+                 ('a question naming a code no line carries', [],
+                  [{'id': 'C1', 'question': self.QUESTION, 'affects': ['45380']}]))
+        for name, questions, checker_questions in cases:
+            with self.subTest(question=name):
+                on, off = both_modes(
+                    hold_reader([f.code('45385'), f.code('43239')], [f.diagnosis('K63.5'), f.diagnosis('K57.30')],
+                                questions=questions),
+                    hold_checker([r.review('L1'), r.review('L2', '43239')],
+                                 [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30')],
+                                 questions=checker_questions))
+                self.assertEqual([question['lines'] for question in on['questions']], [[]])
+                found = rows_by_line(on)
+                for line in ('L1', 'L2', 'D1', 'D2'):
+                    self.assert_held(found[line])
+                self.assertEqual([(row['status'], row.get('studio_reason')) for row in off['codes']],
+                                 [('ready', None), ('ready', None)])
+
+    def test_one_dispute_one_hold_releases_no_line_while_such_a_question_is_open(self):
+        question = {'id': 'Q1', 'question': self.QUESTION, 'affects': []}
+        found = rows_by_line(dispute(questions=[question]))
+        self.assertEqual((found['L1']['status'], found['L1'].get('studio_reason')), ('needs_review', None))
+        self.assert_held(found['D1'])
+        self.assertEqual(found['D2']['status'], 'needs_review')
+        # the control: the same round with the question naming the disputed D2 releases L1, as D-R32-6 does
+        found = rows_by_line(dispute(questions=[{**question, 'affects': ['D2']}]))
+        self.assertEqual((found['L1']['status'], found['D1']['status'], found['D2']['status']),
+                         ('ready', 'ready', 'needs_review'))
+
+    def test_lines_not_ready_and_the_missed_lines_are_untouched(self):
+        on, _off = both_modes(
+            hold_reader([f.code('45385'), f.code('43239', 'needs_answer'), f.code('45380', 'not_supported')],
+                        [f.diagnosis('K63.5', 'not_supported')],
+                        questions=[{'id': 'Q1', 'question': self.QUESTION, 'affects': []}]),
+            hold_checker([r.review('L1'), r.review('L2', '43239', status='needs_answer'),
+                          r.review('L3', '45380', status='not_supported')],
+                         [f.dx_review('D1', 'K63.5', status='not_supported')],
+                         missed=[r.missed('45378')], missed_diagnoses=[f.diagnosis('K21.9')]))
+        found = rows_by_line(on)
+        self.assert_held(found['L1'])
+        self.assertEqual([(line, found[line]['status'], found[line].get('studio_reason'))
+                          for line in ('L2', 'L3', 'D1', 'M1', 'E1')],
+                         [('L2', 'needs_answer', None), ('L3', 'not_supported', None), ('D1', 'not_supported', None),
+                          ('M1', 'needs_review', None), ('E1', 'needs_review', None)])
+
+    def test_the_control_a_round_whose_every_question_names_a_line_holds_only_those(self):
+        on, _off = both_modes(
+            hold_reader([f.code('45385'), f.code('43239')], [f.diagnosis('K63.5')],
+                        questions=[{'id': 'Q1', 'question': self.QUESTION, 'affects': ['L2']}]),
+            hold_checker([r.review('L1'), r.review('L2', '43239')]))
+        found = rows_by_line(on)
+        self.assertEqual([(line, found[line]['status']) for line in ('L1', 'L2', 'D1')],
+                         [('L1', 'ready'), ('L2', 'needs_review'), ('D1', 'ready')])
+
+
 class HoldSignalCensusTests(SimpleTestCase):
     """D-R32-1's census: each correct_* field in {absent, null, equal, equal after a lossless reading, other}, crossed
     with the verdict {agree, disagree, no clear verdict} and the status listed {ready, needs_answer, not_supported}, one

@@ -228,7 +228,8 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   otherwise `needs_review`, both reasons kept. Release 3.2 (D-R32-1), in a round coded with ICD-10 on only: a ready line
   that rule keeps also goes to `needs_review` when a review of it states another `correct_code`, `correct_units`,
   `correct_modifiers` or `correct_status` (read losslessly as the line's own field; absent, null or blank states
-  nothing) or a question of the round names it, or it or a review of it writes a question or a reference to one on
+  nothing) or a question of the round names it - or names no line at all, so it may concern any line (the merged fix's
+  refutation round 1) - or it or a review of it writes a question or a reference to one on
   itself (refutation rounds 1 and 2: a reference naming no question too), and a `not_supported` line when an agreeing
   review gives `ready` or `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds,
   and CPT Studio's sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their
