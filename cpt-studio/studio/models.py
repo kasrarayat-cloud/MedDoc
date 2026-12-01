@@ -1683,6 +1683,10 @@ class LedgerEntry(ImmutableModel):
     # a reversal's row (R4-19): the payment's or bonus's row it reverses - one-to-one, so the database holds each row
     # reversed at most once; null for every other row
     reverses = models.OneToOneField('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a reversal's row that made a bill it was on owe again after it had been paid (R4-19, the owner's D509 9): that
+    # bill pauses uploads no sooner than this row's date plus the pause days. False for every other row - a reversal
+    # of a payment on a bill still owing moves no pause day (it owed already)
+    reopens = models.BooleanField(default=False)
     # a fixed key ('' for none): a bonus's, a refund's, a credit limit's or a reversal's reason; a not-charged row's
     # ending (failed, stopped, interrupted); a method change's new method
     reason = models.CharField(max_length=32, blank=True)
@@ -1717,6 +1721,9 @@ class LedgerEntry(ImmutableModel):
             models.CheckConstraint(condition=Q(reverses__isnull=True) | Q(kind__in=['payment', 'bonus'],
                                                                          amount_cents__lt=0),
                                    name='ledger_entry_reversal'),
+            # ... and only a reversal's row on a bill reopens it
+            models.CheckConstraint(condition=Q(reopens=False) | Q(reverses__isnull=False, on_bill=True),
+                                   name='ledger_entry_reopens'),
             models.CheckConstraint(condition=Q(on_bill=False, bill_period__isnull=True)
                                    | Q(on_bill=True, bill_period__isnull=False), name='ledger_entry_bill_period'),
             models.CheckConstraint(condition=Q(actor_kind__in=['system', 'human', 'agent']),

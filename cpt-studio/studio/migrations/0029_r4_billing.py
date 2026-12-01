@@ -55,6 +55,7 @@ class Migration(migrations.Migration):
                 ('received_on', models.DateField(blank=True, null=True)),
                 ('reference', models.CharField(blank=True, max_length=60)),
                 ('limit_cents', models.BigIntegerField(blank=True, null=True)),
+                ('reopens', models.BooleanField(default=False)),
                 ('actor_id', models.UUIDField(blank=True, null=True)),
                 ('actor_kind', models.CharField(max_length=8)),
                 ('idem_key', models.CharField(max_length=120, unique=True)),
@@ -123,6 +124,10 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name='ledgerentry',
             constraint=models.CheckConstraint(condition=models.Q(('reverses__isnull', True), models.Q(('amount_cents__lt', 0), ('kind__in', ['payment', 'bonus'])), _connector='OR'), name='ledger_entry_reversal'),
+        ),
+        migrations.AddConstraint(
+            model_name='ledgerentry',
+            constraint=models.CheckConstraint(condition=models.Q(('reopens', False), models.Q(('on_bill', True), ('reverses__isnull', False)), _connector='OR'), name='ledger_entry_reopens'),
         ),
         migrations.AddConstraint(
             model_name='ledgerentry',

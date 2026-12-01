@@ -99,6 +99,8 @@ class ReversalTests(ReversalCase):
         self.assertEqual(parts_of(reversal), [
             (billing.PAYMENT, -800, True, OCTOBER, payment.parts[0].pk),
             (billing.PAYMENT, -3200, False, None, payment.parts[1].pk)])
+        # October was paid before it: its part reopens it (D509 9's mark); the balance's part reopens nothing
+        self.assertEqual([row.reopens for row in reversal.parts], [True, False])
         self.assertEqual({(row.reason, row.requested_by, row.actor_id) for row in reversal.parts},
                          {('returned_unpaid', 'Dr Synthetic, by phone', self.operator.pk)})
         self.assertFalse(reversal.replayed)
@@ -302,6 +304,33 @@ class ReopenedBillTests(ReversalCase):
             self.reverse(again)
             self.assertEqual(billing.bills(self.account())[-1].pauses_on, date(2027, 1, 24))
             self.assertIsNone(self.figs().paused)
+
+    def test_a_reversal_on_a_bill_still_owing_moves_no_pause_day_and_lifts_no_pause(self):
+        # D509 9 keeps a bill that owes AGAIN - one that had been paid - from a surprise pause; a bill that still owed
+        # was owing all along: reversing a part payment of it moves no pause day, and a pause it had reached stands (a
+        # correction never lifts it for fifteen days). Its control, a bill paid in full, is the test above
+        with now_at(2026, 10, 1, 9):
+            self.monthly()
+        with now_at(2026, 10, 10, 9):
+            for _ in range(2):
+                self.end(self.upload(), Round.DONE)  # October: $16.00
+        with now_at(2026, 11, 1, 0, 1):
+            billing.sweep()
+        with now_at(2026, 11, 10, 9):
+            part = self.pay(800)  # $8.00 of $16.00: October still owes $8.00
+        with now_at(2026, 11, 30, 0, 1):
+            self.assertEqual((billing.sweep()['bills_overdue'], self.figs().paused), (1, billing.BILL_OVERDUE))
+        with now_at(2026, 12, 5, 9):
+            preview = billing.reversal(self.account(), part)
+            reversal = self.reverse(part)
+            bill, = billing.bills(self.account())
+            self.assertEqual((reversal.reopens, bill.amount_cents - bill.paid_cents, bill.state, bill.pauses_on),
+                             (False, 1600, 'overdue', date(2026, 11, 30)))
+            self.assertEqual(preview.bills, [bill])
+            self.assertEqual(self.figs().paused, billing.BILL_OVERDUE)  # still paused: no fifteen days given
+            with self.assertRaises(billing.Refused):
+                billing.check_upload(self.membership())
+            self.assertEqual(billing.sweep()['bills_overdue'], 0)  # the same overdue, recorded once
 
     def test_a_bill_whose_own_pause_day_is_later_keeps_it(self):
         with now_at(2026, 10, 1, 9):

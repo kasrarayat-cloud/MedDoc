@@ -200,17 +200,11 @@ class PropertyTests(TestCase):
                 owed[period] += cents
         return owed
 
-    def reversed_at(self, account):
-        """{period: the newest reversal row's time on that bill} (R4-19), from the rows."""
-        found = {}
-        if account is not None:
-            for period, made in (Ledger.objects.filter(account_id=account.pk, on_bill=True, reverses__isnull=False)
-                                 .values_list('bill_period', 'created_at')):
-                found[period] = max(found.get(period, made), made)
-        return found
-
     def pause_day(self, account, period):
-        return reopened_pause(period, self.reversed_at(account).get(period))
+        """A bill's pause day: its own, or - once a reversal made it owe again after it was paid - the later of its own
+        and that reversal's date plus BILL_PAUSE_DAYS, from the sequence's own record of its reopenings (self.reopened,
+        judged before each reversal from the rows: never billing's mark)."""
+        return reopened_pause(period, self.reopened.get(period))
 
     def overdue_by_rows(self, account):
         """Whether a closed bill still owes on or after its pause day (R4-4; with a reversal's, R4-19 D509 9), from
@@ -346,8 +340,19 @@ class PropertyTests(TestCase):
         named = self.rng.choice(parts)
         reason = self.rng.choice(billing.REVERSIBLE[entry.kind])
         preview = billing.reversal(account, named)
+        # which bills it reopens, judged here before the act from the rows: a part on a bill that owed nothing (D509 9)
+        owed = self.owed_by_rows(account)
+        reopens = [bool(part.on_bill) and owed[part.bill_period] >= 0 for part in parts]
         writer = billing.reverse_payment if entry.kind == 'payment' else billing.reverse_bonus
         reversal = writer(account, entry=named, reason=reason, **self.acts())
+        self.assertEqual([row.reopens for row in reversal.parts], reopens,
+                         'REVERSAL ORACLE: a bill reopened is one the part makes owe again after it was paid')
+        for part, row, reopened in zip(parts, reversal.parts, reopens):
+            if reopened:
+                self.reopened[part.bill_period] = row.created_at
+                self.seen['reversal reopened a paid bill'] += 1
+            elif part.on_bill:
+                self.seen['reversal on a bill still owing'] += 1
         self.assertEqual([(row.kind, row.amount_cents, row.on_bill, row.bill_period, row.reverses_id)
                           for row in reversal.parts],
                          [(part.kind, -part.amount_cents, part.on_bill, part.bill_period, part.pk) for part in parts],
@@ -596,6 +601,7 @@ class PropertyTests(TestCase):
                     self.destroyed, self.done_docs = set(), set()  # documents destroyed; documents with a done round
                     # R4-19 and R4-20: the acts a reversal may name, the money the acts moved, the close
                     self.payments, self.bonuses, self.cents = [], [], collections.Counter()
+                    self.reopened = {}  # {period: when a reversal last made it owe again after it was paid}
                     self.closed_at, self.may_close, self.steps_done = None, self.rng.random() < 0.5, 0
                     try:
                         with transaction.atomic():
@@ -632,6 +638,7 @@ class PropertyTests(TestCase):
                    # release 4's lane INT (R4-19, R4-20): reversals of both kinds, a bill one reopened and a pause day
                    # it moved, the close and each of a closed practice's arms
                    ('reversal', 'payment'), ('reversal', 'bonus'), 'reversal reopened a bill',
+                   'reversal reopened a paid bill',
                    'a pause day a reversal moved', 'closed', 'closed: nothing started', 'closed: act refused',
                    'closed: payment refused', 'closed: payment recorded', 'closed: reversal'}
         self.assertEqual({key for key in reached if not self.seen[key]}, set(), dict(self.seen))
