@@ -936,14 +936,20 @@ class FragmentTests(ConsoleCase):
         text = self.page(f'/ops/encounters/{charged.pk}')
         self.assertIn(f'<tr><th>Charged to the practice</th><td>$8.00, from the balance, then refunded · '
                       f'<a href="{self.url}">Billing account</a></td></tr>', text)
-        # a monthly practice whose balance covers the price: its charge will come from the balance, and the line
-        # still says only that it is charged when the review finishes
+        # a monthly practice whose balance covers the price: its charge will come from the balance, and the line still
+        # names no destination before its charge row (round 2, BS-r2-2-2). By now the monthly document's round 1 was
+        # coded - each done() above ran the oldest round queued, its own document's coming later - and its charge row is
+        # not written, so the line says a review finished (round 5, BS-r5-0-0), never that the review is yet to finish
         FakeAccount.objects.filter(pk=account.pk).update(method=billing.MONTHLY)
         self.fake.entry(account, billing.BONUS, amount=1600, reason='goodwill')
         figures = billing.figures(account)
         self.assertGreaterEqual(figures.balance_cents - figures.held_cents, figures.price_cents)
-        self.assertEqual(billing_console.encounter_line(monthly)['text'], '$8.00, charged when the coding review finishes')
-        self.assertNotIn('bill', billing_console.encounter_line(monthly)['text'])
+        self.assertEqual(list(Round.objects.filter(encounter=monthly).values_list('number', 'state')),
+                         [(1, Round.DONE)])
+        line = billing_console.encounter_line(monthly)['text']
+        self.assertEqual(line, '$8.00: a coding review finished, and its charge is not recorded yet')
+        self.assertNotIn('bill', line)
+        self.assertNotIn('balance', line)
 
     def test_a_not_charged_row_reads_its_own_ending_first_on_the_document_line_and_the_account_page(self):
         # round 2 (BS-r2-1-3, BS-r2-2-4; NEEDS 3): lane BC writes a not-charged row's ending into its reason, so the
@@ -962,11 +968,12 @@ class FragmentTests(ConsoleCase):
         # round 4, BS-r4-2-2: a document's charge is owed from the first of its rounds written done, whatever a later
         # round did (R4-2; CONTRACT P2's charge), and lane BC holds a prepaid one's price until the settle or the sweep
         # writes the charge row (its _held_documents: any round written done, no charge row yet) - so meanwhile the line
-        # reads held (or, paid as it goes, charged when the review finishes), never "Not charged", as the account's
-        # figures hold it; the fake holds as lane BC does
+        # reads held (or, paid as it goes, its price with no destination), never "Not charged", as the account's
+        # figures hold it; the fake holds as lane BC does. Round 5, BS-r5-0-0: and it says that a review finished, never
+        # "until the coding review finishes" - no review is running, and the hold becomes the charge, never released
         account = self.account()
-        for method, words in ((billing.PREPAID, '$8.00 held until the coding review finishes'),
-                              (billing.MONTHLY, '$8.00, charged when the coding review finishes')):
+        finished = 'a coding review finished, and its charge is not recorded yet'
+        for method, words in ((billing.PREPAID, f'$8.00 held: {finished}'), (billing.MONTHLY, f'$8.00: {finished}')):
             for later in (Round.FAILED, Round.CANCELLED):
                 with self.subTest(method=method, later=later):
                     enc = self.done()
@@ -982,7 +989,7 @@ class FragmentTests(ConsoleCase):
         self.fake.not_charged(account, enc, 1, 'failed')
         r.write_round(enc, state_=Round.DONE)
         r.write_round(enc, state_=Round.FAILED)
-        self.assertEqual(billing_console.encounter_line(enc)['text'], '$8.00 held until the coding review finishes')
+        self.assertEqual(billing_console.encounter_line(enc)['text'], f'$8.00 held: {finished}')
         self.fake.charge(account, enc, round_number=2)
         self.assertEqual(billing_console.encounter_line(enc)['text'], '$8.00, from the balance')
         # the controls: a document whose only round failed is not charged, and holds nothing
@@ -992,6 +999,47 @@ class FragmentTests(ConsoleCase):
         self.fake.not_charged(account, failed, 1, 'failed')
         self.assertEqual(billing_console.encounter_line(failed)['text'], 'Not charged: the coding review could not finish')
         self.assertEqual(billing.figures(account).held_cents, 2 * 800)
+
+    def test_a_finished_review_waiting_for_its_charge_row_is_never_said_to_be_still_running(self):
+        # round 5, BS-r5-0-0: once one of a document's rounds was written done its charge is owed (R4-2) and only the
+        # row is still to come - from the settle at that round's commit or, when the settle did not run (billing off, a
+        # switch-back, a settle that failed), the next sweep or the worker's start. Meanwhile the line says that a
+        # review finished - prepaid with its price held, paid as it goes naming no destination (BS-r2-2-2) - whatever
+        # came after it: nothing ("No codes found" included), or a later round queued, running, done, failed or stopped.
+        # The design's "until the coding review finishes" (A:264) stays for a round queued or running while none was
+        # written done: round 1, or a retry or a resume after a round that did not finish
+        account = self.account()
+        finished = 'a coding review finished, and its charge is not recorded yet'
+        for method, words in ((billing.PREPAID, f'$8.00 held: {finished}'), (billing.MONTHLY, f'$8.00: {finished}')):
+            for later in (None, Round.QUEUED, Round.RUNNING, Round.DONE, Round.FAILED, Round.CANCELLED):
+                with self.subTest(method=method, later=later):
+                    enc = self.encounter()
+                    self.fake.billable(account, enc, method=method)
+                    r.write_round(enc, state_=Round.DONE)  # no codes: the page's State reads "No codes found"
+                    if later is not None:
+                        r.write_round(enc, state_=later)
+                    line = billing_console.encounter_line(enc)['text']
+                    self.assertEqual(line, words)
+                    self.assertNotIn('bill', line)  # no destination before the charge row
+                    self.assertNotIn('balance', line)
+        page = self.encounter()
+        self.fake.billable(account, page)
+        r.write_round(page, state_=Round.DONE)
+        r.write_round(page, state_=Round.FAILED)
+        self.assertIn(f'<tr><th>Charged to the practice</th><td>$8.00 held: {finished} · '
+                      f'<a href="{self.url}">Billing account</a></td></tr>', self.page(f'/ops/encounters/{page.pk}'))
+        for method, words in ((billing.PREPAID, '$8.00 held until the coding review finishes'),
+                              (billing.MONTHLY, '$8.00, charged when the coding review finishes')):
+            for states in ((Round.QUEUED,), (Round.RUNNING,), (Round.FAILED, Round.QUEUED),
+                           (Round.CANCELLED, Round.RUNNING)):
+                with self.subTest(method=method, states=states):
+                    enc = self.encounter()
+                    self.fake.billable(account, enc, method=method)
+                    for state_ in states:
+                        r.write_round(enc, state_=state_)
+                    self.assertEqual(billing_console.encounter_line(enc)['text'], words)
+        self.fake.charge(account, page, round_number=1)  # the row at last: the charge
+        self.assertEqual(billing_console.encounter_line(page)['text'], '$8.00, from the balance')
 
     def test_the_document_line_reads_of_a_round_its_state_alone(self):
         account = self.account()

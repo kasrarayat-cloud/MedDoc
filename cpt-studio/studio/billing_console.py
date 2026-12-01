@@ -144,7 +144,7 @@ EXPORT_HEADER = ('Practice', 'Practice id', 'When', 'What', 'Document', 'Who', '
 DOLLARS = re.compile(r'([0-9]{1,7})(?:\.([0-9]{2}))?')
 DAY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 CHANGES = re.compile(r'[0-9]{1,9}')  # the method form's count of changes, as the page writes it
-ROUND_RUNNING = (models.CodingRound.QUEUED, models.CodingRound.RUNNING, models.CodingRound.DONE)
+ROUND_RUNNING = (models.CodingRound.QUEUED, models.CodingRound.RUNNING)  # a review yet to finish (round 5, BS-r5-0-0)
 
 
 class Refusal(Exception):
@@ -712,12 +712,14 @@ def workspace_card(workspace):
 def encounter_line(encounter):
     """The context of the document page's "Charged to the practice" row (CONTRACT section T3), or None - nothing read -
     while billing is off; the fragment then draws nothing. One of: its charge ("$8.00, from the balance" or "on the
-    monthly bill", ", then refunded"); its price held while its review runs, or once one of its rounds was written done
-    and until its charge row is written, whatever a later round did (round 4, BS-r4-2-2) (or, for a document paid as it
-    goes, that it is charged when its review finishes - from the balance when that covers the price, else onto the bill
-    (CONTRACT P2), so no destination is named before the charge row: round 2, BS-r2-2-2, which departs from BL S8's
-    literal "charged to the bill"); why it was not charged; or that it was uploaded while billing was off (no
-    billable row)."""
+    monthly bill", ", then refunded"); once one of its rounds was written done and until its charge row is written,
+    whatever a later round did (round 4, BS-r4-2-2), that a coding review finished and its charge is not recorded yet -
+    its price held, prepaid - and never that it waits for the review to finish, which a finished review made untrue
+    (round 5, BS-r5-0-0); while a round is queued or running and none was written done, its price held until the
+    review finishes (the design's sentence, A:264) (or, for a document paid as it goes, that it is charged when its
+    review finishes - from the balance when that covers the price, else onto the bill (CONTRACT P2), so neither sentence
+    names a destination before the charge row: round 2, BS-r2-2-2, which departs from BL S8's literal "charged to the
+    bill"); why it was not charged; or that it was uploaded while billing was off (no billable row)."""
     if not billing.enabled():
         return None
     url = f'/ops/billing/{encounter.workspace_id}'
@@ -735,14 +737,19 @@ def encounter_line(encounter):
         return {'text': text, 'url': url}
     # every round's state, newest first, in one statement: a round written done owes the charge whatever a later round
     # did (R4-2; CONTRACT P2's charge), and lane BC holds a prepaid one's price until the settle or the sweep writes the
-    # charge row (its _held_documents), so the line reads held - or, paid as it goes, charged when its review finishes -
-    # never "Not charged" meanwhile (round 4, BS-r4-2-2)
+    # charge row (its _held_documents), so the line reads held - or, paid as it goes, its price - never "Not charged"
+    # meanwhile (round 4, BS-r4-2-2); and it says that a review finished, never "until the coding review finishes": no
+    # review need be running, and the hold becomes the charge, never released (round 5, BS-r5-0-0)
     states = list(models.CodingRound.objects.filter(encounter_id=encounter.pk).order_by('-number')
                   .values_list('state', flat=True))
     latest = states[0] if states else None
-    if latest in ROUND_RUNNING or models.CodingRound.DONE in states:
-        price = money(billable.price_cents)
-        text = (f'{price} held until the coding review finishes' if billable.method_at_upload == billing.PREPAID
+    price, prepaid = money(billable.price_cents), billable.method_at_upload == billing.PREPAID
+    if models.CodingRound.DONE in states:  # a review finished: its charge is owed, its row not written yet
+        text = (f'{price} held: a coding review finished, and its charge is not recorded yet' if prepaid
+                else f'{price}: a coding review finished, and its charge is not recorded yet')
+        return {'text': text, 'url': url}
+    if latest in ROUND_RUNNING:  # the design's sentence (A:264), while the review runs and none has finished
+        text = (f'{price} held until the coding review finishes' if prepaid
                 else f'{price}, charged when the coding review finishes')
         return {'text': text, 'url': url}
     newest = next((entry for entry in entries if entry.kind == billing.NOT_CHARGED), None)
