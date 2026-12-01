@@ -1106,6 +1106,53 @@ class ActTests(BillingCase):
             with self.assertRaises(ValueError):
                 shape()
 
+    def test_an_amount_not_whole_cents_is_refused_under_a_key_used_before_too(self):
+        # refutation BC-r5-0-2: the test above takes a fresh key for every case, and each keyed writer read its key's
+        # earlier act before it judged the amount - so 800.0 or Decimal('800') under the nonce of an 800 bonus was that
+        # bonus replayed, never refused 'amount' (the payment and the limit alike; the funds request never read the
+        # amount of a key used before). The shape is now judged first, beside the writers' other shape checks
+        account = billing.account_for(self.ws, create=True)
+        terms, day = dict(by=self.operator, requested_by='Dr Synthetic, by phone'), timezone.now().date()
+        bonus_nonce, limit_nonce, one_cent_limit, pay_nonce, one_cent_pay, funds_key = (str(uuid.uuid4())
+                                                                                        for _ in range(6))
+
+        def bonus(amount):
+            return billing.give_bonus(account, amount_cents=amount, reason='goodwill', note='', nonce=bonus_nonce,
+                                      **terms)
+
+        def limit(amount, nonce=limit_nonce):
+            return billing.set_credit_limit(account, limit_cents=amount, reason='closing', nonce=nonce, **terms)
+
+        def pay(amount, nonce=pay_nonce):
+            return billing.record_payment(account, amount_cents=amount, paid_by=billing.CHECK, reference='Check 1001',
+                                          received_on=day, nonce=nonce, **terms)
+
+        def funds(amount):
+            return billing.request_funds(account, amount_cents=amount, by=self.owner, client_key=funds_key)
+
+        firsts = [bonus(800), limit(4000), limit(1, one_cent_limit), pay(4000), pay(1, one_cent_pay), funds(800)]
+        self.assertEqual([row.replayed for row in firsts], [False] * 6)
+        # the controls: the same act again in whole cents is still the earlier act replayed (a funds request's key
+        # answers its request whatever whole amount comes with it: J4)
+        self.assertEqual([bonus(800).replayed, limit(4000).replayed, pay(4000).replayed, funds(800).replayed,
+                          funds(1600).replayed], [True] * 5)
+        written = (Ledger.objects.count(), models.FundsRequest.objects.count(),
+                   models.AuditEvent.objects.filter(event__startswith='billing.').count())
+        cases = [('bonus 800.0', lambda: bonus(800.0)), ("bonus Decimal('800')", lambda: bonus(Decimal('800'))),
+                 ('limit 4000.0', lambda: limit(4000.0)), ("limit Decimal('4000')", lambda: limit(Decimal('4000'))),
+                 ('limit True after 1', lambda: limit(True, one_cent_limit)),
+                 ('payment 4000.0', lambda: pay(4000.0)), ("payment Decimal('4000')", lambda: pay(Decimal('4000'))),
+                 ('payment True after 1', lambda: pay(True, one_cent_pay)),
+                 ('funds 800.0', lambda: funds(800.0)), ("funds Decimal('800')", lambda: funds(Decimal('800'))),
+                 ('funds True', lambda: funds(True)), ('funds 800.5', lambda: funds(800.5))]
+        for name, act in cases:
+            with self.subTest(case=name):  # each case its own subtest: every bad one is reported
+                with self.assertRaises(billing.ActRefused) as refused:
+                    act()
+                self.assertEqual(refused.exception.code, 'amount')
+        self.assertEqual((Ledger.objects.count(), models.FundsRequest.objects.count(),
+                          models.AuditEvent.objects.filter(event__startswith='billing.').count()), written)
+
     def test_a_nonce_already_used_for_one_act_is_refused_for_another_and_writes_nothing(self):
         # refutation BC-r1-0-5: a second payment, bonus or limit under an earlier act's nonce, with other money or
         # terms, was answered as the earlier act replayed - and the money received never entered the ledger
@@ -1966,6 +2013,11 @@ class RoundColumnsTests(BillingCase):
                 lambda: self.pay(800, account=account, funds_request=elsewhere),
                 lambda: self.bonus(800, note='x' * 201), lambda: self.bonus(800, requested_by=' '))]
             shapes.append((lambda: billing.record_billable(enc, ('not', 'an admission')), TypeError))
+            # an amount that is not whole cents, refused 'amount' beside the shape checks (refutation BC-r5-0-2)
+            shapes += [(call, billing.ActRefused) for call in (
+                lambda: self.bonus(800.0), lambda: self.pay(800.0, account=account),
+                lambda: billing.set_credit_limit(account, limit_cents=800.0, reason='closing', **self.acts()),
+                lambda: billing.request_funds(account, amount_cents=800.0, by=self.owner, client_key=uuid.uuid4()))]
             kinds = [raised(call, kind) for call, kind in shapes]
             unset = []
             for name, value, reader in (('BILLING', 'bogus', billing.mode),

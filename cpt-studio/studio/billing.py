@@ -683,7 +683,10 @@ def _closed_now(locked, encounter_id=None) -> bool:
 # wrote - or the row an earlier call with the same key wrote, marked ``replayed`` True. A rule's refusal is ActRefused
 # with one of ACT_REFUSALS; an input of the wrong shape (a key that is no UUID, a Requested by missing or too long, a
 # note too long, an unknown method or way of payment, a reference outside its form, a day received in the future) is
-# ValueError, which the caller's form check answers first.
+# ValueError, which the caller's form check answers first. An amount that is not whole cents - a float, a Decimal or a
+# boolean, whatever its value - is refused 'amount' beside those checks, before the transaction: so before a key's
+# earlier act is read, and a key used before never answers it as that act (refutation BC-r5-0-2: 800.0 under a used
+# nonce was the 800 bonus replayed); each writer's bounds are judged where they were, after its closed check.
 
 def account_for(workspace, *, create: bool = False, lock: bool = False):
     """The practice's BillingAccount, or None when it has none; ``create`` makes it under its own lock (no data
@@ -792,6 +795,8 @@ def request_funds(account, *, amount_cents: int, by, client_key) -> Any:
     idempotent by (by, client_key); ActRefused('amount') outside funds_request_bounds or not a multiple of the price,
     ('not_prepaid') for a monthly account, ('closed')."""
     key = _uuid(client_key)
+    if not _whole(amount_cents):  # whole cents, a used key too (refutation BC-r5-0-2)
+        raise ActRefused('amount')
     with transaction.atomic():
         locked = _locked(account)
         _key_locked(f'funds:{by.pk}:{key}')  # one owner's key on two practices at once (refutation BC-r4-1-1)
@@ -860,6 +865,8 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
     if not isinstance(received_on, date) or isinstance(received_on, datetime) or received_on > _utc(None).date():
         raise ValueError('The day received is a date, today or before.')
     requested_by = _requested_by(requested_by)
+    if not _whole(amount_cents):  # whole cents, a used key too (refutation BC-r5-0-2)
+        raise ActRefused('amount')
     with transaction.atomic():
         locked = _locked(account)
         _key_locked(key)  # one nonce on two practices at once (refutation BC-r4-1-1)
@@ -917,6 +924,8 @@ def give_bonus(account, *, amount_cents: int, reason: str, note: str, requested_
     if len(note) > NOTE_CHARS or any(ord(ch) < 32 or ord(ch) == 127 for ch in note):
         raise ValueError('A note is at most 200 characters.')
     requested_by = _requested_by(requested_by)
+    if not _whole(amount_cents):  # whole cents, a used key too (refutation BC-r5-0-2)
+        raise ActRefused('amount')
     with transaction.atomic():
         locked = _locked(account)
         _key_locked(key)  # one nonce on two practices at once (refutation BC-r4-1-1)
@@ -992,6 +1001,8 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
     until a payment is recorded (credit used is never capped)."""
     key = f'nonce:{_uuid(nonce)}'
     requested_by = _requested_by(requested_by)
+    if limit_cents is not None and not _whole(limit_cents):  # whole cents, a used key too (refutation BC-r5-0-2)
+        raise ActRefused('amount')
     with transaction.atomic():
         locked = _locked(account)
         _key_locked(key)  # one nonce on two practices at once (refutation BC-r4-1-1)
