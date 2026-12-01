@@ -74,7 +74,9 @@ correct_units, correct_modifiers and correct_status (a diagnosis review's correc
 losslessly as the line's own field is read, absent, null or blank stating nothing (_said) - and the round's questions.
 A ready line the rule above keeps goes to needs_review when a review of it states another value, a question of the
 round names it (_Questions.names) or names no line at all - its stored lines empty, so it may concern any line, as a
-review placed nowhere reaches every line: the merged fix's refutation round 1, F-r1-0-2 -, the line itself writes a
+review placed nowhere reaches every line: the merged fix's refutation round 1, F-r1-0-2; not one a review names by an
+id or writes on itself with one, whose lines are empty only because that review is placed nowhere and which reaches
+only what D-X-52 lets the review reach: round 2, F-r2-0-0 -, the line itself writes a
 reference that names no question - an id naming none, an item of question_ids naming nothing, a diagnosis's question
 in a shape no question has: refutation round 2, L-r2-0-0 (its own question text and question objects name it
 already) - or a review of it writes a question, or a reference to one, on itself - its own text, a question object, an
@@ -672,8 +674,13 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
         own_refs = {line['line']: line['refs'] for line in every}  # each line's own references (L-r2-0-0)
         # a question of the round that names no line (its stored lines empty): nothing says which line it concerns, so
         # it concerns every ready line, as a review placed nowhere reaches every line (D-R32-1 (a) as amended by the
-        # merged fix's refutation round 1, F-r1-0-2)
-        unnamed = any(not question['lines'] for question in out['questions'])
+        # merged fix's refutation round 1, F-r1-0-2) - but not one a review names by an id or writes on itself with
+        # one: its lines are empty then only because that review is placed nowhere, which adds no line, and the review
+        # holds what D-X-52 lets it reach, never a line of the other kind (round 2, F-r2-0-0; _questions sets
+        # review['named'] for every review in ``about``, the question it writes on itself with an id among them)
+        reviews_name = {number for review, _lines in about for number in review['named']}
+        unnamed = any(not question['lines'] and number not in reviews_name
+                      for number, question in enumerate(out['questions']))
 
         def asks(label):  # release 3.2 (D-R32-1 (a) as amended by refutation rounds 1 and 2, L-r1-0-4 and L-r2-0-0, and
             # by the merged fix's round 1, F-r1-0-2): a question of the round names no line at all; a

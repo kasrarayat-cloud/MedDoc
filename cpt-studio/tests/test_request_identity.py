@@ -590,7 +590,14 @@ RELEASE_3_BLOBS = {
     # depends on a question still open, F-r2-0-1; it only narrows the adoption; no coder request's bytes move and no pin
     # moves; the answer step's requests move only in a round whose askable question names a D line that now keeps the
     # code listed - no pinned request is such a round; it was 88e7b7a6)
-    'studio/fable/result.py': '2bd1bef5ffaf2d5ab07429d7309d02ed2f40d550',
+    # (release 3.2's merged fix, refutation round 2 repair, 2026-12-01: D-R32-1 (a) as amended again - a question a
+    # review names by an id, or writes on itself with one, is not a question that names no line even when its stored
+    # lines are empty (a review placed nowhere adds no line), so it holds no line by itself and the review holds what
+    # D-X-52 lets it reach, F-r2-0-0; it narrows round 1's hold to its words - every line it moves toward ready, F
+    # before round 1 left ready too; no coder request's bytes move and no pin moves; the answer step's requests move
+    # only in a round whose askable question names a line this releases - none can: a question naming a line holds it;
+    # it was 2bd1bef5)
+    'studio/fable/result.py': '70ca71d0466a3e896f3a36dacd9d24d00f131e50',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

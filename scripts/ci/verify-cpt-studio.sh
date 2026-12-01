@@ -553,6 +553,10 @@ release3_pins=(
   # release 3.2, the merged fix's refutation round 2 (merged/r2, F-r2-0-1): D-R32-5 (b) as amended again - a correction
   # whose review writes a question, or a reference to one, on itself is never adopted, though it says ready
   tests.test_r3_dx_job.UndecidedCorrectionTests.test_a_correction_whose_review_asks_is_not_adopted_though_it_says_ready
+  # (merged/r2, F-r2-0-0, with F-r2-1-2's pin): D-R32-1 (a) as amended again - a question a review placed nowhere
+  # names by an id, or writes on itself with one, holds no line of the other kind (D-X-52); one nothing names still
+  # holds every ready line
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_a_question_a_review_placed_nowhere_names_holds_no_line_of_the_other_kind
 )
 require_release3_pins() {  # <log>
   local pinned
