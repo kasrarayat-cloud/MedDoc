@@ -7704,3 +7704,48 @@ Unchanged: the owner's sentences, character for character; release 2's texts and
 ICD-10 off; the answer step's texts; checker_instruction_dx. Added with this amendment, tests only: the checker's
 problems block shows each problem whole inside its JSON (finding I-r2-2-0), and acceptance-r32.json stays a draft in a
 lane commit (finding I-r2-2-1).
+
+*Amended a third time 2026-12-01, by the lead's D504 (2026-12-01T09:19:54Z, after the instruction fixes' round-2
+repair; in /home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md). Recorded by the fixes' amendment
+agent for the lead, session 799ffbc5, before the change it governs. The words above are kept as written; this amends
+(a), and the first amendment's "Also not built", where it says so.*
+(a) amended. Fix 2's sentence is the owner's trimmed sentence with the two clauses his trim cut put back - a sentence
+of its own after the sentence that asks, and a clause at the end of the sentence that says what not to ask:
+"If a code, its units or modifiers, a diagnosis, or whether to bill a service depends on a fact the note leaves
+missing, unclear or contradictory, on the doctor's own judgment, or on a payer or practice rule you don't know, ask the
+doctor's office in plain words; don't decide it yourself. Once the office has answered, or has nothing to add, decide
+it yourself; don't ask it again. Don't ask about what the code set or the national edits already settle, or about a
+result not yet known." Character for character it is the _ASK of
+/home/claude/cpt-acc120-20261130/INSTRUCTION-SENTENCES-R32-AMENDED.md
+(`47f8c3e55b58472ee3dfeddfd9aa2edf1a181b1f365f137eedb453f69e3f0569`), whose _CLAIM and _DIAGNOSIS are the trimmed
+file's, unchanged. Every character of the trimmed sentence stays, in its order: the two clauses are inserted, and
+nothing else moves. It stays one module constant (_ASK) in its two places - READER_SYSTEM_DX in place of release 2's
+two ask sentences, CHECKER_SYSTEM_DX after its question rule - and in neither of release 2's texts (D-X-41). Each DX
+text grows by 126 characters and 24 words (str.split); no word is taken away.
+Provenance. Both clauses are the plan's own meaning, which the trim cut. FIX-PLAN.json fix 2 drafted them ("Leaving it
+out or taking a less specific code decides it too; do that only after the office has answered or had nothing to add."
+and "Not questions: a default the classification supplies, what the code set or the national edits say, a result not
+yet known.") and tested for them ("After the office answers 'nothing to add', the next round codes the default READY
+and does not ask again."; its Pair B, "every deciding fact stated, plus a pending result. Expect READY and no
+question."). D497's trim (INSTRUCTION-SENTENCES-TRIMMED.md, which the owner approved, D500) kept only the code set and
+the national edits; the round-1 refutation found both missing (findings I-r1-0-0 and I-r1-0-4), and the first
+amendment above recorded them as not built, needing his words. The lead restored them (D504) - the first in the words
+the round-1 verifier proposed, the second ending on the plan's own words "a result not yet known". They are the lead's
+restoration, not words the owner approved before they were built: they were shown and told to him in the turn D504
+records, and he may have either or both taken out before his second test (D504: "taken out before his test if he says
+so"). Taking one out is a text change like this one: its pins re-measured, the refutation's gate run again.
+So, from this amendment, the first amendment's "Also not built" no longer holds for these two: once the office has
+answered, or has nothing to add, the coder decides and does not ask it again - the plan's expectation for "nothing to
+add" now has a sentence behind it - and a result not yet known, such as pathology still pending, is not a question
+(the plan's Pair B). Still not built, as that amendment records: "never only among the documentation problems"; the
+plan's "Leaving it out or taking a less specific code decides it too" as a rule to ask before taking a less specific
+code; and "a default the classification supplies" among the things not asked (fix 4's sentences give the Index's
+default with no question, so doc-cf2ua489's and doc-3rqpn2ts's diagnosis rows are still not expected to flip
+from fix 2).
+Also recorded by D504: D498's last bullet (codes the payer never pays separately stay off the bill, shown as not
+supported) is superseded. As built, such a code is listed as the coding rules say - release 3's behaviour, and fix 3's
+"never by what a code pays" - as the first amendment's "Not carried" found; told to him. No text changes for it.
+Unchanged: _CLAIM and _DIAGNOSIS, character for character; release 2's texts and every request of a round coded with
+ICD-10 off; the answer step's texts; checker_instruction_dx. A third refutation round over the finished instruction
+diff - the first two amendments' deletions and this amended sentence - runs before the merge (D504; AGENTS.md: the
+adversarial pass is mandatory on the clinical generation path).
