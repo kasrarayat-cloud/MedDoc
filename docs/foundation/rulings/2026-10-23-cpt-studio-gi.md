@@ -7605,3 +7605,51 @@ overrules Fable (D306, D349). The texts' growth is measured and pinned on this b
 
 (Recorded from the plan and the trimmed sentences named above by the instruction fixes' build agent, session 799ffbc5,
 on 2026-12-01.)
+
+*Amended 2026-12-01, after the instruction fixes' round-1 refutation (its verified findings I-r1-0-0 to I-r1-2-3;
+recorded by the fixes' repair agent for the lead, session 799ffbc5, before the repair it governs).*
+(d) amended. The checker's agreement sentence loses its clause ", with the specificity its code claims":
+CHECKER_SYSTEM_DX reads "Agree with a listed diagnosis only when the treating provider states it for this encounter."
+and fix 4's sentences follow it, then its reasons to disagree, unchanged ("more specific than the document" and "less
+specific than the document when the release in force has a code for the documented detail" among them). The plan named
+that clause, with the reader's specificity sentence, as a cause of the misses fix 4 addresses (FIX-PLAN.json, class
+icd-rules, cause 1), and reconciled it only by words the owner's trim removed ("which claims nothing the document
+lacks"; "Disagree with a diagnosis that does not follow these conventions."). Kept, it told the checker to agree only
+with the specificity a code claims, right before the owner's sentence to use the Index's default, whose code can claim
+a detail the note leaves unstated (finding I-r1-0-2). Without it both reads take a diagnosis's specificity from the
+classification's conventions, as D-R32-T2 says. No word is added; the owner's sentences and the reader's text are
+unchanged; a code more or less specific than the document is still a reason to disagree; release 2's texts and every
+ICD-10-off request are unchanged.
+(b) clarified. "The reader's documentation problems as the round shows them" is the reader's documentation_problems as
+combine reads them (result._problems). The round's problems also list the JSON text of a diagnosis item that cannot be
+read; the checker's block does not carry it. The block is JSON with non-ASCII escaped, so no problem the reader writes
+starts a line of its own in the checker's text. Both are held by tests added with this amendment (findings I-r1-1-0,
+I-r1-2-0, I-r1-2-1).
+Also not built (findings I-r1-0-0, I-r1-0-1, I-r1-0-4), parts of the plan's fix 2 draft the trimmed sentence does not
+carry: "never only among the documentation problems"; "Leaving it out or taking a less specific code decides it too; do
+that only after the office has answered or had nothing to add."; and "Not questions: a default the classification
+supplies, what the code set or the national edits say, a result not yet known." (the trimmed sentence keeps the code
+set and the national edits). So, as built: no sentence of either DX text speaks to the practice's answers, and none
+releases a question once the office has answered "nothing to add" (the plan's expectation "the next round codes the
+default READY and does not ask again" has no sentence behind it; release 2's and release 3's texts had none either); no
+DX text exempts a result not yet known, such as pathology still pending (the plan's Pair B expected READY and no
+question); and a condition given with no further detail takes the Index's default with no question, even when that
+default is the unspecified code, so doc-cf2ua489's and doc-3rqpn2ts's diagnosis rows, whose acc120 keys wanted a
+specificity question, are not expected to flip from fix 2. Each needs words the owner has not approved (D497): set
+aside and told to him, not built.
+Not carried: D498's default for payer-bundled codes (finding I-r1-0-3). D498 recorded, unless the owner objects, that
+codes the payer never pays separately stay off the bill, shown as not supported with the reason, and the plan's fix 3
+draft carried it ("the payer's reporting rules, its bundling of one service into another among them"). The trimmed fix
+3 sentence the owner approved after it (D500) says "never by what a code pays", and no DX text says otherwise: as built,
+a code the document supports that the payer bundles (Medicare's bundled status; doc-xszadkvm's two rows) is listed as
+the documentation supports it, as release 3 listed it, and the plan's pending flip of doc-xszadkvm is not expected.
+Which governs is a product decision and the owner's: told to him once, before his second test is scored; carrying the
+default needs his words.
+Kept (finding I-r1-0-5): D-X-127's procedure-codes sentence ("... follows the payer's rules, and a payer-specific choice
+the document does not settle still needs an answer.") stays in both DX texts beside the ask sentence's "a payer or
+practice rule you don't know". For a payer the coder knows (Medicare, and a screening that became therapeutic) they are
+two tests: the first asks, the document never naming the payer; the second lets a known rule be applied. It stays
+because it is the other ask for a screening modifier when the payer is commercial or not given (acc120's doc-s4vdybqq,
+a fix 2 document), release 3 asked more strongly on that input and acc120's miss reviews hold no unnecessary payer
+question, and taking it out is wording the owner has not seen; his second test measures it (a question on a Medicare
+screening-to-therapeutic line is the signal).
