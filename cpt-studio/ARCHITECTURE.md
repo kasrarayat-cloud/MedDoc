@@ -227,17 +227,19 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   reviews naming that line and its code all say `agree` (at least one) and no other review names the line or its code;
   otherwise `needs_review`, both reasons kept. Release 3.2 (D-R32-1), in a round coded with ICD-10 on only: a ready line
   that rule keeps also goes to `needs_review` when a review of it states another `correct_code`, `correct_units`,
-  `correct_modifiers` or `correct_status` (read losslessly as the line's own field; absent, null or blank states nothing)
-  or a question of the round names it, or a review of it writes a question or a reference to one on itself (refutation
-  round 1), and a `not_supported` line when an agreeing review gives `ready` or
-  `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds, and CPT Studio's
-  sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their diagnosis
-  sections read exactly, no diagnosis review unplaced): a ready line held only by a disagreement that changes none of
-  its `correct_*` fields and whose pointers differ only by leaving out or adding diagnoses the same check disputes (the
-  rest in the same order, the check's list not empty, the primaries equal or the reader's a disputed one the check
-  leaves out) is ready again - a disputed diagnosis counts only while a person must still decide it
-  (`needs_review`, and a decision can be recorded on it; refutation round 1), so it stays with a person; a line any
-  review of which asks a question is never released; and the line's second check keeps the disagreement as written. A review that names no line, an unknown line, or a line with another code
+  `correct_modifiers` or `correct_status` (read losslessly as the line's own field; absent, null or blank states
+  nothing) or a question of the round names it, or it or a review of it writes a question or a reference to one on
+  itself (refutation rounds 1 and 2: a reference naming no question too), and a `not_supported` line when an agreeing
+  review gives `ready` or `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds,
+  and CPT Studio's sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their
+  diagnosis sections read exactly, no diagnosis review unplaced): a ready line held only by a disagreement that changes
+  none of its `correct_*` fields and whose pointers differ only by leaving out or adding diagnoses the same check
+  disputes (the reader's naming only its own `D` lines, the rest in the same order, the check's list not empty, the
+  primaries equal or the reader's a disputed one the check leaves out; refutation round 2) is ready again - a disputed
+  diagnosis counts only while a person must still decide it (`needs_review`, and a decision can be recorded on it;
+  refutation round 1), so it stays with a person; a line that asks a question itself, or any review of which does, is
+  never released; and the line's second check keeps the disagreement as written. A review that names no line, an unknown
+  line, or a line with another code
   is kept for the operator, shown to the customer as a note on the encounter with its reason, and sends every line it
   names, or whose code it carries, to `needs_review` - or every line of the round when it reaches none that way: the
   code never picks a line for it. A verdict that is neither exactly `agree` nor exactly `disagree` is no clear verdict,
