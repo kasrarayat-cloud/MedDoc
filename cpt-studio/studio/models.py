@@ -1662,13 +1662,15 @@ LEDGER_KINDS = ('document_charge', 'not_charged', 'payment', 'bonus', 'refund', 
 
 
 class LedgerEntry(ImmutableModel):
-    """One row of a practice's account activity, append-only (a correction is a new row - though no act yet writes one
-    that reverses a payment or a bonus: a reversal is the lead's to rule, refutation BC-r1-0-6). balance = the sum of
-    the amounts not on a bill; a bill = the sum of the amounts on it (its charges negative, its refunds and the payments
-    against it positive). ``idem_key`` makes every writer idempotent: charge:<encounter>,
-    nocharge:<encounter>:<round>[:failed] (a failed round's row beside its first stop's or interruption's),
-    refund:<charge row>[:balance], request:<funds request>, nonce:<form nonce>[:<n>] - one row per key, ever. The round
-    is its number, never a foreign key (a destroyed document's rounds are deleted; its rows stay)."""
+    """One row of a practice's account activity, append-only: a correction is a new row - an operator's reversal of a
+    recorded payment or a bonus (the lead's R4-19, the owner's D509) is one row a part of the act it reverses, of the
+    act's own kind with the part's amount negated and its bill, naming the part in ``reverses`` (each row reversed at
+    most once: the column is unique). balance = the sum of the amounts not on a bill; a bill = the sum of the amounts on
+    it (its charges negative, its refunds and the payments against it positive, a payment's reversal negative again).
+    ``idem_key`` makes every writer idempotent: charge:<encounter>, nocharge:<encounter>:<round>[:failed] (a failed
+    round's row beside its first stop's or interruption's), refund:<charge row>[:balance], request:<funds request>,
+    nonce:<form nonce>[:<n>] (a payment's, a bonus's, a credit limit's, a method change's and a reversal's) - one row per
+    key, ever. The round is its number, never a foreign key (a destroyed document's rounds are deleted; its rows stay)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='ledger')
     kind = models.CharField(max_length=24)  # LEDGER_KINDS
@@ -1678,8 +1680,11 @@ class LedgerEntry(ImmutableModel):
     encounter = models.ForeignKey(Encounter, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
     round_number = models.PositiveIntegerField(null=True, blank=True)
     refund_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
-    # a fixed key ('' for none): a bonus's, a refund's or a credit limit's reason; a not-charged row's ending (failed,
-    # stopped, interrupted); a method change's new method
+    # a reversal's row (R4-19): the payment's or bonus's row it reverses - one-to-one, so the database holds each row
+    # reversed at most once; null for every other row
+    reverses = models.OneToOneField('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a fixed key ('' for none): a bonus's, a refund's, a credit limit's or a reversal's reason; a not-charged row's
+    # ending (failed, stopped, interrupted); a method change's new method
     reason = models.CharField(max_length=32, blank=True)
     note = models.CharField(max_length=200, blank=True)  # a bonus's note, which the practice reads
     requested_by = models.CharField(max_length=120, blank=True)  # who at the practice asked: the console's alone
@@ -1703,9 +1708,15 @@ class LedgerEntry(ImmutableModel):
             models.CheckConstraint(
                 condition=(Q(kind='document_charge', amount_cents__lt=0)
                            | Q(kind__in=['payment', 'bonus', 'refund'], amount_cents__gt=0)
+                           # a reversal (R4-19): a payment or a bonus below zero only as the reversal of a row
+                           | Q(kind__in=['payment', 'bonus'], amount_cents__lt=0, reverses__isnull=False)
                            | Q(kind__in=['not_charged', 'method_changed', 'funds_requested', 'credit_limit_changed'],
                                amount_cents=0)),
                 name='ledger_entry_amount_sign'),
+            # ... and a row names one it reverses only as a payment or a bonus below zero
+            models.CheckConstraint(condition=Q(reverses__isnull=True) | Q(kind__in=['payment', 'bonus'],
+                                                                         amount_cents__lt=0),
+                                   name='ledger_entry_reversal'),
             models.CheckConstraint(condition=Q(on_bill=False, bill_period__isnull=True)
                                    | Q(on_bill=True, bill_period__isnull=False), name='ledger_entry_bill_period'),
             models.CheckConstraint(condition=Q(actor_kind__in=['system', 'human', 'agent']),

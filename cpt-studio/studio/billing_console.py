@@ -138,6 +138,10 @@ ERRORS = {
     'form': 'This form is out of date. Reload the page and try again.',
     'reused': 'This form was already sent, so nothing more was done. The page shows the account as it is now.',
     'refused': 'That could not be done. Reload the page and try again.',
+    # R4-19: a reversal's own refusals (lane BC's codes, judged under the account's lock)
+    'reversed': 'That payment or bonus was already reversed, so nothing more was done.',
+    'not_reversible': ('Only a recorded payment or bonus of this practice can be reversed - never a charge, a refund, '
+                       'a hold or a reversal - and a payment by the payment form, a bonus by the bonus form.'),
 }
 EXPORT_HEADER = ('Practice', 'Practice id', 'When', 'What', 'Document', 'Who', 'Amount', 'On the monthly bill',
                  'Balance after', 'Requested by')

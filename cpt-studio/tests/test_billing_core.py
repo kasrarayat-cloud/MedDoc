@@ -2163,6 +2163,81 @@ class RoundColumnsTests(BillingCase):
         self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
 
 
+    def test_the_reversals_and_a_closed_practices_money_run_under_the_recorders_too(self):
+        """Release 4's lane INT (the lead's R4-19 and R4-20): billing's new public functions - reversal (the reverse
+        form's preview), reverse_payment, reverse_bonus and owed_cents - with their replay, refusals and malformed
+        input, a closed practice's payment within and beyond what it owes and its refunds after and before its close,
+        and the sweep's overdue record of a bill a reversal reopened, each inside the windows: no statement reads a
+        round's content or writes a round, a job or a document, and the overdue record's own read of billing's
+        billing.bill_overdue rows adds only their time (a record made before the reopening reversal is the earlier
+        overdue's)."""
+        named, written, own = {table: set() for table in self.ALLOWED}, set(), set()
+        read = self.windowed(named, written, own)
+
+        def refused(call, kind=billing.ActRefused):
+            with self.assertRaises(kind) as caught:
+                read(call)
+            return caught.exception
+
+        with now_at(2026, 10, 1, 9):
+            account = self.monthly()
+        with now_at(2026, 10, 10, 9):
+            early = self.upload()
+            self.round(early, 1, Round.DONE)
+            read(lambda: billing.settle_soon(early.pk))  # October's bill: $8.00
+        with now_at(2026, 11, 1, 0, 1):
+            read(billing.sweep)  # October closes
+        with now_at(2026, 11, 10, 9):
+            payment = read(lambda: self.pay(4000, account=account))  # October's $8.00, then $32.00 into the balance
+            bonus = read(lambda: self.bonus(1600))
+            preview = read(lambda: billing.reversal(account, payment.parts[1]))
+            owed = read(lambda: billing.owed_cents(account))
+        with now_at(2026, 12, 20, 9):
+            acts = self.acts()
+            first = read(lambda: billing.reverse_payment(account, entry=payment, reason='returned_unpaid', **acts))
+            replayed = read(lambda: billing.reverse_payment(account, entry=payment, reason='returned_unpaid',
+                                                            **acts)).replayed
+            read(lambda: billing.reverse_bonus(account, entry=bonus, reason='entered_in_error', **self.acts()))
+            codes = [refused(call).code for call in (
+                lambda: billing.reverse_payment(account, entry=payment, reason='entered_in_error', **self.acts()),
+                lambda: billing.reverse_payment(account, entry=first, reason='entered_in_error', **self.acts()),
+                lambda: billing.reverse_bonus(account, entry=payment, reason='entered_in_error', **self.acts()),
+                lambda: billing.reverse_payment(account, entry=Ledger.objects.get(encounter=early).pk,
+                                                reason='entered_in_error', **self.acts()))]
+            nothing = read(lambda: (billing.reversal(account, payment), billing.reversal(account, 'not-an-id'),
+                                    billing.reversal(None, payment), billing.owed_cents(None)))
+            another = str(refused(lambda: billing.reverse_bonus(account, entry=bonus, reason='entered_in_error', **acts),
+                                  ValueError))
+            refused(lambda: billing.reverse_bonus(account, entry='not-an-id', reason='entered_in_error', **self.acts()),
+                    ValueError)
+        with now_at(2026, 12, 21, 9):
+            running = self.upload()  # a review running at the close
+        with now_at(2027, 1, 4, 0, 1):
+            overdue = [read(billing.sweep)['bills_overdue'] for _ in range(2)]  # October, on its reopened pause day
+            models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+        with now_at(2027, 1, 4, 9):
+            self.round(running, 1, Round.DONE)
+            read(lambda: billing.settle_soon(running.pk))  # charged after the close, onto January's bill
+            closed = [refused(call).code for call in (
+                lambda: self.pay(2400, account=account), lambda: self.bonus(800),
+                lambda: billing.refund_document(account, entry=Ledger.objects.get(encounter=early,
+                                                                                  kind=billing.DOCUMENT_CHARGE),
+                                                reason='review_failed', **self.acts()))]
+            paid = read(lambda: self.pay(1600, account=account))
+            refund = read(lambda: billing.refund_document(account, entry=Ledger.objects.get(
+                encounter=running, kind=billing.DOCUMENT_CHARGE), reason='review_failed', **self.acts()))
+        self.assertEqual((preview.amount_cents, owed, replayed, codes, nothing, another),
+                         (4000, 0, True, ['reversed', 'not_reversible', 'not_reversible', 'not_reversible'],
+                          (None, None, None, 0), 'That key names another act.'))
+        self.assertEqual((overdue, closed), ([1, 0], ['closed', 'closed', 'closed']))
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in paid.parts],
+                         [(800, date(2026, 10, 1)), (800, date(2027, 1, 1))])
+        self.assertEqual(refund.amount_cents, 800)
+        self.assertEqual(own, self.OWN_COLUMNS | {'created_at'})  # the reopened bill's record read its time
+        self.within(named)
+        self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
+
+
 # --- the real pipeline (studio.intake, studio.jobs, studio.api) ----------------------------------------------------------
 
 @override_settings(BILLING='enforce')

@@ -83,9 +83,22 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   it (CONTRACT P2) - so a practice may be paused bill_overdue while its balance holds what that bill owes, until the
   payment is recorded (R4-4); the balance then pays its next documents first (refutation BC-r5-1-1; NEEDS 2.9, the
   lead's to keep or change).
-- **Paused**: a bill closed, unpaid, from its pause day (any method), or a prepaid account whose available is below the
-  price. Under enforce an upload is refused while paused. A restart of a document not yet charged (none of its rounds
-  written done) is judged by the rules of its own method at its stored price and without its own hold: refused while a
+- **A reversal** (the lead's R4-19, with the owner's D509): an operator reverses one recorded payment (all its parts)
+  or one bonus, in full, at most once, with a reason its kind allows - one reversal row a part, the part's amount
+  negated on the part's own bill or in the balance, naming the part (LedgerEntry.reverses, unique): a bill it paid owes
+  again, credit it repaid is in use again, a bonus is taken back even if spent. What was paid in total (the credit
+  tier) is the payment rows' sum, so a reversed payment counts nothing. A bill a reversal made owe again pauses uploads
+  from the later of its own pause day and the newest reversal's date plus BILL_PAUSE_DAYS; its due day is unchanged. A
+  reversal is never itself reversed (a mistaken one is corrected by recording the payment again), and a charge, a
+  refund or any other row is never reversed. reversal() is the reverse form's preview of all of it.
+- **A closed practice's money** (the lead's R4-20, amending CONTRACT P2's "changes by no act"): its payment is recorded
+  up to what it still owes (its balance below zero and its bills still owed) and refused 'closed' beyond; a charge
+  written after its close is refundable, any other refused 'closed'; its payments and bonuses are reversible; a bonus,
+  a credit limit, a funds request and a method change stay refused 'closed', and the coding path starts nothing for it.
+- **Paused**: a bill closed, unpaid, from its pause day (any method) - any such bill, since a reversal can move an
+  older bill's day past a newer one's - or a prepaid account whose available is below the price. Under enforce an
+  upload is refused while paused. A restart of a document not yet charged (none of its rounds written done) is
+  judged by the rules of its own method at its stored price and without its own hold: refused while a
   bill is overdue (either method), and a prepaid document's while what is available, its own hold aside, is below its
   stored price - which may refuse it while uploads are open (a prepaid document after a switch to pay as you go, or a
   price change), with its own sentence, RESTART_PREPAID_SHORT, and code 'funds', and may admit it while uploads are
@@ -103,8 +116,10 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   or the settle (logged; the sweep settles it, a destroyed document from its kept audit row). The six writers (an
   operator's or an owner's act) read a practice found open again under its row's lock, taken after the account's -
   FOR NO KEY UPDATE, a refund its charge's encounter first (_closed_now) - so an act and the practice's close are
-  ordered (refutation BC-r3-1-0). The settle of a charged document, and the restart guard of a document charged or
-  written done, take no lock at all (refutation BC-r4-1-0): only such a document has a report to make, whose row
+  ordered (refutation BC-r3-1-0); a practice found closed by the plain read is closed for good (closed_at is set
+  once), so an act R4-20 allows it takes no practice or encounter row lock, and a reversal reads no closed_at at all.
+  The settle of a charged document, and the restart guard of a document charged or written done, take no lock
+  at all (refutation BC-r4-1-0): only such a document has a report to make, whose row
   studio.exports.create holds across the render, and the account held while waiting on that row held every upload,
   restart, act and settle of the practice for the render (release 1's UP-4).
 
@@ -143,9 +158,9 @@ from datetime import date, datetime, time as dt_time, timedelta, timezone as dt_
 from typing import Any, NamedTuple, Optional
 
 from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import connection, transaction
-from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, Exists, Max, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 
 from . import audit, models
@@ -360,8 +375,20 @@ REFUND_REASONS = {'review_failed': 'A coding review failed or was wrong', 'servi
                   'uploaded_by_mistake': 'The practice uploaded it by mistake'}
 CREDIT_LIMIT_REASONS = {'practice_asked': 'The practice asked for it', 'payment_history': 'Its payment history',
                         'late_payments': 'Its payments were late', 'closing': 'The practice is closing'}
-# Why an act's rule refused it (ActRefused.code); lane BS answers each with its own sentence
-ACT_REFUSALS = ('closed', 'amount', 'reason', 'same_method', 'not_charged', 'refunded', 'bill_paid', 'not_prepaid')
+# An operator's reversal of one recorded payment or one bonus, in full (the lead's R4-19, with the owner's D509): its
+# fixed reasons and their words, and the reasons each kind may be reversed for - a payment entered in error (a wrong
+# amount, a repeat entry, the wrong practice) or returned unpaid (a bounced check, a returned transfer); a bonus entered
+# in error only. One audit event an act, by the kind it reverses
+ENTERED_IN_ERROR, RETURNED_UNPAID = 'entered_in_error', 'returned_unpaid'
+REVERSAL_REASONS = {ENTERED_IN_ERROR: 'Entered in error',
+                    RETURNED_UNPAID: 'Returned unpaid (the check or transfer did not clear)'}
+REVERSIBLE = {PAYMENT: (ENTERED_IN_ERROR, RETURNED_UNPAID), BONUS: (ENTERED_IN_ERROR,)}
+REVERSED_EVENTS = {PAYMENT: 'billing.payment_reversed', BONUS: 'billing.bonus_reversed'}
+# Why an act's rule refused it (ActRefused.code); lane BS answers each with its own sentence. 'reversed': a payment or
+# bonus reversed already; 'not_reversible': no recorded payment or bonus of the practice (a charge, a refund, any other
+# row, a reversal itself, another practice's or none) - R4-19
+ACT_REFUSALS = ('closed', 'amount', 'reason', 'same_method', 'not_charged', 'refunded', 'bill_paid', 'not_prepaid',
+                'reversed', 'not_reversible')
 
 
 class ActRefused(Exception):
@@ -378,7 +405,9 @@ class ActRefused(Exception):
 class Bill(NamedTuple):
     """One monthly bill as both pages read it (CONTRACT J2's bill): its period (the month's first day), the documents
     and amount on it, what was paid against it, its state (open while its month runs; due once closed and unpaid; overdue
-    from its pause day; paid once what was paid covers it), its due day and its pause day."""
+    from its pause day; paid once what was paid covers it), its due day and its pause day - for a bill a reversal made
+    owe again, the later of its own and the newest such reversal's date plus BILL_PAUSE_DAYS (R4-19, D509 9: no
+    surprise pause; its due day is unchanged)."""
     period: date
     documents: int
     amount_cents: int
@@ -407,6 +436,22 @@ class Figures(NamedTuple):
     open_bill: Optional[Bill]
     unpaid_bill: Optional[Bill]
     paid_total_cents: int
+
+
+class Reversal(NamedTuple):
+    """What reversing a recorded payment or a bonus would do (R4-19, D509 7: the reverse form shows it before the act):
+    its kind, the act's first row, its whole amount, its rows (each part with its cents and its bill, or the balance),
+    the reasons its kind allows, the practice's Figures now and once it is reversed, and each bill it makes owe again as
+    that bill will then read (owed again, its pause day moved to no sooner than the reversal's date plus the pause
+    days)."""
+    kind: str
+    entry: Any
+    amount_cents: int
+    parts: list
+    reasons: tuple
+    before: Figures
+    after: Figures
+    bills: list
 
 # --- lane BC's internals ---------------------------------------------------------------------------------------------
 
@@ -526,17 +571,20 @@ def _replayed(idem_key: str, account, kind: str, **act):
 
 
 def _ledger_groups(account_id, *, held: bool = False) -> list:
-    """One statement: the account's ledger summed by (on a bill, the bill's month) - each group's total, its payments,
-    its charges' stored prices and the stored prices of the charges its refund rows refund, and its charge and refund
-    rows counted; with ``held``, each group also carries the account's hold ('held'), read in this same statement - one
-    snapshot, so a charge committed between two reads is never counted both held and charged, nor neither
-    (refutation BC-r1-1-2)."""
+    """One statement: the account's ledger summed by (on a bill, the bill's month) - each group's total, its payments
+    (a reversed payment's reversal rows among them, below zero: what was paid is net of reversals, R4-19), its charges'
+    stored prices and the stored prices of the charges its refund rows refund, its charge and refund rows counted, and
+    the time of its newest reversal row ('reopened': a bill a reversal made owe again pauses no sooner than that day plus
+    the pause days, D509 9); with ``held``, each group also carries the account's hold ('held'), read in this same
+    statement - one snapshot, so a charge committed between two reads is never counted both held and charged, nor
+    neither (refutation BC-r1-1-2)."""
     query = (models.LedgerEntry.objects.filter(account_id=account_id).order_by().values('on_bill', 'bill_period')
              .annotate(total=Sum('amount_cents'), paid=Sum('amount_cents', filter=Q(kind=PAYMENT)),
                        charged=Sum('amount_cents', filter=Q(kind=DOCUMENT_CHARGE)),
                        refunded=Sum('refund_of__amount_cents', filter=Q(kind=REFUND)),
                        charges=Count('id', filter=Q(kind=DOCUMENT_CHARGE)),
-                       refunds=Count('id', filter=Q(kind=REFUND))))
+                       refunds=Count('id', filter=Q(kind=REFUND)),
+                       reopened=Max('created_at', filter=Q(reverses__isnull=False))))
     if held:
         query = query.annotate(held=Subquery(_held_documents(account_id).order_by().values('account_id')
                                              .annotate(total=Sum('price_cents')).values('total')))
@@ -579,10 +627,22 @@ def _held_with(groups, held_before: int) -> int:
     return (groups[0]['held'] or 0) if groups else held_before
 
 
-def _bill(period: date, documents: int, amount: int, paid: int, now: datetime) -> Bill:
+def _pauses_on(period: date, reopened: Optional[datetime] = None) -> date:
+    """The day an unpaid bill of ``period`` pauses uploads: its own (bill_pauses_on), or - when a reversal made it owe
+    again, the newest at ``reopened`` - the later of its own and that reversal's date (UTC) plus BILL_PAUSE_DAYS (the
+    owner's D509, 9: a bill that owes again because of a reversal does not pause uploads sooner; its due day is
+    unchanged)."""
+    pauses = bill_pauses_on(period)
+    if reopened is not None:
+        pauses = max(pauses, _utc(reopened).date() + timedelta(days=bill_pause_days()))
+    return pauses
+
+
+def _bill(period: date, documents: int, amount: int, paid: int, now: datetime,
+          reopened: Optional[datetime] = None) -> Bill:
     """A bill's state at ``now``: open while its month runs; then paid once what was paid covers it; else overdue from
-    its pause day; else due."""
-    due, pauses = bill_due_on(period), bill_pauses_on(period)
+    its pause day (_pauses_on: a reversal's ``reopened`` may move it later); else due."""
+    due, pauses = bill_due_on(period), _pauses_on(period, reopened)
     if now < bill_closes_at(period):
         state = 'open'
     elif paid >= amount:
@@ -605,7 +665,7 @@ def _bills_of(groups, now) -> dict:
         if group['on_bill']:
             asked = (group['refunded'] or 0) - (group['charged'] or 0)
             found[group['bill_period']] = _bill(group['bill_period'], group['charges'] - group['refunds'],
-                                                asked, asked + (group['total'] or 0), now)
+                                                asked, asked + (group['total'] or 0), now, group.get('reopened'))
     return found
 
 
@@ -627,9 +687,13 @@ def _figures(account, groups, held: int, now: datetime) -> Figures:
         open_bill = _bill(current, 0, 0, 0, now)
     unpaid = sorted((bill for period, bill in found.items() if period < current and bill.paid_cents < bill.amount_cents),
                     key=lambda bill: bill.period)
-    unpaid_bill = unpaid[0] if unpaid else None
+    # any closed bill still owing past its pause day pauses uploads - with a reversal (R4-19, D509 9) an older bill can
+    # pause later than a newer one, so the oldest unpaid bill no longer stands for them all; the bill named is the oldest
+    # past its pause day, else the oldest unpaid (CONTRACT J1's, whenever no reversal moved a pause day)
+    overdue = [bill for bill in unpaid if now.date() >= bill.pauses_on]
+    unpaid_bill = overdue[0] if overdue else unpaid[0] if unpaid else None
     paused = None
-    if unpaid_bill is not None and now.date() >= unpaid_bill.pauses_on:
+    if overdue:
         paused = BILL_OVERDUE
     elif method == PREPAID and available < price:
         paused = NO_FUNDS
@@ -648,6 +712,14 @@ def _owed(groups) -> list:
     first."""
     return sorted((group['bill_period'], -(group['total'] or 0)) for group in groups
                   if group['on_bill'] and (group['total'] or 0) < 0)
+
+
+def _owes(groups) -> int:
+    """What the practice still owes, from its ledger groups: its balance below zero (credit in use, either method) and
+    every bill's amount still owed, the current month's included - the most a closed practice's payment may be (R4-20).
+    A hold is not owed yet."""
+    balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
+    return max(0, -balance) + sum(owed for _period, owed in _owed(groups))
 
 
 def _outstanding(account_id) -> list:
@@ -747,10 +819,10 @@ def _with_document(query, keep=DOCUMENT_COLUMNS):
 
 
 def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PAGE) -> tuple:
-    """(one page of the account's ledger, newest first - LedgerEntry rows with the funds request and the encounter
-    loaded, of the encounter only PAGE_DOCUMENT_COLUMNS, each with ``balance_after_cents``: the balance once that row
-    was written - and the cursor of the next page or None); ``before`` is a cursor this function gave (studio.paging's
-    form): an unreadable one reads nothing."""
+    """(one page of the account's ledger, newest first - LedgerEntry rows with the funds request, the row a reversal
+    reverses and the encounter loaded, of the encounter only PAGE_DOCUMENT_COLUMNS, each with ``balance_after_cents``:
+    the balance once that row was written - and the cursor of the next page or None); ``before`` is a cursor this
+    function gave (studio.paging's form): an unreadable one reads nothing."""
     from . import paging  # here: the import list at the top is the contract's
 
     if not (_whole(limit, least=1) and limit <= 200):
@@ -758,7 +830,7 @@ def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PA
     if _new(account):
         return [], None
     query = _with_document(models.LedgerEntry.objects.filter(account_id=account.pk),
-                           PAGE_DOCUMENT_COLUMNS).select_related('funds_request')
+                           PAGE_DOCUMENT_COLUMNS).select_related('funds_request', 'reverses')
     query, _ = paging.older_than(query, before)
     if query is None:
         return [], None
@@ -784,12 +856,28 @@ def bills(account, *, limit: int = 12, now: Optional[datetime] = None) -> list:
     return [found[period] for period in sorted(found, reverse=True)][:limit]
 
 
+def _standing_payments():
+    """The payment rows that stand: recorded payments (no reversal row) that no reversal reverses (R4-19)."""
+    reversed_rows = models.LedgerEntry.objects.filter(reverses_id=OuterRef('pk'))
+    return models.LedgerEntry.objects.filter(kind=PAYMENT, reverses__isnull=True).filter(~Exists(reversed_rows))
+
+
+def owed_cents(account) -> int:
+    """What the practice still owes: its balance below zero and every bill's amount still owed (the current month's
+    included) - in one statement. The most a closed practice's payment may be (R4-20); 0 for a practice with no
+    account."""
+    if _new(account):
+        return 0
+    return _owes(_ledger_groups(account.pk))
+
+
 def funds_requests(account, *, limit: int = 10) -> list:
     """The account's requests to add funds, newest first (FundsRequest rows; ``requested_by_id`` the member), each
-    with ``answered``: whether a payment was recorded naming it."""
+    with ``answered``: whether a payment recorded naming it stands - one reversed answers it no more (R4-19: a bounced
+    check, or a payment entered in error, paid nothing), so the request can be answered again."""
     if _new(account):
         return []
-    answered = models.LedgerEntry.objects.filter(kind=PAYMENT, funds_request_id=OuterRef('pk'))
+    answered = _standing_payments().filter(funds_request_id=OuterRef('pk'))
     return list(models.FundsRequest.objects.filter(account_id=account.pk)
                 .annotate(answered=Exists(answered)).order_by('-created_at', '-id')[:limit])
 
@@ -859,7 +947,9 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
     account's bills still owed, oldest first (the current month's included), up to what each owes, and the rest into
     the balance - one payment row a part (the balance's parts as one row, after the bills'), the first keyed by the
     nonce. It may name the funds request it answers. Answers the first row (``parts``: every row it wrote).
-    ActRefused('amount'), ('closed')."""
+    ActRefused('amount'); ('closed') for a closed practice's payment beyond what it still owes - its balance below zero
+    and its bills still owed (R4-20: a closed practice's payment of what it owes is recorded; its positive balance stays
+    BL O8's open question, so no payment adds to it)."""
     key = f'nonce:{_uuid(nonce)}'
     if paid_by not in PAID_BY:
         raise ValueError('A payment is received by bank transfer or check.')
@@ -883,13 +973,16 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
             if sum(part.amount_cents for part in earlier.parts) != amount_cents:  # its first row is one part only
                 raise ValueError('That key names another act.')
             return earlier
-        if _closed(locked) or _closed_now(locked):
-            raise ActRefused('closed')
+        # a practice found closed by the plain read is closed for good (closed_at is set once): no row lock is taken
+        # for it; one found open is read again under its row's lock (refutation BC-r3-1-0)
+        closed = _closed(locked) or _closed_now(locked)
         if not (_whole(amount_cents, least=1) and amount_cents <= PAYMENT_MAX_CENTS):
             raise ActRefused('amount')
         if funds_request is not None and funds_request.account_id != locked.pk:
             raise ValueError('The funds request is another practice\'s.')
         groups = _ledger_groups(locked.pk)
+        if closed and amount_cents > _owes(groups):  # R4-20: what a closed practice owes, and no more
+            raise ActRefused('closed')
         balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
         # R4-3: the next payment repays the credit in use first - the balance below zero, for either method (a hold is
         # not owed yet); then the bills still owed, oldest first; the rest into the balance (refutation BC-r1-0-1: a
@@ -956,7 +1049,9 @@ def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce
     price back, once per charge - off the charge's bill up to what that bill still owes, the rest (all of it, for a
     charge from the balance or a bill already paid) into the balance; a refund row a part, the first keyed
     refund:<charge>. The same refund posted again (the same operator, reason and Requested by) answers the first row;
-    any other is ActRefused('refunded'). ActRefused('not_charged'), ('reason'), ('closed')."""
+    any other is ActRefused('refunded'). ActRefused('not_charged'), ('reason'), ('closed') - for a closed practice, any
+    charge but one written after its close (R4-20: a review already running at the close finishes and is charged, and
+    that charge is refundable)."""
     _uuid(nonce)  # its form: a refund is keyed by its charge, once
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
@@ -974,7 +1069,11 @@ def refund_document(account, *, entry, reason: str, requested_by: str, by, nonce
                                        key=lambda row: row.idem_key != f'refund:{charge.pk}')  # in the order written
                 return earlier
             raise ActRefused('refunded')
-        if _closed(locked) or _closed_now(locked, charge.encounter_id):
+        # a practice found closed by the plain read is closed for good: no row lock for it (and so none a whole-
+        # practice destruction, holding the practice and then its documents, could meet); one found open is read again
+        # under its charge's encounter's and its own row's locks (refutation BC-r3-1-0)
+        if (_closed(locked) or _closed_now(locked, charge.encounter_id)) and not (
+                charge.created_at > locked.practice.closed_at):
             raise ActRefused('closed')
         if reason not in REFUND_REASONS:
             raise ActRefused('reason')
@@ -1032,6 +1131,134 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
     _refresh_instance(account, locked)
     entry.replayed = False
     return entry
+
+
+# --- an operator's reversal of a recorded payment or a bonus (the lead's R4-19, with the owner's D509) ----------------
+
+NONCE_KEY_CHARS = len('nonce:') + 36  # a form nonce's key: 'nonce:' and a UUID's canonical text
+
+
+def _row_of(account_id, entry):
+    """The ledger row ``entry`` (a LedgerEntry or its id) names in the account, or None; ValueError when it is no id."""
+    try:
+        return models.LedgerEntry.objects.filter(pk=getattr(entry, 'pk', entry), account_id=account_id).first()
+    except (ValidationError, ValueError, TypeError):
+        raise ValueError('An entry is a ledger row or its id.') from None
+
+
+def _reversible(row) -> bool:
+    """Whether ``row`` is a recorded payment or bonus - never a reversal row, a charge, a refund or any other row."""
+    return row is not None and row.kind in REVERSIBLE and row.reverses_id is None and row.amount_cents > 0
+
+
+def _act_rows(account_id, row) -> list:
+    """The rows of the act ``row`` is a part of, in the order they were written: a payment's every part - its nonce's
+    key (nonce:<n>), then nonce:<n>:2, nonce:<n>:3 ... (record_payment) - and a bonus's one row."""
+    key = row.idem_key[:NONCE_KEY_CHARS]
+    if row.kind != PAYMENT or not (key.startswith('nonce:') and (row.idem_key == key
+                                                                 or row.idem_key.startswith(f'{key}:'))):
+        return [row]
+    rows = models.LedgerEntry.objects.filter(account_id=account_id, kind=PAYMENT, reverses__isnull=True).filter(
+        Q(idem_key=key) | Q(idem_key__startswith=f'{key}:'))
+    return sorted(rows, key=lambda part: 1 if part.idem_key == key else int(part.idem_key.rsplit(':', 1)[1]))
+
+
+def _with_reversal(groups, rows, now: datetime) -> list:
+    """``groups`` (_ledger_groups) as they will read once ``rows`` are reversed at ``now``: each row's amount taken out
+    of its own group (a payment's from what was paid too), and each bill a row was on reopened at ``now``."""
+    found = {(group['on_bill'], group['bill_period']): dict(group) for group in groups}
+    for row in rows:
+        group = found[(row.on_bill, row.bill_period)]  # the row is in it: it was written there
+        group['total'] = (group['total'] or 0) - row.amount_cents
+        if row.kind == PAYMENT:
+            group['paid'] = (group['paid'] or 0) - row.amount_cents
+        if row.on_bill:
+            group['reopened'] = now
+    return list(found.values())
+
+
+def reversal(account, entry, *, now: Optional[datetime] = None) -> Optional[Reversal]:
+    """What reversing ``entry`` - a recorded payment's row, any part of it (the whole payment is reversed), or a
+    bonus's - would do at ``now``: a Reversal (the reverse form's preview, D509 7), read from one snapshot of the
+    ledger; None when ``entry`` is no payment or bonus of the account that may be reversed (none, another practice's, a
+    charge, a refund, any other row, a reversal, or one reversed already). The writers judge it all again under the
+    account's lock: this preview is never the check."""
+    now = _utc(now)
+    if _new(account):
+        return None
+    try:
+        row = _row_of(account.pk, entry)
+    except ValueError:
+        return None
+    if not _reversible(row):
+        return None
+    rows = _act_rows(account.pk, row)
+    if models.LedgerEntry.objects.filter(reverses__in=rows).exists():
+        return None
+    held = _held_cents(account.pk)
+    groups = _ledger_groups(account.pk, held=True)
+    held = _held_with(groups, held)
+    after = _with_reversal(groups, rows, now)
+    found = _bills_of(after, now)
+    return Reversal(row.kind, rows[0], sum(part.amount_cents for part in rows), rows, REVERSIBLE[row.kind],
+                    _figures(account, groups, held, now), _figures(account, after, held, now),
+                    [found[period] for period in sorted({part.bill_period for part in rows if part.on_bill})])
+
+
+def _reverse(kind: str, account, *, entry, reason, requested_by, by, nonce) -> Any:
+    key = f'nonce:{_uuid(nonce)}'
+    requested_by = _requested_by(requested_by)
+    actor_id = getattr(by, 'pk', None)
+    with transaction.atomic():
+        locked = _locked(account)
+        _key_locked(key)  # one nonce on two practices, or two forms at once (refutation BC-r4-1-1)
+        row = _row_of(locked.pk, entry)
+        earlier = models.LedgerEntry.objects.filter(idem_key=key).first()
+        if earlier is not None:  # the same reversal posted again: its rows, as the first call wrote them
+            parts = sorted(models.LedgerEntry.objects.filter(Q(idem_key=key) | Q(idem_key__startswith=f'{key}:')),
+                           key=lambda part: 1 if part.idem_key == key else int(part.idem_key.rsplit(':', 1)[1]))
+            if (earlier.account_id != locked.pk or earlier.kind != kind or earlier.reverses_id is None
+                    or (earlier.reason, earlier.requested_by, earlier.actor_id) != (reason, requested_by, actor_id)
+                    or row is None or row.pk not in {part.reverses_id for part in parts}):
+                raise ValueError('That key names another act.')
+            earlier.replayed, earlier.parts = True, parts
+            return earlier
+        if not _reversible(row) or row.kind != kind:
+            raise ActRefused('not_reversible')
+        rows = _act_rows(locked.pk, row)
+        if models.LedgerEntry.objects.filter(reverses__in=rows).exists():
+            raise ActRefused('reversed')  # at most once (and the one-to-one reverses holds it in the database too)
+        if reason not in REVERSIBLE[kind]:
+            raise ActRefused('reason')
+        # allowed for a closed practice too (R4-20): no closed check, and so no practice or encounter row lock
+        written = [_write(locked, kind=kind, amount_cents=-part.amount_cents, on_bill=part.on_bill,
+                          bill_period=part.bill_period, reverses=part, reason=reason, requested_by=requested_by,
+                          idem_key=key if not index else f'{key}:{index + 1}', actor=by)
+                   for index, part in enumerate(rows)]
+        audit.record(locked.practice, REVERSED_EVENTS[kind], actor=by,
+                     amount_cents=sum(part.amount_cents for part in written), reason=reason,
+                     reverses=str(rows[0].pk), parts=len(written), requested_by=requested_by)
+    written[0].replayed, written[0].parts = False, written
+    return written[0]
+
+
+def reverse_payment(account, *, entry, reason: str, requested_by: str, by, nonce) -> Any:
+    """An operator reverses one recorded payment, in full (R4-19): ``entry`` names any of its rows. One reversal row a
+    part, in the order the payment was written - the part's amount negated, on its bill (a bill it paid owes again, and
+    pauses no sooner than this day plus the pause days: D509 9) or in the balance (credit it repaid is in use again) -
+    naming the part it reverses; the payment counts as paid no more (R4-3's tier). ``reason``: entered_in_error or
+    returned_unpaid. Idempotent by ``nonce`` (nonce:<n>, nonce:<n>:2 ...): the same act posted again answers its first
+    row, ``replayed``; that nonce for another act is ValueError. One billing.payment_reversed event. Allowed for a
+    closed practice (R4-20). ActRefused('not_reversible'), ('reversed'), ('reason')."""
+    return _reverse(PAYMENT, account, entry=entry, reason=reason, requested_by=requested_by, by=by, nonce=nonce)
+
+
+def reverse_bonus(account, *, entry, reason: str, requested_by: str, by, nonce) -> Any:
+    """An operator reverses one bonus, in full (R4-19): its one reversal row takes the bonus back from the balance, even
+    if it was spent (the balance may go below zero, into credit, as any charge can). ``reason``: entered_in_error.
+    Idempotent by ``nonce``; one billing.bonus_reversed event; allowed for a closed practice (R4-20).
+    ActRefused('not_reversible'), ('reversed'), ('reason')."""
+    return _reverse(BONUS, account, entry=entry, reason=reason, requested_by=requested_by, by=by, nonce=nonce)
 
 
 # --- the hooks --------------------------------------------------------------------------------------------------------
@@ -1311,20 +1538,41 @@ def _months_before(period: date, count: int) -> date:
 
 
 def _overdue_bills(now: datetime) -> int:
-    """Record billing.bill_overdue once for each closed bill whose pause day came (in the last OVERDUE_LOOKBACK_DAYS)
-    while it was unpaid. The pause itself is the figures', from the dates; this is its record."""
+    """Record billing.bill_overdue for each closed bill whose pause day came (in the last OVERDUE_LOOKBACK_DAYS) while
+    it was unpaid - once, and again once a reversal made it owe again (R4-19): its pause day is then the later of its
+    own and that reversal's date plus the pause days (_pauses_on, D509 9), so it is recorded on that day, never before,
+    and a record made before the newest reversal on the bill does not count. The pause itself is the figures', from the
+    dates; this is its record."""
     today, current = now.date(), bill_period(now)
+    lookback = today - timedelta(days=OVERDUE_LOOKBACK_DAYS)
     periods = [period for period in (_months_before(current, count) for count in range(1, 5))
-               if today - timedelta(days=OVERDUE_LOOKBACK_DAYS) <= bill_pauses_on(period) <= today]
+               if lookback <= bill_pauses_on(period) <= today]
+    # and a bill a reversal reopened, however long after its own pause day: those whose newest reversal is recent
+    # enough for its pause day to fall in the window
+    since = datetime.combine(lookback - timedelta(days=bill_pause_days()), dt_time(0), tzinfo=dt_timezone.utc)
+    reopened = models.LedgerEntry.objects.filter(account_id=OuterRef('account_id'), on_bill=True,
+                                                 bill_period=OuterRef('period'), reverses__isnull=False,
+                                                 created_at__gte=since)
     written = 0
-    for bill in models.MonthlyBill.objects.filter(period__in=periods).order_by('period', 'account_id'):
+    for bill in (models.MonthlyBill.objects.filter(Q(period__in=periods) | Q(Exists(reopened)))
+                 .order_by('period', 'account_id')):
         try:
             with transaction.atomic():
                 account = _locked(bill.account_id)
                 owed = dict(_outstanding(account.pk)).get(bill.period, 0)
-                if owed <= 0 or models.AuditEvent.objects.filter(workspace_id=account.workspace_id,
-                                                                 event='billing.bill_overdue',
-                                                                 data__period=bill.period.isoformat()).exists():
+                if owed <= 0:
+                    continue
+                last = (models.LedgerEntry.objects.filter(account_id=account.pk, on_bill=True,
+                                                          bill_period=bill.period, reverses__isnull=False)
+                        .aggregate(last=Max('created_at'))['last'])
+                if not lookback <= _pauses_on(bill.period, last) <= today:
+                    continue  # not yet past its pause day (a reversal moved it), or past the window
+                recorded = models.AuditEvent.objects.filter(workspace_id=account.workspace_id,
+                                                            event='billing.bill_overdue',
+                                                            data__period=bill.period.isoformat())
+                if last is not None:  # reopened: a record made before it was owed again is the earlier overdue's
+                    recorded = recorded.filter(created_at__gte=last)
+                if recorded.exists():
                     continue
                 audit.record(account.practice, 'billing.bill_overdue', period=bill.period.isoformat(),
                              amount_cents=owed)

@@ -35,8 +35,21 @@ every stopped or interrupted round before it with exactly one not-charged row, a
 'failed' row (and at most its first end's beside it, when it was resumed before it failed). Each stopped or
 interrupted row reads 'stopped' exactly when the sequence's own member Stop (a stop request on a code job of that
 round, as studio.jobs records it) came in that round's life - judged once, when the row appears (refutation
-BC-r2-3-0). Each assertion of round 3's oracles names its oracle, so a red run says which one caught it. Synthetic
-data only."""
+BC-r2-3-0). Each assertion of round 3's oracles names its oracle, so a red run says which one caught it.
+
+Release 4's lane INT (the lead's R4-19 and R4-20) adds two acts. 'reverse' reverses one recorded payment (any of its
+parts names it) or one bonus not reversed, with a reason its kind allows; its oracle: one reversal row a part of the
+act, in its order, each the part's amount negated on the part's own bill or in the balance, naming the part - the whole act,
+once - and the preview lane BC draws the reverse form from equals the figures the act leaves. 'close' closes the
+practice (studio.disposal.close) once, in the second half of half the sequences: the coding path then starts nothing
+for it (no upload, retry, resume or answers - studio.intake and studio.jobs refuse a closed practice's), reviews running
+at the close finish and are charged, a bonus, a credit limit and a method change are refused 'closed' writing nothing, a
+payment is recorded only up to what the practice owes (the rows' balance below zero and bills still owed) and never adds
+to the balance beyond the credit it repays, a refund only of a charge written after the close, and reversals stay open.
+After every step, A CENT ORACLE recounts the money from the acts the sequence itself made - every payment and bonus at
+the amount it asked, every refund at its charge's price, every reversal at the act's whole - against the rows: no
+sequence creates or loses a cent. The bill state, overdue and clock oracles read a bill's pause day as R4-19 (D509 9)
+moves it: the later of its own and its newest reversal's date plus BILL_PAUSE_DAYS. Synthetic data only."""
 from __future__ import annotations
 
 import calendar
@@ -61,7 +74,8 @@ SEQUENCES, STEPS = 32, 96
 # weighted so that a practice runs out often enough to meet its refusals: uploads and failures many, money in rarer;
 # and three clock acts among the 25 (refutation BC-r3-3-2)
 ACTS = ('upload',) * 5 + ('done', 'done', 'fail', 'fail', 'stop', 'retry', 'retry', 'resume', 'answers', 'bonus', 'pay',
-                          'refund', 'method', 'limit', 'mode', 'destroy') + ('clock',) * 3
+                          'refund', 'method', 'limit', 'mode', 'destroy') + ('clock',) * 3 + (
+    'reverse', 'reverse', 'close', 'pay_owed')  # release 4's lane INT: R4-19's reversals, R4-20's close
 START = datetime(2026, 11, 20, 12, tzinfo=UTC)  # every sequence's first moment
 REAL_NOW = timezone.now  # bound before any patch: the sequences' clock keeps real elapsed time, so their order holds
 
@@ -77,6 +91,15 @@ def pauses_on(period):
     BILL_PAUSE_DAYS, from that day's first moment) - computed here from settings."""
     last = date(period.year, period.month, calendar.monthrange(period.year, period.month)[1])
     return last + timedelta(days=settings.BILL_DUE_DAYS + settings.BILL_PAUSE_DAYS)
+
+
+def reopened_pause(period, reversed_at):
+    """A bill's pause day once a reversal made it owe again (R4-19, the owner's D509 9): the later of its own and the
+    newest reversal's date (UTC) plus BILL_PAUSE_DAYS - computed here from settings, never by studio.billing."""
+    own = pauses_on(period)
+    if reversed_at is None:
+        return own
+    return max(own, reversed_at.astimezone(UTC).date() + timedelta(days=settings.BILL_PAUSE_DAYS))
 
 
 class _Rolled(Exception):
@@ -177,12 +200,25 @@ class PropertyTests(TestCase):
                 owed[period] += cents
         return owed
 
+    def reversed_at(self, account):
+        """{period: the newest reversal row's time on that bill} (R4-19), from the rows."""
+        found = {}
+        if account is not None:
+            for period, made in (Ledger.objects.filter(account_id=account.pk, on_bill=True, reverses__isnull=False)
+                                 .values_list('bill_period', 'created_at')):
+                found[period] = max(found.get(period, made), made)
+        return found
+
+    def pause_day(self, account, period):
+        return reopened_pause(period, self.reversed_at(account).get(period))
+
     def overdue_by_rows(self, account):
-        """Whether a closed bill still owes on or after its pause day (R4-4), from the rows and the dates - never
-        billing's figures (refutation BC-r3-3-2: the overdue oracle had been billing's own answer)."""
+        """Whether a closed bill still owes on or after its pause day (R4-4; with a reversal's, R4-19 D509 9), from
+        the rows and the dates - never billing's figures (refutation BC-r3-3-2: the overdue oracle had been billing's
+        own answer)."""
         moment = timezone.now()
         current = date(moment.year, moment.month, 1)
-        return any(period < current and total < 0 and moment.date() >= pauses_on(period)
+        return any(period < current and total < 0 and moment.date() >= self.pause_day(account, period)
                    for period, total in self.owed_by_rows(account).items())
 
     def restart(self, enc, make):
@@ -207,6 +243,9 @@ class PropertyTests(TestCase):
                 self.assertGreaterEqual(before_room, document.price_cents)
 
     def upload(self, documents):
+        if self.closed_at is not None:  # studio.intake refuses a closed practice's upload before billing is asked
+            self.seen['closed: nothing started'] += 1
+            return
         account = billing.account_for(self.ws, create=billing.enabled())
         membership = models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
         overdue = self.overdue_by_rows(account)
@@ -233,13 +272,19 @@ class PropertyTests(TestCase):
                 self.assertGreaterEqual(self.room(account), 0, 'an admission went past the credit limit')
         documents.append(enc)
 
-    def pay(self):
+    def pay(self, everything=False):
         account = billing.account_for(self.ws, create=billing.enabled())
         if account is None:
             return
-        amount = self.rng.choice((100, 800, 1500, 4000))
         balance = sum(Ledger.objects.filter(account_id=account.pk, on_bill=False).values_list('amount_cents', flat=True))
         owed = self.owed_by_rows(account)
+        owes = max(0, -balance) + sum(-total for total in owed.values() if total < 0)
+        amount = self.rng.choice((100, 800, 1500, 4000))
+        if everything:  # release 4's lane INT: 'pay_owed' - the practice pays what it owes (R4-20's most, closed)
+            if not owes:
+                return
+            amount = owes
+            self.seen['paid what it owed'] += 1
         repay, expected = min(amount, max(0, -balance)), []
         left = amount - repay
         for period in sorted(period for period, total in owed.items() if total < 0):
@@ -250,8 +295,22 @@ class PropertyTests(TestCase):
             left -= take
         if repay + left:
             expected.append((repay + left, None))
+        if self.closed_at is not None:  # R4-20: what a closed practice owes, and no more
+            if amount > owes:
+                before = Ledger.objects.count()
+                with self.assertRaises(billing.ActRefused) as refused:
+                    billing.record_payment(account, amount_cents=amount, paid_by='check', reference='Check 77',
+                                           received_on=timezone.now().date(), **self.acts())
+                self.assertEqual((refused.exception.code, Ledger.objects.count()), ('closed', before),
+                                 'CLOSED ORACLE: a closed practice paid beyond what it owes')
+                self.seen['closed: payment refused'] += 1
+                return
+            self.assertEqual(left, 0, 'CLOSED ORACLE: a closed practice\'s payment added to its balance')
+            self.seen['closed: payment recorded'] += 1
         payment = billing.record_payment(account, amount_cents=amount, paid_by='check', reference='Check 77',
                                          received_on=timezone.now().date(), **self.acts())
+        self.cents['paid'] += amount
+        self.payments.append(payment)
         self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts], expected,
                          'ALLOCATION ORACLE: the credit first, then the bills oldest first, the rest the balance')
         if len({part.bill_period for part in payment.parts if part.on_bill}) > 1:
@@ -261,9 +320,10 @@ class PropertyTests(TestCase):
         """The clock moves on - by 1 to 47 hours and 0 to 17 days, or (one time in three, a bill owing whose pause day
         is ahead) to the first moments of that pause day - then the worker's tick sweeps at the new moment."""
         moment = timezone.now()
-        waiting = sorted(pauses_on(period) for period, total in
-                         self.owed_by_rows(billing.account_for(self.ws)).items()
-                         if total < 0 and closes_at(period) <= moment and pauses_on(period) > moment.date())
+        account = billing.account_for(self.ws)
+        days = {period: self.pause_day(account, period) for period in self.owed_by_rows(account)}
+        waiting = sorted(days[period] for period, total in self.owed_by_rows(account).items()
+                         if total < 0 and closes_at(period) <= moment and days[period] > moment.date())
         if waiting and self.rng.random() < 0.34:
             target = datetime.combine(waiting[0], datetime.min.time(), tzinfo=UTC)
             self.offset += target - moment + timedelta(minutes=self.rng.randrange(1, 300))
@@ -274,13 +334,61 @@ class PropertyTests(TestCase):
         if billing.enabled():
             billing.sweep()
 
+    def reverse(self, account):
+        """R4-19: one recorded payment (named by any of its parts) or one bonus not reversed, reversed whole with a
+        reason its kind allows - its rows the exact inverse of the act's, the preview the figures it leaves."""
+        reversed_ids = set(Ledger.objects.filter(reverses__isnull=False).values_list('reverses_id', flat=True))
+        open_acts = [entry for entry in self.payments + self.bonuses if entry.pk not in reversed_ids]
+        if not open_acts:
+            return
+        entry = self.rng.choice(open_acts)
+        parts = list(getattr(entry, 'parts', None) or [entry])
+        named = self.rng.choice(parts)
+        reason = self.rng.choice(billing.REVERSIBLE[entry.kind])
+        preview = billing.reversal(account, named)
+        writer = billing.reverse_payment if entry.kind == 'payment' else billing.reverse_bonus
+        reversal = writer(account, entry=named, reason=reason, **self.acts())
+        self.assertEqual([(row.kind, row.amount_cents, row.on_bill, row.bill_period, row.reverses_id)
+                          for row in reversal.parts],
+                         [(part.kind, -part.amount_cents, part.on_bill, part.bill_period, part.pk) for part in parts],
+                         'REVERSAL ORACLE: one row a part, each the exact inverse of its part, the whole act')
+        self.assertEqual(preview.after, billing.figures(account), 'REVERSAL ORACLE: the preview is what it does')
+        self.cents['reversed'] += sum(part.amount_cents for part in parts)
+        self.seen[('reversal', entry.kind)] += 1
+        if any(part.on_bill for part in parts):
+            self.seen['reversal reopened a bill'] += 1
+        if self.closed_at is not None:
+            self.seen['closed: reversal'] += 1
+
+    def close(self):
+        """R4-20's practice: closed once, in the second half of the sequences allowed to."""
+        if self.closed_at is not None or not self.may_close or self.steps_done < STEPS // 2:
+            return
+        disposal.close(self.ws.pk, by='Synthetic Operator', reason='Synthetic: the practice asked to close.')
+        self.closed_at = models.Workspace.objects.get(pk=self.ws.pk).closed_at
+        self.seen['closed'] += 1
+
+    def refused_closed(self, act):
+        """A closed practice's act R4-20 still refuses: 'closed', writing nothing."""
+        before = (Ledger.objects.count(), models.FundsRequest.objects.count())
+        with self.assertRaises(billing.ActRefused) as refused:
+            act()
+        self.assertEqual((refused.exception.code, (Ledger.objects.count(), models.FundsRequest.objects.count())),
+                         ('closed', before), 'CLOSED ORACLE: a closed practice\'s act was not refused')
+        self.seen['closed: act refused'] += 1
+
     def step(self, act, documents):
         if act == 'clock':
             return self.clock()
+        if act == 'close':
+            return self.close()
+        if act == 'reverse':
+            account = billing.account_for(self.ws)
+            return self.reverse(account) if account is not None else None
         if act == 'method' and self.stay_monthly:
             self.seen['stayed monthly'] += 1
             return
-        if act in ('bonus', 'pay') and self.stay_monthly:  # its bills are left to come due, close and pause
+        if act in ('bonus', 'pay', 'pay_owed') and self.stay_monthly:  # its bills are left to come due, close, pause
             self.seen['never paid'] += 1
             return
         owing = sum(1 for total in self.owed_by_rows(billing.account_for(self.ws)).values() if total < 0)
@@ -292,6 +400,8 @@ class PropertyTests(TestCase):
             return self.upload(documents)
         if act == 'pay':
             return self.pay()
+        if act == 'pay_owed':  # what it owes, whatever the sequence's thrift (a payment across bills; a closed one's)
+            return self.pay(everything=True)
         rng = self.rng
         account = billing.account_for(self.ws, create=billing.enabled())
         pick = lambda states: [enc for enc in documents if (self.latest(enc) and self.latest(enc).state in states)]
@@ -302,7 +412,9 @@ class PropertyTests(TestCase):
                                                     'stop': Round.CANCELLED}[act])
         elif act in ('retry', 'resume', 'answers'):
             candidates = pick({'retry': (Round.FAILED,), 'resume': (Round.CANCELLED,), 'answers': (Round.DONE,)}[act])
-            if candidates:
+            if candidates and self.closed_at is not None:  # the coding path refuses a closed practice's restart
+                self.seen['closed: nothing started'] += 1
+            elif candidates:
                 enc = rng.choice(candidates)
                 round_ = self.latest(enc)
                 if act == 'resume':
@@ -315,7 +427,7 @@ class PropertyTests(TestCase):
             # a misfiled document destroyed by the ruled act - never while a round of it is queued or running, which
             # the disposal refuses (refutation BC-r2-3-2): its rounds and jobs deleted, its billing and audit rows kept
             candidates = pick((Round.DONE, Round.FAILED, Round.CANCELLED))
-            if candidates:
+            if candidates and self.closed_at is None:
                 enc = rng.choice(candidates)
                 disposal.destroy(disposal.document_scope(enc.pk))
                 self.destroyed.add(enc.pk)
@@ -323,20 +435,37 @@ class PropertyTests(TestCase):
         elif account is None:
             return
         elif act == 'bonus':
-            billing.give_bonus(account, amount_cents=rng.choice(billing.BONUS_AMOUNTS), reason='goodwill', note='',
-                               **self.acts())
+            amount = rng.choice(billing.BONUS_AMOUNTS)
+            give = lambda: billing.give_bonus(account, amount_cents=amount, reason='goodwill', note='', **self.acts())
+            if self.closed_at is not None:
+                return self.refused_closed(give)
+            self.bonuses.append(give())
+            self.cents['bonus'] += amount
         elif act == 'refund':
             refunded = set(Ledger.objects.filter(kind='refund').values_list('refund_of_id', flat=True))
             charges = [row for row in Ledger.objects.filter(kind='document_charge') if row.pk not in refunded]
             if charges:
-                billing.refund_document(account, entry=rng.choice(charges), reason='review_failed', **self.acts())
+                charge = rng.choice(charges)
+                refund = lambda: billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
+                if self.closed_at is not None and not charge.created_at > self.closed_at:
+                    return self.refused_closed(refund)  # R4-20: only a charge written after the close
+                refund()
+                self.cents['refunded'] += -charge.amount_cents
+                if self.closed_at is not None:
+                    self.seen['closed: refund of a later charge'] += 1
         elif act == 'method':
-            billing.change_method(account, method='monthly' if account.method == 'prepaid' else 'prepaid',
-                                  by=self.owner)
+            change = lambda: billing.change_method(account, method='monthly' if account.method == 'prepaid'
+                                                   else 'prepaid', by=self.owner)
+            if self.closed_at is not None:
+                return self.refused_closed(change)
+            change()
         elif act == 'limit':  # raised only: a lowered limit is the one way an admitted credit can exceed it
             current = billing.figures(account).credit_limit_cents
-            billing.set_credit_limit(account, limit_cents=current + rng.choice((0, 800)),
-                                     reason='payment_history', **self.acts())
+            limit = lambda: billing.set_credit_limit(account, limit_cents=current + rng.choice((0, 800)),
+                                                     reason='payment_history', **self.acts())
+            if self.closed_at is not None:
+                return self.refused_closed(limit)
+            limit()
 
     def check(self, documents):
         rows = list(Ledger.objects.all())
@@ -379,6 +508,31 @@ class PropertyTests(TestCase):
         for charge in (row for row in rows if row.kind == 'document_charge'):
             self.assertIn(sum(row.amount_cents for row in rows if row.refund_of_id == charge.pk),
                           (0, -charge.amount_cents))  # refunded once, in full, or not at all
+        # A CENT ORACLE (R4-19, R4-20): the money the sequence's own acts moved, recounted against the rows - every
+        # payment and bonus at the amount it asked, every refund at its charge's price, every reversal at its act's
+        # whole - and the ledger's sum is exactly that less what the charges took: no cent made or lost
+        by_rows = collections.Counter()
+        for row in rows:
+            if row.reverses_id is not None:
+                by_rows['reversed'] -= row.amount_cents
+                reversed_row = next(other for other in rows if other.pk == row.reverses_id)
+                self.assertEqual((reversed_row.account_id, reversed_row.kind, -reversed_row.amount_cents,
+                                  reversed_row.on_bill, reversed_row.bill_period),
+                                 (row.account_id, row.kind, row.amount_cents, row.on_bill, row.bill_period),
+                                 'CENT ORACLE: a reversal row is not its part\'s exact inverse')
+            elif row.kind in ('payment', 'bonus', 'refund'):
+                by_rows[{'payment': 'paid', 'bonus': 'bonus', 'refund': 'refunded'}[row.kind]] += row.amount_cents
+        self.assertEqual({key: by_rows[key] for key in ('paid', 'bonus', 'refunded', 'reversed')},
+                         {key: self.cents[key] for key in ('paid', 'bonus', 'refunded', 'reversed')},
+                         'CENT ORACLE: the rows moved money the acts never asked for')
+        charged = sum(row.amount_cents for row in rows if row.kind == 'document_charge')
+        self.assertEqual(sum(row.amount_cents for row in rows),
+                         self.cents['paid'] + self.cents['bonus'] + self.cents['refunded'] - self.cents['reversed']
+                         + charged, 'CENT ORACLE: the ledger does not add up')
+        for act in self.payments:  # a payment is reversed whole or not at all
+            parts = list(act.parts)
+            reversed_parts = [part for part in parts if any(row.reverses_id == part.pk for row in rows)]
+            self.assertIn(len(reversed_parts), (0, len(parts)), 'REVERSAL ORACLE: a payment reversed in part')
         self.judge_endings()
         # the bills in order, and each one's state from the rows and the dates (refutation BC-r3-3-2)
         moment, owed = timezone.now(), self.owed_by_rows(account)
@@ -386,11 +540,13 @@ class PropertyTests(TestCase):
         self.assertEqual([bill.period for bill in answered], sorted(owed, reverse=True),
                          'ORDER ORACLE: the bills, newest first')
         for bill in answered:
-            total = owed[bill.period]
+            total, pause = owed[bill.period], self.pause_day(account, bill.period)
             expected = ('open' if moment < closes_at(bill.period) else 'paid' if total >= 0
-                        else 'overdue' if moment.date() >= pauses_on(bill.period) else 'due')
-            self.assertEqual(bill.state, expected, f'BILL STATE ORACLE: {bill.period}')
+                        else 'overdue' if moment.date() >= pause else 'due')
+            self.assertEqual((bill.state, bill.pauses_on), (expected, pause), f'BILL STATE ORACLE: {bill.period}')
             self.seen[('bill', bill.state)] += 1
+            if pause != pauses_on(bill.period):
+                self.seen['a pause day a reversal moved'] += 1
         if sum(1 for period, total in owed.items() if total < 0 and closes_at(period) <= moment) >= 2:
             self.seen['two closed bills owing'] += 1
 
@@ -438,6 +594,9 @@ class PropertyTests(TestCase):
                     self.offset, self.began = timedelta(0), REAL_NOW()
                     self.stopped, self.judged = set(), set()  # (encounter, round) a member stopped; rows judged
                     self.destroyed, self.done_docs = set(), set()  # documents destroyed; documents with a done round
+                    # R4-19 and R4-20: the acts a reversal may name, the money the acts moved, the close
+                    self.payments, self.bonuses, self.cents = [], [], collections.Counter()
+                    self.closed_at, self.may_close, self.steps_done = None, self.rng.random() < 0.5, 0
                     try:
                         with transaction.atomic():
                             documents, mode = [], self.rng.choice(('record', 'enforce', 'enforce'))
@@ -451,6 +610,7 @@ class PropertyTests(TestCase):
                                 mode = 'enforce'
                             for _ in range(STEPS):
                                 act = self.rng.choice(ACTS)
+                                self.steps_done += 1
                                 if act == 'mode':
                                     mode = self.rng.choice(('off', 'record', 'enforce', 'enforce'))
                                     continue
@@ -468,5 +628,10 @@ class PropertyTests(TestCase):
                    'charged from the trace',
                    # round 3 (refutation BC-r3-3-2): the clock, the bills it closes, and what they pause
                    'clock', 'bill closed', ('upload refused', 'bill_overdue'), 'payment across two bills',
-                   ('bill', 'due'), ('bill', 'overdue'), ('bill', 'paid'), 'two closed bills owing'}
+                   ('bill', 'due'), ('bill', 'overdue'), ('bill', 'paid'), 'two closed bills owing',
+                   # release 4's lane INT (R4-19, R4-20): reversals of both kinds, a bill one reopened and a pause day
+                   # it moved, the close and each of a closed practice's arms
+                   ('reversal', 'payment'), ('reversal', 'bonus'), 'reversal reopened a bill',
+                   'a pause day a reversal moved', 'closed', 'closed: nothing started', 'closed: act refused',
+                   'closed: payment refused', 'closed: payment recorded', 'closed: reversal'}
         self.assertEqual({key for key in reached if not self.seen[key]}, set(), dict(self.seen))

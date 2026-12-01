@@ -63,6 +63,7 @@ class Migration(migrations.Migration):
                 ('encounter', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.encounter')),
                 ('funds_request', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.fundsrequest')),
                 ('refund_of', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.ledgerentry')),
+                ('reverses', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.ledgerentry')),
             ],
         ),
         migrations.CreateModel(
@@ -117,7 +118,11 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name='ledgerentry',
-            constraint=models.CheckConstraint(condition=models.Q(models.Q(('amount_cents__lt', 0), ('kind', 'document_charge')), models.Q(('amount_cents__gt', 0), ('kind__in', ['payment', 'bonus', 'refund'])), models.Q(('amount_cents', 0), ('kind__in', ['not_charged', 'method_changed', 'funds_requested', 'credit_limit_changed'])), _connector='OR'), name='ledger_entry_amount_sign'),
+            constraint=models.CheckConstraint(condition=models.Q(models.Q(('amount_cents__lt', 0), ('kind', 'document_charge')), models.Q(('amount_cents__gt', 0), ('kind__in', ['payment', 'bonus', 'refund'])), models.Q(('amount_cents__lt', 0), ('kind__in', ['payment', 'bonus']), ('reverses__isnull', False)), models.Q(('amount_cents', 0), ('kind__in', ['not_charged', 'method_changed', 'funds_requested', 'credit_limit_changed'])), _connector='OR'), name='ledger_entry_amount_sign'),
+        ),
+        migrations.AddConstraint(
+            model_name='ledgerentry',
+            constraint=models.CheckConstraint(condition=models.Q(('reverses__isnull', True), models.Q(('amount_cents__lt', 0), ('kind__in', ['payment', 'bonus'])), _connector='OR'), name='ledger_entry_reversal'),
         ),
         migrations.AddConstraint(
             model_name='ledgerentry',
