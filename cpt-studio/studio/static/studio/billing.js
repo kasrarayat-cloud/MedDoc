@@ -237,9 +237,10 @@
     return status === 0 || status === 429 || status >= 500;
   }
 
-  // An amount typed in dollars ('80', '$80', '1,000', '80.50') as cents, or null when it is not one
+  // An amount typed in dollars ('80', '$80', '1,000', '80.50') as cents, or null when it is not one. A comma counts only
+  // after a digit (',800' is none: CB-r5-1-2), put back by a capture group: Safari before 16.4 cannot parse a look-behind
   function parseDollars(text) {
-    const plain = String(text ?? '').trim().replace(/^\$/, '').replace(/,(?=\d{3}(?:\D|$))/g, '');
+    const plain = String(text ?? '').trim().replace(/^\$/, '').replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1');
     const match = DOLLARS.exec(plain);
     if (!match) return null;
     return Number(match[1]) * 100 + Number((match[2] || '0').padEnd(2, '0'));

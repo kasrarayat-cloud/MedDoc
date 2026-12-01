@@ -147,6 +147,15 @@ class ScriptRuleTests(SimpleTestCase):
         self.assertEqual(re.findall(r'(?m)^(?:const|let|var|class|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)',
                                     'const SLOTS = 1;\nasync function setBusy() {}\n{\n  const kept = 1;\n}\n'), ['SLOTS', 'setBusy'])
 
+    def test_the_script_holds_no_regular_expression_look_behind(self):
+        # Safari and iOS before 16.4 refuse a look-behind as they parse a script, which would stop the whole file there:
+        # no place, notice or view drawn (CB-r5-1-2; parseDollars matches the digit and puts it back instead)
+        look_behind = re.compile(r'\(\?<[=!]')
+        self.assertIsNone(look_behind.search(source(SCRIPT)))
+        # the reader is shown on its own cases: both look-behinds are read, a look-ahead and a named group are not
+        self.assertEqual([bool(look_behind.search(case)) for case in (r'/(?<=\d),/', r'/(?<!x)y/', r'/(?=\d)/', r'/(?<year>\d{4})/')],
+                         [True, True, False, False])
+
     def test_the_script_keeps_nothing_in_the_browser(self):
         script = source(SCRIPT)
         for store in ('localStorage', 'sessionStorage', 'indexedDB', 'cookie', 'caches.', 'openDatabase', 'serviceWorker'):

@@ -775,9 +775,13 @@ test('the four amounts are whole documents at the server\'s price, ten chosen fi
 });
 
 test('an amount typed in dollars is read as cents, and anything else is not an amount', () => {
-  const cases = [['80', 8000], ['$80', 8000], [' 80 ', 8000], ['80.5', 8050], ['80.05', 8005], ['1,000', 100000], ['$2,000.00', 200000], ['0', 0], ['8', 800]];
+  const cases = [['80', 8000], ['$80', 8000], [' 80 ', 8000], ['80.5', 8050], ['80.05', 8005], ['1,000', 100000], ['$2,000.00', 200000], ['0', 0], ['8', 800],
+    ['1,800', 180000], ['1,234.5', 123450], ['1,000,000', 100000000]];
   for (const [typed, cents] of cases) assert.equal(billing.parseDollars(typed), cents, typed);
-  for (const typed of ['', 'eighty', '-8', '8.123', '1e3', '0x50', '80$', '1,00', '12345678', '8.']) assert.equal(billing.parseDollars(typed), null, typed);
+  // a comma with no digit before it is no separator (CB-r5-1-2): ',800' was read as $800.00, a dropped digit of '1,800'
+  for (const typed of ['', 'eighty', '-8', '8.123', '1e3', '0x50', '80$', '1,00', '12345678', '8.', ',800', '$,800', ' ,800', ',800.00', ',008']) {
+    assert.equal(billing.parseDollars(typed), null, typed);
+  }
 });
 
 test('a double click starts one request, and the request carries a fresh version-4 client key', async () => {
