@@ -1254,8 +1254,9 @@ class CorrectionCensusTests(SimpleTestCase):
     merged fix's refutation round 1, F-r1-0-0: a correction marked needs_answer is a code the second check did not
     decide, never adopted; it was ready or needs_answer) - a code the list
     accepts is never replaced, and no undetermined state swaps anything; and nothing is adopted on unread sections, with
-    an unplaced review, with divided corrections, an agreeing review or none, when the correction is already a line, or
-    when a review of the line writes a question, or a reference to one, on itself (as amended by round 2, F-r2-0-1).
+    an unplaced review, with divided corrections, an agreeing review or none, one review of two not ready (round 2,
+    F-r2-1-3), when the correction is already a line, or when a review of the line writes a question, or a reference to
+    one, on itself (as amended by round 2, F-r2-0-1).
     The mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-7 and L-r2-1-0): adopting whatever the line's
     state, adopting on an unread round, a diagnosis review placed on an E line, an adopted line's reviews placed by the
     code it now carries."""
@@ -1310,6 +1311,13 @@ class CorrectionCensusTests(SimpleTestCase):
             'divided corrections': (self.rows(), self.checker(disagree, f.dx_review(
                 'D1', 'K63.5', 'disagree', correct_code='K63.3')), True),
             'one review agreeing': (self.rows(), self.checker(disagree, f.dx_review('D1', 'K63.5')), True),
+            # every review of the line says ready, not one of them: two reviews naming one and the same correction, one
+            # marked needs_answer - first, then last (the merged fix's refutation round 2, F-r2-1-3: a rule reading the
+            # first review's status, the last's, or any one's adopted here)
+            'a second review marking the correction needs_answer': (
+                self.rows(), self.checker(disagree, {**disagree, 'correct_status': 'needs_answer'}), True),
+            'a first review marking the correction needs_answer': (
+                self.rows(), self.checker({**disagree, 'correct_status': 'needs_answer'}, disagree), True),
             'an unclear verdict': (self.rows(), self.checker({**disagree, 'verdict': 'Disagree'}), True),
             # a review marked ready that writes a question, or a reference to one, on itself: its code depends on a
             # question still open (the merged fix's refutation round 2, F-r2-0-1) - an id, its own text, a question
