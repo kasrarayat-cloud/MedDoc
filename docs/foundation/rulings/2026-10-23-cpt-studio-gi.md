@@ -7665,3 +7665,48 @@ round where nothing was held, against (c)).
 
 (Recorded from the round's verified findings by the logic fixes' round 1 repair agent, session 799ffbc5, on
 2026-12-01.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-1, D-R32-5 and D-R32-6 amended by the logic fixes' refutation round 2, recorded on the fixes' branch
+
+Recorded on `fix/cpt-r32-accuracy-logic-20261201` (from `a277f363d`, the round 1 repair's head) for the lead (session
+799ffbc5) by the round 2 repair agent, documents only, in the first commit of the repair it governs (AGENTS.md: rulings
+recorded before anything that depends on them). Refutation round 2 over the repaired diff (AGENTS.md: the adversarial
+pass is mandatory on the clinical generation path) found defects in what D-R32-1, D-R32-5 and D-R32-6 say, or in how
+the build and round 1's repair read them, and its verifiers confirmed each by probes of their own; each amendment below
+names its finding (L-r2-x-y, the round's verified findings in `/home/claude/cpt-r32-20261201/logic/r2/`). The wording
+above, round 1's amendments among it, is kept exactly as written; these sentences amend it. Each holds a line or keeps
+a hold, narrows the one release toward ready, or corrects what the page says; none moves a line toward ready. Release
+2's path (ICD-10 off) is untouched (D-X-41), and no owner decision moves (D306, D349, D358, D497: what the amendments
+read is what Fable wrote - a question reference, a pointer, the code a line listed - never a code's meaning or the
+note).
+
+**D-R32-1, amended.**
+(a) A line is also named when the line itself writes a reference that names no question - an id of its question_ids
+naming no question its author was shown, an item of its question_ids in a shape that names no question, or, on a
+diagnosis line, a "question" in a shape no question has - as round 1's amendment reads the same reference on a review:
+the reader's instructions give a code's and a diagnosis's question_ids as the ids of the questions it depends on, as
+the checker's give a review's (L-r2-0-0: the line's own references were read only through the round's questions, so a
+ready line whose own reference named nothing stayed ready while the same reference on its review held it). The line's
+own question text, its question objects and an id naming a question already name it. The line goes to needs_review
+with CPT Studio's sentence, as for every line this rule holds; nothing new is asked, and the operator console lists the
+reference (dangling_references), as before.
+
+**D-R32-5, amended.**
+(b) A line that took the second check's code keeps the diagnosis reviews that belong to it: each names the code the
+line listed (listed_code), which is how the combination placed it, so the page, the reports and the exports read them
+as placed on the line - never as a comment that could not be tied to one line - and the second check's count of
+unplaced reviews stays the combination's (L-r2-1-0: after the swap, every review of the line read as unplaced, and the
+page, the draft PDF and record.json each showed its reason a second time as such a note).
+
+**D-R32-6, amended.**
+- The reader's pointers name only the reader's own D lines: the reader is given D labels alone (D1 for the first
+  diagnosis of its list) and answers before the check lists any E line, so an E label among its diagnosis_pointers
+  named no diagnosis when it was written - as "D9" names none - and is never carried; the check's pointers name a D or
+  E line, as before (L-r2-0-1: the reader's "E1" was read as the check's added diagnosis, which every E line disputes,
+  and the line was released ready with a pointer neither read chose).
+- It never releases a line that itself writes a reference to a question, one naming no question among them
+  (D-R32-1 (a) as amended above; L-r2-0-0: a line whose own reference named nothing was released to ready where
+  release 3 held it).
+
+(Recorded from the round's verified findings by the logic fixes' round 2 repair agent, session 799ffbc5, on
+2026-12-01.)
