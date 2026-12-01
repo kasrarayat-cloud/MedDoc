@@ -493,8 +493,10 @@ RELEASE_3_BLOBS = {
     # combination is release 2's (tests/test_r3_dx_parity.py); it was ee723c060ca860c7)
     # (release 3.2 fix 5, 2026-12-01: D-R32-5 - the official list's reading of the stored D rows, list_reading over every
     # state of the lists, diagnosis_corrections and checked_diagnoses, which studio.jobs calls after the combination;
-    # combine is unchanged and no coder request reads them, so no request's bytes move and no pin moves; it was
-    # 6d89ed82af91ac3a)
+    # combine is unchanged and no coder request reads them, so no coder request's bytes move and no pin moves; the
+    # answer step's finder and answer checker are given each affected line's code and status (answers._lines), so
+    # their requests move, by design, in a round whose askable question names a D line D-R32-5 holds or corrects -
+    # no pinned request is such a round; it was 6d89ed82af91ac3a)
     # (release 3.2 fix 6, 2026-12-01: D-R32-6 - one dispute, one hold: in a round coded with ICD-10 on whose diagnosis
     # sections read exactly, a ready line held only by a disagreement its diagnosis disputes already carry is ready
     # again; no coder request's bytes move and no pin moves; the answer step's requests never list such a line, which no
