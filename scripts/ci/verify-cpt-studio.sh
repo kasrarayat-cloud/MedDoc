@@ -428,6 +428,10 @@ release3_pins=(
   tests.test_r3_dx_prompts.AcceptanceFileTests.test_it_is_a_draft_until_the_lead_finalizes_it
   # and against release 3's texts, the sentences gained are exactly the owner's, those lost exactly what they replace
   tests.test_r3_dx_prompts.OnlyTheOwnersSentencesTests.test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace
+  # release 3's rules that pointed against the owner's diagnosis sentences are out of both DX texts, each a deletion
+  # (D-R32-T3 (d) as amended again, and (e); round-2 findings I-r2-0-0 and I-r2-0-1)
+  tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_disagrees_with_a_code_more_specific_than_the_document
+  tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_holds_the_link_rule
 )
 require_release3_pins() {  # <log>
   local pinned
