@@ -35,7 +35,17 @@
   what was treated is gone or still under care during its healing or recovery phase, the kinds as D-X-127 rules them
   (other-0); and the integral-sign rule, the reader's and the checker's reason, yields where the classification or the
   Guidelines direct it (other-1).
+- Release 3.2, the accuracy plan's instruction fixes (D-R32-T1 to D-R32-T3; the owner's D497, D498 and D500): the
+  owner's trimmed sentences, character for character, each from one constant of prompts.py that both DX texts read
+  (never a copy of its words), and no other wording - the texts are release 3's rebuilt with exactly these parts, and
+  the release-3 rebuild gives release 3's texts by their sha256 (DiagnosisTextsAreReleaseTwosRebuiltTests). Fix 2
+  (AskSentenceTests): the ask sentence in place of the reader's two ask sentences (their screening-modifier example
+  among them) and after the checker's question rule; and the checker's user text gives the reader's documentation
+  problems after its questions (DiagnosisCheckerInstructionTests). Release 2's texts, and every text a round coded
+  with ICD-10 off is sent, hold none of it (D-X-41).
 Synthetic text only; nothing reaches the network."""
+import ast
+import hashlib
 import inspect
 import json
 import re
@@ -43,6 +53,8 @@ import re
 from django.test import SimpleTestCase
 
 from studio.fable import prompts
+from studio.fable import result
+from tests.support import coding
 from tests.support import release2
 
 SEPARATOR = re.compile(r'(\n|(?<=[.?!]) +)')
@@ -298,8 +310,23 @@ CHECKER_POINTERS = once(once(CHECKER_POINTERS_R3, 'support its code, the primary
                         'or your missed diagnoses (E1, E2, and so on).',
                         f'or your missed diagnoses (E1, E2, and so on), {POINTER_LIMIT} {POINTER_CHOICE}')
 
-# (release 2's sentence, what replaces it in its own place): the reader's text
-READER_REPLACED = [
+# --- release 3.2, the accuracy plan's instruction fixes (D-R32-T1 to D-R32-T3) ---------------------------------------
+# The owner's trimmed sentences, character for character (INSTRUCTION-SENTENCES-TRIMMED.md, sha256 3bead7a2...;
+# D497, D498, D500), each one constant of prompts.py that both DX texts read; release 2's texts hold none of them
+# (D-X-41). Fix 2, ask instead of deciding: in the reader in place of release 2's two ask sentences (ASK_R2, their
+# screening-modifier example among them); in the checker, which has no such sentences, after its question rule
+ASK = ("If a code, its units or modifiers, a diagnosis, or whether to bill a service depends on a fact the note leaves "
+       "missing, unclear or contradictory, on the doctor's own judgment, or on a payer or practice rule you don't know, "
+       "ask the doctor's office in plain words; don't decide it yourself. Don't ask about what the code set or the "
+       "national edits already settle.")
+ASK_R2 = ("When a code depends on a fact the document leaves missing, unclear or contradictory, do not guess: mark it as "
+          "needing an answer and write the question a coder would ask the physician's office, in plain words.",
+          'A payer-specific choice that the document does not settle (for example a screening modifier that differs by '
+          'payer) also needs an answer.')
+CHECKER_ASKS_AFTER = 'List only questions the coding review did not already ask.'
+
+# (release 2's sentence, what replaces it in its own place): the reader's text as release 3 sent it
+READER_REPLACED_R3 = [
     ('Cite the document for each fact in that section.',
      'Then write one section per diagnosis you list, in the order of your "diagnoses" list, each starting with a line '
      'that holds exactly `DX D<n> <code>`: D1 for the first diagnosis, D2 for the second, and so on. Cite the document '
@@ -335,8 +362,8 @@ READER_REPLACED = [
     ('List each code once.', 'List each code once. The same meanings hold for each diagnosis. List each diagnosis once.'),
 ]
 # (a new paragraph, the opening words of release 2's paragraph it goes before; None: after the last one)
-READER_INSERTED = [(READER_ICD, OFFICE), (READER_POINTERS, 'Status meanings.')]
-CHECKER_REPLACED = [
+READER_INSERTED_R3 = [(READER_ICD, OFFICE), (READER_POINTERS, 'Status meanings.')]
+CHECKER_REPLACED_R3 = [
     ('Cite the document for each fact in a section.',
      'Then write one section per diagnosis review, each starting with a line that holds exactly `DXREVIEW D<n> <code>` '
      'with the line and the code as the first coder listed them, and one section per missed diagnosis, each starting '
@@ -379,21 +406,38 @@ CHECKER_REPLACED = [
      'Each review, each missed code, each diagnosis review and each missed diagnosis gives the ids of the questions its '
      'code depends on in "question_ids", the coding review\'s or your own, an empty list when it depends on none.'),
 ]
-CHECKER_INSERTED = [(CHECKER_ICD, OFFICE), (CHECKER_POINTERS, None)]
+CHECKER_INSERTED_R3 = [(CHECKER_ICD, OFFICE), (CHECKER_POINTERS, None)]
+# release 3.2 (D-R32-T3): the texts are release 3's with exactly the instruction fixes' parts - a replaced sentence of
+# release 2's whose replacement is None is deleted, with the spaces before it
+READER_REPLACED = READER_REPLACED_R3 + [(ASK_R2[0], ASK), (ASK_R2[1], None)]
+READER_INSERTED = READER_INSERTED_R3
+CHECKER_REPLACED = CHECKER_REPLACED_R3 + [(CHECKER_ASKS_AFTER, f'{CHECKER_ASKS_AFTER} {ASK}')]
+CHECKER_INSERTED = CHECKER_INSERTED_R3
+# release 3's DX texts as the live revision (04cce3303c02) sends them - the template pins of
+# ops/eval/acceptance-r3-final-3.json: the release-3 rebuild gives exactly these, so the release-3.2 parts above are
+# the whole of what the instruction fixes change
+READER_SYSTEM_DX_R3_SHA256 = '2f92ae70f0e88733669e01b2dea9b3da4cc0758916b43bee0e871dc096d5e023'
+CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462ccc5fceb9eb96753e'
 
 
 def rebuilt(text, replaced, inserted, fail):
     """``text`` rebuilt: each pinned sentence (a piece of the splitter of tests/test_question_ids.py: the text cut at
     every line break and after every '.', '?' or '!' that spaces follow) replaced in its own place by its pinned
     replacement, then each new paragraph inserted before the paragraph that opens with its pinned words, or after the
-    last one (None). A pinned sentence that is not in the text exactly once, or pinned words no one paragraph opens
-    with, calls ``fail``."""
+    last one (None). A replacement None deletes its sentence with the spaces before it (release 3.2). A pinned
+    sentence that is not in the text exactly once, a deleted one no space precedes, or pinned words no one paragraph
+    opens with, calls ``fail``."""
     pieces = SEPARATOR.split(text)
     for old, new in replaced:
         places = [index for index in range(0, len(pieces), 2) if pieces[index] == old]
         if len(places) != 1:
             fail(f'a replaced sentence is not in the text exactly once: {old!r}')
-        pieces[places[0]] = new
+        if new is None:  # deleted, with the spaces before it (a sentence that starts the text or a line has none)
+            if places[0] == 0 or pieces[places[0] - 1].strip(' '):
+                fail(f'a deleted sentence follows no space in its line: {old!r}')
+            pieces[places[0] - 1] = pieces[places[0]] = ''
+        else:
+            pieces[places[0]] = new
     paragraphs = ''.join(pieces).split('\n\n')
     for paragraph, before in inserted:
         places = [len(paragraphs)] if before is None else [
@@ -408,6 +452,41 @@ def added_text(release_2_text, release_3_text):
     """The sentences of ``release_3_text`` that are not sentences of ``release_2_text``, joined."""
     old = set(SEPARATOR.split(release_2_text)[::2])
     return '\n'.join(part for part in SEPARATOR.split(release_3_text)[::2] if part not in old)
+
+
+def sentences(text):
+    """``text`` cut into its sentences, as rebuilt() and added_text() cut it."""
+    return [part for part in SEPARATOR.split(text)[::2] if part]
+
+
+def names_in(name):
+    """The names prompts.py's own source builds its module-level ``name`` from (read with ast): a DX text takes each
+    of the owner's sentences from its one constant (release 3.2, D-R32-T3), never from a copy of its words."""
+    found = [node for node in ast.parse(inspect.getsource(prompts)).body if isinstance(node, ast.Assign)
+             and [getattr(target, 'id', None) for target in node.targets] == [name]]
+    if len(found) != 1:
+        raise AssertionError(f'prompts.py assigns {name} {len(found)} times, not once')
+    return [node.id for node in ast.walk(found[0].value) if isinstance(node, ast.Name)]
+
+
+def literals_holding(words):
+    """How many string literals of prompts.py's source hold ``words`` (adjacent literals joined, as Python joins
+    them): one - the constant's own - when no text carries a copy of an owner's sentence."""
+    return sum(isinstance(node, ast.Constant) and isinstance(node.value, str) and words in node.value
+               for node in ast.walk(ast.parse(inspect.getsource(prompts))))
+
+
+# an ICD-10-CM code candidate (test_no_example_names_an_icd10cm_code's reading)
+ICD_CANDIDATE = re.compile(r'(?<![A-Za-z0-9])[A-Z][A-Z0-9]{2}(?:\.?[A-Z0-9]{1,4})?(?![A-Za-z0-9])')
+
+
+def codes_or_digits(text):
+    """Each digit, CPT or HCPCS code (result._CODE_SHAPE), ICD-10-CM code candidate holding a digit, and
+    two-character modifier-like token (59, XS, LT) in ``text``: an owner's sentence holds none (D497: no code list and
+    no example)."""
+    return (re.findall(r'[0-9]', text) + re.findall(rf'(?<![A-Za-z0-9]){result._CODE_SHAPE}(?![A-Za-z0-9])', text)
+            + [token for token in ICD_CANDIDATE.findall(text) if any(c.isdigit() for c in token)]
+            + re.findall(r'(?<![A-Za-z0-9])[A-Z0-9]{2}(?![A-Za-z0-9])', text))
 
 
 class FlagsOffTextsAreReleaseTwosTests(SimpleTestCase):
@@ -464,6 +543,24 @@ class DiagnosisTextsAreReleaseTwosRebuiltTests(SimpleTestCase):
             rebuilt('One.\n\nTwo.', [], [('New.', 'Nowhere.')], self.fail)
         self.assertEqual(rebuilt('One. Two.\n\nThree.', [('Two.', 'Deux.')], [('New.', 'Three.'), ('End.', None)],
                                  self.fail), 'One. Deux.\n\nNew.\n\nThree.\n\nEnd.')
+        # a deletion (release 3.2) takes its sentence and the spaces before it, and refuses one no space precedes
+        self.assertEqual(rebuilt('One. Two.  Three.\n\nFour.', [('Two.', None)], [], self.fail), 'One.  Three.\n\nFour.')
+        for text, old in (('One.\nTwo.', 'Two.'), ('One. Two.', 'One.')):
+            with self.assertRaises(self.failureException):
+                rebuilt(text, [(old, None)], [], self.fail)
+
+    def test_release_3_s_texts_are_the_rebuild_without_release_3_2_s_parts(self):
+        # the release-3 rebuild gives release 3's DX texts exactly (their sha256, as the live revision sends them), so
+        # every character the instruction fixes do not name is release 3's - and today's texts are not release 3's
+        for name, base, replaced, inserted, sha256 in (
+                ('READER_SYSTEM_DX', prompts.READER_SYSTEM, READER_REPLACED_R3, READER_INSERTED_R3,
+                 READER_SYSTEM_DX_R3_SHA256),
+                ('CHECKER_SYSTEM_DX', prompts.CHECKER_SYSTEM, CHECKER_REPLACED_R3, CHECKER_INSERTED_R3,
+                 CHECKER_SYSTEM_DX_R3_SHA256)):
+            with self.subTest(name=name):
+                text = rebuilt(base, replaced, inserted, self.fail)
+                self.assertEqual(hashlib.sha256(text.encode('utf-8')).hexdigest(), sha256)
+                self.assertNotEqual(getattr(prompts, name), text)
 
 
 class DiagnosisTextRuleTests(SimpleTestCase):
@@ -515,13 +612,17 @@ class DiagnosisCheckerInstructionTests(SimpleTestCase):
     LISTING = {'lines': [{'line': 'L1', 'code': '45385', 'units': 1, 'modifiers': [], 'status': 'ready',
                           'question_ids': [], 'diagnosis_pointers': ['D1']}],
                'diagnoses': [{'line': 'D1', 'code': 'K63.5', 'status': 'ready', 'question_ids': []}],
-               'questions': [{'id': 'Q1', 'question': 'Was a biopsy taken?', 'affects': ['L1']}]}
+               'questions': [{'id': 'Q1', 'question': 'Was a biopsy taken?', 'affects': ['L1']}],
+               # release 3.2, fix 2's second half (D-R32-T3 (b)): the reader's documentation problems, as shown
+               'problems': ['The note is not signed.']}
+    PROBLEMS_HEADING = "The first coder's documentation problems (JSON):"
 
     def expected(self, facts_part):
         return ("The first coder's list for this document (JSON):\n" + json.dumps(self.LISTING['lines'], indent=1)
                 + "\n\nThe first coder's diagnoses (JSON):\n" + json.dumps(self.LISTING['diagnoses'], indent=1)
                 + facts_part + "\n\nThe first coder's questions (JSON):\n"
                 + json.dumps(self.LISTING['questions'], indent=1)
+                + f'\n\n{self.PROBLEMS_HEADING}\n' + json.dumps(self.LISTING['problems'], indent=1)
                 + f'\n\n{prompts.practice_context(self.CONTEXT)}\n\nCheck it against the document.')
 
     def test_the_diagnoses_follow_the_lines_and_the_facts_only_when_given(self):
@@ -532,11 +633,55 @@ class DiagnosisCheckerInstructionTests(SimpleTestCase):
                          self.expected(f'\n\n{facts}'))
 
     def test_release_2_s_checker_text_is_its_own(self):
-        # the DX text is a different function: release 2's never carries diagnoses or facts
-        listing = {key: value for key, value in self.LISTING.items() if key != 'diagnoses'}
+        # the DX text is a different function: release 2's never carries diagnoses, facts or problems
+        listing = {key: value for key, value in self.LISTING.items() if key not in ('diagnoses', 'problems')}
         text = prompts.checker_instruction(self.CONTEXT, listing)
         self.assertNotIn("The first coder's diagnoses", text)
         self.assertEqual(text, release2.module('prompts').checker_instruction(self.CONTEXT, listing))
+
+    def test_the_checker_is_shown_the_reader_s_documentation_problems_after_its_questions(self):
+        # release 3.2, fix 2's second half (D-R32-T3 (b)): the reader's documentation problems as the round shows them
+        # - combine's reading: each string as written, any other item as its JSON text, never dropped - reach the
+        # checker's text after the reader's questions and before the practice's information
+        reader = coding.reader_result([coding.code('45385')], diagnoses=[coding.diagnosis('K63.5')],
+                                      problems=['The note is not signed.', {'problem': 'two dates of service'}, 3])
+        shown = ['The note is not signed.', '{"problem": "two dates of service"}', '3']
+        listing = result.listing(reader, diagnoses=True)
+        self.assertEqual(listing['problems'], shown)
+        combined = result.combine(reader, coding.checker_result([], diagnosis_reviews=[], missed_diagnoses=[]),
+                                  diagnoses=True)
+        self.assertEqual(combined['problems'], shown)  # what the round shows the practice, word for word
+        text = prompts.checker_instruction_dx(self.CONTEXT, listing)
+        block = f'{self.PROBLEMS_HEADING}\n{json.dumps(shown, indent=1)}'
+        self.assertEqual(text.count(block), 1)
+        self.assertIn(f"{json.dumps(listing['questions'], indent=1)}\n\n{block}\n\n"
+                      f'{prompts.practice_context(self.CONTEXT)}\n\nCheck it against the document.', text)
+        self.assertEqual(text.count(self.PROBLEMS_HEADING), 1)
+
+    def test_the_problems_block_reads_what_the_reader_wrote_in_every_shape(self):
+        # a single value is a list of one, none written is [] - the block is there either way, as the questions' is
+        for written, shown in ((None, []), ([], []), ('One problem.', ['One problem.']), ([''], [''])):
+            with self.subTest(written=written):
+                reader = coding.reader_result([coding.code('45385')], diagnoses=[])
+                if written is None:
+                    del reader['documentation_problems']
+                else:
+                    reader['documentation_problems'] = written
+                listing = result.listing(reader, diagnoses=True)
+                self.assertEqual(listing['problems'], shown)
+                self.assertIn(f'\n\n{self.PROBLEMS_HEADING}\n{json.dumps(shown, indent=1)}\n\n',
+                              prompts.checker_instruction_dx(self.CONTEXT, listing))
+
+    def test_a_round_coded_with_icd10_off_is_given_release_2_s_listing_and_text(self):
+        # D-X-41: the listing without diagnoses carries no problems and is release 2's own, and checker_instruction is
+        # release 2's own for the same reader, which wrote problems
+        reader = coding.reader_result([coding.code('45385')], problems=['The note is not signed.'])
+        plain = result.listing(reader)
+        self.assertNotIn('problems', plain)
+        self.assertEqual(plain, release2.module('result').listing(reader))
+        text = prompts.checker_instruction(self.CONTEXT, plain)
+        self.assertNotIn('documentation problems', text)
+        self.assertEqual(text, release2.module('prompts').checker_instruction(self.CONTEXT, plain))
 
 
 class DecisionsTwentyThreeTextTests(SimpleTestCase):
@@ -677,15 +822,15 @@ class RepairPartsKeptTests(SimpleTestCase):
 
     def test_the_first_listed_rule_never_settles_the_procedure_codes(self):
         # guideline-4, kept by D-X-127: once in each text, right after the principle (the checker's after D-X-122's
-        # coding sentence); the reader's CPT payer question, release 2's sentence, is where it was
+        # coding sentence); the reader's CPT payer question, release 2's sentence, is fix 2's ask sentence in the DX
+        # text now (release 3.2, D-R32-T3 (a): AskSentenceTests) and still release 2's own in release 2's text
         for name, before in (('READER_SYSTEM_DX', READER_PRINCIPLE), ('CHECKER_SYSTEM_DX', CODING_NOT_AN_INFERENCE)):
             text = getattr(prompts, name)
             with self.subTest(name=name):
                 self.assertEqual(text.count(PROCEDURE_CODES), 1)
                 self.assertIn(f'{before} {PROCEDURE_CODES}', text)
-        self.assertEqual(prompts.READER_SYSTEM_DX.count(
-            'A payer-specific choice that the document does not settle (for example a screening modifier that differs '
-            'by payer) also needs an answer.'), 1)
+        self.assertEqual(prompts.READER_SYSTEM_DX.count(ASK_R2[1]), 0)
+        self.assertEqual(prompts.READER_SYSTEM.count(ASK_R2[1]), 1)
 
     def test_the_checker_is_told_which_pointer_differences_are_a_reason_to_disagree(self):
         # guideline-5 (D-F-5): after the claim's limit, before "Choose them", in the checker's pointer paragraph alone
@@ -784,3 +929,61 @@ class ReleaseInForceBlockPlacementTests(SimpleTestCase):
                 self.assertEqual(told, f'{plain[:-len(closing)]}\n\n{self.BLOCK}{closing}')
                 self.assertEqual(prompts.checker_instruction_dx(self.CONTEXT, self.LISTING, facts, release=''), plain)
                 self.assertEqual(told.count(self.BLOCK), 1)
+
+
+class AskSentenceTests(SimpleTestCase):
+    """Release 3.2, fix 2 (D-R32-T3 (a); the owner's D497, D498 and D500): his ask sentence, character for
+    character, once in each DX text from one constant - in the reader in place of release 2's two ask sentences
+    (their screening-modifier example among them), in the checker, which has no such sentences, after its question
+    rule - and in neither of release 2's texts (D-X-41)."""
+    TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
+
+    def test_the_constant_is_the_owner_s_sentence(self):
+        self.assertEqual(prompts._ASK, ASK)
+
+    def test_both_dx_texts_take_it_from_the_one_constant_and_no_copy(self):
+        for name in self.TEXTS:
+            with self.subTest(name=name):
+                self.assertEqual(names_in(name).count('_ASK'), 1)
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            with self.subTest(name=name):
+                self.assertNotIn('_ASK', names_in(name))
+        for sentence in sentences(ASK):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertEqual(literals_holding(sentence), 1)  # the constant's own literal: no copy anywhere
+
+    def test_the_reader_s_two_ask_sentences_are_replaced_in_their_place(self):
+        text = prompts.READER_SYSTEM_DX
+        self.assertEqual(text.count(ASK), 1)
+        self.assertIn('\n\nDecide which codes the document supports for the services it documents, with units and '
+                      f'modifiers. Report what the documentation supports, not what is typical. {ASK}\n\n', text)
+        for sentence in ASK_R2:
+            with self.subTest(sentence=sentence[:40]):
+                self.assertNotIn(sentence, text)
+                self.assertEqual(prompts.READER_SYSTEM.count(sentence), 1)  # release 2's own text keeps them
+        self.assertNotIn('screening modifier that differs by payer', text)  # the example that failed on its case
+
+    def test_the_checker_asks_after_its_question_rule(self):
+        text = prompts.CHECKER_SYSTEM_DX
+        self.assertEqual(text.count(ASK), 1)
+        self.assertEqual(text.count(CHECKER_ASKS_AFTER), 1)
+        self.assertIn(f'{CHECKER_ASKS_AFTER} {ASK}\n\n', text)
+
+    def test_release_2_s_texts_hold_none_of_it(self):
+        for name in ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            text = getattr(prompts, name)
+            for sentence in sentences(ASK):
+                with self.subTest(name=name, sentence=sentence[:40]):
+                    self.assertNotIn(sentence, text)
+            self.assertEqual(text, getattr(release2.module('prompts'), name))
+
+    def test_it_names_no_code_holds_no_digit_and_gives_no_example(self):
+        self.assertEqual(codes_or_digits(ASK), [])
+        for words in ('for example', 'e.g.', 'such as'):
+            with self.subTest(words=words):
+                self.assertNotIn(words, ASK)
+        # control: the same reading finds a code, a digit and a modifier where they are written
+        found = codes_or_digits('Report 45385 with XS for K63.5.')
+        for token in ('4', '45385', 'XS', 'K63.5'):
+            with self.subTest(control=token):
+                self.assertIn(token, found)

@@ -386,6 +386,22 @@ release3_pins=(
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_an_answers_round_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_retry_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_date_corrected_with_the_answers_chooses_the_next_round_s_release
+  # release 3.2's instruction fixes (the accuracy plan's fixes 2 to 4; D-R32-T1 to D-R32-T3, on their branch): the DX
+  # texts are release 3's with exactly the owner's trimmed sentences (release 3's own rebuilt, by its sha256), each
+  # from one constant and none in release 2's texts; fix 2's ask sentence, and the ICD-10-on checker given the reader's
+  # documentation problems while the ICD-10-off listing and text stay release 2's
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_the_readers_text_is_release_2_s_with_exactly_its_icd10_parts
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_the_checkers_text_is_release_2_s_with_exactly_its_icd10_parts
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_release_3_s_texts_are_the_rebuild_without_release_3_2_s_parts
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_constant_is_the_owner_s_sentence
+  tests.test_r3_dx_prompts.AskSentenceTests.test_both_dx_texts_take_it_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_reader_s_two_ask_sentences_are_replaced_in_their_place
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_checker_asks_after_its_question_rule
+  tests.test_r3_dx_prompts.AskSentenceTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.AskSentenceTests.test_it_names_no_code_holds_no_digit_and_gives_no_example
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_checker_is_shown_the_reader_s_documentation_problems_after_its_questions
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_problems_block_reads_what_the_reader_wrote_in_every_shape
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_a_round_coded_with_icd10_off_is_given_release_2_s_listing_and_text
 )
 require_release3_pins() {  # <log>
   local pinned

@@ -7,7 +7,9 @@ its section, as END does for release 2 (D-X-83: a line led by a section's word, 
 DXMISSED or END, after any list, emphasis or punctuation marks, or by "diagnosis" and a D or E label), so a misfiled
 diagnosis review's quote ("REVIEW D1 ...", D-F-41's shape) and the quote after a line led by "DX" go to the document
 instead of the code line before them: checked exactly, by giving the oracle the same message with such lines written
-as END). The oracle is release 2's own result.py, pinned by its blob (tests/support/release2.py), never skipped.
+as END). Release 3.2 adds one declared difference to the checker's listing with ICD-10 on: the reader's
+documentation problems (fix 2's second half, D-R32-T3 (b)), which must be exactly the problems release 2 shows for the
+answer. The oracle is release 2's own result.py, pinned by its blob (tests/support/release2.py), never skipped.
 
 The corpus here is every recorded answer of the test support (tests.support.rounds' and tests.test_coding_job's pairs,
 tests.test_request_identity's release-1 pair) crossed with each other and with crafted answers that exercise the reading's
@@ -169,6 +171,7 @@ class ReplayParityTests(SimpleTestCase):
     def test_every_answer_without_a_diagnosis_section_reads_as_release_2_reads_it(self):
         old = release2.module('result')
         cases, filed_under_lines, rewritten, untouched, differs, taken = corpus(), 0, 0, 0, 0, set()
+        problems_shown = 0  # answers whose declared difference (release 3.2's problems) is not empty
         self.assertEqual(len(cases), len(READERS) * len(CHECKERS) * 3)
         for name, reader_message, checker_message in cases:
             with self.subTest(case=name):
@@ -201,10 +204,15 @@ class ReplayParityTests(SimpleTestCase):
                 self.assertEqual(result.listing(reader), listed)
                 dx_listing = result.listing(reader, diagnoses=True)
                 self.assertEqual(dx_listing.pop('diagnoses'), [])
+                # release 3.2, fix 2's second half (D-R32-T3 (b)), a declared difference: the checker of a round coded
+                # with ICD-10 on is also given the reader's documentation problems - exactly those release 2 shows
+                self.assertEqual(dx_listing.pop('problems'), expected['problems'])
+                problems_shown += bool(expected['problems'])
                 self.assertEqual(dx_listing['questions'], listed['questions'])
                 self.assertEqual([line.pop('diagnosis_pointers') for line in dx_listing['lines']],
                                  [[] for _ in listed['lines']])
                 self.assertEqual(dx_listing['lines'], listed['lines'])
+                self.assertEqual(dx_listing, listed)  # the declared differences are the only ones
                 self.assertEqual(result.unmatched_reviews(expected['codes'], checker),
                                  old.unmatched_reviews(expected['codes'], old_checker))
                 self.assertEqual(result.dangling_references(reader, checker), old.dangling_references(reader, checker))
@@ -215,6 +223,7 @@ class ReplayParityTests(SimpleTestCase):
                                  old.dangling_references(reader, checker))
                 self.assertEqual(result.shared_ids(reader, checker, diagnoses=True), old.shared_ids(reader, checker))
         self.assertGreater(filed_under_lines, 100)  # the citations compared are filed under lines, not all _document
+        self.assertGreater(problems_shown, 0)  # the declared difference was compared where there are problems
         # both arms ran: answers the wider rule leaves exactly as release 2 reads them, and answers holding a line it
         # ends (the D-labelled review filed in "reviews", D-F-41's shape) - counted as lines rewritten; and the pinned
         # difference shows: in some answers ICD-10 on files a quote where release 2 does not, because the REVIEW D1
