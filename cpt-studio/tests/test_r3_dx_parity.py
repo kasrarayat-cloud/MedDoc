@@ -48,10 +48,16 @@ CHECKER_EDGES = f.checker_result(
     missed=[r.missed('45378', question={'id': 'C2', 'question': 'Was the cecum reached?'})],
     questions=[{'id': 'C1', 'question': 'Was the polyp removed whole?', 'affects': ['L1']},
                {'id': 'q1', 'question': 'A checker question sharing an id', 'affects': ['M1']}])
+# a checker whose exact agreement with L1 writes its own question, with no id - D-R32-1 (a) as amended by refutation
+# round 1 (L-r1-0-4) holds such a line - and an agreeing review of L3, which (b) reads on a not_supported L3; crossed
+# with every reader, so the written-out ruling below is held to the amended rule (refutation round 2, L-r2-1-1)
+CHECKER_ASKS = f.checker_result([r.review('L1', '45385', 'agree', question='Was it removed whole?'),
+                                 r.review('L3', '43239', 'agree')])
 READERS = {'rounds.READER': r.READER, 'coding_job.READER': test_coding_job.READER,
            'identity.RELEASE_1_READER': identity.RELEASE_1_READER, 'READER_IDS': READER_IDS}
 CHECKERS = {'rounds.CHECKER': r.CHECKER, 'coding_job.CHECKER': test_coding_job.CHECKER,
-            'identity.RELEASE_1_CHECKER': identity.RELEASE_1_CHECKER, 'CHECKER_EDGES': CHECKER_EDGES}
+            'identity.RELEASE_1_CHECKER': identity.RELEASE_1_CHECKER, 'CHECKER_EDGES': CHECKER_EDGES,
+            'CHECKER_ASKS': CHECKER_ASKS}
 # lines release 3's reading must not take for a section's end: led by no section's word (D-X-83) - among them, after
 # "diagnosis", a diagnosis code: dotted, and with a letter after its digits (a rule that reads a code's start as a label
 # takes them: refutation rounds 1 and 2, C-r1-falsegreen-1, C-r2-repairs-0) - or by a word that only begins like one
@@ -155,10 +161,13 @@ MAY_END = {'REVIEW D1 K63.5', *MARKER_LED, 'Line 2 45380', 'REVIEW L0 43239', 'R
 # Release 3.2 (D-R32-1; FIX-PLAN.json fix 1): the ICD-10-on leg's one declared difference in the combination, written
 # out here from the ruling over release 2's own output - never by calling the code it checks: a code line release 2
 # keeps ready goes to a person when a question of the round names it (release 2's own question rows say which lines
-# each names) or a review that belongs to it states another correct_code, correct_units, correct_modifiers or
-# correct_status; a not_supported line release 2 keeps goes to a person when a review of it gives correct_status ready
-# or needs_answer and no other code; each such line carries CPT Studio's sentence. The lines it moves are held to a
-# fixed set (MAY_HOLD), so a wider rule shows on the corpus's own lines; the ICD-10-off leg stays release 2's exactly.
+# each names), a review that belongs to it states another correct_code, correct_units, correct_modifiers or
+# correct_status, or - D-R32-1 (a) as amended by refutation round 1, L-r1-0-4 - a review that belongs to it writes a
+# question, or a reference to one, on itself (its own text, a question object, any id, an item naming nothing); a
+# not_supported line release 2 keeps goes to a person when a review of it gives correct_status ready or needs_answer
+# and no other code; each such line carries CPT Studio's sentence. The lines it moves are held to a fixed set
+# (MAY_HOLD), so a wider rule shows on the corpus's own lines; the ICD-10-off leg stays release 2's exactly (refutation
+# round 2, L-r2-1-1: the oracle had kept the build's rule, so it could not tell the amended one from a wider one).
 def _stated(item, line):
     """The fields a review ``item`` (as written) states other than ``line`` (a stored row), read as D-R32-1 reads them,
     for the corpus's shapes: a value absent, null or blank states nothing."""
@@ -183,6 +192,16 @@ def _stated(item, line):
     return other
 
 
+def _asks(item):
+    """Whether ``item`` (a review, as written) writes a question, or a reference to one, on itself - D-R32-1 (a) as
+    amended by refutation round 1 (L-r1-0-4) - for the corpus's shapes: its "question", or any item of its
+    question_ids, that is not null or blank."""
+    def writes(value):
+        return value is not None and not (isinstance(value, str) and not value.strip())
+    ids = item.get('question_ids')
+    return writes(item.get('question')) or any(writes(entry) for entry in (ids if isinstance(ids, list) else [ids]))
+
+
 def held_by_fix_1(expected, checker):
     """(release 2's combined ``expected`` with D-R32-1 applied to its code lines, the lines it moved)."""
     out = copy.deepcopy(expected)
@@ -196,7 +215,7 @@ def held_by_fix_1(expected, checker):
                    and item['code'].strip().lstrip('+#').upper() == row['code']]
         if row['status'] == 'ready':
             contrary = [item for item in reviews if _stated(item, row)]
-            if row['line'] not in named and not contrary:
+            if row['line'] not in named and not contrary and not any(_asks(item) for item in reviews):
                 continue
             # the second check shows the first review stating another field: in this corpus the first that belongs
             assert not contrary or contrary[0] is reviews[0], row['line']
@@ -213,8 +232,14 @@ def held_by_fix_1(expected, checker):
 
 # the only lines of the corpus D-R32-1 moves (case, line): READER_IDS' L1 names its own questions (Q1, and Q2 written
 # inline), so with ICD-10 on it goes to a person wherever release 2 keeps it ready - beside the one checker that agrees
-# with it exactly and places nothing elsewhere, in each builder's answers
-MAY_HOLD = {(f'READER_IDS x coding_job.CHECKER ({builder})', 'L1') for builder in ('coding', 'rounds', 'crafted')}
+# with it exactly and places nothing elsewhere, in each builder's answers; and CHECKER_ASKS' exact agreement with L1,
+# which writes its own question, holds every reader's L1 release 2 keeps ready - not coding_job.READER's, which its L3
+# review, placed nowhere, already sends to a person - and its agreeing review of READER_IDS' not_supported L3 gives
+# ready for that very code, (b) (refutation round 2, L-r2-1-1)
+MAY_HOLD = {(f'{case} ({builder})', line) for builder in ('coding', 'rounds', 'crafted')
+            for case, line in (('READER_IDS x coding_job.CHECKER', 'L1'), ('rounds.READER x CHECKER_ASKS', 'L1'),
+                               ('identity.RELEASE_1_READER x CHECKER_ASKS', 'L1'), ('READER_IDS x CHECKER_ASKS', 'L1'),
+                               ('READER_IDS x CHECKER_ASKS', 'L3'))}
 
 
 def corpus():
