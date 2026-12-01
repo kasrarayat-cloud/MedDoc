@@ -189,8 +189,13 @@ class IcdOnTests(DiagnosisJobCase):
         self.assertEqual((done.data['codes'], done.data['diagnoses']), (2, 3))
         self.assertTrue(all(run.adapter_version == 'cptstudio-fable-coder@2' for run in Run.objects.filter(encounter=enc)))
 
-    def test_the_lists_never_change_a_code_or_a_status(self):
-        # the round stores exactly what the combination read (D358, F6): the references sit beside the rows
+    def test_the_lists_never_change_a_code_or_a_status_of_a_code_they_confirm(self):
+        # the round stores exactly what the combination read (D358, F6): the references sit beside the rows. Release
+        # 3.2 (D-R32-5) narrows this to a code the lists confirm - a ready line the list does not confirm goes to a
+        # person, and a line the list rejects can take the second check's valid code (ListsHoldReadyTests,
+        # CorrectionReachesTheLineTests) - so it no longer passes on lists that call every code valid: one non-valid
+        # state is planted, on D2, a line the reads already send to a person and whose review names no other code
+        self.check.side_effect = lists_with({'K63.5': 'not_in_release'})
         with ON:
             enc, rev = self.document()
             round_, _fake = self.code(enc, rev)
@@ -200,6 +205,8 @@ class IcdOnTests(DiagnosisJobCase):
         self.assertEqual(round_.problems, combined['problems'])
         self.assertEqual([{key: value for key, value in row.items() if key != 'reference'} for row in round_.diagnoses],
                          combined['diagnoses'])
+        self.assertEqual([(row['line'], row['reference']['state']) for row in round_.diagnoses],
+                         [('D1', 'valid'), ('D2', 'not_in_release'), ('E1', 'valid')])
 
     def test_the_round_keeps_its_lookups_in_d_x_81_s_nested_shape(self):
         # decisions-2 C-Q3, recorded as D-X-81: one entry per lookup - the lines it asked about and the lists' answer,
@@ -814,6 +821,11 @@ class UnreadSectionsKeepARuledOutLineJobTests(DiagnosisJobCase):
                               ('D2', 'not_supported', 'Not supported', []),
                               ('D3', 'not_supported', 'Not supported', []),
                               ('E1', 'needs_review', 'Needs your review', offered)])
+            # release 3.2 (D-R32-5; refutation round 1, L-r1-2-6): SECTIONS_UNREAD is stored, never shown - each
+            # line's reason on the page, which both PDFs and record.json read (customer.coded_round), is its review's
+            # own as written
+            self.assertEqual([(row['line'], row['reason']) for row in page['diagnoses']],
+                             [(row['line'], row['reason']) for row in round_.diagnoses])
         with self.subTest(part="the scorer's reading (ops/eval/score.py)"):
             try:
                 from ops.eval import score
@@ -930,3 +942,320 @@ class ListsDateTests(DiagnosisJobCase):
 
 class _Crash(BaseException):
     """A worker that dies: nothing catches it."""
+
+
+# --- release 3.2, fix 5 (D-R32-5; D-F-4 as amended; FIX-PLAN.json fix 5): the official list fails closed, and the second
+# check's own valid code reaches a line the list rejects ------------------------------------------------------------------
+
+def dated_fact(code, states_by_release):
+    """A synthetic date_unknown fact of ``code`` (no date entered): one release per state given, each as icd10cm's
+    'releases' item reads it ('valid', 'header' or 'absent')."""
+    return {**r.synthetic_fact(code, 'date_unknown'),
+            'releases': [{'version': f'SYNTHETIC-{number}', 'first': '2025-10-01', 'last': '2026-09-30', 'state': state}
+                         for number, state in enumerate(states_by_release, start=1)]}
+
+
+class ListsHoldReadyTests(DiagnosisJobCase):
+    """D-R32-5 (a): a diagnosis line both reads keep ready stays ready only when the official list confirms its code for
+    the date; otherwise it goes to a person with the list's own sentence, its code and reference unchanged, and the
+    doctor decides it as before (approve and reject offered). Fails first on release 3 (main 2b480faea), which kept it
+    ready whatever the list said. The mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-4): the hold
+    dropped, the list's hold shown on the page as a D-R32-1 hold."""
+
+    READER = f.reader_result([f.pointed(f.code('45385'), 'D1')], diagnoses=[f.diagnosis('K63.5')])
+    CHECKER = f.checker_result([r.review('L1', '45385')], diagnosis_reviews=[f.dx_review('D1', 'K63.5')])
+
+    def coded(self, states):
+        self.check.side_effect = lists_with(states)
+        with ON:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, self.READER, self.CHECKER)
+            membership = models.Membership.objects.get(user=self.user, workspace=self.ws)
+            with mock.patch.object(customer, '_icd10cm', SimpleNamespace(check_codes=mock.Mock(return_value={}))):
+                page = customer.encounter_json(enc, membership)
+        enc.refresh_from_db()
+        return enc, round_, page
+
+    def test_a_ready_line_whose_code_the_list_rejects_goes_to_a_person(self):
+        enc, round_, page = self.coded({'K63.5': 'header'})
+        (d1,) = round_.diagnoses
+        self.assertEqual((d1['status'], d1.get('studio_reason')), ('needs_review', fact('K63.5', 'header')['text']))
+        self.assertEqual((d1['code'], d1['reference']), ('K63.5', fact('K63.5', 'header')))  # code and fact as listed
+        self.assertNotIn('listed_code', d1)
+        self.assertEqual(enc.state, 'needs_review')  # release 3: ready
+        (shown,) = page['diagnoses']
+        self.assertEqual((shown['status'], shown['allowed_actions']), ('needs_review', [decisions.APPROVE,
+                                                                                         decisions.REJECT]))
+        # CPT Studio's reason shown first, then the coding review's own
+        self.assertEqual(shown['reason'], f"{fact('K63.5', 'header')['text']} The provider states it.")
+        # the second check shown as written: a hold from the list is not a D-R32-1 hold and never shows
+        # HELD_WHILE_AGREEING in place of its agreement (refutation round 2, L-r2-2-4)
+        self.assertEqual(shown['second_check'], {'agrees': True, 'reason': 'The provider states it.'})
+        self.assertEqual(round_.codes[0]['status'], 'ready')  # a code line is never touched by the list
+
+    def test_the_control_a_code_the_list_confirms_stays_ready(self):
+        enc, round_, page = self.coded({})
+        (d1,) = round_.diagnoses
+        self.assertEqual((d1['status'], d1.get('studio_reason')), ('ready', None))
+        self.assertEqual(enc.state, 'ready')
+        self.assertEqual(page['diagnoses'][0]['reason'], 'The provider states it.')
+
+
+class ListStateCensusTests(SimpleTestCase):
+    """D-R32-5 (a) and (c) over every state of studio.reference.icd10cm.STATES, each classified exactly once: a ready,
+    agreed D line stays ready exactly when the state confirms its code ('valid'; 'date_unknown' only where every
+    installed release reads it valid); a needs_answer or not_supported D line and an E line are unchanged for every
+    state; a state no reading classifies holds a ready line (that it adopts nothing is pinned where a review proposes a
+    correction: CorrectionCensusTests.test_nothing_is_adopted_outside_the_rule; refutation round 1, L-r1-2-7). The
+    mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-8): 'not_checked' read as a rejection, a blank
+    sentence taken for the list's reason."""
+
+    def test_every_state_is_classified_exactly_once(self):
+        from studio.reference import icd10cm
+        self.assertEqual(sorted(fable_result.LIST_STATE_READINGS), sorted(icd10cm.STATES))
+        self.assertEqual(set(fable_result.LIST_STATE_READINGS.values()),
+                         {fable_result.LIST_CONFIRMS, fable_result.LIST_CONFIRMS_IN_EVERY_RELEASE,
+                          fable_result.LIST_REJECTS, fable_result.LIST_UNDETERMINED})
+        self.assertEqual([state for state, reading in fable_result.LIST_STATE_READINGS.items()
+                          if reading == fable_result.LIST_REJECTS],
+                         ['header', 'not_in_release', 'not_icd10cm', 'not_a_shape'])
+
+    def test_a_ready_agreed_line_stays_ready_exactly_when_the_state_confirms_its_code(self):
+        from studio.reference import icd10cm
+        facts = {state: r.synthetic_fact('K63.5', state) for state in icd10cm.STATES + ('a state never classified',)}
+        facts.update({'date_unknown, valid in every release': dated_fact('K63.5', ['valid', 'valid']),
+                      'date_unknown, a header in one release': dated_fact('K63.5', ['valid', 'header']),
+                      'date_unknown, no release named': dated_fact('K63.5', []),
+                      'no fact at all': None, 'a fact with no state': {'written': 'K63.5'},
+                      # a sentence of white space only is none: the line holds with LIST_NO_FACT, never with a reason
+                      # the page would drop (refutation round 2, L-r2-2-8)
+                      'a header whose sentence is blank': {**r.synthetic_fact('K63.5', 'header'), 'text': '  '}})
+        confirms = {'valid', 'date_unknown, valid in every release'}
+        checker = f.checker_result([], diagnosis_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30')])
+        for name, reference in facts.items():
+            rows = [{**r.diagnosis_row(line, code, status, listed_by=by), 'reference': reference}  # None kept as None
+                    for line, code, status, by in (('D1', 'K63.5', 'ready', 'reader'),
+                                                   ('D2', 'K57.30', 'needs_answer', 'reader'),
+                                                   ('D3', 'K21.9', 'not_supported', 'reader'),
+                                                   ('E1', 'K29.70', 'needs_review', 'checker'))]
+            with self.subTest(state=name):
+                checked = fable_result.checked_diagnoses(rows, checker, {}, sections_read=True)
+                held = name not in confirms
+                self.assertEqual(checked[0]['status'], 'needs_review' if held else 'ready')
+                if held:
+                    text = reference.get('text') if isinstance(reference, dict) else None
+                    self.assertEqual(checked[0]['studio_reason'],  # a blank sentence is none (L-r2-2-8)
+                                     text if isinstance(text, str) and text.strip() else fable_result.LIST_NO_FACT)
+                self.assertEqual(checked[1:], rows[1:])  # needs_answer, not_supported and E lines: as stored
+                self.assertEqual((checked[0]['code'], checked[0]['reference']), ('K63.5', reference))
+                self.assertEqual(rows[0]['status'], 'ready')  # what was given is never changed
+
+
+class CorrectionReachesTheLineTests(DiagnosisJobCase):
+    """D-R32-5 (b): a line whose code the official list rejects takes the second check's own code when every review of
+    it disagrees naming that one code, with correct_status ready or needs_answer, the round's diagnosis sections read
+    exactly, nothing is unplaced, the list confirms the code and no other line carries it - stored needs_review with
+    the code listed kept, CPT Studio's sentence, and the pointers following the line. Fails first on release 3 (main
+    2b480faea), where the correction never reached the line. The mutants it exists to catch (BUILD.md; refutation round
+    2, L-r2-1-0): the correction adopted without the list's check of it, the line's own review read as a note tied to
+    no line once the line carries the correction."""
+
+    READER = f.reader_result([f.pointed(f.code('45385'), 'D1'), f.pointed(f.code('45380'), 'D1')],
+                             diagnoses=[f.diagnosis('K63.5', reason='A polyp is stated.')])
+    CHECKER = f.checker_result([r.review('L1', '45385'), r.review('L2', '45380')],
+                               diagnosis_reviews=[f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4',
+                                                              reason='The code listed is not in this release.')])
+
+    def test_the_second_check_s_valid_code_reaches_the_line_the_list_rejects(self):
+        # synthetic states: K63.5 is no code of the stand-in lists, K63.4 a valid one
+        self.check.side_effect = lists_with({'K63.5': 'not_icd10cm'})
+        with ON:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, self.READER, self.CHECKER)
+        lookups = round_.diagnosis_reference['lookups']
+        self.assertEqual([lookup['lines'] for lookup in lookups], [{'D1': 'K63.5'}, {'D1 correction': 'K63.4'}])
+        self.assertEqual([call.args for call in self.check.call_args_list], [(['K63.5'], DAY), (['K63.4'], DAY)])
+        (d1,) = round_.diagnoses
+        self.assertEqual((d1['line'], d1['code'], d1.get('listed_code'), d1['status'], d1['listed_status']),
+                         ('D1', 'K63.4', 'K63.5', 'needs_review', 'ready'))
+        self.assertEqual(d1['reference'], fact('K63.4'))
+        self.assertEqual(d1['studio_reason'], fable_result.LIST_CORRECTED.format(listed='K63.5'))
+        self.assertEqual((d1['reason'], d1['second_check']['correct_code']),
+                         ('A polyp is stated.', 'K63.4'))  # the reasons and the second check as read
+        for row in round_.codes:  # the pointers name the line, so they follow it (D-F-32)
+            self.assertEqual(fable_result.resolve_pointers(row['diagnosis_pointers'], round_.diagnoses), [('D1', 'D1')])
+        membership = models.Membership.objects.get(user=self.user, workspace=self.ws)
+        decision = decisions.record(enc, self.user, membership, round_number=round_.number, line='D1', code='K63.4',
+                                    action=decisions.APPROVE,
+                                    acknowledgement=decisions.diagnosis_acknowledgement_for(self.user))
+        self.assertEqual((decision.line, decision.code, decision.action), ('D1', 'K63.4', decisions.APPROVE))
+        with mock.patch.object(customer, '_icd10cm', SimpleNamespace(check_codes=mock.Mock(return_value={}))):
+            page = customer.encounter_json(enc, membership)
+        (shown,) = page['diagnoses']
+        self.assertEqual((shown['code'], shown['reason']),
+                         ('K63.4', f"{fable_result.LIST_CORRECTED.format(listed='K63.5')} A polyp is stated."))
+        # the line's own review stays placed on it, by the code it listed (D-R32-5 (b) as amended by refutation round
+        # 2, L-r2-1-0): the page, the draft PDF and record.json carry no note saying the second check made a comment
+        # that could not be tied to one line, and the page counts no unplaced review - as the combination counted
+        self.assertEqual(fable_result.unplaced_diagnosis_reviews(round_.diagnoses, round_.checker_result), [])
+        self.assertEqual((d1['second_check']['unplaced'], customer.notes_json(round_), page['notes']), (0, [], []))
+        self.assertEqual((shown['second_check']['agrees'], shown['second_check']['reason']),
+                         (False, 'The code listed is not in this release.'))
+
+    def test_nothing_is_adopted_through_the_job_on_unread_sections(self):
+        # the adopting round above with either reply's diagnosis sections unread (a bullet before the reader's DX
+        # marker, or before the checker's DXREVIEW marker: D-X-83) takes no correction through the job's own wiring of
+        # sections_read: no second lookup asks one, and D1 keeps the code listed, needs_review with SECTIONS_UNREAD -
+        # the unread reply contributes nothing (D-X-134). studio/jobs.py has no blob pin, so this holds the wiring
+        # (refutation round 1, L-r1-2-5)
+        self.check.side_effect = lists_with({'K63.5': 'not_icd10cm'})
+
+        def section(marker, quote):
+            return [f.text_block(f'\n{marker}\n'), f.text_block('A sentence.', [f.page_cite(quote, 1)])]
+
+        for unread in ('reader', 'checker'):
+            dx = ('• ' if unread == 'reader' else '') + 'DX D1 K63.5'
+            dxreview = ('• ' if unread == 'checker' else '') + 'DXREVIEW D1 K63.5'
+            reader_msg = r.dx_reader_message(self.READER, sections=[
+                *section('LINE L1 45385', 'removed by cold snare'), *section('LINE L2 45380', 'removed by cold snare'),
+                *section(dx, f.DX_QUOTE), f.text_block('\nEND\n')])
+            checker_msg = r.dx_checker_message(self.CHECKER, sections=[
+                *section('REVIEW L1 45385', 'cold snare'), *section('REVIEW L2 45380', 'cold snare'),
+                *section(dxreview, f.DX_QUOTE), f.text_block('\nEND\n')])
+            self.assertFalse(fable_result.diagnosis_sections_read(reader_msg, checker_msg))
+            self.assertIs(fable_result.reader_sections_read(reader_msg), unread == 'checker')
+            self.check.reset_mock()
+            with self.subTest(unread=f"the {unread}'s reply"):
+                with ON:
+                    enc, rev = self.document()
+                    round_, _fake = self.code(enc, rev, self.READER, self.CHECKER, reader_msg=reader_msg,
+                                              checker_msg=checker_msg)
+                self.assertEqual([lookup['lines'] for lookup in round_.diagnosis_reference['lookups']],
+                                 [{'D1': 'K63.5'}])
+                self.assertEqual([call.args for call in self.check.call_args_list], [(['K63.5'], DAY)])
+                (d1,) = round_.diagnoses
+                self.assertEqual((d1['code'], d1.get('listed_code'), d1['status'], d1.get('studio_reason')),
+                                 ('K63.5', None, 'needs_review', fable_result.SECTIONS_UNREAD))
+                self.assertEqual(d1['reference'], fact('K63.5', 'not_icd10cm'))
+
+    def test_the_control_a_correction_the_list_does_not_confirm_is_never_adopted(self):
+        self.check.side_effect = lists_with({'K63.5': 'not_icd10cm', 'K63.4': 'not_in_release'})
+        with ON:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, self.READER, self.CHECKER)
+        (d1,) = round_.diagnoses
+        self.assertEqual((d1['code'], d1.get('listed_code'), d1['status'], d1.get('studio_reason')),
+                         ('K63.5', None, 'needs_review', None))
+        self.assertEqual(d1['reference'], fact('K63.5', 'not_icd10cm'))
+
+
+class CorrectionCensusTests(SimpleTestCase):
+    """D-R32-5 (b) over STATES x STATES x correct_status: the second check's code is adopted exactly where the line's
+    state is a rejection, the correction's is a confirmation and its status ready or needs_answer - a code the list
+    accepts is never replaced, and no undetermined state swaps anything; and nothing is adopted on unread sections, with
+    an unplaced review, with divided corrections, an agreeing review or none, or when the correction is already a line.
+    The mutants it exists to catch (BUILD.md; refutation round 2, L-r2-2-7 and L-r2-1-0): adopting whatever the line's
+    state, adopting on an unread round, a diagnosis review placed on an E line, an adopted line's reviews placed by the
+    code it now carries."""
+
+    def rows(self, state='not_icd10cm'):
+        return [r.diagnosis_row('D1', 'K63.5', 'needs_review', agrees=False, reference=r.synthetic_fact('K63.5', state)),
+                r.diagnosis_row('D2', 'K57.30', 'ready', reference=r.synthetic_fact('K57.30'))]
+
+    @staticmethod
+    def checker(*reviews):
+        return f.checker_result([], diagnosis_reviews=[*reviews, f.dx_review('D2', 'K57.30')])
+
+    def adopted(self, rows, checker, corrections, sections_read=True):
+        return fable_result.checked_diagnoses(rows, checker, corrections, sections_read=sections_read)[0]['code']
+
+    def test_adoption_happens_exactly_where_the_rule_says(self):
+        from studio.reference import icd10cm
+        adopted_cases = 0
+        corrections = {state: r.synthetic_fact('K63.4', state) for state in icd10cm.STATES}
+        corrections['date_unknown, valid in every release'] = dated_fact('K63.4', ['valid', 'valid'])
+        for line_state in icd10cm.STATES:
+            for correction_state, correction in corrections.items():
+                for status in ('ready', 'needs_answer', 'not_supported', None):
+                    review = f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4', status=status)
+                    candidates = fable_result.diagnosis_corrections(self.rows(line_state), self.checker(review),
+                                                                    sections_read=True)
+                    code = self.adopted(self.rows(line_state), self.checker(review), {'D1': correction})
+                    want = (line_state in ('header', 'not_in_release', 'not_icd10cm', 'not_a_shape')
+                            and correction_state in ('valid', 'date_unknown, valid in every release')
+                            and status in ('ready', 'needs_answer'))
+                    with self.subTest(line=line_state, correction=correction_state, status=status):
+                        self.assertEqual(code, 'K63.4' if want else 'K63.5')
+                        # only a rejected line with a disagreeing review of the right status is ever looked up
+                        self.assertEqual(candidates, {'D1': 'K63.4'} if (
+                            line_state in ('header', 'not_in_release', 'not_icd10cm', 'not_a_shape')
+                            and status in ('ready', 'needs_answer')) else {})
+                    adopted_cases += want
+        self.assertEqual(adopted_cases, 4 * 2 * 2)
+
+    def test_nothing_is_adopted_outside_the_rule(self):
+        disagree = f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4')
+        confirmed = {'D1': r.synthetic_fact('K63.4')}
+        cases = {
+            'the sections unread': (self.rows(), self.checker(disagree), False),
+            'an unplaced diagnosis review': (self.rows(), self.checker(disagree, f.dx_review('D9', 'K63.5')), True),
+            'a review that cannot be read': (self.rows(), self.checker(disagree, 'not an object'), True),
+            # a diagnosis review naming an E line, with that line's code, is unplaced too: the combination places a
+            # diagnosis review only on a D line (D-X-52), so the round adopts nothing (refutation round 2, L-r2-2-7)
+            'a review naming an E line, holding its code': (
+                self.rows() + [r.diagnosis_row('E1', 'K21.9', 'needs_review', listed_by='checker')],
+                self.checker(disagree, f.dx_review('E1', 'K21.9')), True),
+            'divided corrections': (self.rows(), self.checker(disagree, f.dx_review(
+                'D1', 'K63.5', 'disagree', correct_code='K63.3')), True),
+            'one review agreeing': (self.rows(), self.checker(disagree, f.dx_review('D1', 'K63.5')), True),
+            'an unclear verdict': (self.rows(), self.checker({**disagree, 'verdict': 'Disagree'}), True),
+            'no review': (self.rows(), self.checker(), True),
+            # a fact the list's reading cannot classify is undetermined, never a rejection, whatever a review proposes
+            # (refutation round 1, L-r1-2-7: each with a disagreeing review and a confirmed correction)
+            'a state no reading classifies': (self.rows('a state never classified'), self.checker(disagree), True),
+            'no fact': ([{**self.rows()[0], 'reference': None}, self.rows()[1]], self.checker(disagree), True),
+            'a fact with no state': ([{**self.rows()[0], 'reference': {'written': 'K63.5'}}, self.rows()[1]],
+                                     self.checker(disagree), True),
+            'no correct_code': (self.rows(), self.checker({**disagree, 'correct_code': None}), True),
+            'the line code named again': (self.rows(), self.checker({**disagree, 'correct_code': 'K635'}), True),
+            'the correction already an E line': (
+                self.rows() + [r.diagnosis_row('E1', 'K63.4', 'needs_review', listed_by='checker')],
+                self.checker(disagree), True),
+            'the correction already another D line': (
+                [*self.rows(), r.diagnosis_row('D3', 'K63.4', 'ready', reference=r.synthetic_fact('K63.4'))],
+                f.checker_result([], diagnosis_reviews=[disagree, f.dx_review('D2', 'K57.30'),
+                                                        f.dx_review('D3', 'K63.4')]), True),
+            'the correction proposed for two lines': (
+                [*self.rows(), r.diagnosis_row('D3', 'K63.3', 'needs_review', agrees=False,
+                                               reference=r.synthetic_fact('K63.3', 'header'))],
+                f.checker_result([], diagnosis_reviews=[disagree, f.dx_review('D2', 'K57.30'), f.dx_review(
+                    'D3', 'K63.3', 'disagree', correct_code='K63.4')]), True)}
+        for name, (rows, checker, sections_read) in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(fable_result.diagnosis_corrections(rows, checker, sections_read=sections_read), {})
+                self.assertEqual(self.adopted(rows, checker, confirmed, sections_read), 'K63.5')
+        # the control: the same round as the cases, within the rule
+        self.assertEqual(self.adopted(self.rows(), self.checker(disagree), confirmed), 'K63.4')
+        # a fact for another code than the one proposed adopts nothing
+        self.assertEqual(self.adopted(self.rows(), self.checker(disagree), {'D1': r.synthetic_fact('K63.3')}), 'K63.5')
+
+    def test_an_adopted_line_keeps_its_reviews_placed_by_the_code_it_listed(self):
+        # D-R32-5 (b) as amended by refutation round 2 (L-r2-1-0): every review of an adopted line names the code the
+        # line listed - adoption needs each placed - so the stored rows place it by listed_code, never by the second
+        # check's code the line now carries: no review of it reads as a comment tied to no line
+        disagree = f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4')
+        checked = fable_result.checked_diagnoses(self.rows(), self.checker(disagree), {'D1': r.synthetic_fact('K63.4')},
+                                                 sections_read=True)
+        self.assertEqual((checked[0]['code'], checked[0]['listed_code']), ('K63.4', 'K63.5'))
+        self.assertEqual(fable_result.unplaced_diagnosis_reviews(checked, self.checker(disagree)), [])
+        # what stays unplaced, as release 3 placed it: a review naming the adopted line by the correction (the
+        # combination never placed one there: the line listed another code), one naming another code on a line that
+        # took none, and one naming no line
+        stray = [f.dx_review('D1', 'K63.4'), f.dx_review('D2', 'K57.31'), f.dx_review('D9', 'K63.5')]
+        self.assertEqual([item['number'] for item in fable_result.unplaced_diagnosis_reviews(
+            checked, f.checker_result([], diagnosis_reviews=[disagree, f.dx_review('D2', 'K57.30'), *stray]))],
+            [3, 4, 5])
+        # a row's listed_code that is no text places nothing by it: the row's code, as release 3 reads it
+        rows = [{**checked[0], 'listed_code': None}, checked[1]]
+        self.assertEqual([item['number'] for item in fable_result.unplaced_diagnosis_reviews(
+            rows, self.checker(disagree))], [1])

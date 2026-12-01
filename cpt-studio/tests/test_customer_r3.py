@@ -1638,3 +1638,68 @@ class PreviewAnswersParityTests(r.CustomerCase, TestCase):
                     self.assertEqual((response.status_code, answered), (404, {'error': error[0]}))
                 else:
                     self.assertEqual((response.status_code, answered), (status, {'error': error[0], 'details': {}}))
+
+
+class OneDisputeOneHoldPageTests(TestCase):
+    """Release 3.2, fix 6 (D-R32-6) through the shipped job path and on the page: a code line released by one dispute,
+    one hold reads "Ready for approval", its second check shows the disagreement (agrees False) and its reason, approve
+    and reject are offered, and the encounter stays needs_review while the diagnosis the check disputes is undecided.
+    The official lists are synthetic stand-ins at the seams studio.jobs names (every code valid)."""
+
+    READER = f.reader_result([f.pointed(f.code('45385'), 'D1', 'D2')],
+                             diagnoses=[f.diagnosis('K63.5'), f.diagnosis('K57.30')])
+    CHECKER = f.checker_result(
+        [{**r.review('L1', '45385', 'disagree', reason='Diverticulosis is not stated.'),
+          'correct_diagnosis_pointers': ['D1']}],
+        diagnosis_reviews=[f.dx_review('D1', 'K63.5'),
+                           f.dx_review('D2', 'K57.30', 'disagree', reason='No diverticula are described.')])
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._originals = tempfile.TemporaryDirectory()
+        cls._override = override_settings(ORIGINALS_DIR=Path(cls._originals.name))
+        cls._override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._override.disable()
+        cls._originals.cleanup()
+        super().tearDownClass()
+
+    def setUp(self):
+        valid = mock.patch.object(jobs, '_icd10_check', side_effect=lambda codes, day: {
+            code: r.synthetic_fact(code, date=day.isoformat() if day else None) for code in codes})
+        installed = mock.patch.object(jobs, '_icd10_installed', return_value=True)
+        for patcher in (valid, installed):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_released_line_reads_ready_with_its_disagreeing_check_and_the_encounter_waits_for_the_diagnosis(self):
+        ws = f.workspace('GI practice', slug=f.GI)
+        user = f.member(ws)
+        enc = f.encounter(ws, user, service_date='2026-10-05', insurance='medicare')
+        revision = f.upload(enc, user)
+        fake = f.FakeCoder(reader=f.succeeded(r.dx_reader_message(self.READER)),
+                           checker=f.succeeded(r.dx_checker_message(self.CHECKER)))
+        with override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=('gastroenterology',)):
+            round_ = jobs.start_round(enc, revision, Round.UPLOAD, user)
+            with mock.patch.object(fable_client, 'coder', return_value=fake):
+                jobs.run_job(jobs.claim_next())
+        round_.refresh_from_db()
+        enc.refresh_from_db()
+        self.assertEqual([(row['line'], row['status']) for row in round_.codes + round_.diagnoses],
+                         [('L1', 'ready'), ('D1', 'ready'), ('D2', 'needs_review')])
+        self.assertEqual(enc.state, state.NEEDS_REVIEW)  # the disputed diagnosis waits for a person
+        membership = models.Membership.objects.get(user=user, workspace=ws)
+        with mock.patch.object(customer, '_icd10cm', lists()):
+            page = customer.encounter_json(enc, membership)
+        (line,) = page['codes']
+        self.assertEqual((line['status'], line['status_label']), ('ready', 'Ready for approval'))
+        self.assertEqual(line['second_check'], {'agrees': False, 'reason': 'Diverticulosis is not stated.'})
+        self.assertEqual(line['allowed_actions'], [decisions.APPROVE, decisions.REJECT])
+        self.assertEqual([(item['letter'], item['line']) for item in line['second_check_diagnoses']], [('A', 'D1')])
+        decisions.record(enc, user, membership, round_number=round_.number, line='L1', code='45385',
+                         action=decisions.APPROVE, acknowledgement=decisions.acknowledgement_for(user))
+        enc.refresh_from_db()
+        self.assertEqual(enc.state, state.NEEDS_REVIEW)  # still: D2 is undecided

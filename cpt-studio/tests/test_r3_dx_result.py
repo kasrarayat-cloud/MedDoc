@@ -16,6 +16,7 @@ import json
 
 from django.test import SimpleTestCase
 
+from studio import customer
 from studio.fable import result
 from tests.support import coding as f
 from tests.support import release2
@@ -134,7 +135,11 @@ class DotlessReadingTests(SimpleTestCase):
         combined = read(reader, checker)
         found = rows_by_line(combined)
         self.assertEqual(found['D1']['code'], 'K63.5')  # the list
-        self.assertEqual(found['D1']['status'], 'ready')  # the review's dotless code placed it on D1, and it agreed
+        # the review's dotless code placed it on D1, and it agreed; release 3.2 (D-R32-1 (a)) holds D1 all the same: the
+        # reader's Q1 names it by its dotless code, and the review's correct_code is another code
+        self.assertEqual((found['D1']['second_check']['reviews'], found['D1']['second_check']['agrees']), (1, True))
+        self.assertEqual((found['D1']['status'], found['D1']['studio_reason']),
+                         ('needs_review', result.HELD_WHILE_AGREEING))
         self.assertEqual(found['D1']['second_check']['correct_code'], 'K63.50')  # the review's correct_code
         self.assertEqual(found['E1']['code'], 'K57.30')  # the missed diagnosis
         self.assertEqual([question['lines'] for question in combined['questions']], [['D1']])  # the affects
@@ -202,7 +207,11 @@ class CombinationTests(SimpleTestCase):
             with self.subTest(verdicts=[review['verdict'] for review in reviews]):
                 self.assertEqual(self.status_of(reviews), expected)
         self.assertEqual(self.status_of([agree], listed='needs_answer'), 'needs_answer')
-        self.assertEqual(self.status_of([agree], listed='not_supported'), 'not_supported')
+        # release 3.2 (D-R32-1 (b)): an agreeing review keeps a not_supported line so when it agrees it is not supported;
+        # one that gives the line ready for its very code - f.dx_review's default status - sends it to a person
+        self.assertEqual(self.status_of([f.dx_review('D1', 'K63.5', status='not_supported')], listed='not_supported'),
+                         'not_supported')
+        self.assertEqual(self.status_of([agree], listed='not_supported'), 'needs_review')
 
     def test_every_missed_diagnosis_is_needs_review_and_both_reasons_are_kept(self):
         reader = f.reader_result([f.code('45385')], diagnoses=[f.diagnosis('K63.5', reason='The reader read it.')])
@@ -1238,3 +1247,720 @@ class ListingTests(SimpleTestCase):
         self.assertEqual([(row['line'], row['code']) for row in result.reader_diagnoses(reader)],
                          [('D2', 'K63.5'), ('D3', 'k63.5')])
         self.assertTrue(all('asked' not in row and 'refs' not in row for row in result.reader_diagnoses(reader)))
+
+
+# --- release 3.2, fix 1 (D-R32-1; FIX-PLAN.json fix 1): Fable's own hold signals reach the line ------------------------
+
+def hold_reader(codes, diagnoses=(), questions=()):
+    """A reader answer with ICD-10 on: ``codes``, ``diagnoses`` (a ready K63.5 when none is given) and ``questions``."""
+    return f.reader_result(list(codes), diagnoses=list(diagnoses) or [f.diagnosis('K63.5')], questions=list(questions))
+
+
+def hold_checker(reviews, dx_reviews=None, questions=(), **extra):
+    """A checker answer with ICD-10 on: ``reviews``, ``dx_reviews`` (an agreeing review of D1 K63.5 when none is given)
+    and ``questions``."""
+    return f.checker_result(list(reviews), diagnosis_reviews=list(dx_reviews if dx_reviews is not None
+                                                                     else [f.dx_review('D1', 'K63.5')]),
+                            questions=list(questions), **extra)
+
+
+def both_modes(reader, checker):
+    """(combine with ICD-10 on, combine with ICD-10 off) of the two answers, read from their messages as studio.jobs
+    reads them."""
+    parsed = (result.read_reader(r.dx_reader_message(reader)), result.read_checker(r.dx_checker_message(checker)))
+    return result.combine(*parsed, diagnoses=True), result.combine(*parsed)
+
+
+class HoldSignalTests(SimpleTestCase):
+    """D-R32-1 (a), (b) and (e): in a round coded with ICD-10 on, a ready code or diagnosis line goes to a person when a
+    review of it states another correct_code, correct_units, correct_modifiers or correct_status, or a question of the
+    round names it, with CPT Studio's sentence; a not_supported line goes to a person when an agreeing review gives
+    ready or needs_answer for that very code. Each case first fails on release 3 (main 2b480faea), where every such line
+    kept the reader's status; with ICD-10 off each reads as release 2's. The mutants it exists to catch (BUILD.md;
+    refutation round 2, L-r2-2-5 and L-r2-2-9): correct_status ignored, the question naming ignored, units not given
+    read as the check's or as one, the oversized-digits guard removed."""
+
+    def assert_held(self, row, off_row=None, listed='ready'):
+        self.assertEqual(row['status'], 'needs_review')
+        self.assertEqual(row.get('studio_reason'), result.HELD_WHILE_AGREEING)
+        self.assertIs(row['second_check']['agrees'], True)  # the second check's own verdict, kept as written
+        if off_row is not None:  # release 2's reading of the same answers: the reader's status, no CPT Studio sentence
+            self.assertEqual(off_row['status'], listed)
+            self.assertNotIn('studio_reason', off_row)
+
+    def test_an_agreeing_review_stating_another_field_holds_a_ready_line(self):
+        changes = (('status needs_answer', {'correct_status': 'needs_answer'}),
+                   ('status not_supported', {'correct_status': 'not_supported'}),
+                   ('a modifier added', {'correct_modifiers': ['59']}),
+                   ('other units', {'correct_units': 2}),
+                   ('units written as other digits', {'correct_units': '3'}),
+                   ('another code', {'correct_code': '45380'}),
+                   # an item in no shape a line reads, alone: were it skipped, the review would read [] - the line's
+                   # own modifiers - and agree exactly (refutation round 1, L-r1-2-8)
+                   ('a modifier in no shape a line reads', {'correct_modifiers': [{'x': 1}]}),
+                   # the strict side of the lossless readings (L-r1-2-9): a status is read exactly, units as an integer
+                   # or digits only - each other form is another value, so it can only hold
+                   ('the status in another letter case', {'correct_status': 'Ready'}),
+                   ('the status with white space', {'correct_status': ' ready'}),
+                   ('units with white space around the digits', {'correct_units': ' 1'}),
+                   ('units as a boolean', {'correct_units': True}),
+                   ('units as a decimal', {'correct_units': 1.0}),
+                   # digits more than an integer may be read from (Python's 4300-digit limit): another value, so the
+                   # line holds - and the round never fails on it (refutation round 2, L-r2-2-9)
+                   ('units in more digits than an integer may be read from', {'correct_units': '1' * 5000}))
+        for name, change in changes:
+            with self.subTest(change=name):
+                on, off = both_modes(hold_reader([f.code('45385')]), hold_checker([{**r.review('L1'), **change}]))
+                self.assert_held(on['codes'][0], off['codes'][0])
+        # modifiers compare as a multiset: one listed twice, against a line listing it once, is another value
+        on, off = both_modes(hold_reader([f.code('45385', modifiers=['59'])]),
+                             hold_checker([{**r.review('L1'), 'correct_modifiers': ['59', '59']}]))
+        self.assert_held(on['codes'][0], off['codes'][0])
+        # with the needs_answer status, the checker's own question about the line holds it too
+        on, off = both_modes(hold_reader([f.code('45385')]),
+                             hold_checker([{**r.review('L1'), 'correct_status': 'needs_answer', 'question_ids': ['C1']}],
+                                          questions=[{'id': 'C1', 'question': 'Which site?', 'affects': ['L1']}]))
+        self.assert_held(on['codes'][0], off['codes'][0])
+        self.assertEqual(on['codes'][0]['second_check']['question'], 'Which site?')
+        self.assertEqual([question['lines'] for question in on['questions']], [['L1']])
+
+    def test_two_agreeing_reviews_one_contrary_show_the_contrary_one(self):
+        # the second check shows the first review that is not an exact agreement (D-R32-1 (d)): with every verdict
+        # agree, the first agreeing review that states a contrary field - and nothing raises StopIteration
+        for order in ((r.review('L1', reason='Exact.'), {**r.review('L1', reason='Two units.'), 'correct_units': 2}),
+                      ({**r.review('L1', reason='Two units.'), 'correct_units': 2}, r.review('L1', reason='Exact.'))):
+            with self.subTest(first=order[0]['reason']):
+                on, off = both_modes(hold_reader([f.code('45385')]), hold_checker(list(order)))
+                row = on['codes'][0]
+                self.assertEqual((row['status'], row['second_check']['reason'], row['second_check']['correct_units'],
+                                  row['second_check']['reviews']), ('needs_review', 'Two units.', 2, 2))
+                self.assertEqual(off['codes'][0]['second_check']['reason'], order[0]['reason'])  # release 2's: the first
+        # and a diagnosis line's, through its own call (_combined_diagnoses): the review naming another code, in either
+        # order (refutation round 1, L-r1-2-10)
+        exact = f.dx_review('D1', 'K63.5', reason='Exact.')
+        other = f.dx_review('D1', 'K63.5', reason='Another code.', correct_code='K63.9')
+        for order in ((exact, other), (other, exact)):
+            with self.subTest(diagnosis_first=order[0]['reason']):
+                on, _off = both_modes(hold_reader([f.code('45385')]), hold_checker([r.review('L1')], list(order)))
+                row = rows_by_line(on)['D1']
+                self.assertEqual((row['status'], row['second_check']['reason'], row['second_check']['correct_code'],
+                                  row['second_check']['reviews']), ('needs_review', 'Another code.', 'K63.9', 2))
+
+    def test_a_modifier_on_a_line_whose_modifiers_were_not_given_holds_it(self):
+        bare = {**f.code('45385'), 'modifiers': None}  # none given: a modifier the check lists is another
+        on, off = both_modes(hold_reader([bare]), hold_checker([{**r.review('L1'), 'correct_modifiers': ['59']}]))
+        self.assert_held(on['codes'][0], off['codes'][0])
+
+    def test_units_on_a_line_whose_units_were_not_given_hold_it(self):
+        # none given: units the check lists are another value - 1 too, never read as the line's own - and a value in no
+        # shape units are read in can only hold (refutation round 2, L-r2-2-5)
+        bare = {**f.code('45385'), 'units': None}
+        for units in (1, 'one'):
+            with self.subTest(correct_units=units):
+                on, off = both_modes(hold_reader([bare]), hold_checker([{**r.review('L1'), 'correct_units': units}]))
+                self.assert_held(on['codes'][0], off['codes'][0])
+
+    def test_a_question_naming_a_ready_line_holds_it(self):
+        cases = (
+            ('its own question_ids', [{**f.code('45385'), 'question_ids': ['Q1']}],
+             [{'id': 'Q1', 'question': 'Was it removed whole?', 'affects': []}], [r.review('L1')], []),
+            ("a checker question's affects", [f.code('45385')], [], [r.review('L1')],
+             [{'id': 'C1', 'question': 'Was it removed whole?', 'affects': ['L1']}]),
+            ("an agreeing review's question_ids", [f.code('45385')], [],
+             [{**r.review('L1'), 'question_ids': ['C1']}],
+             [{'id': 'C1', 'question': 'Was it removed whole?', 'affects': []}]),
+            ("a reader question's affects, by the line's code", [f.code('45385')],
+             [{'id': 'Q1', 'question': 'Was it removed whole?', 'affects': ['45385']}], [r.review('L1')], []))
+        for name, codes, questions, reviews, checker_questions in cases:
+            with self.subTest(naming=name):
+                on, off = both_modes(hold_reader(codes, questions=questions),
+                                     hold_checker(reviews, questions=checker_questions))
+                self.assert_held(on['codes'][0], off['codes'][0])
+                self.assertEqual([question['lines'] for question in on['questions']], [['L1']])
+
+    def test_a_review_s_own_question_holds_its_ready_line(self):
+        # D-R32-1 (a) as amended by refutation round 1 (L-r1-0-4): a review that belongs to a ready line and writes a
+        # question, or a reference to one, on itself holds the line - its own text, a question object without an id, an
+        # id naming no question, an item of question_ids naming nothing. Each is asked only as before (a review's own
+        # question without an id by the needs_answer fallback alone), so this round asks none of them
+        asked = (('its own question text', {'question': 'Was the polyp retrieved?'}),
+                 ('a question object without an id', {'question_ids': [{'question': 'Was the polyp retrieved?'}]}),
+                 ('an id naming no question', {'question_ids': ['C1']}),
+                 ('an item of question_ids naming nothing', {'question_ids': [{'text': 'Was the polyp retrieved?'}]}))
+        for name, change in asked:
+            with self.subTest(line='L1', review=name):
+                on, off = both_modes(hold_reader([f.code('45385')]), hold_checker([{**r.review('L1'), **change}]))
+                self.assert_held(on['codes'][0], off['codes'][0])
+                self.assertEqual(on['questions'], [])
+        for name, change in asked + (('a question in a shape no question has', {'question': 5}),):
+            with self.subTest(line='D1', review=name):
+                on, _off = both_modes(hold_reader([f.code('45385')]),
+                                      hold_checker([r.review('L1')], [{**f.dx_review('D1', 'K63.5'), **change}]))
+                found = rows_by_line(on)
+                self.assert_held(found['D1'])
+                self.assertEqual(found['L1']['status'], 'ready')  # a diagnosis's signal never holds a code line
+        # controls: a review naming nothing - an empty list, a null or blank item, blank text - holds nothing
+        for name, change in (('no question', {}), ('an empty list', {'question_ids': []}),
+                             ('a null item', {'question_ids': [None]}), ('a blank id', {'question_ids': ['']}),
+                             ('blank text', {'question': ' '})):
+            with self.subTest(control=name):
+                on, _off = both_modes(hold_reader([f.code('45385')]), hold_checker([{**r.review('L1'), **change}]))
+                self.assertEqual(on['codes'][0]['status'], 'ready')
+                self.assertNotIn('studio_reason', on['codes'][0])
+
+    def test_a_line_s_own_reference_naming_no_question_holds_it(self):
+        # D-R32-1 (a) as amended by refutation round 2 (L-r2-0-0): the reader's instructions give a code's and a
+        # diagnosis's question_ids as the ids of the questions it depends on, as the checker's give a review's - so a
+        # ready line whose own reference names no question (an id naming none, an item of question_ids naming nothing,
+        # a diagnosis's question in a shape no question has) goes to a person, as the same reference on its review does
+        # (L-r1-0-4). Nothing new is asked: a question the reader wrote with no id still names no line
+        plain = 'Was the polyp retrieved?'
+        cases = (('an id naming no question', {'question_ids': ['Q1']}, ()),
+                 ('an id naming no question, the question written as plain text', {'question_ids': ['Q1']}, (plain,)),
+                 ('an id the question does not carry', {'question_ids': ['Q1']},
+                  ({'id': 'Q-1', 'question': plain, 'affects': []},)),
+                 ('an integer id naming no question', {'question_ids': [7]}, ()),
+                 ('an id written alone, not in a list', {'question_ids': 'Q1'}, ()),
+                 ('an item of question_ids naming nothing', {'question_ids': [{'text': plain}]}, ()))
+        for name, change, questions in cases:
+            with self.subTest(line='L1', own=name):
+                on, off = both_modes(hold_reader([{**f.code('45385'), **change}], questions=questions),
+                                     hold_checker([r.review('L1')]))
+                self.assert_held(on['codes'][0], off['codes'][0])
+                self.assertEqual([question['lines'] for question in on['questions']], [[]] * len(questions))
+        for name, change in (('an id naming no question', {'question_ids': ['Q1']}),
+                             ('an item of question_ids naming nothing', {'question_ids': [{'text': plain}]}),
+                             ('a question in a shape no question has', {'question': 5})):
+            with self.subTest(line='D1', own=name):
+                on, _off = both_modes(hold_reader([f.code('45385')], [{**f.diagnosis('K63.5'), **change}]),
+                                      hold_checker([r.review('L1')]))
+                found = rows_by_line(on)
+                self.assert_held(found['D1'])
+                self.assertEqual(found['L1']['status'], 'ready')  # a diagnosis's own reference never holds a code line
+        # controls: a line whose question_ids name nothing - written empty, a null or a blank item, null - holds nothing
+        for name, change in (('an empty list', {'question_ids': []}), ('a null item', {'question_ids': [None]}),
+                             ('a blank id', {'question_ids': ['']}), ('null', {'question_ids': None})):
+            for line in ('L1', 'D1'):
+                with self.subTest(control=name, line=line):
+                    codes = [{**f.code('45385'), **change}] if line == 'L1' else [f.code('45385')]
+                    diagnoses = [{**f.diagnosis('K63.5'), **change}] if line == 'D1' else []
+                    on, _off = both_modes(hold_reader(codes, diagnoses), hold_checker([r.review('L1')]))
+                    row = rows_by_line(on)[line]
+                    self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+
+    def test_a_ready_diagnosis_line_holds_on_the_same_signals(self):
+        cases = (('another correct_code', [f.dx_review('D1', 'K63.5', correct_code='K63.50')], [], []),
+                 # the status alone, no question naming the line: its own signal (refutation round 1, L-r1-2-4)
+                 ('correct_status needs_answer, no question naming it',
+                  [f.dx_review('D1', 'K63.5', status='needs_answer')], [], []),
+                 ('correct_status needs_answer and C1 affecting it',
+                  [{**f.dx_review('D1', 'K63.5', status='needs_answer'), 'question_ids': ['C1']}], [],
+                  [{'id': 'C1', 'question': 'Is the polyp confirmed?', 'affects': ['D1']}]),
+                 ('a question naming it alone', [f.dx_review('D1', 'K63.5')],
+                  [{'id': 'Q1', 'question': 'Is the polyp confirmed?', 'affects': ['D1']}], []))
+        for name, dx_reviews, questions, checker_questions in cases:
+            with self.subTest(case=name):
+                on, _off = both_modes(hold_reader([f.code('45385')], questions=questions),
+                                      hold_checker([r.review('L1')], dx_reviews, questions=checker_questions))
+                found = rows_by_line(on)
+                self.assert_held(found['D1'])
+                self.assertEqual(found['L1']['status'], 'ready')  # a diagnosis's signal never holds a code line
+
+    def test_a_not_supported_line_an_agreeing_review_supports_goes_to_a_person(self):
+        for name, change in (('ready, the same code', {'correct_status': 'ready'}),
+                             ('needs_answer, no code written', {'correct_status': 'needs_answer', 'correct_code': None}),
+                             ('ready, the same code with its book mark', {'correct_status': 'ready',
+                                                                          'correct_code': '+45385'})):
+            with self.subTest(change=name):
+                on, off = both_modes(hold_reader([f.code('45385', 'not_supported', units=0)]),
+                                     hold_checker([{**r.review('L1', status='not_supported'), **change}]))
+                self.assert_held(on['codes'][0], off['codes'][0], listed='not_supported')
+        on, _off = both_modes(hold_reader([f.code('45385')], [f.diagnosis('K63.5', 'not_supported')]),
+                              hold_checker([r.review('L1')], [f.dx_review('D1', 'K63.5', status='ready')]))
+        self.assert_held(rows_by_line(on)['D1'])
+
+
+class HoldSignalMirrorTests(SimpleTestCase):
+    """D-R32-1's mirrors - what stays as release 3 read it: a contrary correct_code alone never moves a not_supported
+    line (the doc-gxpaw5un shape: no read supports the code listed); a field written in an equivalent form, or not
+    written, holds nothing; needs_answer, M and E lines are untouched; a pointer-only difference under agree keeps a
+    line ready (test_the_k21_0_header_and_its_child_added_by_the_check, unchanged). The mutants it exists to catch
+    (BUILD.md; refutation round 2, L-r2-2-3 and L-r2-2-6): the blanket form (any differing field moves any line), every
+    ready line held, a question holding a not_supported line, a D line release 2's rule holds shown as (a) holds it."""
+
+    def test_a_contrary_code_alone_never_moves_a_not_supported_line(self):
+        for status in ('not_supported', 'ready', 'needs_answer'):
+            with self.subTest(correct_status=status):
+                on, _off = both_modes(
+                    hold_reader([f.code('45385')], [f.diagnosis('K63.5', 'not_supported')]),
+                    hold_checker([r.review('L1')], [f.dx_review('D1', 'K63.5', status=status, correct_code='K63.9')]))
+                self.assertEqual(rows_by_line(on)['D1']['status'], 'not_supported')
+                self.assertNotIn('studio_reason', rows_by_line(on)['D1'])
+                on, _off = both_modes(hold_reader([f.code('45385', 'not_supported', units=0)]),
+                                      hold_checker([{**r.review('L1', status=status), 'correct_code': '45380'}]))
+                self.assertEqual(on['codes'][0]['status'], 'not_supported')
+
+    def test_a_question_naming_a_not_supported_line_never_moves_it(self):
+        # D-R32-1 (a) holds a line the reader lists ready that a question names, or a review of it asks; a not_supported
+        # line moves only by (b) - an agreeing review giving ready or needs_answer for that very code. Each naming (a)
+        # reads - the line's own question_ids, a reader's or the checker's question's affects, an agreeing review's
+        # question_ids or its own question text - leaves a not_supported line not_supported, with no CPT Studio
+        # sentence, as release 2 reads it (refutation round 2, L-r2-2-3: no test put a question on a not_supported code
+        # line, so holding one passed every test and moved three of acc120's stored lines)
+        line = f.code('45385', 'not_supported', units=0)
+        agrees = {**r.review('L1', status='not_supported'), 'correct_units': 0}
+        asked = {'id': 'Q1', 'question': 'Was it removed whole?', 'affects': []}
+        cases = (('its own question_ids', [{**line, 'question_ids': ['Q1']}], [asked], [agrees], []),
+                 ("a reader question's affects", [line], [{**asked, 'affects': ['L1']}], [agrees], []),
+                 ("a checker question's affects", [line], [], [agrees], [{**asked, 'id': 'C1', 'affects': ['L1']}]),
+                 ("an agreeing review's question_ids", [line], [], [{**agrees, 'question_ids': ['C1']}],
+                  [{**asked, 'id': 'C1'}]),
+                 ("an agreeing review's own question text", [line], [],
+                  [{**agrees, 'question': 'Was it removed whole?'}], []))
+        for name, codes, questions, reviews, checker_questions in cases:
+            with self.subTest(naming=name):
+                on, off = both_modes(hold_reader(codes, questions=questions),
+                                     hold_checker(reviews, questions=checker_questions))
+                self.assertEqual((on['codes'][0]['status'], on['codes'][0].get('studio_reason')),
+                                 ('not_supported', None))
+                self.assertEqual(on['codes'], off['codes'])  # release 2's reading of the same answers
+        # and a diagnosis line the reader lists not_supported, its own question_ids naming Q1 (until now held only by
+        # release 3's test_every_other_line_of_an_unread_round_goes_to_a_person, which predates D-R32-1)
+        ruled_out = f.diagnosis('K63.5', 'not_supported', question_ids=['Q1'])
+        on, _off = both_modes(hold_reader([f.code('45385')], [ruled_out], questions=[asked]),
+                              hold_checker([r.review('L1')], [f.dx_review('D1', 'K63.5', status='not_supported')]))
+        row = rows_by_line(on)['D1']
+        self.assertEqual((row['status'], row.get('studio_reason')), ('not_supported', None))
+        self.assertEqual([question['lines'] for question in on['questions']], [['D1']])
+
+    def test_an_equivalent_or_unwritten_field_keeps_a_ready_line_ready(self):
+        line = f.code('45385', modifiers=['XS', '59'])
+        same = (('modifiers in another order and case, blank items and white space',
+                 {'correct_modifiers': ['59 ', 'xs', ' ']}),
+                ('an integer modifier', {'correct_modifiers': [59, 'XS']}),
+                ("the code with the book's mark and white space", {'correct_code': ' +45385 '}),
+                ('the code as an integer', {'correct_code': 45385}),  # its decimal string (L-r1-2-9)
+                ('units as digits', {'correct_units': '1'}), ('null units', {'correct_units': None}),
+                ('blank units', {'correct_units': ' '}), ('no status', {'correct_status': None}),
+                ('a blank code', {'correct_code': ''}), ('null modifiers', {'correct_modifiers': None}))
+        for name, change in same:
+            with self.subTest(field=name):
+                review = {**r.review('L1'), 'correct_modifiers': ['XS', '59'], **change}
+                on, _off = both_modes(hold_reader([line]), hold_checker([review]))
+                self.assertEqual(on['codes'][0]['status'], 'ready')
+                self.assertNotIn('studio_reason', on['codes'][0])
+        absent = {key: value for key, value in r.review('L1').items()
+                  if key not in ('correct_code', 'correct_units', 'correct_modifiers', 'correct_status')}
+        on, _off = both_modes(hold_reader([f.code('45385')]), hold_checker([absent]))
+        self.assertEqual(on['codes'][0]['status'], 'ready')
+        # a HCPCS code in another letter case, with white space around it, is the same code
+        on, _off = both_modes(hold_reader([f.code('G0121')]),
+                              hold_checker([{**r.review('L1', 'G0121'), 'correct_code': ' g0121 '}]))
+        self.assertEqual(on['codes'][0]['status'], 'ready')
+        # a line whose modifiers were not given has none: an empty list agrees with it
+        bare = {**f.code('45385'), 'modifiers': None}
+        on, _off = both_modes(hold_reader([bare]), hold_checker([r.review('L1')]))
+        self.assertEqual(on['codes'][0]['status'], 'ready')
+        # a diagnosis review's correct_code written dotless is the line's own code, read dotted (L-r1-2-9)
+        on, _off = both_modes(hold_reader([f.code('45385')]),
+                              hold_checker([r.review('L1')], [f.dx_review('D1', 'K63.5', correct_code='K635')]))
+        row = rows_by_line(on)['D1']
+        self.assertEqual((row['status'], row.get('studio_reason')), ('ready', None))
+
+    def test_needs_answer_m_and_e_lines_are_untouched(self):
+        reader = hold_reader([f.code('45380', 'needs_answer', question='Was a biopsy taken?')],
+                             [f.diagnosis('K63.5', 'needs_answer', question_ids=['Q1'])],
+                             questions=[{'id': 'Q1', 'question': 'Is it confirmed?', 'affects': ['D1']}])
+        checker = hold_checker([{**r.review('L1', '45380', status='needs_answer'), 'correct_units': 3}],
+                               [{**f.dx_review('D1', 'K63.5', status='ready'), 'correct_code': 'K63.9'}],
+                               missed=[r.missed('45378')], missed_diagnoses=[f.diagnosis('K57.30')])
+        on, off = both_modes(reader, checker)
+        found = rows_by_line(on)
+        self.assertEqual([(line, found[line]['status']) for line in ('L1', 'M1', 'D1', 'E1')],
+                         [('L1', 'needs_answer'), ('M1', 'needs_review'), ('D1', 'needs_answer'),
+                          ('E1', 'needs_review')])
+        self.assertFalse(any('studio_reason' in row for row in found.values()))
+        self.assertEqual(on['codes'], off['codes'])
+        # and with an exact agreement placed first on L1 and on D1, each second check shows it, as release 3 shows it:
+        # D-R32-1 (d) reads only a line (a) or (b) holds (refutation round 1, L-r1-1-0)
+        checker = hold_checker([r.review('L1', '45380', status='needs_answer', reason='Exact.'),
+                                {**r.review('L1', '45380', status='needs_answer'), 'correct_units': 3}],
+                               [f.dx_review('D1', 'K63.5', status='needs_answer', reason='Exact.'),
+                                {**f.dx_review('D1', 'K63.5', status='ready'), 'correct_code': 'K63.9'}],
+                               missed=[r.missed('45378')], missed_diagnoses=[f.diagnosis('K57.30')])
+        on, off = both_modes(reader, checker)
+        found = rows_by_line(on)
+        self.assertEqual([(line, found[line]['status'], found[line]['second_check']['reason'])
+                          for line in ('L1', 'D1')], [('L1', 'needs_answer', 'Exact.'), ('D1', 'needs_answer', 'Exact.')])
+        self.assertEqual(on['codes'], off['codes'])
+
+    def test_a_line_d_r32_1_does_not_hold_shows_the_review_release_3_shows(self):
+        # D-R32-1 (d) as amended by refutation round 1 (L-r1-1-0): the second check shows the first agreeing review that
+        # states a contrary field only on a line (a) or (b) holds; every other line shows the first review, as release 3
+        # does - a not_supported line (b) does not move, a ready line release 2's rule already holds, their D lines
+        exact = {**r.review('L1', status='not_supported', reason='Reason A.'), 'correct_units': 0}
+        other = {**exact, 'reason': 'Reason B.', 'correct_code': '45380'}
+        cases = (
+            ('a not_supported line (b) leaves', [f.code('45385', 'not_supported', units=0)], [exact, other],
+             'not_supported'),
+            ('a ready line an unmatched review already holds', [f.code('45385')],
+             [r.review('L1', reason='Reason A.'), {**r.review('L1', reason='Reason B.'), 'correct_units': 2},
+              f.review('45385', reason='Unmatched.')], 'needs_review'))
+        for name, codes, reviews, status in cases:
+            with self.subTest(line=name):
+                on, off = both_modes(hold_reader(codes), hold_checker(reviews))
+                row = on['codes'][0]
+                self.assertEqual((row['status'], row['second_check']['reason']), (status, 'Reason A.'))
+                self.assertEqual(on['codes'], off['codes'])  # release 2's reading of the same answers
+        on, _off = both_modes(hold_reader([f.code('45385')], [f.diagnosis('K63.5', 'not_supported')]),
+                              hold_checker([r.review('L1')], [
+                                  f.dx_review('D1', 'K63.5', status='not_supported', reason='Reason A.'),
+                                  f.dx_review('D1', 'K63.5', status='not_supported', reason='Reason B.',
+                                              correct_code='K63.4')]))
+        row = rows_by_line(on)['D1']
+        self.assertEqual((row['status'], row['second_check']['reason'], row['second_check']['correct_code']),
+                         ('not_supported', 'Reason A.', 'K63.5'))
+        # and a D line release 2's rule already holds - a diagnosis review naming no line (D9) is unplaced - whose
+        # agreeing reviews state another code, or give a not_supported line ready: neither (a) nor (b) holds it, so it
+        # shows its first review and carries no CPT Studio sentence (refutation round 2, L-r2-2-6)
+        for listed, contrary in (('ready', {'correct_code': 'K63.9'}), ('not_supported', {'correct_status': 'ready'})):
+            with self.subTest(diagnosis=listed):
+                first = f.dx_review('D1', 'K63.5', status=listed, reason='Reason A.')
+                on, _off = both_modes(hold_reader([f.code('45385')], [f.diagnosis('K63.5', listed)]),
+                                      hold_checker([r.review('L1')], [first, {**first, 'reason': 'Reason B.', **contrary},
+                                                                      f.dx_review('D9', 'K63.5')]))
+                row = rows_by_line(on)['D1']
+                self.assertEqual((row['status'], row['second_check']['reason'], row.get('studio_reason')),
+                                 ('needs_review', 'Reason A.', None))
+
+    def test_a_question_naming_only_another_line_leaves_a_ready_line_ready(self):
+        on, _off = both_modes(hold_reader([f.code('45385'), f.code('45380', 'needs_answer')]),
+                              hold_checker([r.review('L1'), r.review('L2', '45380', status='needs_answer')],
+                                           questions=[{'id': 'C1', 'question': 'Was a biopsy taken?',
+                                                       'affects': ['L2']}]))
+        self.assertEqual([(row['line'], row['status']) for row in on['codes']],
+                         [('L1', 'ready'), ('L2', 'needs_answer')])
+
+    def test_a_pointer_only_difference_under_agree_keeps_a_ready_line(self):
+        on, _off = both_modes(hold_reader([f.pointed(f.code('45385'), 'D1')]),
+                              hold_checker([{**r.review('L1'), 'correct_diagnosis_pointers': ['D1', 'E1']}],
+                                           missed_diagnoses=[f.diagnosis('K57.30')]))
+        self.assertEqual(on['codes'][0]['status'], 'ready')
+        self.assertNotIn('studio_reason', on['codes'][0])
+
+
+class HoldSignalCensusTests(SimpleTestCase):
+    """D-R32-1's census: each correct_* field in {absent, null, equal, equal after a lossless reading, other}, crossed
+    with the verdict {agree, disagree, no clear verdict} and the status listed {ready, needs_answer, not_supported}, one
+    field written at a time: the line moves exactly where (a) and (b) say, and nowhere with ICD-10 off."""
+
+    LINE = {'code': '45385', 'units': 1, 'modifiers': ['XS']}
+    FORMS = {'correct_code': {'equal': '45385', 'lossless': ' +45385', 'other': '45380'},
+             'correct_units': {'equal': 1, 'lossless': '1', 'other': 2},
+             'correct_modifiers': {'equal': ['XS'], 'lossless': ['xs ', ''], 'other': ['59']},
+             'correct_status': {'equal': None, 'lossless': None, 'other': None}}  # the status's forms depend on the line
+
+    @staticmethod
+    def expected(listed, verdict, field, form, value):
+        """D-R32-1 written out: release 2's rule, then (a) for a ready line and (b) for a not_supported one."""
+        if verdict != 'agree':
+            return 'needs_review'
+        if listed == 'ready':
+            return 'needs_review' if form == 'other' else 'ready'
+        if listed == 'not_supported':
+            return 'needs_review' if field == 'correct_status' and value in ('ready', 'needs_answer') else listed
+        return listed
+
+    def test_a_line_moves_exactly_where_the_rule_says(self):
+        moved = 0
+        for listed in ('ready', 'needs_answer', 'not_supported'):
+            statuses = {'equal': listed, 'lossless': listed,
+                        'other': {'ready': 'needs_answer', 'needs_answer': 'ready', 'not_supported': 'ready'}[listed]}
+            for verdict in ('agree', 'disagree', 'Agree'):
+                for field, forms in self.FORMS.items():
+                    for form in ('absent', 'null', 'equal', 'lossless', 'other'):
+                        value = statuses.get(form) if field == 'correct_status' else forms.get(form)
+                        review = {key: item for key, item in r.review('L1', verdict=verdict).items()
+                                  if key not in self.FORMS}
+                        if form != 'absent':
+                            review[field] = value
+                        code = {**f.code('45385', listed, modifiers=self.LINE['modifiers'])}
+                        on, off = both_modes(hold_reader([code]), hold_checker([review]))
+                        want = self.expected(listed, verdict, field, form, value)
+                        with self.subTest(listed=listed, verdict=verdict, field=field, form=form):
+                            self.assertEqual(on['codes'][0]['status'], want)
+                            self.assertEqual(off['codes'][0]['status'],
+                                             listed if verdict == 'agree' else 'needs_review')
+                            moved += on['codes'][0]['status'] != off['codes'][0]['status']
+        self.assertEqual(moved, 4 + 1)  # (a): the 'other' form of each of the four fields on a ready line, with agree;
+        #                                (b): correct_status ready on a not_supported line, with agree
+
+
+class HeldCheckOnThePageTests(SimpleTestCase):
+    """D-R32-1 (e): the page never shows "agrees" beside "Needs your review" for a line CPT Studio holds - it shows CPT
+    Studio's sentence, then the review's own reason (customer.check_json); a line whose check agrees exactly, a
+    disagreement and a line with no review read as before."""
+
+    def test_the_held_line_shows_cpt_studio_s_sentence_in_place_of_agrees(self):
+        on, _off = both_modes(hold_reader([f.code('45385')]),
+                              hold_checker([{**r.review('L1', reason='Agreed.'), 'correct_units': 2}]))
+        self.assertEqual(customer.check_json(on['codes'][0]),
+                         {'agrees': None, 'reason': f'{result.HELD_WHILE_AGREEING} Agreed.'})
+        on, _off = both_modes(hold_reader([f.code('45385')]),
+                              hold_checker([r.review('L1')], [f.dx_review('D1', 'K63.5', correct_code='K63.50',
+                                                                          reason='Agreed.')]))
+        self.assertEqual(customer.check_json(rows_by_line(on)['D1']),
+                         {'agrees': None, 'reason': f'{result.HELD_WHILE_AGREEING} Agreed.'})
+        # the diagnosis's own reason on the page - and so in both PDFs and record.json - stays the reader's: the
+        # sentence is shown once, by its second check (result.reason_shown_first; refutation round 1, L-r1-2-10)
+        page = customer.diagnosis_json(rows_by_line(on)['D1'], {}, None, False, 'A', None, 'title')
+        self.assertEqual(page['reason'], 'The provider states it.')
+        # CPT Studio's reasons shown before a diagnosis's own: the list's, never SECTIONS_UNREAD (stored, not shown:
+        # D-X-83, D-X-134) nor HELD_WHILE_AGREEING (its second check shows it) - L-r1-2-6
+        corrected = result.LIST_CORRECTED.format(listed='K63.5')
+        for reason, shown in ((result.SECTIONS_UNREAD, None), (result.HELD_WHILE_AGREEING, None), (corrected, corrected)):
+            self.assertEqual(result.reason_shown_first({'line': 'D1', 'reason': 'Stated.', 'studio_reason': reason}),
+                             shown)
+        # controls, as release 3 shows them
+        on, _off = both_modes(hold_reader([f.code('45385'), f.code('45380')]),
+                              hold_checker([r.review('L1', reason='Agreed.'),
+                                            r.review('L2', '45380', 'disagree', reason='No biopsy.')]))
+        self.assertEqual([customer.check_json(row) for row in on['codes']],
+                         [{'agrees': True, 'reason': 'Agreed.'}, {'agrees': False, 'reason': 'No biopsy.'}])
+
+
+# --- release 3.2, fix 6 (D-R32-6; FIX-PLAN.json fix 6): one dispute, one hold -------------------------------------------
+
+def dispute(line_review=None, *, reader_pointers=('D1', 'D2'), check_pointers=('D1',), dx_reviews=None,
+            diagnoses=None, missed_diagnoses=(), questions=(), extra_reviews=(), listed='ready', icd10=True,
+            sections_read=True, code='45385', line_fields=None):
+    """A round coded with ICD-10 on: L1 ``code`` (``listed``) pointing at ``reader_pointers``; D1 K63.5 and D2 K57.30 the
+    reader's diagnoses; L1's review (``line_review``: by default it disagrees, every correct_* field equal to the line,
+    its pointers ``check_pointers``) and ``extra_reviews``; D1's review agrees and D2's disagrees (``dx_reviews``);
+    ``missed_diagnoses`` and ``questions``; ``line_fields`` written on L1 too. combine of the two answers as studio.jobs
+    reads them, with ``icd10`` and ``sections_read``."""
+    line = f.code(code, listed, units=0 if listed == 'not_supported' else 1)
+    if reader_pointers is not None:
+        line = f.pointed(line, *reader_pointers)
+    line = {**line, **(line_fields or {})}
+    review = line_review if line_review is not None else r.review('L1', verdict='disagree', status=listed,
+                                                                 reason='Diverticulosis is not stated.')
+    if check_pointers is not None and 'correct_diagnosis_pointers' not in review:
+        review = {**review, 'correct_diagnosis_pointers': list(check_pointers)}
+    if listed == 'not_supported' and line_review is None:
+        review = {**review, 'correct_units': 0}
+    reader = f.reader_result([line], diagnoses=list(diagnoses if diagnoses is not None
+                                                     else [f.diagnosis('K63.5'), f.diagnosis('K57.30')]),
+                             questions=list(questions))
+    checker = f.checker_result([review, *extra_reviews], diagnosis_reviews=list(
+        dx_reviews if dx_reviews is not None else [f.dx_review('D1', 'K63.5'),
+                                                   f.dx_review('D2', 'K57.30', 'disagree', reason='Not stated.')]),
+                               missed_diagnoses=list(missed_diagnoses))
+    parsed = (result.read_reader(r.dx_reader_message(reader)), result.read_checker(r.dx_checker_message(checker)))
+    if not icd10:
+        return result.combine(*parsed)
+    return result.combine(*parsed, diagnoses=True, sections_read=sections_read, reader_read=True)
+
+
+class OneDisputeOneHoldTests(SimpleTestCase):
+    """D-R32-6: in a round coded with ICD-10 on whose diagnosis sections read exactly, with no unplaced diagnosis review,
+    a ready code line held only by a disagreement that changes no correct field and whose pointers differ only by
+    diagnoses the same check disputes is ready again - one dispute, one hold; the disputed diagnosis stays with a
+    person, and the line's second check keeps the disagreement and its pointers as written. Each case first fails on
+    release 3 (main 2b480faea), where such a line was held. The mutant it exists to catch (BUILD.md): the release
+    removed."""
+
+    def test_a_line_whose_only_dispute_is_a_diagnosis_the_check_disputes_is_ready(self):
+        found = rows_by_line(dispute())
+        self.assertEqual(found['L1']['status'], 'ready')  # release 3: needs_review
+        self.assertEqual((found['D1']['status'], found['D2']['status']), ('ready', 'needs_review'))
+        check = found['L1']['second_check']
+        self.assertEqual((check['agrees'], check['verdict'], check['reason'], check['diagnosis_pointers']),
+                         (False, 'disagree', 'Diverticulosis is not stated.', ['D1']))
+        self.assertEqual(found['L1']['diagnosis_pointers'], ['D1', 'D2'])  # the reader's pointers as written
+        self.assertNotIn('studio_reason', found['L1'])
+        # release 2's reading of the same answers holds it, and nothing of D-R32-6 runs with ICD-10 off
+        self.assertEqual(dispute(icd10=False)['codes'][0]['status'], 'needs_review')
+        # a carried disagreement beside an exact agreement of the same line is released too: each review of it is the
+        # one or the other (refutation round 1, L-r1-2-0's other direction)
+        self.assertEqual(rows_by_line(dispute(extra_reviews=[r.review('L1')]))['L1']['status'], 'ready')
+        # and a line whose own question_ids name nothing - written empty, a null or a blank item - is released too: a
+        # reference the line writes is what holds it (refutation round 2, L-r2-0-0's controls)
+        for ids in ([], [None], ['']):
+            with self.subTest(question_ids=ids):
+                self.assertEqual(rows_by_line(dispute(line_fields={'question_ids': ids}))['L1']['status'], 'ready')
+
+    def test_the_header_and_its_child_with_the_line_review_disagreeing_is_ready(self):
+        # test_the_k21_0_header_and_its_child_added_by_the_check's round, the line's review set to disagree
+        combined = dispute({**r.review('L1', '43239', 'disagree'), 'correct_diagnosis_pointers': ['E1']},
+                           reader_pointers=('D1',), diagnoses=[f.diagnosis('K21.0')],
+                           dx_reviews=[f.dx_review('D1', 'K21.0', 'disagree', correct_code='K21.00')],
+                           missed_diagnoses=[f.diagnosis('K21.00')], code='43239')
+        self.assertEqual((combined['codes'][0]['code'], combined['codes'][0]['status']), ('43239', 'ready'))
+        self.assertEqual([(row['line'], row['status']) for row in combined['diagnoses']],
+                         [('D1', 'needs_review'), ('E1', 'needs_review')])
+
+    def test_a_reader_primary_the_check_disputes_moves_with_its_diagnosis(self):
+        dx_reviews = [f.dx_review('D1', 'K63.5', 'disagree'), f.dx_review('D2', 'K57.30')]
+        for check_pointers, missed in ((('D2',), ()), (('E1', 'D2'), [f.diagnosis('K63.9')])):
+            with self.subTest(check_pointers=check_pointers):
+                combined = dispute(check_pointers=check_pointers, dx_reviews=dx_reviews, missed_diagnoses=missed)
+                self.assertEqual(combined['codes'][0]['status'], 'ready')
+
+    def test_a_disputed_line_one_list_leaves_out_is_carried_wherever_it_stands(self):
+        # the controls of D-R32-6 as amended (refutation round 1, L-r1-0-1): a disputed line only one list names - left
+        # out by the check, or added by it - is carried wherever it stands, the rest equal in order
+        three = [f.diagnosis('K63.5'), f.diagnosis('K57.30'), f.diagnosis('Z12.11')]
+        dx_reviews = [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30', 'disagree'), f.dx_review('D3', 'Z12.11')]
+        for reader_pointers, check_pointers in ((('D1', 'D2', 'D3'), ('D1', 'D3')), (('D1', 'D3'), ('D1', 'D2', 'D3'))):
+            with self.subTest(reader=reader_pointers, check=check_pointers):
+                found = rows_by_line(dispute(reader_pointers=reader_pointers, check_pointers=check_pointers,
+                                             diagnoses=three, dx_reviews=dx_reviews))
+                self.assertEqual((found['L1']['status'], found['D2']['status']), ('ready', 'needs_review'))
+
+    def test_a_diagnosis_disputed_by_an_agreeing_review_that_states_another_code_carries_the_line(self):
+        # "disputed" is D-R32-1's exact agreement, not the verdict alone: D2's one review says agree but writes another
+        # correct_code, so D-R32-1 holds D2 - the dispute's one hold - and L1, whose only dispute is D2, is ready
+        # (refutation round 1, L-r1-2-11: the mutant reading "disputed" from the verdict alone holds L1)
+        found = rows_by_line(dispute(dx_reviews=[f.dx_review('D1', 'K63.5'),
+                                                 f.dx_review('D2', 'K57.30', correct_code='K57.31')]))
+        self.assertEqual((found['L1']['status'], found['D1']['status'], found['D2']['status']),
+                         ('ready', 'ready', 'needs_review'))  # release 3, and "disputed" read from the verdict: L1 held
+        self.assertEqual(found['D2']['studio_reason'], result.HELD_WHILE_AGREEING)
+
+
+class OneDisputeOneHoldMirrorTests(SimpleTestCase):
+    """D-R32-6's mirrors - every hold it must leave alone: a pointer change the disputes do not carry, any other field
+    changed, a disagreement that changes nothing, a pointer naming no diagnosis (an E label the reader wrote among
+    them), an unclear verdict, another review's dispute or its agreement stating another field, an unplaced diagnosis
+    review, unread sections, an undisputed diagnosis with no review, no pointers written (absent, null, or the reader's
+    written empty), a question naming the line or a reference the line or a review of it writes (D-R32-1), an unmatched
+    review, an unplaced code review, a line the reader did not list ready, and ICD-10 off. Each case's round is one the
+    rule it pins alone decides. The mutants it exists to catch (BUILD.md; refutation round 1, L-r1-2-0 to L-r1-2-3;
+    round 2, L-r2-2-1, L-r2-2-2 and L-r2-0-1): any pointer-only disagreement released, the primary clause dropped, an
+    agreeing review counted as exact on its verdict alone, the unplaced code review's guard dropped, the check's
+    unwritten pointers read as none, the dangling-pointer hold removed, an empty reader list carried, a repeated
+    pointer collapsed, an E label the reader wrote read as the check's added line."""
+
+    def test_every_hold_it_does_not_carry_stays(self):
+        agreed = [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30')]
+        base = r.review('L1', verdict='disagree', reason='Diverticulosis is not stated.')
+        three = [f.diagnosis('K63.5'), f.diagnosis('K57.30'), f.diagnosis('Z12.11')]
+        cases = {
+            'a primary swapped between two agreed diagnoses': dict(check_pointers=('D2', 'D1'), dx_reviews=agreed),
+            'a pointer dropped from an agreed diagnosis': dict(check_pointers=('D1',), dx_reviews=agreed),
+            "the checker's primary on a disputed line": dict(check_pointers=('D2', 'D1')),
+            "the checker's primary on an added line": dict(check_pointers=('E1', 'D1'),
+                                                          missed_diagnoses=[f.diagnosis('K63.9')]),
+            'another correct_code': dict(line_review={**base, 'correct_code': '45380'}),
+            'other units': dict(line_review={**base, 'correct_units': 2}),
+            'another modifier': dict(line_review={**base, 'correct_modifiers': ['59']}),
+            'another correct_status': dict(line_review={**base, 'correct_status': 'needs_answer'}),
+            'a correct field not written': dict(line_review={key: value for key, value in base.items()
+                                                             if key != 'correct_units'}),
+            'a disagreement identical to the line': dict(check_pointers=('D1', 'D2')),
+            # a pointer one list repeats is a difference no dispute carries: "equal, in order" reads each list as
+            # written, so a repeat collapsed would release the line (refutation round 2, L-r2-2-2)
+            'a pointer the reader repeats, nothing disputed': dict(reader_pointers=('D1', 'D1'), dx_reviews=agreed),
+            'a pointer the check repeats, nothing disputed': dict(
+                reader_pointers=('D1',), check_pointers=('D1', 'D1'), dx_reviews=agreed),
+            # a pointer naming no diagnosis in both lists, the rest of the round within the rule: only that hold decides
+            'a pointer naming no diagnosis': dict(reader_pointers=('D1', 'D9', 'D2'), check_pointers=('D1', 'D9')),
+            # the reader's pointers name only its own D lines: it is given D labels alone and answers before the check
+            # lists any E line, so an E label it writes named no diagnosis - as "D9" names none - and is never read as
+            # the check's added diagnosis, which every E line disputes (D-R32-6 as amended by refutation round 2,
+            # L-r2-0-1: the line was released ready with a pointer neither read chose)
+            "an E label the reader wrote, the check's E1 beside it": dict(
+                reader_pointers=('D1', 'E1'), diagnoses=[f.diagnosis('K63.5')], dx_reviews=[f.dx_review('D1', 'K63.5')],
+                missed_diagnoses=[f.diagnosis('Z86.010')]),
+            'an E label the reader wrote, in another letter case': dict(
+                reader_pointers=('D1', 'e1'), diagnoses=[f.diagnosis('K63.5')], dx_reviews=[f.dx_review('D1', 'K63.5')],
+                missed_diagnoses=[f.diagnosis('Z86.010')]),
+            'an E label the reader wrote as its primary': dict(
+                reader_pointers=('E1', 'D1'), diagnoses=[f.diagnosis('K63.5')], dx_reviews=[f.dx_review('D1', 'K63.5')],
+                missed_diagnoses=[f.diagnosis('Z86.010')]),
+            'an unclear verdict': dict(line_review={**base, 'verdict': 'Disagree'}),
+            'a second review disagreeing on modifiers': dict(extra_reviews=[{
+                **r.review('L1', verdict='disagree'), 'correct_modifiers': ['59'], 'correct_diagnosis_pointers': ['D1']}]),
+            'a second review agreeing with other units': dict(extra_reviews=[{**r.review('L1'), 'correct_units': 2}]),
+            'an unplaced diagnosis review': dict(dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review(
+                'D2', 'K57.30', 'disagree'), f.dx_review('D9', 'K21.9')]),
+            'the sections unread': dict(sections_read=False),
+            'a diagnosis held only for lacking a review': dict(dx_reviews=[f.dx_review('D1', 'K63.5')]),
+            # the check's pointers unwritten, the reader's only pointer disputed: only that hold decides
+            'no pointers written by the check': dict(check_pointers=None, reader_pointers=('D2',)),
+            'null pointers written by the check': dict(
+                line_review={**base, 'correct_diagnosis_pointers': None}, reader_pointers=('D2',)),
+            'no pointers written by the reader': dict(reader_pointers=None),
+            # the reader's list written empty, the check's naming only a line it disputes or one it adds: the lists
+            # differ by disputes alone, but the reader names no primary to carry (refutation round 2, L-r2-2-1)
+            'an empty pointer list written by the reader': dict(reader_pointers=(), check_pointers=('D2',)),
+            'an empty pointer list written by the reader, the check adding a line': dict(
+                reader_pointers=(), check_pointers=('E1',), missed_diagnoses=[f.diagnosis('K63.9')]),
+            'a question naming the line': dict(questions=[{'id': 'Q1', 'question': 'Was it whole?', 'affects': ['L1']}]),
+            'an unmatched review reaching the line': dict(extra_reviews=[{**r.review('L2', '45385')}]),
+            'an unplaced code review': dict(extra_reviews=[r.review('L7', '99999')]),
+            # a diagnosis a review disputes carries a hold only while a person must decide it (D-R32-6 as amended by
+            # refutation round 1, L-r1-0-0): not one the combination leaves not_supported or needs_answer, nor one whose
+            # code no decision can hold (studio.state counts it not_supported)
+            'a disputed diagnosis the reader ruled not_supported': dict(
+                diagnoses=[f.diagnosis('K63.5'), f.diagnosis('K57.30', 'not_supported')],
+                dx_reviews=[f.dx_review('D1', 'K63.5'),
+                            f.dx_review('D2', 'K57.30', status='not_supported', correct_code='K57.31')]),
+            'a disputed diagnosis the reader ruled not_supported, its primary': dict(
+                reader_pointers=('D2', 'D1'), diagnoses=[f.diagnosis('K63.5'), f.diagnosis('K57.30', 'not_supported')],
+                dx_reviews=[f.dx_review('D1', 'K63.5'),
+                            f.dx_review('D2', 'K57.30', status='not_supported', correct_code='K57.31')]),
+            'a disputed diagnosis awaiting an answer': dict(
+                diagnoses=[f.diagnosis('K63.5'), f.diagnosis('K57.30', 'needs_answer', question_ids=['Q1'])],
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30', status='ready')],
+                questions=[{'id': 'Q1', 'question': 'Is it confirmed?', 'affects': ['D2']}]),
+            'a disputed diagnosis no decision can hold': dict(
+                diagnoses=[f.diagnosis('K63.5'), f.diagnosis('ABCDEFGHIJ')],
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'ABCDEFGHIJ', 'disagree')]),
+            'an added diagnosis no decision can hold': dict(
+                reader_pointers=('D1',), check_pointers=('D1', 'E1'), missed_diagnoses=[f.diagnosis('ABCDEFGHIJ')]),
+            # a disputed line both lists name explains no difference in their order - its own dispute carries its
+            # code, not the line's primary or sequence - and an empty pointer list of the check's says no listed
+            # diagnosis supports the code (D-R32-6 as amended by refutation round 1, L-r1-0-1 and L-r1-0-3)
+            'a primary swapped, the first diagnosis disputed for its code': dict(
+                check_pointers=('D2', 'D1'),
+                dx_reviews=[f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4'), f.dx_review('D2', 'K57.30')]),
+            'a primary swapped, the first diagnosis held for its status': dict(
+                check_pointers=('D2', 'D1'),
+                dx_reviews=[f.dx_review('D1', 'K63.5', status='needs_answer'), f.dx_review('D2', 'K57.30')]),
+            'a disputed primary moved last': dict(
+                reader_pointers=('D3', 'D1', 'D2'), check_pointers=('D1', 'D2', 'D3'), diagnoses=three,
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30'),
+                            f.dx_review('D3', 'Z12.11', 'disagree', correct_code='Z12.12')]),
+            'a disputed secondary moved': dict(
+                reader_pointers=('D1', 'D2', 'D3'), check_pointers=('D1', 'D3', 'D2'), diagnoses=three,
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30', 'disagree'),
+                            f.dx_review('D3', 'Z12.11')]),
+            'an empty pointer list written by the check': dict(
+                check_pointers=(), reader_pointers=('D1',), diagnoses=[f.diagnosis('K63.5')],
+                dx_reviews=[f.dx_review('D1', 'K63.5', 'disagree')]),
+            'an empty pointer list, both reader pointers disputed': dict(
+                check_pointers=(), dx_reviews=[f.dx_review('D1', 'K63.5', 'disagree'),
+                                               f.dx_review('D2', 'K57.30', 'disagree')]),
+            # a line any review of which writes a question, or a reference to one, on itself is never released (D-R32-1
+            # (a) and D-R32-6 as amended by refutation round 1, L-r1-0-2 and L-r1-0-4)
+            "the carried review's own question": dict(line_review={**base, 'question': 'Was it whole?'}),
+            "the carried review's question object without an id": dict(
+                line_review={**base, 'question_ids': [{'question': 'Was it whole?'}]}),
+            "the carried review's id naming no question": dict(line_review={**base, 'question_ids': ['C1']}),
+            "the carried review's item naming nothing": dict(
+                line_review={**base, 'question_ids': [{'text': 'Was it whole?'}]}),
+            "an exact agreement's own question beside it": dict(
+                extra_reviews=[{**r.review('L1'), 'question': 'Was it whole?'}]),
+            # nor a line that itself writes a reference to a question, one naming no question among them (D-R32-1 (a)
+            # and D-R32-6 as amended by refutation round 2, L-r2-0-0)
+            "the line's own id naming no question": dict(line_fields={'question_ids': ['Q1']}),
+            "the line's own item naming nothing": dict(line_fields={'question_ids': [{'text': 'Was it whole?'}]}),
+            'a line the reader listed needs_answer': dict(listed='needs_answer'),
+            'a line the reader listed not_supported': dict(listed='not_supported'),
+            'ICD-10 off': dict(icd10=False)}
+        for name, kwargs in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(dispute(**kwargs)['codes'][0]['status'], 'needs_review')
+        # the control - the same round within the rule, ready - is OneDisputeOneHoldTests' first test

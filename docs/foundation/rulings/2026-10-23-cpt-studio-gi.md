@@ -5244,6 +5244,10 @@ entry.
   report and export, and the facts in the checker's request (`ICD10=checker`) once I9's paired comparison is reported;
   I9 stays as a measurement. The "if no" branch and the display-only fallback are void and not built; the build order
   (the lists first, the facts wired last) stands.
+  **Amended 2026-12-01 (D-R32-5, release 3.2 fix 5; the owner's D461 and D497):** for the D lines of a round coded with
+  ICD-10 on, a line both reads keep ready stays ready only when the list confirms its code for the date, and a line
+  the list rejects takes the second check's own valid code under D-R32-5's conditions (session record 2026-12-01,
+  below).
 - **D-F-5.** Diagnoses are their own list (D1.. the reader's, E1.. the checker's additions) in a new nullable column, never
   inside `codes`. Pointers are kept on each CPT row exactly as written, the primary first, the checker's beside them
   (D-F-32). Nothing is capped or dropped: beyond 12 diagnoses or 4 pointers the page says so and the biller chooses.
@@ -5763,6 +5767,9 @@ the full rule.)
 - *Evidence.* CODING risk 3 (today an unplaced review reaches every line it can see, `result.py:64-68`, `:364-371`;
   R3-7's "unchanged in kind" leaves the reach unsaid).
 - *Spec changes.* R3-7, the combination.
+- *Amended 2026-12-01 (D-R32-6, release 3.2 fix 6; the owner's D497).* In a round coded with ICD-10 on, a code line
+  consults the same check's diagnosis disputes, only to release a hold those disputes already carry (session record
+  2026-12-01, below); otherwise the reach is as ruled here.
 
 **D-X-53 · wording · `check_codes`' lookups and its failure.**
 - *Ruling.* A round makes two lookups: the D lines (and any ICD-shaped CPT code, D-X-74) before the checker request, the
@@ -7503,3 +7510,203 @@ the rest of round 2's agent sentence (what turning the agent on takes) kept, as 
 D-X-98 sentences, as the message said it; the message's own words are the told record, read back from the transcript.
 
 (Copied from the lead's decisions file named above, /home/claude/cpt-r3-20261126/lead/R3-LEAD-DECISIONS-34.md, by its sha256 da458585c768e55902a20160b6733771adddc00a447bce71dbe79c4b11c051a0, on 2026-11-30 by the lead, session 799ffbc5.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-1, D-R32-5 and D-R32-6 (the accuracy plan's three logic fixes), recorded on the fixes' branch
+
+Recorded on `fix/cpt-r32-accuracy-logic-20261201` (from main 2b480faea, release 3's code; live is 04cce3303c02) for the
+lead (session 799ffbc5) by the logic fixes' build agent, documents only, in the first commit of the fixes they govern
+(AGENTS.md: rulings recorded by the receiving session before anything that depends on them). They are the rulings the
+accuracy plan's "validation" item 2 names for its three logic fixes. Each is numbered by its fix's number in the plan
+(fix 1, fix 5, fix 6), so the plan's other fixes (2, 3, 4: the instructions; 7: the setting) keep numbers of their own;
+under the number-claim protocol a number is claimed only when its row lands on main, and until then these refer to
+themselves by this branch. Nothing above is changed and no line is removed; D-F-4 and D-X-52 each gain one dated
+sentence pointing here.
+
+**Source, read only, by sha256**: the fix plan `/home/claude/cpt-acc120-20261130/FIX-PLAN.json`
+(`21a767c19fe7909e4601c82af00fa129b8f9af60b5520181e86726392d075073`: its "plan" list, items order 1, 5 and 6, and its
+"validation" item 2), the findings `/home/claude/cpt-acc120-20261130/FINDINGS.md`
+(`425b501ea5dbc014151cf2093cfc56c7142239c508a16a59b4e8823ce4c43690`), and the owner's decisions D496, D497 and D498 in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`.
+
+**The owner's words these rest on.** D496 (2026-12-01): "dont do ama for now fix the propblem first" - the accuracy
+fixes from acc120's findings come first, on the clinical generation path's full discipline (failing-first tests, the
+adversarial pass before merge), acc120's sealed documents the diagnostic set and his own 120 PDFs (D494) the measuring
+set. D497 (2026-12-01): "make sure avoid of complciated ruels which make my agent crazy please" - a defect that drops or
+ignores Fable's own correct signal is fixed in code; no new deterministic layer that holds or overrules Fable (his D306
+and D349). D461 (2026-11-29): code around Fable only checks its output - the official code list for the date among it -
+and fails closed. D358 (2026-11-20): combining the two Fable reads is the only decision logic. D498 records the plan
+and that these three fixes are built first, with no instruction or setting change.
+
+## D-R32-1 - Fable's own hold signals reach the line (fix 1; BUILD-SPEC 4.5's glue rule amended for ICD-10-on rounds)
+In a round coded with ICD-10 on (combine with diagnoses=True: the round's own mode, D-X-54), the combination reads what
+each review that belongs to a line states, not only its verdict word, and the round's questions.
+(a) A code line (L) or a diagnosis line (D) the reader lists ready keeps ready only when release 2's rule keeps it (every
+review that belongs to it says exactly agree, at least one, and no other review reaches it; for a D line, no diagnosis
+review is unplaced), no review that belongs to it states a field contrary to the line, and no question of the round
+names the line. A review states a field when it writes correct_code, correct_units, correct_modifiers or correct_status
+(a diagnosis review: correct_code and correct_status) with a value that is not absent, null or blank (a string of white
+space). It states it contrary when that value, read losslessly as the line's own field is read, is not the line's:
+correct_code as the code it names (a string, or an integer read as its decimal string; the CPT book's marks set aside, a
+diagnosis code read dotted; letter case and surrounding white space aside); correct_units as a whole number (an integer
+of zero or more, or a string of digits only); correct_modifiers as a multiset (a list whose string items are read with
+letter case and surrounding white space aside and whose integer items are read as their decimal strings; blank items
+removed; a line whose modifiers were not given has none); correct_status exactly. A value written in any other shape is
+contrary (it can only hold). Pointers are not among these fields: guideline-5 carries a pointer dispute in the verdict,
+and D-R32-6 reads that case. A question names a line as the round's questions name lines (result._Questions.names: its
+affects, the line's own question text or ids, a review's ids, a question a review defines with an id). Otherwise the
+line is needs_review, both reasons and the question kept.
+(b) A line the reader lists not_supported moves to needs_review only when a review that belongs to it says exactly agree
+and gives correct_status exactly ready or needs_answer and no correct_code contrary to the line: one read then supports
+that very code (the false-exclusion channel). A contrary correct_code alone changes nothing, because no read supports
+the code listed.
+(c) needs_answer lines, the checker's missed codes (M) and missed diagnoses (E), and every line of a round coded with
+ICD-10 off are combined as before; release 2's path stays byte for byte (D-X-41), its parity tests unchanged.
+(d) A line's second check shows the first review that disagrees exactly, else the first with no clear verdict, else the
+first agreeing review that states a contrary field, else the first.
+(e) A line this rule holds while every review of it says exactly agree carries CPT Studio's sentence under studio_reason
+(result.HELD_WHILE_AGREEING, in the office's words, as SECTIONS_UNREAD is CPT Studio's), and the page shows that sentence
+as the line's second check in place of "agrees", the review's own reason after it (customer.check_json).
+Plumbing only: it reads the statuses, fields and question references Fable wrote, never a code's meaning, a word or the
+note, and it only holds (D358, D497). The plan's replay over acc120's 169 stored rounds measured it moving no line
+(FIX-PLAN.json fix 1); the build repeats that replay on the built code.
+
+## D-R32-5 - D-F-4 amended: the official list fails closed, and the second check's own valid code reaches a line the list rejects (fix 5)
+D-F-4's "never changes a code, a status, the combination or an approval" is amended, for the D lines of a round coded
+with ICD-10 on, by the owner's D461 (code around Fable checks its output against the official list for the date and
+fails closed) and D497 (whose own example is a checker's correction that did not reach the output):
+(a) A D line both reads keep ready stays ready only when the list's fact of its code confirms that the code can be
+submitted for the round's date of service. Otherwise it is needs_review, with the fact's sentence under studio_reason;
+its code and its reference are unchanged.
+(b) A D line takes the second check's code only when all of these hold: the round's diagnosis sections read exactly
+(D-X-83, D-X-134); no diagnosis review is unplaced; at least one diagnosis review belongs to the line and every one says
+exactly disagree and names one and the same correct_code (read dotted), other than the line's, with correct_status
+exactly ready or needs_answer; the list's fact of the line's code is a rejection, never an undetermined state; the list
+confirms the correction by (a)'s test; and the correction is the code of no other D or E line and the correction of no
+other D line. The line then carries code = the correction, listed_code = the code the coding review listed, the
+correction's fact as its reference, status needs_review (one read supports it) and CPT Studio's sentence naming the code
+listed (result.LIST_CORRECTED) under studio_reason. Pointers name the line, so they follow it (D-F-32).
+(c) Every state of studio.reference.icd10cm.STATES is classified exactly once (result.LIST_STATE_READINGS): it confirms
+(valid; date_unknown only where every installed release reads the code valid), rejects (header, not_in_release,
+not_icd10cm, not_a_shape) or leaves the code undetermined (no_release_for_date, not_installed, not_checked); a state no
+reading classifies is undetermined, and a test fails until it is classified.
+(d) studio.jobs' second lookup also asks about each candidate correction, under a label no line carries ("<line>
+correction"); icd10cm.py is not edited, so no request pin moves (D-F-42).
+Between two codes the list accepts nothing changes: a disagreement stays a person's decision (D358). No approval is
+refused for what the list says (studio/decisions.py, as before): a held or corrected line is the doctor's to decide, and
+the page, the reports and the exports show CPT Studio's reason first (customer.diagnosis_json). D435's owner wording,
+"it never changes a code by itself", still holds: the code adopted is the second check's own, and the list only decides
+whether it may be shown.
+
+## D-R32-6 - One dispute, one hold (fix 6; BUILD-SPEC 4.5's glue rule and D-X-52 amended for ICD-10-on rounds)
+In a round coded with ICD-10 on whose diagnosis sections read exactly and that has no unplaced diagnosis review, a code
+line the reader listed ready, held only by the reviews that belong to it, is ready again when every one of those reviews
+is either an exact agreement (says exactly agree and states no contrary field: D-R32-1) or a carried disagreement, at
+least one of them carried. A carried disagreement is all of these: the verdict is exactly disagree; correct_code,
+correct_units, correct_modifiers and correct_status are all written and none is contrary to the line (D-R32-1's
+reading); both pointer lists - the reader's diagnosis_pointers on the line and the review's correct_diagnosis_pointers -
+are written, every pointer of each names a D or E line, and the two lists differ; with the disputed diagnosis lines
+removed from both (a D line at least one of whose diagnosis reviews is not an exact agreement, and every E line), what
+remains of the two is equal, in order; and the two primaries (each list's first) are equal, or the reader's primary is
+itself disputed. It never releases a hold from D-R32-1 (a contrary field, a question naming the line), from an unmatched
+or unplaced review, or from unread sections, and it never makes ready a line the reader did not list ready - a
+needs_answer or not_supported line keeps today's hold (a needs_answer line restored after the round's questions are
+built could be left with no question to answer). The second check, the pointers and the questions are kept as written;
+guideline-5 and the missed-code hold are unchanged. D-X-52 gains one relation: the code line now consults the same
+check's diagnosis disputes, only to release a hold those disputes already carry; otherwise a diagnosis review still never
+reaches a code line, nor a code review a D or E line. This is the only one of the three that moves a line toward ready;
+the plan's replay over acc120's 169 stored rounds measured it releasing one line, which the key agrees with
+(FIX-PLAN.json fix 6); the build repeats that replay on the built code.
+
+(Recorded from the plan named above by the logic fixes' build agent, session 799ffbc5, on 2026-12-01.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-1 and D-R32-6 amended by the logic fixes' refutation round 1, recorded on the fixes' branch
+
+Recorded on `fix/cpt-r32-accuracy-logic-20261201` (from `d873a10cd`, the logic fixes' build) for the lead (session
+799ffbc5) by the round 1 repair agent, documents only, in the first commit of the repair it governs (AGENTS.md: rulings
+recorded before anything that depends on them). Refutation round 1 over the build's finished diff (AGENTS.md: the
+adversarial pass is mandatory on the clinical generation path) found defects in what D-R32-1 and D-R32-6 say, or in how
+the build read them, and its verifiers confirmed each by probes of their own; each amendment below names its finding
+(L-r1-x-y, the round's verified findings in `/home/claude/cpt-r32-20261201/logic/r1/`). The wording above is kept
+exactly as written; these sentences amend it. Each holds a line or keeps a hold, or narrows the one release toward
+ready; none moves a line toward ready. Release 2's path (ICD-10 off) is untouched (D-X-41), and no owner decision moves
+(D306, D349, D358, D497: what the amendments read is what Fable wrote - a status, a field, a question reference - never a
+code's meaning or the note).
+
+**D-R32-1, amended.**
+(a) A question names a line also when a review that belongs to the line writes a question, or a reference to one, on
+itself: its own question text, a question object with or without an id, an id - one naming no question included, since
+the instructions give a review's question_ids as the ids of the questions its code depends on - or an item of
+question_ids in a shape that names no question (L-r1-0-4: such a question was read only by the needs_answer fallback,
+so a ready line whose exact agreement asked it stayed ready and nothing asked it). The line goes to needs_review with
+CPT Studio's sentence, as for every line this rule holds; the question itself is asked only as before (a review's
+question without an id by the fallback alone), and the operator console shows it.
+(d) The second check shows the first agreeing review that states a contrary field only on a line (a) or (b) holds for
+what a review states; every other line - needs_answer, not_supported where (b) does not move it, a line release 2's rule
+already holds, and every line of a round coded with ICD-10 off - shows the review release 3 shows (L-r1-1-0: the build
+applied it to every line, so a needs_answer line's second check, and with it the answer step's requests, moved in a
+round where nothing was held, against (c)).
+
+**D-R32-6, amended.**
+- A diagnosis line is disputed only while the round holds it for a person: its status is needs_review and a decision
+  can be recorded on it (studio.state.decidable_code, the state's one rule). A line a review disputes that the
+  combination leaves not_supported or needs_answer, or one whose code no decision can hold (the state counts it as
+  not_supported), carries no hold, so it explains no pointer difference (L-r1-0-0: such a line released the code line
+  while nothing held the encounter, which read "Ready for approval").
+- A disputed line explains a difference between the two pointer lists only where one of them leaves it out: the
+  disputed lines removed before the order is compared are those only one list names, and the reader's primary may
+  differ from the check's only when it is a disputed line the check's list leaves out (L-r1-0-1: a disputed line both
+  lists name in other places - a wrong primary, a secondary moved - is an objection to the order, which that line's own
+  dispute does not carry; it stays held).
+- The check's list names at least one line: an empty list says no listed diagnosis supports the code, a signal against
+  the code line itself, and is never carried (L-r1-0-3, which the build had disclosed as a known limit).
+- It never releases a line any review of which writes a question, or a reference to one, on itself (D-R32-1 (a) as
+  amended above; L-r1-0-2 and L-r1-0-4: a carried disagreement asking its own question released the line, and the
+  question was never asked).
+
+(Recorded from the round's verified findings by the logic fixes' round 1 repair agent, session 799ffbc5, on
+2026-12-01.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-1, D-R32-5 and D-R32-6 amended by the logic fixes' refutation round 2, recorded on the fixes' branch
+
+Recorded on `fix/cpt-r32-accuracy-logic-20261201` (from `a277f363d`, the round 1 repair's head) for the lead (session
+799ffbc5) by the round 2 repair agent, documents only, in the first commit of the repair it governs (AGENTS.md: rulings
+recorded before anything that depends on them). Refutation round 2 over the repaired diff (AGENTS.md: the adversarial
+pass is mandatory on the clinical generation path) found defects in what D-R32-1, D-R32-5 and D-R32-6 say, or in how
+the build and round 1's repair read them, and its verifiers confirmed each by probes of their own; each amendment below
+names its finding (L-r2-x-y, the round's verified findings in `/home/claude/cpt-r32-20261201/logic/r2/`). The wording
+above, round 1's amendments among it, is kept exactly as written; these sentences amend it. Each holds a line or keeps
+a hold, narrows the one release toward ready, or corrects what the page says; none moves a line toward ready. Release
+2's path (ICD-10 off) is untouched (D-X-41), and no owner decision moves (D306, D349, D358, D497: what the amendments
+read is what Fable wrote - a question reference, a pointer, the code a line listed - never a code's meaning or the
+note).
+
+**D-R32-1, amended.**
+(a) A line is also named when the line itself writes a reference that names no question - an id of its question_ids
+naming no question its author was shown, an item of its question_ids in a shape that names no question, or, on a
+diagnosis line, a "question" in a shape no question has - as round 1's amendment reads the same reference on a review:
+the reader's instructions give a code's and a diagnosis's question_ids as the ids of the questions it depends on, as
+the checker's give a review's (L-r2-0-0: the line's own references were read only through the round's questions, so a
+ready line whose own reference named nothing stayed ready while the same reference on its review held it). The line's
+own question text, its question objects and an id naming a question already name it. The line goes to needs_review
+with CPT Studio's sentence, as for every line this rule holds; nothing new is asked, and the operator console lists the
+reference (dangling_references), as before.
+
+**D-R32-5, amended.**
+(b) A line that took the second check's code keeps the diagnosis reviews that belong to it: each names the code the
+line listed (listed_code), which is how the combination placed it, so the page, the reports and the exports read them
+as placed on the line - never as a comment that could not be tied to one line - and the second check's count of
+unplaced reviews stays the combination's (L-r2-1-0: after the swap, every review of the line read as unplaced, and the
+page, the draft PDF and record.json each showed its reason a second time as such a note).
+
+**D-R32-6, amended.**
+- The reader's pointers name only the reader's own D lines: the reader is given D labels alone (D1 for the first
+  diagnosis of its list) and answers before the check lists any E line, so an E label among its diagnosis_pointers
+  named no diagnosis when it was written - as "D9" names none - and is never carried; the check's pointers name a D or
+  E line, as before (L-r2-0-1: the reader's "E1" was read as the check's added diagnosis, which every E line disputes,
+  and the line was released ready with a pointer neither read chose).
+- It never releases a line that itself writes a reference to a question, one naming no question among them
+  (D-R32-1 (a) as amended above; L-r2-0-0: a line whose own reference named nothing was released to ready where
+  release 3 held it).
+
+(Recorded from the round's verified findings by the logic fixes' round 2 repair agent, session 799ffbc5, on
+2026-12-01.)

@@ -483,7 +483,54 @@ RELEASE_3_BLOBS = {
     # (lane CF repair, 2026-11-29: two docstrings of that repair made exact - diagnosis_sections_read's and
     # _unread_status's -, the code unchanged: its syntax tree without docstrings is 4f68eb72's; it was
     # 4f68eb726f85b844)
-    'studio/fable/result.py': 'ee723c060ca860c7aa04a1c25d88a85c4ae33a70',
+    # (release 3.2 fix 1, 2026-12-01: D-R32-1 - in a round coded with ICD-10 on, a ready line holds when a review of it
+    # states another correct_* field or a question of the round names it, a not_supported line goes to a person when an
+    # agreeing review supports that very code, CPT Studio's sentence where the check agreed; the reader's and the
+    # checker's requests are built before the combination and never read it, so no coder request's bytes move and no
+    # pin moves; the answer step's finder and answer checker are given each affected line's status and its second
+    # check's reason (answers._lines), so their requests move, by design, in a round whose askable question names a
+    # line D-R32-1 holds (needs_review where it was ready) - no pinned request is such a round; with ICD-10 off the
+    # combination is release 2's (tests/test_r3_dx_parity.py); it was ee723c060ca860c7)
+    # (release 3.2 fix 5, 2026-12-01: D-R32-5 - the official list's reading of the stored D rows, list_reading over every
+    # state of the lists, diagnosis_corrections and checked_diagnoses, which studio.jobs calls after the combination;
+    # combine is unchanged and no coder request reads them, so no coder request's bytes move and no pin moves; the
+    # answer step's finder and answer checker are given each affected line's code and status (answers._lines), so
+    # their requests move, by design, in a round whose askable question names a D line D-R32-5 holds or corrects -
+    # no pinned request is such a round; it was 6d89ed82af91ac3a)
+    # (release 3.2 fix 6, 2026-12-01: D-R32-6 - one dispute, one hold: in a round coded with ICD-10 on whose diagnosis
+    # sections read exactly, a ready line held only by a disagreement its diagnosis disputes already carry is ready
+    # again; no coder request's bytes move and no pin moves; the answer step's requests never list such a line, which no
+    # question names; it was 23effcbc0701bdf5)
+    # (release 3.2 logic fixes, refutation round 1 repair, 2026-12-01: D-R32-6 as amended - a diagnosis is disputed only
+    # while the round holds it for a person, needs_review and a decision recordable on it (studio.state.decidable_code,
+    # imported where it is read), L-r1-0-0; it only narrows the release toward ready; no coder request's bytes move and no
+    # pin moves; it was c71f222e712d73bd)
+    # (release 3.2 logic fixes, refutation round 1 repair, 2026-12-01: D-R32-6 as amended - a disputed line explains a
+    # pointer difference only where one list leaves it out, L-r1-0-1, and an empty pointer list of the check's is never
+    # carried, L-r1-0-3; it only narrows the release toward ready; no coder request's bytes move and no pin moves; it was
+    # 26b72808b2be6a93)
+    # (release 3.2 logic fixes, refutation round 1 repair, 2026-12-01: D-R32-1 (a) and D-R32-6 as amended - a question a
+    # review of a line writes on itself, or a reference to one, holds a ready line and blocks the release, L-r1-0-4 and
+    # L-r1-0-2; it only holds; no coder request's bytes move and no pin moves; the answer step's requests move only in a
+    # round whose askable question names a line this holds - no pinned request is such a round; it was b6b5281711c84fe8)
+    # (release 3.2 logic fixes, refutation round 1 repair, 2026-12-01: D-R32-1 (d) as amended - the second check shows the
+    # contrary agreeing review only on a line D-R32-1 (a) or (b) holds; every other line shows what release 3 shows, so
+    # fix 1's note above holds as written: the answer step's requests move only in a round whose askable question names a
+    # line D-R32-1 holds, L-r1-1-0; no coder request's bytes move and no pin moves; it was 2716b8ab3eff228b)
+    # (release 3.2 logic fixes, refutation round 2 repair, 2026-12-01: D-R32-1 (a) and D-R32-6 as amended - a reference
+    # a line writes on itself that names no question (an id naming none, an item of question_ids naming nothing, a
+    # diagnosis's question in a shape no question has) holds the ready line and blocks the release, as the same reference
+    # on its review does, L-r2-0-0; it only holds; no coder request's bytes move and no pin moves; the answer step's
+    # requests move only in a round whose askable question names a line this holds - no pinned request is such a round;
+    # it was a5fe9effb8d559cb)
+    # (release 3.2 logic fixes, refutation round 2 repair, 2026-12-01: D-R32-6 as amended - the reader's pointers name
+    # only its own D lines, so an E label it writes names no diagnosis and is never carried, L-r2-0-1; it only narrows the
+    # release toward ready; no coder request's bytes move and no pin moves; it was 74be35b1caa95aef)
+    # (release 3.2 logic fixes, refutation round 2 repair, 2026-12-01: D-R32-5 (b) as amended - unplaced_diagnosis_reviews
+    # places a D row that took the second check's code by the code it listed, as the combination placed its reviews, so the
+    # page, the draft PDF and record.json no longer show such a line's own review as a note tied to no line, L-r2-1-0; no
+    # status moves; no coder request's bytes move and no pin moves; it was 2fd9f3884f0eb624)
+    'studio/fable/result.py': '947b668ab494902e6e56cc0d152860941c5af6c5',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
