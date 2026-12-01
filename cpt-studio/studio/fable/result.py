@@ -77,8 +77,10 @@ round names it (_Questions.names), or a review of it writes a question, or a ref
 a question object, an id (one naming no question too), an item of question_ids naming nothing: refutation round 1,
 L-r1-0-4; a not_supported line it keeps goes to needs_review when a review gives correct_status
 ready or needs_answer and no other code, one read then supporting that very code (_held); needs_answer lines and the
-missed lines are as before. When every review agrees, the second check shows the first that states another value; and a
-line held while every review of it agrees carries CPT Studio's sentence, HELD_WHILE_AGREEING, under 'studio_reason'. It
+missed lines are as before. When every review of a line held for what a review states agrees, its second check shows
+the first that states another value - every other line shows the review release 3 shows (refutation round 1,
+L-r1-1-0); and a line held while every review of it agrees carries CPT Studio's sentence, HELD_WHILE_AGREEING, under
+'studio_reason'. It
 only holds; pointers are not read here (guideline-5 carries a pointer dispute in the verdict).
 
 Release 3.2, fix 6 (D-R32-6; FIX-PLAN.json fix 6), the same rounds only, and only when their diagnosis sections read
@@ -628,7 +630,7 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
         if diagnoses and kept and _held(line['listed_status'], found):  # release 3.2 (D-R32-1 (a), (b))
             status = NEEDS_REVIEW
             held.add(line['line'])
-        shown.append(_shown_review(found, agrees, contrary=diagnoses))
+        shown.append(_shown_review(found, agrees, contrary=line['line'] in held))  # D-R32-1 (d): a line it holds
         rows.append({**_stored(line), 'status': status, 'listed_by': 'reader',
                      'second_check': {**_second_check(shown[-1], agrees), 'reviews': len(found),
                                       'unmatched': reached[line['line']], 'unplaced': unplaced}})
@@ -987,7 +989,7 @@ def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
         if keeps and _held(line['listed_status'], found):  # release 3.2 (D-R32-1 (a), (b))
             keeps = False
             held.add(line['line'])
-        shown.append(_shown_review(found, agrees, contrary=True))
+        shown.append(_shown_review(found, agrees, contrary=line['line'] in held))  # D-R32-1 (d): a line it holds
         rows.append({**_stored(line), 'status': line['listed_status'] if keeps else NEEDS_REVIEW, 'listed_by': 'reader',
                      'second_check': {**_dx_second_check(shown[-1], agrees), 'reviews': len(found),
                                       'unplaced': unplaced}})
@@ -1303,9 +1305,10 @@ def _review(item: object) -> dict:
 def _shown_review(found: list[dict], agrees: bool, contrary: bool = False) -> Optional[dict]:
     """The review the second check of a reader line shows: None when no review belongs to it; with more than one, the
     first that disagrees exactly, else the first whose verdict is neither agree nor disagree (no clear verdict), else -
-    when all agree - the first. Release 3.2 (D-R32-1 (d)): with ``contrary`` (a round coded with ICD-10 on), when all
-    agree, the first that states a field contrary to the line (_said), else the first - so the second check of a line
-    held for what a review states shows that review."""
+    when all agree - the first. Release 3.2 (D-R32-1 (d) as amended by refutation round 1, L-r1-1-0): with
+    ``contrary`` - a line D-R32-1 (a) or (b) holds for what a review states, in a round coded with ICD-10 on - when all
+    agree, the first that states a field contrary to the line (_said), else the first, so the second check of such a
+    line shows that review; every other line shows what release 3 shows, and with it the answer step's requests."""
     if not found:
         return None
     if agrees:

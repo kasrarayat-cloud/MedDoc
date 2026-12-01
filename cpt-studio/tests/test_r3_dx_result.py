@@ -1494,6 +1494,45 @@ class HoldSignalMirrorTests(SimpleTestCase):
                           ('E1', 'needs_review')])
         self.assertFalse(any('studio_reason' in row for row in found.values()))
         self.assertEqual(on['codes'], off['codes'])
+        # and with an exact agreement placed first on L1 and on D1, each second check shows it, as release 3 shows it:
+        # D-R32-1 (d) reads only a line (a) or (b) holds (refutation round 1, L-r1-1-0)
+        checker = hold_checker([r.review('L1', '45380', status='needs_answer', reason='Exact.'),
+                                {**r.review('L1', '45380', status='needs_answer'), 'correct_units': 3}],
+                               [f.dx_review('D1', 'K63.5', status='needs_answer', reason='Exact.'),
+                                {**f.dx_review('D1', 'K63.5', status='ready'), 'correct_code': 'K63.9'}],
+                               missed=[r.missed('45378')], missed_diagnoses=[f.diagnosis('K57.30')])
+        on, off = both_modes(reader, checker)
+        found = rows_by_line(on)
+        self.assertEqual([(line, found[line]['status'], found[line]['second_check']['reason'])
+                          for line in ('L1', 'D1')], [('L1', 'needs_answer', 'Exact.'), ('D1', 'needs_answer', 'Exact.')])
+        self.assertEqual(on['codes'], off['codes'])
+
+    def test_a_line_d_r32_1_does_not_hold_shows_the_review_release_3_shows(self):
+        # D-R32-1 (d) as amended by refutation round 1 (L-r1-1-0): the second check shows the first agreeing review that
+        # states a contrary field only on a line (a) or (b) holds; every other line shows the first review, as release 3
+        # does - a not_supported line (b) does not move, a ready line release 2's rule already holds, their D lines
+        exact = {**r.review('L1', status='not_supported', reason='Reason A.'), 'correct_units': 0}
+        other = {**exact, 'reason': 'Reason B.', 'correct_code': '45380'}
+        cases = (
+            ('a not_supported line (b) leaves', [f.code('45385', 'not_supported', units=0)], [exact, other],
+             'not_supported'),
+            ('a ready line an unmatched review already holds', [f.code('45385')],
+             [r.review('L1', reason='Reason A.'), {**r.review('L1', reason='Reason B.'), 'correct_units': 2},
+              f.review('45385', reason='Unmatched.')], 'needs_review'))
+        for name, codes, reviews, status in cases:
+            with self.subTest(line=name):
+                on, off = both_modes(hold_reader(codes), hold_checker(reviews))
+                row = on['codes'][0]
+                self.assertEqual((row['status'], row['second_check']['reason']), (status, 'Reason A.'))
+                self.assertEqual(on['codes'], off['codes'])  # release 2's reading of the same answers
+        on, _off = both_modes(hold_reader([f.code('45385')], [f.diagnosis('K63.5', 'not_supported')]),
+                              hold_checker([r.review('L1')], [
+                                  f.dx_review('D1', 'K63.5', status='not_supported', reason='Reason A.'),
+                                  f.dx_review('D1', 'K63.5', status='not_supported', reason='Reason B.',
+                                              correct_code='K63.4')]))
+        row = rows_by_line(on)['D1']
+        self.assertEqual((row['status'], row['second_check']['reason'], row['second_check']['correct_code']),
+                         ('not_supported', 'Reason A.', 'K63.5'))
 
     def test_a_question_naming_only_another_line_leaves_a_ready_line_ready(self):
         on, _off = both_modes(hold_reader([f.code('45385'), f.code('45380', 'needs_answer')]),

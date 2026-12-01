@@ -513,7 +513,11 @@ RELEASE_3_BLOBS = {
     # review of a line writes on itself, or a reference to one, holds a ready line and blocks the release, L-r1-0-4 and
     # L-r1-0-2; it only holds; no coder request's bytes move and no pin moves; the answer step's requests move only in a
     # round whose askable question names a line this holds - no pinned request is such a round; it was b6b5281711c84fe8)
-    'studio/fable/result.py': '2716b8ab3eff228b4253a5be73ede9402d7abb22',
+    # (release 3.2 logic fixes, refutation round 1 repair, 2026-12-01: D-R32-1 (d) as amended - the second check shows the
+    # contrary agreeing review only on a line D-R32-1 (a) or (b) holds; every other line shows what release 3 shows, so
+    # fix 1's note above holds as written: the answer step's requests move only in a round whose askable question names a
+    # line D-R32-1 holds, L-r1-1-0; no coder request's bytes move and no pin moves; it was 2716b8ab3eff228b)
+    'studio/fable/result.py': 'a5fe9effb8d559cbb3cb60627cfc6c03812b605e',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
