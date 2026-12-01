@@ -6984,6 +6984,13 @@ the lead, session 799ffbc5.)
 as principle, never as arms, case lists or code lists - is extended from sequencing the diagnosis codes to choosing
 them; the principle's own words are unchanged (session record 2026-12-01, below).
 
+*Amended again 2026-12-01 (D-R32-T3 (e), the instruction fixes' round-2 repair).* Of the rules "Kept as repaired"
+above, the link rule leaves both DX texts: the reader's "Code a complication or a cause-and-effect link only when the
+provider states the link; otherwise ask." and the checker's reason "or a complication or link the provider does not
+state". Beside release 3.2's sentences it contradicted the classification's own "with" convention (I.A.15). The
+coexisting, integral-sign, history, interpreted-report and required-character rules and every quote rule stay
+(session record 2026-12-01, below).
+
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-130 and D-X-131 (the lead's decisions-25), recorded at the integration
 
 Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5) in the commit that adds the paid
@@ -7653,3 +7660,47 @@ because it is the other ask for a screening modifier when the payer is commercia
 a fix 2 document), release 3 asked more strongly on that input and acc120's miss reviews hold no unnecessary payer
 question, and taking it out is wording the owner has not seen; his second test measures it (a question on a Medicare
 screening-to-therapeutic line is the signal).
+
+*Amended again 2026-12-01, after the instruction fixes' round-2 refutation (its verified findings I-r2-0-0 to
+I-r2-2-1; recorded by the fixes' round-2 repair agent for the lead, session 799ffbc5, before the repair it governs).
+The words above are kept as written; this corrects them where it says so.*
+(d) amended again. CHECKER_SYSTEM_DX's reasons to disagree lose "more specific than the document;" and read "...
+coded as confirmed from uncertain wording (...); less specific than the document when the release in force has a code
+for the documented detail; ...". That reason tested what the clause the first amendment removed ("with the specificity
+its code claims") tested, from the other side: a code that claims a detail the note leaves unstated. The Index's
+default does exactly that when the note gives no further detail (a knee's osteoarthritis of unstated type takes the
+primary code; diabetes of unstated type takes type 2, I.C.4.a.2), so the reason told the checker to disagree with the
+code the owner's sentence just before it says to use (finding I-r2-0-0). The plan named the reason together with that
+clause as a cause of fix 4's misses (FIX-PLAN.json, class icd-rules, cause 1), and kept it only beside words the
+owner's trim removed ("which claims nothing the document lacks"). A code more specific than the document is still
+disputed: the checker agrees with a diagnosis "only when the treating provider states it for this encounter", and fix
+4's sentences give the Index's default only "with no further detail" and "unspecified" when the note doesn't give the
+detail. A code less specific than the document stays a reason to disagree by name.
+Corrected (finding I-r2-1-0). The first amendment's "Without it both reads take a diagnosis's specificity from the
+classification's conventions, as D-R32-T2 says" was not true of the text it described: the checker kept "more specific
+than the document" in the same paragraph, so a default whose code claims an unstated detail could still be disputed.
+It is true from this amendment on. Its "The plan named that clause" left out that the plan named the reason with it.
+These deletions - the first amendment's, this one's and (e)'s below - are the repairs', not the owner's: none is in
+his trimmed sentences, and FIX-PLAN.json fix 4 (a) placed his sentences after the clause while its risk line kept the
+reason, as D-R32-T3 (d) first recorded. None adds a word; each is told to him before his second paid send, with what
+it changes, and any of them can be put back.
+(e) The link rule leaves both DX texts. READER_SYSTEM_DX loses "Code a complication or a cause-and-effect link only
+when the provider states the link; otherwise ask.", and CHECKER_SYSTEM_DX its last reason to disagree, "or a
+complication or link the provider does not state", whose "or" moves to the reason before it ("...; a condition treated
+before that no longer exists, coded as current; or a coexisting or history condition that does not affect this
+encounter's care."). Written for complications of care (I.B.16; D-F-39's A11), its words reached every link. Beside fix
+2's "Don't ask about what the code set or the national edits already settle" and fix 4's "Find each diagnosis through
+the Index, then the Tabular List" it pointed the other way wherever the classification itself links two conditions
+(its "with" convention, I.A.15: hypertension with chronic kidney disease, I.C.9.a.2; diabetes with a kidney
+complication; a disc disorder with radiculopathy): whichever sentence the coder followed, it broke another - a question
+the new sentence forbids, a combination code the checker's reason disputes, or separate codes the classification does
+not allow (finding I-r2-0-1). FIX-PLAN.json fix 4's risk line named this tension, and no record carried it. D-R32-T2
+says the classification's own conventions decide how a diagnosis code is chosen; with this the texts say so too. A
+link the classification does not presume, a complication of care among them, is still not coded unless the provider
+states it ("Code only what the treating provider states for this encounter"; the checker's agreement sentence), and is
+asked about where only the doctor can decide it (fix 2's "on the doctor's own judgment"), as the Guidelines the texts
+follow direct. No word is added. D-X-127's kept rules lose "link" (its record gains a dated sentence).
+Unchanged: the owner's sentences, character for character; release 2's texts and every request of a round coded with
+ICD-10 off; the answer step's texts; checker_instruction_dx. Added with this amendment, tests only: the checker's
+problems block shows each problem whole inside its JSON (finding I-r2-2-0), and acceptance-r32.json stays a draft in a
+lane commit (finding I-r2-2-1).
