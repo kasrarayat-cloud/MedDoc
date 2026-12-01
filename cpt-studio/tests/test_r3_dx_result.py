@@ -1831,16 +1831,16 @@ class OneDisputeOneHoldTests(SimpleTestCase):
 
 class OneDisputeOneHoldMirrorTests(SimpleTestCase):
     """D-R32-6's mirrors - every hold it must leave alone: a pointer change the disputes do not carry, any other field
-    changed, a disagreement that changes nothing, a pointer naming no diagnosis, an unclear verdict, another review's
-    dispute or its agreement stating another field, an unplaced diagnosis review, unread sections, an undisputed
-    diagnosis with no review, no pointers written (absent, null, or the reader's written empty), a question naming the
-    line or a reference the line or a review of it writes (D-R32-1), an unmatched
+    changed, a disagreement that changes nothing, a pointer naming no diagnosis (an E label the reader wrote among
+    them), an unclear verdict, another review's dispute or its agreement stating another field, an unplaced diagnosis
+    review, unread sections, an undisputed diagnosis with no review, no pointers written (absent, null, or the reader's
+    written empty), a question naming the line or a reference the line or a review of it writes (D-R32-1), an unmatched
     review, an unplaced code review, a line the reader did not list ready, and ICD-10 off. Each case's round is one the
     rule it pins alone decides. The mutants it exists to catch (BUILD.md; refutation round 1, L-r1-2-0 to L-r1-2-3;
-    round 2, L-r2-2-1 and L-r2-2-2): any pointer-only disagreement released, the primary clause dropped, an agreeing
-    review counted as exact on its verdict alone, the unplaced code review's guard dropped, the check's unwritten
-    pointers read as none, the dangling-pointer hold removed, an empty reader list carried, a repeated pointer
-    collapsed."""
+    round 2, L-r2-2-1, L-r2-2-2 and L-r2-0-1): any pointer-only disagreement released, the primary clause dropped, an
+    agreeing review counted as exact on its verdict alone, the unplaced code review's guard dropped, the check's
+    unwritten pointers read as none, the dangling-pointer hold removed, an empty reader list carried, a repeated
+    pointer collapsed, an E label the reader wrote read as the check's added line."""
 
     def test_every_hold_it_does_not_carry_stays(self):
         agreed = [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30')]
@@ -1866,6 +1866,19 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
                 reader_pointers=('D1',), check_pointers=('D1', 'D1'), dx_reviews=agreed),
             # a pointer naming no diagnosis in both lists, the rest of the round within the rule: only that hold decides
             'a pointer naming no diagnosis': dict(reader_pointers=('D1', 'D9', 'D2'), check_pointers=('D1', 'D9')),
+            # the reader's pointers name only its own D lines: it is given D labels alone and answers before the check
+            # lists any E line, so an E label it writes named no diagnosis - as "D9" names none - and is never read as
+            # the check's added diagnosis, which every E line disputes (D-R32-6 as amended by refutation round 2,
+            # L-r2-0-1: the line was released ready with a pointer neither read chose)
+            "an E label the reader wrote, the check's E1 beside it": dict(
+                reader_pointers=('D1', 'E1'), diagnoses=[f.diagnosis('K63.5')], dx_reviews=[f.dx_review('D1', 'K63.5')],
+                missed_diagnoses=[f.diagnosis('Z86.010')]),
+            'an E label the reader wrote, in another letter case': dict(
+                reader_pointers=('D1', 'e1'), diagnoses=[f.diagnosis('K63.5')], dx_reviews=[f.dx_review('D1', 'K63.5')],
+                missed_diagnoses=[f.diagnosis('Z86.010')]),
+            'an E label the reader wrote as its primary': dict(
+                reader_pointers=('E1', 'D1'), diagnoses=[f.diagnosis('K63.5')], dx_reviews=[f.dx_review('D1', 'K63.5')],
+                missed_diagnoses=[f.diagnosis('Z86.010')]),
             'an unclear verdict': dict(line_review={**base, 'verdict': 'Disagree'}),
             'a second review disagreeing on modifiers': dict(extra_reviews=[{
                 **r.review('L1', verdict='disagree'), 'correct_modifiers': ['59'], 'correct_diagnosis_pointers': ['D1']}]),
