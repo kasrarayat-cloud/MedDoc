@@ -670,7 +670,7 @@
       // elsewhere: a practice a billing answer named that the page does not show (CB-r3-1-1)
       lastSession: null, elsewhere: null,
       view: { serial: 0, slot: null, page: null, rows: [], next: null, workspace: null, more: false, drawnFor: null, reloadedFor: null, bills: false },
-      funds: { dialog: null, busy: false, key: null, keys: new Map(), chosen: null },
+      funds: { dialog: null, busy: false, rereading: false, key: null, keys: new Map(), chosen: null },
       method: { busy: false },
     };
 
@@ -994,7 +994,7 @@
     // new request every key
     async function submitFunds(form) {
       const funds = state.funds;
-      if (funds.busy) return;
+      if (funds.busy || funds.rereading) return;
       const block = state.block;
       if (state.elsewhere || !isBlock(block) || !prepaidOwner(block)) return;
       const cents = chosenCents(form, block);
@@ -1047,7 +1047,14 @@
       // such a refusal reads the view again, and a block that no longer lets this member add funds closes the dialog
       // (setBlock) - its sentence is then the toast
       if (REREAD.includes(answer.status)) {
-        await refreshView();
+        // no Send starts a request until that read answers: BS's 409 for a kept key of another practice is learned only
+        // from it, and a request sent before then would be made in the practice the server serves now (CB-r5-0-2)
+        funds.rereading = true;
+        try {
+          await refreshView();
+        } finally {
+          funds.rereading = false;
+        }
         if (inForm && !funds.dialog?.open) state.registry.toast(text);
       }
     }

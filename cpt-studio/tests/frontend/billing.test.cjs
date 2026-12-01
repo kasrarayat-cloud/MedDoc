@@ -870,6 +870,78 @@ test('one double click on Send is one request, whatever the answer to its first 
   assert.equal(elsewhere.defaultPrevented, false);
 });
 
+test('no Send starts a request while a refusal reads the view again: the keyboard\'s and a click of its own gesture neither', async () => {
+  // BS's 409 for a kept key of another practice is learned only from that read: a Send made before it answers - Enter (a
+  // click of detail 0) or a click of a gesture of its own (detail 1) - would be a new request in the practice the server
+  // serves now (CB-r5-0-2; round 4's guard caught only the second click of one gesture). Once the read has answered, Send
+  // is the page's again
+  const press = (ui, form, detail) => {
+    const button = form.parts['button[type="submit"]'];
+    if (button.disabled) return 'disabled';
+    const closest = selector => (selector === '[data-billing-form="funds"]' ? form : /\[type="submit"\]$/.test(selector) ? button : null);
+    const click = { detail, target: { closest }, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    ui.pageListeners.click.forEach(fn => fn(click));
+    if (click.defaultPrevented) return 'cancelled';
+    const submit = { target: form, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    ui.pageListeners.submit.forEach(fn => fn(submit));
+    return 'submitted';
+  };
+  const posts = ui => ui.calls.filter(call => call.url === billing.FUNDS_URL).length;
+  const sentence = 'That request was made for another practice. Reload the page and try again.';
+  for (const detail of [0, 1]) {
+    let release;
+    const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { offline: true },
+      { status: 409, body: { error: sentence, details: {} } },
+      { status: 200, body: billingPage({ workspace: OTHER_WORKSPACE }), wait: new Promise(resolve => { release = resolve; }) },
+      { status: 201, body: funds({ funds_request: request({ id: 'f2000000-0000-4000-8000-000000000009' }) }) }] });
+    ui.instance.start();
+    await ui.views.get('billing').render(ui.viewPlace);
+    ui.instance.openFunds();
+    const form = fakeForm();
+    assert.equal(press(ui, form, 1), 'submitted');  // its answer lost: the key is kept
+    await settle();
+    assert.equal(press(ui, form, 1), 'submitted');  // the kept key: 409, and the view is read again
+    await settle();
+    press(ui, form, detail);  // a Send while that read is in flight
+    await settle();
+    release();
+    await settle();
+    assert.equal(posts(ui), 2, `detail ${detail}: no third request`);
+    assert.equal(ui.appended[0].open, false, 'the read learned the move and closed the dialog');
+    assert.match(ui.viewPlace.innerHTML, /This page shows another practice/);
+    assert.deepEqual(ui.toasts, [sentence]);
+  }
+  // a read that keeps the right ends the hold: the next Send is sent
+  const closed = 'This practice is closed, so its billing cannot change. Its documents can still be read.';
+  const kept = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 409, body: { error: closed, details: {} } },
+    { status: 200, body: billingPage() }, { status: 201, body: funds() }] });
+  kept.instance.start();
+  await kept.views.get('billing').render(kept.viewPlace);
+  kept.instance.openFunds();
+  const form = fakeForm();
+  assert.equal(press(kept, form, 1), 'submitted');
+  await settle();
+  assert.equal(kept.appended[0].open, true);
+  assert.equal(press(kept, form, 0), 'submitted');
+  await settle();
+  assert.equal(posts(kept), 2, 'Send is the page\'s again once the read has answered');
+  // a read that throws (the view's place refusing its markup) ends the hold too, so Send is never held for good
+  let refuse = false;
+  const place = fakeElement();
+  let markup = '';
+  Object.defineProperty(place, 'innerHTML', { get: () => markup, set: value => { if (refuse) throw new Error('refused'); markup = String(value); } });
+  const thrown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 409, body: { error: closed, details: {} } },
+    { status: 201, body: funds() }] });
+  thrown.instance.start();
+  await thrown.views.get('billing').render(place);
+  thrown.instance.openFunds();
+  refuse = true;
+  await assert.rejects(thrown.instance.submitFunds(fakeForm()), /refused/);
+  refuse = false;
+  await thrown.instance.submitFunds(fakeForm());
+  assert.equal(posts(thrown), 2, 'the hold ended with the read that threw');
+});
+
 test('a request sent again after its answer was lost carries the same client key; any answer the server gives ends it', async () => {
   const ui = harness({ answers: [{ offline: true }, { status: 502, body: null }, { status: 201, body: funds() }] });
   ui.instance.start();
