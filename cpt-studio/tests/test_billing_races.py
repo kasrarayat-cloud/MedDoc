@@ -946,3 +946,113 @@ class ReportRenderTests(TransactionTestCase):
         self.judge(stuck, out, threads, report, waiting_settle, decided)
         self.assertEqual(decided.get('decide'), decisions.REJECT)
         self.assertEqual(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE).count(), 1)
+
+
+# --- one key on two practices at once (refutation BC-r4-1-1) ----------------------------------------------------------
+
+ANOTHER_ACT = 'That key names another act.'
+LEDGER_INSERT, FUNDS_INSERT, AUDIT_INSERT = ('INSERT INTO "studio_ledgerentry"', 'INSERT INTO "studio_fundsrequest"',
+                                             'INSERT INTO "studio_auditevent"')
+
+
+@override_settings(BILLING='enforce')
+class CrossPracticeKeyTests(TransactionTestCase):
+    """Refutation BC-r4-1-1: a form's nonce (a payment, a bonus, a credit limit) and an owner's funds-request key are
+    unique across every practice, but each writer read its key under its own account's lock only - so two acts on two
+    practices with one key both read it free, and the second INSERT met the unique index: IntegrityError, a 500, never
+    the ValueError("That key names another act.") the contract answers a key of another act with (NEEDS 1.6, C14).
+    The key's read and its INSERT are one decision now: a transaction-scoped lock on the key, taken after the
+    account's (_key_locked). Each of the four keyed writers in two interleavings, one actor held at the database
+    boundary (nothing in studio.billing patched): (A) the first held between its key read and its INSERT while the
+    other practice acts; (B) the other practice's row written, its transaction open, while the first acts. One act
+    wins, the other is refused with the contract's ValueError, the key names one row, and the losing practice is
+    unchanged. Run one after the other the pair already answered ValueError
+    (TwoPracticesTests.test_one_owners_funds_request_key_on_another_practice_is_refused_and_writes_nothing)."""
+
+    def setUp(self):
+        self.p1 = f.workspace('Synthetic keyed practice one')
+        self.p2 = f.workspace('Synthetic keyed practice two')
+        self.owner = f.member(self.p1, role=models.Membership.OWNER)  # owns both: one owner's funds-request key
+        models.Membership.objects.create(user=self.owner, workspace=self.p2, role=models.Membership.OWNER)
+        self.operator = f.user('synthetic-keyed-operator')
+        self.a1, self.a2 = billing.account_for(self.p1, create=True), billing.account_for(self.p2, create=True)
+
+    def acts(self):
+        """The four keyed writers: {name: (act(account, key), the INSERT its key is checked by)}."""
+        acts = dict(requested_by=REQUESTED, by=self.operator)
+        return {
+            'give_bonus': (lambda account, key: billing.give_bonus(
+                account, amount_cents=1600, reason='goodwill', note='', nonce=key, **acts), LEDGER_INSERT),
+            'record_payment': (lambda account, key: billing.record_payment(
+                account, amount_cents=4000, paid_by=billing.BANK_TRANSFER, reference='SYN-1001',
+                received_on=timezone.now().date(), nonce=key, **acts), LEDGER_INSERT),
+            'set_credit_limit': (lambda account, key: billing.set_credit_limit(
+                account, limit_cents=4000, reason='practice_asked', nonce=key, **acts), LEDGER_INSERT),
+            'request_funds': (lambda account, key: billing.request_funds(
+                account, amount_cents=800, by=self.owner, client_key=key), FUNDS_INSERT),
+        }
+
+    def state(self, account, workspace):
+        """What one practice holds: its ledger rows, funds requests, billing audit events, balance and own limit."""
+        fresh = models.BillingAccount.objects.get(pk=account.pk)
+        return (models.LedgerEntry.objects.filter(account_id=account.pk).count(),
+                models.FundsRequest.objects.filter(account_id=account.pk).count(),
+                models.AuditEvent.objects.filter(workspace=workspace, event__startswith='billing.').count(),
+                billing.figures(fresh).balance_cents, fresh.credit_limit_cents)
+
+    def states(self):
+        return {'p1': self.state(self.a1, self.p1), 'p2': self.state(self.a2, self.p2)}
+
+    def keyed(self, name, key):
+        """The practices the key's row is on."""
+        if name == 'request_funds':
+            found = models.FundsRequest.objects.filter(requested_by_id=self.owner.pk, client_key=key)
+        else:
+            found = models.LedgerEntry.objects.filter(idem_key=f'nonce:{key}')
+        return ['p1' if pk == self.a1.pk else 'p2' for pk in found.values_list('account_id', flat=True)]
+
+    def judge(self, name, key, before, out, waits, case):
+        close_old_connections()
+        report = {'case': case, 'act': name, 'waits': waits, **{practice: repr(out.get(practice))[:120]
+                                                                 for practice in ('p1', 'p2')}}
+        winners = [practice for practice in ('p1', 'p2') if not isinstance(out.get(practice), Exception)]
+        self.assertEqual(len(winners), 1, report)
+        loser = 'p2' if winners == ['p1'] else 'p1'
+        refused = out.get(loser)
+        self.assertEqual((type(refused).__name__, str(refused)), ('ValueError', ANOTHER_ACT), report)
+        self.assertEqual(self.keyed(name, key), winners, report)  # the key names one row, the winner's
+        self.assertEqual(self.states()[loser], before[loser], report)  # nothing written for the refused act
+        return loser
+
+    def test_a_first_act_held_before_its_insert_while_the_other_practice_acts_with_its_key(self):
+        for name, (act, insert) in self.acts().items():
+            with self.subTest(act=name):
+                key, before, out = str(uuid.uuid4()), self.states(), {}
+                held = Held(lambda flat, insert=insert: flat.startswith(insert), before=True)
+                one = started(out, 'p1', lambda: act(self.a1, key), held)
+                reached = held.reached.wait(30)
+                if reached:
+                    two = started(out, 'p2', lambda: act(self.a2, key))
+                    waits = lock_waits(two, timeout=5)  # the other waits for the first's key, or ran to its end
+                held.release.set()
+                one.join(60)
+                self.assertTrue(reached, 'the first act never reached its INSERT')
+                two.join(60)
+                self.judge(name, key, before, out, waits, 'A')
+
+    def test_the_other_practices_row_written_and_open_while_a_first_act_uses_its_key(self):
+        for name, (act, _insert) in self.acts().items():
+            with self.subTest(act=name):
+                key, before, out = str(uuid.uuid4()), self.states(), {}
+                held = Held(lambda flat: flat.startswith(AUDIT_INSERT), before=True)
+                two = started(out, 'p2', lambda: act(self.a2, key), held)
+                reached = held.reached.wait(30)
+                if reached:
+                    one = started(out, 'p1', lambda: act(self.a1, key))
+                    waits = lock_waits(one, timeout=10)  # the first waits for the other's commit
+                held.release.set()
+                two.join(60)
+                self.assertTrue(reached, "the other practice's act never reached its audit row")
+                one.join(60)
+                self.assertTrue(waits, 'the first act never waited on the open row')
+                self.assertEqual(self.judge(name, key, before, out, waits, 'B'), 'p1')

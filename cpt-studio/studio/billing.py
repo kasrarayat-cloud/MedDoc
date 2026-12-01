@@ -127,7 +127,7 @@ from typing import Any, NamedTuple, Optional
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
 from django.utils import timezone
 
@@ -465,6 +465,23 @@ def _locked(account):
     return locked
 
 
+# The class of a writer's key lock (pg_advisory_xact_lock's first key; the second is the key's hashtext): two int4 keys,
+# a space apart from the single bigint keys studio.jobs, studio.maintenance and studio.console lock
+KEY_LOCK_CLASS = 0x424B
+KEY_LOCK_SQL = 'SELECT pg_advisory_xact_lock(%s, hashtext(%s))'
+
+
+def _key_locked(key: str) -> None:
+    """Lock ``key`` - a writer's idem_key, or an owner's funds-request key - until the act's commit (refutation
+    BC-r4-1-1). A key is unique across every practice, but its writer read it under its own account's lock only, so two
+    acts on two practices with one key both read it free, and the second INSERT met the unique index: IntegrityError,
+    never the ValueError a key of another act is answered with. Taken after the account's lock and before the key's
+    read, it makes the read and the INSERT one decision: the second act waits for the first's commit and reads its
+    row. Billing's only statement written by hand (SourceRuleTests holds it)."""
+    with connection.cursor() as cursor:
+        cursor.execute(KEY_LOCK_SQL, [KEY_LOCK_CLASS, key])
+
+
 def _refresh_instance(account, locked) -> None:
     """Copy what a writer changed onto the caller's instance, so it reads the row as it now is."""
     for name in ('method', 'method_changed_at', 'credit_limit_cents', 'credit_limit_set_at', 'credit_limit_set_by_id'):
@@ -647,7 +664,9 @@ def _closed_now(locked, encounter_id=None) -> bool:
 # --- lane BC's figures and writers, which lane BS calls (CONTRACT section P2) ------------------------------------------
 # Every writer runs in its own transaction, takes the practice's account lock first (and reads a practice found open
 # again under the practice's row lock: _closed_now), is idempotent through its row's
-# unique key (a nonce, a client key or the document), writes its audit event (CONTRACT section A) and answers the row it
+# unique key (a nonce, a client key or the document) - a key unique across every practice, a nonce or an owner's client
+# key, locked too after the account's, so that its read and its INSERT are one decision (_key_locked: refutation
+# BC-r4-1-1) -, writes its audit event (CONTRACT section A) and answers the row it
 # wrote - or the row an earlier call with the same key wrote, marked ``replayed`` True. A rule's refusal is ActRefused
 # with one of ACT_REFUSALS; an input of the wrong shape (a key that is no UUID, a Requested by missing or too long, a
 # note too long, an unknown method or way of payment, a reference outside its form, a day received in the future) is
@@ -762,6 +781,7 @@ def request_funds(account, *, amount_cents: int, by, client_key) -> Any:
     key = _uuid(client_key)
     with transaction.atomic():
         locked = _locked(account)
+        _key_locked(f'funds:{by.pk}:{key}')  # one owner's key on two practices at once (refutation BC-r4-1-1)
         earlier = models.FundsRequest.objects.filter(requested_by_id=by.pk, client_key=key).first()
         if earlier is not None:
             if earlier.account_id != locked.pk:
@@ -829,6 +849,7 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
         locked = _locked(account)
+        _key_locked(key)  # one nonce on two practices at once (refutation BC-r4-1-1)
         earlier = _replayed(key, locked, PAYMENT, paid_by=paid_by, reference=text, received_on=received_on,
                             requested_by=requested_by, funds_request_id=getattr(funds_request, 'pk', None),
                             actor_id=getattr(by, 'pk', None))
@@ -885,6 +906,7 @@ def give_bonus(account, *, amount_cents: int, reason: str, note: str, requested_
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
         locked = _locked(account)
+        _key_locked(key)  # one nonce on two practices at once (refutation BC-r4-1-1)
         earlier = _replayed(key, locked, BONUS, amount_cents=amount_cents, reason=reason, note=note,
                             requested_by=requested_by, actor_id=getattr(by, 'pk', None))
         if earlier is not None:
@@ -959,6 +981,7 @@ def set_credit_limit(account, *, limit_cents: Optional[int], reason: str, reques
     requested_by = _requested_by(requested_by)
     with transaction.atomic():
         locked = _locked(account)
+        _key_locked(key)  # one nonce on two practices at once (refutation BC-r4-1-1)
         earlier = _replayed(key, locked, CREDIT_LIMIT_CHANGED, limit_cents=limit_cents, reason=reason,
                             requested_by=requested_by, actor_id=getattr(by, 'pk', None))
         if earlier is not None:

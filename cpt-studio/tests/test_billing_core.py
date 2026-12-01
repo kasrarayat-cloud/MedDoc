@@ -1387,6 +1387,34 @@ class SourceRuleTests(TestCase):
                          ({'.fable', 'studio.jobs'}, {'codes', 'questions', 'diagnoses', 'citations', 'problems',
                                                       'answer_result', 'reader_result'}))
 
+    BY_HAND = ('execute', 'executemany', 'callproc', 'raw', 'extra')
+
+    @classmethod
+    def by_hand(cls, source):
+        """Every way billing could send SQL written by hand, which neither the names above nor RoundColumnsTests'
+        column recorder can read: each call of execute, executemany, callproc, raw or extra (its first argument as
+        written), and each RawSQL named."""
+        tree = ast.parse(source)
+        calls = [(node.func.attr, ast.unparse(node.args[0]) if node.args else '') for node in ast.walk(tree)
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                 and node.func.attr in cls.BY_HAND]
+        named = sorted({node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and node.id == 'RawSQL'}
+                       | {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+                          for alias in node.names if alias.name == 'RawSQL'})
+        return calls, named
+
+    def test_billings_only_statement_written_by_hand_is_its_key_lock(self):
+        # refutation BC-r4-1-1 brought billing's first statement written by hand (the key lock, _key_locked); a raw
+        # read of a round's content passes the names above and the column recorder (BC-r4-3-1's verifier, its aside)
+        source = (ROOT / 'studio' / 'billing.py').read_text(encoding='utf-8')
+        self.assertEqual(self.by_hand(source), ([('execute', 'KEY_LOCK_SQL')], []))
+        self.assertEqual(billing.KEY_LOCK_SQL, 'SELECT pg_advisory_xact_lock(%s, hashtext(%s))')
+        # the reader on its own cases
+        self.assertEqual(self.by_hand("c.execute('SELECT codes FROM studio_codinground')\nRound.objects.raw('x')\n"
+                                      "q.extra(select={'a': 'b'})\nfrom django.db.models.expressions import RawSQL\n"),
+                         ([('execute', "'SELECT codes FROM studio_codinground'"), ('raw', "'x'"), ('extra', '')],
+                          ['RawSQL']))
+
 
 class RoundColumnsTests(BillingCase):
     """D358 at run time (refutations BC-r1-3-5, BC-r2-3-1): every column a statement billing sends compiles - at its
