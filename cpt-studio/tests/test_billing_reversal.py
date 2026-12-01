@@ -1539,3 +1539,39 @@ class GrantAfterReversalTests(ReversalCase):
         # the control: a bonus that stands reads as before, byte for byte
         self.assertEqual(self.grant(third.pk), self.replayed(third.pk) + '\n')
         self.assertEqual(self.counts()[-1], (0, 1, 0))
+
+
+# --- the console's ledger reads no document's title (round 1 of the integration's refutation) ------------------------
+
+TITLE_COLUMN = '"studio_encounter"."title"'
+
+
+class ConsoleReadsNoTitleTests(ConsoleReversalCase):
+    """INT-r1-4-0 (BC NEEDS 3.7): the console's account page and its every-practice export read each listed document's
+    title from the database (billing.ledger_page loaded PAGE_DOCUMENT_COLUMNS for every reader) and never showed it -
+    against the console's own list rule (no title is read; release 1, C2). The console now asks ledger_page for rows
+    without it (titles=False); the practice's own page and CSV, which show each title, still read it."""
+
+    def captured(self, client, url):
+        with CaptureQueriesContext(connection) as context:
+            response = client.get(url)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        return response.content.decode('utf-8'), [query['sql'] for query in context.captured_queries
+                                                  if TITLE_COLUMN in query['sql']]
+
+    def test_the_consoles_ledger_reads_no_title_and_names_each_document_by_its_reference(self):
+        self.pay(8000)
+        charges = [self.charged(title=f'Synthetic console canary QZ7 {index}') for index in range(3)]
+        for url in (self.url, '/ops/billing/export.csv'):
+            with self.subTest(url=url):
+                body, titles = self.captured(self.console, url)
+                self.assertEqual(titles, [])
+                self.assertNotIn('canary QZ7', body)
+                for charge in charges:
+                    self.assertIn(billing_console.short_reference(charge.encounter_id), body)
+        # the control: the practice's own page and CSV read every title, and show it
+        for url in ('/api/billing', '/api/billing/activity.csv'):
+            with self.subTest(url=url):
+                body, titles = self.captured(self.owner_client, url)
+                self.assertTrue(titles)
+                self.assertEqual(sum(f'Synthetic console canary QZ7 {index}' in body for index in range(3)), 3)

@@ -246,7 +246,7 @@ class FakeBilling:
         return billing.Figures(account.method, price, balance, held, limit, used, available, left, state, paused,
                                open_bill, unpaid, paid)
 
-    def ledger_page(self, account, *, before=None, limit=billing.LEDGER_PAGE):
+    def ledger_page(self, account, *, before=None, limit=billing.LEDGER_PAGE, titles=True):
         self.calls.append(('ledger_page', account.pk, before, limit))
         query, _ = paging.older_than(FakeEntry.objects.filter(account=account).order_by('-created_at', '-pk'), before,
                                      integer_pk=True)
@@ -1365,12 +1365,12 @@ class ReadLockTests(ConcurrentCase):
         on the test's own connection. Returns the read's answer and the moments that order the two."""
         inside, committed, marks, page = threading.Event(), threading.Event(), {}, billing.ledger_page
 
-        def held_page(account, *, before=None, limit=billing.LEDGER_PAGE):
+        def held_page(account, *, before=None, limit=billing.LEDGER_PAGE, titles=True):
             first = threading.current_thread().name == 'reader' and not inside.is_set()
             if first and before_the_page:
                 inside.set()
                 marks['saw_the_commit'] = committed.wait(COUPLING)
-            rows = page(account, before=before, limit=limit)
+            rows = page(account, before=before, limit=limit, titles=titles)
             if first and not before_the_page:
                 inside.set()
                 time.sleep(HOLD)

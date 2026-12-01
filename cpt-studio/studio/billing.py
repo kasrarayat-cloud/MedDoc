@@ -853,11 +853,13 @@ def _with_document(query, keep=DOCUMENT_COLUMNS):
                                                      models.Encounter._meta.concrete_fields if field.name not in keep))
 
 
-def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PAGE) -> tuple:
+def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PAGE, titles: bool = True) -> tuple:
     """(one page of the account's ledger, newest first - LedgerEntry rows with the funds request, the row a reversal
     reverses and the encounter loaded, of the encounter only PAGE_DOCUMENT_COLUMNS, each with ``balance_after_cents``:
     the balance once that row was written - and the cursor of the next page or None); ``before`` is a cursor this
-    function gave (studio.paging's form): an unreadable one reads nothing."""
+    function gave (studio.paging's form): an unreadable one reads nothing. ``titles`` False: of the encounter only
+    DOCUMENT_COLUMNS - the console's reading, which names a document by its reference only and reads no title (round 1
+    of the integration's refutation, INT-r1-4-0; BC NEEDS 3.7)."""
     from . import paging  # here: the import list at the top is the contract's
 
     if not (_whole(limit, least=1) and limit <= 200):
@@ -865,7 +867,8 @@ def ledger_page(account, *, before: Optional[str] = None, limit: int = LEDGER_PA
     if _new(account):
         return [], None
     query = _with_document(models.LedgerEntry.objects.filter(account_id=account.pk),
-                           PAGE_DOCUMENT_COLUMNS).select_related('funds_request', 'reverses')
+                           PAGE_DOCUMENT_COLUMNS if titles else DOCUMENT_COLUMNS).select_related('funds_request',
+                                                                                               'reverses')
     query, _ = paging.older_than(query, before)
     if query is None:
         return [], None

@@ -658,14 +658,15 @@ def read_account(workspace, *, before=None, every_page=False, console=False) -> 
         account = billing.account_for(workspace, lock=not outermost)
         figures = billing.figures(account)
         top = _top(account, figures, None if every_page else before)
-        entries, after = billing.ledger_page(account, before=None if every_page else before)
+        # the console reads no title (round 1, INT-r1-4-0): a document is named by its reference there
+        entries, after = billing.ledger_page(account, before=None if every_page else before, titles=not console)
         entries = list(entries)
         seen = set()
         while every_page and after is not None:
             if after in seen:
                 raise RuntimeError('studio.billing.ledger_page gave the same cursor twice.')
             seen.add(after)
-            more, after = billing.ledger_page(account, before=after)
+            more, after = billing.ledger_page(account, before=after, titles=not console)
             entries.extend(more)
         lines = describe(account, entries, top, console=console)
         bills = list(billing.bills(account))
