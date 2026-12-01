@@ -33,7 +33,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.http import HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -332,6 +332,20 @@ def _change_password(request, user):
     return ''
 
 
+def _home_opens(user, on_console):
+    """Whether the host's home opens for ``user`` once a forced change is made: the console for an operator's session
+    there (the change itself needed its second factor), the doctors' dashboard for an active membership - the very test
+    index applies (access.active_membership, B3), so the two cannot drift. An account a practice's disposal kept for an
+    off membership elsewhere is still signed in with none (release 3.1's refutation, flow-0): its home answers 404."""
+    if on_console:
+        return True
+    try:
+        active_membership(user)
+    except Http404:
+        return False
+    return True
+
+
 @ensure_csrf_cookie
 @login_required
 def account_security(request):
@@ -340,6 +354,7 @@ def account_security(request):
     user = request.user
     on_console = request_meta.host_kind(request) == request_meta.ADMIN
     operator = is_operator(user)
+    home = '/ops/' if on_console else '/'
     error = ''
     if request.method == 'POST':
         if operator and not on_console:
@@ -349,17 +364,24 @@ def account_security(request):
             response.status_code = 303  # the change is not made; the operator submits it again after the key
             return response
         else:
+            required = user.password_change_required_at is not None  # read before the change clears it
             try:
                 error = _change_password(request, user)
             except sessions.Refused as refused:
                 error = str(refused)
             if not error:
+                # the forced change made (a password staff set, B4) goes on to what it opened - the doctors' dashboard,
+                # or the console - never back to the form just sent, which looked as if nothing had changed (owner
+                # 2026-11-30); a change nobody required, or one whose account has nothing left to open, lands on the
+                # page's confirmation, as before
+                if required and _home_opens(user, on_console):
+                    return redirect(home)
                 return redirect(f'{sessions.ACCOUNT_PATH}?done=changed')
     context = {
         'error': error, 'done': CHANGED if request.GET.get('done') == 'changed' and not error else '',
         'required': user.password_change_required_at is not None, 'on_console': on_console,
         'can_change': not (operator and not on_console), 'operator_on_console': OPERATOR_ON_CONSOLE,
-        'min_length': settings.PASSWORD_MIN_LENGTH, 'home': '/ops/' if on_console else '/',
+        'min_length': settings.PASSWORD_MIN_LENGTH, 'home': home,
         'idle_minutes': sessions.limits(request_meta.ADMIN if on_console else request_meta.CPT)[0] // 60,
         # the page's session tag, which session_news.js names to this browser's app tabs (integrated refutation round 1,
         # session-0): a tab of another session asks the server which session it is in, and leaves
