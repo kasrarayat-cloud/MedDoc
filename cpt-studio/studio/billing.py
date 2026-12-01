@@ -108,8 +108,12 @@ D358 and D461: nothing here reads a note's meaning or changes a code a coding re
 fields of a round - state, number and finished_at - and nothing else of it, and it never writes a round. It reads no
 code, diagnosis, question, quote, answer or result, of a document's own row only its id, practice and tombstone - and,
 for a ledger page, the title J2 shows (DOCUMENT_COLUMNS, PAGE_DOCUMENT_COLUMNS: refutation BC-r3-3-8) - and nothing
-from studio.fable (tests/test_billing_core.SourceRuleTests holds the names its source uses, and RoundColumnsTests the
-columns of a round, a code job, an audit row and a document its statements select). To
+from studio.fable. tests/test_billing_core.SourceRuleTests holds the names its source uses - the eleven models it may
+name, and no other model of studio however named (refutation BC-r4-3-0), and its one statement written by hand, the
+key lock (BC-r4-1-1) - and RoundColumnsTests every table and column its statements compile, each table named (a round's,
+a code job's, an audit row's and a document's columns held to their few; refutation BC-r4-3-0), and every table its own
+code writes - its five and its audit rows, never a round (refutation BC-r4-3-1) - the settle's monthly charge and the
+sweep's bills among what it drives (refutation BC-r4-3-2). To
 tell a member's Stop from an interruption, and a resumed round's first end, it reads when the encounter's code jobs
 were made and which carry a stop request (Job.created_at and stop_requested_at), which studio.jobs writes - no field of
 a round: a round's Stop is a stop request on a code job made in its life, and a second code job made in its life is a

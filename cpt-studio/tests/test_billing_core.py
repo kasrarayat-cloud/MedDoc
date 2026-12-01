@@ -13,6 +13,7 @@ import contextlib
 import io
 import os
 import re
+import sys
 import tempfile
 import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
@@ -20,6 +21,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
+from django.apps import apps
 from django.core.management import call_command
 from django.db import OperationalError, connection, transaction
 from django.db.models.expressions import Col
@@ -1468,6 +1470,33 @@ class SourceRuleTests(TestCase):
                          ({'.fable', 'studio.jobs'}, {'codes', 'questions', 'diagnoses', 'citations', 'problems',
                                                       'answer_result', 'reader_result'}))
 
+    # the models billing may name (refutation BC-r4-3-0: the banned field names above let a read of the note's text
+    # and of a member's code decisions through, by models no rule listed - 'text', 'action' and 'code' are on no list):
+    # its own five, the practice, its members, the document, its rounds and code jobs, and the audit rows. Any other
+    # model of studio fails, however its source names it - models.<X>, an import, a name or a string
+    MODELS = {'BillingAccount', 'BillableDocument', 'LedgerEntry', 'MonthlyBill', 'FundsRequest', 'Workspace',
+              'Membership', 'Encounter', 'CodingRound', 'Job', 'AuditEvent'}
+
+    @classmethod
+    def models_named(cls, source):
+        """(the models billing names as models.<X>, and the names of studio's other models anywhere in its source)."""
+        tree = ast.parse(source)
+        attributes = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)
+                      and isinstance(node.value, ast.Name) and node.value.id == 'models'}
+        others = {model.__name__ for model in apps.get_app_config('studio').get_models()} - cls.MODELS
+        words = (cls.names(source)[1] | {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+                 | {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names})
+        return attributes, words & others
+
+    def test_billing_names_its_eleven_models_and_no_other(self):
+        attributes, others = self.models_named((ROOT / 'studio' / 'billing.py').read_text(encoding='utf-8'))
+        self.assertLessEqual(attributes, self.MODELS, sorted(attributes - self.MODELS))
+        self.assertEqual(others, set())
+        # the reader on its own cases: a model named as an attribute, imported, or reached through a string
+        self.assertEqual(self.models_named("x = models.SourceRevision.objects.values('pk')\nz = models.Job\n"
+                                           "from .models import CodeDecision\ny = getattr(models, 'ExportArtifact')\n"),
+                         ({'SourceRevision', 'Job'}, {'SourceRevision', 'CodeDecision', 'ExportArtifact'}))
+
     BY_HAND = ('execute', 'executemany', 'callproc', 'raw', 'extra')
 
     @classmethod
@@ -1498,39 +1527,90 @@ class SourceRuleTests(TestCase):
 
 
 class RoundColumnsTests(BillingCase):
-    """D358 at run time (refutations BC-r1-3-5, BC-r2-3-1): every column a statement billing sends compiles - at its
-    top, in a subquery under any alias (U0, V0...), in a join or in a prefetch - is recorded by its model (Col.as_sql,
-    the one place Django compiles a column): a coding round's are within number, state and finished_at (and the
-    encounter_id it filters by), a code job's within kind, encounter_id, stop_requested_at and created_at (when the
-    jobs carrying a stop request were made), and an audit row's within event, encounter_id and created_at (a
-    destroyed document's done round, as its kept coding.round_done row records it: refutation BC-r2-3-2 - never the
-    row's data, which holds the round's counts) - and a document's own row within its id, practice, tombstone and a
-    ledger page's title (refutation BC-r3-3-8). Every public function of billing is driven, on a ledger holding
-    each kind of row and a destroyed document - the sweep's bill close and overdue record in the second test, where
-    an audit row's workspace_id and data are allowed only in a statement pinned to billing's own
-    billing.bill_overdue (refutation BC-r3-3-7: no test closed a bill here, so both monthly bodies of the sweep ran
-    unrecorded). A regex over the statements' text saw only the bare table's columns -
-    10 of the 44 statements hold the rounds as an aliased subquery - and a query that loads whole rows names none of
-    their content in billing's source, so SourceRuleTests' scan of names cannot see it either."""
+    """D358 at run time (refutations BC-r1-3-5, BC-r2-3-1): every column a statement compiles while billing runs - at
+    its top, in a subquery under any alias (U0, V0...), in a join or in a prefetch - is recorded by its table
+    (Col.as_sql, where Django compiles a column a statement reads or filters on), whatever the table (refutation
+    BC-r4-3-0: only four tables were recorded, so a read of the note's revision or of a member's code decisions
+    passed), and each table must be named here: a coding round's columns are within number, state and finished_at
+    (and the encounter_id it filters by), a code job's within kind, encounter_id, stop_requested_at and created_at
+    (when the jobs carrying a stop request were made), and an audit row's within event, encounter_id and created_at
+    (a destroyed document's done round, as its kept coding.round_done row records it: refutation BC-r2-3-2 - never the
+    row's data, which holds the round's counts) - a document's own row within its id, practice, tombstone and a ledger
+    page's title (refutation BC-r3-3-8) - the practice's within its id and closed_at; billing's own five tables any
+    column; and two fixtures' own reads inside a window (OTHER). A write's SET and INSERT columns never pass through
+    Col.as_sql (they come from field.column), so billing_writes records the table of every statement billing's own
+    code sends that writes, raw SQL included, and each must be one of billing's tables or its audit rows - never a
+    round, a job or a document (refutation BC-r4-3-1: billing rewriting a failed round's sentence passed every test).
+    Every public function of billing is driven, on a ledger holding each kind of row and a destroyed document - the
+    settle's monthly charge and the sweep's bill close and overdue record in the second test, where an audit row's
+    workspace_id and data are allowed only in a statement pinned to billing's own billing.bill_overdue (refutations
+    BC-r3-3-7: no test closed a bill here, so both monthly bodies of the sweep ran unrecorded; BC-r4-3-2: nor did a
+    monthly charge's settle run under the recorder). A regex over the statements' text saw only the bare table's
+    columns - 10 of the 44 statements hold the rounds as an aliased subquery - and a query that loads whole rows names
+    none of their content in billing's source, so SourceRuleTests' scan of names cannot see it either."""
     ALLOWED = {'studio_codinground': {'number', 'state', 'finished_at', 'encounter_id'},
                'studio_job': {'kind', 'encounter_id', 'stop_requested_at', 'created_at'},
                'studio_auditevent': {'event', 'encounter_id', 'created_at'},
                # a document's own row: its id, practice and tombstone, and the title a ledger page shows (refutation
                # BC-r3-3-8: a ledger page and a refund loaded its whole row - the member's typed values among it)
                'studio_encounter': {'id', 'workspace_id', 'destroyed_at', 'title'}}
+    # every other table a recorded statement compiles (refutation BC-r4-3-0): billing's own five, any column; the
+    # practice's row billing reads and locks; two fixtures' own reads inside a window (BillingCase.upload's membership,
+    # f.paste's count of a document's revisions: its encounter_id). A table named nowhere fails
+    OWN_TABLES = {'studio_billingaccount', 'studio_billabledocument', 'studio_ledgerentry', 'studio_monthlybill',
+                  'studio_fundsrequest'}
+    OTHER = {'studio_workspace': {'id', 'closed_at'},
+             'studio_membership': {'id', 'user_id', 'workspace_id', 'role', 'active', 'created_at'},
+             'studio_sourcerevision': {'encounter_id'}}
+    # every table billing's own code writes (refutation BC-r4-3-1): its five and its audit rows - never a round, a job
+    # or a document (D358, R4-19: it changes nothing a round holds)
+    WRITES = OWN_TABLES | {'studio_auditevent'}
+    WRITE = re.compile(r'\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+"?(\w+)"?', re.I)
+    READ = re.compile(r'\s*(?:SELECT|SAVEPOINT|RELEASE\s+SAVEPOINT|ROLLBACK\s+TO\s+SAVEPOINT)\b', re.I)
+
+    def within(self, named):
+        """Every table recorded is named here, and its columns within what it allows."""
+        allowed = {**self.ALLOWED, **self.OTHER}
+        unnamed = set(named) - set(allowed) - self.OWN_TABLES
+        self.assertEqual(unnamed, set(), {table: sorted(named[table]) for table in unnamed})
+        for table, columns in allowed.items():
+            seen = named.get(table, set())
+            self.assertLessEqual(seen, columns, (table, sorted(seen - columns)))
+
+    @classmethod
+    @contextlib.contextmanager
+    def billing_writes(cls, written):
+        """The table of every INSERT, UPDATE and DELETE billing's own code sends - studio/billing.py on the stack, so an
+        upload helper's document and round are the test's own - raw SQL included; any other statement it sends but a
+        read or a savepoint is recorded whole, so it fails the check."""
+        here = {billing.__file__, os.path.abspath(billing.__file__)}
+
+        def wrapper(execute, sql, params, many, context):
+            frame = sys._getframe(1)
+            while frame is not None and frame.f_code.co_filename not in here:
+                frame = frame.f_back
+            if frame is not None:  # sent from billing's own code, never a test helper's
+                found = cls.WRITE.match(sql)
+                if found:
+                    written.add(found.group(1))
+                elif not cls.READ.match(sql):
+                    written.add(sql)
+            return execute(sql, params, many, context)
+        with connection.execute_wrapper(wrapper):
+            yield
 
     def test_billing_selects_three_fields_of_a_round_and_nothing_else(self):
-        named = {table: set() for table in self.ALLOWED}
+        named, written = {table: set() for table in self.ALLOWED}, set()
         compile_column = Col.as_sql
 
         def recorded(col, compiler, conn):
             meta = getattr(getattr(col.target, 'model', None), '_meta', None)
-            if meta is not None and meta.db_table in named:
-                named[meta.db_table].add(col.target.column)
+            if meta is not None:  # every table (refutation BC-r4-3-0)
+                named.setdefault(meta.db_table, set()).add(col.target.column)
             return compile_column(col, compiler, conn)
 
         def read(call):
-            with mock.patch.object(Col, 'as_sql', recorded):
+            with mock.patch.object(Col, 'as_sql', recorded), self.billing_writes(written):
                 return call()
 
         def restart(enc):
@@ -1567,11 +1647,13 @@ class RoundColumnsTests(BillingCase):
                          sorted(set(billing.LEDGER_KINDS)))  # every kind of row was written and read
         # no bill closed here: the sweep's bill close and overdue record are the next test's (refutation BC-r3-3-7)
         self.assertEqual(models.MonthlyBill.objects.count(), 0)
-        self.assertTrue(all(named.values()), named)  # the recording saw billing read rounds, jobs and audit rows
-        for table, allowed in self.ALLOWED.items():
-            self.assertLessEqual(named[table], allowed, (table, sorted(named[table] - allowed)))
+        # the recording saw billing read rounds, jobs, audit rows and documents
+        self.assertTrue(all(named[table] for table in self.ALLOWED), named)
+        self.within(named)
+        self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
+        self.assertIn('studio_ledgerentry', written)  # the recorder saw billing write
 
-    OWN_EVENT, OWN_COLUMNS = 'billing.bill_overdue', {'workspace_id', 'event', 'data'}
+    OWN_EVENT, OWN_COLUMNS ='billing.bill_overdue', {'workspace_id', 'event', 'data'}
 
     @staticmethod
     def pinned_event(compiler):
@@ -1591,31 +1673,37 @@ class RoundColumnsTests(BillingCase):
         unrecorded - a read of a round's content added to either passed both guards. Here both run: October's bill
         closes unpaid, then its pause day's overdue record - whose statement reads billing's own
         billing.bill_overdue rows (the practice, the event, data's period), the one audit read beyond the trace's
-        columns, allowed only where its WHERE pins that event."""
-        named, own = {table: set() for table in self.ALLOWED}, set()
+        columns, allowed only where its WHERE pins that event. And before them the settle's monthly charge, under the
+        recorder too (refutation BC-r4-3-2: it ran before the recorder, so a whole-round load in its monthly branch
+        passed both guards)."""
+        named, own, written = {table: set() for table in self.ALLOWED}, set(), set()
         compile_column = Col.as_sql
 
         def recorded(col, compiler, conn):
             meta = getattr(getattr(col.target, 'model', None), '_meta', None)
-            if meta is not None and meta.db_table in named:
+            if meta is not None:  # every table (refutation BC-r4-3-0)
                 own_row = meta.db_table == 'studio_auditevent' and self.pinned_event(compiler) == self.OWN_EVENT
-                (own if own_row else named[meta.db_table]).add(col.target.column)
+                (own if own_row else named.setdefault(meta.db_table, set())).add(col.target.column)
             return compile_column(col, compiler, conn)
 
         with now_at(2026, 10, 5, 12):
             self.monthly()
             enc = self.upload()
-        with now_at(2026, 10, 20, 12):
-            self.end(enc, Round.DONE)  # on October's bill
-        with mock.patch.object(Col, 'as_sql', recorded):
+        self.assertFalse(Ledger.objects.filter(encounter=enc).exists())  # nothing written before the recorder
+        with mock.patch.object(Col, 'as_sql', recorded), self.billing_writes(written):
+            with now_at(2026, 10, 20, 12):
+                self.end(enc, Round.DONE)  # the settle's monthly charge, recorded (refutation BC-r4-3-2)
+            charged = Ledger.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE, on_bill=True,
+                                            bill_period=date(2026, 10, 1)).count()  # its monthly branch ran here
             with now_at(2026, 11, 1, 0, 1):
                 closed = billing.sweep()  # October's bill closes, unpaid
             with now_at(2026, 11, 30, 0, 1):
                 overdue = billing.sweep()  # its pause day: the overdue record
-        self.assertEqual((closed['bills_closed'], overdue['bills_overdue']), (1, 1))  # both bodies ran
+        self.assertEqual((charged, closed['bills_closed'], overdue['bills_overdue']), (1, 1, 1))  # all three ran
         self.assertEqual(own, self.OWN_COLUMNS)  # its practice, its event, its period: billing's own row
-        for table, allowed in self.ALLOWED.items():
-            self.assertLessEqual(named[table], allowed, (table, sorted(named[table] - allowed)))
+        self.within(named)
+        self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
+        self.assertIn('studio_monthlybill', written)  # the recorder saw the bill's close
 
 
 # --- the real pipeline (studio.intake, studio.jobs, studio.api) ----------------------------------------------------------
