@@ -7618,3 +7618,50 @@ the plan's replay over acc120's 169 stored rounds measured it releasing one line
 (FIX-PLAN.json fix 6); the build repeats that replay on the built code.
 
 (Recorded from the plan named above by the logic fixes' build agent, session 799ffbc5, on 2026-12-01.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-1 and D-R32-6 amended by the logic fixes' refutation round 1, recorded on the fixes' branch
+
+Recorded on `fix/cpt-r32-accuracy-logic-20261201` (from `d873a10cd`, the logic fixes' build) for the lead (session
+799ffbc5) by the round 1 repair agent, documents only, in the first commit of the repair it governs (AGENTS.md: rulings
+recorded before anything that depends on them). Refutation round 1 over the build's finished diff (AGENTS.md: the
+adversarial pass is mandatory on the clinical generation path) found defects in what D-R32-1 and D-R32-6 say, or in how
+the build read them, and its verifiers confirmed each by probes of their own; each amendment below names its finding
+(L-r1-x-y, the round's verified findings in `/home/claude/cpt-r32-20261201/logic/r1/`). The wording above is kept
+exactly as written; these sentences amend it. Each holds a line or keeps a hold, or narrows the one release toward
+ready; none moves a line toward ready. Release 2's path (ICD-10 off) is untouched (D-X-41), and no owner decision moves
+(D306, D349, D358, D497: what the amendments read is what Fable wrote - a status, a field, a question reference - never a
+code's meaning or the note).
+
+**D-R32-1, amended.**
+(a) A question names a line also when a review that belongs to the line writes a question, or a reference to one, on
+itself: its own question text, a question object with or without an id, an id - one naming no question included, since
+the instructions give a review's question_ids as the ids of the questions its code depends on - or an item of
+question_ids in a shape that names no question (L-r1-0-4: such a question was read only by the needs_answer fallback,
+so a ready line whose exact agreement asked it stayed ready and nothing asked it). The line goes to needs_review with
+CPT Studio's sentence, as for every line this rule holds; the question itself is asked only as before (a review's
+question without an id by the fallback alone), and the operator console shows it.
+(d) The second check shows the first agreeing review that states a contrary field only on a line (a) or (b) holds for
+what a review states; every other line - needs_answer, not_supported where (b) does not move it, a line release 2's rule
+already holds, and every line of a round coded with ICD-10 off - shows the review release 3 shows (L-r1-1-0: the build
+applied it to every line, so a needs_answer line's second check, and with it the answer step's requests, moved in a
+round where nothing was held, against (c)).
+
+**D-R32-6, amended.**
+- A diagnosis line is disputed only while the round holds it for a person: its status is needs_review and a decision
+  can be recorded on it (studio.state.decidable_code, the state's one rule). A line a review disputes that the
+  combination leaves not_supported or needs_answer, or one whose code no decision can hold (the state counts it as
+  not_supported), carries no hold, so it explains no pointer difference (L-r1-0-0: such a line released the code line
+  while nothing held the encounter, which read "Ready for approval").
+- A disputed line explains a difference between the two pointer lists only where one of them leaves it out: the
+  disputed lines removed before the order is compared are those only one list names, and the reader's primary may
+  differ from the check's only when it is a disputed line the check's list leaves out (L-r1-0-1: a disputed line both
+  lists name in other places - a wrong primary, a secondary moved - is an objection to the order, which that line's own
+  dispute does not carry; it stays held).
+- The check's list names at least one line: an empty list says no listed diagnosis supports the code, a signal against
+  the code line itself, and is never carried (L-r1-0-3, which the build had disclosed as a known limit).
+- It never releases a line any review of which writes a question, or a reference to one, on itself (D-R32-1 (a) as
+  amended above; L-r1-0-2 and L-r1-0-4: a carried disagreement asking its own question released the line, and the
+  question was never asked).
+
+(Recorded from the round's verified findings by the logic fixes' round 1 repair agent, session 799ffbc5, on
+2026-12-01.)
