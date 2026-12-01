@@ -7503,3 +7503,67 @@ the rest of round 2's agent sentence (what turning the agent on takes) kept, as 
 D-X-98 sentences, as the message said it; the message's own words are the told record, read back from the transcript.
 
 (Copied from the lead's decisions file named above, /home/claude/cpt-r3-20261126/lead/R3-LEAD-DECISIONS-34.md, by its sha256 da458585c768e55902a20160b6733771adddc00a447bce71dbe79c4b11c051a0, on 2026-11-30 by the lead, session 799ffbc5.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D499 and D503 (the reference facts for the second check), recorded on the reference facts' branch
+
+Recorded on `fix/cpt-r32-reference-facts-20261201` (from main 2b480faea, release 3's code; live is 04cce3303c02) for the
+lead (session 799ffbc5) by the reference facts' build agent, documents only, in the first commit of the build they govern
+(AGENTS.md: rulings recorded by the receiving session before anything that depends on them). D499 is the owner's
+decision in his own words, as the lead recorded it; D503 is the lead's first cut of it. Both keep the numbers the lead's
+decisions file gives them. Nothing above is changed and no line is removed.
+
+**Source, read only.** The lead's decisions file
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`, D499 and D503 (its lines 21473-21544 at
+this recording, sha256 `da0d2fc668932ad7bf4e637e5d7dfcfd46dc11ede88c925a6463d26c1e03980c` for those lines: D499 to
+D503), and the design with its refutation `/home/claude/cpt-acc120-20261130/REFERENCE-DESIGN.json`
+(`6afb3cc6f9d907841f829be321f63357b7ca32df0bec3202ae22d445ab97b545`, workflow wf_cd3bf3dc-4fa).
+
+## D499 - reference facts for Fable: public CMS data now, AMA content after the licence (the owner's words)
+The owner, verbatim, on the fix plan's "5 cannot be fixed without reference data": "add refrence tho cant add
+reffrence ?" Decided (the lead's record): yes, as FACTS Fable reads for the codes it is considering, never rules that hold
+or overrule it (D306, D349, D497): the NCCI procedure-to-procedure edits, the practitioner MUE table and the 2026 fee
+schedule's indicators, the CMS manual passages already imported, HCPCS Level II modifier definitions, ICD-10-CM's own
+Index and guidelines. AMA content (CPT descriptors, the CPT guidelines' tables such as the E/M decision-making table)
+waits for the AMA licence (D469, parked by D496). Built after the three logic fixes land (both touch studio/jobs.py),
+with its own tests and a paid check on the owner's set (D501: no paid run until the fixes are done and his set is
+uploaded).
+- *What keeps it facts (the design's line, FIX-SPEC-2 section 8 kept).* The removed retrieval chose CMS passages by code
+  family, code range and code lists written into the code (D351, D358, D362: never the old engine again). These facts
+  are looked up exactly on what Fable itself wrote - a code, a pair of its codes, a modifier as written - never by family,
+  range, specialty or the note's words; nothing but Fable reads them; the combination (studio.fable.result.combine)
+  stays the only decision logic and never sees them; no code holds, drops, adds or annotates a line for a fact (D358,
+  D497: no complicated rules).
+
+## D503 - the reference facts' first cut: narrow, after the design's refutation (the lead's)
+Design and refutation: wf_cd3bf3dc-4fa (REFERENCE-DESIGN.json, above). The skeptic's two highs: fee-schedule status
+values and their payment-worded definitions would hold about ten right documents to reach one claim; and with only the
+October quarter's files, the headline PTP case and three of four bundling documents (dates of service in earlier
+quarters) get no facts at all. Its mediums: bilateral, assistant and co-surgeon indicators, global days and PC/TC push
+known miss classes the wrong way; a conclusion in our words ("No other pair ... has an edit"); 26/TC rows; ICD-10-off
+rounds' context invariant.
+- *First cut, decided.* To the CHECKER only, through the existing facts slot (prompts.checker_instruction_dx's
+  ``facts``; no prompt edited), behind CPT_STUDIO_CMS_FACTS (off by default on live; 'checker' on the owner's test
+  copy): (1) NCCI practitioner PTP edits for pairs of the codes the reader listed, with column 1/2, the modifier
+  indicator and the file's own legend, for every 2026 quarter (downloaded from CMS, sha256-pinned); (2) CMS's HCPCS
+  Level II definitions of the modifiers the reader wrote; (3) each listed code's practitioner MUE value, indicator and
+  rationale (every 2026 quarter).
+- *Nothing else.* No fee-schedule status, global days, PC/TC, bilateral, assistant or co-surgeon values, no payment
+  wording, no sentence in our words, no AMA content (no CPT descriptor, no definition of a numeric CPT modifier).
+- *Where it acts.* ICD-10-on rounds only (a round coded with ICD10 'on' or 'checker', D-X-54), so a round coded with
+  ICD-10 off keeps release 2's requests and context byte for byte (D-X-41; the refutation's finding on ICD-10-off
+  rounds). No migration if the round's existing stored context can hold what the round needs.
+- *When.* It goes into the owner's test only if built and refuted in time; otherwise his test runs without it and it
+  follows.
+
+## What the receiving session found about D503 (1) (a fact for the lead and the owner, not a ruling)
+CMS serves the 2026 practitioner PTP edit files (v32.0 to v32.3, four zips a quarter) only through its page
+`/license/ama?file=...`: the AMA's "End User Point and Click Agreement" for CPT, with Accept and Don't Accept buttons,
+read on 2026-12-01 at 06:00Z without accepting it. Its terms limit use to "Medicare, Medicaid or other programs
+administered by CMS" and prohibit "making any commercial use of CPT". This is the same gate this file's 2026-10-23
+session interpretation 3 recorded ("NCCI PTP edits are not connected ... Accepting it is a new agreement, which the
+directive excludes"), and the design's risk 7 named it. Accepting it is a new agreement, and an AMA one: the owner
+reserved new agreements (the 2026-10-23 directive) and paused AMA work (D496; the licence meeting is D469's). So this
+branch does not accept it and does not fetch the files behind it: it builds (1)'s import, lookup and rendering on
+synthetic files only, and (1) shows nothing until the owner decides and the files are fetched and pinned. The MUE
+tables (2026-Q1 to Q4) and the HCPCS Alpha-Numeric files (January, April, July and October 2026) are linked directly,
+with no agreement page, and are fetched and pinned.
