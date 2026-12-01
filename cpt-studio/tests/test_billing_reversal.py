@@ -22,6 +22,7 @@ import re
 import threading
 import uuid
 from datetime import date
+from unittest import mock
 
 from django.conf import settings
 from django.db import IntegrityError, connection, transaction
@@ -752,6 +753,21 @@ class ConsoleReversalTests(ConsoleReversalCase):
         self.assertEqual(Ledger.objects.count(), written + 2)
         self.assertEqual(models.AuditEvent.objects.filter(event__in=('billing.payment_reversed',
                                                                      'billing.bonus_reversed')).count(), 2)
+
+    def test_a_nonce_lane_bc_finds_naming_another_act_is_answered_as_a_form_sent_again(self):
+        # the console refuses a used nonce under the account's lock (_unused); one used at the same moment by another
+        # practice's act reaches lane BC, whose writer raises ValueError('That key names another act.') under its key
+        # lock (BC-r4-1-1) - answered 'reused', writing nothing, never a 500. _unused is stepped over here, as that race
+        # passes it
+        other = billing.give_bonus(billing.account_for(r.f.workspace('Synthetic other'), create=True),
+                                   amount_cents=800, reason='goodwill', note='', **self.acts())
+        payment = self.pay(800)
+        written = Ledger.objects.count()
+        with mock.patch.object(billing_console, '_unused'):
+            response = self.act('payment', reverses=str(payment.pk), reason='entered_in_error', requested_by='Grace',
+                                nonce=other.idem_key.split(':')[1])
+        self.assertBack(response, 'error', 'reused')
+        self.assertEqual(Ledger.objects.count(), written)
 
     def test_the_reverse_form_is_never_drawn_on_a_row_it_cannot_reverse(self):
         payment = self.pay(800)
