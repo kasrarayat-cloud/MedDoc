@@ -442,6 +442,14 @@ release3_pins=(
   # the procedure-codes sentence ends at the payer's rules: no payer choice held against the release after
   # "nothing to add" (D-R32-T3, amended a fourth time; D-X-127; round-3 finding I-r3-0-3)
   tests.test_r3_dx_prompts.RepairPartsKeptTests.test_the_procedure_codes_sentence_ends_at_the_payer_s_rules
+  # the link sentence (the lead's D507; D-R32-T3, amended a fifth time; round-3 finding I-r3-0-2): one constant,
+  # right after the diagnosis sentences in both DX texts and in neither of release 2's, no code, digit or
+  # example, and none of release 3's link rule's words
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_the_constant_is_the_sentence_the_lead_decided
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_both_dx_texts_take_it_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_follows_the_diagnosis_sentences_in_each_dx_text
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_no_code_holds_no_digit_and_gives_no_example
 )
 require_release3_pins() {  # <log>
   local pinned
