@@ -18,6 +18,9 @@ const ROOT = path.join(__dirname, '..', '..');
 const FIXTURES = path.join(ROOT, 'tests', 'fixtures', 'customer');
 const BUNDLE = path.join(ROOT, 'studio', 'static', 'studio', 'app.js');
 const STYLES = path.join(ROOT, 'studio', 'static', 'studio', 'styles.css');
+// release 4 (lane CU): the stylesheet's pinned prefix is the new look's custom properties, light and dark
+// (tests/test_frontend.py APPROVED_CSS_LENGTH); every rule is drawn after it
+const APPROVED_CSS_LENGTH = 2897;
 const TEMPLATES = path.join(ROOT, 'studio', 'templates', 'studio');
 const DENYLIST = path.join(ROOT, 'ops', 'verification', 'customer-denylist.json');
 const CONTRACT = JSON.parse(fs.readFileSync(path.join(ROOT, 'ops', 'verification', 'customer-contract.json'), 'utf8'));
@@ -47,114 +50,8 @@ function render(doc, extra = {}) {
 }
 
 // --- a small DOM over the page's own markup: tag, #id, .class, [attr], [attr="value"], descendant and child ---------
-
-const VOID = new Set(['area', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
-const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#x27;': "'", '&#x60;': '`' };
-const decode = value => value.replace(/&(?:amp|lt|gt|quot|#x27|#x60);/g, entity => ENTITIES[entity]);
-
-class El {
-  constructor(tag, attrs, parent) {
-    this.tag = tag;
-    this.attrs = attrs;
-    this.parent = parent;
-    this.children = [];
-  }
-
-  get text() { return this.children.map(child => (typeof child === 'string' ? child : child.text)).join(''); }
-
-  attr(name) { return Object.hasOwn(this.attrs, name) ? this.attrs[name] : null; }
-
-  * walk() {
-    for (const child of this.children) {
-      if (child instanceof El) {
-        yield child;
-        yield* child.walk();
-      }
-    }
-  }
-
-  all(selector) {
-    const parsed = selectorSteps(selector);
-    return [...this.walk()].filter(el => matchSteps(el, parsed));
-  }
-
-  one(selector) { return this.all(selector)[0] || null; }
-}
-
-function compound(part) {
-  const out = { tag: null, id: null, classes: [], attrs: [] };
-  let rest = part;
-  const tag = /^[a-z][a-z0-9-]*/i.exec(rest);
-  if (tag) {
-    out.tag = tag[0].toLowerCase();
-    rest = rest.slice(tag[0].length);
-  }
-  while (rest) {
-    let m;
-    if ((m = /^#([\w-]+)/.exec(rest))) out.id = m[1];
-    else if ((m = /^\.([\w-]+)/.exec(rest))) out.classes.push(m[1]);
-    else if ((m = /^\[([\w-]+)(?:="([^"]*)")?\]/.exec(rest))) out.attrs.push([m[1], m[2]]);
-    else throw new Error(`selector part not understood: ${rest}`);
-    rest = rest.slice(m[0].length);
-  }
-  return out;
-}
-
-function selectorSteps(selector) {
-  const out = [];
-  let combinator = ' ';
-  for (const token of selector.trim().replace(/\s*>\s*/g, ' > ').split(/\s+/)) {
-    if (token === '>') {
-      combinator = '>';
-      continue;
-    }
-    out.push([combinator, compound(token)]);
-    combinator = ' ';
-  }
-  return out;
-}
-
-function matchCompound(el, part) {
-  if (part.tag && el.tag !== part.tag) return false;
-  if (part.id && el.attrs.id !== part.id) return false;
-  const classes = (el.attrs.class || '').split(/\s+/);
-  if (part.classes.some(name => !classes.includes(name))) return false;
-  return part.attrs.every(([name, value]) => Object.hasOwn(el.attrs, name) && (value === undefined || el.attrs[name] === value));
-}
-
-function matchSteps(el, parsed, index = parsed.length - 1) {
-  const [combinator, part] = parsed[index];
-  if (!(el instanceof El) || el.tag === '#root' || !matchCompound(el, part)) return false;
-  if (index === 0) return true;
-  if (combinator === '>') return matchSteps(el.parent, parsed, index - 1);
-  for (let up = el.parent; up; up = up.parent) if (matchSteps(up, parsed, index - 1)) return true;
-  return false;
-}
-
-function dom(html) {
-  const root = new El('#root', {}, null);
-  let node = root;
-  const token = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s=>/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|([^<]+)/g;
-  for (const m of html.matchAll(token)) {
-    if (m[5] !== undefined) {
-      node.children.push(decode(m[5]));
-      continue;
-    }
-    const tag = m[2].toLowerCase();
-    if (m[1]) {
-      let open = node;
-      while (open && open.tag !== tag) open = open.parent;
-      if (open && open.parent) node = open.parent;
-      continue;
-    }
-    const attrs = {};
-    for (const a of m[3].matchAll(/([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) attrs[a[1].toLowerCase()] = decode(a[2] ?? a[3] ?? a[4] ?? '');
-    const el = new El(tag, attrs, node);
-    node.children.push(el);
-    if (!VOID.has(tag) && !m[4]) node = el;
-  }
-  return root;
-}
+// (tests/frontend/mini_dom.cjs, shared with the structural hook reader)
+const { El, selectorSteps, matchSteps, dom } = require('./mini_dom.cjs');
 
 // --- what a customer surface must never carry ------------------------------------------------------------------------
 
@@ -2183,7 +2080,7 @@ test('A8: the toolbar keeps the file name\'s room, with its full text as its tit
   doc.document.name = 'a "very" long & <odd> name.docx';
   const html = app.viewerPanel(doc);
   assert.match(html, /<span class="viewer-name" title="a &quot;very&quot; long &amp; &lt;odd&gt; name\.docx">a &quot;very&quot; long &amp; &lt;odd&gt; name\.docx<\/span>/);
-  const appended = fs.readFileSync(STYLES, 'utf8').slice(32785);
+  const appended = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
   assert.ok(appended.includes('@media (forced-colors: active){.zoom-button[aria-disabled="true"]{color:GrayText;border-color:GrayText}\n}'), 'GrayText in forced colours');
   // last in the toolbar, at least 12 characters (or all of it), as wide as it is where there is room
   assert.ok(appended.includes('.viewer-name{order:1;flex:1 0 12ch;max-width:max-content}'));
@@ -2713,7 +2610,8 @@ test('the export dialog\'s copy presents the PDF as the doctor\'s report, the on
   // it promises no data file beside the PDF (owner direction 2026-11-21: no TXT or CSV is made), and says every report is
   // marked synthetic
   assert.doesNotMatch(copy, /CSV|TXT|data files?/);
-  assert.match(copy, /Every report is marked as synthetic data, not for billing\.$/);
+  // round 1's CU-r1-1-6: as the footer and About say it, never "not for billing" beside a price
+  assert.match(copy, /Every report is marked as synthetic data, not for insurance claims\.$/);
   assert.deepEqual([dialog.one('#exportStatus').attr('role'), dialog.one('#exportError').attr('role')], ['status', 'alert']);
   assert.ok(dialog.one('div#exportOptions'));
   // the review bar and the dialog's status say "report"
@@ -2731,9 +2629,12 @@ test('list rows show the state, the kind, the insurance and the date; the queue 
   assert.match(ready.text, /Synthetic EGD and colonoscopy, RileyUploaded file · MedicareReady for approval2 Nov 2026/);
   const pasted = page.all('a.document-row').find(row => row.attr('href') === '#doc/f8000000-0000-4000-8000-000000000001');
   assert.match(pasted.text, /Pasted textNo codes foundNot entered/);
+  // release 4 (lane CU): the queue in the design's three groups - questions, review, approval - each newest first
   const queue = dom(app.listBody('queue', rows)).all('a.document-row').map(row => row.attr('href'));
   assert.deepEqual(queue, ['#doc/f3000000-0000-4000-8000-000000000001', '#doc/fd000000-0000-4000-8000-000000000001', '#doc/f4000000-0000-4000-8000-000000000001',
-    '#doc/f5000000-0000-4000-8000-000000000001', '#doc/f9000000-0000-4000-8000-000000000001', '#doc/fc000000-0000-4000-8000-000000000001']);
+    '#doc/f9000000-0000-4000-8000-000000000001', '#doc/fc000000-0000-4000-8000-000000000001', '#doc/f5000000-0000-4000-8000-000000000001']);
+  assert.deepEqual(dom(app.listBody('queue', rows)).all('section.queue-group').map(group => [group.attr('data-group'), group.all('a.document-row').length]),
+    [['awaiting_answer', 2], ['needs_review', 3], ['ready', 1]]);
   assert.match(app.listDescription('queue', app.listBody('queue', rows).match(/class="document-row"/g).length), /^6 documents wait on you: questions to answer, or codes to review or approve\.$/);
   const earlier = page.all('a.document-row').find(row => row.attr('href') === '#doc/fb000000-0000-4000-8000-000000000001');
   assert.match(earlier.text, /Synthetic colonoscopy report, earlier reviewUploaded fileEarlier review9 Nov 2026/);
@@ -2792,7 +2693,9 @@ test('no customer page names a vendor, a model or the machinery, in text or attr
 });
 
 test('the customer bundle, stylesheet and templates pass the shipped bundle scan and name no vendor, model or machinery', () => {
-  const files = [BUNDLE, STYLES, path.join(TEMPLATES, 'index.html'), path.join(TEMPLATES, 'login.html')];
+  // release 4 (lane CU): every page CU draws, the account page and the 404 page among them
+  const files = [BUNDLE, STYLES, path.join(TEMPLATES, 'index.html'), path.join(TEMPLATES, 'login.html'),
+    path.join(TEMPLATES, 'account_security.html'), path.join(TEMPLATES, 'error_404.html')];
   for (const file of files) {
     const source = fs.readFileSync(file, 'utf8');
     assert.deepEqual(shippedHits(source, 'bundle'), [], file);
@@ -3639,7 +3542,7 @@ test('L5-2: an open export dialog follows each read of its document - an approva
     t.mock.timers.tick(app.pollDelay(0, 0));
     await settle(() => app.state.doc === done);
     assert.equal(app.state.doc, done, 'the poll read the finished review');
-    assert.equal(element('#exportStatus').textContent, app.exportStatusText(done), 'the dialog still says nothing can be downloaded');
+    assert.equal(element('#exportStatus').textContent, app.exportStatusText(done), 'the dialog says what the finished review allows');
     assert.equal(element('#exportStatus').classList.contains('reviewed'), false);
     assert.deepEqual(offered(element), ['draft pdf']);
   });
@@ -5010,8 +4913,10 @@ test('the overview, the documents list and How it works speak of the coding revi
   assert.match(how, /Licensed CPT® descriptors are not shown/);
   assert.match(how, /no accuracy percentage or payment guarantee is claimed/);
   assert.doesNotMatch(how, /independent checks|coding validation|document review|Four plain/);
+  // release 4 (lane CU): the Overview's three steps moved to How it works, as the design has them
+  assert.match(how, /Answer any questions about the document, then approve or reject each code/);
   const overview = dom(app.overviewView()).text;
-  assert.match(overview, /Answer any questions about the document, then approve or reject each code/);
+  assert.match(overview, /suggests CPT® codes, each with its reason and the passages it rests on/);
   assert.doesNotMatch(dom(app.documentsView('queue')).text, /a date to choose|a detail to answer/);
   const about = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
   assert.match(about, /Every code read from the whole document and checked a second time/);
@@ -5036,7 +4941,7 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   }
   assert.equal(dom(views.codes).one('h2#codesTitle').text, 'CPT® codes');
   assert.equal(dom(views.codes).one('ol#codesList').attr('aria-label'), 'CPT® codes');
-  assert.match(dom(views.overview).one('.only-tag').text, /^CPT® ONLY$/);
+  assert.equal(dom(views.overview).one('.only-tag'), null, 'release 4: the design drops "CPT® ONLY": diagnoses are listed too');
   assert.match(dom(views.overview).text, /suggests CPT® codes, each with its reason/);
   assert.match(dom(views.invite).text, /see its CPT® codes beside the source/);
   assert.match(dom(views.how).text, /A standalone CPT® workspace/);
@@ -5049,7 +4954,7 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   // blurred and inert behind it, prints its own (the refutation's complete-5)
   const template = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
   assert.ok(template.startsWith('{% load static ama_line %}<!doctype html>'));
-  assert.match(template, /<\/main>\n\s*<footer class="app-footer"><span>Original documentation\. Clearer decisions\.<\/span><span>Synthetic documents only · Not for billing<\/span><p class="ama-line">\{% ama_line %\}<\/p><\/footer>/);
+  assert.match(template, /<\/main>\n\s*<footer class="app-footer"><p class="footer-words"><strong>Original documentation\. Clearer decisions\.<\/strong> Synthetic documents only\. The codes are not for insurance claims\.<\/p><p class="ama-line">\{% ama_line %\}<\/p><\/footer>/);
   const line = /^AMA_LINE = (['"])((?:(?!\1)[^\\\n])+)\1$/m.exec(fs.readFileSync(path.join(ROOT, 'studio', 'ama.py'), 'utf8'))[2];
   assert.equal(line, 'CPT® is a registered trademark of the American Medical Association. CPT © 2026 American Medical Association. All rights reserved.');
   // a customer surface may carry it: no word the page never uses, nothing the shipped denylist forbids anywhere
@@ -5057,13 +4962,16 @@ test('R3.1 (R4-7): every view the page draws names the CPT® code set with its m
   const shell = dom(preview.renderTemplate('index.html', { specialty: 'Gastroenterology', session_json: '{}' }));
   assert.equal(shell.one('footer.app-footer p.ama-line').text, line);
   assert.equal(shell.one('dialog#reviewDialog form#reviewForm p.ama-line').text, line);
-  assert.deepEqual(shell.all('p.ama-line').length, 2);
+  // release 4 (lane CU; the plan's R4-8): About and Export print it too
+  assert.deepEqual(shell.all('p.ama-line').length, 4);
+  assert.equal(shell.one('dialog#aboutDialog p.ama-line').text, line);
+  assert.equal(shell.one('dialog#exportDialog p.ama-line').text, line);
   assert.match(template, /<div class="dialog-actions"><button type="button" class="button secondary" data-close>Cancel<\/button>[^\n]*<\/div>\n\s*<p class="ama-line">\{% ama_line %\}<\/p>\n\s*<\/form>\n\s*<\/dialog>/);
-  // its look: its own row of the footer, in the footer's size, darker than the footer's grey (#53645e: 5.7:1 on the
-  // canvas); in the dialog, under its buttons in the footer's size
-  const styles = fs.readFileSync(STYLES, 'utf8');
-  assert.ok(styles.endsWith('.app-footer{flex-wrap:wrap;row-gap:6px}\n.ama-line{flex-basis:100%;margin:0;color:#53645e}\n'
-    + '.dialog .ama-line{margin-top:16px;font-size:9px;line-height:1.6}\n'));
+  // its look: its own row of the footer, in the footer's size and the muted ink (release 4's look, lane CU: #5b665f on
+  // the canvas 5.47:1, #a3b0a9 on the dark canvas 8.23:1, map-customer section 11); in the dialog, under its buttons
+  const styles = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
+  assert.ok(styles.includes('.app-footer{display:flex;flex-wrap:wrap;'));
+  assert.ok(styles.includes('.ama-line{flex-basis:100%;margin:0;color:var(--muted);font-size:.75rem;line-height:1.6}\n.dialog .ama-line{margin-top:16px}\n'));
 });
 
 test('the page drops a question only where the server also calls it blank', () => {
@@ -5874,9 +5782,10 @@ test('R2-18, R2-10: a forced password change met at a download the page saves ho
 // --- release 2: the page's speed (RELEASE-2-SPEC R2-10 to R2-18 and R2-22), on release 1's server answers too ------------
 
 test('R2 V6: the entrance fade is a page load\'s first view\'s alone: the approved rule stands, the appended rule ends it after that view, and the review never fades', async () => {
-  const css = fs.readFileSync(STYLES, 'utf8');
-  assert.ok(css.slice(0, 32785).includes('.view-entrance{animation:enter .35s ease both}'), 'the approved rule, in the pinned prefix');
-  assert.ok(css.slice(32785).includes('main:not([data-entrance])>.view-entrance{animation:none}'), 'the appended rule');
+  // release 4 (lane CU): the new look's stylesheet draws the entrance and its end after its pinned prefix
+  const css = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
+  assert.ok(css.includes('.view-entrance{animation:enter .35s var(--ease) both}'), 'the entrance rule');
+  assert.ok(css.indexOf('main:not([data-entrance])>.view-entrance{animation:none}') > css.indexOf('.view-entrance{animation:enter'), 'the rule that ends it, after it');
   assert.match(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'), /<main id="main" tabindex="-1" data-entrance>/);
   for (const name of ENCOUNTERS) assert.ok(!render(fixture(name)).includes('view-entrance'), `${name}: the review never fades`);
   // the page load's first route keeps the entrance; every route after it ends it
@@ -7436,10 +7345,19 @@ test('I1-2, exact-1: a first page of another practice than the page shows - the 
       app.state.session = { ...session, workspace: { ...session.workspace, id: practices.ids.A, name: 'Practice A' } };
       global.location.hash = `#${name}`;
       app.state.routeSerial = 50;
+      // whenever rows are drawn, the practice the page names then (CU-r2-0-0: the Overview and the queue read the
+      // session with their list, so B's first page is drawn at once under B's name; the documents list reads none)
+      const under = [];
+      const drawn = Object.getOwnPropertyDescriptor(table, 'innerHTML');
+      Object.defineProperty(table, 'innerHTML', { configurable: true, get: drawn.get,
+        set(value) { drawn.set.call(this, value); if (this.rows.length) under.push(app.state.session.workspace.id); } });
       await app.showList(name, 50);
-      assert.equal(table.rows.length, 0, `${name}: none of B's rows drawn under A's name`);
-      assert.equal(app.state.list.loaded, false, name);
+      if (name === 'documents') {
+        assert.equal(table.rows.length, 0, `${name}: none of B's rows drawn under A's name`);
+        assert.equal(app.state.list.loaded, false, name);
+      }
       await settle(() => app.state.list?.loaded);
+      assert.ok(under.length && under.every(id => id === practices.ids.B), `${name}: B's rows drawn under B's name only`);
       assert.equal(calls.filter(call => call.url === '/api/session').length, 1, `${name}: the session read once`);
       assert.equal(app.state.session.workspace.id, practices.ids.B, `${name}: the page now shows B`);
       assert.equal(app.state.list.workspace, practices.ids.B, `${name}: the route drawn afresh, B's own list`);
@@ -7804,7 +7722,10 @@ function pagedServer(rows, { release1 = false, refuse = null } = {}) {
       const which = where.searchParams.get('list') || 'documents';
       const before = where.searchParams.get('before');
       if (which === 'recent') return { status: 200, body: { encounters: rows.slice(0, 5), next: null, total: null } };
-      const list = which === 'queue' ? rows.filter(row => ['awaiting_answer', 'needs_review', 'ready'].includes(row.state)) : rows;
+      // release 4 (J7): a status filter answers that state's rows, the total theirs
+      const wanted = where.searchParams.get('state');
+      const list = which === 'queue' ? rows.filter(row => ['awaiting_answer', 'needs_review', 'ready'].includes(row.state))
+        : rows.filter(row => !wanted || row.state === wanted);
       return pageOf(list, before ? Number(before.slice(1)) : 0, !before);
     }
     if (method === 'POST' && where.pathname === '/api/encounters/search') {
@@ -7916,8 +7837,17 @@ test('R2-22: the list addresses; listPage reads either server\'s answer and refu
   assert.equal(app.listDescription('queue', 0), 'No document waits on you for an answer or a decision.');
   assert.equal(app.listDescription('documents', 117), '117 synthetic documents in this workspace.');
   assert.equal(app.listDescription('documents', 1), '1 synthetic document in this workspace.');
+  // round 1's CU-r1-0-1: under a status filter the count is that status's, never the workspace's; a sort alone, or a
+  // status the list's address does not send, is the whole list
+  assert.equal(app.listDescription('documents', 7, { state: 'reviewed', sort: '-uploaded' }), '7 synthetic documents with the status Reviewed.');
+  assert.equal(app.listDescription('documents', 1, { state: 'ready', sort: 'title' }), '1 synthetic document with the status Ready for approval.');
+  assert.equal(app.listDescription('documents', 0, { state: 'failed', sort: '-uploaded' }), '0 synthetic documents with the status Could not finish.');
+  for (const whole of [{ state: '', sort: 'title' }, { state: '__proto__', sort: '-uploaded' }, { state: 'nonsense' }, null]) {
+    assert.equal(app.listDescription('documents', 117, whole), '117 synthetic documents in this workspace.', JSON.stringify(whole));
+  }
+  assert.equal(app.listDescription('queue', 6, { state: 'reviewed' }), '6 documents wait on you: questions to answer, or codes to review or approve.');
   assert.match(app.documentsView('documents'), /<\/div><div class="list-more" id="listMore" hidden><\/div><p class="checks-disclaimer">/, 'the list\'s end follows the table');
-  const css = fs.readFileSync(STYLES, 'utf8').slice(32785);
+  const css = fs.readFileSync(STYLES, 'utf8').slice(APPROVED_CSS_LENGTH);
   assert.match(css, /\.list-more\{[^}]*min-height:1px/, 'kept in the layout while empty, so it can be seen nearing the window');
 });
 
@@ -7928,7 +7858,9 @@ test('R2-22: each list asks for its own first page; release 1\'s whole answer is
     await withListPage(pagedServer(rows, { release1: true }), async ({ calls, table, more, observers, element }) => {
       app.state.routeSerial = 5;
       await app.showList(name, 5);
-      assert.deepEqual(calls.map(call => call.url), [address], name);
+      // release 4: the Overview also reads the reviews finished since the previous sign-in, after its own first page;
+      // the Overview and the queue read the session with their list, its counts drawn beside it (CU-r2-0-0)
+      assert.deepEqual(calls.map(call => call.url), { workspace: [address, '/api/session', app.FINISHED_URL], queue: [address, '/api/session'] }[name] ?? [address], name);
       assert.equal(table.rows.length, drawn, name);
       if (description) assert.equal(element('#listDescription').textContent, description, name);
       assert.equal(more.hidden, true, `${name}: nothing more follows`);
@@ -7952,7 +7884,7 @@ test('R2-22: each list asks for its own first page; release 1\'s whole answer is
   await withListPage(pagedServer(many), async ({ calls, element }) => {
     app.state.routeSerial = 7;
     await app.showList('queue', 7);
-    assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=queue']);
+    assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=queue', '/api/session']);
     const waiting = many.filter(row => row.state === 'ready').length;
     assert.equal(element('#queueCount').textContent, String(waiting));
     assert.equal(element('#listDescription').textContent, `${waiting} documents wait on you: questions to answer, or codes to review or approve.`);
@@ -8252,8 +8184,10 @@ function recordOtherRequests() {
 
 // What in drawn markup could load anything (I2-3): an element or attribute the list's own markup does not have, or an
 // address that is not a place on the page itself (a fragment).
-const LIST_MARKUP = { div: ['class'], span: ['class'], a: ['class', 'href'], strong: [], small: [], p: ['class', 'role'], svg: ['class', 'aria-hidden'],
-  use: ['href'], button: ['type', 'class', 'data-action', 'disabled', 'aria-busy'] };
+const LIST_MARKUP = { div: ['class'], span: ['class', 'data-uploaded', 'aria-hidden'], a: ['class', 'href'], strong: [], small: [], p: ['class', 'role'],
+  svg: ['class', 'aria-hidden'], use: ['href'], button: ['type', 'class', 'data-action', 'disabled', 'aria-busy', 'data-sort', 'aria-pressed', 'aria-label'],
+  // release 4 (lane CU): the uploaded time drawn from its attribute, the sorted columns and the queue's groups
+  section: ['class', 'data-group', 'aria-labelledby', 'hidden'], h2: ['id'] };
 function loadingMarkup(html) {
   return [...dom(html).walk()].flatMap(node => {
     if (!Object.hasOwn(LIST_MARKUP, node.tag)) return [`<${node.tag}>`];
@@ -9039,20 +8973,21 @@ test('R2-19, R2-20, R2-24: the dev preview pages its list and answers the search
   assert.equal(preview.searchAnswer(many, { text: 'é'.repeat(240), before: null })[0], 200, '240 characters are words');
 });
 
-test('R3 (D-X-71): the page script and the stylesheet stay under their early gates, a warning ahead of the binding gate (WhiteNoise\'s own gzip, tests/test_static_weight.py, over the same record)', () => {
+test('R3 (D-X-71), R4: the page script and the stylesheet stay under their early gates, a warning ahead of the binding gate (WhiteNoise\'s own gzip, tests/test_static_weight.py, over the same record)', () => {
   // node bundles Chromium's zlib, whose level-9 deflate stream differs from Python's (WhiteNoise's compress_gzip):
-  // measured -13..+3 B on styles.css and +148..+197 B on app.js (release 2), so app.js's early gate sits 200 B under its
-  // binding gate and styles.css's at 99% of its own; a baseline not yet recorded keeps both gates closed
+  // measured -13..+3 B on styles.css and +148..+197 B on app.js (release 2), +100 B on release 3's app.js and -6 B on its
+  // styles.css, so app.js's early gate sits 200 B under its binding gate and styles.css's at 99% of its own; a baseline
+  // not yet recorded keeps both gates closed. Release 4 (lane CU) moved the record to release 3's files as installed
   const weights = JSON.parse(fs.readFileSync(path.join(__dirname, 'static-weight.json'), 'utf8'));
   const gzipped = file => zlib.gzipSync(fs.readFileSync(file), { level: 9 }).length;
   assert.deepEqual(Object.keys(weights.files), ['app.js', 'styles.css']);
   for (const [name, file] of [['app.js', BUNDLE], ['styles.css', STYLES]]) {
     const item = weights.files[name];
-    assert.ok(Number.isInteger(item.whitenoise_gzip) && item.whitenoise_gzip > 0, `${name}: release 2's baseline (blob ${item.blob}) is not recorded in static-weight.json; the gate stays closed (D-X-71)`);
+    assert.ok(Number.isInteger(item.whitenoise_gzip) && item.whitenoise_gzip > 0, `${name}: release 3's baseline (blob ${item.blob}) is not recorded in static-weight.json; the gate stays closed (D-X-71)`);
     const binding = item.whitenoise_gzip + item.budget;
     const early = name === 'app.js' ? binding - item.early.below_binding : Math.floor(binding * item.early.ratio);
     assert.ok(Number.isInteger(early) && early < binding, `${name}: the early gate ${early} is under the binding gate ${binding}`);
-    assert.ok(gzipped(file) <= early, `${name}: ${gzipped(file)} B gzipped by node, the early gate ${early} (binding ${binding}: release 2's ${item.whitenoise_gzip} + ${item.budget})`);
+    assert.ok(gzipped(file) <= early, `${name}: ${gzipped(file)} B gzipped by node, the early gate ${early} (binding ${binding}: release 3's ${item.whitenoise_gzip} + ${item.budget})`);
   }
 });
 
@@ -9171,47 +9106,8 @@ test('I1-13 (session-0): an app tab acts on what those pages say as on another t
 // force, one withdrawn, a passage chosen earlier, the corrected date of service. Every other fixture carries the keys
 // empty, and with them the page is release 2's.
 
-const R3_FOUND = 'f9800000-0000-4000-8000-000000000001';
-const R3_CONFLICT = 'f9800000-0000-4000-8000-000000000002';
-const R3_IN_FORCE = 'f9800000-0000-4000-8000-000000000003';
-const R3_WITHDRAWN = 'f9800000-0000-4000-8000-000000000004';
-const R3_CHOSEN = 'f9800000-0000-4000-8000-000000000005';
-const R3_PASSAGE = 'A 12 mm pedunculated polyp in the descending colon was removed.';
-const R3_READING = 'The polyp was removed; the note does not say with what.';
-const R3_PLANNED = 'Upper endoscopy was planned but is not recorded as performed.';
-const R3_CECUM = 'The colonoscope was advanced to the cecum.';
-const R3_HOLD = 'Answers found in the document are paused; answer the question yourself.';
-const r3Choice = passage => `The document says: «${passage}»`;
-
-function r3Diagnosis(line, letter, code, extra = {}) {
-  return { line, letter, code, title: 'A synthetic official title', status: 'ready', status_label: 'Ready for approval', reason: 'Stated by the provider.',
-    second_check: { agrees: true, reason: 'Agreed.' }, question: null, quotes: [{ text: R3_PASSAGE, page: null }],
-    reference: { state: 'valid', text: 'Valid for submission in ICD-10-CM FY2027 (date of service 2026-11-05).', checked_on_read: false },
-    decision: null, allowed_actions: ['approve', 'reject'], ...extra };
-}
-
-function r3Doc() {
-  const doc = clone(fixture('encounter-awaiting-answer.json'));
-  const [first, second] = doc.questions;
-  first.found = { id: R3_FOUND, state: 'found', reading: R3_READING, quotes: [{ text: R3_PASSAGE, page: null }], options: [] };
-  second.found = { id: R3_CONFLICT, state: 'conflicting', reading: null, quotes: [{ text: R3_PLANNED, page: null }, { text: R3_CECUM, page: null }],
-    options: [{ text: R3_PLANNED, page: null, choice: r3Choice(R3_PLANNED) }, { text: R3_CECUM, page: null, choice: r3Choice(R3_CECUM) }] };
-  doc.diagnoses = [r3Diagnosis('D1', 'A', 'K63.5'), r3Diagnosis('D2', 'B', 'Z12.11')];
-  doc.codes[0].diagnoses = [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D2', code: 'Z12.11' }];
-  doc.codes[0].second_check_diagnoses = [{ letter: 'B', line: 'D2', code: 'Z12.11' }, { letter: null, line: 'D9', code: null }];
-  doc.codes[1].reference = { text: 'Z1211 also reads as ICD-10-CM Z12.11; if it was meant as a diagnosis, it belongs with the diagnoses.' };
-  doc.answers = [
-    { question: 'Was a biopsy taken?', answer: '', by: 'Reviewer', at: '2026-11-20T09:00:00Z', kind: 'found', id: R3_IN_FORCE,
-      quotes: [{ text: R3_PASSAGE, page: null }], reading: 'A biopsy was taken.', withdrawn: null, can_change: true },
-    { question: 'How many polyps?', answer: '', by: 'CPT Studio', at: '2026-11-20T09:01:00Z', kind: 'found', id: R3_WITHDRAWN,
-      quotes: [{ text: R3_CECUM, page: null }], reading: 'Two.', withdrawn: '2026-11-22T10:00:00Z', can_change: true },
-    { question: 'Which site?', answer: r3Choice(R3_CECUM), by: 'Reviewer', at: '2026-11-20T09:02:00Z', kind: 'chosen', id: R3_CHOSEN,
-      quotes: [{ text: R3_CECUM, page: null }], reading: null, withdrawn: null, can_change: false },
-  ];
-  doc.service_date_corrected = { date: '2026-11-06', by: 'Owner', at: '2026-11-21T09:00:00Z' };
-  doc.can_correct_date = true;
-  return doc;
-}
+// (tests/frontend/r3_document.cjs, shared with the structural hook reader)
+const { R3_FOUND, R3_CONFLICT, R3_IN_FORCE, R3_WITHDRAWN, R3_CHOSEN, R3_PASSAGE, R3_READING, R3_PLANNED, R3_CECUM, R3_HOLD, r3Choice, r3Diagnosis, r3Doc } = require('./r3_document.cjs');
 
 test('R3: the release-3 document matches the contract, and with the keys empty every fixture draws as release 2 did', () => {
   assert.deepEqual(contractProblems(r3Doc(), CONTRACT.encounter, 'r3'), []);
@@ -9677,4 +9573,1427 @@ test('R3 (D-X-72, decisions-3 M-Q5): the preview takes a diagnosis decision with
     preview.plays.delete(id);
   }
   assert.equal(preview.beginAutomatic(id), false, 'no played upload, no automatic round');
+});
+
+// --- release 4 (lane CU, PLAN 3.1): the owner's new look - the registry and the billing script's places (CONTRACT D),
+// the Overview's tiles and finished list, the queue's groups, the documents list's filter and sort (J7), the theme, the
+// record bundle, the upload's title, the code rows' descriptor place, the tab's title -------------------------------
+
+test('R4 (CU): the registry the billing script uses: its seven members, frozen; a view of its own, never one of the page\'s', async () => {
+  await withPage({}, async ({ element }) => {
+    const nav = fakeElement({ inserted: [], insertBefore(node, before) { this.inserted.push({ node, before }); } });
+    const team = fakeElement();
+    const main = fakeElement();
+    global.document.querySelector = selector => ({ '#mainNav': nav, '#teamNav': team, '#main': main }[selector] || element(selector));
+    global.document.createElement = () => fakeElement({ dataset: {} });
+    const saved = { views: app.state.views, route: app.state.route };
+    try {
+      app.state.views = new Map();
+      app.state.route = { name: 'workspace' };
+      const registry = app.registry();
+      assert.deepEqual(Object.keys(registry).sort(), ['api', 'confirm', 'onSession', 'registerView', 'session', 'slot', 'toast']);
+      assert.ok(Object.isFrozen(registry));
+      // the page's own routes, the document address, a bad name or no render: refused, nothing drawn
+      for (const name of ['workspace', 'documents', 'queue', 'team', 'how-it-works', 'doc', 'Billing', 'bill ing', '', 'x'.repeat(40)]) {
+        assert.equal(registry.registerView(name, { title: 'X', render() {} }), false, name);
+      }
+      assert.equal(registry.registerView('billing', { title: 'Billing' }), false, 'no render');
+      assert.equal(nav.inserted.length, 0);
+      let drawnInto = null;
+      assert.equal(registry.registerView('billing', { title: 'Billing', render: place => { drawnInto = place; } }), true);
+      assert.equal(registry.registerView('billing', { title: 'Again', render() {} }), false, 'one view per name');
+      // its menu entry, before Team, in every role's menu (the shell's Team entry is the owners')
+      assert.equal(nav.inserted.length, 1);
+      assert.equal(nav.inserted[0].before, team);
+      assert.equal(nav.inserted[0].node.href, '#billing');
+      assert.equal(nav.inserted[0].node.dataset.nav, 'billing');
+      assert.match(nav.inserted[0].node.innerHTML, /<use href="#i-coins"\/><\/svg>Billing$/);
+      // its address routes to it, titled by it; the page's own routes are unchanged
+      assert.deepEqual(app.parseRoute('#billing', app.state.views), { name: 'billing', view: true });
+      assert.deepEqual(app.parseRoute('#billing'), { name: 'workspace' }, 'no registry: the overview, as release 3');
+      assert.equal(app.routeTitle({ name: 'billing', view: true }, app.state.views), 'Billing');
+      assert.equal(app.routeTitle({ name: 'doc', id: UUID }), 'Document review', 'a document\'s own title never reaches the tab');
+      // drawn into its own place, #billing, inside main; a view that throws says so there
+      app.state.route = { name: 'billing', view: true };
+      app.showView('billing');
+      assert.match(main.innerHTML, /^<section class="view-entrance registered-view" id="billing" aria-label="Billing"><\/section>$/);
+      assert.equal(drawnInto, element('#billing'));
+      app.state.views.set('broken', { title: 'Broken', render() { throw new Error('a bug of the other script'); } });
+      app.showView('broken');
+      assert.equal(element('#broken').innerHTML, '<p class="empty-state">Broken could not be shown. Reload the page and try again.</p>');
+      // the places: the three the page draws, and a registered view's own while it is shown
+      assert.equal(registry.slot('billingLine'), element('#billingLine'));
+      assert.equal(registry.slot('overviewBilling'), element('#overviewBilling'));
+      assert.equal(registry.slot('uploadPrice'), element('#uploadPrice'));
+      assert.equal(registry.slot('billing'), element('#billing'));
+      app.state.route = { name: 'workspace' };
+      assert.equal(registry.slot('billing'), null, 'not while another view is shown');
+      for (const name of ['main', 'toast', '#billingLine', 'constructor', '__proto__', undefined]) assert.equal(registry.slot(name), null, String(name));
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});
+
+test('R4 (CU): onSession is called at once, with each session read, and when a billing place is drawn again; a listener that throws stops nothing', async () => {
+  await withPage({}, async ({ element }) => {
+    const saved = { listeners: app.state.sessionListeners, session: app.state.session, route: app.state.route };
+    try {
+      const session = fixture('session.json');
+      Object.assign(app.state, { sessionListeners: [], session: null, route: { name: 'workspace' } });
+      const seen = [];
+      app.onSession(value => seen.push(['first', value]));
+      assert.deepEqual(seen, [], 'no session held: not called yet');
+      app.onSession(() => { throw new Error('the other script\'s bug'); });
+      app.onSession('not a function');
+      assert.equal(app.state.sessionListeners.length, 2);
+      app.state.session = session;
+      app.renderSession(session);
+      assert.deepEqual(seen, [['first', session]], 'a session read: each listener told, the throwing one skipped');
+      assert.equal(element('#workspaceName').textContent, session.workspace.name, 'the page went on drawing');
+      const late = [];
+      app.onSession(value => late.push(value));
+      assert.deepEqual(late, [session], 'one registered after the page holds a session is called at once');
+      app.notifySession();
+      assert.equal(seen.length, 2);
+      assert.equal(late.length, 2);
+    } finally {
+      Object.assign(app.state, { sessionListeners: saved.listeners, session: saved.session, route: saved.route });
+    }
+  });
+});
+
+test('R4 (CU): the registry\'s api answers {status, body} for every status, names the build, sends the CSRF header on a change, keeps the page\'s ends, and asks /api/ only', async () => {
+  await withPage({ answers: [
+    { match: (method, url) => method === 'POST' && url === '/api/billing/funds-request', status: 201, body: { funds_request: { id: 'r1' }, message: 'CPT Studio received your request for $80.00.' } },
+    { match: (method, url) => method === 'POST' && url === '/api/billing/method', status: 403, body: { error: 'Only your practice\'s owners can change the method.', details: {} } },
+    { match: (method, url) => url === '/api/billing?before=c1', status: 409, body: { error_code: 'client_outdated', error: 'A newer page is served.' } },
+  ] }, async ({ calls, element }) => {
+    const registry = app.registry();
+    assert.deepEqual(await registry.api('/api/billing/funds-request', { method: 'POST', json: { amount_cents: 8000, client_key: UUID } }),
+      { status: 201, body: { funds_request: { id: 'r1' }, message: 'CPT Studio received your request for $80.00.' } });
+    const asked = calls.find(call => call.url === '/api/billing/funds-request');
+    assert.equal(asked.headers[app.CLIENT_HEADER], app.CLIENT_VERSION);
+    assert.equal(asked.headers['X-CSRFToken'], 'token123');
+    assert.equal(asked.credentials, 'same-origin');
+    assert.deepEqual(JSON.parse(asked.body), { amount_cents: 8000, client_key: UUID });
+    assert.deepEqual(await registry.api('/api/billing/method', { method: 'POST', json: { method: 'monthly' } }),
+      { status: 403, body: { error: 'Only your practice\'s owners can change the method.', details: {} } }, 'a refusal answered, never thrown');
+    const before = app.state.outdated;
+    assert.deepEqual((await registry.api('/api/billing?before=c1')).status, 409);
+    assert.equal(element('#updateNotice').hidden, false, 'another page build: the update notice, as for the page\'s own calls');
+    app.state.outdated = before;
+    const count = calls.length;
+    for (const path of ['https://example.test/api/billing', '//example.test/api/billing', '/ops/billing', '/api//billing', 7, null]) {
+      assert.deepEqual(await registry.api(path), { status: 0, body: null }, String(path));
+    }
+    assert.equal(calls.length, count, 'nothing asked for any of them');
+  });
+  // a 401 is the session's end, told to every tab, and answered as {status: 401}
+  await withPage({ answers: [{ match: (method, url) => url === '/api/billing', status: 401, body: { error: 'signed_out', reason: 'idle' } }] }, async ({ calls }) => {
+    const saved = app.state.leaving;
+    try {
+      assert.deepEqual(await app.registry().api('/api/billing'), { status: 401, body: { error: 'signed_out', reason: 'idle' } });
+      assert.ok(calls.some(call => call.assign && call.assign.startsWith('/login/?reason=idle')), 'sent to sign in, saying why');
+    } finally {
+      app.state.leaving = saved;
+    }
+  });
+});
+
+test('R4 (CU): confirm resolves true on its action and false when the dialog is closed otherwise', async () => {
+  await withPage({}, async ({ element }) => {
+    const listeners = [];
+    const dialog = fakeElement({ addEventListener(type, fn) { listeners.push([type, fn]); } });
+    global.document.querySelector = selector => (selector === '#confirmDialog' ? dialog : element(selector));
+    const yes = app.registry().confirm('Switch to pay as you go?', 'Switch');
+    assert.equal(element('#confirmText').textContent, 'Switch to pay as you go?');
+    assert.equal(element('#confirmGo').textContent, 'Switch');
+    app.confirmChosen();
+    listeners.splice(0).forEach(([, fn]) => fn());
+    assert.equal(await yes, true);
+    const no = app.registry().confirm('Switch to a prepaid balance?');
+    assert.equal(element('#confirmGo').textContent, 'Continue');
+    listeners.splice(0).forEach(([type, fn]) => { assert.equal(type, 'close'); fn(); });
+    assert.equal(await no, false);
+  });
+});
+
+test('R4 (CU): the Overview draws the billing script\'s place, the finished list and four tiles of the server\'s counts - none of them made by the page', () => {
+  const view = dom(app.overviewView());
+  assert.equal(view.one('#overviewBilling').children.length, 0, 'drawn empty, for the billing script');
+  assert.equal(view.one('#finishedSince').attr('hidden'), '');
+  assert.equal(view.one('#stateTiles').attr('hidden'), '');
+  assert.ok(view.one('button#overviewDrop.drop-zone[data-action="upload"]'), 'today\'s drop zone: a file dropped on it opens the upload with it');
+  assert.ok(view.one('#recentInvite'));
+  assert.ok(view.one('#documentsTable'));
+  const states = { processing: 1, stopped: 0, failed: 2, awaiting_answer: 3, needs_review: 4, ready: 5, reviewed: 6, no_codes: 7, earlier: 8 };
+  // the queue's tiles are links; the tile into Documents at its status a button, with no address another tab could
+  // open without the status (CU-r2-0-3)
+  const tiles = dom(app.stateTiles(states)).all('.state-tile');
+  assert.deepEqual(tiles.map(tile => [tile.tag, tile.attr('type'), tile.attr('data-tile'), tile.attr('href'), tile.one('span').text, tile.one('strong').text]), [
+    ['a', null, 'awaiting_answer', '#queue', 'Questions for you', '3'], ['a', null, 'needs_review', '#queue', 'Need your review', '4'],
+    ['a', null, 'ready', '#queue', 'Ready for approval', '5'], ['button', 'button', 'reviewed', null, 'Reviewed', '6']]);
+  // no counts from the server, or one not a whole number: no tiles at all, never a page-made number
+  for (const bad of [undefined, null, {}, [], { ...states, ready: '5' }, { ...states, reviewed: -1 }, { ...states, needs_review: 1.5 }, { awaiting_answer: 1, needs_review: 1, ready: 1 }]) {
+    assert.equal(app.stateTiles(bad), '', JSON.stringify(bad));
+  }
+  // the finished list: the server's total, the newest five by title (escaped), and how many more
+  const rows = fixture('encounters.json').encounters;
+  const finished = dom(app.finishedMarkup(rows.slice(0, 7), 9));
+  assert.equal(finished.one('strong').text, '9 coding reviews finished since your previous sign-in.');
+  assert.deepEqual(finished.all('li a').map(link => link.attr('href')), rows.slice(0, 5).map(row => `#doc/${row.id}`));
+  assert.equal(finished.all('li').at(-1).text, 'and 4 more');
+  assert.equal(dom(app.finishedMarkup(rows.slice(0, 1), 1)).one('strong').text, 'One coding review finished since your previous sign-in.');
+  assert.equal(dom(app.finishedMarkup(rows.slice(0, 1), 1)).all('li').length, 1, 'no "more" when all are shown');
+  for (const none of [0, null, undefined, -1, 1.5]) assert.equal(app.finishedMarkup(rows, none), '', String(none));
+  const poisoned = app.finishedMarkup([{ ...rows[0], title: '<img src=x onerror=alert(1)>' }], 1);
+  assert.doesNotMatch(poisoned, /<img/);
+  assert.match(poisoned, /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
+test('R4 (CU): the Overview asks for the finished list after its own page and draws it only for its practice; a server without it draws nothing', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const session = fixture('session.json');
+  for (const [finished, shown] of [[{ status: 200, body: { encounters: rows.slice(0, 2), next: null, total: 2, workspace: session.workspace.id } }, true],
+    [{ status: 200, body: { encounters: rows.slice(0, 2), next: null, total: 2, workspace: 'another-practice' } }, false],
+    [{ status: 400, body: { error: 'That list is not served.', details: {} } }, false]]) {
+    await withListPage((method, url) => (url === app.FINISHED_URL ? finished : pagedServer(rows)(method, url)), async ({ calls, element }) => {
+      const box = element('#finishedSince');
+      box.hidden = true;
+      box.innerHTML = '';
+      Object.assign(app.state, { routeSerial: 21, route: { name: 'workspace' }, session });
+      await app.showList('workspace', 21);
+      await settle(() => calls.length >= 3 && (shown ? !box.hidden : true));
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', '/api/session', app.FINISHED_URL]);
+      assert.equal(box.hidden, !shown, JSON.stringify(finished.body).slice(0, 60));
+      if (shown) assert.match(box.innerHTML, /2 coding reviews finished since your previous sign-in\./);
+    });
+  }
+});
+
+test('R4 (CU): the queue in three groups, each with the server\'s total, a later page\'s rows going into their own group', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const counts = { processing: 1, stopped: 0, failed: 1, awaiting_answer: 7, needs_review: 3, ready: 0, reviewed: 2, no_codes: 1, earlier: 1 };
+  const groups = dom(app.listBody('queue', rows, null, counts)).all('section.queue-group');
+  assert.deepEqual(groups.map(group => [group.attr('data-group'), group.one('h2').text, group.one('.small-badge')?.text ?? null,
+    group.attr('hidden'), group.all('a.document-row').length]), [
+    ['awaiting_answer', 'Questions for you', '7', null, 2], ['needs_review', 'Needs your review', '3', null, 3],
+    ['ready', 'Ready for approval', '0', null, 1]]);
+  // with no totals from the server, no number; a group with neither rows nor documents is drawn hidden, for a later page
+  const bare = dom(app.listBody('queue', rows.filter(row => row.state !== 'ready'))).all('section.queue-group');
+  assert.deepEqual(bare.map(group => [group.attr('data-group'), group.one('.small-badge'), group.attr('hidden')]),
+    [['awaiting_answer', null, null], ['needs_review', null, null], ['ready', null, '']]);
+  assert.match(dom(app.listBody('queue', [])).text, /Nothing is waiting for you/);
+  assert.match(dom(app.queueBody(rows)).one('[data-group="needs_review"] p').text, /^At least one line needs your review and has no decision yet\.$/);
+  // a later page: each row into its state's group, which shows once it holds one
+  const appended = [];
+  const holder = state => ({ hidden: true, querySelector: wanted => (wanted === '.queue-rows' ? { append: content => appended.push([state, ...content.rows]) } : null) });
+  const holders = { ready: holder('ready'), needs_review: holder('needs_review') };
+  const table = { querySelector: wanted => holders[/data-group="(\w+)"/.exec(wanted)?.[1]] || null, append: content => appended.push(['table', ...content.rows]) };
+  await withPage({ elements: { documentsTable: table, searchEmpty: fakeElement({ remove() {} }) } }, async () => {
+    global.document.createElement = () => ({ set innerHTML(value) { this.content = { rows: dom(value).all('a.document-row').map(row => row.attr('href')) }; } });
+    const later = rows.filter(row => ['ready', 'needs_review'].includes(row.state)).slice(0, 2);
+    app.appendRows({ name: 'queue' }, [...later, rows.find(row => row.state === 'reviewed')]);
+    assert.deepEqual(appended, later.map(row => [row.state, `#doc/${row.id}`]), 'the reviewed row is no queue row, and is not drawn');
+    assert.deepEqual([holders.ready.hidden, holders.needs_review.hidden], [!later.some(row => row.state === 'ready'), !later.some(row => row.state === 'needs_review')]);
+  });
+});
+
+test('R4 (CU): the documents list\'s status filter and sorted columns ask the server (J7), and release 3\'s address stands until one is chosen', async () => {
+  assert.equal(app.listAddress('documents'), '/api/encounters?list=documents');
+  assert.equal(app.listAddress('documents', { state: '', sort: '-uploaded' }), '/api/encounters?list=documents', 'the defaults: release 3\'s');
+  assert.equal(app.listAddress('documents', { state: 'needs_review', sort: '-uploaded' }), '/api/encounters?list=documents&state=needs_review');
+  assert.equal(app.listAddress('documents', { state: '', sort: 'title' }), '/api/encounters?list=documents&sort=title');
+  assert.equal(app.listAddress('documents', { state: 'ready', sort: '-service_date' }), '/api/encounters?list=documents&state=ready&sort=-service_date');
+  for (const bad of [{ state: 'nonsense', sort: 'price' }, { state: '__proto__', sort: 'constructor' }, { state: 7, sort: null }]) {
+    assert.equal(app.listAddress('documents', bad), '/api/encounters?list=documents', JSON.stringify(bad));
+  }
+  assert.equal(app.listAddress('queue', { state: 'ready', sort: 'title' }), '/api/encounters?list=queue', 'the queue keeps its own address');
+  assert.equal(app.listAddress('workspace', { state: 'ready' }), '/api/encounters?list=recent');
+  assert.deepEqual(app.LIST_SORTS, ['-uploaded', 'uploaded', 'title', '-title', 'state', '-state', 'service_date', '-service_date']);
+  // a press on the sorted column turns it; another column sorts ascending, Uploaded newest first
+  assert.deepEqual([['-uploaded', 'uploaded'], ['uploaded', 'uploaded'], ['-uploaded', 'title'], ['title', 'title'], ['-title', 'title'],
+    ['title', 'state'], ['state', 'service_date'], ['service_date', 'uploaded'], ['title', 'nonsense'], ['nonsense', 'title']]
+    .map(([sort, column]) => app.nextSort(sort, column)), ['uploaded', '-uploaded', 'title', '-title', 'title', 'state', 'service_date', '-uploaded', 'title', 'title']);
+  const header = dom(app.listHeader('documents', { state: '', sort: '-service_date' }));
+  assert.deepEqual(header.all('button.sort-button').map(button => [button.attr('data-sort'), button.attr('aria-pressed'), button.attr('aria-label')]), [
+    ['title', 'false', 'Document, sort by it'], ['state', 'false', 'Status, sort by it'], ['service_date', 'true', 'Service date, sorted descending'],
+    ['uploaded', 'false', 'Uploaded, sort by it']]);
+  assert.equal(header.one('.sort-mark').text, '↓');
+  assert.equal(app.listHeader('queue'), app.LIST_HEADER, 'the queue and the Overview do not sort');
+  const filter = dom(app.stateFilter({ state: 'failed' }));
+  assert.deepEqual(filter.all('option').map(option => option.attr('value')), ['', 'processing', 'stopped', 'failed', 'awaiting_answer', 'needs_review', 'ready', 'reviewed', 'no_codes', 'earlier']);
+  assert.deepEqual(filter.all('option[selected]').map(option => option.text), ['Could not finish']);
+  assert.equal(filter.one('select#stateFilter').attr('aria-label'), 'Status');
+  // the filter or a sort chosen asks for the documents list again, from its first page, with them
+  await withListPage(pagedServer(listRowsOf(12)), async ({ calls }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    try {
+      global.location.hash = '#documents';
+      Object.assign(app.state, { listView: { state: '', sort: '-uploaded' }, route: { name: 'documents' } });
+      app.onInput({ target: { id: 'stateFilter', value: 'ready', matches: () => false } });
+      await settle(() => calls.length >= 1);
+      assert.deepEqual(app.state.listView, { state: 'ready', sort: '-uploaded' });
+      app.onClick({ target: { closest: wanted => (wanted === '[data-sort]' ? { dataset: { sort: 'title' } } : null) } });
+      await settle(() => calls.length >= 2);
+      assert.deepEqual(app.state.listView, { state: 'ready', sort: 'title' });
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=ready', '/api/encounters?list=documents&state=ready&sort=title']);
+      app.onInput({ target: { id: 'stateFilter', value: 'ready', matches: () => false } });
+      await settle(() => false);
+      assert.equal(calls.length, 2, 'the same choice again asks nothing');
+      app.onInput({ target: { id: 'stateFilter', value: 'no such state', matches: () => false } });
+      await settle(() => calls.length >= 3);
+      assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, 'an unknown status is every status');
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});
+
+test('R4 (CU): a list row keeps release 2\'s text exactly - the text both searches read - and shows its upload time from an attribute', () => {
+  const rows = fixture('encounters.json').encounters;
+  const row = rows.find(item => item.id === 'f5000000-0000-4000-8000-000000000001');
+  const drawn = dom(app.documentRow(row));
+  assert.equal(drawn.one('a.document-row').text, 'Synthetic EGD and colonoscopy, RileyUploaded file · MedicareReady for approval2 Nov 2026');
+  assert.equal(drawn.one('.doc-row-uploaded').attr('data-uploaded'), `Uploaded ${app.formatTimestamp(row.created_at)}`);
+  assert.equal(drawn.one('.doc-row-uploaded').text, '', 'drawn by the stylesheet (::before), outside the row\'s text');
+  assert.match(fs.readFileSync(STYLES, 'utf8'), /\.doc-row-uploaded::before\{content:attr\(data-uploaded\)\}/);
+  assert.equal(dom(app.documentRow({ ...row, created_at: 'not a time' })).one('.doc-row-uploaded').attr('data-uploaded'), null);
+});
+
+test('R4 (CU): the theme switch writes the cookie the server reads, never Web Storage, and the page follows the device until a choice is made', async () => {
+  assert.equal(app.themeCookie('dark', 'https:'), 'cpt_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure');
+  assert.equal(app.themeCookie('light', 'http:'), 'cpt_theme=light; Path=/; Max-Age=31536000; SameSite=Lax');
+  assert.equal(app.themeCookie('<script>', 'https:'), 'cpt_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure', 'only the two themes');
+  await withPage({}, async ({ element }) => {
+    const root = { dataset: {} };
+    const written = [];
+    let dark = false;
+    const changes = [];
+    Object.defineProperty(global.document, 'documentElement', { value: root, configurable: true });
+    Object.defineProperty(global.document, 'cookie', { get: () => 'cptstudio_csrf=token123', set: value => written.push(value), configurable: true });
+    global.window.matchMedia = query => ({ matches: query.includes('dark') && dark, addEventListener: (type, fn) => changes.push(fn) });
+    global.location.protocol = 'https:';
+    const storage = [];
+    const saved = { localStorage: Object.getOwnPropertyDescriptor(global, 'localStorage') };
+    Object.defineProperty(global, 'localStorage', { value: { setItem: key => storage.push(key), getItem: key => storage.push(key) }, configurable: true, writable: true });
+    try {
+      app.startTheme();
+      assert.equal(root.dataset.theme, undefined, 'no choice: the stylesheet follows the device');
+      assert.equal(element('#themeSwitch').attributes['aria-checked'], 'false');
+      dark = true;
+      changes.forEach(fn => fn());
+      assert.equal(element('#themeSwitch').attributes['aria-checked'], 'true', 'the switch follows the device while nothing is chosen');
+      app.onClick({ target: { closest: wanted => (wanted === '[data-action]' ? fakeElement({ dataset: { action: 'theme' } }) : null) } });
+      assert.equal(root.dataset.theme, 'light', 'shown dark: the switch chooses light');
+      assert.deepEqual(written, ['cpt_theme=light; Path=/; Max-Age=31536000; SameSite=Lax; Secure']);
+      assert.equal(element('#themeSwitch').attributes['aria-checked'], 'false');
+      app.toggleTheme();
+      assert.equal(root.dataset.theme, 'dark');
+      assert.equal(written.at(-1), 'cpt_theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Secure');
+      assert.deepEqual(storage, [], 'nothing in Web Storage');
+    } finally {
+      delete global.document.documentElement;
+      delete global.document.cookie;
+      if (saved.localStorage) Object.defineProperty(global, 'localStorage', saved.localStorage);
+      else delete global.localStorage;
+    }
+  });
+  // a choice the cookie holds is applied at boot where the server did not draw one, and a drawn one stands
+  for (const [drawn, cookie, shown] of [[undefined, 'cpt_theme=dark', 'dark'], ['light', 'cpt_theme=dark', 'light'], [undefined, 'cpt_theme=blue', undefined]]) {
+    await withPage({}, async () => {
+      const root = { dataset: drawn ? { theme: drawn } : {} };
+      Object.defineProperty(global.document, 'documentElement', { value: root, configurable: true });
+      global.document.cookie = `cptstudio_csrf=token123; ${cookie}`;
+      app.startTheme();
+      assert.equal(root.dataset.theme, shown, `${drawn} ${cookie}`);
+      delete global.document.documentElement;
+    });
+  }
+});
+
+test('R4 (CU): the record bundle downloads the export dialog\'s document through the page\'s own fetch; a refusal is said in the dialog', async () => {
+  const doc = fixture('encounter-ready.json');
+  await withPage({ answers: [{ match: (method, url) => url === `/api/encounters/${doc.id}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${doc.id}.zip"` } }] },
+    async ({ calls }) => {
+      const saved = app.state.exporting;
+      try {
+        app.state.exporting = { encounter: doc.id, round: 1, doc };
+        app.onClick({ target: { closest: wanted => (wanted === '[data-action]' ? fakeElement({ dataset: { action: 'bundle' } }) : null) } });
+        await settle(() => calls.some(call => call.download));
+        assert.deepEqual(calls.filter(call => call.url).map(call => call.url), [`/api/encounters/${doc.id}/bundle`]);
+        assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [`cpt-studio-document-${doc.id}.zip`]);
+      } finally {
+        app.state.exporting = saved;
+      }
+    });
+  await withPage({ answers: [{ match: (method, url) => url.endsWith('/bundle'), status: 429, body: { error: 'rate_limited', retry_after: 300 } }] }, async ({ element }) => {
+    const saved = app.state.exporting;
+    try {
+      app.state.exporting = { encounter: doc.id, round: 1, doc };
+      element('#exportDialog').open = true;
+      await app.downloadBundle(fakeElement());
+      assert.equal(element('#exportError').textContent, 'Too many requests in a short time. Wait 5 minutes and try again.');
+      assert.equal(element('#exportError').hidden, false);
+      app.state.exporting = { encounter: 'not-a-document', round: 1, doc };
+      assert.equal(app.downloadBundle(fakeElement()), undefined, 'no document of its own: nothing asked');
+    } finally {
+      app.state.exporting = saved;
+    }
+  });
+  assert.match(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'), /<button type="button" class="button secondary" data-action="bundle">[^<]*<svg aria-hidden="true"><use href="#i-download"\/><\/svg>Download the record bundle<\/button>/);
+});
+
+test('R4 (CU): the record bundle waits while a file is made or the latest loads, and while it is made every option waits and the status names it (CU-r1-0-6)', async () => {
+  const session = fixture('session.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${ready.id}`;
+  const bundleOf = element => element('#exportDialog [data-action="bundle"]');
+  const open = serial => Object.assign(app.state, { session, doc: ready, route: { name: 'doc', id: ready.id }, routeSerial: serial, docKey: '', viewerKey: app.viewerKey(ready) });
+  const pdf = { id: 'f6100000-0000-4000-8000-0000000000c1', kind: 'draft', fmt: 'pdf', filename: 'CPT-Studio-draft-r1-20261130T091500.pdf',
+    generated_at: '2026-11-30T09:15:00Z', download_url: '/api/reports/f6100000-0000-4000-8000-0000000000c1/download', current: true };
+  const bundles = calls => calls.filter(call => call.url === `${address}/bundle`).length;
+  // a PDF being made: the bundle waits with the options, and asks nothing
+  await withPage({ answers: [{ match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 201, body: pdf }] }, async ({ calls, element }) => {
+    const reply = global.fetch;
+    const held = [];
+    global.fetch = (url, init = {}) => {
+      const answer = reply(url, init);
+      return init.method === 'POST' ? new Promise(resolve => { held.push(() => resolve(answer)); }) : answer;
+    };
+    open(601);
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'draft', exportFmt: 'pdf' });
+    await settle(() => held.length === 1);
+    assert.equal(bundleOf(element).disabled, true, 'the bundle waits while a file is made');
+    assert.equal(app.downloadBundle(bundleOf(element)), undefined);
+    assert.equal(bundles(calls), 0);
+    held[0]();
+    await settle(() => calls.some(call => call.download));
+    assert.equal(bundleOf(element).disabled, false, 'offered again once the file is made');
+  });
+  // the latest loading after a refused download: the bundle waits with the options, and asks nothing
+  await withPage({ answers: [
+    { match: (method, url) => method === 'POST' && url === `${address}/reports`, status: 409, body: { error: 'This coding review has changed. Reload to see the latest.', details: {} } },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: ready },
+  ] }, async ({ calls, element }) => {
+    const holds = holdReads(address);
+    open(602);
+    click('[data-action]', { action: 'export' });
+    click('[data-export-kind]', { exportKind: 'draft', exportFmt: 'pdf' });
+    await settle(() => holds.length === 1);
+    click('[data-action]', { action: 'export' });
+    assert.equal(element('#exportStatus').textContent, app.LOADING_LATEST_TEXT);
+    assert.equal(bundleOf(element).disabled, true, 'the bundle waits while the latest loads');
+    assert.equal(app.downloadBundle(bundleOf(element)), undefined);
+    holds[0]();
+    await settle(() => app.state.exporting?.loading === false);
+    assert.equal(bundleOf(element).disabled, false);
+    assert.equal(bundles(calls), 0);
+  });
+  // the bundle being made: every option waits and the status says so; then they come back, the bundle said ready
+  // (CU-r2-0-4: its hold is the next test's)
+  await withPage({ answers: [{ match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${ready.id}.zip"` } },
+    { match: (method, url) => method === 'GET' && url === address, status: 200, body: ready }] }, async ({ calls, element }) => {
+    const holds = holdReads(`${address}/bundle`);
+    open(603);
+    click('[data-action]', { action: 'export' });
+    const running = app.downloadBundle(bundleOf(element));
+    await settle(() => holds.length === 1);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled, busy]) => [kind, disabled, busy]), [['draft', true, false], ['approved', true, false]]);
+    assert.equal(element('#exportStatus').textContent, 'Your record bundle is being prepared. The download starts when it is ready.');
+    assert.equal(app.generateReport('draft', 'pdf'), undefined, 'and no PDF starts beside it');
+    assert.equal(calls.filter(call => call.method === 'POST').length, 0);
+    holds[0]();
+    await running;
+    assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [`cpt-studio-document-${ready.id}.zip`]);
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]]);
+    assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading cpt-studio-document-${ready.id}.zip.`);
+  });
+});
+
+test('R4 (CU): the upload sends a title when one is given; changing it is a new attempt', async () => {
+  const file = new File(['synthetic'], 'note.txt', { type: 'text/plain' });
+  const base = { paste: false, file, serviceDate: '', insurance: 'unknown', attested: true };
+  assert.equal(app.uploadForm({ ...base, title: '  Synthetic colonoscopy, second visit  ' }, UUID).get('title'), 'Synthetic colonoscopy, second visit');
+  for (const none of [undefined, '', '   ', 7]) assert.equal(app.uploadForm({ ...base, title: none }, UUID).has('title'), false, String(none));
+  await withPage({}, async () => {
+    const saved = app.state.upload;
+    try {
+      app.state.upload = { file: null, paste: false, busy: false, key: UUID };
+      app.onInput({ target: { id: 'documentTitle', value: 'x', matches: () => false } });
+      assert.equal(app.state.upload.key, '', 'a new key for the next attempt');
+    } finally {
+      app.state.upload = saved;
+    }
+  });
+});
+
+test('R4 (CU): the title field says what an empty title becomes in each mode - the file\'s name, or "Pasted note" and the date (CU-r1-1-7)', async () => {
+  await withPage({}, async ({ element }) => {
+    const saved = app.state.upload;
+    try {
+      app.state.upload = { file: null, paste: false, busy: false, key: '' };
+      app.setPasteMode(true);
+      assert.equal(element('#documentTitle').placeholder, 'Named "Pasted note" and the date if empty', 'a paste has no file name');
+      app.setPasteMode(false);
+      assert.equal(element('#documentTitle').placeholder, 'Taken from the file name if empty');
+    } finally {
+      app.state.upload = saved;
+    }
+  });
+  // the dialog opens in file mode: the template's own placeholder is file mode's
+  assert.match(fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8'), /<input id="documentTitle" maxlength="160" autocomplete="off" placeholder="Taken from the file name if empty">/);
+});
+
+test('R4 (CU): each CPT® row keeps an empty place for its descriptor and labels the reason as the coding review\'s; a pointer to a diagnosis row is a button to it', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  const page = dom(render(doc));
+  const rows = page.all('ol#codesList > li.code-row');
+  assert.ok(rows.length > 0);
+  for (const row of rows) {
+    const box = row.one('.code-descriptor');
+    assert.deepEqual([box.one('.code-label').text, box.one('p').text, box.children.filter(child => child instanceof Object && child.tag).length],
+      ['CPT® descriptor', 'Licensed CPT® descriptors are not shown in this release.', 2], 'the place holds no descriptor text');
+    assert.equal(row.one('.code-why .code-label').text, 'Reason, from the coding review');
+    assert.ok(row.one('.code-why .code-reason'), 'the reason itself is release 3\'s element');
+  }
+  // the pointers' words are release 3's; one naming a diagnosis row of the page is a button to that row
+  const code = { ...doc.codes[0], diagnoses: [{ letter: 'A', line: 'D1', code: 'K63.5' }, { letter: 'B', line: 'D9', code: 'Z12.11' }, { letter: 'C', line: 'D2', code: '' }],
+    second_check_diagnoses: [{ letter: 'A', line: 'D1', code: 'K63.5' }] };
+  const withDx = { ...doc, codes: [code], diagnoses: [{ line: 'D1', letter: 'A', code: 'K63.5', title: 'Polyp of colon', status: 'ready', reason: 'r', allowed_actions: [] }] };
+  const line = dom(app.pointersLine(code, withDx));
+  assert.deepEqual(line.all('p.code-pointers').map(item => item.text), ['Diagnoses: A K63.5 · B Z12.11 · D2 names no diagnosis', 'Second check suggests: A K63.5']);
+  assert.deepEqual(line.all('button.pointer-link').map(button => [button.text, button.attr('data-jump')]), [['A K63.5', 'code-D1']],
+    'only a pointer to a row the page shows; the second check\'s suggestion stays text');
+  assert.equal(dom(app.pointersLine(code)).all('button').length, 0, 'without the document: release 3\'s text alone');
+});
+
+test('R4 (CU): the diagnoses say their order is a suggestion; "This coding review listed no diagnoses." only for a finished round coded with ICD-10-CM on', () => {
+  const ready = clone(fixture('encounter-ready.json'));
+  const withDx = clone(fixture('encounter-same-code.json'));
+  if (app.diagnosesOf(withDx).length) assert.match(dom(app.diagnosesSection(withDx)).text, /The order is the coding review's suggestion\. The biller sets the claim's order and pointers\./);
+  const none = { ...ready, diagnoses: [], round: { ...ready.round, icd10: true } };
+  assert.equal(dom(app.diagnosesSection(none)).text, 'This coding review listed no diagnoses.');
+  for (const [round, why] of [[{ ...ready.round, icd10: false }, 'coded with ICD-10-CM off'], [{ ...ready.round }, 'a server that does not say']]) {
+    assert.equal(app.diagnosesSection({ ...ready, diagnoses: [], round }), '', why);
+  }
+  assert.equal(app.diagnosesSection({ ...none, codes: [] }), '', 'no CPT® line either: the codes\' own empty sentence says it');
+  const running = clone(fixture('encounter-reading.json'));
+  assert.equal(app.diagnosesSection({ ...running, diagnoses: [], round: { ...running.round, icd10: true } }), '', 'never while it runs');
+});
+
+test('R4 (CU): the review bar follows the diagnoses, with their tally beside the codes\'', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  doc.diagnoses = [{ line: 'D1', letter: 'A', code: 'K63.5', title: 'Polyp of colon', status: 'ready', status_label: 'Ready for approval', reason: 'r', allowed_actions: ['approve', 'reject'] },
+    { line: 'D2', letter: 'B', code: 'Z12.11', title: 'Screening', status: 'needs_review', status_label: 'Needs your review', reason: 'r', allowed_actions: ['approve', 'reject'] }];
+  const column = app.reviewColumn(doc, ui(doc));
+  assert.ok(column.indexOf('id="diagnosesSection"') < column.indexOf('class="review-bar"'), 'after the diagnoses');
+  assert.ok(column.indexOf('id="codesList"') < column.indexOf('id="diagnosesSection"'));
+  assert.equal(dom(app.codesSection(doc)).all('.review-bar').length, 0, 'no longer inside the codes');
+  const bar = dom(app.reviewBar(doc));
+  assert.equal(bar.one('.dx-tally').text, 'Diagnoses: 1 ready for approval · 1 needs your review');
+  assert.equal(bar.all('.review-tally')[0].text, app.tallyText(doc));
+  assert.equal(dom(app.reviewBar(fixture('encounter-ready.json'))).all('.dx-tally').length, 0, 'none without diagnoses');
+});
+
+test('R4 (CU): the date correction says before it is sent that a new coding review starts', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  doc.can_correct_date = true;
+  const open = dom(app.datePanel(doc, ui(doc, { dateOpen: true, date: '2026-11-03' })));
+  assert.equal(open.one('.date-notice').text, 'Sending starts a new coding review over the whole document. Decisions made so far do not carry over.');
+  assert.ok(open.one('input#correctDate'));
+  assert.ok(open.one('[data-action="send-changes"]'));
+  assert.equal(dom(app.datePanel(doc, ui(doc))).all('.date-notice').length, 0, 'closed: the button alone');
+});
+
+test('R4 (CU): each route names the browser tab after its view; a document\'s tab never carries its title', async () => {
+  await withPage({}, async ({ element }) => {
+    for (const [hash, title] of [['#how-it-works', 'How it works · CPT Studio'], ['', 'Overview · CPT Studio']]) {
+      global.location.hash = hash;
+      app.state.route = null;
+      app.route();
+      assert.equal(global.document.title, title);
+      assert.equal(element('#breadcrumbCurrent').textContent, title.split(' · ')[0]);
+    }
+  });
+});
+
+test('R4 (CU): a pointer brings its row into view and gives it the focus; anything but a row of the page is never looked up', async () => {
+  await withPage({}, async ({ element }) => {
+    const row = element('#code-D1');
+    let seen = null;
+    row.scrollIntoView = options => { seen = options; };
+    let focused = null;
+    row.focus = options => { focused = options; };
+    app.jumpTo('code-D1');
+    assert.deepEqual(seen, { block: 'center', behavior: 'smooth' });
+    assert.deepEqual(focused, { preventScroll: true });
+    const asked = [];
+    const find = global.document.querySelector;
+    global.document.querySelector = selector => { asked.push(selector); return find(selector); };
+    for (const bad of ['main', 'code-D1"], [x', '#code-D1', '', undefined, 'code-' + 'x'.repeat(41)]) app.jumpTo(bad);
+    assert.deepEqual(asked, []);
+  });
+});
+
+test('R4 (CU): the new look\'s views name no vendor, model or machinery, keep the agent\'s approval said as one, and name the CPT® code set with its mark', () => {
+  const rows = fixture('encounters.json').encounters;
+  const states = { processing: 1, stopped: 0, failed: 2, awaiting_answer: 3, needs_review: 4, ready: 5, reviewed: 6, no_codes: 7, earlier: 8 };
+  const views = [app.overviewView(), app.documentsView('documents', { state: 'ready', sort: 'title' }), app.documentsView('queue'), app.howItWorksView(),
+    app.listBody('queue', rows, null, states), app.listBody('documents', rows, { state: 'failed', sort: '-title' }), app.stateTiles(states),
+    app.finishedMarkup(rows, 9), app.stateFilter(), app.listHeader('documents')].join('\n');
+  assert.deepEqual(leaks(views), []);
+  assert.deepEqual(views.match(UNMARKED_CPT) || [], []);
+  const how = dom(app.howItWorksView()).text;
+  assert.match(how, /Each line is approved or rejected by a member of your practice, and an approval made by an automated agent account says so\./);
+  assert.doesNotMatch(how, /Nothing is approved for you/, 'the lead\'s R4-6 (6): an agent account may approve');
+  assert.match(dom(app.documentsView('documents')).text, /It never searches codes\./);
+  assert.match(dom(app.listBody('documents', [], { state: 'failed' })).text, /No document has this status\. Choose another status, or Every status\./);
+});
+
+test('R4 (CU): a round a date correction started says so in the heading, where the server says it was (J7\'s round.date_correction)', () => {
+  const doc = clone(fixture('encounter-ready.json'));
+  doc.round = { ...doc.round, number: 2, trigger: 'answers', date_correction: true };
+  assert.match(dom(app.reviewMeta(doc)).text, /Coding review 2, after a date correction/);
+  doc.round.date_correction = false;
+  assert.match(dom(app.reviewMeta(doc)).text, /Coding review 2, after your answers/);
+  delete doc.round.date_correction;
+  assert.match(dom(app.reviewMeta(doc)).text, /Coding review 2, after your answers/, 'a server that does not say: release 3\'s words');
+});
+
+test('R4 (CU): each Overview drawn tells the billing script again, so its place drawn afresh is filled again (mutation M18)', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const session = fixture('session.json');
+  await withListPage(pagedServer(rows), async ({ element }) => {
+    const saved = { listeners: app.state.sessionListeners, session: app.state.session, route: app.state.route };
+    try {
+      const told = [];
+      Object.assign(app.state, { sessionListeners: [value => told.push([value, element('#overviewBilling')])], session, route: { name: 'workspace' }, routeSerial: 31 });
+      await app.showList('workspace', 31);
+      assert.equal(told.length, 1, 'told once the Overview, its place among it, is drawn');
+      assert.equal(told[0][0], session);
+      app.state.routeSerial = 32;
+      await app.showList('workspace', 32);
+      assert.equal(told.length, 2, 'and again for the next Overview drawn');
+      Object.assign(app.state, { route: { name: 'documents' }, routeSerial: 33 });
+      await app.showList('documents', 33);
+      assert.equal(told.length, 2, 'not for a list without a billing place');
+    } finally {
+      Object.assign(app.state, { sessionListeners: saved.listeners, session: saved.session, route: saved.route });
+    }
+  });
+});
+
+test('R4 (CU): a filtered list\'s total is never written as the practice\'s count in the menu (mutation M19)', async () => {
+  const many = listRowsOf(117);
+  await withListPage(pagedServer(many), async ({ calls, element }) => {
+    const saved = app.state.listView;
+    try {
+      element('#documentsCount').textContent = '';
+      app.state.listView = { state: 'ready', sort: '-uploaded' };
+      app.state.routeSerial = 34;
+      await app.showList('documents', 34);
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=ready']);
+      assert.equal(element('#listDescription').textContent, '59 synthetic documents with the status Ready for approval.',
+        'the list\'s own total, as served, said as that status\'s (CU-r1-0-1)');
+      assert.equal(element('#documentsCount').textContent, '', 'the menu keeps the session\'s number');
+      app.state.listView = { state: '', sort: 'title' };
+      app.state.routeSerial = 35;
+      await app.showList('documents', 35);
+      // CU-r2-0-1: a sort changes the order only, so its total is the whole list's - the menu's number, as the
+      // description says (round 2 moved this pin: it had held the menu at the session's number beside it)
+      assert.equal(element('#documentsCount').textContent, '117', 'a sort alone is the whole list: its total is the menu\'s number');
+      assert.equal(element('#listDescription').textContent, '117 synthetic documents in this workspace.', 'a sort alone is the whole list');
+      // a status filter with a sort is still that status's: the menu keeps its number
+      element('#documentsCount').textContent = '';
+      app.state.listView = { state: 'ready', sort: 'title' };
+      app.state.routeSerial = 36;
+      await app.showList('documents', 36);
+      assert.equal(element('#documentsCount').textContent, '', 'a filter and a sort');
+      // the queue's total is the queue's menu number, whatever the documents list holds chosen (kept across routes)
+      element('#queueCount').textContent = '';
+      app.state.routeSerial = 37;
+      await app.showList('queue', 37);
+      assert.equal(element('#queueCount').textContent, String(many.filter(app.inQueue).length), 'the queue, a documents filter held');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
+
+test('R4 (CU): the registry\'s api asks a path of the customer API as written; one a URL would rewrite is refused (mutation M20)', () => {
+  for (const path of ['/api/billing', '/api/billing?before=c50', '/api/billing/funds-request', '/api/billing/activity.csv']) {
+    assert.equal(app.apiPath(path), true, path);
+  }
+  for (const path of ['/api/../logout/', '/api/billing/../../session/activity', '/api/%2e%2e/ops/billing', '/api/%2E%2E/logout/', '/api/./billing',
+    '/api/billing#x', '/api//billing', '/api\\billing', '//api/billing', 'api/billing', '/ops/billing', 'https://page.invalid/api/billing', '', null, 7,
+    // round 1's CU-r1-1-3: a URL parser drops a tab or line break anywhere, and trailing spaces and control characters
+    '/api/.\t./logout/everywhere', '/api/.\n./logout/', '/api/.\r\n./account/', '/api/.. ', '/api/..\u0001', '/api/%2\te%2\te/logout/',
+    '/api/billing/.\t./.\t./account/', '/api/billing ', '/api/billing\u0000']) {
+    assert.equal(app.apiPath(path), false, String(path));
+  }
+});
+
+test('R4 (CU): under a status filter a search\'s later page keeps that state\'s rows only (mutation M21)', async () => {
+  const rows = listRowsOf(6);
+  const appended = [];
+  const table = { querySelector: () => null, append: content => appended.push(...content.rows) };
+  await withPage({ elements: { documentsTable: table, searchEmpty: fakeElement({ remove() {} }) } }, async () => {
+    global.document.createElement = () => ({ set innerHTML(value) { this.content = { rows: dom(value).all('a.document-row').map(row => row.attr('href')) }; } });
+    const saved = app.state.listView;
+    try {
+      app.state.listView = { state: 'reviewed', sort: '-uploaded' };
+      app.appendRows({ name: 'documents' }, rows);
+      assert.deepEqual(appended, rows.filter(row => row.state === 'reviewed').map(hrefOf));
+      appended.length = 0;
+      app.state.listView = { state: '', sort: '-uploaded' };
+      app.appendRows({ name: 'documents' }, rows);
+      assert.deepEqual(appended, rows.map(hrefOf), 'with no filter every row, as release 3');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
+
+
+// --- release 4, lane CU's round 1 repair: the documents list under a status filter and a sort --------------------------
+
+// A click on `element` (an El of dom()) as the page's own handler receives it: the target's closest(selector) walks up
+// from the element, trying each selector of a list, and answers one whose dataset is the element's data-* attributes.
+function clickOn(element, keys = {}) {
+  const datasetOf = el => Object.fromEntries(Object.entries(el.attrs).filter(([name]) => name.startsWith('data-'))
+    .map(([name, value]) => [name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
+  const closest = selector => {
+    const alternatives = selector.split(',').map(part => selectorSteps(part.trim()));
+    for (let up = element; up instanceof El && up.tag !== '#root'; up = up.parent) {
+      if (alternatives.some(steps => matchSteps(up, steps))) return fakeElement({ dataset: datasetOf(up), closest });
+    }
+    return null;
+  };
+  app.onClick({ target: { closest }, detail: 1, ...keys });
+}
+
+test('R4 (CU): under a status filter a search answered while the list\'s last page loads leaves that state\'s rows only, a row the search read newer included (CU-r1-0-0)', async () => {
+  const rows = listRowsOf(450);  // 225 reviewed: the filtered total is above LOCAL_SEARCH_MAX, so the search is the server's
+  const reviewed = rows.filter(row => row.state === 'reviewed');
+  // the search reads row 6 - reviewed on the list's pages - as ready for approval: its state changed meanwhile
+  const searched = rows.map(row => (row.id === rows[5].id ? { ...row, state: 'ready', state_label: 'Ready for approval' } : row));
+  const pages = pagedServer(rows);
+  const server = holding((method, url, body) => (method === 'POST' ? pagedServer(searched)(method, url, body) : pages(method, url, body)));
+  server.holdWhen((method, url) => method === 'GET' && url.endsWith('&before=c200'));
+  await withListPage(server.answer, async ({ near, type, shown, calls }) => {
+    const saved = app.state.listView;
+    try {
+      app.state.listView = { state: 'reviewed', sort: '-uploaded' };
+      app.state.routeSerial = 40;
+      await app.showList('documents', 40);
+      const list = app.state.list;
+      assert.equal(list.local, false, 'above LOCAL_SEARCH_MAX the search is the server\'s');
+      for (let page = 0; page < 3; page += 1) {
+        near();
+        await settle(() => !list.loading);
+      }
+      app.moreDocuments();  // the last page, held
+      await settle(() => server.waiting.length === 1);
+      assert.equal(calls.at(-1).url, '/api/encounters?list=documents&state=reviewed&before=c200');
+      type('polyp');
+      await new Promise(resolve => setTimeout(resolve, app.SEARCH_PAUSE_MS + 50));
+      await settle(() => Boolean(list.found));
+      assert.ok(list.found.rows.some(row => row.state !== 'reviewed'), 'the search answers every state');
+      assert.deepEqual(shown().filter(row => !/Reviewed/.test(row.textContent)), [], 'its own draw: Reviewed rows only');
+      server.waiting.splice(0).forEach(held => held.release());
+      await settle(() => !list.loading && list.found === null);
+      assert.deepEqual(shown().filter(row => /Ready for approval/.test(row.textContent)).map(row => row.href), [], 'none drawn with the words');
+      assert.ok(list.browse.rows.every(row => row.state === 'reviewed'), 'none joins the list');
+      type('');
+      assert.deepEqual(shown().map(row => row.href), reviewed.map(hrefOf), 'the box cleared: the Reviewed list, in its order');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
+
+test('R4 (CU): a server search\'s answer is drawn under a header that claims no sort; the box cleared, the list\'s sort is shown again (CU-r1-0-3)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await withListPage(pagedServer(listRowsOf(260)), async ({ table, type }) => {
+    const saved = app.state.listView;
+    try {
+      app.state.listView = { state: '', sort: 'title' };
+      app.state.routeSerial = 41;
+      await app.showList('documents', 41);
+      const pressed = () => dom(table.innerHTML).all('button.sort-button[aria-pressed="true"]').map(button => button.attr('aria-label'));
+      assert.deepEqual(pressed(), ['Document, sorted ascending']);
+      type('polyp');
+      t.mock.timers.tick(app.SEARCH_PAUSE_MS);
+      await settle(() => app.state.list.found?.query === 'polyp');
+      assert.ok(table.innerHTML.startsWith(app.LIST_HEADER), 'the search\'s own order, newest first: no column claims a sort');
+      assert.deepEqual(pressed(), []);
+      type('');
+      assert.deepEqual(pressed(), ['Document, sorted ascending'], 'the list\'s rows again, under its sort');
+    } finally {
+      app.state.listView = saved;
+    }
+  });
+});
+
+test('R4 (CU): an Overview tile opens Documents at its own status and View all at every status, never at one chosen earlier (CU-r1-0-7)', async () => {
+  const rows = listRowsOf(11);  // 5 reviewed, 6 ready
+  const counts = { processing: 0, stopped: 0, failed: 0, awaiting_answer: 0, needs_review: 0, ready: 6, reviewed: 5, no_codes: 0, earlier: 0 };
+  await withListPage(pagedServer(rows), async ({ calls, table }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    try {
+      Object.assign(app.state, { listView: { state: 'failed', sort: 'title' }, route: { name: 'workspace' } });  // chosen earlier
+      const tiles = dom(app.stateTiles(counts));
+      clickOn(tiles.one('button.state-tile[data-tile="reviewed"]'));
+      assert.deepEqual(app.state.listView, { state: 'reviewed', sort: 'title' }, 'the tile\'s own status; the sort kept');
+      assert.equal(global.location.hash, 'documents', 'this tab goes to Documents (CU-r2-0-3)');
+      assert.equal(calls.length, 0, 'nothing asked until the address changes');
+      global.location.hash = '#documents';
+      app.route();
+      await settle(() => table.rows.length > 0);
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=reviewed&sort=title']);
+      assert.ok(table.rows.length && table.rows.every(row => /Reviewed/.test(row.textContent)), 'the rows the tile counted');
+      Object.assign(app.state, { listView: { state: 'failed', sort: 'title' }, route: { name: 'workspace' } });
+      clickOn(tiles.one('a.state-tile[data-tile="ready"]'));
+      assert.deepEqual(app.state.listView, { state: 'failed', sort: 'title' }, 'a queue tile opens the queue, choosing nothing here');
+      clickOn(dom(app.overviewView()).one('.list-card a[href="#documents"]'));
+      assert.deepEqual(app.state.listView, { state: '', sort: 'title' }, 'View all: every status');
+      // View all opened in another tab or window (a key held) leaves this page's own list as it was; the tile, a
+      // button, opens nothing elsewhere - a key held, it opens its status here (CU-r2-0-3)
+      const viewAll = dom(app.overviewView()).one('.list-card a[href="#documents"]');
+      for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+        Object.assign(app.state, { listView: { state: 'failed', sort: 'title' }, route: { name: 'workspace' } });
+        clickOn(viewAll, { [key]: true });
+        assert.deepEqual(app.state.listView, { state: 'failed', sort: 'title' }, `View all, ${key}`);
+        global.location.hash = '#workspace';
+        clickOn(tiles.one('button.state-tile[data-tile="reviewed"]'), { [key]: true });
+        assert.deepEqual([app.state.listView, global.location.hash], [{ state: 'reviewed', sort: 'title' }, 'documents'], `the tile, ${key}`);
+      }
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});
+
+test('R4 (CU): choosing a status or a sort keeps the focus on the control used through the route\'s redraw and the first page\'s, and keeps the words typed (CU-r1-0-5, CU-r1-1-2)', async () => {
+  await withListPage(pagedServer(listRowsOf(12)), async ({ calls, table, search, element, shown }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    const body = { id: '', dataset: {} };
+    const focused = [];
+    // a control of the page: focus() gives it the focus, as a browser does, and is recorded
+    const control = (id, extra = {}) => fakeElement({ id, ...extra, focus(options) { focused.push([this, options]); global.document.activeElement = this; } });
+    let filter = control('stateFilter');
+    let buttons = new Map();
+    const drawButtons = html => {
+      const held = [...buttons.values()].includes(global.document.activeElement);
+      buttons = new Map(dom(html).all('button.sort-button').map(button => [button.attr('data-sort'),
+        control('', { dataset: { sort: button.attr('data-sort') }, closest: wanted => (wanted === '#documentsTable' ? table : null) })]));
+      if (held) global.document.activeElement = body;  // the element that held the focus is gone
+    };
+    // #documentsTable drawn again: its header's buttons are new elements
+    const tableHtml = Object.getOwnPropertyDescriptor(table, 'innerHTML');
+    Object.defineProperty(table, 'innerHTML', { get: tableHtml.get, set(value) { tableHtml.set.call(this, value); drawButtons(value); }, configurable: true });
+    // #main drawn again (the route): the toolbar is new - its select, its empty search box - and the focus is lost
+    Object.defineProperty(element('#main'), 'innerHTML', { get: () => '', configurable: true,
+      set(value) { filter = control('stateFilter'); search.value = ''; global.document.activeElement = body; drawButtons(value); } });
+    const find = global.document.querySelector;
+    global.document.querySelector = selector => {
+      if (selector === '#stateFilter') return filter;
+      const sorted = /^#documentsTable \[data-sort="(\w+)"\]$/.exec(selector);
+      return sorted ? buttons.get(sorted[1]) || null : find(selector);
+    };
+    try {
+      global.location.hash = '#documents';
+      Object.assign(app.state, { listView: { state: '', sort: '-uploaded' }, route: { name: 'documents' } });
+      search.value = 'polyp';
+      // the status filter, by keyboard (an arrow key changes a closed select): the focus is back on the new select
+      global.document.activeElement = filter;
+      const first = filter;
+      app.onInput({ target: { id: 'stateFilter', value: 'reviewed', matches: () => false } });
+      assert.notEqual(filter, first, 'the route drew a new select');
+      assert.equal(global.document.activeElement, filter, 'the new select has the focus at once');
+      assert.equal(search.value, 'polyp', 'the words typed stay in the box');
+      await settle(() => app.state.list?.loaded && !app.state.list.loading);
+      assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=documents&state=reviewed']);
+      assert.equal(global.document.activeElement, filter, 'and still once the first page is drawn');
+      assert.deepEqual(shown().map(row => row.href), listRowsOf(12).filter(row => row.state === 'reviewed' && /polyp/.test(row.title)).map(hrefOf),
+        'the words and the status, both applied');
+      // a column's sort button, by keyboard: the same column's button drawn in its place takes the focus, after the route
+      // and again after the first page (whose table draws the header again)
+      const pressed = buttons.get('title');
+      global.document.activeElement = pressed;
+      focused.length = 0;
+      app.onClick({ target: { closest: wanted => (wanted === '[data-sort]' ? pressed : null) } });
+      assert.equal(global.document.activeElement?.dataset?.sort, 'title', 'after the route');
+      assert.notEqual(global.document.activeElement, pressed);
+      await settle(() => calls.length >= 2 && app.state.list?.loaded && !app.state.list.loading);
+      assert.equal(calls[1].url, '/api/encounters?list=documents&state=reviewed&sort=title');
+      assert.equal(global.document.activeElement, buttons.get('title'), 'the title button of the table drawn last');
+      assert.equal(focused.length, 2, 'given twice: after the route and after the first page');
+      assert.ok(focused.every(([button, options]) => button.dataset.sort === 'title' && options?.preventScroll === true));
+      assert.equal(search.value, 'polyp');
+      // a control the redraw did not draw again (the address moved meanwhile) takes nothing, and throws nothing
+      global.location.hash = '#workspace';
+      global.document.activeElement = filter;
+      const missing = global.document.querySelector;
+      global.document.querySelector = selector => (selector === '#stateFilter' ? null : missing(selector));
+      assert.doesNotThrow(() => app.onInput({ target: { id: 'stateFilter', value: 'ready', matches: () => false } }));
+      assert.equal(app.state.listView.state, 'ready');
+      global.document.querySelector = missing;
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+  // the list's count is announced when it changes (CORE-UX-DESIGN.md section 0, rule 5)
+  assert.equal(dom(app.documentsView('documents')).one('#listDescription').attr('role'), 'status');
+});
+
+test('R4 (CU): above LOCAL_SEARCH_MAX a sort chosen with words in the box keeps the focus in the list\'s controls: its button through the first page, then the search box once the search\'s answer draws a header with no sort (CU-r1-0-5, CU-r1-0-3)', async () => {
+  await withListPage(pagedServer(listRowsOf(260)), async ({ calls, table, search, element }) => {
+    const saved = { listView: app.state.listView, route: app.state.route };
+    const body = { id: '', dataset: {} };
+    const focus = function (options) { global.document.activeElement = this; this.focusedWith = options; };
+    let buttons = new Map();
+    const drawButtons = html => {
+      const held = [...buttons.values()].includes(global.document.activeElement);
+      buttons = new Map(dom(html).all('button.sort-button').map(button => [button.attr('data-sort'),
+        fakeElement({ dataset: { sort: button.attr('data-sort') }, focus, closest: wanted => (wanted === '#documentsTable' ? table : null) })]));
+      if (held) global.document.activeElement = body;
+    };
+    const tableHtml = Object.getOwnPropertyDescriptor(table, 'innerHTML');
+    Object.defineProperty(table, 'innerHTML', { get: tableHtml.get, set(value) { tableHtml.set.call(this, value); drawButtons(value); }, configurable: true });
+    Object.defineProperty(element('#main'), 'innerHTML', { get: () => '', configurable: true,
+      set(value) { search.value = ''; global.document.activeElement = body; drawButtons(value); } });
+    search.focus = focus;
+    const find = global.document.querySelector;
+    global.document.querySelector = selector => {
+      const sorted = /^#documentsTable \[data-sort="(\w+)"\]$/.exec(selector);
+      return sorted ? buttons.get(sorted[1]) || null : find(selector);
+    };
+    try {
+      global.location.hash = '#documents';
+      Object.assign(app.state, { listView: { state: '', sort: '-uploaded' }, route: { name: 'documents' } });
+      app.state.routeSerial = 42;
+      await app.showList('documents', 42);
+      search.value = 'polyp';
+      const pressed = buttons.get('title');
+      global.document.activeElement = pressed;
+      app.onClick({ target: { closest: wanted => (wanted === '[data-sort]' ? pressed : null) } });
+      await settle(() => app.state.list?.loaded && !app.state.list.loading);
+      assert.equal(app.state.list.local, false, 'above LOCAL_SEARCH_MAX: the server searches');
+      assert.equal(global.document.activeElement, buttons.get('title'), 'the title button of the first page');
+      await new Promise(resolve => setTimeout(resolve, app.SEARCH_PAUSE_MS + 50));
+      await settle(() => app.state.list?.found?.query === 'polyp');
+      assert.ok(calls.some(call => call.url === '/api/encounters/search'), 'the words kept are searched');
+      assert.equal(buttons.size, 0, 'the search\'s answer, newest first, has no sort button');
+      assert.equal(global.document.activeElement, search, 'the focus is the search box\'s, whose words the list shows');
+      assert.equal(search.focusedWith?.preventScroll, true);
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
+});
+
+// app.js's own boot (its last line, run as a browser runs it) on a page of fake elements at `hash`, in a fresh context:
+// the shell's session carried, every fetch recorded and left unanswered, timers inert; `readyState` is the document's
+// while the script runs ('interactive' while deferred scripts run, before DOMContentLoaded).
+function bootPage(hash, readyState) {
+  const asked = [];
+  const listeners = [];
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, fakeElement({ id, innerHTML: '', style: {}, getAttribute: () => null, removeEventListener() {}, contains: () => false,
+      closest: () => null, querySelector: () => null, querySelectorAll: () => [], append() {}, appendChild() {}, insertBefore() {}, replaceChildren() {}, remove() {} }));
+    return elements.get(id);
+  };
+  const body = Object.assign(element('body'), { dataset: { sessionJson: JSON.stringify(fixture('session.json')), session: 's1', idleSeconds: '900', capSeconds: '43200', warningSeconds: '120' } });
+  const document = { readyState, cookie: '', title: '', hidden: false, activeElement: null, documentElement: { dataset: {} }, body,
+    querySelector: selector => (/^#[\w-]+$/.test(selector) ? element(selector.slice(1)) : null), querySelectorAll: () => [],
+    addEventListener: (type, fn, options) => listeners.push({ type, fn, options }), removeEventListener() {}, createElement: () => element(`made-${elements.size}`) };
+  const location = { hash, pathname: '/', protocol: 'https:', href: `https://page.invalid/${hash}`, assign() {}, reload() {} };
+  const window = { location, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }), scrollTo() {}, scrollY: 0 };
+  const context = vm.createContext({ module: { exports: {} }, window, document, location, navigator: {}, URL, Blob, crypto: globalThis.crypto, TextEncoder,
+    console, queueMicrotask, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    fetch: url => { asked.push(url); return new Promise(() => {}); } });
+  vm.runInContext(fs.readFileSync(BUNDLE, 'utf8'), context, { filename: BUNDLE });
+  const loaded = () => listeners.filter(item => item.type === 'DOMContentLoaded').forEach(item => item.fn());
+  return { asked, listeners, document, registry: window.CPTStudio, loaded, lists: () => asked.filter(url => url.startsWith('/api/encounters')) };
+}
+
+test('R4 (CU): a page loaded at a view the billing script registers draws that view first, asking for no list it never shows (CU-r1-0-4)', () => {
+  // the template's order this rests on: app.js then billing.js, both deferred, so both have run before DOMContentLoaded
+  const shell = fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8');
+  assert.match(shell, /<script defer src="\{% static 'studio\/app\.js' %\}"><\/script>\n\s*<script defer src="\{% static 'studio\/billing\.js' %\}"><\/script>/);
+  const page = bootPage('#billing', 'interactive');
+  assert.equal(typeof page.registry?.registerView, 'function', 'the registry, before the second script runs');
+  assert.deepEqual(page.lists(), [], 'no list asked while the deferred scripts run');
+  assert.equal(page.document.title, '', 'nothing routed yet');
+  assert.deepEqual(page.listeners.filter(item => item.type === 'DOMContentLoaded').map(item => JSON.stringify(item.options)), ['{"once":true}']);
+  const drawn = [];
+  assert.equal(page.registry.registerView('billing', { title: 'Billing', render: place => drawn.push(place?.id) }), true);
+  page.loaded();
+  assert.equal(page.document.title, 'Billing · CPT Studio');
+  assert.deepEqual(drawn, ['billing'], 'drawn once');
+  assert.deepEqual(page.lists(), [], 'no list read the member never sees');
+  // billing off (no view registered): the address falls back to the Overview, as release 3's, with its two reads
+  const off = bootPage('#billing', 'interactive');
+  off.loaded();
+  assert.equal(off.document.title, 'Overview · CPT Studio');
+  assert.deepEqual(off.lists(), ['/api/encounters?list=recent', '/api/encounters?list=finished']);
+  // a script run once the page has loaded routes at once
+  const late = bootPage('#documents', 'complete');
+  assert.equal(late.document.title, 'Documents · CPT Studio');
+  assert.deepEqual(late.lists(), ['/api/encounters?list=documents']);
+});
+
+// --- release 4, lane CU's round 2 repair -------------------------------------------------------------------------------
+
+// The session a page read earlier (`stale`: a document still processing, none ready or reviewed) and the one the
+// server answers now (`fresh`: the list fixture's own documents by state - the review finished, a colleague approved),
+// each with J7's counts.states, which the contract file lists once lane SV serves them
+function twoSessions() {
+  const rows = fixture('encounters.json').encounters;
+  const fresh = fixture('session.json');
+  fresh.counts = { ...fresh.counts, states: Object.fromEntries(Object.keys(app.STATE_LABELS).map(state => [state, rows.filter(row => row.state === state).length])) };
+  const stale = clone(fresh);
+  stale.counts.states = { ...fresh.counts.states, processing: fresh.counts.states.processing + 2, ready: 0, reviewed: 0 };
+  return { stale, fresh };
+}
+
+test('R4 (CU): the Overview\'s tiles and the queue\'s group totals are the session read with their list, never one read earlier; the first route reads none (CU-r2-0-0)', async () => {
+  const rows = fixture('encounters.json').encounters;
+  const { stale, fresh } = twoSessions();
+  assert.notDeepEqual(stale.counts.states, fresh.counts.states);
+  const server = (method, url) => (url === '/api/session' ? { status: 200, body: fresh } : pagedServer(rows)(method, url));
+  const byState = state => rows.filter(row => row.state === state).length;
+  for (const name of ['workspace', 'queue']) {
+    await withListPage(server, async ({ calls, table, element }) => {
+      const saved = { route: app.state.route };
+      try {
+        Object.assign(app.state, { session: stale, sessionReadAt: Date.now(), route: { name }, routeSerial: 61 });
+        await app.showList(name, 61);
+        await settle(() => app.state.list?.loaded);
+        assert.deepEqual(calls.filter(call => call.url === '/api/session').map(call => call.headers[app.POLL_HEADER] ?? null), [null],
+          `${name}: the session read once, with the list (the member's own view)`);
+        assert.deepEqual(app.state.session.counts.states, fresh.counts.states, name);
+        if (name === 'workspace') {
+          const tiles = dom(element('#stateTiles').innerHTML).all('.state-tile').map(tile => [tile.attr('data-tile'), tile.one('strong').text]);
+          assert.deepEqual(tiles, ['awaiting_answer', 'needs_review', 'ready', 'reviewed'].map(state => [state, String(byState(state))]),
+            'the tiles say the documents the list itself lists');
+        } else {
+          // no group total that the rows drawn under it contradict
+          const groups = dom(table.innerHTML).all('section.queue-group').map(group => [group.attr('data-group'), group.one('.small-badge')?.text,
+            group.all('a.document-row').length]);
+          assert.deepEqual(groups, ['awaiting_answer', 'needs_review', 'ready'].map(state => [state, String(byState(state)), byState(state)]));
+        }
+      } finally {
+        Object.assign(app.state, saved);
+      }
+    });
+  }
+  // the first route draws from the session the shell carried, as release 3's did (R2-17): none is read
+  await withListPage(server, async ({ calls }) => {
+    Object.assign(app.state, { session: fresh, sessionReadAt: Date.now(), route: { name: 'workspace' }, routeSerial: 1 });
+    await app.showList('workspace', 1);
+    await settle(() => calls.length >= 2);
+    assert.deepEqual(calls.map(call => call.url), ['/api/encounters?list=recent', app.FINISHED_URL]);
+  });
+});
+
+test('R4 (CU): a read of the document that ends its coding review reads the session once, as a poll, and tells the billing script; a read still running, or one after the end, reads none (CU-r2-0-0)', async () => {
+  const reading = fixture('encounter-reading.json');
+  // the same document, its coding review finished: the viewer's part as it was, so only the review is drawn again
+  const done = { ...clone(fixture('encounter-ready.json')), id: reading.id, document: clone(reading.document) };
+  const address = `/api/encounters/${reading.id}`;
+  assert.deepEqual([app.isBusy(reading), app.isBusy(done)], [true, false]);
+  for (const [what, before, after, poll, reads] of [['a poll that sees it end', reading, done, true, 1], ['a refresh that sees it end', reading, done, false, 1],
+    ['a poll while it runs', reading, reading, true, 0], ['a read after it ended', done, done, false, 0]]) {
+    await withSignedInPage({ answers: [{ match: (method, url) => method === 'GET' && url === address, status: 200, body: clone(after) },
+      { match: (method, url) => method === 'GET' && url === '/api/session', status: 200, body: twoSessions().fresh }] }, async ({ calls }) => {
+      const saved = app.state.sessionListeners;
+      const told = [];
+      try {
+        Object.assign(app.state, { session: twoSessions().stale, sessionReadAt: Date.now(), doc: clone(before), route: { name: 'doc', id: reading.id },
+          routeSerial: 71, docKey: app.renderKey(before), viewerKey: app.viewerKey(before), sessionListeners: [session => told.push(session)] });
+        await app.loadDocument(reading.id, 71, true, poll);
+        await settle(() => calls.filter(call => call.url === '/api/session').length >= reads && told.length >= reads);
+        assert.deepEqual(calls.filter(call => call.url === '/api/session').map(call => call.headers[app.POLL_HEADER] ?? null), Array(reads).fill('1'),
+          `${what}: ${reads ? 'the session read once, as a poll (no one\'s activity)' : 'no session read'}`);
+        assert.equal(told.length, reads, `${what}: the billing script told the session read`);
+        if (reads) assert.deepEqual(app.state.session.counts, twoSessions().fresh.counts, `${what}: the counts the server gives now`);
+      } finally {
+        app.state.sessionListeners = saved;
+      }
+    });
+  }
+});
+
+test('R4 (CU): a registered view whose render fails in the promise it returns says so in its own place, while that place is still the one shown (CU-r2-0-2)', async () => {
+  await withPage({}, async () => {
+    // #main as a browser's: each view drawn into it is a new place
+    const main = fakeElement();
+    let shown = null;
+    Object.defineProperty(main, 'innerHTML', { configurable: true, get: () => '',
+      set: value => { const id = /id="([\w-]+)"/.exec(value)?.[1]; shown = id ? fakeElement({ id, innerHTML: '' }) : null; } });
+    global.document.querySelector = selector => (selector === '#main' ? main : shown && selector === `#${shown.id}` ? shown : null);
+    const saved = { views: app.state.views, route: app.state.route };
+    const unhandled = [];
+    const record = reason => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    const SAID = '<p class="empty-state">Billing could not be shown. Reload the page and try again.</p>';
+    try {
+      app.state.views = new Map();
+      const view = render => ({ title: 'Billing', render: place => { place.innerHTML = 'Loading billing…'; return render(); } });
+      // a render whose promise rejects, and one that throws after an await, as lane CB's asynchronous render can
+      for (const [name, render] of [['rejected', () => Promise.reject(new Error('an unexpected answer'))],
+        ['thrown', async () => { await null; throw new TypeError('Cannot convert object to primitive value'); }]]) {
+        app.state.views.set(name, view(render));
+        app.showView(name);
+        const place = shown;
+        await settle(() => false);
+        assert.equal(place.innerHTML, SAID, name);
+      }
+      // one that resolves keeps its own drawing
+      app.state.views.set('fine', { title: 'Billing', render: async place => { place.innerHTML = 'Drawn.'; } });
+      app.showView('fine');
+      const fine = shown;
+      await settle(() => false);
+      assert.equal(fine.innerHTML, 'Drawn.');
+      // a promise that rejects once its place is gone - another view drawn, or the same one drawn again - draws nothing
+      const pending = [];
+      app.state.views.set('late', view(() => new Promise((resolve, reject) => { pending.push(reject); })));
+      for (const next of ['fine', 'late']) {
+        app.showView('late');
+        const left = shown;
+        app.showView(next);
+        const now = shown;
+        const before = now.innerHTML;
+        pending.shift()(new Error('late'));
+        await settle(() => false);
+        assert.deepEqual([left.innerHTML, now.innerHTML], ['Loading billing…', before], `then ${next}: nothing drawn into a place left, nor the one shown`);
+      }
+      assert.deepEqual(unhandled, [], 'no rejection goes unhandled');
+    } finally {
+      process.off('unhandledRejection', record);
+      Object.assign(app.state, saved);
+    }
+  });
+});
+
+test('R4 (CU): the record bundle, once made, is said ready and its button waits a moment, as a PDF\'s option does; a second press or a double click makes no second bundle (CU-r2-0-4)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${ready.id}`;
+  const name = `cpt-studio-document-${ready.id}.zip`;
+  const zip = () => ({ match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="${name}"` } });
+  const read = () => ({ match: (method, url) => method === 'GET' && url === address, status: 200, body: ready });
+  const refused = () => ({ match: (method, url) => url === `${address}/bundle`, status: 429, body: { error: 'rate_limited', retry_after: 300 } });
+  const open = (element, serial) => {
+    Object.assign(app.state, { session, doc: ready, route: { name: 'doc', id: ready.id }, routeSerial: serial, docKey: '', viewerKey: app.viewerKey(ready) });
+    click('[data-action]', { action: 'export' });
+    return element('#exportDialog [data-action="bundle"]');
+  };
+  await withPage({ answers: [zip(), read(), zip(), read()] }, async ({ calls, element }) => {
+    const bundles = () => calls.filter(call => call.url === `${address}/bundle`).length;
+    const bundle = open(element, 611);
+    await app.downloadBundle(bundle);
+    assert.deepEqual([bundles(), calls.filter(call => call.download).map(call => call.filename)], [1, [name]]);
+    assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading ${name}.`, 'said ready, as a PDF is');
+    assert.equal(bundle.disabled, true, 'its button waits a moment, as a PDF\'s option just made');
+    assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, , disabled]) => [kind, disabled]), [['draft', false], ['approved', true]],
+      'a bundle just made holds no PDF option');
+    // a second press, and a double click's second click, make nothing meanwhile
+    assert.equal(app.downloadBundle(bundle), undefined);
+    press('[data-action]', { action: 'bundle' }, 1);
+    press('[data-action]', { action: 'bundle' }, 2);
+    await settle(() => false);
+    assert.equal(bundles(), 1, 'one bundle for one gesture');
+    // the hold ends once MADE_HOLD_MS have passed and the page has read the document again
+    await settle(() => calls.some(call => call.url === address));
+    assert.equal(bundle.disabled, true, 'the read alone does not end it');
+    t.mock.timers.tick(app.MADE_HOLD_MS);
+    assert.equal(bundle.disabled, false, 'offered again');
+    assert.equal(element('#exportStatus').textContent, `Your record bundle is ready. Downloading ${name}.`, 'the status keeps saying it');
+    await app.downloadBundle(bundle);
+    assert.equal(bundles(), 2, 'a later press makes another');
+  });
+  // a refusal holds nothing, and a double click's second click after it is no choice of its own, as for a PDF
+  await withPage({ answers: [refused(), zip(), read()] }, async ({ calls, element }) => {
+    const bundles = () => calls.filter(call => call.url === `${address}/bundle`).length;
+    const bundle = open(element, 612);
+    press('[data-action]', { action: 'bundle' }, 1);
+    await settle(() => element('#exportError').hidden === false);
+    assert.equal(element('#exportError').textContent, 'Too many requests in a short time. Wait 5 minutes and try again.');
+    assert.equal(bundle.disabled, false, 'refused: offered again at once');
+    press('[data-action]', { action: 'bundle' }, 2);
+    await settle(() => false);
+    assert.equal(bundles(), 1, 'the double click\'s second click asks nothing');
+    press('[data-action]', { action: 'bundle' }, 1);
+    await settle(() => calls.some(call => call.download));
+    assert.equal(bundles(), 2, 'a press of its own asks again');
+  });
+  // made while the dialog shows another document: that dialog says its own, and its bundle is not held
+  await withPage({ answers: [zip(), read()] }, async ({ calls, element }) => {
+    const holds = holdReads(`${address}/bundle`);
+    const bundle = open(element, 613);
+    const running = app.downloadBundle(bundle);
+    await settle(() => holds.length === 1);
+    const other = fixture('encounter-reviewed.json');
+    Object.assign(app.state, { doc: other, route: { name: 'doc', id: other.id }, docKey: '', viewerKey: app.viewerKey(other) });
+    click('[data-action]', { action: 'export' });
+    holds[0]();
+    await running;
+    assert.deepEqual(calls.filter(call => call.download).map(call => call.filename), [name], 'the first document\'s bundle');
+    assert.equal(element('#exportStatus').textContent, app.exportStatusText(other), 'the other document\'s dialog says its own');
+    assert.equal(bundle.disabled, false, 'and its bundle is not held by another\'s');
+  });
+});
+
+test('R4 (CU): the record bundle\'s button, disabled while it is made, gets the focus back when nothing else holds it - refused at once, made once its wait ends - in its own open dialog only (CU-r2-1-1)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const session = fixture('session.json');
+  const ready = fixture('encounter-ready.json');
+  const address = `/api/encounters/${ready.id}`;
+  const zip = { match: (method, url) => url === `${address}/bundle`, status: 200, body: {}, headers: { 'content-disposition': `attachment; filename="cpt-studio-document-${ready.id}.zip"` } };
+  const refused = { match: (method, url) => url === `${address}/bundle`, status: 429, body: { error: 'rate_limited', retry_after: 300 } };
+  const read = () => ({ match: (method, url) => method === 'GET' && /^\/api\/encounters\/[^/]+$/.test(url), status: 200, body: ready });
+  for (const [what, answer, meanwhile, answered, released] of [['refused', refused, null, 'bundle', 'bundle'], ['made', zip, null, 'body', 'bundle'],
+    ['made, the dialog closed meanwhile', zip, 'closed', 'opener', 'opener'], ['made, the dialog opened again on another document', zip, 'other', 'closer', 'closer'],
+    ['refused, another document\'s dialog open and the focus lost there', refused, 'other, lost', 'body', 'body']]) {
+    await withPage({ answers: [answer, read(), read()] }, async ({ element }) => {
+      const dialog = element('#exportDialog');
+      const bundle = element('#exportDialog [data-action="bundle"]');
+      // where the browser puts the focus: the opener once a modal dialog closes, the first control once it opens
+      const named = { body: global.document.body, bundle, opener: fakeElement(), closer: fakeElement() };
+      // a button as Chromium's: disabled, it cannot hold the focus, which goes to the body; in a closed dialog it takes none
+      let disabled = false;
+      bundle.focus = function focus() { if (dialog.open) global.document.activeElement = this; };
+      Object.defineProperty(bundle, 'disabled', { configurable: true, get: () => disabled,
+        set(value) { disabled = Boolean(value); if (disabled && global.document.activeElement === bundle) global.document.activeElement = global.document.body; } });
+      Object.assign(app.state, { session, doc: ready, route: { name: 'doc', id: ready.id }, routeSerial: 621, docKey: '', viewerKey: app.viewerKey(ready) });
+      click('[data-action]', { action: 'export' });
+      const holds = holdReads(`${address}/bundle`);
+      bundle.focus();
+      const running = app.downloadBundle(bundle);
+      await settle(() => holds.length === 1);
+      assert.equal(global.document.activeElement, global.document.body, `${what}: disabled while it is made, it lost the focus`);
+      if (meanwhile) {
+        dialog.close();  // Escape
+        global.document.activeElement = named.opener;
+      }
+      if (meanwhile?.startsWith('other')) {
+        const other = fixture('encounter-reviewed.json');
+        Object.assign(app.state, { doc: other, route: { name: 'doc', id: other.id }, docKey: '', viewerKey: app.viewerKey(other) });
+        click('[data-action]', { action: 'export' });
+        global.document.activeElement = meanwhile === 'other' ? named.closer : global.document.body;
+      }
+      holds[0]();
+      await running;
+      assert.equal(global.document.activeElement, named[answered], `${what}: once answered, ${answered}`);
+      t.mock.timers.tick(app.MADE_HOLD_MS);
+      await settle(() => false);
+      assert.equal(global.document.activeElement, named[released], `${what}: once its wait has ended, ${released}`);
+      assert.equal(bundle.disabled, false, `${what}: offered again`);
+    });
+  }
+});
+
+// app.js's own boot (as bootPage) on a phone-width page whose elements record their listeners: the shell's .main-shell
+// and .brand answer their class selectors, and a control in the inert part of the page can take neither the focus nor
+// an event, as in a browser (the menu button and #main are in .main-shell; CU-r3-1-0)
+function bootDrawerPage() {
+  const heard = new Map();
+  const listen = key => (type, fn) => heard.set(`${key} ${type}`, [...(heard.get(`${key} ${type}`) || []), fn]);
+  const SHELL = new Set(['menuButton', 'main']);
+  const fire = (name, event = {}) => {
+    assert.ok(heard.has(name), `the page listens for ${name}`);
+    assert.ok(!(SHELL.has(name.split(' ')[0]) && inert()), `${name}: the inert part of the page takes no event`);
+    for (const fn of heard.get(name)) fn(event);
+  };
+  const elements = new Map();
+  const make = (key, extra = {}) => fakeElement({ id: key, innerHTML: '', style: {}, getAttribute: () => null, removeEventListener() {}, contains: () => false,
+    closest: () => null, querySelector: () => null, querySelectorAll: () => [], append() {}, appendChild() {}, insertBefore() {}, replaceChildren() {}, remove() {},
+    addEventListener: listen(key), ...extra });
+  const element = key => {
+    if (!elements.has(key)) elements.set(key, make(key));
+    return elements.get(key);
+  };
+  const shell = element('.main-shell');
+  const inert = () => Object.hasOwn(shell.attributes, 'inert');
+  const document = { readyState: 'complete', cookie: '', title: '', hidden: false, activeElement: null, documentElement: { dataset: {} },
+    querySelector: selector => (/^(?:#[\w-]+|\.main-shell|\.brand)$/.test(selector) ? element(selector.replace(/^#/, '')) : null), querySelectorAll: () => [],
+    addEventListener: listen('document'), removeEventListener() {}, createElement: () => make(`made-${elements.size}`) };
+  document.body = Object.assign(element('body'), { dataset: { sessionJson: JSON.stringify(fixture('session.json')), session: 's1', idleSeconds: '900', capSeconds: '43200', warningSeconds: '120' } });
+  element('menuButton').focus = function focus() { if (!inert()) document.activeElement = this; };
+  element('.brand').focus = function focus() { document.activeElement = this; };
+  element('main').focus = function focus() { if (!inert()) document.activeElement = this; };
+  const location = { hash: '#documents', pathname: '/', protocol: 'https:', href: 'https://page.invalid/#documents', assign() {}, reload() {} };
+  const media = query => ({ matches: query === app.NARROW, addEventListener: listen(`media ${query}`) });
+  const window = { location, addEventListener: listen('window'), removeEventListener() {}, matchMedia: media, scrollTo() {}, scrollY: 0 };
+  const context = vm.createContext({ module: { exports: {} }, window, document, location, navigator: {}, URL, Blob, crypto: globalThis.crypto, TextEncoder,
+    console, queueMicrotask, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, fetch: () => new Promise(() => {}) });
+  vm.runInContext(fs.readFileSync(BUNDLE, 'utf8'), context, { filename: BUNDLE });
+  return { fire, element, document, inert, location };
+}
+
+test('R4 (CU): the open phone drawer holds the focus - the rest of the page is inert - and every way it closes makes the page live again, the focus back on the menu button (CU-r2-1-4)', () => {
+  const page = bootDrawerPage();
+  const { fire, element, document } = page;
+  const open = () => {
+    fire('menuButton click');
+    assert.equal(element('sidebar').classList.contains('open'), true, 'the drawer is open');
+    assert.equal(page.inert(), true, 'the view and the top bar under it take no focus');
+    assert.deepEqual([element('sidebar').inert, document.activeElement], [false, element('.brand')], 'the drawer takes it');
+  };
+  assert.equal(page.inert(), false, 'closed at first: the page is live');
+  for (const [how, close] of [['Escape', () => fire('document keydown', { key: 'Escape' })], ['the backdrop', () => fire('sidebarBackdrop click')],
+    ['a link in it (the route)', () => fire('window hashchange')], ['a window widened past the phone width', () => fire(`media ${app.NARROW} change`)],
+    ['its own close button (CU-r3-1-0)', () => fire('closeNavigation click')]]) {
+    open();
+    close();
+    assert.equal(element('sidebar').classList.contains('open'), false, how);
+    assert.equal(page.inert(), false, `${how}: the page is live again`);
+    assert.equal(document.activeElement, element('menuButton'), `${how}: the focus back on the menu button`);
+  }
+  // the menu button is in the part made inert, under the open drawer: a browser gives it no click, so it does not close
+  // the drawer - the drawer's own close button does (CU-r3-1-0)
+  open();
+  assert.throws(() => fire('menuButton click'), /the inert part of the page takes no event/);
+  assert.equal(element('sidebar').classList.contains('open'), true, 'still open');
+  fire('closeNavigation click');
+  assert.equal(page.inert(), false, 'closed by its own button: live');
+});
+
+test('R4 (CU): the export dialog that offers the record bundle never says nothing can be downloaded - a coding review failed after an earlier PDF, an earlier document with a release 1 file (CU-r3-0-0)', async () => {
+  // #exportStatus says what can be downloaded (CORE-UX-DESIGN.md section 8) and the dialog always offers the record
+  // bundle (C35): where the readiness allows no report, the status says the bundle can be downloaded, the blocker after it
+  const session = fixture('session.json');
+  const failed = fixture('encounter-failed.json');
+  const pdf = { id: 'f7100000-0000-4000-8000-0000000000c9', kind: 'draft', fmt: 'pdf', filename: 'CPT-Studio-draft-r1-20261120T065500.pdf',
+    generated_at: '2026-11-20T06:55:00Z', download_url: '/api/reports/f7100000-0000-4000-8000-0000000000c9/download', current: false };
+  const after = { ...clone(failed), round: { ...clone(failed.round), number: 2, trigger: 'answers' }, reports: [pdf] };
+  const earlier = { ...fixture('encounter-earlier.json'), reports: [{ ...pdf, id: 'fb100000-0000-4000-8000-0000000000c9', fmt: 'txt',
+    filename: 'CPT-Studio-draft-r1-20261101T095000.txt', download_url: '/api/reports/fb100000-0000-4000-8000-0000000000c9/download' }] };
+  let serial = 990;
+  for (const doc of [after, earlier]) {
+    await withPage({}, async ({ element }) => {
+      serial += 1;
+      Object.assign(app.state, { session, doc, route: { name: 'doc', id: doc.id }, routeSerial: serial, docKey: '', viewerKey: app.viewerKey(doc) });
+      assert.equal(app.exportOffered(doc), true, `${doc.state}: the heading offers the export dialog`);
+      click('[data-action]', { action: 'export' });
+      assert.deepEqual(controlsOf(element('#exportOptions').innerHTML).map(([kind, fmt, disabled]) => `${kind} ${fmt} ${disabled ? 'waits' : 'offered'}`),
+        ['draft pdf waits', 'approved pdf waits'], `${doc.state}: no report can be made`);
+      assert.equal(element('#exportDialog [data-action="bundle"]').disabled, false, `${doc.state}: the bundle is offered`);
+      const said = element('#exportStatus').textContent;
+      assert.doesNotMatch(said, /Nothing can be downloaded/, `${doc.state}: ${said}`);
+      assert.equal(said, `No report can be made yet. The record bundle can be downloaded. Before the approved report: ${doc.readiness.blockers.join(' ')}`, doc.state);
+    });
+  }
+  assert.equal(app.exportStatusText({ readiness: { draft: false, approved: false, blockers: [] } }), 'No report can be made yet. The record bundle can be downloaded.');
+  // a document that allows the draft keeps release 3's sentence, as the approved report's does
+  assert.equal(app.exportStatusText(fixture('encounter-ready.json')), 'Draft only: the codes are the coding review\'s, not approvals. Before the approved report: No code has been approved.');
+  assert.equal(app.exportStatusText(fixture('encounter-reviewed.json')), 'At least one code is approved. The approved report lists only approved codes, with who approved them and when.');
+});
+
+test('R4 (CU): the open drawer closes from its own button, from the entry of the view already shown and from the skip link, without leaving the view; another view\'s entry still closes it by its route (CU-r3-1-0)', () => {
+  // the menu button is in the part made inert while the drawer is open (CU-r2-1-4) and a touch screen reader has no
+  // Escape: the drawer itself offers named ways out that keep the view (and with it an answer typed and not sent)
+  const page = bootDrawerPage();
+  const { fire, element, document, location } = page;
+  const isOpen = () => element('sidebar').classList.contains('open');
+  const open = () => {
+    fire('menuButton click');
+    assert.deepEqual([isOpen(), page.inert(), document.activeElement], [true, true, element('.brand')], 'open: the page inert, the drawer focused');
+  };
+  const closed = how => {
+    assert.equal(isOpen(), false, how);
+    assert.equal(page.inert(), false, `${how}: the page is live again`);
+    assert.equal(element('menuButton').attributes['aria-expanded'], 'false', how);
+    assert.equal(element('sidebarBackdrop').hidden, true, how);
+  };
+  // a click the page's own handler hears: closest() answers `found` for the one selector named, as the DOM would
+  const clickOn = (named, found, keys = {}) => {
+    let prevented = false;
+    fire('document click', { target: { closest: selector => (selector === named ? found : null) }, preventDefault() { prevented = true; }, ...keys });
+    return prevented;
+  };
+  const entry = href => ({ getAttribute: name => (name === 'href' ? href : null) });
+  const ENTRY = '#sidebar a';
+  // its own close button
+  open();
+  fire('closeNavigation click');
+  closed('its own close button');
+  assert.equal(document.activeElement, element('menuButton'), 'the focus back on the menu button');
+  // the entry of the view shown: the browser starts no route for it, so the page closes the drawer itself
+  assert.equal(location.hash, '#documents');
+  open();
+  assert.equal(clickOn(ENTRY, entry('#documents')), false, 'the link is followed as the browser follows it');
+  closed('the entry of the view shown');
+  assert.equal(document.activeElement, element('menuButton'), 'the focus back on the menu button');
+  assert.equal(location.hash, '#documents', 'the view kept');
+  // with a key held the browser opens it elsewhere: nothing here changes, as for any other entry
+  open();
+  for (const keys of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+    clickOn(ENTRY, entry('#documents'), keys);
+    assert.equal(isOpen(), true, `${Object.keys(keys)[0]} held: still open`);
+  }
+  fire('document keydown', { key: 'Escape' });
+  closed('Escape');
+  // another view's entry: the click leaves the drawer to the route the browser starts, which closes it
+  open();
+  clickOn(ENTRY, entry('#queue'));
+  assert.equal(isOpen(), true, 'the click itself closes nothing');
+  location.hash = '#queue';
+  fire('window hashchange');
+  closed('another view\'s entry, by its route');
+  location.hash = '#documents';
+  fire('window hashchange');
+  // the skip link: an open drawer covers the content, so it closes, and the content takes the focus
+  open();
+  assert.equal(clickOn('.skip-link', {}), true, 'the page moves the focus itself');
+  closed('the skip link');
+  assert.equal(document.activeElement, element('main'), 'the focus on the content');
+  // with the drawer closed the skip link only moves the focus
+  document.activeElement = null;
+  clickOn('.skip-link', {});
+  closed('the skip link, the drawer closed');
+  assert.equal(document.activeElement, element('main'));
+});
+
+// --- release 4, lane CU's round 4 repair -------------------------------------------------------------------------------
+
+test('R4 (CU): registerView refuses a name the page already holds as an element\'s id - the toast, the navigation, main - so a view never draws into or over it (CU-r4-1-4)', async () => {
+  // every id the shell draws, read from index.html: a browser's getElementById finds each
+  const shell = new Set([...fs.readFileSync(path.join(TEMPLATES, 'index.html'), 'utf8').matchAll(/\sid="([^"{}]+)"/g)].map(match => match[1]));
+  const named = ['toast', 'sidebar', 'main', 'insurance', 'specialty', 'i-coins'];  // ids a view's name may otherwise be
+  for (const id of named) assert.ok(shell.has(id), id);
+  assert.ok(!shell.has('billing') && !shell.has('notices'), 'CONTRACT D\'s view is no id of the shell');
+  await withPage({}, async ({ element }) => {
+    const nav = fakeElement({ inserted: [], insertBefore(node) { this.inserted.push(node.dataset.nav); } });
+    global.document.querySelector = selector => (selector === '#mainNav' ? nav : element(selector));
+    global.document.createElement = () => fakeElement({ dataset: {} });
+    const saved = { views: app.state.views, route: app.state.route };
+    try {
+      const register = (ids, name) => {
+        global.document.getElementById = id => (ids.has(id) ? element(`#${id}`) : null);
+        return app.registry().registerView(name, { title: 'X', render() { throw new Error('not drawn here'); } });
+      };
+      Object.assign(app.state, { views: new Map(), route: { name: 'workspace' } });
+      for (const id of shell) assert.equal(register(shell, id), false, id);
+      assert.deepEqual([...app.state.views.keys()], [], 'no view registered');
+      assert.deepEqual(nav.inserted, [], 'no menu entry');
+      // a name no element holds is a view's: lane CB's billing (CONTRACT D), or any other
+      assert.equal(register(shell, 'billing'), true);
+      assert.equal(register(shell, 'notices'), true);
+      assert.deepEqual(nav.inserted, ['billing', 'notices']);
+      // the control: on a page holding none of those ids, the same names pass every other rule of the registry
+      app.state.views = new Map();
+      for (const id of named) assert.equal(register(new Set(), id), true, id);
+    } finally {
+      Object.assign(app.state, saved);
+    }
+  });
 });
