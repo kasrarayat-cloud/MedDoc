@@ -5248,6 +5248,9 @@ entry.
   ICD-10 on, a line both reads keep ready stays ready only when the list confirms its code for the date, and a line
   the list rejects takes the second check's own valid code under D-R32-5's conditions (session record 2026-12-01,
   below).
+  **Amended 2026-12-01 (D-R32-7, release 3.2 fix 7; the owner's D500, the lead's D502 (2)):** for release 3.2 the facts
+  join the checker's request at the install (`ICD10=checker`) without I9's paired comparison, which does not exist; that
+  residual is recorded with it (session record 2026-12-01, D-R32-7, below).
 - **D-F-5.** Diagnoses are their own list (D1.. the reader's, E1.. the checker's additions) in a new nullable column, never
   inside `codes`. Pointers are kept on each CPT row exactly as written, the primary first, the checker's beside them
   (D-F-32). Nothing is capped or dropped: beyond 12 diagnoses or 4 pointers the page says so and the biller chooses.
@@ -6434,6 +6437,9 @@ constants with the release-3 installer tests and the "installs both features off
 branch after repair round 3's re-merge and BEFORE the revision the paid stands and the final suite are taken on. The
 declaration quotes D458 with its time as D-F-45's confirmation by delegation, beside the plain fact that the live site
 is synthetic-only, and the act's guard (D-X-88 (2)) reads that line.
+**Superseded in part 2026-12-01 (D-R32-7, release 3.2 fix 7; the owner's D500, the lead's D502 (2)):** release 3.2
+installs ICD10 `checker`. "ICD10 is `on`, not `checker`" stays true of release 3, as D-X-154 records what it installed;
+for release 3.2 the hold until I9's report is superseded, its residual recorded (session record 2026-12-01, D-R32-7).
 
 **D-X-91 · Usage is a constraint (D458's "not using a lot").** One agent where one suffices; no fresh refutation rounds
 beyond the mandatory clinical ones; a repair round's check is one checker per lane; the package's second review is one
@@ -8157,3 +8163,61 @@ four parts each, every part linked only through `/license/ama?file=...`; v32.0 a
 from no CMS page read (the PTP page, the NCCI landing page), and no PTP archive page was found, so whether and how CMS
 serves them was not established. Nothing else above changes: no PTP file was fetched, and the PTP part waits for the
 owner either way.
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-7 (the accuracy plan's fix 7, ICD10 'checker' at the install), recorded on the merged fix branch
+
+Recorded on `fix/cpt-r32-accuracy-merged-20261201` (from main 2b480faea, release 3's code; live is 04cce3303c02) for the
+lead (session 799ffbc5) by the merged fix's merge agent, documents only, in the first commit after the three merges
+(the logic fixes at 111650d27, the instruction fixes at 66411ede2, the reference facts at 58d884762) and before the
+setting change it governs (AGENTS.md: rulings recorded by the receiving session before anything that depends on them).
+Numbered by its fix's number in the plan, as D-R32-1, D-R32-5 and D-R32-6 are; under the number-claim protocol a number
+is claimed only when its row lands on main, and until then this refers to itself by this branch. Nothing above is
+changed and no line is removed; D-F-4 and D-X-90 each gain one dated sentence pointing here.
+
+**Source, read only, by sha256**: the fix plan `/home/claude/cpt-acc120-20261130/FIX-PLAN.json`
+(`21a767c19fe7909e4601c82af00fa129b8f9af60b5520181e86726392d075073`: its "plan" list, the item of order 7), and the
+decisions D435, D500, D501, D502 and D506 in `/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`.
+
+**The owner's words this rests on.** D435 (2026-11-26): "Yes, check and show (Recommended)" - each ICD-10-CM code the AI
+writes is checked against the official list for the date of service, its validity shown to the doctor and given to the
+AI's second check, and it never changes a code by itself. D500 (2026-12-01T04:56:48Z), verbatim: "Fix those issue tho
+handle all the fixes asap i gotta run second paid test soon" - read by the lead as approval and a direction to build
+every fix now, fix 7 among them as the test copy's CPT_STUDIO_ICD10=checker. D501 (2026-12-01T04:57:21Z): no paid run
+until the fixes are done and his new set is uploaded. The lead's D502 (2) (2026-12-01T05:26:07Z): ops/install.py's
+constant moves to 'checker' in the merged fix commit F so the test describes what F installs; D-F-4's and D-X-90's
+hold until I9's paired comparison is superseded by D500, recorded with it as a residual: no paired on/checker
+comparison exists.
+
+## D-R32-7 - ICD10 'checker' at the install: D-F-4's and D-X-90's hold until I9's paired comparison superseded for release 3.2 (fix 7)
+(a) The setting. `ops/install.py`'s `ICD10` moves from 'on' to 'checker' in the merged fix F, so F installs what the
+owner's second paid test measures: each round coded with ICD-10 on then also gives the second check the official
+list's facts for the first coder's diagnoses (studio.jobs._checker_facts, in the facts slot release 3 built: D-F-4's
+"if yes" branch, D435). No product code changes: 'checker' is a mode release 3 built, tested and pinned (the
+R3_ICD10_CHECKER and R3_RELEASE_CHECKER request tables) and never installed (D-X-90, D-X-154). cptstudio/settings.py's
+defaults stay off (D-X-41), and CPT_STUDIO_CMS_FACTS stays off by default and in the installer (D506: the owner's test
+copy sets 'checker' itself).
+(b) What it supersedes, for release 3.2 only: D-F-4's "the facts in the checker's request (`ICD10=checker`) once I9's
+paired comparison is reported" and D-X-90's "ICD10 is `on`, not `checker` (D-F-4: `checker` only after I9's report)",
+superseded by the owner's D500 as the lead's D502 (2) reads it. Release 3's record stands as what release 3 installed
+(D-X-90, D-X-154).
+(c) The residual, stated so it is not read as more than it is: **no paired on/checker comparison exists** (D502 (2)). I9 - a
+measurement: round 1 of both format documents with ICD10=on and again with ICD10=checker - has not been reported
+(D-X-154: FEATURES_NOTICE's sentence is the owner's first word of I9, and release 3 installed his yes as shown to the
+doctor only), and no paid send is made now (D501; D502 (5): no paid synthetic pairs). The fix plan's own test for fix 7 - a paired comparison in which one document lists a category header and one
+a code absent from every installed release, expecting a disagreement naming a valid code only under 'checker' and no
+change on an all-valid control - is not run. The owner's second paid test runs every fix together on a test copy of F,
+so it measures fix 7 only jointly with the others (per-part attribution is a stated limit, D502 (5)). The plan's named
+risks are unmeasured: the checker may pick a child code more specific than the document (that line stays needs_review,
+one read supporting it; with D-R32-5 a correction is adopted only where the list rejects the code listed and confirms
+the correction, still for a person); every ICD-10-on checker request grows by the facts block (a slightly higher cost
+per round).
+(d) What moves with it: the constant and its comment; `ops/test_install_release3.py`'s declared value (its DECLARED,
+DeclaredValuesTests and GuideTests' assertion); `ops/INSTALL.md`'s sentences that state the installed value -
+`ops/test_install_icd10cm.py` holds its ICD-10-CM lists section's "Release 3 installs with `ICD10` ..." to install.ICD10 -
+and its "gate first" clause, which gains this supersession. No request pin moves: the pins are measured under their own
+settings, never the installer's (re-measured twice on F, D-F-42's blob gate unchanged).
+(e) A switch-back from a release 3.2 install starts the earlier pair with the installer's four settings
+(install.feature_settings_env), so release 3's pair would code with 'checker' - release 3's own code, in a mode it built
+and pinned and never installed; a release-2 pair ignores the setting. Named for the install declaration's switch-back
+section.
+(f) F goes live only after the owner's test and the release's review (D500); the install's declaration names (c).
