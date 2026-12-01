@@ -861,9 +861,10 @@ class ReportRenderTests(TransactionTestCase):
     or the settle a member's decision queues - so every upload, restart, act and settle of the practice waited for the
     render. A document whose report can be made has its latest round written done: it is charged (or its charge is
     owed), so its restart is never refused and its hold never moves, and a charged document's settle has nothing to
-    write - neither takes the account's lock now. Real threads and connections; only exports.render_pdf is replaced,
-    by a stand-in that holds the render open, and nothing in studio.billing, studio.decisions or studio.intake is
-    patched."""
+    write - neither takes the account's lock now, the restart of a document written done whose charge row is not yet
+    written included (refutation BC-r5-0-1: only charged documents were rendered here). Real threads and connections;
+    only exports.render_pdf is replaced, by a stand-in that holds the render open, and nothing in studio.billing,
+    studio.decisions or studio.intake is patched."""
 
     def setUp(self):
         self.ws = f.workspace('Synthetic rendering practice')
@@ -970,6 +971,32 @@ class ReportRenderTests(TransactionTestCase):
         self.judge(stuck, out, threads, report, waiting_settle, sent)
         self.assertEqual(sent.get('answers'), 2)  # the answers started round 2, once the report was made
         self.assertEqual(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE).count(), 1)
+
+    def test_answers_on_a_written_done_uncharged_document_being_rendered_leave_the_practices_other_work_free(self):
+        # refutation BC-r5-0-1: the other half of the guard's rule - round 1 written done, its charge row not yet
+        # written (its settle failing until the sweep, or billing off at its done write): never refused and its hold
+        # never moved, so its restart guard takes no lock either. Only charged documents were rendered here, so a guard
+        # that locked every document without a charge row passed every test, and brought UP-4 back for this state
+        enc = self.upload(self.reviewer)
+        round1 = self.written_done(enc, question=True)
+        self.assertFalse(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE).exists())
+        waiting_settle = self.upload()
+        self.written_done(waiting_settle)  # its settle comes next (the worker's on_commit)
+        qid, sent = decisions.question_id(round1, QUESTION), {}
+
+        def answers():  # studio.api.answers' order: the guard around decisions.record_answers
+            with billing.restart_guard(enc):
+                return decisions.record_answers(enc, self.reviewer, [(qid, 'The sigmoid colon.')]).number
+        with self.rendering(enc) as report:
+            sender = started(sent, 'answers', answers)
+            self.assertTrue(lock_waits(sender, timeout=10), 'the answers never waited on the document being rendered')
+            stuck, out, threads = self.finished_while_rendering(self.others(waiting_settle))
+        sender.join(60)
+        self.judge(stuck, out, threads, report, waiting_settle, sent)
+        self.assertEqual(sent.get('answers'), 2)  # the answers started round 2, once the report was made
+        # charged once, by the settle its answers queued after the render: round 1's charge, round 2 free
+        self.assertEqual(list(models.LedgerEntry.objects.filter(encounter=enc, kind=billing.DOCUMENT_CHARGE)
+                              .values_list('round_number', flat=True)), [1])
 
     def test_a_decision_on_a_charged_document_then_its_report_leave_the_practices_other_work_free(self):
         # the commonest trigger, no restart at all: a member's decision queues the settle of its (charged) document,
