@@ -1,14 +1,16 @@
 """Release 3 in every workspace category (the owner's D459, 2026-11-28: ICD-10 and the answer agent work for every
 medical category the app has or adds, not for gastroenterology alone; the lead's D-X-92).
 
-With ICD10 'on' and the scope ('all',) - as ops/install.py installs them (D-X-90, D-X-92) - and AUTO_ANSWER 'show' -
+With ICD10 'checker' and the scope ('all',) - as ops/install.py installs them from release 3.2 (D-R32-7; release 3
+installed ICD10 'on', D-X-90, D-X-92: the merged fix's refutation round 1, F-r1-3-0) - and AUTO_ANSWER 'show' -
 the answer step on, as a reviewed change would turn it on (FEATURES-SPEC 9.9; release 3 installs it 'off', D-X-140) - a
 document of a neurosurgery practice, of an orthopedic-surgery practice, and of a practice whose category was added
 later (its slug in no list: settings.SPECIALTY_SLUGS, provision.SPECIALTIES) is coded through the shipped job path
 (jobs.start_round, then jobs.run_job of the claimed job) with lane C's fake coder (tests.support.coding.FakeCoder,
 D-X-55, which records every send by its role): the reader and the checker are sent the ICD-10 texts, the round is coded
-with ICD-10 on and stores its diagnoses, each with the official lists' fact beside it; the answer step runs - the finder
-and the answer checker are asked, and the found answer, its passage located on its page, is accepted; and the page
+in the mode 'checker' - ICD-10 on, the checker alone told the official lists' facts, the one thing 'checker' changes
+(studio/jobs.py) - and stores its diagnoses, each with the official lists' fact beside it; the answer step runs: the
+finder and the answer checker are asked, the found answer, its passage located on its page, accepted; and the page
 shows both (GET /api/encounters/<id>, through the real studio.features.for_workspace). The control is the scope gate
 itself: the same documents under a scope of gastroenterology alone are coded and shown as release 2 codes and shows
 them in each of those practices, while a gastroenterology practice's are coded with both - so the cases above can only
@@ -32,11 +34,12 @@ from tests.support import coding as f
 from tests.support import rounds as r
 
 Round, Found = models.CodingRound, models.FoundAnswer
-# Both features on in every category: ICD-10 and the scope as release 3 installs them (ops/install.py; D-X-90, D-X-92),
+# Both features on in every category: ICD-10 and the scope as release 3.2 installs them (ops/install.py; D-R32-7 -
+# release 3 installed ICD10 'on', D-X-90, D-X-92; the merged fix's refutation round 1, F-r1-3-0),
 # the answer step showing as a reviewed change would turn it on (release 3 installs it 'off', D-X-140); and the gate's
 # own control: gastroenterology alone
-EVERY = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
-GI_ONLY = override_settings(ICD10='on', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology',))
+EVERY = override_settings(ICD10='checker', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('all',))
+GI_ONLY = override_settings(ICD10='checker', AUTO_ANSWER='show', FEATURE_SPECIALTIES=('gastroenterology',))
 ADDED = 'cardiology'  # a category added later: no specialty of today's, in no list
 Q1 = 'Was a biopsy taken from a separate site?'  # tests.support.rounds.READER_DX's one question, q1
 DIAGNOSES = [('D1', 'Z12.11'), ('D2', 'K63.5'), ('E1', 'K57.30')]  # READER_DX's two and CHECKER_DX's missed one
@@ -113,7 +116,7 @@ class EveryCategoryTests(TestCase):
     def assert_both(self, ws):
         """A document of ``ws`` coded with ICD-10 and the answer step, and its page showing both."""
         self.assertEqual(features.for_workspace(models.Workspace.objects.select_related('category').get(pk=ws.pk)),
-                         ('on', 'show'))
+                         ('checker', 'show'))
         enc, user, round_, fake = self.code(ws)
         self.assertEqual(round_.state, Round.DONE)
         # the answer step ran: the finder and the answer checker were asked, after the reader and the checker
@@ -121,7 +124,12 @@ class EveryCategoryTests(TestCase):
         # the ICD-10 parts: the DX texts sent, the round's own mode, its diagnoses each with the lists' fact beside it
         self.assertEqual([request.params['system'] for _role, request in fake.calls[:2]],
                          [prompts.READER_SYSTEM_DX, prompts.CHECKER_SYSTEM_DX])
-        self.assertEqual(round_.context.get('icd10'), 'on')
+        # the one thing 'checker' changes, in every category (studio/jobs.py): the official lists' facts reach the
+        # checker's request, never the reader's
+        texts = [request.params['messages'][0]['content'][1]['text'] for _role, request in fake.calls[:2]]
+        self.assertNotIn('SYNTHETIC FACTS', texts[0])
+        self.assertIn('SYNTHETIC FACTS', texts[1])
+        self.assertEqual(round_.context.get('icd10'), 'checker')
         self.assertEqual([(row['line'], row['code']) for row in round_.diagnoses or []], DIAGNOSES)
         self.assertEqual([row['reference']['state'] for row in round_.diagnoses], ['valid'] * len(DIAGNOSES))
         self.assertEqual(set(round_.diagnosis_reference or {}), {'service_date_used', 'lookups', 'cpt_lines'})
