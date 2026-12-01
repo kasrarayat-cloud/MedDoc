@@ -14,7 +14,8 @@ Release 3.2 (D503) adds two kinds, read only by studio.reference.cms_facts for t
   layout HCPC<year>_recordlayout.txt: record id 7 is a modifier's first line, 8 its next lines), one row per modifier
   with its long descriptor, the date it was added and its termination date, as the file states them;
 - PTP: a quarter's NCCI practitioner procedure-to-procedure edit files (the version's parts, each a zip of its own,
-  read as one source whose sha256 is that of a manifest naming each part and its sha256), one row per column 1 code
+  each file named by CMS with the version the source is declared as, read as one source whose sha256 is that of a
+  manifest naming each part and its sha256), one row per column 1 code
   holding, for each column 2 code, every edit row of the pair as the file states it - its effective and deletion dates
   and its modifier indicator, the rows deleted before the quarter among them (the file's history: refutation round 1,
   F-r1-1-0) - and one row holding the modifier indicator legend as the file's header states it.
@@ -111,11 +112,13 @@ HCPCS_TEXT = re.compile(r'[\x20-\x7e]*')  # what a modifier's record may hold: p
 YYYYMMDD = re.compile(r'[0-9]{8}')
 
 # Release 3.2 (D503): a quarter's NCCI practitioner PTP edit files - one text member per part (the version's own name,
-# 'ccipra' and the version in it), tab-separated, its header row naming 'Column 1' and 'Column 2' first, then the
-# effective date, the deletion date ('*=no data') and the modifier indicator, whose header cell states the legend; any
-# other column (the 1996 mark, the rationale) is not read. Read from CMS's public description, never from the files
-# themselves (module docstring): a header that differs refuses the import.
-PTP_MEMBER = re.compile(r'[^/]*ccipra[^/]*\.txt', re.IGNORECASE)
+# 'ccipra', the version and the part: 'ccipra-v323r0-f1.txt', as CMS's page names each part's zip), tab-separated, its
+# header row naming 'Column 1' and 'Column 2' first, then the effective date, the deletion date ('*=no data') and the
+# modifier indicator, whose header cell states the legend; any other column (the 1996 mark, the rationale) is not read.
+# Read from CMS's public description, never from the files themselves (module docstring): a header that differs
+# refuses the import, and so does a part whose name gives no version or another than the declared release (refutation
+# round 2, F-r2-1-1) - a member named otherwise is refused, never read.
+PTP_MEMBER = re.compile(r'[^/]*ccipra-(?P<version>v[0-9]+r[0-9]+)-[^/]*\.txt', re.IGNORECASE)
 PTP_PARTS = 8  # a version's parts, at most (CMS publishes four)
 PTP_EFFECTIVE, PTP_DELETION, PTP_MODIFIER = 'EFFECTIVE DATE', 'DELETION DATE', 'MODIFIER'
 # the legend's words, whitespace and the space CMS writes after a sign aside ('1= allowed' in the changes file)
@@ -343,8 +346,8 @@ def parse_hcpcs_modifiers(data: bytes, effective_start: date) -> ParsedTable:
 
     The long descriptor is the modifier's definition, the fact D503 (2) names. The short descriptor (the layout's field
     8, "28 characters or less") is CMS's abbreviation of it, and an abbreviation can drop the very condition that tells
-    a right modifier from a wrong one (XU's "non-overlapping", AS's non-physician assistant, KX's medical policy) or name
-    a payment effect where the definition names that condition (G7's): refutation round 1 kept it (F-r1-0-1), and
+    a right modifier from a wrong one (XU's "non-overlapping", AS's non-physician assistant, KX's medical policy) or
+    name a payment effect where the definition names that condition (G7's): refutation round 1 kept it (F-r1-0-1), and
     refutation round 2 took it back (F-r2-0-1, F-r2-1-0). The long descriptor is read the same way for every modifier,
     whatever its words - one that speaks of payment, liability or billing as part of its definition, as TC's and GA's
     do, is kept as CMS wrote it (refutation round 1's F-r1-0-1, a residual recorded for the lead) -, so nothing chooses
@@ -429,7 +432,7 @@ def _named_column(names: list[str], name: str, member: str) -> int:
     return hits[0]
 
 
-def parse_ptp_part(data: bytes, effective_start: date, effective_end: date) -> tuple[str, str, list]:
+def parse_ptp_part(data: bytes, effective_start: date, effective_end: date, release: str) -> tuple[str, str, list]:
     """One part of a quarter's PTP edit files: (its member, the modifier indicator legend as its header cell states it -
     the words after 'Modifier' (and 'Indicator'), each run of white space one space -, and every edit row that was in
     effect on some day up to effective_end as (column 1, column 2, effective date, deletion date or None, indicator as
@@ -441,11 +444,20 @@ def parse_ptp_part(data: bytes, effective_start: date, effective_end: date) -> t
     day, or deleted on or before the day it began (never in effect: CMS deletes an edit back to its first day that
     way, with indicator 9), is not kept.
 
-    Refused whole: no header row naming 'Column 1' and 'Column 2' first; not exactly one effective date, deletion date
-    and modifier column; a legend that is not 0, 1 and 9 as PTP_LEGEND reads them; a row of another width; a code that
-    is not five letters or digits; an effective date missing or no calendar date; a deletion date neither '*', blank
-    nor a calendar date; an indicator that is not 0, 1 or 9; and a part with no data row."""
-    member, text = _member_text(data, PTP_MEMBER, "NCCI practitioner PTP edit file (a .txt named with 'ccipra')")
+    Refused whole, before its rows are read: a member whose name gives another CMS version than ``release`` (the
+    version the source is declared as; compared without regard to case) - a superseded quarter's file declared as the
+    newest, or one part of another version among the parts, would otherwise be read under the declared release, the
+    version a round's block names and the one newest_ptp reads for every date up to its window's end (refutation round
+    2, F-r2-1-1). Refused whole too: no header row naming 'Column 1' and 'Column 2' first; not exactly one effective
+    date, deletion date and modifier column; a legend that is not 0, 1 and 9 as PTP_LEGEND reads them; a row of another
+    width; a code that is not five letters or digits; an effective date missing or no calendar date; a deletion date
+    neither '*', blank nor a calendar date; an indicator that is not 0, 1 or 9; and a part with no data row."""
+    member, text = _member_text(data, PTP_MEMBER,
+                                "NCCI practitioner PTP edit file (a .txt named 'ccipra-<version>-<part>')")
+    version = PTP_MEMBER.fullmatch(member)['version']
+    if version.lower() != release.lower():
+        raise ReferenceImportError(f'{member} is CMS version {version}, not the declared release {release}; '
+                                   'nothing was imported.')
     try:
         rows = list(csv.reader(io.StringIO(text, newline=''), delimiter='\t', strict=True))
     except csv.Error as exc:
@@ -495,14 +507,15 @@ def parse_ptp_part(data: bytes, effective_start: date, effective_end: date) -> t
     return member, legend, kept
 
 
-def parse_ptp(parts: list, effective_start: date, effective_end: date) -> ParsedTable:
-    """A quarter's PTP edit files read as one table (parse_ptp_part on each part): one row per column 1 code, holding
+def parse_ptp(parts: list, effective_start: date, effective_end: date, release: str) -> ParsedTable:
+    """A quarter's PTP edit files read as one table (parse_ptp_part on each part, every part's member the ``release``
+    version's own file): one row per column 1 code, holding
     {column 2 code: [[effective date, deletion date or None, indicator], ...]} - every kept row of the pair, oldest
     first, none merged or dropped - and the PTP_LEGEND_ROW row, {'legend': the legend the parts' headers state}.
     Refused whole: parts stating different legends, one member read twice, and an edit row written twice."""
     members, legends, edits, seen = [], set(), {}, set()
     for data in parts:
-        member, legend, kept = parse_ptp_part(data, effective_start, effective_end)
+        member, legend, kept = parse_ptp_part(data, effective_start, effective_end, release)
         if member in members:
             raise ReferenceImportError(f'{member} is in two of the parts given.')
         members.append(member)
@@ -632,7 +645,8 @@ def import_cms_ptp_practitioner(zip_paths, *, expected_sha256s, release, url, ef
     """Load a quarter's NCCI practitioner PTP edit files (release 3.2, D503): every part, each a zip checked against
     its own expected sha256 before it is opened, read as one source (parse_ptp) whose sha256 is that of ptp_manifest
     over the parts' file names and hashes, each part named in its scope note. One to PTP_PARTS parts, none given
-    twice."""
+    twice, and each part's file the ``release`` version's own (CMS's name for it states the version: refutation round
+    2, F-r2-1-1)."""
     paths = list(zip_paths) if isinstance(zip_paths, (list, tuple)) else []
     given = list(expected_sha256s) if isinstance(expected_sha256s, (list, tuple)) else []
     if not paths or len(paths) != len(given) or len(paths) > PTP_PARTS:
@@ -649,7 +663,7 @@ def import_cms_ptp_practitioner(zip_paths, *, expected_sha256s, release, url, ef
                         effective_end, retrieved_at)
     parts = [_read_verified(path, sha) for path, sha in zip(paths, shas)]
     scope_note = f'{SCOPE_NOTES[PTP]}. Its files: ' + '; '.join(manifest.strip().split('\n')) + '.'
-    return _store(declared, lambda: parse_ptp(parts, effective_start, effective_end),
+    return _store(declared, lambda: parse_ptp(parts, effective_start, effective_end, release),
                   f'Medicare NCCI practitioner PTP edits ({len(parts)} files)', scope_note=scope_note,
                   title_member=False)
 

@@ -299,7 +299,8 @@ Release 3.2 (D503; the owner's D499): the coding path reads this data in one pla
 long descriptor - its definition, as CMS wrote it, never its short descriptor, an abbreviation that can drop the
 condition telling a right modifier from a wrong one, refutation round 2, F-r2-0-1 and F-r2-1-0 - and dates; a file
 holding a modifier of CPT's shape is refused whole) and a quarter's NCCI practitioner
-PTP edit files as one source (each part sha256-checked; every edit row of a pair kept with its dates and modifier
+PTP edit files as one source (each part sha256-checked and named by CMS with the declared version, refutation round 2,
+F-r2-1-1; every edit row of a pair kept with its dates and modifier
 indicator - the rows deleted before the quarter too, the file's history - and the file's own indicator legend). With
 `CPT_STUDIO_CMS_FACTS=checker` (off by default; read by `studio.features.cms_facts_for` alone), a round coded with
 ICD-10 on keeps, in its context, the sources that apply to its date of service - the MUE table and the modifiers whose

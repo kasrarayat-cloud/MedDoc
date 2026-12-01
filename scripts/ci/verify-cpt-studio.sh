@@ -426,6 +426,8 @@ release3_pins=(
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_medicare_fusion_s_bone_graft_lines_ready_or_not_supported_are_told_no_mue_of_0
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_gy_line_whose_code_s_mue_is_0_is_told_its_modifier_alone
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_round_whose_only_facts_would_be_mues_of_0_is_sent_what_it_is_sent_today
+  # release 3.2's refutation round 2 (F-r2-1-1): every PTP part CMS's file of the declared version, or nothing imported
+  tests.test_cms_facts.PtpImportTests.test_each_part_must_be_the_declared_release_s_own_file_or_nothing_is_imported
 )
 require_release3_pins() {  # <log>
   local pinned

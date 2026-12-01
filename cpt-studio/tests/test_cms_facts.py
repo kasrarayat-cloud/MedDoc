@@ -2,18 +2,18 @@
 
 The importers of the two new kinds on synthetic files in CMS's layouts - the Alpha-Numeric HCPCS file's modifier records
 (record layout HCPC2026_recordlayout.txt) and a quarter's NCCI practitioner PTP edit files, several parts read as one
-source (the layout from CMS's public FAQ and changes file: CMS serves the files themselves only through the AMA's
-click-through agreement, D503's record) -; studio.reference.cms_facts' lookup and block - each key exactly as written,
-the date picking the MUE table and the modifiers by their window and the PTP edits from the newest version (its rows'
-own dates applied, refutation round 1's F-r1-1-0), a deleted edit and a terminated modifier not told, a modifier never
-given another row's facts and told by its long descriptor, CMS's definition, never its short one (refutation round 2's
-F-r2-0-1 and F-r2-1-0), no CPT modifier's definition, nothing in our words, a size bound, Medicare's tables only on a
-Medicare claim (F-r1-0-0, F-r1-0-2) -; the round's sources kept in its context when it is made; and the coding path
-through the shipped job path with the fake coder: the block in the checker's facts slot only with CMS_FACTS 'checker'
-and only in a round coded with ICD-10 on, after the ICD-10-CM facts, the reader's request and release 2's requests and
-context unchanged, a Resume's checker request byte for byte the one first built, a database error leaving the block
-out, a kept entry of another shape failing the round before its checker is sent, and nothing but the checker reading
-the facts.
+source, each CMS's file of the declared version (refutation round 2's F-r2-1-1; the layout from CMS's public FAQ and
+changes file: CMS serves the files themselves only through the AMA's click-through agreement, D503's record) -;
+studio.reference.cms_facts' lookup and block - each key exactly as written, the date picking the MUE table and the
+modifiers by their window and the PTP edits from the newest version (its rows' own dates applied, refutation round 1's
+F-r1-1-0), a deleted edit and a terminated modifier not told, a modifier never given another row's facts and told by its
+long descriptor, CMS's definition, never its short one (refutation round 2's F-r2-0-1 and F-r2-1-0), no CPT modifier's
+definition, no MUE of 0 (F-r2-0-0), nothing in our words, a size bound, Medicare's tables only on a Medicare claim
+(F-r1-0-0, F-r1-0-2) -; the round's sources kept in its context when it is made; and the coding path through the shipped
+job path with the fake coder: the block in the checker's facts slot only with CMS_FACTS 'checker' and only in a round
+coded with ICD-10 on, after the ICD-10-CM facts, the reader's request and release 2's requests and context unchanged, a
+Resume's checker request byte for byte the one first built, a database error leaving the block out, a kept entry of
+another shape failing the round before its checker is sent, and nothing but the checker reading the facts.
 
 Every value here is synthetic and illustrative - a code, a modifier, an edit, an MUE or a descriptor here is a test
 value, never CMS's word on a real code. Nothing is sent; nothing reaches the network.
@@ -271,10 +271,12 @@ class HcpcsModifierImportTests(SourcesMixin, TestCase):
         # never kept, and the long one is told as CMS wrote it, whatever its words - one speaking of charges and
         # billing, as TC's does, among them (refutation round 1's F-r1-0-1, a recorded residual for the lead): no word
         # and no modifier chooses what is told (D497, D358)
-        lines = [hcpcs_line('XU', '7', 'SYNTHETIC UNUSUAL NON-OVERLAPPING SERVICE: IT DOES NOT OVERLAP THE MAIN SERVICE',
+        lines = [hcpcs_line('XU', '7',
+                            'SYNTHETIC UNUSUAL NON-OVERLAPPING SERVICE: IT DOES NOT OVERLAP THE MAIN SERVICE',
                             short='SHORT unusual service'),
                  hcpcs_line('G7', '7', 'SYNTHETIC CONDITION THE NOTE MUST STATE', short='SHORT payment effect'),
-                 hcpcs_line('TC', '7', 'SYNTHETIC TECHNICAL COMPONENT; A CHARGE MAY BE MADE FOR THE TECHNICAL COMPONENT',
+                 hcpcs_line('TC', '7',
+                            'SYNTHETIC TECHNICAL COMPONENT; A CHARGE MAY BE MADE FOR THE TECHNICAL COMPONENT',
                             short='SHORT technical component'),
                  hcpcs_line('TC', '8', 'ALONE; SYNTHETIC CHARGES ARE NOT BILLED SEPARATELY BY PHYSICIANS',
                             sequence='00200')]
@@ -406,15 +408,45 @@ class PtpImportTests(SourcesMixin, TestCase):
         for problem, rows in cases.items():
             with self.subTest(problem=problem):
                 with self.assertRaisesRegex(ReferenceImportError, re.escape(problem)):
-                    importers.parse_ptp([zip_bytes({'ccipra-v323r0-f1.txt': ptp_bytes(rows)})], **Q4)
+                    importers.parse_ptp([zip_bytes({'ccipra-v323r0-f1.txt': ptp_bytes(rows)})], release='v323r0',
+                                        **Q4)
 
     def test_the_changes_file_s_legend_spacing_is_read_and_kept_as_written(self):
         # the public quarterly changes file writes '1= allowed' and '9= not applicable'
         head = PTP_HEAD.replace(LEGEND_HEADER, '"Modifier\r\nIndicator\r\n0=not allowed\r\n1= allowed\r\n'
                                               '9= not applicable"')
         table = importers.parse_ptp([zip_bytes({'ccipra-v323r0-f1.txt': ptp_bytes([edit('45385', '45380',
-                                                                                         '20240101')], head)})], **Q4)
+                                                                                         '20240101')], head)})],
+                                    release='v323r0', **Q4)
         self.assertIn(('#legend', '', {'legend': '0=not allowed 1= allowed 9= not applicable'}), table.rows)
+
+    def test_each_part_must_be_the_declared_release_s_own_file_or_nothing_is_imported(self):
+        # refutation round 2, F-r2-1-1: CMS names each part by its version ('ccipra-v323r0-f1'), and the release a
+        # source is declared with is the version its block names and the one newest_ptp reads for every date up to its
+        # window's end - so a part of another version (a superseded quarter's file declared as the newest, one part of
+        # another version among the parts, an older or a later one) refuses the whole import, nothing written, before
+        # its rows are read; the declared version's own parts import, whatever the case CMS writes the name in
+        one = [edit('45385', '45380', '20240101')]
+        cases = {
+            "a superseded quarter's file": {'ccipra-v322r0-f1.txt': one},
+            "one part of another version": {'ccipra-v323r0-f1.txt': one, 'ccipra-v322r0-f2.txt': one},
+            'an older version': {'ccipra-v321r0-f1.txt': one},
+            'a later revision': {'ccipra-v323r1-f1.txt': one},
+        }
+        for case, parts in cases.items():
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ReferenceImportError, 'is CMS version v32[0-9]r[0-9], not the declared '
+                                                                  'release v323r0; nothing was imported'):
+                    self.load_ptp(parts, release='v323r0')
+                self.assertFalse(ReferenceSource.objects.exists())
+                self.assertFalse(ReferenceCodeFact.objects.exists())
+        with self.assertRaisesRegex(ReferenceImportError, 'ccipra-v322r0-f1.txt is CMS version v322r0, not the '
+                                                          'declared release v323r0'):
+            importers.parse_ptp([zip_bytes({'ccipra-v322r0-f1.txt': ptp_bytes(one)})], release='v323r0', **Q4)
+        self.assertTrue(importers.parse_ptp([zip_bytes({'CCIPRA-V323R0-F1.TXT': ptp_bytes(one)})], release='v323r0',
+                                            **Q4).rows)
+        source = self.load_ptp(PTP_Q3, release='v322r0', window=Q3)
+        self.assertEqual((source.key, source.release), ('cms-ptp-practitioner-v322r0', 'v322r0'))
 
     def test_the_command_takes_the_parts_by_repeated_arguments_and_one_file_for_every_other_kind(self):
         paths, shas = self.write_parts(PTP_Q4)
