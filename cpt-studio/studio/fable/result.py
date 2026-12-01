@@ -170,7 +170,8 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   stays ready only when list_reading confirms its code (LIST_STATE_READINGS: every state of the lists classified once),
   else needs_review with the fact's sentence under 'studio_reason'; a D line whose code the list rejects takes the
   second check's own code when diagnosis_corrections names it (the sections read exactly, nothing unplaced, every review
-  of it disagreeing and naming that one code with correct_status ready or needs_answer, no other line carrying it) and
+  of it disagreeing and naming that one code with correct_status ready - never needs_answer, a code the second check
+  did not decide: the merged fix's refutation round 1, F-r1-0-0 -, no other line carrying it) and
   the list confirms that code - code the correction, listed_code the code listed, needs_review, LIST_CORRECTED; the
   page shows CPT Studio's reason first (reason_shown_first), and the line's reviews, which name the code listed, stay
   placed on it (unplaced_diagnosis_reviews; refutation round 2, L-r2-1-0). Between two codes the list accepts nothing
@@ -1056,9 +1057,10 @@ def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: 
     D-X-83 and D-X-134); no diagnosis review is unplaced (nor one that cannot be read: the combination's own placement,
     _dx_place); at least one diagnosis review belongs to the line and every one says exactly disagree and names one and
     the same correct_code - with letter case and white space aside - other than the line's, with correct_status exactly
-    ready or needs_answer; the list's fact of the line's code is a rejection; and that correction is neither the code of
-    another D or E line nor the correction of another D line. Plumbing only: it reads what Fable and the list wrote,
-    never the note (D358, D461)."""
+    ready (never needs_answer: a correction its review says needs an answer is a code the second check did not decide -
+    the merged fix's refutation round 1, F-r1-0-0); the list's fact of the line's code is a rejection; and that
+    correction is neither the code of another D or E line nor the correction of another D line. Plumbing only: it reads
+    what Fable and the list wrote, never the note (D358, D461)."""
     if not sections_read or not isinstance(diagnoses, list):
         return {}
     rows = [row for row in diagnoses if isinstance(row, dict) and isinstance(row.get('line'), str)
@@ -1076,7 +1078,7 @@ def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: 
         line = by_label[label]
         if not found or list_reading(line.get('reference')) != LIST_REJECTS:
             continue
-        if not all(review['verdict'] == DISAGREE and review['correct_status'] in (READY, NEEDS_ANSWER)
+        if not all(review['verdict'] == DISAGREE and review['correct_status'] == READY
                    and isinstance(review['correct_code'], str) for review in found):
             continue
         named = {_key(review['correct_code']) for review in found}

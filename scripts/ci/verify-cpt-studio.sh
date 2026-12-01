@@ -534,6 +534,11 @@ release3_pins=(
   tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_round_whose_only_facts_would_be_mues_of_0_is_sent_what_it_is_sent_today
   # release 3.2's refutation round 2 (F-r2-1-1): every PTP part CMS's file of the declared version, or nothing imported
   tests.test_cms_facts.PtpImportTests.test_each_part_must_be_the_declared_release_s_own_file_or_nothing_is_imported
+  # release 3.2, the merged fix's refutation round 1 (merged/r1, F-r1-0-0; not the reference facts' round-1 ids of
+  # that form): D-R32-5 (b) as amended - a correction its review marks needs_answer is never adopted, with ICD10
+  # 'checker' as the merged fix installs it; the same correction marked ready is, as before
+  tests.test_r3_dx_job.UndecidedCorrectionTests.test_a_correction_its_review_marks_needs_answer_is_not_adopted
+  tests.test_r3_dx_job.UndecidedCorrectionTests.test_the_control_the_same_correction_marked_ready_is_adopted
 )
 require_release3_pins() {  # <log>
   local pinned

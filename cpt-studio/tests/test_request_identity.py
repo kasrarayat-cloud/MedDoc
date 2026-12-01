@@ -571,7 +571,12 @@ RELEASE_3_BLOBS = {
     # fixes' 'problems' moves every ICD-10-on checker request with fix 2's pins, the logic fixes move no coder request,
     # the request pins re-measured on the merged tree; it was 947b668a on the logic branch and 535e293e on the
     # instruction branch)
-    'studio/fable/result.py': '60144f8ecd44ab083d53ea7ed84b069b956c8ca9',
+    # (release 3.2's merged fix, refutation round 1 repair, 2026-12-01: D-R32-5 (b) as amended - a line takes the
+    # second check's code only when every review of it gives correct_status exactly ready, never needs_answer, a code
+    # the second check did not decide, F-r1-0-0; it only narrows the adoption; no coder request's bytes move and no pin
+    # moves; the answer step's requests move only in a round whose askable question names a D line that now keeps the
+    # code listed - no pinned request is such a round; it was 60144f8e)
+    'studio/fable/result.py': '8624b22192a25b19c51f71b5703786697905ac0a',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',
