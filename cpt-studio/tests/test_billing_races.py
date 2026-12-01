@@ -136,6 +136,21 @@ class RaceTests(TransactionTestCase):
         self.assertEqual(list(models.LedgerEntry.objects.filter(encounter=enc).values_list('kind', 'amount_cents')),
                          [('document_charge', -800)])
 
+    def test_two_settles_of_one_document_waiting_on_the_lock_write_its_charge_once_and_quietly(self):
+        # round 4: a second settle of a charged document returns before any lock (refutation BC-r4-1-0), so the core
+        # test of a second settle no longer reaches the charge key's read - round 1's proof M27 survived it. Here both
+        # settles found no charge before the account's lock and waited on it: the second reads the first's charge key
+        # under the lock and writes nothing, and logs nothing (the unique index alone would refuse its INSERT, an error
+        # logged at every such settle)
+        enc = self.upload(self.reviewer)
+        Round.objects.filter(encounter=enc).update(state=Round.DONE, finished_at=timezone.now())
+        account = billing.account_for(self.ws)
+        with self.assertNoLogs('studio.billing', 'ERROR'):
+            self.held_while_both_start(account, lambda: billing.settle_soon(enc.pk),
+                                       lambda: billing.settle_soon(enc.pk))
+        self.assertEqual(list(models.LedgerEntry.objects.filter(encounter=enc).values_list('kind', 'amount_cents')),
+                         [('document_charge', -800)])
+
     def test_a_bonus_form_posted_twice_at_once_gives_one_row(self):
         account = billing.account_for(self.ws, create=True)
         nonce = str(uuid.uuid4())

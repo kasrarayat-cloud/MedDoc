@@ -272,6 +272,19 @@ class ChargeTests(BillingCase):
             self.end(enc, state, number)
         self.assertEqual(self.rows(enc), [('document_charge', -800, '', 1, False, None)])
 
+    def test_later_rounds_are_free_though_they_ended_before_the_charge_was_written(self):
+        # round 4: a charged document's settle returns before its rounds are read (refutation BC-r4-1-0), so the test
+        # above no longer reaches the later rounds' arms - round 1's proof M2 survived it. Here the charge is still
+        # owed when they end (its settle failing until the sweep, or billing off), and the settle that writes it
+        # writes nothing for them
+        enc = self.upload()
+        self.round(enc, 1, Round.DONE)  # written done; its settle has not run
+        for number, state in ((2, Round.DONE), (3, Round.FAILED), (4, Round.CANCELLED)):
+            self.round(enc, number, Round.QUEUED)
+            self.round(enc, number, state)
+        billing.settle_soon(enc.pk)
+        self.assertEqual(self.rows(enc), [('document_charge', -800, '', 1, False, None)])
+
     def test_a_document_without_a_billable_row_is_never_charged_review_again_included(self):
         enc = self.unbilled()
         self.end(enc, Round.FAILED)
