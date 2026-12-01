@@ -187,7 +187,7 @@ class ReversalTests(ReversalCase):
         self.assertEqual(self.reverse(bonus).reason, 'entered_in_error')
 
     def test_the_same_reversal_posted_again_is_replayed_and_its_nonce_names_no_other_act(self):
-        payment, bonus = self.pay(4000), self.bonus(800)
+        payment, bonus, other = self.pay(4000), self.bonus(800), self.pay(4000, reference='Check 1002')
         acts = self.acts()
         first = self.reverse(payment, **acts)
         written = self.written()
@@ -200,6 +200,14 @@ class ReversalTests(ReversalCase):
             with self.subTest(label), self.assertRaises(ValueError) as caught:
                 self.reverse(payment, **{**acts, **changes})
             self.assertEqual(str(caught.exception), 'That key names another act.')
+        # all else the same (the reason, Requested by, the operator), naming no part of the act: another payment of the
+        # practice, or an id naming no row of it, is no replay (the clause 'a part of the same act'; round 1 of the
+        # integration's refutation, INT-r1-6-3: no test held it, and deleting it reversed nothing silently)
+        for label, call in (('another payment', lambda: self.reverse(other, **acts)),
+                            ('no row of the practice', lambda: billing.reverse_payment(
+                                self.account(), entry=uuid.uuid4(), reason='entered_in_error', **acts))):
+            with self.subTest(label), self.assertRaisesMessage(ValueError, 'That key names another act.'):
+                call()
         with self.assertRaises(ValueError):  # the nonce of the payment itself, as a reversal's
             self.reverse(bonus, nonce=payment.idem_key.split(':')[1])
         with self.assertRaises(ValueError):  # the reversal's nonce, as a payment's
@@ -1121,6 +1129,51 @@ class ConsoleReversalTests(ConsoleReversalCase):
         again = self.page(reverse=str(payment.pk))
         self.assertIn(billing_console.NOT_REVERSIBLE, again)
         self.assertNotIn('name="reverses"', again)
+
+    def test_a_bonus_is_reversed_by_its_own_reverse_form_sent_as_drawn(self):
+        # the bonus's half of the reverse form (R4-19 1, D509 7; round 1 of the integration's refutation, INT-r1-6-0:
+        # no test drew it, so a form posting a bonus's reversal to the payment's route passed every suite): its words
+        # and its route are the bonus's, and the form sent exactly as drawn - to its action, with its hidden row and
+        # nonce - reverses the bonus (a payment's: above)
+        bonus = billing.give_bonus(self.account, amount_cents=1600, reason='goodwill', note='', **self.acts())
+        text = self.page(reverse=str(bonus.pk))
+        self.assertIn('Reverse this bonus', text)
+        action, hidden = self.form_of(text)
+        self.assertEqual((action, hidden['reverses']), (f'{self.url}/bonus', str(bonus.pk)))
+        sent = self.console.post(action, {**hidden, 'reason': 'entered_in_error', 'requested_by': 'Grace Mbeki'},
+                                 secure=True, HTTP_REFERER=f'https://{settings.ADMIN_HOST}{self.url}')
+        self.assertBack(sent, 'done', 'bonus_reversed')
+        self.assertEqual([(row.kind, row.amount_cents) for row in Ledger.objects.filter(reverses=bonus)],
+                         [(billing.BONUS, -1600)])
+
+    def test_a_prepaid_practices_reverse_form_shows_its_funds_after_and_the_pause_at_once(self):
+        # D509 7 and 9's parenthesis on a prepaid practice (round 1, INT-r1-6-1: the test above is a monthly one, whose
+        # form draws neither the Available row nor the pause for funds): a $16.00 bonus spent on two documents leaves
+        # $0.00 in the balance and $16.00 available on the credit of a practice that has paid nothing; reversing it
+        # takes the $16.00 back into credit - nothing is left available and uploads pause at once. The form says so
+        # before the act, and the act does exactly that
+        bonus = billing.give_bonus(self.account, amount_cents=1600, reason='goodwill', note='', **self.acts())
+        self.charged('Synthetic note one')
+        self.charged('Synthetic note two')
+        text = self.page(reverse=str(bonus.pk))
+        self.assertIn('Reverse this bonus', text)
+        for row in ('<tr><th>Balance</th><td>$0.00 now · -$16.00 after</td></tr>',
+                    '<tr><th>Available</th><td>$16.00 now · $0.00 after <span class="muted">· enough for 0 documents · '
+                    'using credit: $16.00 of $16.00</span></td></tr>',
+                    '<tr><th>Credit limit</th><td>$16.00 now · $16.00 after</td></tr>',
+                    '<tr><th>Uploads after</th><td>Uploads pause at once: what it has available, credit included, '
+                    'falls below the price of one document.</td></tr>'):
+            self.assertIn(row, text)
+        action, hidden = self.form_of(text)
+        self.assertEqual((action, hidden['reverses']), (f'{self.url}/bonus', str(bonus.pk)))
+        before = billing.reversal(self.account, bonus)
+        self.assertBack(self.act('bonus', reverses=hidden['reverses'], nonce=hidden['nonce'], reason='entered_in_error',
+                                 requested_by='Grace Mbeki, by phone'), 'done', 'bonus_reversed')
+        self.assertEqual(billing.figures(self.account), before.after)  # what the form showed is what was done
+        self.assertEqual((before.after.available_cents, before.after.paused), (0, billing.NO_FUNDS))
+        with self.assertRaises(billing.Refused) as refused:
+            billing.check_upload(models.Membership.objects.get(user=self.reviewer, workspace=self.ws))
+        self.assertEqual(refused.exception.code, billing.NO_FUNDS)
 
     def test_the_reverse_act_needs_the_key_requested_by_a_listed_reason_a_fresh_nonce_and_a_reversible_row(self):
         payment, bonus = self.pay(4000), billing.give_bonus(self.account, amount_cents=1600, reason='goodwill',

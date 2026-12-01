@@ -1043,7 +1043,8 @@ class CrossPracticeKeyTests(TransactionTestCase):
     practices with one key both read it free, and the second INSERT met the unique index: IntegrityError, a 500, never
     the ValueError("That key names another act.") the contract answers a key of another act with (NEEDS 1.6, C14).
     The key's read and its INSERT are one decision now: a transaction-scoped lock on the key, taken after the
-    account's (_key_locked). Each of the four keyed writers in two interleavings, one actor held at the database
+    account's (_key_locked). Each of the six keyed writers (R4-19's two reversals since round 1 of the integration's
+    refutation, INT-r1-6-2) in two interleavings, one actor held at the database
     boundary (nothing in studio.billing patched): (A) the first held between its key read and its INSERT while the
     other practice acts; (B) the other practice's row written, its transaction open, while the first acts. One act
     wins, the other is refused with the contract's ValueError, the key names one row, and the losing practice is
@@ -1059,8 +1060,15 @@ class CrossPracticeKeyTests(TransactionTestCase):
         self.a1, self.a2 = billing.account_for(self.p1, create=True), billing.account_for(self.p2, create=True)
 
     def acts(self):
-        """The four keyed writers: {name: (act(account, key), the INSERT its key is checked by)}."""
+        """The six keyed writers: {name: (act(account, key), the INSERT its key is checked by)} - the reversals of each
+        practice's own payment and bonus among them (round 1 of the integration's refutation, INT-r1-6-2: the reversal
+        writer's key lock, CONTRACT P2's, was held by no test)."""
         acts = dict(requested_by=REQUESTED, by=self.operator)
+        paid = {account.pk: billing.record_payment(account, amount_cents=4000, paid_by=billing.CHECK,
+                                                   reference='SYN-2002', received_on=timezone.now().date(),
+                                                   nonce=str(uuid.uuid4()), **acts) for account in (self.a1, self.a2)}
+        given = {account.pk: billing.give_bonus(account, amount_cents=1600, reason='goodwill', note='',
+                                                nonce=str(uuid.uuid4()), **acts) for account in (self.a1, self.a2)}
         return {
             'give_bonus': (lambda account, key: billing.give_bonus(
                 account, amount_cents=1600, reason='goodwill', note='', nonce=key, **acts), LEDGER_INSERT),
@@ -1071,6 +1079,10 @@ class CrossPracticeKeyTests(TransactionTestCase):
                 account, limit_cents=4000, reason='practice_asked', nonce=key, **acts), LEDGER_INSERT),
             'request_funds': (lambda account, key: billing.request_funds(
                 account, amount_cents=800, by=self.owner, client_key=key), FUNDS_INSERT),
+            'reverse_payment': (lambda account, key: billing.reverse_payment(
+                account, entry=paid[account.pk], reason='entered_in_error', nonce=key, **acts), LEDGER_INSERT),
+            'reverse_bonus': (lambda account, key: billing.reverse_bonus(
+                account, entry=given[account.pk], reason='entered_in_error', nonce=key, **acts), LEDGER_INSERT),
         }
 
     def state(self, account, workspace):
