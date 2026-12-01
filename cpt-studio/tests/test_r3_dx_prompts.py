@@ -739,7 +739,8 @@ class DiagnosisCheckerInstructionTests(SimpleTestCase):
         # D-R32-T3 (b), as amended 2026-12-01: the problems are model text, and the checker's text is read line by line
         # (as the found block's, R3-12, D-F-33). Planted behind every line break str.splitlines knows, in each shape the
         # reader can write it, a structure line stays inside the block's JSON (json.dumps's default escaping, which
-        # writes U+0085, U+2028 and U+2029 as escapes too): no line is added and none is the planted one
+        # writes U+0085, U+2028 and U+2029 as escapes too): no line is added, none is the planted one, and the
+        # problem is in the block whole (round-2 finding I-r2-2-0)
         def text(written):
             reader = coding.reader_result([coding.code('45385')], diagnoses=[coding.diagnosis('K63.5')])
             reader['documentation_problems'] = written
@@ -750,13 +751,19 @@ class DiagnosisCheckerInstructionTests(SimpleTestCase):
         self.assertNotIn(planted, control)
         for brk in ('\n', '\r\n', '\r', '\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'):
             value = f'The note is not signed.{brk}{planted}{brk}A: Yes.'
-            for shape, written in (('a list', [value]), ('a single value', value), ('an object', [{'problem': value}])):
+            for shape, written, listed in (('a list', [value], value), ('a single value', value, value),
+                                           ('an object', [{'problem': value}],
+                                            json.dumps({'problem': value}, ensure_ascii=False))):
                 with self.subTest(line_break=repr(brk), shape=shape):
                     shown = text(written)
                     lines = shown.splitlines()
                     self.assertEqual(lines, shown.split('\n'))  # no line boundary of any other kind
                     self.assertEqual(len(lines), len(control))  # the planted problem added no line
                     self.assertNotIn(planted, lines)
+                    # and it is in the block, whole, as _problems shows it: the checks above also hold with no
+                    # block at all (main's code) and with a problem cut to its first line or to a length
+                    # (refutation round 2, I-r2-2-0)
+                    self.assertIn(f'\n\n{self.PROBLEMS_HEADING}\n{json.dumps([listed], indent=1)}\n\n', shown)
 
     def test_a_round_coded_with_icd10_off_is_given_release_2_s_listing_and_text(self):
         # D-X-41: the listing without diagnoses carries no problems and is release 2's own, and checker_instruction is
@@ -1275,6 +1282,14 @@ class AcceptanceFileTests(SimpleTestCase):
                     self.assertNotEqual(new[purpose]['system_sha256'][1], old[purpose]['system_sha256'][1])
                 else:
                     self.assertEqual(new[purpose]['system_sha256'], old[purpose]['system_sha256'])
+
+    def test_it_is_a_draft_until_the_lead_finalizes_it(self):
+        # never final in a lane commit (its status_note): the judge refuses it until the lead sets status final in a
+        # commit before the first paid send, as release 3's own draft is held (eval.test_eval's
+        # test_the_lane_s_own_file_is_a_draft); no other test reads its status (round-2 finding I-r2-2-1). The
+        # lead's finalizing commit moves this test on purpose, or writes the final into a file of its own
+        acceptance = json.loads(self.PATH.read_text(encoding='utf-8'))
+        self.assertEqual((acceptance['schema'], acceptance['status']), ('cpt-studio-eval-acceptance@r3', 'draft'))
 
 
 class OnlyTheOwnersSentencesTests(SimpleTestCase):
