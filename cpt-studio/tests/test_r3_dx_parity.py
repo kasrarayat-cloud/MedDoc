@@ -65,8 +65,14 @@ READER_ASKS = f.reader_result(
     [{**f.code('45385'), 'question_ids': ['Q9']}, {**f.code('45380'), 'question_ids': [None, '']},
      {**f.code('43239'), 'question_ids': [{'text': 'Was a biopsy taken?'}]}],
     questions=['A plain-text question'])
+# READER_ASKS' three lines with no question of the round at all (the merged fix's refutation round 1, F-r1-0-2): since
+# a question naming no line holds every ready line, READER_ASKS' plain-text question holds all its lines, so round
+# 2's case (L-r2-0-0) needs a reader that asks nothing - L1 and L3 held by their own references wherever release 2
+# keeps them ready, never L2, whose question_ids name nothing (CHECKER_ASKS' exact agreement with L2 is that control)
+READER_REFS = f.reader_result([dict(item) for item in READER_ASKS['codes']], questions=[])
 READERS = {'rounds.READER': r.READER, 'coding_job.READER': test_coding_job.READER,
-           'identity.RELEASE_1_READER': identity.RELEASE_1_READER, 'READER_IDS': READER_IDS, 'READER_ASKS': READER_ASKS}
+           'identity.RELEASE_1_READER': identity.RELEASE_1_READER, 'READER_IDS': READER_IDS, 'READER_ASKS': READER_ASKS,
+           'READER_REFS': READER_REFS}
 CHECKERS = {'rounds.CHECKER': r.CHECKER, 'coding_job.CHECKER': test_coding_job.CHECKER,
             'identity.RELEASE_1_CHECKER': identity.RELEASE_1_CHECKER, 'CHECKER_EDGES': CHECKER_EDGES,
             'CHECKER_ASKS': CHECKER_ASKS}
@@ -267,14 +273,17 @@ def held_by_fix_1(expected, reader, checker):
 # references wherever release 2 keeps them ready - beside coding_job.CHECKER, L1 (its L2, ready, is held for the
 # needs_answer status that checker gives it), and beside CHECKER_ASKS - never its L2, whose question_ids name nothing
 # (refutation round 2, L-r2-0-0) - until the merged fix's refutation round 1 (F-r1-0-2): READER_ASKS' plain-text
-# question names no line, so beside CHECKER_ASKS, which agrees with every line exactly, its L2 is held too; every
-# other checker places a review nowhere for it, so release 2 holds its lines
+# question names no line, so beside CHECKER_ASKS, which agrees with every line exactly, its L2 is held too; and
+# READER_REFS' lines as READER_ASKS' were before that (L1 and L2 beside coding_job.CHECKER, L1 and L3 beside
+# CHECKER_ASKS, never its L2); every other checker places a review nowhere for them, so release 2 holds their lines
 MAY_HOLD = {(f'{case} ({builder})', line) for builder in ('coding', 'rounds', 'crafted')
             for case, line in (('READER_IDS x coding_job.CHECKER', 'L1'), ('rounds.READER x CHECKER_ASKS', 'L1'),
                                ('identity.RELEASE_1_READER x CHECKER_ASKS', 'L1'), ('READER_IDS x CHECKER_ASKS', 'L1'),
                                ('READER_IDS x CHECKER_ASKS', 'L3'), ('READER_ASKS x coding_job.CHECKER', 'L1'),
                                ('READER_ASKS x coding_job.CHECKER', 'L2'), ('READER_ASKS x CHECKER_ASKS', 'L1'),
-                               ('READER_ASKS x CHECKER_ASKS', 'L3'), ('READER_ASKS x CHECKER_ASKS', 'L2'))}
+                               ('READER_ASKS x CHECKER_ASKS', 'L3'), ('READER_ASKS x CHECKER_ASKS', 'L2'),
+                               ('READER_REFS x coding_job.CHECKER', 'L1'), ('READER_REFS x coding_job.CHECKER', 'L2'),
+                               ('READER_REFS x CHECKER_ASKS', 'L1'), ('READER_REFS x CHECKER_ASKS', 'L3'))}
 
 
 def corpus():
