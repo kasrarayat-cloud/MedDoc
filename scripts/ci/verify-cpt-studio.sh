@@ -221,7 +221,7 @@ release3_pins=(
   # lane U (refutation round 2, D-X-84; lane U NEEDS, "The lead" 6): every report carries the state it was made
   # from, and a withdrawal or an install in flight never leaves a stale report current
   tests.test_physician_report_r3.ReportStateTests.test_each_report_records_the_state_it_was_made_from
-  tests.test_physician_report_r3.ReportStateTests.test_a_report_stored_before_its_state_was_recorded_is_judged_by_its_time
+  tests.test_physician_report_r3.ReportStateTests.test_a_report_stored_before_its_state_was_recorded_is_made_again_with_the_line
   tests.test_physician_report_r3.ReportStateTests.test_a_state_that_cannot_be_read_makes_the_report_again
   tests.test_physician_report_r3.DraftAnswerStepTests.test_a_draft_made_before_the_answer_step_is_switched_is_made_again
   tests.test_physician_report_r3.DraftAnswerStepTests.test_a_switch_that_changes_nothing_a_draft_prints_leaves_it_current
