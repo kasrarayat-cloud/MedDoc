@@ -482,6 +482,45 @@ class RaceTests(TransactionTestCase):
                           models.LedgerEntry.objects.filter(kind=billing.CREDIT_LIMIT_CHANGED).count()), (2, 1, 1),
                          out)
 
+    # --- the two writers' own account locks, which a key's lock no longer stands in for (round 4) ---------------------
+    # Since refutation BC-r4-1-1 a funds request and a credit limit lock their key after the account, so one key posted
+    # twice is serialized by that lock alone - the two tests above no longer fail when a writer reads its account
+    # without its lock (round 4's repair: round 3's proofs P3b and P3c survived). What the account's lock still orders,
+    # with two keys: a funds request behind a switch to pay as you go, and a limit change behind another
+
+    def test_a_funds_request_behind_a_switch_to_monthly_is_refused_not_prepaid(self):
+        # a request that read the method before taking the account's lock wrote a request onto an account just
+        # switched to pay as you go (CONTRACT P2: prepaid only)
+        account, out = billing.account_for(self.ws, create=True), []
+
+        def switch():
+            out.append(billing.change_method(billing.account_for(self.ws), method=billing.MONTHLY, by=self.owner).kind)
+
+        def request():
+            try:
+                out.append(billing.request_funds(billing.account_for(self.ws), amount_cents=4000, by=self.owner,
+                                                 client_key=str(uuid.uuid4())).pk)
+            except billing.ActRefused as exc:
+                out.append(exc.code)
+        self.held_while_both_start(account, switch, request)
+        self.assertEqual(out, [billing.METHOD_CHANGED, 'not_prepaid'])
+        self.assertFalse(models.FundsRequest.objects.exists())
+
+    def test_two_credit_limits_at_once_each_record_the_limit_it_replaced(self):
+        # a limit change that read the limit before taking the account's lock recorded, in its audit event, a limit
+        # that another change had already replaced (CONTRACT A: billing.credit_limit_changed's from_cents)
+        account = billing.account_for(self.ws, create=True)
+
+        def limit(cents):
+            return lambda: billing.set_credit_limit(billing.account_for(self.ws), limit_cents=cents,
+                                                    reason='practice_asked', requested_by='Dr Synthetic, by phone',
+                                                    by=self.operator, nonce=str(uuid.uuid4()))
+        self.held_while_both_start(account, limit(4000), limit(0))
+        events = models.AuditEvent.objects.filter(event='billing.credit_limit_changed').order_by('created_at', 'id')
+        self.assertEqual([(event.data['from_cents'], event.data['to_cents']) for event in events],
+                         [(None, 4000), (4000, 0)])
+        self.assertEqual(billing.account_for(self.ws).credit_limit_cents, 0)
+
     def test_a_refund_posted_twice_while_both_wait_on_the_lock_answers_one_refund_to_both(self):
         # the test above (together) holds one refund row - which the unique key alone gives; here both posts wait on
         # the account's lock, and the second answers the first's refund (the same operator, reason and Requested by)
