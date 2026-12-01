@@ -44,6 +44,9 @@ NAV = [('/ops/', 'Encounters'), ('/ops/answers/holds', 'Answer holds'), ('/ops/p
        ('/ops/activity', 'Activity'), ('/ops/security', 'Security keys')]
 SECTIONS = {'encounters': 'Encounters', 'holds': 'Answer holds', 'people': 'People', 'workspaces': 'Workspaces',
             'spending': 'Spending', 'billing': 'Billing', 'activity': 'Activity', 'security': 'Security keys'}
+# billing off (the default): no Billing entry - lane BS's pages then answer what an unknown address answers, so the menu
+# draws none (G1; round 1 of the integration's refutation, INT-r1-5-2: the entry was drawn with no condition)
+NAV_OFF = [entry for entry in NAV if entry != ('/ops/billing', 'Billing')]
 SIGNED_IN_PAGES = ('/ops/', '/ops/answers/holds', '/ops/people', '/ops/workspaces', '/ops/spending', '/ops/activity',
                    '/ops/activity/sign-ins', '/ops/activity/reads', '/ops/security')
 # The console's templates this lane owns, read by name: studio/templates/studio/ops_password.html is never opened (the
@@ -106,7 +109,7 @@ class FrameTests(ConsoleCase):
                 body = text(response)
                 self.assertIn('<body class="ops with-side"', body)
                 menu = side(body)
-                self.assertEqual([(href, label) for href, _current, label in NAV_LINK.findall(menu)], NAV)
+                self.assertEqual([(href, label) for href, _current, label in NAV_LINK.findall(menu)], NAV_OFF)
                 self.assertIn('<a class="brand" href="/ops/" aria-label="CPT Studio · Operator console">', menu)
                 # one sign-out form, the one ops_session.js arms its timer on (it takes the first), inside the side
                 self.assertEqual(body.count('action="/logout/"'), 1)
@@ -149,7 +152,7 @@ class FrameTests(ConsoleCase):
         request = RequestFactory().get('/ops/', HTTP_HOST=settings.ADMIN_HOST)
         request.user = self.operator_user
         for section, label in SECTIONS.items():
-            with self.subTest(section=section):
+            with self.subTest(section=section), override_settings(BILLING='record'):  # Billing drawn while on
                 body = render_to_string('studio/ops_base.html', {'section': section, 'release': 'x'}, request=request)
                 marked = [found for _href, current, found in NAV_LINK.findall(side(body)) if current]
                 self.assertEqual(marked, [label])
@@ -166,7 +169,23 @@ class FrameTests(ConsoleCase):
         # console._context('billing', ...), which names it
         from studio import console
         self.assertEqual(console._context('billing')['section'], 'billing')
-        self.assertIn('<a href="/ops/billing">Billing</a>', side(text(self.ops.get('/ops/'))))
+        self.assertNotIn('/ops/billing', text(self.ops.get('/ops/')))  # off: no way to an address answering 404
+        with override_settings(BILLING='record'):
+            self.assertIn('<a href="/ops/billing">Billing</a>', side(text(self.ops.get('/ops/'))))
+        # and lane BS's pages themselves, billing on - this case has it off, where they are the unknown address (round 1,
+        # INT-r1-6-4: no test rendered them, so a page marked for another section passed): each marks Billing, and
+        # names its place in the trail (INT-r1-3-3: both drew the frame's default "Console" alone)
+        trail = '<nav class="crumbs" aria-label="Where you are"><a href="/ops/">Console</a><i aria-hidden="true"></i>'
+        with override_settings(BILLING='enforce'):
+            for url, place in (('/ops/billing', '<b>Billing</b></nav>'),
+                               (f'/ops/billing/{self.ws.pk}', f'<a href="/ops/billing">Billing</a><i aria-hidden="true">'
+                                                               f'</i><b>{escape(self.ws.name)}</b></nav>')):
+                with self.subTest(url=url):
+                    response = self.ops.get(url)
+                    self.assertEqual(response.status_code, 200)
+                    marked = [found for _href, current, found in NAV_LINK.findall(side(text(response))) if current]
+                    self.assertEqual(marked, ['Billing'])
+                    self.assertIn(trail + place, text(response))
 
     def test_the_frame_keeps_the_blocks_lane_bss_pages_and_the_password_page_fill(self):
         source = (TEMPLATES / 'ops_base.html').read_text(encoding='utf-8')
@@ -495,6 +514,42 @@ class AccountPageTests(ConsoleCase):
         self.assertIn('id="requiredNotice"', body)
         self.assertNotIn(CONSOLE_BACK, body)
         self.assertNotIn('>Back</a>', body)  # no Back of any look while the change is required
+
+    def test_a_required_change_draws_no_link_the_gate_answers_with_this_page(self):
+        # R4-8 after the joins (round 1 of the integration's refutation, INT-r1-3-0): while a change is required the
+        # gate answers every console address with this page, so the frame draws no link to one - not the brand, the
+        # menu, the crumb nor the Account link - as release 3.1's account page drew none; the one sign-out form stays
+        hrefs = re.compile(r'<a\b[^>]*\bhref="([^"]*)"')
+        models.User.objects.filter(pk=self.operator_user.pk).update(password_change_required_at=timezone.now())
+        body = text(self.ops.get('/account/?required=1'))
+        self.assertEqual(hrefs.findall(body), ['#main'])  # the skip link alone
+        self.assertEqual(body.count(f'id="{SIGN_OUT_ID}"'), 1)
+        self.assertEqual(body.count('action="/logout/"'), 1)
+        self.assertIn(EVERYWHERE_BUTTON, body)
+        refused = self.ops.post('/account/', {'current_password': 'wrong', 'new_password': 'x' * 20,
+                                              'new_password_again': 'x' * 20})
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(hrefs.findall(text(refused)), ['#main'])
+        # once nothing is required: the brand, the menu, the crumb, the Account link and Back again
+        models.User.objects.filter(pk=self.operator_user.pk).update(password_change_required_at=None)
+        body = text(self.ops.get('/account/?done=changed'))
+        for drawn in (SIGNED_IN_BRAND, '<nav class="topnav" aria-label="Console">', '<a href="/ops/">Console</a>',
+                      '<a href="/account/">Account and password</a>'):
+            self.assertIn(drawn, body)
+        self.assertEqual(body.count(CONSOLE_BACK), 1)
+
+    def test_the_frame_looks_up_nothing_a_page_does_not_have(self):
+        # the frame serves every console page, and a failed lookup is logged at DEBUG with the page's whole context -
+        # the password page's holds the password staff set: the frame reads the request's user, never a page's name
+        import logging
+        with self.assertLogs('django.template', level='DEBUG') as captured:
+            logging.getLogger('django.template').debug('marker')
+            self.ops.get('/ops/people')
+            self.ops.get('/account/?done=changed')
+            models.User.objects.filter(pk=self.operator_user.pk).update(password_change_required_at=timezone.now())
+            self.ops.get('/account/?required=1')
+        self.assertFalse([line for line in captured.output if 'Failed lookup' in line],
+                         [line[:160] for line in captured.output])
 
     def test_sign_out_everywhere_submits_the_frames_form_so_every_console_tab_is_told(self):
         """Round 1 (OP-r1-1-3): ops_session.js tells this browser's other console tabs the session ended when the page's
@@ -906,6 +961,26 @@ class BillingOffTests(ConsoleCase):
         self.assertEqual(source.count('{% include "studio/ops_billing_line.html" %}'), 1)
         table = source[source.index('<table class="kv">'):source.index('</table>')]
         self.assertIn('{% include "studio/ops_billing_line.html" %}', table)
+
+    def test_with_billing_off_no_console_page_names_a_billing_address_and_with_it_on_the_menu_has_billing(self):
+        # G1 (round 1, INT-r1-5-2): while billing is off /ops/billing answers what an unknown address answers, so
+        # neither the menu nor the Spending page's lead links to it; while it is on, both do
+        for url in SIGNED_IN_PAGES:
+            with self.subTest(url=url, billing='off'):
+                body = text(self.ops.get(url))
+                self.assertNotIn('/ops/billing', body)
+                self.assertEqual([(href, label) for href, _current, label in NAV_LINK.findall(side(body))], NAV_OFF)
+        self.assertEqual(self.ops.get('/ops/billing').status_code, 404)
+        for mode in ('record', 'enforce'):
+            with override_settings(BILLING=mode):
+                for url in SIGNED_IN_PAGES:
+                    with self.subTest(url=url, billing=mode):
+                        body = text(self.ops.get(url))
+                        self.assertEqual([(href, label) for href, _current, label in NAV_LINK.findall(side(body))],
+                                         NAV)
+                self.assertIn('What practices pay is on <a href="/ops/billing">Billing</a>.',
+                              text(self.ops.get('/ops/spending')))
+                self.assertEqual(self.ops.get('/ops/billing').status_code, 200)
 
 
 class WorkspacePageTests(ConsoleCase):

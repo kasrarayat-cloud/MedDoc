@@ -1,6 +1,7 @@
 {% extends "studio/ops_base.html" %}
 {# Release 4 (lane BS; CONTRACT T1): the console's Billing page - every practice's account by lane BC's figures, closed practices too, and the practices that cannot upload. No document is named here. Only class names today's console stylesheet defines, which lane OP's ops.css keeps. #}
 {% block title %}Billing{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><b>Billing</b>{% endblock %}
 {% block content %}
 <h1>Billing</h1>
 <p class="lead">What practices pay: one flat price of {{ price }} per document, charged once, when the document's first coding review finishes. A practice pays before, from a prepaid balance that may use its credit limit, or after, on a monthly bill. Open a practice to record a payment, give a bonus, refund a document, or change its credit limit or how it pays.</p>

@@ -6,6 +6,7 @@ reading of them) and the QuillMD mark, inline, so the frame names no image file 
     {{ user|ops_initials }}     the signed-in account's initials, or '' for nobody signed in
     {% ops_mark %}             the mark on its forest square (the light pages: sign-in, security key, setup)
     {% ops_mark dark=True %}   the mark alone, for the forest side of the console
+    {% ops_billing_on as on %} whether billing is on: while it is off the console names no billing address (G1)
 
 The mark's paths are the front page's own (front/quillmd/site/index.html, symbol logoMark), copied as they are written
 there; tests/test_r4_console.py holds the two equal."""
@@ -33,3 +34,12 @@ def ops_initials(user) -> str:
 def ops_mark(dark=False) -> str:
     """The QuillMD mark as inline SVG: on its forest square, or (``dark``) the letter and its bar alone."""
     return mark_safe(MARK_SVG.format((MARK_BAR + MARK_LETTER) if dark else (MARK_SQUARE + MARK_BAR + MARK_LETTER)))
+
+
+@register.simple_tag(name='ops_billing_on')
+def ops_billing_on() -> bool:
+    """Whether billing is on (studio.billing.enabled(), its one reader of the setting). While it is off lane BS's
+    /ops/billing answers what an unknown address answers (release 3 had none), so the menu and the Spending page link
+    to it only while it is on (G1; round 1 of the integration's refutation, INT-r1-5-2)."""
+    from studio import billing  # here, as ops_initials imports studio.customer
+    return billing.enabled()

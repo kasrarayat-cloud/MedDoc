@@ -1,9 +1,9 @@
-{% extends "studio/ops_base.html" %}
+{% extends "studio/ops_base.html" %}{% load ops_frame %}
 {% block title %}Spending{% endblock %}
 {% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><b>Spending</b>{% endblock %}
 {% block content %}
 <div class="card-head"><h1>Spending</h1><a class="button secondary" href="/ops/spending/export.csv?range={{ range }}">Export CSV</a></div>
-<p class="lead">What the coding review has cost CPT Studio, estimated from each finished coding run's recorded usage at the coding model's prices (the figures this console shows on every document). Amounts are US dollars, rounded to the cent. A run whose cost is not known yet is counted apart at the most it can cost, never as zero. Read only. What practices pay is on <a href="/ops/billing">Billing</a>.</p>
+<p class="lead">What the coding review has cost CPT Studio, estimated from each finished coding run's recorded usage at the coding model's prices (the figures this console shows on every document). Amounts are US dollars, rounded to the cent. A run whose cost is not known yet is counted apart at the most it can cost, never as zero. Read only.{% ops_billing_on as billing_on %}{% if billing_on %} What practices pay is on <a href="/ops/billing">Billing</a>.{% endif %}</p>
 {# Release 4 (lane OP; R4-11): the range sets the first tile, the chart and By day; By workspace and By document are since the start. aria-current="true", so the menu's one "page" stays the menu's. #}
 <nav class="range" aria-label="Range">{% for key, label in ranges %}<a href="?range={{ key }}"{% if key == range %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 
