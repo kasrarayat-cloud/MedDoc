@@ -103,7 +103,9 @@ reload by the client header (below) before any of these is read, so it never rea
  "role": "owner|reviewer|viewer", "can_review": true, "can_manage_team": false,
  "acknowledgement": "<the exact text an approval must send back>",
  "diagnosis_acknowledgement": "<the exact text a diagnosis's approval must send back>",
- "counts": {"documents": 3, "queue": 1}}
+ "counts": {"documents": 3, "queue": 1,
+            "states": {"processing": 0, "stopped": 0, "failed": 0, "awaiting_answer": 1, "needs_review": 0,
+                       "ready": 0, "reviewed": 2, "no_codes": 0, "earlier": 0}}}
 ```
 
 Release 3 (R3-9, R3-15): `diagnosis_acknowledgement` is the attestation a diagnosis's approval carries (a person's or
@@ -115,11 +117,20 @@ panel (`/api/members`).
 `counts.queue` is the documents waiting on a member (questions to answer, codes to review or approve): the same rule
 as the Review queue's list, so the two agree. An agent's acknowledgement says it is an automated agent.
 
+Release 4 (CONTRACT J7): `counts.states` is the practice's live documents by the state each list row shows -
+`processing`, `stopped`, `failed`, `awaiting_answer`, `needs_review`, `ready`, `reviewed`, `no_codes` and
+`earlier`, every one present, 0 when none - where `earlier` is a document with no coding round and every other
+state is a document with a round and that state: the rule the documents list's `state` filter reads, so each count
+is the number of rows that filter pages through, and `awaiting_answer` + `needs_review` + `ready` is `counts.queue`.
+One statement. A document with a round whose stored state is none of today's - the word `earlier` among them,
+which no document with a round shows - is counted under none and found by no `state` filter, as the queue leaves
+it out (the app phase recomputes every stored state at each install, so none exists afterwards).
+
 Release 2 (R2-17): the page shell (`GET /`) carries this same payload, from the same function, in
 `<body data-session-json="...">` (HTML-escaped JSON), so a page load needs no session request; the page asks for it
 again at most once a minute on document opens, and after its own acts.
 
-### `GET /api/encounters[?list=documents|queue|recent][&before=<cursor>]`
+### `GET /api/encounters[?list=documents|queue|recent|finished][&state=<state>][&sort=<sort>][&before=<cursor>]`
 
 One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 
@@ -133,6 +144,24 @@ One page of a list (release 2, R2-19), newest first (`created_at`, then `id`):
 
 - `list`: `documents` (the default, with no `list`), `queue` (the documents waiting on a member: a state of
   `awaiting_answer`, `needs_review` or `ready`, and a coding round) or `recent` (the Overview's five).
+- `finished` (release 4): the documents whose latest coding round was written done after the member's previous
+  sign-in - the account's successful sign-in at the practice's door before the one of this session, read from the
+  sign-in records - newest first, 50 a page, its total on a first page. A document whose latest round is queued,
+  running, failed or stopped is not listed. With no sign-in before this session's own, the list is empty.
+- `state` (release 4; the documents list only): one of the nine states of `counts.states` - only the documents
+  whose row shows it, in the same order and with the same cursor; the first page's total is `counts.states` for it.
+- `sort` (release 4; the documents list only): `-uploaded` (the default: today's order), `uploaded` (its exact
+  reverse), `title`, `-title`, `state`, `-state`, `service_date`, `-service_date`. The title is compared lower-cased,
+  in code point order; the state by the label the page shows (Could not finish, Earlier review, Needs your review,
+  No codes found, Processing, Questions for you, Ready for approval, Reviewed, Stopped); the service date as the
+  row shows it, a document without one last in either direction; documents of an equal key newest first. A sorted
+  list's `next` is its own cursor - `<sort>~<YYYYMMDDTHHMMSS.ffffffZ>~<id>`, and for the state sort
+  `<sort>~<a digit>~<YYYYMMDDTHHMMSS.ffffffZ>~<id>` - a position only, never a title or a date; send it back with
+  the same `sort` (and `state`). A later page by title or date reads its cursor's document again: when it is gone,
+  or the cursor is not one this sort wrote, the answer is the unreadable cursor's 400, before anything is counted.
+- An unknown, empty or repeated `state` or `sort`, or either given with another list than `documents`, answers
+  `400 {"error": "That list is not available."}`, with nothing read or recorded.
+- The page's read record names `filters.state` and `filters.sort` as asked (fixed words), and only when asked.
 - `documents` and `queue` hold 50 rows a page, `recent` 5. `next` is the cursor of the next page - a UTC time to the
   microsecond and an id, `<YYYYMMDDTHHMMSS.ffffffZ>~<id>`, a position only - or `null` when nothing follows (always
   for `recent`). Ask for the next page with `?before=<next>` (and the same `list`); there is no page size to choose.
@@ -188,7 +217,7 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
  context: {service_date, insurance},
  progress: {phase, busy, started_at, finished_at, server_time, message, can_stop, can_resume, can_retry,
             error: {text} | null},
- round: {number, trigger, finished_at, automatic, found_used} | null,
+ round: {number, trigger, finished_at, automatic, found_used, icd10, date_correction} | null,
  codes: [{line, code, units | null, modifiers[] | null, status, status_label, reason,
           second_check: {agrees: true|false|null, reason},
           question | null, quotes: [{text, page}],
@@ -208,6 +237,13 @@ with the encounter the first made). Answers `201 {"id": "..."}`; coding round 1 
  service_date_corrected: {date, by, at | null} | null,
  can_correct_date}
 ```
+
+Release 4 (CONTRACT J7): `round.icd10` is true when the round was coded with ICD-10-CM on, so a round of a
+finished review that lists no diagnosis found none; `round.date_correction` is true when a send that corrected the
+date of service started the round - an answers round, not the automatic one, coded with ICD-10 on, whose
+corrected date differs from the round before it, itself coded with ICD-10 on. Where the round before was coded with
+ICD-10 off it cannot be told, and it is false. Both are false for a round coded with ICD-10 off. Every act that
+answers `{"round": ...}` carries the same two keys.
 
 Release 3 (R3-15; rulings D-X-64, D-X-66, D-X-74). Every new key is present on every encounter and row, `[]` or `null`
 where it does not apply: for a round coded with ICD-10 off, with the answer step off, or in a workspace outside the
