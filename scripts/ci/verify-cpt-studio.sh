@@ -420,6 +420,12 @@ release3_pins=(
   # descriptor, CMS's definition, as CMS wrote it - never its short one; a row of any other shape fails closed
   tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_is_told_by_its_long_descriptor_as_cms_wrote_it_never_its_short_one
   tests.test_cms_facts.LookupTests.test_a_modifier_row_of_any_other_shape_fails_closed_never_told
+  # release 3.2's refutation round 2 (F-r2-0-0): an MUE of 0, Medicare's non-payment, told on no line - the Medicare
+  # bone graft lines ready or not supported and a GY line its must-not-move controls
+  tests.test_cms_facts.LookupTests.test_an_mue_of_0_is_never_told_and_names_no_source
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_medicare_fusion_s_bone_graft_lines_ready_or_not_supported_are_told_no_mue_of_0
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_gy_line_whose_code_s_mue_is_0_is_told_its_modifier_alone
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_a_round_whose_only_facts_would_be_mues_of_0_is_sent_what_it_is_sent_today
 )
 require_release3_pins() {  # <log>
   local pinned

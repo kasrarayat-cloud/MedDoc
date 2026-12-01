@@ -17,7 +17,11 @@ The lead's first cut (D503), three facts, each from one installed kind (studio.r
    effect on the date (added on or before it, terminated, if at all, on or after it). A modifier the file does not
    hold is told nothing - every CPT modifier among them: the importer never stores one (AMA content).
 3. MUE (cms-mue-practitioner): for each code listed, exactly as written, its practitioner MUE value, adjudication
-   indicator and rationale, under the table's own column names.
+   indicator and rationale, under the table's own column names - never a value of 0 (refutation round 2, F-r2-0-0): an
+   MUE of 0 is Medicare's non-payment of the code under another column's name (its rationale 'CMS Policy', or 'Oral
+   Medication; Not Payable'), the fee-schedule status and payment wording D503 cut - and D504 lists a code a payer
+   never pays separately as the coding rules say. So a row of 0 is told on no claim, its line ready or not: one plain
+   condition on the stored value, never a code, a list or a rationale's words.
 A code, a pair or a modifier no row holds is told nothing, and no sentence says so (D503: no sentence in our words).
 Nothing is looked up by a code family, a range, a list, a specialty or the note's words, and this module holds no code.
 
@@ -39,9 +43,9 @@ Whose tables (refutation round 1, F-r1-0-0 and F-r1-0-2). The PTP edits and the 
 (MEDICARE_TABLES): a round keeps them only when the insurance its context keeps is MEDICARE (studio.jobs.INSURANCE's
 Medicare value), and a round for any other claim - Medicaid, commercial or other, or not given - keeps the HCPCS Level
 II modifiers alone, the national code set's. A scope on a Medicare source, chosen once when the round is made, never a
-coding rule: a Medicare value is not told beside another payer's claim (an MUE of 0 'CMS Policy' beside a right
-consultation, orthotic or bone graft line; a bilateral code's MUE of 1, Medicare's one-line format, where the payer's
-format is the question).
+coding rule: a Medicare value is not told beside another payer's claim (a bilateral code's MUE of 1, Medicare's
+one-line format, where the payer's format is the question). An MUE of 0 - Medicare's non-payment beside a right
+consultation, orthotic or bone graft line - is told beside no claim at all, Medicare's included (item 3).
 
 The block (render): HEADING - its only framing, as icd10cm.FACTS_HEADING is the ICD-10-CM facts' -, the sources it
 draws on with their releases and windows (a PTP version by its release alone), then one line per code's MUE, per edit
@@ -184,7 +188,8 @@ def lookup(lines: list, service_date: date, kept: list) -> dict:
     'modifiers', ...}, every status) on ``service_date`` from the ``kept`` sources (kept_sources): a plain dict
       {'date': ISO, 'sources': [{'kind', 'release', 'start', 'end'} of each kept source a fact below came from, in
                                 KINDS' order],
-       'mue': [{'code', 'lines', 'value', 'indicator', 'label', 'rationale'} per listed code with a row],
+       'mue': [{'code', 'lines', 'value', 'indicator', 'label', 'rationale'} per listed code with a row of a value
+               above 0 (item 3 above)],
        'edits': [{'column_1', 'column_2', 'indicator'} per edit row in effect on the date, per pair of listed codes],
        'legend': the PTP file's legend when an edit is told, else None,
        'modifiers': [{'modifier', 'lines', 'descriptor'} per written modifier with a row in effect on the date]}
@@ -265,6 +270,8 @@ def _mue(codes: dict, rows: dict, source_id) -> list:
         if not (isinstance(mai, dict) and isinstance(facts.get('rationale'), str) and type(facts.get('value')) is int
                 and type(mai.get('indicator')) is int and isinstance(mai.get('label'), str)):
             raise KeptSourcesChanged(f'the MUE row of {code} is not the shape the importer writes')
+        if facts['value'] == 0:  # Medicare's non-payment of the code, never told (item 3; refutation round 2, F-r2-0-0)
+            continue
         found.append({'code': code, 'lines': list(labels), 'value': facts['value'], 'indicator': mai['indicator'],
                       'label': mai['label'], 'rationale': facts['rationale']})
     return found

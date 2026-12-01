@@ -309,7 +309,9 @@ round 1, F-r1-1-0) - and its checker's facts slot also holds what
 `reference/cms_facts.py` reads from them for the first coder's codes and modifiers, each exactly as written: the HCPCS
 Level II modifiers' descriptors and - only for a Medicare claim, since they are Medicare's NCCI tables (refutation round
 1, F-r1-0-0 and F-r1-0-2) - the PTP edits of each pair of its codes in effect on the date and each code's practitioner
-MUE: CMS's values and words under this module's labels, never a sentence of ours, never AMA content. The reader is
+MUE, never one of 0 (Medicare's non-payment of the code under another column's name, which D503 cut and D504 rules
+does not decide a line: refutation round 2, F-r2-0-0): CMS's values and words under this module's labels, never a
+sentence of ours, never AMA content. The reader is
 never told them and nothing else reads them: the combination stays the only decision logic. The PTP files sit behind
 CMS's AMA click-through agreement, so none is installed until the owner decides.
 

@@ -586,7 +586,9 @@ RELEASE_3_BLOBS = {
     # (refutation round 2, F-r2-0-1 and F-r2-1-0: a modifier told by CMS's long descriptor again - its definition; the
     # short descriptor is an abbreviation that can drop the modifier's condition or name a payment effect in its place
     # - a row of any other shape, the short one's among them, failing closed; no pinned request moves; it was e75c3a56)
-    'studio/reference/cms_facts.py': 'd5b7c1a4b2ad6a2dc24e3294904823c3732a1589',
+    # (refutation round 2, F-r2-0-0: an MUE of 0 - Medicare's non-payment of the code under another column's name -
+    # told on no claim, its row's shape still checked first; no pinned request moves; it was d5b7c1a4)
+    'studio/reference/cms_facts.py': '38acf531e1184eb4a6d79a3761df5eba9fdfe3d3',
     # release 3.2 (D503): the window rule cms_facts reuses to choose a round's sources (store.applied_sources), so a
     # change to it is a change to what a checker can be told (the design's refutation, finding 11) - pinned at release
     # 3's blob, unchanged

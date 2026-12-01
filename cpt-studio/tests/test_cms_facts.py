@@ -225,6 +225,12 @@ def kept(entry, insurance='medicare'):
     return {'insurance': insurance, 'cms_facts': entry}
 
 
+def mue_row(source, code, value, rationale='CMS Policy', indicator=3, label='Date of Service Edit: Clinical'):
+    """A synthetic practitioner MUE row, in the shape the importer writes, added to an installed MUE source."""
+    return ReferenceCodeFact.objects.create(source=source, code=code, modifier='', facts={
+        'value': value, 'mai': {'indicator': indicator, 'label': label}, 'rationale': rationale})
+
+
 # --- the importers ---------------------------------------------------------------------------------------------------
 
 class HcpcsModifierImportTests(SourcesMixin, TestCase):
@@ -538,6 +544,34 @@ class LookupTests(SourcesMixin, TestCase):
         block = cms_facts.render(facts_for([line('L1', '45385', '59'), line('L2', '45380', '25')]))
         self.assertNotIn('SYNTHETIC CPT TEXT', block)
         self.assertNotIn('modifier 59', block)
+
+    def test_an_mue_of_0_is_never_told_and_names_no_source(self):
+        # refutation round 2, F-r2-0-0: an MUE of 0 is Medicare's non-payment of the code under another column's name -
+        # its rationale 'CMS Policy', or 'Not Payable' for an oral drug - the fee-schedule status and payment wording
+        # D503 cut, and D504 lists a code a payer never pays separately as the coding rules say: so a row of 0 is told
+        # on no line, ready or not supported, and the MUE table is named only when a value of it is told. By the stored
+        # value alone - a value above 0 is told whatever its rationale says - and a row of another shape still fails
+        # closed first
+        mue = self.sources['mue4']
+        mue_row(mue, '20936', 0)
+        mue_row(mue, 'J8540', 0, 'Oral Medication; Not Payable')
+        found = facts_for([line('L1', '45385'), line('L2', '20936'), line('L3', 'J8540', status='not_supported')])
+        self.assertEqual([item['code'] for item in found['mue']], ['45385'])
+        only_zero = facts_for([line('L1', '20936'), line('L2', 'J8540')])
+        self.assertEqual((only_zero['mue'], only_zero['sources']), ([], []))
+        self.assertEqual(cms_facts.render(only_zero), '')
+        with_modifier = cms_facts.render(facts_for([line('L1', '20936', 'XS')]))
+        self.assertEqual(with_modifier.split('\n')[1:], [
+            'Sources: CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file) October-2026, 2026-10-01 to 2026-12-31',
+            'HCPCS Level II modifier XS (L1): SYNTHETIC separate structure descriptor'])
+        for words in ('MUE', 'Not Payable', 'CMS Policy'):
+            self.assertNotIn(words, with_modifier)
+        # the fixture's row of 1 whose rationale is 'CMS Policy' is told: the value decides, never the words
+        self.assertEqual([(item['code'], item['value'], item['rationale'])
+                          for item in facts_for([line('L1', 'G0121')])['mue']], [('G0121', 1, 'CMS Policy')])
+        ReferenceCodeFact.objects.filter(source=mue, code='20936').update(facts={'value': 0, 'rationale': 'CMS Policy'})
+        with self.assertRaises(cms_facts.KeptSourcesChanged):
+            facts_for([line('L1', '20936')])
 
     def test_a_modifier_row_of_any_other_shape_fails_closed_never_told(self):
         # a row as refutation round 1's importer wrote it - the short descriptor under 'short_descriptor', which
@@ -955,6 +989,78 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
             'applicable')
         self.assertEqual(self.texts(fake)['checker'], prompts.checker_instruction_dx(
             round_.context, fable_result.listing(reader, diagnoses=True), block, ''))
+
+    def mue_of_0_sources(self):
+        """Every source of load_all, and - in its Q4 MUE table and HCPCS file - the synthetic rows of refutation round
+        2's F-r2-0-0 controls: a spine fusion's codes of 1 and its two bone graft codes of 0 ('CMS Policy'), a
+        statutorily excluded service's code of 0, and the GY modifier its line carries."""
+        sources = self.load_all()
+        for code, value, rationale in (('22612', 1, 'Anatomic Consideration'), ('22840', 1, 'Anatomic Consideration'),
+                                       ('20936', 0, 'CMS Policy'), ('20930', 0, 'CMS Policy'),
+                                       ('99397', 0, 'CMS Policy')):
+            mue_row(sources['mue4'], code, value, rationale)
+        ReferenceCodeFact.objects.create(source=sources['hcpcs4'], code='GY', modifier='', facts={
+            'descriptor': 'SYNTHETIC ITEM OR SERVICE STATUTORILY EXCLUDED', 'added': '2002-01-01', 'terminated': None})
+        return sources
+
+    def coded(self, *specs, override=ON_WITH_FACTS):
+        """A Medicare round dated 2026-10-05 coded through the shipped job path, its first coder listing ``specs`` -
+        (code, modifiers, status) each - and its checker agreeing with each; (the round, the fake coder, the reader)."""
+        reader = f.reader_result([f.pointed(f.code(code, status, modifiers=list(mods)), 'D1')
+                                  for code, mods, status in specs], diagnoses=[f.diagnosis('K63.5', 'ready')])
+        checker = f.checker_result([r.review(f'L{n}', code, 'agree', status=status)
+                                    for n, (code, mods, status) in enumerate(specs, start=1)],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', 'agree')])
+        with override:
+            enc, rev = self.document()
+            round_, fake = self.code(enc, rev, reader, checker)
+        self.assertEqual(round_.state, models.CodingRound.DONE)
+        return round_, fake, reader
+
+    def test_a_medicare_fusion_s_bone_graft_lines_ready_or_not_supported_are_told_no_mue_of_0(self):
+        # refutation round 2, F-r2-0-0, a must-not-move control through the shipped job path: on a Medicare claim the
+        # bone graft codes' MUE of 0 ('CMS Policy': Medicare never pays them separately) is told beside neither a
+        # ready graft line nor one listed not supported - D504 lists them as the coding rules say - so the block is
+        # the same either way, the fusion's MUEs of 1 alone
+        self.mue_of_0_sources()
+        block = (
+            "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of "
+            "service 2026-10-05 (CMS's own values and words; facts, not advice):\n"
+            'Sources: CMS Medicare NCCI practitioner MUE table 2026-Q4, 2026-10-01 to 2026-12-31\n'
+            'MUE 22612 (L1): Practitioner Services MUE Values 1; MUE Adjudication Indicator 3 Date of Service Edit: '
+            'Clinical; MUE Rationale Anatomic Consideration\n'
+            'MUE 22840 (L4): Practitioner Services MUE Values 1; MUE Adjudication Indicator 3 Date of Service Edit: '
+            'Clinical; MUE Rationale Anatomic Consideration')
+        for grafts in ('ready', 'not_supported'):
+            with self.subTest(grafts=grafts):
+                round_, fake, reader = self.coded(('22612', (), 'ready'), ('20936', (), grafts), ('20930', (), grafts),
+                                                  ('22840', (), 'ready'))
+                self.assertEqual(self.texts(fake)['checker'], prompts.checker_instruction_dx(
+                    round_.context, fable_result.listing(reader, diagnoses=True), block, ''))
+
+    def test_a_gy_line_whose_code_s_mue_is_0_is_told_its_modifier_alone(self):
+        # refutation round 2, F-r2-0-0, a must-not-move control: a statutorily excluded service billed with GY, as CMS
+        # instructs, is told GY's definition and nothing of its code's MUE of 0
+        self.mue_of_0_sources()
+        round_, fake, reader = self.coded(('99397', ('GY',), 'ready'))
+        block = (
+            "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of "
+            "service 2026-10-05 (CMS's own values and words; facts, not advice):\n"
+            'Sources: CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file) October-2026, 2026-10-01 to 2026-12-31\n'
+            'HCPCS Level II modifier GY (L1): SYNTHETIC ITEM OR SERVICE STATUTORILY EXCLUDED')
+        self.assertEqual(self.texts(fake)['checker'], prompts.checker_instruction_dx(
+            round_.context, fable_result.listing(reader, diagnoses=True), block, ''))
+
+    def test_a_round_whose_only_facts_would_be_mues_of_0_is_sent_what_it_is_sent_today(self):
+        # refutation round 2, F-r2-0-0, a must-not-move control: graft lines alone, ready and not supported, on a
+        # Medicare claim - both requests byte for byte those of the switch off
+        self.mue_of_0_sources()
+        shas = {}
+        for name, override in (('off', ON_NO_FACTS), ('checker', ON_WITH_FACTS)):
+            round_, fake, _reader = self.coded(('20936', (), 'ready'), ('20930', (), 'not_supported'),
+                                               override=override)
+            shas[name] = self.shas(fake)
+        self.assertEqual(shas['off'], shas['checker'])
 
     def test_another_payer_s_claim_with_no_level_ii_modifier_is_sent_what_it_is_sent_today(self):
         # refutation round 1, F-r1-0-0: the design's must-not-move control - lines with no Level II modifier on a
