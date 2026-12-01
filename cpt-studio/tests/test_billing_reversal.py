@@ -1288,6 +1288,59 @@ class ConsoleClosedPracticeTests(ConsoleReversalCase):
         self.assertEqual(Ledger.objects.filter(refund_of=after).count(), 1)
         self.assertFalse(Ledger.objects.filter(refund_of=before).exists())
 
+    def test_a_closed_practices_page_never_says_its_uploads_open_or_pause_for_money(self):
+        # round 1, INT-r1-1-5 (D509 7: the reverse form shows exactly what the reversal will do): a closed practice's
+        # uploads are refused whatever its money (intake, D1), so its reverse form says so - never "Uploads stay open",
+        # nor that a bill owed again pauses them - and its page says no money lets it upload again, nor when uploads
+        # pause for a bill
+        billing.change_method(self.account, method=billing.MONTHLY, by=self.owner)
+        self.charged()
+        payment = self.pay(800)
+        disposal.close(self.ws.pk, by='Synthetic Operator', reason='Synthetic: the practice asked to close.')
+        text = self.page(reverse=str(payment.pk))
+        self.assertIn('<tr><th>Uploads after</th><td>Uploads stay refused: the practice is closed, whatever its '
+                      'money.</td></tr>', text)
+        self.assertIn('<tr><th>Owed again</th><td>$8.00 on the', text)
+        for never in ('Uploads stay open', 'uploads pause from', 'lets it upload again', 'Nothing is refused while'):
+            self.assertNotIn(never, text)
+        with override_settings(BILLING='record'):  # the closed sentence under record too: its uploads are refused
+            self.assertIn('Uploads stay refused: the practice is closed', self.page(reverse=str(payment.pk)))
+        # a prepaid closed practice whose spent bonus is reversed: the form says nothing pauses for money, and once
+        # its funds are below the price the page says nothing - no bonus, payment or limit lets a closed practice
+        # upload again (R4-20.1: a bonus and a limit are refused for it)
+        prepaid = r.f.workspace('Synthetic closed prepaid practice')
+        reviewer = r.f.member(prepaid)
+        account = billing.account_for(prepaid, create=True)
+        bonus = billing.give_bonus(account, amount_cents=1600, reason='goodwill', note='', **self.acts())
+        for _ in range(2):
+            with transaction.atomic():
+                admission = billing.check_upload(models.Membership.objects.get(user=reviewer, workspace=prepaid))
+                enc = r.f.encounter(prepaid, reviewer, title='Synthetic note')
+                r.f.paste(enc, reviewer)
+                billing.record_billable(enc, admission)
+                Round.objects.create(encounter=enc, revision=enc.current_revision, number=1, context={},
+                                     trigger=Round.UPLOAD, state=Round.DONE, finished_at=timezone.now())
+            billing.settle_soon(enc.pk)
+        disposal.close(prepaid.pk, by='Synthetic Operator', reason='Synthetic: the practice asked to close.')
+        url = f'/ops/billing/{prepaid.pk}'
+        form = html.unescape(self.console.get(url, {'reverse': str(bonus.pk)}).content.decode())
+        self.assertIn('Uploads stay refused: the practice is closed, whatever its money.', form)
+        self.assertNotIn('Uploads pause at once', form)
+        billing.reverse_bonus(account, entry=bonus, reason='entered_in_error', **self.acts())
+        self.assertEqual(billing.figures(account).paused, billing.NO_FUNDS)  # what the figures read, money alone
+        after = html.unescape(self.console.get(url).content.decode())
+        self.assertNotIn('This practice cannot upload.', after)
+        self.assertIn('This practice is closed', after)
+        # the control: an open practice's reverse form reads as before
+        self.assertBack(self.act('payment', reverses=str(payment.pk), reason='entered_in_error', requested_by='Grace',
+                                 nonce=str(uuid.uuid4())), 'done', 'payment_reversed')
+        other = r.f.workspace('Synthetic open practice')
+        billing.change_method(billing.account_for(other, create=True), method=billing.MONTHLY, by=self.owner)
+        self.assertIn('Uploads stay open.', billing_console.reverse_form(
+            other, billing.account_for(other), str(billing.record_payment(
+                billing.account_for(other), amount_cents=800, paid_by=billing.CHECK, reference='CHK 3', requested_by='G',
+                received_on=timezone.now().date(), by=self.operator, nonce=str(uuid.uuid4())).pk))['uploads'])
+
 
 # --- one key on two practices at once, at every keyed act's door (round 1 of the integration's refutation) ------------
 

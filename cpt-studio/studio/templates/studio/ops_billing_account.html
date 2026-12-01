@@ -17,7 +17,7 @@
   <div class="scroll"><table class="kv"><tbody>
     <tr><th>Taken back</th><td>{{ reverse.amount }}</td></tr>
     {% for part in reverse.parts %}<tr><th>{% if forloop.first %}From{% endif %}</th><td>{{ part.amount }} from {{ part.where }}</td></tr>{% endfor %}
-    {% for bill in reverse.bills %}<tr><th>Owed again</th><td>{{ bill.owed }} on the {{ bill.period }} bill · due {{ bill.due_on }} · uploads pause from {{ bill.pauses_on }} if it is still not paid</td></tr>{% endfor %}
+    {% for bill in reverse.bills %}<tr><th>Owed again</th><td>{{ bill.owed }} on the {{ bill.period }} bill · due {{ bill.due_on }}{% if not closed %} · uploads pause from {{ bill.pauses_on }} if it is still not paid{% endif %}</td></tr>{% endfor %}
     <tr><th>Balance</th><td>{{ reverse.balance.0 }} now · {{ reverse.balance.1 }} after</td></tr>
     {% if reverse.prepaid %}<tr><th>Available</th><td>{{ reverse.available.0 }} now · {{ reverse.available.1 }} after <span class="muted">· enough for {{ reverse.documents_left }} document{{ reverse.documents_left|pluralize }}{% if reverse.used %} · using credit: {{ reverse.used }} of {{ reverse.limit.1 }}{% endif %}</span></td></tr>
     <tr><th>Credit limit</th><td>{{ reverse.limit.0 }} now · {{ reverse.limit.1 }} after</td></tr>{% endif %}

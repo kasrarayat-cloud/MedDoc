@@ -162,6 +162,8 @@ ERRORS = {
 NOT_REVERSIBLE = ('That entry cannot be reversed: only a recorded payment or bonus of this practice that was not '
                   'reversed yet can be, never a charge, a refund, a hold or a reversal.')
 REVERSAL_ACTIONS = {billing.PAYMENT: ('payment', 'payment'), billing.BONUS: ('bonus', 'bonus')}  # (its words, its route)
+# a closed practice's reverse form: its uploads are refused for its close, never for its money (round 1, INT-r1-1-5)
+CLOSED_UPLOADS = 'Uploads stay refused: the practice is closed, whatever its money.'
 EXPORT_HEADER = ('Practice', 'Practice id', 'When', 'What', 'Document', 'Who', 'Amount', 'On the monthly bill',
                  'Balance after', 'Requested by')
 DOLLARS = re.compile(r'([0-9]{1,7})(?:\.([0-9]{2}))?')
@@ -358,7 +360,9 @@ def reverse_form(workspace, account, raw) -> dict:
         reason = billing.BONUS_REASONS.get(entry.reason, '')
         described = (f'The bonus of {money(found.amount_cents)} given {customer.iso(entry.created_at)}'
                      f'{f" ({reason})" if reason else ""}.')
-    if not billing.enforced():
+    if workspace.closed_at is not None:  # R4-20: a closed practice takes no upload, whatever its money (intake, D1)
+        uploads = CLOSED_UPLOADS  # round 1, INT-r1-1-5: never "Uploads stay open", nor a pause for money
+    elif not billing.enforced():
         uploads = 'Nothing is refused while billing records only.'
     elif after.paused == billing.NO_FUNDS:
         uploads = ('Uploads pause at once: what it has available, credit included, falls below the price of one '
@@ -466,7 +470,8 @@ def account(request, workspace_id):
     figures = read.figures
     return render(request, 'studio/ops_billing_account.html', console._context(
         'billing', workspace=workspace, chip=chip(workspace, figures), figures=summary(workspace, read.account, figures),
-        paused=paused_sentence(figures), closed=closed, unreadable=bool(raw) and before is None, lines=lines,
+        # a closed practice cannot upload whatever its money: no payment, bonus or limit lets it (round 1, INT-r1-1-5)
+        paused='' if closed else paused_sentence(figures), closed=closed, unreadable=bool(raw) and before is None, lines=lines,
         older=read.next, newest=before is not None, last_paid=_day_text(paid.date()) if paid else 'Never',
         reverse=reverse, owed=money(owed) if owed else '', owes_nothing=owed == 0,
         bills=[_bill(bill) for bill in read.bills],
