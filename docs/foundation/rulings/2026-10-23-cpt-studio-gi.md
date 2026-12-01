@@ -8336,3 +8336,51 @@ test constant. Unchanged: _ASK, _CLAIM and _DIAGNOSIS, character for character; 
 a round coded with ICD-10 off (D-X-41); the answer step's texts; checker_instruction_dx. The owner is told (D510), and
 INSTRUCTION-SENTENCES-R32-AMENDED.md, the lead's file, takes a dated _LINK line from the lead. A narrow second
 refutation round over this repair runs before F is frozen (D510: the repair touched code for medium findings).
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-1 and D-R32-5 amended by the merged fix's refutation round 2, recorded on the merged fix branch
+
+Recorded on `fix/cpt-r32-accuracy-merged-20261201` (from `813e11707`, the merged fix F's head after its round-1 repair)
+for the lead (session 799ffbc5) by the merged fix's round-2 repair agent, documents only, in the first commit of the
+repair it governs (AGENTS.md: rulings recorded before anything that depends on them). Refutation round 2 over the
+round-1 repair (D510: a narrow second round, since that repair touched code for medium findings) found that F's code
+reads D-R32-1 (a), as round 1 amended it, wider than its words, and D-R32-5 (b) narrower than its own reason; its
+verifiers confirmed each by probes of their own. Each amendment below names its finding (F-r2-x-y: the round's verified
+findings, in `/home/claude/cpt-r32-20261201/merged/r2/`). The wording above, every earlier amendment among it, is kept
+exactly as written; these sentences amend it. What they read is what Fable wrote - which review names or writes a
+question, what a review writes on itself - never a code's meaning, a word or the note (D306, D349, D358, D497). No
+instruction text changes, and release 2's path (ICD-10 off) is untouched (D-X-41). The round's other five findings
+(F-r2-0-2, F-r2-1-0, F-r2-1-1, F-r2-1-2, F-r2-1-3) are pins narrower than the rules they hold; the repair widens the
+tests and changes no rule, F-r2-1-2's pin written to the reading below.
+
+**D-R32-1, amended again.**
+(a) Round 1's definition is read as written: a question that a review names by an id, or writes on itself with an id,
+is not a question that names no line, even when its stored lines are empty. They are empty only when that review is
+placed nowhere - such a review adds no line to the questions it names or writes - and then the question holds no line
+by itself: the review holds what D-X-52 lets it reach, a code review placed nowhere every code line and never a D or E
+line, a diagnosis review placed nowhere every D and E line and never a code line. The question is asked as written,
+its stored lines empty (F-r2-0-0: F's code held every ready line beside any question whose stored lines were empty, so
+a question an unplaced diagnosis review named by an id, or wrote on itself, held a code line whose only review was an
+exact agreement, and one an unplaced code review named or wrote held every ready D line - each with CPT Studio's
+sentence, which told the reader a question in the line's review concerned it). A question nothing names, its affects
+naming no line of the round, still holds every line the reader listed ready, and D-R32-6, which releases nothing in a
+round with a review placed nowhere, is unchanged. This narrows round 1's hold to its words: every line it moves toward
+ready, F before round 1 (`0c8106d69`) left ready too, and acc120's stored rounds hold no review placed nowhere.
+For the lead, not built: a question the reader writes naming no line that a review placed nowhere also names by an id
+is named by a review, so under these words it holds no line by itself, and a code line nothing else holds is ready, as
+at `0c8106d69` (F-r2-0-0's verifier, its mixed shape). Keeping that line held needs words that say so; proposed: "A
+question the reader writes that names no line holds every line it listed ready, whatever review names it."
+
+**D-R32-5, amended again.**
+(b) Every diagnosis review of the line also writes no question, and no reference to one, on itself - no question text,
+no question object, no id (one naming no question too), no item of question_ids naming nothing, and no question in a
+shape no question has: the checker's text gives a review's question_ids as the ids of the questions its code depends
+on, so a correction whose review asks depends on a question still open, whatever its correct_status says - a code the
+second check did not decide, the reason round 1 gave for "exactly ready" (F-r2-0-1: with ICD10 'checker', a review of
+D1 naming its valid child as correct_code with correct_status ready and question_ids naming C1, the checker's question
+about D1, was adopted - the page showed the child as the second check's code, approve and reject offered while C1 was
+open). It is the reading D-R32-1 (a) already gives a review that asks (L-r1-0-4). The line keeps the code listed, with
+no listed_code and no CPT Studio sentence, no lookup asks the proposed code, and the question is asked as written.
+Measured by the finding's verifier on acc120's 169 stored rounds: no item marked ready names a question (0 of 2,231,
+the 11 disagreeing diagnosis reviews marked ready among them), and the one stored adoption (doc-mhkvmqhj round 2, D1)
+is kept. For the lead, not built: a correction whose reviews ask nothing while a question of the round names the line
+by its affects (F-r2-0-1's verifier, its V7) is still adopted.
