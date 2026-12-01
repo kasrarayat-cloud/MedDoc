@@ -580,7 +580,10 @@ RELEASE_3_BLOBS = {
     # (refutation round 1, F-r1-1-0: the PTP edits read from the newest installed version whose window does not end
     # before the date of service, its rows' own dates applied, and named by their version alone; no pinned request
     # moves; it was ed30eb29)
-    'studio/reference/cms_facts.py': '88e5adef4bed8b707dba3f4e228519a5b41ff1e4',
+    # (refutation round 1, F-r1-0-1: a modifier told by CMS's short descriptor, the one text the importer keeps - never
+    # its long descriptor, which can carry payment and billing policy; a row of any other shape fails closed; no pinned
+    # request moves; it was 88e5adef)
+    'studio/reference/cms_facts.py': 'e75c3a56a053c275e88d0f9dea3a781d0df63517',
     # release 3.2 (D503): the window rule cms_facts reuses to choose a round's sources (store.applied_sources), so a
     # change to it is a change to what a checker can be told (the design's refutation, finding 11) - pinned at release
     # 3's blob, unchanged

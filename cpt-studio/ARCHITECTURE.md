@@ -296,7 +296,8 @@ kept anywhere (`tests/test_no_rule_engine.py`).
 
 Release 3.2 (D503; the owner's D499): the coding path reads this data in one place, for the second check alone.
 `import_reference` also reads the Level II modifiers of a quarter's Alpha-Numeric HCPCS file (each modifier's CMS
-long descriptor and dates; a file holding a modifier of CPT's shape is refused whole) and a quarter's NCCI practitioner
+short descriptor and dates - never its long descriptor, which can carry payment and billing policy, refutation round 1,
+F-r1-0-1; a file holding a modifier of CPT's shape is refused whole) and a quarter's NCCI practitioner
 PTP edit files as one source (each part sha256-checked; every edit row of a pair kept with its dates and modifier
 indicator - the rows deleted before the quarter too, the file's history - and the file's own indicator legend). With
 `CPT_STUDIO_CMS_FACTS=checker` (off by default; read by `studio.features.cms_facts_for` alone), a round coded with

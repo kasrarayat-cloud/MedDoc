@@ -10,10 +10,12 @@ The lead's first cut (D503), three facts, each from one installed kind (studio.r
    and deleted, if at all, after it - so a pair's several rows are each read, and a deleted edit is not told): its
    column 1 and column 2 codes and its modifier indicator, as the newest installed version's file writes them (the
    sources, below); and once, when an edit is told, the indicator legend as the file's own header states it.
-2. HCPCS_MODIFIERS (cms-hcpcs-modifiers): for each modifier written on a listed line, exactly as written, CMS's long
-   descriptor, when the quarter's HCPCS file holds that modifier and it is in effect on the date (added on or before
-   it, terminated, if at all, on or after it). A modifier the file does not hold is told nothing - every CPT modifier
-   among them: the importer never stores one (AMA content).
+2. HCPCS_MODIFIERS (cms-hcpcs-modifiers): for each modifier written on a listed line, exactly as written, CMS's short
+   descriptor (the record layout's field 8; never the long descriptor, which can carry payment and billing policy -
+   refutation round 1, F-r1-0-1 - and which the importer never keeps), when the quarter's HCPCS file holds that
+   modifier and it is in effect on the date (added on or before it, terminated, if at all, on or after it). A
+   modifier the file does not hold is told nothing - every CPT modifier among them: the importer never stores one
+   (AMA content).
 3. MUE (cms-mue-practitioner): for each code listed, exactly as written, its practitioner MUE value, adjudication
    indicator and rationale, under the table's own column names.
 A code, a pair or a modifier no row holds is told nothing, and no sentence says so (D503: no sentence in our words).
@@ -296,17 +298,20 @@ def _edits(codes: list, rows: dict, source_id, service_date: date) -> list:
 
 
 def _modifiers(modifiers: dict, rows: dict, source_id, service_date: date) -> list:
+    """Each written modifier's short descriptor in effect on the date. A row of any other shape - the first cut's, its
+    long descriptor under 'descriptor', among them - fails closed (KeptSourcesChanged), so no long descriptor is told
+    from a source imported before refutation round 1 (F-r1-0-1)."""
     day, found = service_date.isoformat(), []
     for modifier, labels in modifiers.items():
         facts = rows.get((source_id, modifier))
         if facts is None:
             continue
-        if not (isinstance(facts, dict) and isinstance(facts.get('descriptor'), str)
-                and isinstance(facts.get('added'), str)
-                and (facts.get('terminated') is None or isinstance(facts.get('terminated'), str))):
+        if not (isinstance(facts, dict) and set(facts) == {'short_descriptor', 'added', 'terminated'}
+                and isinstance(facts['short_descriptor'], str) and isinstance(facts['added'], str)
+                and (facts['terminated'] is None or isinstance(facts['terminated'], str))):
             raise KeptSourcesChanged(f'the HCPCS row of modifier {modifier} is not the shape the importer writes')
         if facts['added'] <= day and (facts['terminated'] is None or day <= facts['terminated']):
-            found.append({'modifier': modifier, 'lines': list(labels), 'descriptor': facts['descriptor']})
+            found.append({'modifier': modifier, 'lines': list(labels), 'descriptor': facts['short_descriptor']})
     return found
 
 
