@@ -48,6 +48,11 @@ the labels name the record, and a key added beside them is release 3's own prece
 stored, so one made before release 3.1 carries no line of its own; the bundle's NOTICE.txt stands beside it. The line
 costs no document its bundle (release 3.1's refutation, regress-0): the cap judges the bundle as release 3 built it,
 without the line (bundle).
+
+Release 4 (lane SV; CONTRACT J7): record.json's document is the app's payload, so in every bundle and in every document
+folder of a practice export its round block carries J7's two keys, icd10 and date_correction (the formats stay @1, as
+U-Q4 rules for a key added). They cost no document its bundle either (lane SV's refutation round 1, SV-r1-0-0): the cap
+sets them aside with the line (_without_line, RELEASE_4_ROUND_KEYS).
 """
 from __future__ import annotations
 
@@ -235,18 +240,29 @@ def _zipped(entries, now) -> bytes:
     return buffer.getvalue()
 
 
+RELEASE_4_ROUND_KEYS = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: release 4's keys in the round block
+
+
 def _without_line(files, record) -> list:
     """A bundle's ``files`` (record.json drawn from ``record``, then NOTICE.txt) as release 3 built them, without the
-    AMA's line: no NOTICE.txt, and record.json without its "notice"; every other file the very same bytes."""
-    plain = _json_bytes({key: value for key, value in record.items() if key != 'notice'})
+    AMA's line: no NOTICE.txt, and record.json without its "notice" - and without release 4's keys in its document's
+    round block (RELEASE_4_ROUND_KEYS: CONTRACT J7 adds them to the app's payload, which record.json's document is;
+    lane SV's refutation round 1, SV-r1-0-0); every other file the very same bytes."""
+    document = record['document']
+    if isinstance(document.get('round'), dict):
+        document = {**document, 'round': {key: value for key, value in document['round'].items()
+                                          if key not in RELEASE_4_ROUND_KEYS}}
+    plain = _json_bytes({key: (document if key == 'document' else value) for key, value in record.items()
+                         if key != 'notice'})
     return [(path, plain if path == 'record.json' else data) for path, data in files if path != NOTICE_FILE]
 
 
 def _line_bytes(encounter, files, plain, now) -> int:
-    """How many bytes of the zip of ``files`` the AMA's line takes, against the zip of ``plain`` (_without_line): its
-    NOTICE.txt entry and what it adds to record.json's and manifest.json's. A zip entry - its header, its data, its
-    directory row - is the same wherever it sits (no entry here nears ZIP64's limits) and the others are the same bytes,
-    so the difference of the zips of the entries that differ is the difference of the whole zips, exactly."""
+    """How many bytes of the zip of ``files`` the AMA's line takes, with release 4's round keys, against the zip of
+    ``plain`` (_without_line): its NOTICE.txt entry and what both add to record.json's and manifest.json's. A zip
+    entry - its header, its data, its directory row - is the same wherever it sits (no entry here nears ZIP64's limits)
+    and the others are the same bytes, so the difference of the zips of the entries that differ is the difference of
+    the whole zips, exactly."""
     def changed(entries):
         return ([item for item in entries if item[0] in ('record.json', NOTICE_FILE)]
                 + [('manifest.json', _json_bytes(_manifest(encounter, entries, now)))])
@@ -259,7 +275,9 @@ def bundle(encounter, membership, *, now=None, max_bytes=None) -> bytes:
     Release 3.1's refutation, regress-0: the cap judges the document, never the AMA's line - both bounds below are
     checked on the bundle as release 3 built it (_without_line), so the line costs no document its bundle; one at the
     cap is served with the line, past the cap by the line's own bytes (a few hundred), which the edge relays without a
-    temporary file (deploy/nginx, A3). Release 3's figures are computed only for a bundle the line takes past a bound."""
+    temporary file (deploy/nginx, A3). Release 3's figures are computed only for a bundle the line takes past a bound.
+    Release 4 (lane SV's refutation round 1, SV-r1-0-0): CONTRACT J7's two round keys are set aside with the line, so
+    they cost no document its bundle either (a dozen bytes more past the cap)."""
     now = now or timezone.now()
     limit = settings.BUNDLE_MAX_BYTES if max_bytes is None else max_bytes
     files = document_files(encounter)

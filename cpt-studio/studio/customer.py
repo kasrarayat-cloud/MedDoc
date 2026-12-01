@@ -47,6 +47,13 @@ and whether the member may correct it; the progress adds the phase 'answering', 
 session the diagnosis attestation. Every new key is on every encounter and row, [] or null where it does not apply:
 with ICD-10 off, the answer step off, or outside the features' scope (lane F's features.for_workspace), the page reads
 release 2's document with those keys empty (section "release 3" below).
+
+Release 4 (lane SV; CONTRACT J7, frozen by lane S0): only keys and list parameters are added, and every existing key keeps
+its value byte for byte. The session's counts add the practice's documents by state (state_counts, one statement); the
+lists add "finished since your previous sign-in" (list=finished, read from the sign-in records: previous_sign_in) and,
+for the documents list, a state filter and a sort with a cursor of its own (section "the paged lists"); the round block
+adds whether the round was coded with ICD-10-CM on (icd10) and whether a send that corrected the date of service started
+it (date_correction, derived from the rounds' own contexts: started_by_date_correction).
 """
 from __future__ import annotations
 
@@ -61,13 +68,14 @@ from typing import NamedTuple, Optional
 
 from django.contrib.postgres.expressions import ArraySubquery
 from django.db import DatabaseError, connection, transaction
-from django.db.models import CharField, Count, JSONField, Max, OuterRef, Q, Subquery
+from django.db.models import (BooleanField, Case, CharField, Count, ExpressionWrapper, F, Func, IntegerField, JSONField,
+                              Max, OuterRef, Q, Subquery, Value, When)
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
-from django.db.models.functions import Cast
+from django.db.models.functions import Cast, Collate, Lower
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
-from . import ama, decisions, jobs, models, paging, state
+from . import ama, decisions, jobs, models, paging, request_meta, state
 from .fable import CONVERT, DOCUMENT
 from .fable import result as fable_result
 from .storage import ALLOWED_SUFFIXES, read_own_original
@@ -230,11 +238,50 @@ def live(queryset):
     return queryset.filter(destroyed_at__isnull=True)
 
 
+# Release 4 (lane SV; CONTRACT J7): the state each list row shows, read in SQL - stored_state's rule: 'earlier' for a
+# document with no coding round, else its stored state - for the session's counts by state (state_counts), the
+# documents list's state filter (with_state) and its sort by state (_state_place), each testing the round with one
+# probe (_round_probe), so a count is the number of rows its filter pages through. A document with a round whose stored
+# state is none of today's - 'earlier' among them, a word no document with a round shows - (R2-19's recorded risk: the
+# list draws it computed, the queue and the search read its stored word, and the app phase recomputes every stored state
+# at each install, so none exists afterwards) is counted under none of the states and found by no state filter, as the
+# queue leaves it out; the state sort puts it last.
+COUNT_STATES = tuple(STATE_LABELS)  # processing ... no_codes, then earlier: the contract vocabulary's states, in its order
+
+
+def _round_probe():
+    """A coding round of the outer encounter, if it has any: a one-row subquery of the rounds' encounter index, which
+    alone answers it (the column read is the index's own; an EXISTS may be planned as a hash of every practice's
+    rounds, as in_queue's docstring measured)."""
+    return Subquery(Round.objects.filter(encounter_id=OuterRef('pk')).order_by().values('encounter_id')[:1])
+
+
+def state_counts(encounters) -> dict:
+    """{state: how many of ``encounters`` show it} for each of COUNT_STATES, 0 when none (CONTRACT J7: the session's
+    counts.states): one statement, grouped by the stored state and whether a round exists - the probe read once per
+    document, by the rounds' encounter index alone - then 'earlier' for every group with no round, and for a group with
+    a round its stored state when that is one of today's (state.LABELS): a stored word none of today's, 'earlier' among
+    them (no document with a round shows it), is counted under none, as with_state finds it under none. Measured at one
+    practice of 18,000 documents among 20,000 (tests/test_lists.py PlanAtEighteenThousandTests, best of five): about 35
+    ms, against about 55 to 64 ms grouped by the shown state itself, which the planner sorts."""
+    found = dict.fromkeys(COUNT_STATES, 0)
+    for row in (encounters.alias(state_round=_round_probe())
+                .annotate(no_round=Case(When(state_round__isnull=True, then=Value(True)), default=Value(False),
+                                        output_field=BooleanField()))
+                .order_by().values('state', 'no_round').annotate(documents=Count('pk'))):
+        if row['no_round']:
+            found[EARLIER] += row['documents']
+        elif row['state'] in state.LABELS:  # a stored word none of today's is counted under none (see above)
+            found[row['state']] += row['documents']
+    return found
+
+
 def session_json(user, membership) -> dict:
     """GET /api/session: who is signed in, the workspace, the role, the approval attestation and the counts (every
     document, and those waiting on a member: questions to answer, codes to review or to approve). Release 4 (lane S0's
     hook): the practice's billing as the page shows it (lane BS's studio.billing_api.session_block), null while billing
-    is off."""
+    is off. Release 4 (lane SV; CONTRACT J7): the counts add the documents by the state each row shows (state_counts,
+    one statement more); the two counts before it are read as release 3 reads them."""
     from . import billing_api  # here, not at the top: studio.billing_api reads this module (lane BS's)
     workspace = membership.workspace
     encounters = live(workspace.encounters.all())
@@ -248,7 +295,8 @@ def session_json(user, membership) -> dict:
             'acknowledgement': decisions.acknowledgement_for(user),
             # release 3 (R3-9, R3-15): the exact text a diagnosis's approval carries (lane C's)
             'diagnosis_acknowledgement': diagnosis_acknowledgement(user),
-            'counts': {'documents': encounters.count(), 'queue': queue},
+            'counts': {'documents': encounters.count(), 'queue': queue,
+                       'states': state_counts(encounters)},  # release 4 (lane SV; CONTRACT J7)
             # release 4 (lane S0's hook; CONTRACT section J1): the billing block, or None - nothing read - while off
             'billing': billing_api.session_block(membership)}
 
@@ -331,10 +379,46 @@ def document_kind(encounter, has_file=None) -> str:
 # own rules (stored_state, service_date, insurance, document_kind), so it is release 1's row but for opens_pdf: true when
 # the first stored file (original_file's order) is a PDF of at most OPENS_PDF_MAX_BYTES, so the page may ask for its view
 # at the click (R2-16; a Word document's converted view is not hinted: release 2 stores no size for it, C6, D-R2-31).
+#
+# Release 4 (lane SV; CONTRACT J7) adds, and changes nothing of the three lists above (a page asked as release 3 asks it
+# reads the same statements and answers the same bytes):
+# - list=finished, "finished since your previous sign-in": the practice's live documents whose LATEST coding round was
+#   written done after the member's previous sign-in (previous_sign_in, read from the sign-in records: no new model) -
+#   one probe of each document's latest round, by the rounds' (encounter, number) index. A document whose latest round
+#   is queued, running, failed or stopped is not listed, whatever an earlier round did, so no row of it reads
+#   Processing or Could not finish. With no previous sign-in to read (a first sign-in, or a session whose own sign-in
+#   row names no reference) the list is empty: it claims nothing. The documents list's shape, order and cursor, 50 rows a
+#   page, its total on a first page.
+# - for list=documents, a state filter and a sort. ``state`` is one of COUNT_STATES, read as each row shows it
+#   (with_state): 'earlier' finds the documents with no coding round, any other state the documents with a round
+#   and that stored state - the queue's own rule for the queue's states. ``sort`` is one of LIST_SORTS: '-uploaded'
+#   (DEFAULT_SORT) is today's order, read exactly as release 3 reads it; 'uploaded' its exact reverse (created_at, then
+#   id, ascending: studio_enc_ws_time read forwards); 'title' and 'state' and 'service_date', ascending, or descending
+#   with '-', each by its key - the title lower-cased, the state's label (STATE_ORDER, the label the column shows), the
+#   service date the row shows (a document without one last, in either direction) - and rows of an equal key in today's
+#   order, newest first. The title and the date are compared in PostgreSQL's builtin pg_c_utf8 collation (SORT_COLLATION:
+#   code point order, the same in every database), so the order and the cursor's comparison are one order. A sort by
+#   title, state or date reads the whole (filtered) practice and sorts it: no index holds those keys, and release 4 adds
+#   no index (no model change).
+# - each sorted page's cursor is a position, opaque to the page: '<sort>~<the last row's cursor_of>' - and for the state
+#   sort '<sort>~<the last row's place in the order>~<cursor_of>', a digit - never a title or a date, which are PHI and
+#   would sit in an address and in the read record. A later page by title or date reads that row again for its key, by
+#   its id in the member's own practice; a cursor naming no live document of it, or with another time than the row's,
+#   answers 400 (sorted_position) - before anything is counted, read or recorded. The order is total, so a row whose key
+#   does not change between two pages is never shown twice and never skipped (the state's place is carried in the
+#   cursor, so a row that changes state moves alone).
 
 LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT = 'documents', 'queue', 'recent'
-LIST_NAMES = (LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT)
+LIST_FINISHED = 'finished'  # release 4 (lane SV; CONTRACT J7)
+LIST_NAMES = (LIST_DOCUMENTS, LIST_QUEUE, LIST_RECENT, LIST_FINISHED)
 LIST_PAGE_ROWS, LIST_RECENT_ROWS = 50, 5
+DEFAULT_SORT = '-uploaded'
+LIST_SORTS = (DEFAULT_SORT, 'uploaded', 'title', '-title', 'state', '-state', 'service_date', '-service_date')
+SORT_COLLATION = 'pg_c_utf8'  # PostgreSQL 17's builtin collation: code point order, as the search's matching reads it
+STATE_ORDER = tuple(sorted(COUNT_STATES, key=lambda name: STATE_LABELS[name]))  # by the label the Status column shows
+SORT_LOOKED_UP = ('title', '-title', 'service_date', '-service_date')  # a later page reads its cursor row's key again
+SORTED_CURSOR = re.compile(r'(?P<sort>-?(?:uploaded|title|state|service_date))~(?:(?P<place>[0-9])~)?(?P<rest>.+)',
+                           re.ASCII)
 OPENS_PDF_MAX_BYTES = 1024 * 1024  # 1 MiB: every live GI PDF qualifies (the largest is 891 KB)
 LIST_FIELDS = ('pk', 'title', 'state', 'user_values', 'created_at', 'current_revision__kind')
 
@@ -364,25 +448,214 @@ def list_rows_of(found) -> list:
     return out
 
 
-def list_page(membership, which, before=None) -> dict:
+def previous_sign_in(user, sign_in_ref):
+    """When ``user`` signed in before the sign-in of the session carrying ``sign_in_ref`` (CONTRACT J7: list=finished's
+    bound), or None: no such sign-in, no reference, or a reference no sign-in row of the account carries. Read from the
+    sign-in records, B1's LoginAttempt rows (no new model): the account's successful sign-ins - signed_in, at the cpt
+    door or, written by an older release, at a door it did not record (the console's admin door is not a visit to the
+    practice's page) - the newest made before this session's own, which is found by its reference among the account's
+    successful sign-ins. One statement, each part a LIMIT 1 read in the order of studio_login_name_signed_in (the
+    name's successful sign-ins by time), the name written as a one-value array, as latest_sign_ins reads it (models'
+    LoginAttemptQuerySet: a name holding most of the table cannot turn the plan into a scan). The rows a name keeps
+    are an account's own (maintenance hashes only names that match no account)."""
+    if sign_in_ref is None:
+        return None
+    meta = models.LoginAttempt._meta
+    quote = connection.ops.quote_name
+    table = quote(meta.db_table)
+    username, created_at, succeeded, door, ref = (quote(meta.get_field(name).column)
+                                                  for name in ('username', 'created_at', 'succeeded', 'door',
+                                                               'sign_in_ref'))
+    with connection.cursor() as cursor:
+        cursor.execute(f'SELECT earlier.{created_at} FROM {table} AS earlier WHERE earlier.{succeeded} '
+                       f'AND earlier.{username} = ANY(ARRAY[%s]) AND (earlier.{door} = %s OR earlier.{door} IS NULL) '
+                       f'AND earlier.{created_at} < (SELECT own.{created_at} FROM {table} AS own WHERE own.{succeeded} '
+                       f'AND own.{username} = ANY(ARRAY[%s]) AND own.{ref} = %s '
+                       f'ORDER BY own.{username} DESC, own.{created_at} DESC LIMIT 1) '
+                       f'ORDER BY earlier.{username} DESC, earlier.{created_at} DESC LIMIT 1',
+                       [str(user.username), request_meta.CPT, str(user.username), str(sign_in_ref)])
+        found = cursor.fetchone()
+    return found[0] if found is not None else None
+
+
+def finished_since(queryset, since):
+    """``queryset`` of encounters limited to those whose latest coding round (the highest number) was written done after
+    ``since`` - one probe of each document's latest round - or to none when ``since`` is None (list=finished)."""
+    if since is None:
+        return queryset.none()
+    latest = (Round.objects.filter(encounter_id=OuterRef('pk')).order_by('-number')
+              .annotate(finished_since=ExpressionWrapper(Q(state=Round.DONE, finished_at__gt=since),
+                                                         output_field=BooleanField()))
+              .values('finished_since')[:1])
+    return queryset.alias(finished_since=Subquery(latest, output_field=BooleanField())).filter(finished_since=True)
+
+
+def with_state(queryset, name):
+    """``queryset`` of encounters limited to those whose list row shows the state ``name`` (one of COUNT_STATES): no
+    coding round for 'earlier', else the stored state ``name`` and a round - the queue's own rule (in_queue) for each
+    of its states."""
+    if name == EARLIER:
+        return queryset.alias(state_round=_round_probe()).filter(state_round__isnull=True)
+    return queryset.filter(state=name).alias(state_round=_round_probe()).filter(state_round__isnull=False)
+
+
+def _state_place(descending: bool):
+    """The place of each row's shown state in the state sort (STATE_ORDER, reversed when ``descending``), 0 to 8, and 9
+    for a stored state none of today's (last, either way): one CASE whose first branch alone probes the rounds."""
+    order = STATE_ORDER[::-1] if descending else STATE_ORDER
+    places = [When(state=name, then=Value(index)) for index, name in enumerate(order) if name != EARLIER]
+    return Case(When(sort_round__isnull=True, then=Value(order.index(EARLIER))), *places,
+                default=Value(len(order)), output_field=IntegerField())
+
+
+def with_sort_key(queryset, sort, *, selected=False):
+    """``queryset`` of encounters with ``sort_key``, ``sort``'s key (LIST_SORTS but '-uploaded' and 'uploaded', which
+    sort by created_at itself) - an annotation when ``selected``, else an alias - and the order_by of ``sort``: its key,
+    then today's order (created_at, then id, descending) for rows of an equal key."""
+    descending, name = sort.startswith('-'), sort.lstrip('-')
+    if name == 'uploaded':
+        return queryset, (('-created_at', '-pk') if descending else ('created_at', 'pk'))
+
+    def keyed(rows, key):
+        return rows.annotate(sort_key=key) if selected else rows.alias(sort_key=key)
+    if name == 'title':
+        queryset = keyed(queryset, Lower(Collate(F('title'), SORT_COLLATION)))
+        order = F('sort_key').desc() if descending else F('sort_key').asc()
+    elif name == 'state':
+        queryset = keyed(queryset.alias(sort_round=_round_probe()), _state_place(descending))
+        order = F('sort_key').asc()
+    elif name == 'service_date':
+        # the date the row shows (service_date): a JSON string, not empty; any other value is no date
+        queryset = queryset.alias(sort_date_kind=Func(KeyTransform('service_date', 'user_values'),
+                                                      function='jsonb_typeof', output_field=CharField()),
+                                  sort_date=KeyTextTransform('service_date', 'user_values'))
+        queryset = keyed(queryset, Case(When(Q(sort_date_kind='string') & ~Q(sort_date=''),
+                                             then=Collate(F('sort_date'), SORT_COLLATION)),
+                                        default=Value(None), output_field=CharField()))
+        order = F('sort_key').desc(nulls_last=True) if descending else F('sort_key').asc(nulls_last=True)
+    else:
+        raise ValueError(f'Not a sort: {sort!r}.')
+    return queryset, (order, '-created_at', '-pk')
+
+
+def read_sorted_cursor(sort, raw):
+    """(the state's place or None, the time, the id) a sorted page's cursor names - its form only, nothing read - or
+    None when ``raw`` is no cursor this module writes for ``sort`` (any of LIST_SORTS but DEFAULT_SORT): its sort, then
+    for the state sort a place, then a position exactly as studio.paging writes one."""
+    match = SORTED_CURSOR.fullmatch(raw) if isinstance(raw, str) else None
+    if not match or match['sort'] != sort or sort not in LIST_SORTS or sort == DEFAULT_SORT:
+        return None
+    if (match['place'] is not None) != (sort.lstrip('-') == 'state'):
+        return None
+    position = paging.parse(match['rest'])
+    if position is None or paging.cursor_of(*position) != match['rest']:
+        return None
+    return (int(match['place']) if match['place'] is not None else None), position[0], position[1]
+
+
+def sorted_position(membership, sort, raw):
+    """(the key, the time, the id) a later sorted page starts after, or None when ``raw`` cannot be read for ``sort``:
+    read_sorted_cursor's form, and - for a sort by title or date (SORT_LOOKED_UP) - the key of the row it names, read
+    again by its id among the live documents of ``membership``'s practice (one statement), which must have been made at
+    the cursor's time. A row of another practice, a tombstone and an unknown id are alike: None."""
+    read = read_sorted_cursor(sort, raw)
+    if read is None:
+        return None
+    place, moment, pk = read
+    if sort not in SORT_LOOKED_UP:
+        return place, moment, pk
+    row, _order = with_sort_key(live(models.Encounter.objects.filter(workspace_id=membership.workspace_id, pk=pk)),
+                                sort, selected=True)
+    found = row.values_list('sort_key', 'created_at').first()
+    if found is None or found[1] != moment:
+        return None
+    return found[0], moment, pk
+
+
+def _after(queryset, sort, position):
+    """``queryset`` (with ``sort``'s key: with_sort_key) limited to the rows after ``position`` - (key, time, id) - in
+    ``sort``'s order: a later key, or the same key and later in today's order; a document without a date last."""
+    key, moment, pk = position
+    descending, name = sort.startswith('-'), sort.lstrip('-')
+    if name == 'uploaded':  # created_at itself, then the id, in the sort's direction
+        if descending:  # never reached: '-uploaded' is DEFAULT_SORT, which list_page reads through paging.older_than
+            return queryset.filter(Q(created_at__lt=moment) | Q(created_at=moment, pk__lt=pk))
+        # lane SV's refutation round 1 (SV-r1-0-1): the bound alone lets studio_enc_ws_time start at the cursor, and the
+        # cursor's tie is left out rather than ORed in, so the planner does not count the bound twice and read the rest
+        # of the practice to sort it - the same rows, as created_at and the id are never null
+        return queryset.filter(created_at__gte=moment).exclude(created_at=moment, pk__lte=pk)
+    later = Q(created_at__lt=moment) | Q(created_at=moment, pk__lt=pk)  # after the cursor's row in today's order
+    if name == 'state':
+        # a place, ascending in either direction, written once - each place probes the document's rounds - as one
+        # number: 2 x the place, plus 1 when the row comes after the cursor's in today's order, beyond 2 x its place
+        after = ExpressionWrapper(F('sort_key') * 2 + Case(When(later, then=Value(1)), default=Value(0)),
+                                  output_field=IntegerField())
+        return queryset.alias(sort_after=after).filter(sort_after__gt=2 * key)
+    tie = Q(sort_key=key) & later
+    beyond = Q(sort_key__lt=key) if descending else Q(sort_key__gt=key)
+    if name == 'title':
+        return queryset.filter(beyond | tie)
+    if key is None:  # service_date: after a document without a date come only others without one
+        return queryset.filter(Q(sort_key__isnull=True) & later)
+    return queryset.filter(Q(sort_key__isnull=True) | beyond | tie)
+
+
+def sorted_cursor_of(sort, row) -> str:
+    """The cursor of the page after ``row`` (its LIST_FIELDS, and for the state sort its sort_key) in ``sort``'s order."""
+    position = paging.cursor_of(row['created_at'], row['pk'])
+    if sort.lstrip('-') == 'state':
+        return f'{sort}~{row["sort_key"]}~{position}'
+    return f'{sort}~{position}'
+
+
+def list_page(membership, which, before=None, *, since=None, state=None, sort=DEFAULT_SORT, position=None) -> dict:
     """One page of GET /api/encounters (see above) of ``membership``'s practice: ``which`` one of LIST_NAMES, ``before``
     the cursor the page starts after (None: the first page; never for recent) - both read by the API before this, which
-    refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or None}."""
-    if which not in LIST_NAMES or (before is not None and (which == LIST_RECENT or paging.parse(before) is None)):
-        raise ValueError('list_page is given a list and a cursor the API has read.')
+    refuses anything else. {'encounters': rows, 'next': the next page's cursor or None, 'total': int or None}.
+    Release 4 (lane SV): ``since``, the member's previous sign-in, bounds list=finished (None: an empty list); for the
+    documents list, ``state`` (None, or one of COUNT_STATES) filters it and ``sort`` (one of LIST_SORTS) orders it; a
+    later sorted page starts after ``position``, sorted_position's reading of ``before`` (read here when not given).
+    With neither, a page is read exactly as release 3 reads it."""
+    sort = sort or DEFAULT_SORT
+    if (which not in LIST_NAMES or sort not in LIST_SORTS or (state is not None and state not in COUNT_STATES)
+            or ((state is not None or sort != DEFAULT_SORT) and which != LIST_DOCUMENTS)):
+        raise ValueError('list_page is given a list, a filter and a sort the API has read.')
+    if before is not None and (which == LIST_RECENT or (paging.parse(before) is None if sort == DEFAULT_SORT
+                                                         else read_sorted_cursor(sort, before) is None)):
+        raise ValueError('list_page is given a cursor the API has read.')
     listed = live(models.Encounter.objects.filter(workspace_id=membership.workspace_id))
     if which == LIST_QUEUE:
         listed = in_queue(listed)
-    page, _cursor = paging.older_than(listed, before)
+    if which == LIST_FINISHED:
+        listed = finished_since(listed, since)
+    if state is not None:
+        listed = with_state(listed, state)
     size = LIST_RECENT_ROWS if which == LIST_RECENT else LIST_PAGE_ROWS
-    found = list(page.order_by('-created_at', '-pk').values(*LIST_FIELDS)[:size if which == LIST_RECENT else size + 1])
+    if sort == DEFAULT_SORT:
+        page, _cursor = paging.older_than(listed, before)
+        found = list(page.order_by('-created_at', '-pk').values(*LIST_FIELDS)[:size if which == LIST_RECENT
+                                                                               else size + 1])
+    else:
+        page, order = with_sort_key(listed, sort, selected=sort.lstrip('-') == 'state')
+        if before is not None:
+            position = position if position is not None else sorted_position(membership, sort, before)
+            if position is None:
+                raise ValueError('list_page is given a cursor that names no row it can read.')
+            page = _after(page, sort, position)
+        fields = (*LIST_FIELDS, 'sort_key') if sort.lstrip('-') == 'state' else LIST_FIELDS
+        found = list(page.order_by(*order).values(*fields)[:size + 1])
     shown = found[:size]
     more = len(found) > size
     total = None
     if which != LIST_RECENT and before is None:
         total = listed.count() if more else len(shown)
-    return {'encounters': list_rows_of(shown),
-            'next': paging.cursor_of(shown[-1]['created_at'], shown[-1]['pk']) if more else None, 'total': total}
+    if not more:
+        following = None
+    elif sort == DEFAULT_SORT:
+        following = paging.cursor_of(shown[-1]['created_at'], shown[-1]['pk'])
+    else:
+        following = sorted_cursor_of(sort, shown[-1])
+    return {'encounters': list_rows_of(shown), 'next': following, 'total': total}
 
 
 # --- the search (release 2, R2-20) -------------------------------------------------------------------------------------
@@ -1894,10 +2167,13 @@ ACTIVITY_EVENTS = ('encounter.created', 'coding.round_queued', 'answers.recorded
 class ActivityRead(NamedTuple):
     """What the activity reads, once per detail (three statements, as release 2's): {round id: its number}, the user
     ids holding a membership of the workspace, and the audit rows of ACTIVITY_EVENTS, oldest first. The corrected date's
-    who and when (service_date_corrected_json) and the answers' who (answers_json) are read from the same rows."""
+    who and when (service_date_corrected_json) and the answers' who (answers_json) are read from the same rows.
+    Release 4 (lane SV; CONTRACT J7): ``marks``, {round number: (coded with ICD-10 on, the corrected date its context
+    holds or None)}, read by the same statement as the numbers, for the round's date_correction (no statement added)."""
     numbers: dict
     members: set
     events: list
+    marks: Optional[dict] = None
 
 
 def workspace_members(encounter) -> set:
@@ -1906,13 +2182,33 @@ def workspace_members(encounter) -> set:
     return set(models.Membership.objects.filter(workspace_id=encounter.workspace_id).values_list('user_id', flat=True))
 
 
+def _mark_keys() -> tuple:
+    """The two keys of a round's context a round mark reads (round_marks), never the whole context."""
+    return KeyTransform(jobs.ICD10_KEY, 'context'), KeyTransform(jobs.CORRECTED_DATE_KEY, 'context')
+
+
+def _mark(icd10, corrected) -> tuple:
+    """A round's mark from its context's two keys as read: (coded with ICD-10 on, its corrected date or None) - the
+    rules of round_icd10_mode and context_corrected_date."""
+    return isinstance(icd10, str) and icd10 in ICD10_ON, context_corrected_date({jobs.CORRECTED_DATE_KEY: corrected})
+
+
+def round_marks(rounds) -> dict:
+    """{number: its mark (_mark)} of ``rounds``, a queryset of coding rounds, in one statement: what
+    started_by_date_correction compares."""
+    return {number: _mark(icd10, corrected) for number, icd10, corrected in rounds.values_list('number', *_mark_keys())}
+
+
 def activity_read(encounter) -> ActivityRead:
-    numbers = {str(pk): number for pk, number in Round.objects.filter(encounter_id=encounter.pk)
-               .values_list('pk', 'number')}
+    numbers, marks = {}, {}
+    for pk, number, icd10, corrected in Round.objects.filter(encounter_id=encounter.pk).values_list(
+            'pk', 'number', *_mark_keys()):
+        numbers[str(pk)] = number
+        marks[number] = _mark(icd10, corrected)
     members = workspace_members(encounter)
     events = list(encounter.audit_events.filter(event__in=ACTIVITY_EVENTS).select_related('actor')
                   .order_by('created_at', 'pk'))
-    return ActivityRead(numbers, members, events)
+    return ActivityRead(numbers, members, events, marks)
 
 
 def activity_json(encounter, read=None) -> list:
@@ -1977,7 +2273,7 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
         'context': {'service_date': service_date(encounter), 'insurance': insurance(encounter)},
         'progress': progress_json(encounter, round_, can_review, now, running=running,
                                   withdrawn=withdrawn_stop(round_, found)),
-        'round': round_json(round_) if round_ is not None else None,
+        'round': round_json(round_, marks=read.marks) if round_ is not None else None,
         'codes': codes,
         'diagnoses': diagnoses,
         'questions': page_questions(round_, found, auto_answer, diagnoses),
@@ -1993,12 +2289,41 @@ def encounter_json(encounter, membership, *, now=None, user=None) -> dict:
     }
 
 
-def round_json(round_) -> dict:
+def started_by_date_correction(round_, marks=None) -> bool:
+    """Whether a send that corrected the date of service started ``round_`` (CONTRACT J7: round.date_correction),
+    derived from the rounds' own contexts - no model change. A correction is an answers send (decisions.record_changes,
+    the only writer of user_values.service_date_corrected) that writes the new date and starts the next round in the
+    same transaction, and a round coded with ICD-10 on holds the corrected date in force when it was made
+    (jobs.context_snapshot). So it started the round when the round is an answers round of number 2 or more, not the
+    automatic round, coded with ICD-10 on and holding a corrected date, and the round before it was coded with ICD-10 on
+    too and held another corrected date or none. Where the round before was coded with ICD-10 off or by an earlier
+    release - which would hold no corrected date whatever the document's - it cannot tell and answers False: the page
+    keeps today's words ("after your answers"), true of every send of the answers endpoint. ``marks``: round_marks of the
+    document's rounds when the caller has read them (activity_read: no statement); else the round before is read here,
+    one statement, and only for a round that could qualify."""
+    if (round_ is None or round_.trigger != Round.ANSWERS or round_.number < 2
+            or getattr(round_, 'automatic_from_id', None) is not None or round_icd10_mode(round_) is None):
+        return False
+    corrected = context_corrected_date(round_.context if isinstance(round_.context, dict) else {})
+    if corrected is None:
+        return False
+    if marks is None:
+        marks = round_marks(Round.objects.filter(encounter_id=round_.encounter_id, number=round_.number - 1))
+    before = marks.get(round_.number - 1)
+    return before is not None and before[0] and before[1] != corrected
+
+
+def round_json(round_, *, marks=None) -> dict:
     """A round as an act's answer gives it (the encounter's ``round`` block). ``automatic`` (release 3, R3-12): the round
     the answer step started by itself, with every question of the round before it answered from the document.
     ``found_used`` (release 3, R3-16): how many answers found in the document the round was coded with - those its
     context names (lane A's jobs.found_named), a withdrawn one included, since a withdrawal changes no round's context:
-    the automatic round's banner says this number (refutation round 1, truth-5); 0 for a round coded with none."""
+    the automatic round's banner says this number (refutation round 1, truth-5); 0 for a round coded with none.
+    Release 4 (lane SV; CONTRACT J7): ``icd10``, the round was coded with ICD-10-CM on (round_icd10_mode), so a round
+    that lists no diagnosis found none; ``date_correction``, a send that corrected the date started it
+    (started_by_date_correction; ``marks`` as it reads them). Both False for a round coded with ICD-10 off."""
     return {'number': round_.number, 'trigger': round_.trigger, 'finished_at': iso(round_.finished_at),
             'automatic': getattr(round_, 'automatic_from_id', None) is not None,
-            'found_used': len(jobs.found_named(round_))}
+            'found_used': len(jobs.found_named(round_)),
+            'icd10': round_icd10_mode(round_) is not None,
+            'date_correction': started_by_date_correction(round_, marks)}

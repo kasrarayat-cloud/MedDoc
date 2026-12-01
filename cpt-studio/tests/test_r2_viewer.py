@@ -292,7 +292,8 @@ class ShellSessionTests(ViewerCase):
         self.assertIsNotNone(found)
         carried = json.loads(html.unescape(found.group(1)))
         self.assertEqual(carried, self.member.get('/api/session').json())
-        self.assertEqual(carried['counts'], {'documents': 2, 'queue': 1})
+        self.assertEqual(carried['counts'], {'documents': 2, 'queue': 1, 'states': {
+            **dict.fromkeys(customer.COUNT_STATES, 0), 'awaiting_answer': 1, 'earlier': 1}})
         self.assertNotIn(TITLE_MARKER, body)  # no document is named: the payload holds none
         self.assertFalse(Record.objects.exists())  # and the shell records no read
         self.assertIn('data-entrance', body)

@@ -11,6 +11,9 @@ export_workspace command).
   bundle and in each document's folder; the practice manifest's "notice" and NOTICE.txt beside the tables - named in
   every manifest and in SHA256SUMS, and clean under the customer scan. The line costs no document its bundle (its
   refutation, regress-0): the cap judges the bundle as release 3 built it, written out here (release_3_zip).
+- Release 4 (lane SV; CONTRACT J7): record.json's document is the app's payload, so its round block carries J7's icd10
+  and date_correction; the cap sets them aside with the line (lane SV's refutation round 1, SV-r1-0-0). Release 3's
+  build is written out here from release 3's own keys (release_3_files), so the pin fails when the payload grows.
 
 Synthetic practices only, on originals and export folders of the tests' own."""
 from __future__ import annotations
@@ -253,11 +256,31 @@ class BundleRefusalTests(BundleCase, TestCase):
         self.assertFalse(Access.objects.filter(view=read_audit.MEMBER_BUNDLE_DOWNLOAD).exists())
 
 
+# record.json's keys as release 3 wrote them: the record's, its document block's (the app's payload) and that block's
+# round's - each in its order, as json.dumps writes them
+RELEASE_3_RECORD = ['format', 'generated_at', 'document', 'rounds']
+RELEASE_3_DOCUMENT = ['id', 'title', 'created_at', 'updated_at', 'state', 'state_label', 'permissions', 'document',
+                      'context', 'progress', 'round', 'codes', 'diagnoses', 'questions', 'answers', 'notes',
+                      'readiness', 'reports', 'activity', 'service_date_corrected', 'can_correct_date']
+RELEASE_3_ROUND = ['number', 'trigger', 'finished_at', 'automatic', 'found_used']
+RELEASE_4_ROUND = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: added to the document's round block
+
+
 def release_3_files(enc, membership, now) -> list:
     """The files release 3's record_bundle.bundle put in the same document's bundle at ``now``, written out here: no
-    NOTICE.txt, and record.json without its "notice" (release 3.1, R4-7, added both)."""
+    NOTICE.txt, and record.json without its "notice" (release 3.1, R4-7, added both) and without the two keys release 4
+    adds to its document's round block (RELEASE_4_ROUND). Lane SV's refutation round 1 (SV-r1-0-0): taken from the live
+    record alone, this oracle moved with the payload, so the cap's pin could not fail; what is left must now be release
+    3's own keys (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND), so a key added later fails here instead."""
     record = record_bundle.record_json(enc, membership, now=now)
     record.pop('notice')
+    round_ = record['document']['round']
+    if round_ is not None:
+        for key in RELEASE_4_ROUND:
+            del round_[key]
+    shapes = (list(record), list(record['document']), RELEASE_3_ROUND if round_ is None else list(round_))
+    if shapes != (RELEASE_3_RECORD, RELEASE_3_DOCUMENT, RELEASE_3_ROUND):
+        raise AssertionError(f'record.json holds keys release 3 did not write: {shapes}')
     return record_bundle.document_files(enc) + [
         ('record.json', (json.dumps(record, indent=1, ensure_ascii=False) + '\n').encode('utf-8'))]
 
@@ -287,7 +310,8 @@ class BundleCapLineTests(BundleCase, TestCase):
     """Release 3.1's refutation, regress-0: the AMA's line costs no document its bundle. The cap
     (settings.BUNDLE_MAX_BYTES) - the zip's size and the outer bound on its files - judges the bundle as release 3 built
     it, without the line, so a document release 3 served at a cap is served at it still, with the line, and one byte
-    less refuses it as release 3 did."""
+    less refuses it as release 3 did. Release 4 (lane SV's refutation round 1, SV-r1-0-0): nor do CONTRACT J7's two
+    keys in record.json's document round block - served, and set aside by the cap with the line."""
 
     def membership(self):
         return models.Membership.objects.get(user=self.reviewer, workspace=self.ws)
@@ -299,12 +323,17 @@ class BundleCapLineTests(BundleCase, TestCase):
         served = record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old))
         self.assertEqual(unzip(served)['NOTICE.txt'], NOTICE)
         self.assertEqual(json.loads(unzip(served)['record.json'])['notice'], ama.AMA_LINE)
+        # release 4 (CONTRACT J7): the served record.json's document is the app's payload, J7's two keys included
+        served_round = json.loads(unzip(served)['record.json'])['document']['round']
+        self.assertEqual(list(served_round), RELEASE_3_ROUND + list(RELEASE_4_ROUND))
+        self.assertEqual({key: served_round[key] for key in RELEASE_4_ROUND},
+                         {'icd10': False, 'date_correction': False})
         # the control: written out here with the line's two entries, the zip is the served bundle byte for byte
         lined = record_bundle.document_files(enc) + [
             ('record.json', (json.dumps(record_bundle.record_json(enc, self.membership(), now=moment), indent=1,
                                         ensure_ascii=False) + '\n').encode('utf-8')), ('NOTICE.txt', NOTICE)]
         self.assertEqual(release_3_zip(enc, lined, moment), served)
-        self.assertGreater(len(served), len(old))  # past the cap by the line's own bytes alone
+        self.assertGreater(len(served), len(old))  # past the cap by the line's own bytes and J7's two keys alone
         self.assertLess(len(served) - len(old), 2 * len(NOTICE) + 400)
         with self.assertRaisesMessage(record_bundle.TooLarge, record_bundle.TOO_LARGE):
             record_bundle.bundle(enc, self.membership(), now=moment, max_bytes=len(old) - 1)
