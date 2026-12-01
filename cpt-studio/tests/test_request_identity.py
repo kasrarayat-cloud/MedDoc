@@ -509,7 +509,11 @@ RELEASE_3_BLOBS = {
     # pointer difference only where one list leaves it out, L-r1-0-1, and an empty pointer list of the check's is never
     # carried, L-r1-0-3; it only narrows the release toward ready; no coder request's bytes move and no pin moves; it was
     # 26b72808b2be6a93)
-    'studio/fable/result.py': 'b6b5281711c84fe8a9f41e40b3115e27bd7f3901',
+    # (release 3.2 logic fixes, refutation round 1 repair, 2026-12-01: D-R32-1 (a) and D-R32-6 as amended - a question a
+    # review of a line writes on itself, or a reference to one, holds a ready line and blocks the release, L-r1-0-4 and
+    # L-r1-0-2; it only holds; no coder request's bytes move and no pin moves; the answer step's requests move only in a
+    # round whose askable question names a line this holds - no pinned request is such a round; it was b6b5281711c84fe8)
+    'studio/fable/result.py': '2716b8ab3eff228b4253a5be73ede9402d7abb22',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

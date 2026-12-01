@@ -72,8 +72,10 @@ Release 3.2, fix 1 (D-R32-1; FIX-PLAN.json fix 1), only in a round coded with IC
 none of it runs, D-X-41): the rule also reads what each review that belongs to a line states - its correct_code,
 correct_units, correct_modifiers and correct_status (a diagnosis review's correct_code and correct_status), each read
 losslessly as the line's own field is read, absent, null or blank stating nothing (_said) - and the round's questions.
-A ready line the rule above keeps goes to needs_review when a review of it states another value, or a question of the
-round names it (_Questions.names); a not_supported line it keeps goes to needs_review when a review gives correct_status
+A ready line the rule above keeps goes to needs_review when a review of it states another value, a question of the
+round names it (_Questions.names), or a review of it writes a question, or a reference to one, on itself - its own text,
+a question object, an id (one naming no question too), an item of question_ids naming nothing: refutation round 1,
+L-r1-0-4; a not_supported line it keeps goes to needs_review when a review gives correct_status
 ready or needs_answer and no other code, one read then supporting that very code (_held); needs_answer lines and the
 missed lines are as before. When every review agrees, the second check shows the first that states another value; and a
 line held while every review of it agrees carries CPT Studio's sentence, HELD_WHILE_AGREEING, under 'studio_reason'. It
@@ -88,7 +90,8 @@ agreement, and every E line, each only while the round holds it for a person - n
 recorded on it: refutation round 1, L-r1-0-0; a disputed line both lists name explains no difference in their order,
 L-r1-0-1), the check's list naming at least one line (L-r1-0-3), the primaries equal or the reader's a disputed line
 the check leaves out - at least one carried. It never releases a hold from
-D-R32-1, an unmatched or unplaced review or unread sections, and never readies a line the reader did not list ready;
+D-R32-1, an unmatched or unplaced review or unread sections, nor a line a review of which writes a question, or a
+reference to one, on itself (L-r1-0-2), and never readies a line the reader did not list ready;
 the second check, the pointers and the questions stay as written, and the disputed diagnosis stays with a person.
 
 Questions (FIX-SPEC 3; D370, D372: each question is written once, with an id, and lines refer to it). The round's
@@ -582,9 +585,9 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
     cannot be read after the documentation problems. The code lines' combination is release 2's either way, but for
     release 3.2's D-R32-1 and D-R32-6 with ``diagnoses`` (module docstring: a line held, or moved from not_supported,
-    for what a review of it states or a question naming it; a ready line held only by a disagreement its diagnosis
-    disputes already carry, ready again): a diagnosis review never reaches a code line otherwise, nor a code review a
-    diagnosis line (D-X-52).
+    for what a review of it states, a question naming it or a review of it asking one; a ready line held only by a
+    disagreement its diagnosis disputes already carry, ready again): a diagnosis review never reaches a code line
+    otherwise, nor a code review a diagnosis line (D-X-52).
 
     ``sections_read`` (D-X-83): whether the round's diagnosis sections could be read exactly - studio.jobs passes
     diagnosis_sections_read of the round's two messages - and ``reader_read`` whether the reader's own answer could
@@ -652,8 +655,14 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
             row['second_check']['question'] = _question_text(questions.texts(review['asked'], review['named']))
     out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
     if diagnoses:
-        for row in rows:  # release 3.2 (D-R32-1 (a)): a ready line a question of the round names goes to a person
-            if row['status'] == READY and row['listed_by'] == 'reader' and questions.names(row['line']):
+        def asks(label):  # release 3.2 (D-R32-1 (a) as amended by refutation round 1, L-r1-0-4): a question of the round
+            # names the line, or a review that belongs to it writes a question, or a reference to one, on itself - its
+            # own text, a question object, an id (one naming no question too), an item of question_ids naming nothing;
+            # a review's question without an id is asked only by the fallback, so names() never sees it
+            return questions.names(label) or any(review['asked'] or review['refs'].ids or review['refs'].unread
+                                                 for review in matched.get(label, ()))
+        for row in rows:  # release 3.2 (D-R32-1 (a)): a ready line a question names, or a review of it asks, to a person
+            if row['status'] == READY and row['listed_by'] == 'reader' and asks(row['line']):
                 row['status'] = NEEDS_REVIEW
                 held.add(row['line'])
         if sections_read and not found_dx.unplaced:  # release 3.2 (D-R32-6): one dispute, one hold
@@ -661,7 +670,7 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
             for row, line, item in zip(codes, lines, reader.get('codes') or ()):
                 found = matched[line['line']]
                 if (row['status'] == NEEDS_REVIEW and line['listed_status'] == READY and line['line'] not in held
-                        and not reached[line['line']] and not unplaced and not questions.names(line['line'])
+                        and not reached[line['line']] and not unplaced and not asks(line['line'])
                         and found and all(_exact(review) or _carried(review, item, found_dx.rows, disputed)
                                           for review in found)
                         and any(_carried(review, item, found_dx.rows, disputed) for review in found)):

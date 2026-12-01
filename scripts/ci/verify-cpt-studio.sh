@@ -391,6 +391,7 @@ release3_pins=(
   # hold signals reach the line in a round coded with ICD-10 on, and the ICD-10-on leg's one declared difference
   tests.test_r3_dx_result.HoldSignalTests.test_an_agreeing_review_stating_another_field_holds_a_ready_line
   tests.test_r3_dx_result.HoldSignalTests.test_a_question_naming_a_ready_line_holds_it
+  tests.test_r3_dx_result.HoldSignalTests.test_a_review_s_own_question_holds_its_ready_line
   tests.test_r3_dx_result.HoldSignalTests.test_a_ready_diagnosis_line_holds_on_the_same_signals
   tests.test_r3_dx_result.HoldSignalTests.test_a_not_supported_line_an_agreeing_review_supports_goes_to_a_person
   tests.test_r3_dx_result.HoldSignalTests.test_two_agreeing_reviews_one_contrary_show_the_contrary_one

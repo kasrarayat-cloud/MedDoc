@@ -1365,6 +1365,36 @@ class HoldSignalTests(SimpleTestCase):
                 self.assert_held(on['codes'][0], off['codes'][0])
                 self.assertEqual([question['lines'] for question in on['questions']], [['L1']])
 
+    def test_a_review_s_own_question_holds_its_ready_line(self):
+        # D-R32-1 (a) as amended by refutation round 1 (L-r1-0-4): a review that belongs to a ready line and writes a
+        # question, or a reference to one, on itself holds the line - its own text, a question object without an id, an
+        # id naming no question, an item of question_ids naming nothing. Each is asked only as before (a review's own
+        # question without an id by the needs_answer fallback alone), so this round asks none of them
+        asked = (('its own question text', {'question': 'Was the polyp retrieved?'}),
+                 ('a question object without an id', {'question_ids': [{'question': 'Was the polyp retrieved?'}]}),
+                 ('an id naming no question', {'question_ids': ['C1']}),
+                 ('an item of question_ids naming nothing', {'question_ids': [{'text': 'Was the polyp retrieved?'}]}))
+        for name, change in asked:
+            with self.subTest(line='L1', review=name):
+                on, off = both_modes(hold_reader([f.code('45385')]), hold_checker([{**r.review('L1'), **change}]))
+                self.assert_held(on['codes'][0], off['codes'][0])
+                self.assertEqual(on['questions'], [])
+        for name, change in asked + (('a question in a shape no question has', {'question': 5}),):
+            with self.subTest(line='D1', review=name):
+                on, _off = both_modes(hold_reader([f.code('45385')]),
+                                      hold_checker([r.review('L1')], [{**f.dx_review('D1', 'K63.5'), **change}]))
+                found = rows_by_line(on)
+                self.assert_held(found['D1'])
+                self.assertEqual(found['L1']['status'], 'ready')  # a diagnosis's signal never holds a code line
+        # controls: a review naming nothing - an empty list, a null or blank item, blank text - holds nothing
+        for name, change in (('no question', {}), ('an empty list', {'question_ids': []}),
+                             ('a null item', {'question_ids': [None]}), ('a blank id', {'question_ids': ['']}),
+                             ('blank text', {'question': ' '})):
+            with self.subTest(control=name):
+                on, _off = both_modes(hold_reader([f.code('45385')]), hold_checker([{**r.review('L1'), **change}]))
+                self.assertEqual(on['codes'][0]['status'], 'ready')
+                self.assertNotIn('studio_reason', on['codes'][0])
+
     def test_a_ready_diagnosis_line_holds_on_the_same_signals(self):
         cases = (('another correct_code', [f.dx_review('D1', 'K63.5', correct_code='K63.50')], [], []),
                  # the status alone, no question naming the line: its own signal (refutation round 1, L-r1-2-4)
@@ -1744,6 +1774,16 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
             'an empty pointer list, both reader pointers disputed': dict(
                 check_pointers=(), dx_reviews=[f.dx_review('D1', 'K63.5', 'disagree'),
                                                f.dx_review('D2', 'K57.30', 'disagree')]),
+            # a line any review of which writes a question, or a reference to one, on itself is never released (D-R32-1
+            # (a) and D-R32-6 as amended by refutation round 1, L-r1-0-2 and L-r1-0-4)
+            "the carried review's own question": dict(line_review={**base, 'question': 'Was it whole?'}),
+            "the carried review's question object without an id": dict(
+                line_review={**base, 'question_ids': [{'question': 'Was it whole?'}]}),
+            "the carried review's id naming no question": dict(line_review={**base, 'question_ids': ['C1']}),
+            "the carried review's item naming nothing": dict(
+                line_review={**base, 'question_ids': [{'text': 'Was it whole?'}]}),
+            "an exact agreement's own question beside it": dict(
+                extra_reviews=[{**r.review('L1'), 'question': 'Was it whole?'}]),
             'a line the reader listed needs_answer': dict(listed='needs_answer'),
             'a line the reader listed not_supported': dict(listed='not_supported'),
             'ICD-10 off': dict(icd10=False)}
