@@ -1689,6 +1689,26 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
             'a question naming the line': dict(questions=[{'id': 'Q1', 'question': 'Was it whole?', 'affects': ['L1']}]),
             'an unmatched review reaching the line': dict(extra_reviews=[{**r.review('L2', '45385')}]),
             'an unplaced code review': dict(extra_reviews=[r.review('L7', '99999')]),
+            # a diagnosis a review disputes carries a hold only while a person must decide it (D-R32-6 as amended by
+            # refutation round 1, L-r1-0-0): not one the combination leaves not_supported or needs_answer, nor one whose
+            # code no decision can hold (studio.state counts it not_supported)
+            'a disputed diagnosis the reader ruled not_supported': dict(
+                diagnoses=[f.diagnosis('K63.5'), f.diagnosis('K57.30', 'not_supported')],
+                dx_reviews=[f.dx_review('D1', 'K63.5'),
+                            f.dx_review('D2', 'K57.30', status='not_supported', correct_code='K57.31')]),
+            'a disputed diagnosis the reader ruled not_supported, its primary': dict(
+                reader_pointers=('D2', 'D1'), diagnoses=[f.diagnosis('K63.5'), f.diagnosis('K57.30', 'not_supported')],
+                dx_reviews=[f.dx_review('D1', 'K63.5'),
+                            f.dx_review('D2', 'K57.30', status='not_supported', correct_code='K57.31')]),
+            'a disputed diagnosis awaiting an answer': dict(
+                diagnoses=[f.diagnosis('K63.5'), f.diagnosis('K57.30', 'needs_answer', question_ids=['Q1'])],
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30', status='ready')],
+                questions=[{'id': 'Q1', 'question': 'Is it confirmed?', 'affects': ['D2']}]),
+            'a disputed diagnosis no decision can hold': dict(
+                diagnoses=[f.diagnosis('K63.5'), f.diagnosis('ABCDEFGHIJ')],
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'ABCDEFGHIJ', 'disagree')]),
+            'an added diagnosis no decision can hold': dict(
+                reader_pointers=('D1',), check_pointers=('D1', 'E1'), missed_diagnoses=[f.diagnosis('ABCDEFGHIJ')]),
             'a line the reader listed needs_answer': dict(listed='needs_answer'),
             'a line the reader listed not_supported': dict(listed='not_supported'),
             'ICD-10 off': dict(icd10=False)}

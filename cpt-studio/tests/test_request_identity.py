@@ -501,7 +501,11 @@ RELEASE_3_BLOBS = {
     # sections read exactly, a ready line held only by a disagreement its diagnosis disputes already carry is ready
     # again; no coder request's bytes move and no pin moves; the answer step's requests never list such a line, which no
     # question names; it was 23effcbc0701bdf5)
-    'studio/fable/result.py': 'c71f222e712d73bde4c514810ad66406162ffaa8',
+    # (release 3.2 logic fixes, refutation round 1 repair, 2026-12-01: D-R32-6 as amended - a diagnosis is disputed only
+    # while the round holds it for a person, needs_review and a decision recordable on it (studio.state.decidable_code,
+    # imported where it is read), L-r1-0-0; it only narrows the release toward ready; no coder request's bytes move and no
+    # pin moves; it was c71f222e712d73bd)
+    'studio/fable/result.py': '26b72808b2be6a939db66fa489e2d643a92b660b',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

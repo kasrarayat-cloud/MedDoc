@@ -84,7 +84,8 @@ exactly and no diagnosis review is unplaced: one dispute, one hold. A code line 
 the reviews that belong to it, is ready again when each of them is an exact agreement (_exact) or a carried
 disagreement (_carried) - one that changes no correct_* field and whose pointers differ from the reader's only by the
 diagnoses the same check disputes (_disputed: a D line one of whose reviews is not an exact agreement, and every E
-line), the primaries equal or the reader's itself disputed - at least one carried. It never releases a hold from
+line, each only while the round holds it for a person - needs_review, and a decision can be recorded on it: refutation
+round 1, L-r1-0-0), the primaries equal or the reader's itself disputed - at least one carried. It never releases a hold from
 D-R32-1, an unmatched or unplaced review or unread sections, and never readies a line the reader did not list ready;
 the second check, the pointers and the questions stay as written, and the disputed diagnosis stays with a person.
 
@@ -1382,11 +1383,19 @@ def _exact(review: dict) -> bool:
 
 
 def _disputed(found: _CombinedDiagnoses) -> set:
-    """The diagnosis lines a round's second check disputes (release 3.2, D-R32-6): a D line at least one of whose
-    diagnosis reviews is not an exact agreement - a D line with no review is held for that, never disputed - and every
-    E line, which only the checker listed."""
+    """The diagnosis lines a round's second check disputes and a person must still decide (release 3.2, D-R32-6 as
+    amended by refutation round 1, L-r1-0-0): a D line at least one of whose diagnosis reviews is not an exact
+    agreement - a D line with no review is held for that, never disputed - and every E line, which only the checker
+    listed; each only while the round holds it for a person - its status needs_review, and a decision can be recorded
+    on it (studio.state.decidable_code, the state's one rule). A line a review disputes that the combination leaves
+    not_supported or needs_answer, or one whose code no decision can hold (the state counts it as not_supported),
+    carries no hold, so it explains no pointer. The statuses read here are final: combine reads them after D-R32-1's
+    question rule, and studio.jobs' reading of the official list only ever holds a line."""
+    from ..state import decidable_code  # imported here: studio.state reads the models, and this module never does
     out = {row['line'] for row in found.rows if row.get('listed_by') == 'checker'}
-    return out | {label for label, reviews in found.matched.items() if not all(_exact(review) for review in reviews)}
+    out |= {label for label, reviews in found.matched.items() if not all(_exact(review) for review in reviews)}
+    return {row['line'] for row in found.rows
+            if row['line'] in out and row['status'] == NEEDS_REVIEW and decidable_code(row)}
 
 
 def _carried(review: dict, item: object, rows: list, disputed: set) -> bool:
