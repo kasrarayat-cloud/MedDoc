@@ -301,11 +301,12 @@ PTP edit files as one source (each part sha256-checked; every edit row of a pair
 indicator, and the file's own indicator legend). With `CPT_STUDIO_CMS_FACTS=checker` (off by default; read by
 `studio.features.cms_facts_for` alone), a round coded with ICD-10 on keeps, in its context, the sources
 `store.applied_sources` applies to its date of service, and its checker's facts slot also holds what
-`reference/cms_facts.py` reads from them for the first coder's codes and modifiers, each exactly as written: the PTP
-edits of each pair of its codes in effect on the date, the HCPCS Level II modifiers' descriptors and each code's
-practitioner MUE - CMS's values and words under this module's labels, never a sentence of ours, never AMA content. The
-reader is never told them and nothing else reads them: the combination stays the only decision logic. The PTP files
-sit behind CMS's AMA click-through agreement, so none is installed until the owner decides.
+`reference/cms_facts.py` reads from them for the first coder's codes and modifiers, each exactly as written: the HCPCS
+Level II modifiers' descriptors and - only for a Medicare claim, since they are Medicare's NCCI tables (refutation round
+1, F-r1-0-0 and F-r1-0-2) - the PTP edits of each pair of its codes in effect on the date and each code's practitioner
+MUE: CMS's values and words under this module's labels, never a sentence of ours, never AMA content. The reader is
+never told them and nothing else reads them: the combination stays the only decision logic. The PTP files sit behind
+CMS's AMA click-through agreement, so none is installed until the owner decides.
 
 ### 5.6 Encounter state (`studio/state.py`)
 

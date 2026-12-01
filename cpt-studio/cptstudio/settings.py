@@ -353,8 +353,9 @@ if _feature_specialties != [FEATURE_SCOPE_ALL] and (
 FEATURE_SPECIALTIES = tuple(_feature_specialties)
 # Release 3.2 (D503; the owner's D499): the CMS reference facts for the second check - 'off' (the default: every request
 # as before) or 'checker' (in a round coded with ICD-10 on, and only there, the checker is also told CMS's facts for
-# the codes and modifiers the first coder wrote: the NCCI practitioner PTP edits of its code pairs, the HCPCS Level II
-# modifiers' descriptors and its codes' practitioner MUEs, studio.reference.cms_facts). Read by studio.features alone
+# the codes and modifiers the first coder wrote: the HCPCS Level II modifiers' descriptors and, on a Medicare claim
+# alone, the NCCI practitioner PTP edits of its code pairs and its codes' practitioner MUEs, studio.reference.cms_facts;
+# refutation round 1, F-r1-0-0 and F-r1-0-2). Read by studio.features alone
 # (cms_facts_for), within FEATURE_SPECIALTIES' scope; a value outside its set is refused here, at import. The installer
 # gives no value, so every install runs the default; the owner's test copy sets the variable itself.
 CMS_FACTS_MODES = frozenset({'off', 'checker'})

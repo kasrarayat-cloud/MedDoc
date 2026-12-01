@@ -574,7 +574,10 @@ RELEASE_3_BLOBS = {
     # and pinned from the commit that adds it. Only a round coded with ICD-10 on and made with CMS_FACTS 'checker'
     # reads it (off by default, as every pinned request here is coded), so no pin moves: tests/test_cms_facts.py pins
     # its block and the requests that carry it
-    'studio/reference/cms_facts.py': '5caadf462ddc722ca62f44563365801d65c2359f',
+    # (refutation round 1, 2026-12-01, F-r1-0-0 and F-r1-0-2: Medicare's NCCI tables - the MUEs and the PTP edits -
+    # kept only for a Medicare claim, chosen when the round is made and checked when it is read; no pinned request
+    # moves; it was 5caadf46)
+    'studio/reference/cms_facts.py': 'ed30eb29ad1aca727038e8aa226c2a6ac1d830ce',
     # release 3.2 (D503): the window rule cms_facts reuses to choose a round's sources (store.applied_sources), so a
     # change to it is a change to what a checker can be told (the design's refutation, finding 11) - pinned at release
     # 3's blob, unchanged

@@ -194,8 +194,13 @@ def line(label, code, *modifiers, status='ready'):
 
 
 def facts_for(lines, day=DAY):
-    """lookup's facts for ``lines`` on ``day``, from the sources a round made on that day keeps."""
-    return cms_facts.lookup(lines, day, cms_facts.context_entry(day)['sources'])
+    """lookup's facts for ``lines`` on ``day``, from the sources a round made on that day for a Medicare claim keeps."""
+    return cms_facts.lookup(lines, day, cms_facts.context_entry(day, cms_facts.MEDICARE)['sources'])
+
+
+def kept(entry, insurance='medicare'):
+    """A round's context as checker_block reads it: the insurance it was made with, and its CMS facts entry."""
+    return {'insurance': insurance, 'cms_facts': entry}
 
 
 # --- the importers ---------------------------------------------------------------------------------------------------
@@ -388,6 +393,15 @@ THREE_CODE_BLOCK = (
     'HCPCS Level II modifier XS (L2): SYNTHETIC separate structure descriptor\n'
     'HCPCS Level II modifier TC (L3): SYNTHETIC technical component descriptor, a first line of text that runs on to '
     'a second line')
+# The same lines on a claim to another payer (refutation round 1, F-r1-0-0 and F-r1-0-2): Medicare's NCCI tables - its
+# MUEs and PTP edits - are kept only for a Medicare claim, so the modifiers alone are told
+MODIFIERS_ONLY_BLOCK = (
+    "Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of service "
+    "2026-10-05 (CMS's own values and words; facts, not advice):\n"
+    'Sources: CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file) October-2026, 2026-10-01 to 2026-12-31\n'
+    'HCPCS Level II modifier XS (L2): SYNTHETIC separate structure descriptor\n'
+    'HCPCS Level II modifier TC (L3): SYNTHETIC technical component descriptor, a first line of text that runs on to '
+    'a second line')
 
 
 class LookupTests(SourcesMixin, TestCase):
@@ -417,9 +431,11 @@ class LookupTests(SourcesMixin, TestCase):
                          [('45385', '45380', '0')])  # the Q3 file's row: the pair's edit read across quarters
         self.assertEqual({i['code']: i['value'] for i in august['mue']}, {'45385': 1, '45380': 2})
         self.assertEqual([s['release'] for s in august['sources']], ['2026-Q3', 'v322r0'])
-        self.assertEqual(cms_facts.context_entry(None), {'mode': 'checker', 'sources': []})
-        self.assertEqual(cms_facts.context_entry(date(2027, 1, 1)), {'mode': 'checker', 'sources': []})
-        self.assertEqual(cms_facts.checker_block({'cms_facts': cms_facts.context_entry(None)}, lines, None), '')
+        self.assertEqual(cms_facts.context_entry(None, cms_facts.MEDICARE), {'mode': 'checker', 'sources': []})
+        self.assertEqual(cms_facts.context_entry(date(2027, 1, 1), cms_facts.MEDICARE),
+                         {'mode': 'checker', 'sources': []})
+        self.assertEqual(cms_facts.checker_block(kept(cms_facts.context_entry(None, cms_facts.MEDICARE)), lines, None),
+                         '')
 
     def test_a_deleted_edit_is_not_told_and_a_pair_s_rows_are_each_read_by_the_date(self):
         lines = [line('L1', '45380'), line('L2', '45378')]
@@ -506,7 +522,7 @@ class LookupTests(SourcesMixin, TestCase):
             ReferenceCodeFact.objects.create(source=ptp, code=code, modifier='', facts={
                 other: [['2024-01-01', None, '1']] for other in codes if other > code})
         lines = [line(f'L{n}', code, 'XS', 'TC') for n, code in enumerate(codes, start=1)]
-        context = {'cms_facts': cms_facts.context_entry(DAY)}
+        context = kept(cms_facts.context_entry(DAY, cms_facts.MEDICARE))
         block = cms_facts.checker_block(context, lines, DAY)
         self.assertEqual(block.count('PTP edit:'), 66)  # all 66 pairs of twelve codes
         self.assertLess(len(block), cms_facts.MAX_BLOCK_CHARS)
@@ -516,43 +532,66 @@ class LookupTests(SourcesMixin, TestCase):
         self.assertIn('past', logged.output[0])
 
     def test_kept_sources_are_read_as_kept_and_any_change_fails_closed(self):
-        entry = cms_facts.context_entry(DAY)
+        entry = cms_facts.context_entry(DAY, cms_facts.MEDICARE)
         self.assertEqual([item['kind'] for item in entry['sources']], [MUE, PTP, HCPCS_MODIFIERS])
         lines = [line('L1', '45385'), line('L2', '45380', 'XS')]
-        kept = cms_facts.checker_block({'cms_facts': entry}, lines, DAY)
-        self.assertIn('PTP edit', kept)
+        block = cms_facts.checker_block(kept(entry), lines, DAY)
+        self.assertIn('PTP edit', block)
         # a source installed after the round was made changes nothing for it
         hcpcs_later = dict(entry, sources=[item for item in entry['sources'] if item['kind'] != HCPCS_MODIFIERS])
-        self.assertNotIn('HCPCS', cms_facts.checker_block({'cms_facts': hcpcs_later}, lines, DAY))
+        self.assertNotIn('HCPCS', cms_facts.checker_block(kept(hcpcs_later), lines, DAY))
         for broken in ({'mode': 'checker'}, {'mode': 'on', 'sources': []}, {'mode': 'checker', 'sources': 'x'},
                        {'mode': 'checker', 'sources': [{'kind': MUE, 'key': 'k'}]},
                        {'mode': 'checker', 'sources': [entry['sources'][0], entry['sources'][0]]},
                        {'mode': 'checker', 'sources': [], 'extra': 1}, 'checker'):
             with self.subTest(entry=broken):
                 with self.assertRaises(cms_facts.KeptSourcesChanged):
-                    cms_facts.checker_block({'cms_facts': broken}, lines, DAY)
+                    cms_facts.checker_block(kept(broken), lines, DAY)
         for changed in ({'sha256': 'f' * 64}, {'key': 'cms-mue-practitioner-2027q1'}, {'kind': PTP}):
             with self.subTest(changed=changed):
                 moved = dict(entry, sources=[dict(entry['sources'][0], **changed)] + entry['sources'][1:])
                 with self.assertRaises(cms_facts.KeptSourcesChanged):
-                    cms_facts.checker_block({'cms_facts': moved}, lines, DAY)
+                    cms_facts.checker_block(kept(moved), lines, DAY)
         with self.assertRaises(cms_facts.KeptSourcesChanged):  # a kept source that no longer covers the date
-            cms_facts.checker_block({'cms_facts': entry}, lines, date(2026, 9, 30))
+            cms_facts.checker_block(kept(entry), lines, date(2026, 9, 30))
+
+    def test_only_a_medicare_claim_keeps_medicare_s_tables(self):
+        # refutation round 1, F-r1-0-0 and F-r1-0-2: the MUE table and the PTP edits are Medicare's NCCI tables (an MUE
+        # of 0 'CMS Policy', a bilateral code's MUE of 1 by date of service), so only a round made for a Medicare claim
+        # keeps them; the HCPCS Level II modifiers, the national code set's, are kept for every claim
+        self.assertIn(cms_facts.MEDICARE, jobs.INSURANCE)
+        self.assertEqual([item['kind'] for item in cms_facts.context_entry(DAY, cms_facts.MEDICARE)['sources']],
+                         [MUE, PTP, HCPCS_MODIFIERS])
+        for insurance in [*[value for value in jobs.INSURANCE if value != cms_facts.MEDICARE], None, 'Medicare',
+                          'medicare ']:
+            with self.subTest(insurance=insurance):
+                self.assertEqual([item['kind'] for item in cms_facts.context_entry(DAY, insurance)['sources']],
+                                 [HCPCS_MODIFIERS])
+        lines = [line('L1', '45385'), line('L2', '45380', 'XS')]
+        block = cms_facts.checker_block(kept(cms_facts.context_entry(DAY, 'commercial'), 'commercial'), lines, DAY)
+        self.assertTrue(block)
+        self.assertNotIn('MUE', block)
+        self.assertNotIn('PTP', block)
+        # a round of another payer's claim keeping a Medicare table - a context no round is made with - fails closed
+        medicare = cms_facts.context_entry(DAY, cms_facts.MEDICARE)
+        self.assertIn('MUE 45385', cms_facts.checker_block(kept(medicare), lines, DAY))
+        for insurance in ('commercial', 'medicaid', 'unknown', None):
+            with self.subTest(kept_for=insurance), self.assertRaises(cms_facts.KeptSourcesChanged):
+                cms_facts.checker_block(kept(medicare, insurance), lines, DAY)
 
     def test_a_database_error_leaves_the_block_out_and_says_so(self):
-        entry = cms_facts.context_entry(DAY)
+        entry = cms_facts.context_entry(DAY, cms_facts.MEDICARE)
         with mock.patch.object(cms_facts, 'lookup', side_effect=DatabaseError('synthetic')), \
                 self.assertLogs('studio.reference.cms_facts', 'WARNING') as logged:
-            self.assertEqual(cms_facts.checker_block({'cms_facts': entry}, THREE_LINES, DAY), '')
+            self.assertEqual(cms_facts.checker_block(kept(entry), THREE_LINES, DAY), '')
         self.assertIn('sent without them', logged.output[0])
         with mock.patch.object(ReferenceSource.objects, 'filter', side_effect=DatabaseError('synthetic')), \
                 self.assertLogs('studio.reference.cms_facts', 'WARNING'):
-            self.assertEqual(cms_facts.context_entry(DAY), {'mode': 'checker', 'sources': None})
-        self.assertEqual(cms_facts.checker_block({'cms_facts': {'mode': 'checker', 'sources': None}}, THREE_LINES,
-                                                 DAY), '')
+            self.assertEqual(cms_facts.context_entry(DAY, cms_facts.MEDICARE), {'mode': 'checker', 'sources': None})
+        self.assertEqual(cms_facts.checker_block(kept({'mode': 'checker', 'sources': None}), THREE_LINES, DAY), '')
 
     def test_a_lookup_reads_two_statements_whatever_the_number_of_lines(self):
-        entry = cms_facts.context_entry(DAY)
+        entry = cms_facts.context_entry(DAY, cms_facts.MEDICARE)
         for count in (2, 12):
             with self.subTest(lines=count), CaptureQueriesContext(connection) as queries:
                 cms_facts.lookup([line(f'L{n}', '45385', 'XS') for n in range(1, count + 1)], DAY, entry['sources'])
@@ -679,8 +718,8 @@ class CodingPathCase(SourcesMixin, TestCase):
             self.addCleanup(patcher.stop)
             patcher.start()
 
-    def document(self, service_date='2026-10-05'):
-        enc = f.encounter(self.ws, self.user, service_date=service_date, insurance='medicare')
+    def document(self, service_date='2026-10-05', insurance='medicare'):
+        enc = f.encounter(self.ws, self.user, service_date=service_date, insurance=insurance)
         return enc, f.upload(enc, self.user)
 
     def code(self, enc, rev, reader=READER, checker=CHECKER, *, dx=True):
@@ -707,13 +746,52 @@ class TheCheckerIsToldTheFactsTests(CodingPathCase):
             enc, rev = self.document()
             round_, fake = self.code(enc, rev)
         self.assertEqual(round_.state, models.CodingRound.DONE)
-        self.assertEqual(round_.context['cms_facts'], cms_facts.context_entry(DAY))
+        self.assertEqual(round_.context['cms_facts'], cms_facts.context_entry(DAY, cms_facts.MEDICARE))
         listing = fable_result.listing(READER, diagnoses=True)
         self.assertEqual(self.texts(fake)['checker'],
                          prompts.checker_instruction_dx(round_.context, listing, THREE_CODE_BLOCK, ''))
         text = self.texts(fake)['checker']
         self.assertLess(text.index("The first coder's diagnoses (JSON)"), text.index(THREE_CODE_BLOCK))
         self.assertLess(text.index(THREE_CODE_BLOCK), text.index("The first coder's questions (JSON)"))
+
+    def test_another_payer_s_claim_is_told_the_modifiers_alone_never_a_medicare_table(self):
+        # refutation round 1, F-r1-0-0 and F-r1-0-2: an MUE of 0 'CMS Policy' (a consultation, an orthotic, a bone graft
+        # on a commercial claim) or a bilateral code's MUE of 1 is Medicare's, so a round keeps Medicare's NCCI tables
+        # only for a Medicare claim - chosen when it is made, from the insurance its context keeps; a claim not given
+        # ('unknown') is not a Medicare claim. The HCPCS Level II modifiers are told on every claim
+        self.load_all()
+        listing = fable_result.listing(READER, diagnoses=True)
+        for insurance in ('commercial', 'medicaid', 'unknown', None):
+            with self.subTest(insurance=insurance), ON_WITH_FACTS:
+                enc, rev = self.document(insurance=insurance)
+                round_, fake = self.code(enc, rev)
+                self.assertEqual(round_.state, models.CodingRound.DONE)
+                self.assertEqual(round_.context['insurance'], insurance or 'unknown')
+                self.assertEqual([item['kind'] for item in round_.context['cms_facts']['sources']], [HCPCS_MODIFIERS])
+                self.assertEqual(self.texts(fake)['checker'],
+                                 prompts.checker_instruction_dx(round_.context, listing, MODIFIERS_ONLY_BLOCK, ''))
+        with ON_WITH_FACTS:  # the same lines on a Medicare claim: the three tables
+            enc, rev = self.document(insurance='medicare')
+            round_, fake = self.code(enc, rev)
+        self.assertEqual(self.texts(fake)['checker'],
+                         prompts.checker_instruction_dx(round_.context, listing, THREE_CODE_BLOCK, ''))
+
+    def test_another_payer_s_claim_with_no_level_ii_modifier_is_sent_what_it_is_sent_today(self):
+        # refutation round 1, F-r1-0-0: the design's must-not-move control - lines with no Level II modifier on a
+        # commercial claim get no MUE line, so its requests are byte for byte those of the switch off
+        self.load_all()
+        reader = f.reader_result([f.pointed(f.code('45385', 'ready'), 'D1'), f.pointed(f.code('45380', 'ready'), 'D1')],
+                                 diagnoses=[f.diagnosis('K63.5', 'ready')])
+        checker = f.checker_result([r.review('L1', '45385', 'agree'), r.review('L2', '45380', 'agree')],
+                                   diagnosis_reviews=[f.dx_review('D1', 'K63.5', 'agree')])
+        shas = {}
+        for name, override in (('off', ON_NO_FACTS), ('checker', ON_WITH_FACTS)):
+            with override:
+                enc, rev = self.document(insurance='commercial')
+                round_, fake = self.code(enc, rev, reader, checker)
+            self.assertEqual(round_.state, models.CodingRound.DONE)
+            shas[name] = self.shas(fake)
+        self.assertEqual(shas['off'], shas['checker'])
 
     def test_with_icd10_checker_the_block_follows_the_icd10_facts_after_a_blank_line(self):
         self.load_all()

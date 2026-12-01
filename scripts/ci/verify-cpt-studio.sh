@@ -407,6 +407,10 @@ release3_pins=(
   tests.test_cms_facts.HcpcsModifierImportTests.test_a_modifier_of_cpt_s_shape_refuses_the_whole_file_and_writes_nothing
   tests.test_cms_facts.NothingButTheCheckerReadsTheFactsTests.test_only_studio_jobs_imports_the_module_and_no_decision_reads_the_facts
   tests.test_no_rule_engine.NoRuleSetTests.test_the_reference_facts_hold_no_code_and_read_no_range_of_codes
+  # release 3.2's refutation round 1 (F-r1-0-0, F-r1-0-2): Medicare's NCCI tables only on a Medicare claim
+  tests.test_cms_facts.LookupTests.test_only_a_medicare_claim_keeps_medicare_s_tables
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_is_told_the_modifiers_alone_never_a_medicare_table
+  tests.test_cms_facts.TheCheckerIsToldTheFactsTests.test_another_payer_s_claim_with_no_level_ii_modifier_is_sent_what_it_is_sent_today
 )
 require_release3_pins() {  # <log>
   local pinned

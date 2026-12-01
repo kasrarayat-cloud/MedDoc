@@ -28,6 +28,14 @@ closed, as studio.jobs._told_release is). No date of service, or no source cover
 checker is sent what it is sent today. A database error while the facts are read leaves the block out of that request
 (logged; the round goes on, as studio.jobs._lookup does for the ICD-10-CM lists).
 
+Whose tables (refutation round 1, F-r1-0-0 and F-r1-0-2). The PTP edits and the MUE table are Medicare's NCCI tables
+(MEDICARE_TABLES): a round keeps them only when the insurance its context keeps is MEDICARE (studio.jobs.INSURANCE's
+Medicare value), and a round for any other claim - Medicaid, commercial or other, or not given - keeps the HCPCS Level
+II modifiers alone, the national code set's. A scope on a Medicare source, chosen once when the round is made, never a
+coding rule: a Medicare value is not told beside another payer's claim (an MUE of 0 'CMS Policy' beside a right
+consultation, orthotic or bone graft line; a bilateral code's MUE of 1, Medicare's one-line format, where the payer's
+format is the question).
+
 The block (render): HEADING - its only framing, as icd10cm.FACTS_HEADING is the ICD-10-CM facts' -, the sources it
 draws on with their releases and windows, then one line per code's MUE, per edit and per modifier, each label this
 module's (LABELS) and each value a stored row's, word for word, each value on one line. Nothing of the note, the
@@ -57,14 +65,17 @@ CONTEXT_KEY = 'cms_facts'
 CHECKER = 'checker'
 # The three kinds, in the order their sources are named and kept and their lines are told
 KINDS = (MUE, PTP, HCPCS_MODIFIERS)
+# Medicare's NCCI tables, kept only for a round whose context's insurance is MEDICARE (refutation round 1, F-r1-0-0 and
+# F-r1-0-2): the value studio.jobs.INSURANCE gives a Medicare claim (held equal by tests/test_cms_facts.py)
+MEDICARE = 'medicare'
+MEDICARE_TABLES = (MUE, PTP)
 MAX_BLOCK_CHARS = 16000
 
 HEADING = ("Reference facts from CMS's files for the codes and modifiers the first coder listed, for the date of "
            "service {day} (CMS's own values and words; facts, not advice):")
 SOURCES = 'Sources: '
-# each source named with its program: the PTP edits and the MUEs are Medicare's NCCI tables (a claim to another payer is
-# not theirs, and the block says whose they are rather than choosing by the claim's payer); the HCPCS Level II
-# modifiers are the national code set's
+# each source named with its program: the PTP edits and the MUEs are Medicare's NCCI tables (kept only for a Medicare
+# claim: MEDICARE_TABLES); the HCPCS Level II modifiers are the national code set's
 SOURCE_NAMES = {PTP: 'CMS Medicare NCCI practitioner procedure-to-procedure (PTP) edits',
                 MUE: 'CMS Medicare NCCI practitioner MUE table',
                 HCPCS_MODIFIERS: 'CMS HCPCS Level II modifiers (Alpha-Numeric HCPCS file)'}
@@ -86,40 +97,52 @@ class KeptSourcesChanged(ValueError):
 
 # --- the round's sources, chosen when it is made ---------------------------------------------------------------------
 
-def context_entry(service_date: Optional[date]) -> dict:
+def kinds_for(insurance) -> tuple:
+    """The kinds a round of a claim to ``insurance`` (its context's 'insurance') keeps, in KINDS' order: all three for
+    MEDICARE; for any other value - another payer's claim, or one not given - every kind but Medicare's NCCI tables
+    (MEDICARE_TABLES)."""
+    return tuple(kind for kind in KINDS if insurance == MEDICARE or kind not in MEDICARE_TABLES)
+
+
+def context_entry(service_date: Optional[date], insurance) -> dict:
     """What a round made with CMS_FACTS 'checker' keeps under CONTEXT_KEY: {'mode': 'checker', 'sources': [{'kind',
-    'key', 'sha256'}, ...]} - for each of KINDS, the source store.applied_sources applies to ``service_date`` (the
-    round's date of service as studio.jobs._lists_date reads it), in KINDS' order; [] with no date or no source covering
-    it; None when the sources could not be read (a database error, logged: that round is told no facts). One statement,
-    none without a date, in a savepoint of its own (its two statements beside it), so a failed read never aborts the
-    transaction the round is made in."""
+    'key', 'sha256'}, ...]} - for each kind kinds_for(``insurance``) gives (the round's insurance as its context keeps
+    it: Medicare's NCCI tables only for a Medicare claim), the source store.applied_sources applies to ``service_date``
+    (the round's date of service as studio.jobs._lists_date reads it), in KINDS' order; [] with no date or no source
+    covering it; None when the sources could not be read (a database error, logged: that round is told no facts). One
+    statement, none without a date, in a savepoint of its own (its two statements beside it), so a failed read never
+    aborts the transaction the round is made in."""
     if service_date is None:
         return {'mode': CHECKER, 'sources': []}
+    kinds = kinds_for(insurance)
     try:
         with transaction.atomic():
-            installed = [store.source_info(row) for row in ReferenceSource.objects.filter(kind__in=KINDS)]
+            installed = [store.source_info(row) for row in ReferenceSource.objects.filter(kind__in=kinds)]
     except DatabaseError:
         log.warning('the CMS reference sources could not be read for a new round; it is told no CMS facts')
         return {'mode': CHECKER, 'sources': None}
     applied = store.applied_sources(installed, service_date)
     return {'mode': CHECKER, 'sources': [{'kind': kind, 'key': applied[kind].key, 'sha256': applied[kind].sha256}
-                                         for kind in KINDS if kind in applied]}
+                                         for kind in kinds if kind in applied]}
 
 
-def kept_sources(entry) -> Optional[list]:
+def kept_sources(entry, insurance) -> Optional[list]:
     """The sources a round's context entry keeps ([{'kind', 'key', 'sha256'}]), or None for an entry whose sources could
-    not be read; KeptSourcesChanged for any entry context_entry does not write."""
+    not be read; KeptSourcesChanged for any entry context_entry does not write - among them one keeping a kind
+    kinds_for(``insurance``), the round's own insurance, does not give (a Medicare table kept for another payer's
+    claim)."""
     if not isinstance(entry, dict) or set(entry) != {'mode', 'sources'} or entry['mode'] != CHECKER:
         raise KeptSourcesChanged('the round\'s CMS facts entry is not the shape a round is made with')
     sources = entry['sources']
     if sources is None:
         return None
+    kinds = kinds_for(insurance)
     if (not isinstance(sources, list)
             or not all(isinstance(item, dict) and set(item) == {'kind', 'key', 'sha256'}
-                       and item['kind'] in KINDS and all(isinstance(item[name], str) for name in item)
+                       and item['kind'] in kinds and all(isinstance(item[name], str) for name in item)
                        for item in sources)
             or len({item['kind'] for item in sources}) != len(sources)):
-        raise KeptSourcesChanged('the round\'s CMS facts entry is not the shape a round is made with')
+        raise KeptSourcesChanged('the round\'s CMS facts entry is not the shape a round of its claim is made with')
     return sources
 
 
@@ -290,12 +313,13 @@ def checker_block(context, lines: list, service_date: Optional[date]) -> str:
     round made with CMS_FACTS off, or coded with ICD-10 off, or before release 3.2 - and for one that keeps no source
     (no date, nothing covering it, or its sources not read); else lookup's facts for ``lines`` on ``service_date``
     rendered - '' when none was found, and '' (logged) when they could not be read (a database error, in a savepoint
-    of its own) or the block would pass MAX_BLOCK_CHARS. KeptSourcesChanged for an entry of another shape or a kept
-    source no longer installed as kept (fail closed)."""
+    of its own) or the block would pass MAX_BLOCK_CHARS. KeptSourcesChanged for an entry of another shape - one keeping
+    a Medicare table though the context's insurance is not MEDICARE among them - or a kept source no longer installed
+    as kept (fail closed)."""
     entry = context.get(CONTEXT_KEY) if isinstance(context, dict) else None
     if entry is None:
         return ''
-    kept = kept_sources(entry)
+    kept = kept_sources(entry, context.get('insurance'))
     if not kept or service_date is None:
         return ''
     try:

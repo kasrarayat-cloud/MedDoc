@@ -42,8 +42,9 @@ studio.features.cms_facts_for gives 'checker' keeps, in its context under CMS_FA
 its date of service (studio.reference.cms_facts.context_entry), so every pass of it reads the same ones; its checker's
 facts slot (prompts.checker_instruction_dx's facts, after the ICD-10-CM facts when there are any, a blank line between)
 then also holds the facts cms_facts reads from them for the first coder's codes and modifiers, exactly as written:
-the NCCI practitioner PTP edits of its code pairs, the HCPCS Level II modifiers' descriptors and its codes'
-practitioner MUEs (_with_cms_facts). A round coded with ICD-10 off never carries the key, so its context and both its
+the HCPCS Level II modifiers' descriptors and - for a Medicare claim alone, Medicare's NCCI tables - the NCCI
+practitioner PTP edits of its code pairs and its codes' practitioner MUEs (_with_cms_facts; refutation round 1,
+F-r1-0-0 and F-r1-0-2). A round coded with ICD-10 off never carries the key, so its context and both its
 requests stay release 2's; nor does one made with the switch off, whose requests are as before. The reader is never
 told them, and nothing here reads them: they are the checker's facts alone, never a rule (D358, D497).
 """
@@ -1419,9 +1420,10 @@ def _lists_date(round_) -> Optional[date]:
 def _cms_facts_entry(context: dict) -> dict:
     """Release 3.2 (D503): what a round made with the CMS facts' mode 'checker' keeps under CMS_FACTS_KEY -
     studio.reference.cms_facts.context_entry for the date of service its ``context`` gives as _lists_date reads it (the
-    corrected date first), so the sources it reads are chosen once, when it is made."""
+    corrected date first) and the insurance it keeps (Medicare's NCCI tables only for a Medicare claim: refutation
+    round 1, F-r1-0-0 and F-r1-0-2), so the sources it reads are chosen once, when it is made."""
     from .reference import cms_facts
-    return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)))
+    return cms_facts.context_entry(_lists_date(SimpleNamespace(context=context)), context.get('insurance'))
 
 
 def _with_cms_facts(facts: str, round_, reader) -> str:
