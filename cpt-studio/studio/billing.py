@@ -75,8 +75,9 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   bill of the month the charge is written in, at the charge's own moment: a closed bill never grows.
 - **Money moves only through the ledger.** balance = the amounts not on a bill; a bill = the amounts on it. A payment
   first repays the credit in use (a balance below zero, for either method: R4-3's "its next payment repays the credit
-  first"), then goes against the account's bills still owed, oldest first (the current month's included), up to what
-  each owes, and the rest into the balance; a refund of a charge on a bill comes off that bill up to what it still
+  first"), then goes against the account's bills still owed (the current month's included) in the order they pause
+  uploads - the oldest first unless a reversal moved a pause day (round 1, INT-r1-1-2) - up to what each owes, and
+  the rest into the balance; a refund of a charge on a bill comes off that bill up to what it still
   owes, and the rest into the balance. So no bill is ever paid beyond what it asked, no credit used is left unasked
   for once a later bill is due, and no cent is lost or made. A bonus (always into the balance: BL R12) and the part of
   a refund beyond its own bill never pay another bill still owed - a bill is paid only by payments recorded against
@@ -84,13 +85,18 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
   payment is recorded (R4-4); the balance then pays its next documents first (refutation BC-r5-1-1; NEEDS 2.9, the
   lead's to keep or change).
 - **A reversal** (the lead's R4-19, with the owner's D509): an operator reverses one recorded payment (all its parts)
-  or one bonus, in full, at most once, with a reason its kind allows - one reversal row a part, the part's amount
-  negated on the part's own bill or in the balance, naming the part (LedgerEntry.reverses, unique): a bill it paid owes
-  again, credit it repaid is in use again, a bonus is taken back even if spent. What was paid in total (the credit
-  tier) is the payment rows' sum, so a reversed payment counts nothing. A bill a reversal made owe again after it was
-  paid (the row's reopens) pauses uploads from the later of its own pause day and that reversal's date plus
-  BILL_PAUSE_DAYS; its due day is unchanged, and a reversal on a bill still owing moves no pause day. A
-  reversal is never itself reversed (a mistaken one is corrected by recording the payment again), and a charge, a
+  or one bonus, in full, at most once, with a reason its kind allows - each part taken back whole from where its money
+  now is, in one row or two naming the part (LedgerEntry.reverses: at most one row a part on its bill and one in the
+  balance) - a part in the balance from the balance; a part on a bill first from the balance, up to what refunds of
+  that bill's charges moved there and the balance still holds, then from the bill up to what it shows paid, any rest
+  from the balance (_takes; round 1, INT-r1-0-0 and INT-r1-1-1: a refund that met the bill paid had put the payment's
+  money in the balance, and the reversal made the bill owe it again beside it). So a bill it paid owes again, credit
+  it repaid is in use again, a bonus is taken back even if spent, and a refund between them leaves the bill and the
+  balance as they would be without the payment. What was paid in total (the credit tier) is the payment rows' sum, so
+  a reversed payment counts nothing. A bill a reversal made owe again - after it was paid, or before its own pause day
+  while it still owed (the row's reopens; round 1, INT-r1-1-3) - pauses uploads from the later of its own pause day
+  and that reversal's date plus BILL_PAUSE_DAYS; its due day is unchanged, and a reversal on a bill on or past its
+  pause day while it owed moves no pause day (a pause it reached stands). A reversal is never itself reversed (a mistaken one is corrected by recording the payment again), and a charge, a
   refund or any other row is never reversed. reversal() is the reverse form's preview of all of it.
 - **A closed practice's money** (the lead's R4-20, amending CONTRACT P2's "changes by no act"): its payment is recorded
   up to what it still owes (its balance below zero and its bills still owed) and refused 'closed' beyond; a charge
@@ -439,12 +445,31 @@ class Figures(NamedTuple):
     paid_total_cents: int
 
 
+class Take(NamedTuple):
+    """One row a reversal writes (R4-19; round 1 of the integration's refutation, INT-r1-0-0 and INT-r1-1-1): of one
+    part of the reversed act (``part``, its row), the cents it takes back and from where - the part's own bill
+    (``on_bill``, ``bill_period``) or the balance (on_bill False, no period). A part is taken back whole, in one row or
+    two: one from its bill and one from the balance. ``pk`` and ``kind`` are the part's."""
+    part: Any
+    amount_cents: int
+    on_bill: bool
+    bill_period: Optional[date]
+
+    @property
+    def pk(self):
+        return self.part.pk
+
+    @property
+    def kind(self):
+        return self.part.kind
+
+
 class Reversal(NamedTuple):
     """What reversing a recorded payment or a bonus would do (R4-19, D509 7: the reverse form shows it before the act):
-    its kind, the act's first row, its whole amount, its rows (each part with its cents and its bill, or the balance),
-    the reasons its kind allows, the practice's Figures now and once it is reversed, and each bill it makes owe again as
-    that bill will then read (owed again, its pause day moved to no sooner than the reversal's date plus the pause
-    days)."""
+    its kind, the act's first row, its whole amount, its takes (``parts``: each Take - the cents it takes back of a part
+    and from where, its bill or the balance: _takes), the reasons its kind allows, the practice's Figures now and once
+    it is reversed, and each bill it makes owe again as that bill will then read (owed again, its pause day moved to no
+    sooner than the reversal's date plus the pause days)."""
     kind: str
     entry: Any
     amount_cents: int
@@ -575,8 +600,8 @@ def _ledger_groups(account_id, *, held: bool = False) -> list:
     """One statement: the account's ledger summed by (on a bill, the bill's month) - each group's total, its payments
     (a reversed payment's reversal rows among them, below zero: what was paid is net of reversals, R4-19), its charges'
     stored prices and the stored prices of the charges its refund rows refund, its charge and refund rows counted, and
-    the time of its newest reversal row that made it owe again after it was paid ('reopened': such a bill pauses no
-    sooner than that day plus the pause days, D509 9); with ``held``, each group also carries the account's hold
+    the time of its newest reversal row that made it owe again after it was paid, or before its pause day while it
+    owed ('reopened': such a bill pauses no sooner than that day plus the pause days, D509 9); with ``held``, each group also carries the account's hold
     ('held'), read in this same
     statement - one snapshot, so a charge committed between two reads is never counted both held and charged, nor
     neither (refutation BC-r1-1-2)."""
@@ -631,10 +656,10 @@ def _held_with(groups, held_before: int) -> int:
 
 def _pauses_on(period: date, reopened: Optional[datetime] = None) -> date:
     """The day an unpaid bill of ``period`` pauses uploads: its own (bill_pauses_on), or - when a reversal made it owe
-    again after it had been paid, the newest at ``reopened`` - the later of its own and that reversal's date (UTC) plus
-    BILL_PAUSE_DAYS (the owner's D509, 9: a bill that owes again because of a reversal does not pause uploads sooner;
-    its due day is unchanged). A reversal on a bill that still owed reopens nothing: it owed already, so a pause it had
-    reached stands (a correction never lifts it)."""
+    again, the newest at ``reopened`` (_reopens: after it had been paid, or before its pause day while it owed) - the
+    later of its own and that reversal's date (UTC) plus BILL_PAUSE_DAYS (the owner's D509, 9: a bill that owes again
+    because of a reversal does not pause uploads sooner; its due day is unchanged). A reversal on a bill on or past its
+    pause day while it still owed reopens nothing: a pause it had reached stands (a correction never lifts it)."""
     pauses = bill_pauses_on(period)
     if reopened is not None:
         pauses = max(pauses, _utc(reopened).date() + timedelta(days=bill_pause_days()))
@@ -689,10 +714,13 @@ def _figures(account, groups, held: int, now: datetime) -> Figures:
     if open_bill is None and method == MONTHLY:
         open_bill = _bill(current, 0, 0, 0, now)
     unpaid = sorted((bill for period, bill in found.items() if period < current and bill.paid_cents < bill.amount_cents),
-                    key=lambda bill: bill.period)
+                    key=lambda bill: (bill.pauses_on, bill.period))
     # any closed bill still owing past its pause day pauses uploads - with a reversal (R4-19, D509 9) an older bill can
-    # pause later than a newer one, so the oldest unpaid bill no longer stands for them all; the bill named is the oldest
-    # past its pause day, else the oldest unpaid (CONTRACT J1's, whenever no reversal moved a pause day)
+    # pause later than a newer one, so the oldest unpaid bill no longer stands for them all. The bill named is the one
+    # that pauses first (its pause day, then its month: round 1, INT-r1-1-2 - the oldest had been named, a reopened
+    # bill pausing after a newer one, and a payment of what it named paid it while the newer one paused uploads): every
+    # bill past its pause day comes before every other, so it is the first of those; the oldest whenever no reversal
+    # moved a pause day (CONTRACT J1's)
     overdue = [bill for bill in unpaid if now.date() >= bill.pauses_on]
     unpaid_bill = overdue[0] if overdue else unpaid[0] if unpaid else None
     paused = None
@@ -711,10 +739,13 @@ def _figures(account, groups, held: int, now: datetime) -> Figures:
 
 
 def _owed(groups) -> list:
-    """[(period, what the bill still owes)] of the bills in ``groups`` (_ledger_groups) that owe anything, oldest
-    first."""
-    return sorted((group['bill_period'], -(group['total'] or 0)) for group in groups
-                  if group['on_bill'] and (group['total'] or 0) < 0)
+    """[(period, what the bill still owes)] of the bills in ``groups`` (_ledger_groups) that owe anything, in the order
+    they pause uploads - each one's pause day (a reversal's reopening may move it, D509 9), then its month: so a
+    payment pays first the bill that pauses first (round 1, INT-r1-1-2), and the oldest first whenever no reversal moved
+    a pause day (a bill's own pause day rises with its month)."""
+    return [(period, owed) for _pauses, period, owed in sorted(
+        (_pauses_on(group['bill_period'], group.get('reopened')), group['bill_period'], -(group['total'] or 0))
+        for group in groups if group['on_bill'] and (group['total'] or 0) < 0)]
 
 
 def _owes(groups) -> int:
@@ -726,7 +757,8 @@ def _owes(groups) -> int:
 
 
 def _outstanding(account_id) -> list:
-    """[(period, what the bill still owes)] of the account's bills that owe anything, oldest first."""
+    """[(period, what the bill still owes)] of the account's bills that owe anything, in the order they pause
+    (_owed)."""
     return _owed(_ledger_groups(account_id))
 
 
@@ -947,7 +979,8 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
                    by, nonce, funds_request=None) -> Any:
     """An operator records a payment received (R4-5), idempotent by ``nonce``: first into the balance up to the credit
     in use (a balance below zero, for either method - R4-3: the next payment repays the credit first), then against the
-    account's bills still owed, oldest first (the current month's included), up to what each owes, and the rest into
+    account's bills still owed, in the order they pause (_owed: the oldest first unless a reversal moved a pause day;
+    round 1, INT-r1-1-2) (the current month's included), up to what each owes, and the rest into
     the balance - one payment row a part (the balance's parts as one row, after the bills'), the first keyed by the
     nonce. It may name the funds request it answers. Answers the first row (``parts``: every row it wrote).
     ActRefused('amount'); ('closed') for a closed practice's payment beyond what it still owes - its balance below zero
@@ -988,8 +1021,9 @@ def record_payment(account, *, amount_cents: int, paid_by: str, reference: str, 
             raise ActRefused('closed')
         balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
         # R4-3: the next payment repays the credit in use first - the balance below zero, for either method (a hold is
-        # not owed yet); then the bills still owed, oldest first; the rest into the balance (refutation BC-r1-0-1: a
-        # bill paid before the credit left credit used before a switch to pay as you go never asked for again)
+        # not owed yet); then the bills still owed, in the order they pause (_owed); the rest into the balance
+        # (refutation BC-r1-0-1: a bill paid before the credit left credit used before a switch to pay as you go never
+        # asked for again)
         repay = min(amount_cents, max(0, -balance))
         parts, left = [], amount_cents - repay
         for period, owed in _owed(groups):
@@ -1166,25 +1200,81 @@ def _act_rows(account_id, row) -> list:
     return sorted(rows, key=lambda part: 1 if part.idem_key == key else int(part.idem_key.rsplit(':', 1)[1]))
 
 
-def _reopens(part, bill_total) -> bool:
-    """Whether reversing ``part`` makes its bill owe again after it was paid: a part on a bill whose rows summed to 0
-    or more (it owed nothing) before the reversal (R4-19, D509 9). A part in the balance, or on a bill still owing,
-    reopens nothing."""
-    return bool(part.on_bill) and (bill_total or 0) >= 0
+def _reopens(take, group, today: date) -> bool:
+    """Whether a reversal's ``take`` makes its bill owe again in a way that moves its pause day (R4-19, D509 9: "a bill
+    that owes again because of a reversal does not pause uploads sooner than 15 days after the reversal"): a take from
+    a bill (its ``group``, as _ledger_groups read it before the act) that owed nothing - its rows summed to 0 or more -
+    or that still owed but had not reached its pause day on ``today`` (UTC): the amount it owes again gets its fifteen
+    days (round 1, INT-r1-1-3: a part payment reversed two days before its bill's pause day paused uploads two days
+    later). A bill on or past its pause day while it owed keeps its day: a pause it reached stands, never lifted for
+    fifteen days by a correction. A take from the balance reopens nothing."""
+    return bool(take.on_bill) and group is not None and (
+        (group['total'] or 0) >= 0 or today < _pauses_on(take.bill_period, group.get('reopened')))
 
 
-def _with_reversal(groups, rows, now: datetime) -> list:
-    """``groups`` (_ledger_groups) as they will read once ``rows`` are reversed at ``now``: each row's amount taken out
-    of its own group (a payment's from what was paid too), and each bill a row was on that owed nothing before it
-    reopened at ``now`` (_reopens)."""
+def _moved(account_id) -> dict:
+    """{bill period: the cents refunds of that bill's charges put into the balance - the part of a refund beyond what its
+    bill still owed, a bill a payment had paid (BC NEEDS 2.2) - less what reversals already took back from the balance
+    for a part on that bill} - in one statement. A reversal takes a part on a bill back from that money first
+    (_takes)."""
+    found = {}
+    for refunded, reversed_, cents in (
+            models.LedgerEntry.objects.filter(account_id=account_id, on_bill=False)
+            .filter(Q(kind=REFUND, refund_of__on_bill=True) | Q(reverses__on_bill=True))
+            .values_list('refund_of__bill_period', 'reverses__bill_period', 'amount_cents')):
+        period = refunded or reversed_
+        found[period] = found.get(period, 0) + cents
+    return found
+
+
+def _takes(groups, moved, rows) -> list:
+    """The rows reversing the act ``rows`` (its parts, in the order written) writes, as Takes: each part taken back
+    whole from where its money now is (round 1 of the integration's refutation, INT-r1-0-0 and INT-r1-1-1). A part in
+    the balance (credit it repaid, or the rest beyond the bills) from the balance, as written. A part on a bill: first
+    from the balance, up to what refunds of that bill's charges moved there (``moved``, _moved: the money the payment
+    freed when a refund met its bill paid) and what the balance holds above zero once the act's balance parts are
+    taken - so the bill reads as it would had the payment never been recorded; then from the bill, up to what the bill
+    shows paid (its charges' stored prices less those refunded on it, plus its rows: _bills_of's paid) - never a bill
+    paid below nothing; and any rest from the balance. The two can differ only when a refund moved the part's money
+    off its bill: with no refund between, every part is taken from where it was written, as before."""
+    balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
+    free = max(0, balance - sum(part.amount_cents for part in rows if not part.on_bill))
+    paid = {group['bill_period']: (group['refunded'] or 0) - (group['charged'] or 0) + (group['total'] or 0)
+            for group in groups if group['on_bill']}
+    moved, takes = dict(moved), []
+    for part in rows:
+        if not part.on_bill:
+            takes.append(Take(part, part.amount_cents, False, None))
+            continue
+        period = part.bill_period
+        back = min(part.amount_cents, max(0, moved.get(period, 0)), free)
+        on_bill = min(part.amount_cents - back, max(0, paid.get(period, 0)))
+        back = part.amount_cents - on_bill  # and any rest the bill does not show paid: from the balance too
+        moved[period] = moved.get(period, 0) - back
+        paid[period] = paid.get(period, 0) - on_bill
+        free = max(0, free - back)
+        if on_bill:
+            takes.append(Take(part, on_bill, True, period))
+        if back:
+            takes.append(Take(part, back, False, None))
+    return takes
+
+
+def _with_reversal(groups, takes, now: datetime) -> list:
+    """``groups`` (_ledger_groups) as they will read once ``takes`` (_takes) are written at ``now``: each take's cents
+    taken out of its own group - its bill's, or the balance's (made when the account has no balance row yet) - and out
+    of what was paid too for a payment's; and each bill a take reopens (_reopens) reopened at ``now``."""
     found = {(group['on_bill'], group['bill_period']): dict(group) for group in groups}
-    for row in rows:
-        group = found[(row.on_bill, row.bill_period)]  # the row is in it: it was written there
-        if _reopens(row, group['total']):
+    held = groups[0].get('held') if groups else None
+    for take in takes:
+        group = found.setdefault((take.on_bill, take.bill_period), {
+            'on_bill': take.on_bill, 'bill_period': take.bill_period, 'total': 0, 'paid': 0, 'charged': None,
+            'refunded': None, 'charges': 0, 'refunds': 0, 'reopened': None, 'held': held})
+        if _reopens(take, group, now.date()):
             group['reopened'] = now
-        group['total'] = (group['total'] or 0) - row.amount_cents
-        if row.kind == PAYMENT:
-            group['paid'] = (group['paid'] or 0) - row.amount_cents
+        group['total'] = (group['total'] or 0) - take.amount_cents
+        if take.kind == PAYMENT:
+            group['paid'] = (group['paid'] or 0) - take.amount_cents
     return list(found.values())
 
 
@@ -1209,11 +1299,12 @@ def reversal(account, entry, *, now: Optional[datetime] = None) -> Optional[Reve
     held = _held_cents(account.pk)
     groups = _ledger_groups(account.pk, held=True)
     held = _held_with(groups, held)
-    after = _with_reversal(groups, rows, now)
+    takes = _takes(groups, _moved(account.pk), rows)
+    after = _with_reversal(groups, takes, now)
     found = _bills_of(after, now)
-    return Reversal(row.kind, rows[0], sum(part.amount_cents for part in rows), rows, REVERSIBLE[row.kind],
+    return Reversal(row.kind, rows[0], sum(part.amount_cents for part in rows), takes, REVERSIBLE[row.kind],
                     _figures(account, groups, held, now), _figures(account, after, held, now),
-                    [found[period] for period in sorted({part.bill_period for part in rows if part.on_bill})])
+                    [found[period] for period in sorted({take.bill_period for take in takes if take.on_bill})])
 
 
 def _reverse(kind: str, account, *, entry, reason, requested_by, by, nonce) -> Any:
@@ -1241,14 +1332,18 @@ def _reverse(kind: str, account, *, entry, reason, requested_by, by, nonce) -> A
             raise ActRefused('reversed')  # at most once (and the one-to-one reverses holds it in the database too)
         if reason not in REVERSIBLE[kind]:
             raise ActRefused('reason')
-        # allowed for a closed practice too (R4-20): no closed check, and so no practice or encounter row lock. Each
-        # bill a part is on is read under the account's lock: a part that makes a paid bill owe again reopens it
-        totals = {group['bill_period']: group['total'] for group in _ledger_groups(locked.pk) if group['on_bill']}
-        written = [_write(locked, kind=kind, amount_cents=-part.amount_cents, on_bill=part.on_bill,
-                          bill_period=part.bill_period, reverses=part, reason=reason, requested_by=requested_by,
-                          reopens=_reopens(part, totals.get(part.bill_period)),
+        # allowed for a closed practice too (R4-20): no closed check, and so no practice or encounter row lock. The
+        # ledger is read under the account's lock: each part is taken back from where its money now is (_takes: round
+        # 1, INT-r1-0-0 and INT-r1-1-1), and a take that makes its bill owe again before its pause day reopens it
+        # (_reopens, D509 9) - on the clock the rows' created_at reads
+        groups = _ledger_groups(locked.pk)
+        bills = {group['bill_period']: group for group in groups if group['on_bill']}
+        today = _utc(None).date()
+        written = [_write(locked, kind=kind, amount_cents=-take.amount_cents, on_bill=take.on_bill,
+                          bill_period=take.bill_period, reverses=take.part, reason=reason, requested_by=requested_by,
+                          reopens=_reopens(take, bills.get(take.bill_period), today),
                           idem_key=key if not index else f'{key}:{index + 1}', actor=by)
-                   for index, part in enumerate(rows)]
+                   for index, take in enumerate(_takes(groups, _moved(locked.pk), rows))]
         audit.record(locked.practice, REVERSED_EVENTS[kind], actor=by,
                      amount_cents=sum(part.amount_cents for part in written), reason=reason,
                      reverses=str(rows[0].pk), parts=len(written), requested_by=requested_by)
@@ -1257,11 +1352,11 @@ def _reverse(kind: str, account, *, entry, reason, requested_by, by, nonce) -> A
 
 
 def reverse_payment(account, *, entry, reason: str, requested_by: str, by, nonce) -> Any:
-    """An operator reverses one recorded payment, in full (R4-19): ``entry`` names any of its rows. One reversal row a
-    part, in the order the payment was written - the part's amount negated, on its bill (a bill it paid owes again, and
-    one it had paid in full pauses no sooner than this day plus the pause days: D509 9, the row's reopens) or in the
-    balance (credit it repaid is in use again) -
-    naming the part it reverses; the payment counts as paid no more (R4-3's tier). ``reason``: entered_in_error or
+    """An operator reverses one recorded payment, in full (R4-19): ``entry`` names any of its rows. Each part, in the
+    order the payment was written, taken back whole from where its money now is (_takes: on its bill - a bill it paid
+    owes again, and one it reopens pauses no sooner than this day plus the pause days: D509 9, the row's reopens - or
+    from the balance: credit it repaid is in use again, and money a refund of the bill's charge moved there comes back
+    from there), in one row or two naming the part it reverses; the payment counts as paid no more (R4-3's tier). ``reason``: entered_in_error or
     returned_unpaid. Idempotent by ``nonce`` (nonce:<n>, nonce:<n>:2 ...): the same act posted again answers its first
     row, ``replayed``; that nonce for another act is ValueError. One billing.payment_reversed event. Allowed for a
     closed practice (R4-20). ActRefused('not_reversible'), ('reversed'), ('reason')."""
@@ -1554,7 +1649,7 @@ def _months_before(period: date, count: int) -> date:
 
 def _overdue_bills(now: datetime) -> int:
     """Record billing.bill_overdue for each closed bill whose pause day came (in the last OVERDUE_LOOKBACK_DAYS) while
-    it was unpaid - once, and again once a reversal made it owe again after it was paid (R4-19): its pause day is then
+    it was unpaid - once, and again once a reversal reopened it (_reopens; R4-19): its pause day is then
     the later of its own and that reversal's date plus the pause days (_pauses_on, D509 9), so it is recorded on that
     day, never before, and a record made before the newest reopening of the bill does not count. The pause itself is
     the figures', from the dates; this is its record."""

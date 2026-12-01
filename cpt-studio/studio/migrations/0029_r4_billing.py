@@ -64,7 +64,7 @@ class Migration(migrations.Migration):
                 ('encounter', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.encounter')),
                 ('funds_request', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.fundsrequest')),
                 ('refund_of', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.ledgerentry')),
-                ('reverses', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.ledgerentry')),
+                ('reverses', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='studio.ledgerentry')),
             ],
         ),
         migrations.CreateModel(
@@ -128,6 +128,10 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name='ledgerentry',
             constraint=models.CheckConstraint(condition=models.Q(('reopens', False), models.Q(('on_bill', True), ('reverses__isnull', False)), _connector='OR'), name='ledger_entry_reopens'),
+        ),
+        migrations.AddConstraint(
+            model_name='ledgerentry',
+            constraint=models.UniqueConstraint(fields=('reverses', 'on_bill'), name='ledger_entry_reversed_once'),
         ),
         migrations.AddConstraint(
             model_name='ledgerentry',

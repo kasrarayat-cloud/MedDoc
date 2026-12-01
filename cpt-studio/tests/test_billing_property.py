@@ -21,7 +21,9 @@ sums:
   one of whose rounds is written done (whatever a later round did, and when a destruction deleted it: this sequence
   knows); what was paid in total is the sum of the payments;
 - a payment's parts are R4-3's split recomputed from the rows before it: the credit in use first, then the bills still
-  owed, oldest first, up to what each owes, the rest into the balance as one row;
+  owed in the order they pause (each one's pause day, then its month: the oldest first unless a reversal moved a pause
+  day - round 1 of the integration's refutation, INT-r1-1-2), up to what each owes, the rest into the balance as one
+  row;
 - under enforce an upload, or a restart of a document not yet charged, is admitted only when no closed bill still owes
   past its pause day and (prepaid) what is available - without the document's own hold - covers its price; refused only
   when not, with the code the rows give ('bill_overdue', else 'funds'); what is available, the limit in force (the
@@ -38,9 +40,16 @@ round, as studio.jobs records it) came in that round's life - judged once, when 
 BC-r2-3-0). Each assertion of round 3's oracles names its oracle, so a red run says which one caught it.
 
 Release 4's lane INT (the lead's R4-19 and R4-20) adds two acts. 'reverse' reverses one recorded payment (any of its
-parts names it) or one bonus not reversed, with a reason its kind allows; its oracle: one reversal row a part of the
-act, in its order, each the part's amount negated on the part's own bill or in the balance, naming the part - the whole act,
-once - and the preview lane BC draws the reverse form from equals the figures the act leaves. 'close' closes the
+parts names it) or one bonus not reversed, with a reason its kind allows; its oracle: each part of the act, in its
+order, taken back whole from where its money now is, worked out here from the rows before the act (round 1 of the
+integration's refutation, INT-r1-0-0 and INT-r1-1-1) - a part in the balance from the balance; a part on a bill first
+from the balance, up to what refunds of that bill's charges moved there and the balance holds above zero once the
+act's own balance parts are taken, then from the bill up to what it shows paid, any rest from the balance - in rows
+naming the part, the whole act, once; a take reopens its bill when the bill owed nothing, or owed and had not reached
+its pause day (INT-r1-1-3); and the preview lane BC draws the reverse form from equals the figures the act leaves.
+'split' (round 1, in SPLIT_SEQUENCES sequences after the 32) makes the case that oracle exists for: a payment that
+leaves a bill owing less than one of its charges' price, that charge's refund split between the bill and the balance,
+then the payment's reversal. 'close' closes the
 practice (studio.disposal.close) once, in the second half of half the sequences: the coding path then starts nothing
 for it (no upload, retry, resume or answers - studio.intake and studio.jobs refuse a closed practice's), reviews running
 at the close finish and are charged, a bonus, a credit limit and a method change are refused 'closed' writing nothing, a
@@ -48,8 +57,10 @@ payment is recorded only up to what the practice owes (the rows' balance below z
 to the balance beyond the credit it repays, a refund only of a charge written after the close, and reversals stay open.
 After every step, A CENT ORACLE recounts the money from the acts the sequence itself made - every payment and bonus at
 the amount it asked, every refund at its charge's price, every reversal at the act's whole - against the rows: no
-sequence creates or loses a cent. The bill state, overdue and clock oracles read a bill's pause day as R4-19 (D509 9)
-moves it: the later of its own and its newest reversal's date plus BILL_PAUSE_DAYS. Synthetic data only."""
+sequence creates or loses a cent, and each part a reversal names is taken back whole, on its own bill or from the
+balance; every bill shows paid between nothing and what it asks (INT-r1-0-0: a reversal had left one paid below
+nothing). The bill state, overdue and clock oracles read a bill's pause day as R4-19 (D509 9) moves it: the later of
+its own and its newest reopening's date plus BILL_PAUSE_DAYS. Synthetic data only."""
 from __future__ import annotations
 
 import calendar
@@ -76,6 +87,9 @@ SEQUENCES, STEPS = 32, 96
 ACTS = ('upload',) * 5 + ('done', 'done', 'fail', 'fail', 'stop', 'retry', 'retry', 'resume', 'answers', 'bonus', 'pay',
                           'refund', 'method', 'limit', 'mode', 'destroy') + ('clock',) * 3 + (
     'reverse', 'reverse', 'close', 'pay_owed')  # release 4's lane INT: R4-19's reversals, R4-20's close
+# round 1 of the integration's refutation: SPLIT_SEQUENCES more sequences, after the 32, whose acts add 'split' - a
+# reversal after a split refund (INT-r1-0-0) - so the 32 draw their acts as before
+SPLIT_SEQUENCES, SPLIT_ACTS = 8, ACTS + ('split',) * 2
 START = datetime(2026, 11, 20, 12, tzinfo=UTC)  # every sequence's first moment
 REAL_NOW = timezone.now  # bound before any patch: the sequences' clock keeps real elapsed time, so their order holds
 
@@ -281,7 +295,9 @@ class PropertyTests(TestCase):
             self.seen['paid what it owed'] += 1
         repay, expected = min(amount, max(0, -balance)), []
         left = amount - repay
-        for period in sorted(period for period, total in owed.items() if total < 0):
+        # the bills in the order they pause: each one's pause day, then its month (round 1, INT-r1-1-2)
+        for period in sorted((period for period, total in owed.items() if total < 0),
+                             key=lambda period: (self.pause_day(account, period), period)):
             if not left:
                 break
             take = min(left, -owed[period])
@@ -306,7 +322,8 @@ class PropertyTests(TestCase):
         self.cents['paid'] += amount
         self.payments.append(payment)
         self.assertEqual([(part.amount_cents, part.bill_period) for part in payment.parts], expected,
-                         'ALLOCATION ORACLE: the credit first, then the bills oldest first, the rest the balance')
+                         'ALLOCATION ORACLE: the credit first, then the bills in the order they pause, the rest '
+                         'the balance')
         if len({part.bill_period for part in payment.parts if part.on_bill}) > 1:
             self.seen['payment across two bills'] += 1
 
@@ -328,35 +345,45 @@ class PropertyTests(TestCase):
         if billing.enabled():
             billing.sweep()
 
-    def reverse(self, account):
-        """R4-19: one recorded payment (named by any of its parts) or one bonus not reversed, reversed whole with a
-        reason its kind allows - its rows the exact inverse of the act's, the preview the figures it leaves."""
+    def reverse(self, account, entry=None):
+        """R4-19: one recorded payment (named by any of its parts) or one bonus not reversed - ``entry``, else one
+        chosen - reversed whole with a reason its kind allows: each part taken back whole from where its money now is
+        (expected_takes), the preview the figures it leaves."""
         reversed_ids = set(Ledger.objects.filter(reverses__isnull=False).values_list('reverses_id', flat=True))
-        open_acts = [entry for entry in self.payments + self.bonuses if entry.pk not in reversed_ids]
+        open_acts = [act for act in self.payments + self.bonuses if act.pk not in reversed_ids]
         if not open_acts:
             return
-        entry = self.rng.choice(open_acts)
+        entry = entry or self.rng.choice(open_acts)
         parts = list(getattr(entry, 'parts', None) or [entry])
         named = self.rng.choice(parts)
         reason = self.rng.choice(billing.REVERSIBLE[entry.kind])
         preview = billing.reversal(account, named)
-        # which bills it reopens, judged here before the act from the rows: a part on a bill that owed nothing (D509 9)
-        owed = self.owed_by_rows(account)
-        reopens = [bool(part.on_bill) and owed[part.bill_period] >= 0 for part in parts]
+        # where each part is taken back from, and which bills it reopens - judged here before the act from the rows: a
+        # take from a bill that owed nothing, or that owed and had not reached its pause day today (D509 9; INT-r1-1-3)
+        takes = self.expected_takes(account, parts)
+        owed, today = self.owed_by_rows(account), timezone.now().astimezone(UTC).date()
+        reopens = [on_bill and (owed[period] >= 0 or today < self.pause_day(account, period))
+                   for _pk, _cents, on_bill, period in takes]
         writer = billing.reverse_payment if entry.kind == 'payment' else billing.reverse_bonus
         reversal = writer(account, entry=named, reason=reason, **self.acts())
         self.assertEqual([row.reopens for row in reversal.parts], reopens,
-                         'REVERSAL ORACLE: a bill reopened is one the part makes owe again after it was paid')
-        for part, row, reopened in zip(parts, reversal.parts, reopens):
+                         'REVERSAL ORACLE: a bill reopened is one a take makes owe again after it was paid, or before '
+                         'its pause day')
+        for take, row, reopened in zip(takes, reversal.parts, reopens):
             if reopened:
-                self.reopened[part.bill_period] = row.created_at
-                self.seen['reversal reopened a paid bill'] += 1
-            elif part.on_bill:
+                self.reopened[take[3]] = row.created_at
+                self.seen['reversal reopened a paid bill' if owed[take[3]] >= 0
+                          else 'reversal reopened a bill before its pause day'] += 1
+            elif take[2]:
                 self.seen['reversal on a bill still owing'] += 1
-        self.assertEqual([(row.kind, row.amount_cents, row.on_bill, row.bill_period, row.reverses_id)
-                          for row in reversal.parts],
-                         [(part.kind, -part.amount_cents, part.on_bill, part.bill_period, part.pk) for part in parts],
-                         'REVERSAL ORACLE: one row a part, each the exact inverse of its part, the whole act')
+        self.assertEqual([(row.kind, row.reverses_id, -row.amount_cents, row.on_bill, row.bill_period)
+                          for row in reversal.parts], [(entry.kind, *take) for take in takes],
+                         'REVERSAL ORACLE: each part taken back whole from where its money now is, the whole act')
+        self.assertEqual([(take.pk, take.amount_cents, take.on_bill, take.bill_period) for take in preview.parts],
+                         takes, 'REVERSAL ORACLE: the preview takes what the act takes')
+        on_bills = {part.pk for part in parts if part.on_bill}
+        if any(pk in on_bills and not on_bill for pk, _cents, on_bill, _period in takes):
+            self.seen['reversal taken back from the balance'] += 1  # a part on a bill, its money a refund moved
         self.assertEqual(preview.after, billing.figures(account), 'REVERSAL ORACLE: the preview is what it does')
         self.cents['reversed'] += sum(part.amount_cents for part in parts)
         self.seen[('reversal', entry.kind)] += 1
@@ -364,6 +391,77 @@ class PropertyTests(TestCase):
             self.seen['reversal reopened a bill'] += 1
         if self.closed_at is not None:
             self.seen['closed: reversal'] += 1
+
+    def expected_takes(self, account, parts):
+        """[(the part, the cents taken back, on its bill, the bill's month)] a reversal of ``parts`` (an act's rows, in
+        the order written) writes, worked out here from the rows before it - never billing's figures (round 1,
+        INT-r1-0-0 and INT-r1-1-1): a part in the balance from the balance; a part on a bill first from the balance, up
+        to what refunds of that bill's charges moved into it less what reversals took back from it for that bill, and
+        up to the balance above zero once the act's own balance parts are taken; then from the bill, up to what the
+        bill shows paid (its charges' stored prices less those refunded on it, plus its rows); any rest from the
+        balance."""
+        rows = list(Ledger.objects.filter(account_id=account.pk))
+        by_pk = {row.pk: row for row in rows}
+        balance = sum(row.amount_cents for row in rows if not row.on_bill)
+        free = max(0, balance - sum(part.amount_cents for part in parts if not part.on_bill))
+        moved, paid = collections.Counter(), collections.Counter()
+        for row in rows:
+            named = by_pk.get(row.refund_of_id if row.kind == 'refund' else row.reverses_id)
+            if not row.on_bill and named is not None and named.on_bill:
+                moved[named.bill_period] += row.amount_cents
+            if row.on_bill:
+                paid[row.bill_period] += row.amount_cents  # its rows ...
+                if row.kind == 'document_charge':
+                    paid[row.bill_period] -= row.amount_cents  # ... with its charges at their stored prices ...
+                elif row.kind == 'refund':
+                    paid[row.bill_period] += by_pk[row.refund_of_id].amount_cents  # ... less those refunded on it
+        takes = []
+        for part in parts:
+            if not part.on_bill:
+                takes.append((part.pk, part.amount_cents, False, None))
+                continue
+            period = part.bill_period
+            back = min(part.amount_cents, max(0, moved[period]), free)
+            on_bill = min(part.amount_cents - back, max(0, paid[period]))
+            back = part.amount_cents - on_bill
+            moved[period] -= back
+            paid[period] -= on_bill
+            free = max(0, free - back)
+            takes += ([(part.pk, on_bill, True, period)] if on_bill else []) + (
+                [(part.pk, back, False, None)] if back else [])
+        return takes
+
+    def split(self, account):
+        """Round 1 (INT-r1-0-0): a payment that leaves a bill owing less than the price of one of its charges, that
+        charge's refund - split, its bill's part off the bill and the rest into the balance - then the payment's
+        reversal, each act under its own oracles (the allocation's, the refund's split, the reversal's)."""
+        if self.closed_at is not None or account is None:
+            return
+        rows = list(Ledger.objects.filter(account_id=account.pk))
+        refunded = {row.refund_of_id for row in rows if row.kind == 'refund'}
+        owed = self.owed_by_rows(account)
+        charges = [row for row in rows if row.kind == 'document_charge' and row.on_bill and row.pk not in refunded
+                   and owed[row.bill_period] < -100]
+        if not charges:
+            return
+        charge = self.rng.choice(charges)
+        period, price = charge.bill_period, -charge.amount_cents
+        left = self.rng.choice([cents for cents in (100, 300, 700) if cents < min(price, -owed[period])] or [100])
+        balance = sum(row.amount_cents for row in rows if not row.on_bill)
+        before = sum(-total for other, total in owed.items() if total < 0 and (
+            self.pause_day(account, other), other) < (self.pause_day(account, period), period))
+        amount = max(0, -balance) + before + (-owed[period] - left)  # the credit, the bills first, then all but left
+        payment = billing.record_payment(account, amount_cents=amount, paid_by='check', reference='Check 78',
+                                         received_on=timezone.now().date(), **self.acts())
+        self.cents['paid'] += amount
+        self.payments.append(payment)
+        self.assertEqual(self.owed_by_rows(account)[period], -left, 'SPLIT: the payment leaves the bill owing left')
+        refund = billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
+        self.cents['refunded'] += price
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in refund.parts],
+                         [(left, period), (price - left, None)], 'SPLIT: the refund is split')
+        self.seen['split refund'] += 1
+        self.reverse(account, entry=payment)
 
     def close(self):
         """R4-20's practice: closed once, in the second half of the sequences allowed to."""
@@ -390,6 +488,8 @@ class PropertyTests(TestCase):
         if act == 'reverse':
             account = billing.account_for(self.ws)
             return self.reverse(account) if account is not None else None
+        if act == 'split':
+            return self.split(billing.account_for(self.ws))
         if act == 'method' and self.stay_monthly:
             self.seen['stayed monthly'] += 1
             return
@@ -499,6 +599,10 @@ class PropertyTests(TestCase):
             stored = sum(price_of[row.pk] for row in kept) - sum(price_of[row.refund_of_id] for row in refunded)
             self.assertEqual((bill.documents, bill.amount_cents, bill.amount_cents - bill.paid_cents),
                              (len(kept) - len(refunded), stored, asked - paid))
+            # what it shows paid is never below nothing nor beyond what it asks (round 1, INT-r1-0-0: a reversal after
+            # a split refund had left a bill of no document 'paid' -$4.00 and owing $4.00)
+            self.assertTrue(0 <= bill.paid_cents <= bill.amount_cents,
+                            f'BILL ORACLE: the bill of {period} shows {bill.paid_cents} paid of {bill.amount_cents}')
         billable = set(models.BillableDocument.objects.values_list('encounter_id', flat=True))
         for enc in documents:
             mine = [row for row in rows if row.encounter_id == enc.pk]
@@ -516,15 +620,19 @@ class PropertyTests(TestCase):
         # A CENT ORACLE (R4-19, R4-20): the money the sequence's own acts moved, recounted against the rows - every
         # payment and bonus at the amount it asked, every refund at its charge's price, every reversal at its act's
         # whole - and the ledger's sum is exactly that less what the charges took: no cent made or lost
-        by_rows = collections.Counter()
+        by_rows, reversing = collections.Counter(), collections.defaultdict(list)
         for row in rows:
             if row.reverses_id is not None:
                 by_rows['reversed'] -= row.amount_cents
                 reversed_row = next(other for other in rows if other.pk == row.reverses_id)
-                self.assertEqual((reversed_row.account_id, reversed_row.kind, -reversed_row.amount_cents,
-                                  reversed_row.on_bill, reversed_row.bill_period),
-                                 (row.account_id, row.kind, row.amount_cents, row.on_bill, row.bill_period),
-                                 'CENT ORACLE: a reversal row is not its part\'s exact inverse')
+                # of the part's own practice and kind, on the part's own bill or in the balance (round 1, INT-r1-0-0:
+                # a part is taken back from where its money now is, in one row or two)
+                self.assertEqual((reversed_row.account_id, reversed_row.kind), (row.account_id, row.kind),
+                                 'CENT ORACLE: a reversal row names a part of another practice or kind')
+                self.assertTrue(row.amount_cents < 0 and (not row.on_bill or (
+                    reversed_row.on_bill and row.bill_period == reversed_row.bill_period)),
+                    'CENT ORACLE: a reversal row is neither on its part\'s bill nor in the balance')
+                reversing[row.reverses_id].append(row)
             elif row.kind in ('payment', 'bonus', 'refund'):
                 by_rows[{'payment': 'paid', 'bonus': 'bonus', 'refund': 'refunded'}[row.kind]] += row.amount_cents
         self.assertEqual({key: by_rows[key] for key in ('paid', 'bonus', 'refunded', 'reversed')},
@@ -534,6 +642,11 @@ class PropertyTests(TestCase):
         self.assertEqual(sum(row.amount_cents for row in rows),
                          self.cents['paid'] + self.cents['bonus'] + self.cents['refunded'] - self.cents['reversed']
                          + charged, 'CENT ORACLE: the ledger does not add up')
+        for part_pk, found in reversing.items():  # each part taken back whole, at most one row a place
+            part = next(other for other in rows if other.pk == part_pk)
+            self.assertEqual(sum(row.amount_cents for row in found), -part.amount_cents,
+                             'CENT ORACLE: a part is not taken back whole')
+            self.assertEqual(len({row.on_bill for row in found}), len(found), 'CENT ORACLE: two rows of one place')
         for act in self.payments:  # a payment is reversed whole or not at all
             parts = list(act.parts)
             reversed_parts = [part for part in parts if any(row.reverses_id == part.pk for row in rows)]
@@ -593,7 +706,7 @@ class PropertyTests(TestCase):
     def test_every_sequence_keeps_the_invariants(self):
         self.seen = collections.Counter()
         with mock.patch('django.utils.timezone.now', new=self.now):
-            for seed in range(SEQUENCES):
+            for seed in range(SEQUENCES + SPLIT_SEQUENCES):
                 with self.subTest(seed=seed):
                     self.rng = random.Random(seed)
                     self.offset, self.began = timedelta(0), REAL_NOW()
@@ -615,7 +728,7 @@ class PropertyTests(TestCase):
                                 self.seen['started monthly'] += 1
                                 mode = 'enforce'
                             for _ in range(STEPS):
-                                act = self.rng.choice(ACTS)
+                                act = self.rng.choice(ACTS if seed < SEQUENCES else SPLIT_ACTS)
                                 self.steps_done += 1
                                 if act == 'mode':
                                     mode = self.rng.choice(('off', 'record', 'enforce', 'enforce'))
@@ -640,5 +753,9 @@ class PropertyTests(TestCase):
                    ('reversal', 'payment'), ('reversal', 'bonus'), 'reversal reopened a bill',
                    'reversal reopened a paid bill',
                    'a pause day a reversal moved', 'closed', 'closed: nothing started', 'closed: act refused',
-                   'closed: payment refused', 'closed: payment recorded', 'closed: reversal'}
+                   'closed: payment refused', 'closed: payment recorded', 'closed: reversal',
+                   # round 1 of the integration's refutation: a split refund's reversal taking a part on a bill back
+                   # from the balance (INT-r1-0-0), and a bill a reversal reopened before its pause day (INT-r1-1-3)
+                   'split refund', 'reversal taken back from the balance',
+                   'reversal reopened a bill before its pause day'}
         self.assertEqual({key for key in reached if not self.seen[key]}, set(), dict(self.seen))

@@ -78,7 +78,8 @@
   const ASK_BILL = "Ask one of your practice's owners about the bill, unless the practice is closed.";
   // a switch to prepaid while a bill pauses uploads: BC keeps that pause, BS holds the switch back (CB-r4-0-3)
   const SWITCH_KEEPS_PAUSE = 'Uploads stay paused while any bill past its pause date is not paid in full: switching does not change that, and you cannot switch back to pay as you go while uploads are paused.';
-  // A payment CPT Studio records repays a balance below zero first (R4-3), then the bills still owed, oldest first, and
+  // A payment CPT Studio records repays a balance below zero first (R4-3), then the bills still owed in the order they
+  // pause uploads (the oldest first unless a reversal moved a pause day), and
   // the rest goes into the balance (lane BC's record_payment)
   const NOTHING_PAID = 'Nothing is paid on this site. CPT Studio receives your request and sends your practice the payment '
     + 'details. Each payment it records first repays what your balance is below zero, then any monthly bill still owed, '

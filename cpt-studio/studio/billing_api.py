@@ -116,10 +116,10 @@ LIMIT_TIER = 'Back to the limit your payments give'
 DESTROYED = 'A destroyed document'
 ASKED_BY = '{amount}, asked by {who}'
 # A payment received or a document's refund that lane BC writes as more than one row - its record_payment writes a part
-# for each bill still owed, oldest first, and the rest into the balance; its refund_document the part off the charge's
-# bill and the rest into the balance - reads as one act: each part says what of the act's whole it is and where it went,
-# never as a whole act of its own (round 4, BS-r4-2-0: one check read as two payments received, one refund as two
-# refunds). An act of one row reads as before.
+# for each bill still owed, in the order they pause, and the rest into the balance; its refund_document the part off the
+# charge's bill and the rest into the balance - reads as one act: each part says what of the act's whole it is and where
+# it went, never as a whole act of its own (round 4, BS-r4-2-0: one check read as two payments received, one refund as
+# two refunds). An act of one row reads as before.
 PART_OF = '{part} of {whole}, {where}'
 PART_WHERE = {billing.PAYMENT: 'to the {month} bill', billing.REFUND: 'off the {month} bill'}
 PART_A_BILL = {billing.PAYMENT: 'to a monthly bill', billing.REFUND: 'off a monthly bill'}  # a bill with no month

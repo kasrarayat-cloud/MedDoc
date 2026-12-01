@@ -1663,9 +1663,10 @@ LEDGER_KINDS = ('document_charge', 'not_charged', 'payment', 'bonus', 'refund', 
 
 class LedgerEntry(ImmutableModel):
     """One row of a practice's account activity, append-only: a correction is a new row - an operator's reversal of a
-    recorded payment or a bonus (the lead's R4-19, the owner's D509) is one row a part of the act it reverses, of the
-    act's own kind with the part's amount negated and its bill, naming the part in ``reverses`` (each row reversed at
-    most once: the column is unique). balance = the sum of the amounts not on a bill; a bill = the sum of the amounts on
+    recorded payment or a bonus (the lead's R4-19, the owner's D509) takes each part of the act it reverses back whole,
+    in rows of the act's own kind below zero naming the part in ``reverses`` - on the part's bill, from the balance, or
+    both (round 1, INT-r1-0-0: from where its money now is), each part reversed at most once by one act (one row a part
+    a place: ledger_entry_reversed_once). balance = the sum of the amounts not on a bill; a bill = the sum of the amounts on
     it (its charges negative, its refunds and the payments against it positive, a payment's reversal negative again).
     ``idem_key`` makes every writer idempotent: charge:<encounter>, nocharge:<encounter>:<round>[:failed] (a failed
     round's row beside its first stop's or interruption's), refund:<charge row>[:balance], request:<funds request>,
@@ -1680,12 +1681,15 @@ class LedgerEntry(ImmutableModel):
     encounter = models.ForeignKey(Encounter, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
     round_number = models.PositiveIntegerField(null=True, blank=True)
     refund_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
-    # a reversal's row (R4-19): the payment's or bonus's row it reverses - one-to-one, so the database holds each row
-    # reversed at most once; null for every other row
-    reverses = models.OneToOneField('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
-    # a reversal's row that made a bill it was on owe again after it had been paid (R4-19, the owner's D509 9): that
-    # bill pauses uploads no sooner than this row's date plus the pause days. False for every other row - a reversal
-    # of a payment on a bill still owing moves no pause day (it owed already)
+    # a reversal's row (R4-19): the payment's or bonus's row it reverses - the database holds each row
+    # reversed at most once by one act - one row taking it back from its bill and one from the balance at most (round 1,
+    # INT-r1-0-0: a part is taken back from where its money now is; ledger_entry_reversed_once); null for every other
+    # row
+    reverses = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a reversal's row that made a bill it was on owe again - after it had been paid, or before its pause day while it
+    # owed (R4-19, the owner's D509 9; round 1, INT-r1-1-3): that bill pauses uploads no sooner than this row's date
+    # plus the pause days. False for every other row - a reversal of a payment on a bill on or past its pause day while
+    # it owed moves no pause day (a pause it reached stands)
     reopens = models.BooleanField(default=False)
     # a fixed key ('' for none): a bonus's, a refund's, a credit limit's or a reversal's reason; a not-charged row's
     # ending (failed, stopped, interrupted); a method change's new method
@@ -1724,6 +1728,9 @@ class LedgerEntry(ImmutableModel):
             # ... and only a reversal's row on a bill reopens it
             models.CheckConstraint(condition=Q(reopens=False) | Q(reverses__isnull=False, on_bill=True),
                                    name='ledger_entry_reopens'),
+            # ... and each part is reversed by at most one row on its bill and one in the balance (round 1, INT-r1-0-0;
+            # NULLs are distinct, so every row that reverses nothing passes)
+            models.UniqueConstraint(fields=['reverses', 'on_bill'], name='ledger_entry_reversed_once'),
             models.CheckConstraint(condition=Q(on_bill=False, bill_period__isnull=True)
                                    | Q(on_bill=True, bill_period__isnull=False), name='ledger_entry_bill_period'),
             models.CheckConstraint(condition=Q(actor_kind__in=['system', 'human', 'agent']),

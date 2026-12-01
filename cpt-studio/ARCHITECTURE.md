@@ -297,9 +297,10 @@ every restart of a document (answers, a change, a corrected date, a resume, a re
 off, the default (release 3's behaviour). **There is no payment company and no payment key** (the owner's D478, the
 lead's R4-5): no card data, checkout page or webhook; an owner's "Add funds" is a request, and an operator records the
 payment received in the console, with the security key. The web and the worker hold no billing secret. A payment or a
-bonus recorded in error, or a payment returned unpaid, is reversed by an operator in full with correcting rows - the
-exact inverse, never an edit, at most once (the lead's R4-19, the owner's D509); a bill it reopens pauses uploads no
-sooner than 15 days after the reversal. A closed practice's account takes three acts only: its payment of what it still
+bonus recorded in error, or a payment returned unpaid, is reversed by an operator in full with correcting rows - each
+part taken back from where its money now is (its bill, or the balance a refund moved it into), never an edit, at most
+once (the lead's R4-19, the owner's D509); a bill it makes owe again before its pause day pauses uploads no sooner than
+15 days after the reversal. A closed practice's account takes three acts only: its payment of what it still
 owes, the refund of a document charged after its close, and a reversal (R4-20).
 
 ### 5.5 Reference sources (`studio/reference/`)
