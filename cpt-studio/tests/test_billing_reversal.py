@@ -627,7 +627,13 @@ class ReversalRaceTests(TransactionTestCase):
                               ('a negative payment naming none', {'kind': billing.PAYMENT, 'amount_cents': -4000,
                                                                   'reverses': None}),
                               ('a charge naming a row', {'kind': billing.DOCUMENT_CHARGE, 'amount_cents': -800}),
-                              ('a negative refund naming a row', {'kind': billing.REFUND, 'amount_cents': -800})):
+                              ('a negative refund naming a row', {'kind': billing.REFUND, 'amount_cents': -800}),
+                              # only a reversal's row on a bill reopens it (ledger_entry_reopens)
+                              ('a payment reopening a bill', {'kind': billing.PAYMENT, 'amount_cents': 800,
+                                                              'reverses': None, 'reopens': True, 'on_bill': True,
+                                                              'bill_period': date(2026, 11, 1)}),
+                              ('a reversal in the balance reopening', {'kind': billing.PAYMENT, 'amount_cents': -800,
+                                                                       'reopens': True})):
             with self.subTest(label), self.assertRaises(IntegrityError), transaction.atomic():
                 Ledger.objects.create(**{'account': self.account, 'actor_kind': 'system',
                                          'idem_key': f'nonce:{uuid.uuid4()}', 'reverses': first, **fields})
