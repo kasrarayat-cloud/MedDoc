@@ -14,8 +14,11 @@ ops/verification/customer-contract.json (billing_session, billing, billing_funds
     POST /api/billing/method          method: an owner's switch {method: prepaid | monthly} (J5)
     session_block(membership)         GET /api/session's 'billing' (J1): None while billing is off, reading nothing
 
-While billing is off (the default) the block is None and every endpoint answers 404 {"error": "Not found."} before it
-reads or records anything - release 3's answer to an address it never had (G1). Every member reads; only the practice's
+While billing is off (the default) the block is None and no endpoint reads or records anything: past the gates every
+customer API view keeps (CONTRACT section R: 401 signed out, 405 to the other method, 409 to another page build - the
+CSV never), each answers 404 {"error": "Not found."} (J2 to J5): the API's not-found answer, not release 3's HTML 404
+for an address it never had (G1: no billing row written, nothing refused; round 1 of the integration's refutation,
+INT-r1-5-1). Every member reads; only the practice's
 active owners act (403 otherwise, with the sentence the page shows); another practice's member reads nothing of this
 one, because every read is scoped through the caller's own active membership, as studio.api's are.
 
@@ -733,8 +736,9 @@ def utc_today():
 # --- the views ------------------------------------------------------------------------------------------------------
 
 def _on():
-    """Every endpoint's first question: while billing is off, release 3's answer to an address it never had (404, read
-    and record nothing)."""
+    """Every endpoint's first question once the gates before it have answered (require_GET or require_POST: 405;
+    api_view: 401 signed out, 409 another page build): while billing is off, 404 {"error": "Not found."} (CONTRACT J2
+    to J5), reading and recording nothing."""
     if not billing.enabled():
         raise Http404()
 
