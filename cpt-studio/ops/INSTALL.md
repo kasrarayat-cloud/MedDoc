@@ -221,12 +221,13 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   optionally cast, as `'{}'::jsonb`), a number, `true` or `false` - with at
   most one closing semicolon: PostgreSQL runs every statement of a `RunSQL`
   string and every action of one `ALTER TABLE`, and a NULL default is none for
-  a NOT NULL column, so a statement after the default, a second action or a
-  NULL default read safe while the server deleted rows, or dropped a column or
-  the very default it was credited with (round 5 of lane RL, RL-r5-1-1; the
-  rule had read only a statement's first words). Anything else (a removed,
-  renamed or altered
-  column or table, a constraint or any other unique index on an existing table,
+  a NOT NULL column, so a statement after the default or a second action read
+  safe while the server deleted rows, or dropped a column or the very default
+  the column was credited with, and a NULL default read as a default for a
+  NOT NULL column, whose older pair's inserts the server then refuses (round 5
+  of lane RL, RL-r5-1-1; the rule had read only a statement's first words).
+  Anything else (a removed, renamed or altered column or table, a constraint
+  or any other unique index on an existing table,
   an index of a class the check does not read, `RunPython`, other SQL, a form
   the check does not read, a file in the migrations directory that is not a
   migration) is refused. A file of any shape but the plain one `makemigrations`

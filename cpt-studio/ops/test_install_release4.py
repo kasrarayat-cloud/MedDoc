@@ -1154,9 +1154,12 @@ class InstallMdSaysTests(unittest.TestCase):
                        "literal - a quoted string (a quote in it doubled, no backslash or semicolon; optionally cast, "
                        "as `'{}'::jsonb`), a number, `true` or `false` - with at most one closing semicolon",
                        "PostgreSQL runs every statement of a `RunSQL` string and every action of one `ALTER TABLE`, "
-                       "and a NULL default is none for a NOT NULL column"):
+                       "and a NULL default is none for a NOT NULL column",
+                       "a NULL default read as a default for a NOT NULL column, whose older pair's inserts the server "
+                       "then refuses"):
             self.assertIn(phrase, self.said)
         self.assertNotIn('SQL that only sets column defaults', self.said)
+        self.assertNotIn('or a NULL default read safe while the server deleted rows', self.said)
 
 
 if __name__ == '__main__':
