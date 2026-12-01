@@ -4998,7 +4998,7 @@ function confirmAsk(body, action = 'Continue') {
 function registry() {
   return Object.freeze({
     api: registryApi, session: () => state.session, onSession, registerView, slot,
-    toast: message => toast(String(message ?? '')), confirm: confirmAsk,
+    toast: message => { if (!state.leaving) toast(String(message ?? '')); }, confirm: confirmAsk,
   });
 }
 
@@ -5389,7 +5389,7 @@ function clearScreen() {
   }
   const notice = $('#toast');
   if (notice) notice.textContent = '';
-  $('#billingLine')?.replaceChildren?.();
+  $('#billingLine')?.remove?.();
 }
 
 // Every message names this tab's session.

@@ -10997,3 +10997,30 @@ test('R4 (CU): registerView refuses a name the page already holds as an element\
     }
   });
 });
+
+// --- release 4, the integration (lane INT; lane CB's NEEDS 12.1, CB-r5-1-0): a cleared screen keeps the practice's
+// money off it. clearScreen takes the sidebar's billing place away - removed, never emptied: an emptied place is one the
+// billing script draws again at once (its C33) - so slot('billingLine') answers null after it, as the other two places
+// do; and the registry's toast says nothing while the page is leaving, so a late answer of the billing script is
+// toasted onto nothing. Each of the page's three ways out (goToLogin, goToAccount, signOutIdle) sets state.leaving first.
+
+test('R4 (INT, CB-r5-1-0): once the page leaves, the billing line\'s place is gone and the registry\'s toast says nothing', async () => {
+  for (const leave of ['goToLogin', 'goToAccount', 'signOutIdle']) {
+    await withPage({}, async ({ element }) => {
+      let removed = false;
+      const line = fakeElement({ remove() { removed = true; } });
+      line.textContent = '$56.00 available, 7 documents';
+      const find = global.document.querySelector;
+      global.document.querySelector = selector => (selector === '#billingLine' ? (removed ? null : line) : find(selector));
+      const registry = app.registry();
+      assert.equal(registry.slot('billingLine'), line, `${leave}: the place is drawn before`);
+      registry.toast('Your request was sent.');
+      assert.equal(element('#toast').textContent, 'Your request was sent.', `${leave}: the toast speaks while the page stays`);
+      app[leave]('expired');
+      assert.equal(app.state.leaving, true, `${leave}: the page is leaving`);
+      assert.equal(registry.slot('billingLine'), null, `${leave}: no place is left for a late block to draw into`);
+      registry.toast('Your method is now pay as you go.');
+      assert.equal(element('#toast').textContent, '', `${leave}: a late answer is toasted onto nothing`);
+    });
+  }
+});
