@@ -821,6 +821,11 @@ class UnreadSectionsKeepARuledOutLineJobTests(DiagnosisJobCase):
                               ('D2', 'not_supported', 'Not supported', []),
                               ('D3', 'not_supported', 'Not supported', []),
                               ('E1', 'needs_review', 'Needs your review', offered)])
+            # release 3.2 (D-R32-5; refutation round 1, L-r1-2-6): SECTIONS_UNREAD is stored, never shown - each
+            # line's reason on the page, which both PDFs and record.json read (customer.coded_round), is its review's
+            # own as written
+            self.assertEqual([(row['line'], row['reason']) for row in page['diagnoses']],
+                             [(row['line'], row['reason']) for row in round_.diagnoses])
         with self.subTest(part="the scorer's reading (ops/eval/score.py)"):
             try:
                 from ops.eval import score
@@ -996,8 +1001,9 @@ class ListStateCensusTests(SimpleTestCase):
     """D-R32-5 (a) and (c) over every state of studio.reference.icd10cm.STATES, each classified exactly once: a ready,
     agreed D line stays ready exactly when the state confirms its code ('valid'; 'date_unknown' only where every
     installed release reads it valid); a needs_answer or not_supported D line and an E line are unchanged for every
-    state; a state no reading classifies holds a ready line and adopts nothing. The mutant it exists to catch (BUILD.md):
-    'not_checked' read as a rejection."""
+    state; a state no reading classifies holds a ready line (that it adopts nothing is pinned where a review proposes a
+    correction: CorrectionCensusTests.test_nothing_is_adopted_outside_the_rule; refutation round 1, L-r1-2-7). The
+    mutant it exists to catch (BUILD.md): 'not_checked' read as a rejection."""
 
     def test_every_state_is_classified_exactly_once(self):
         from studio.reference import icd10cm
@@ -1079,6 +1085,42 @@ class CorrectionReachesTheLineTests(DiagnosisJobCase):
         self.assertEqual((shown['code'], shown['reason']),
                          ('K63.4', f"{fable_result.LIST_CORRECTED.format(listed='K63.5')} A polyp is stated."))
 
+    def test_nothing_is_adopted_through_the_job_on_unread_sections(self):
+        # the adopting round above with either reply's diagnosis sections unread (a bullet before the reader's DX
+        # marker, or before the checker's DXREVIEW marker: D-X-83) takes no correction through the job's own wiring of
+        # sections_read: no second lookup asks one, and D1 keeps the code listed, needs_review with SECTIONS_UNREAD -
+        # the unread reply contributes nothing (D-X-134). studio/jobs.py has no blob pin, so this holds the wiring
+        # (refutation round 1, L-r1-2-5)
+        self.check.side_effect = lists_with({'K63.5': 'not_icd10cm'})
+
+        def section(marker, quote):
+            return [f.text_block(f'\n{marker}\n'), f.text_block('A sentence.', [f.page_cite(quote, 1)])]
+
+        for unread in ('reader', 'checker'):
+            dx = ('• ' if unread == 'reader' else '') + 'DX D1 K63.5'
+            dxreview = ('• ' if unread == 'checker' else '') + 'DXREVIEW D1 K63.5'
+            reader_msg = r.dx_reader_message(self.READER, sections=[
+                *section('LINE L1 45385', 'removed by cold snare'), *section('LINE L2 45380', 'removed by cold snare'),
+                *section(dx, f.DX_QUOTE), f.text_block('\nEND\n')])
+            checker_msg = r.dx_checker_message(self.CHECKER, sections=[
+                *section('REVIEW L1 45385', 'cold snare'), *section('REVIEW L2 45380', 'cold snare'),
+                *section(dxreview, f.DX_QUOTE), f.text_block('\nEND\n')])
+            self.assertFalse(fable_result.diagnosis_sections_read(reader_msg, checker_msg))
+            self.assertIs(fable_result.reader_sections_read(reader_msg), unread == 'checker')
+            self.check.reset_mock()
+            with self.subTest(unread=f"the {unread}'s reply"):
+                with ON:
+                    enc, rev = self.document()
+                    round_, _fake = self.code(enc, rev, self.READER, self.CHECKER, reader_msg=reader_msg,
+                                              checker_msg=checker_msg)
+                self.assertEqual([lookup['lines'] for lookup in round_.diagnosis_reference['lookups']],
+                                 [{'D1': 'K63.5'}])
+                self.assertEqual([call.args for call in self.check.call_args_list], [(['K63.5'], DAY)])
+                (d1,) = round_.diagnoses
+                self.assertEqual((d1['code'], d1.get('listed_code'), d1['status'], d1.get('studio_reason')),
+                                 ('K63.5', None, 'needs_review', fable_result.SECTIONS_UNREAD))
+                self.assertEqual(d1['reference'], fact('K63.5', 'not_icd10cm'))
+
     def test_the_control_a_correction_the_list_does_not_confirm_is_never_adopted(self):
         self.check.side_effect = lists_with({'K63.5': 'not_icd10cm', 'K63.4': 'not_in_release'})
         with ON:
@@ -1144,6 +1186,12 @@ class CorrectionCensusTests(SimpleTestCase):
             'one review agreeing': (self.rows(), self.checker(disagree, f.dx_review('D1', 'K63.5')), True),
             'an unclear verdict': (self.rows(), self.checker({**disagree, 'verdict': 'Disagree'}), True),
             'no review': (self.rows(), self.checker(), True),
+            # a fact the list's reading cannot classify is undetermined, never a rejection, whatever a review proposes
+            # (refutation round 1, L-r1-2-7: each with a disagreeing review and a confirmed correction)
+            'a state no reading classifies': (self.rows('a state never classified'), self.checker(disagree), True),
+            'no fact': ([{**self.rows()[0], 'reference': None}, self.rows()[1]], self.checker(disagree), True),
+            'a fact with no state': ([{**self.rows()[0], 'reference': {'written': 'K63.5'}}, self.rows()[1]],
+                                     self.checker(disagree), True),
             'no correct_code': (self.rows(), self.checker({**disagree, 'correct_code': None}), True),
             'the line code named again': (self.rows(), self.checker({**disagree, 'correct_code': 'K635'}), True),
             'the correction already an E line': (
