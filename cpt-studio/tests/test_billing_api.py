@@ -115,6 +115,8 @@ class FakeEntry(dj.Model):
     encounter_id = dj.UUIDField(null=True)
     round_number = dj.IntegerField(null=True)
     refund_of = dj.ForeignKey('self', null=True, on_delete=dj.PROTECT, related_name='+')
+    # the lead's R4-19 (lane INT): the row a reversal reverses, as lane BC's LedgerEntry.reverses
+    reverses = dj.OneToOneField('self', null=True, on_delete=dj.PROTECT, related_name='+')
     reason = dj.CharField(max_length=40, default='', blank=True)
     note = dj.CharField(max_length=200, default='', blank=True)
     requested_by = dj.CharField(max_length=120, default='', blank=True)

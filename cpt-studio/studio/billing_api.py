@@ -124,6 +124,19 @@ PART_OF = '{part} of {whole}, {where}'
 PART_WHERE = {billing.PAYMENT: 'to the {month} bill', billing.REFUND: 'off the {month} bill'}
 PART_A_BILL = {billing.PAYMENT: 'to a monthly bill', billing.REFUND: 'off a monthly bill'}  # a bill with no month
 PART_BALANCE = 'into the balance'
+# A reversal's row (the lead's R4-19, the owner's D509 10): the practice reads it in these words, with its date and its
+# amount - never an operator's name, never Requested by, and no word that blames the practice for an operator's mistake.
+# Its detail names the payment or bonus it reverses and, for a payment written in parts, what each part takes back
+REVERSED_TEXT = {(billing.PAYMENT, billing.ENTERED_IN_ERROR): 'Payment reversed: entered in error',
+                 (billing.PAYMENT, billing.RETURNED_UNPAID): ('Payment reversed: returned unpaid (the check or transfer '
+                                                              'did not clear)'),
+                 (billing.BONUS, billing.ENTERED_IN_ERROR): 'Bonus reversed: entered in error'}
+REVERSED_KIND = {billing.PAYMENT: 'Payment reversed', billing.BONUS: 'Bonus reversed'}  # a reason with no words
+REVERSES_PAYMENT = 'It reverses the payment of {amount} received on {day}{how}.'
+REVERSES_BONUS = 'It reverses the bonus of {amount} given on {day}.'
+REVERSAL_WHERE = 'owed again on the {month} bill'
+REVERSAL_BALANCE = 'taken back from the balance'
+REVERSAL = 'reversal'  # the act of a reversal's rows (_act_of), by the reversal's own form nonce
 NONCE_KEY = 'nonce:'  # a payment's rows are keyed nonce:<the form's nonce>, then nonce:<the nonce>:<k> (lane BC)
 NONCE_CHARS = 36  # a nonce as a key spells it: a UUID's canonical text
 # J1's 'by' for an asker with no name of their own - no display name, or one that is the username (manage.py provision's
@@ -306,7 +319,10 @@ def _with_person(queryset):
     """``queryset`` of requests to add funds, each with the asking account's name, username and kind and whether a
     payment names it - in its own statement (CONTRACT section M's fields; no join a page reads twice)."""
     person = models.User.objects.filter(pk=OuterRef('requested_by_id'))
-    paid = models.LedgerEntry.objects.filter(funds_request_id=OuterRef('pk'), kind=billing.PAYMENT)
+    # a payment naming it that stands: one reversed answers it no more (R4-19), so it can be answered again
+    reversed_rows = models.LedgerEntry.objects.filter(reverses_id=OuterRef('pk'))
+    paid = models.LedgerEntry.objects.filter(funds_request_id=OuterRef('pk'), kind=billing.PAYMENT,
+                                             reverses__isnull=True).filter(~Exists(reversed_rows))
     return queryset.annotate(bs_answered=Exists(paid), bs_name=Subquery(person.values('display_name')[:1]),
                              bs_username=Subquery(person.values('username')[:1]),
                              bs_kind=Subquery(person.values('actor_kind')[:1]))
@@ -492,7 +508,11 @@ def _act_of(entry):
     """The act a payment's or a refund's row is a part of: a payment's form nonce (lane BC keys the first part
     nonce:<nonce> and each later one nonce:<nonce>:<k>, as its record_payment reads them back), a refund's charge
     (refund_of: lane BC's refund:<charge> and refund:<charge>:balance, once per charge); None for any other row, and
-    for a payment keyed otherwise (round 4, BS-r4-2-0)."""
+    for a payment keyed otherwise (round 4, BS-r4-2-0). A reversal's rows (R4-19) are one act of their own, by the
+    reversal's form nonce (lane BC keys them as a payment's: nonce:<n>, then nonce:<n>:<k>)."""
+    if getattr(entry, 'reverses_id', None) is not None:
+        key = entry.idem_key or ''
+        return (REVERSAL, key[len(NONCE_KEY):len(NONCE_KEY) + NONCE_CHARS]) if key.startswith(NONCE_KEY) else None
     if entry.kind == billing.PAYMENT:
         key = entry.idem_key or ''
         return (billing.PAYMENT, key[len(NONCE_KEY):len(NONCE_KEY) + NONCE_CHARS]) if key.startswith(NONCE_KEY) else None
@@ -509,12 +529,14 @@ def _wholes(account, entries) -> dict:
     if not acts:
         return {}
     nonces = sorted(key for kind, key in acts if kind == billing.PAYMENT)
+    reversals = sorted(key for kind, key in acts if kind == REVERSAL)
     charges = sorted(key for kind, key in acts if kind == billing.REFUND)
     rows = (models.LedgerEntry.objects.filter(account_id=account.pk)
             .annotate(bs_act=Substr('idem_key', len(NONCE_KEY) + 1, NONCE_CHARS))
-            .filter(Q(kind=billing.PAYMENT, idem_key__startswith=NONCE_KEY, bs_act__in=nonces)
+            .filter(Q(kind=billing.PAYMENT, reverses__isnull=True, idem_key__startswith=NONCE_KEY, bs_act__in=nonces)
+                    | Q(reverses__isnull=False, idem_key__startswith=NONCE_KEY, bs_act__in=reversals)
                     | Q(kind=billing.REFUND, refund_of_id__in=charges))
-            .values_list('kind', 'idem_key', 'refund_of_id', 'amount_cents', named=True))
+            .values_list('kind', 'idem_key', 'refund_of_id', 'reverses_id', 'amount_cents', named=True))
     found = {}
     for row in rows:
         act = _act_of(row)
@@ -529,6 +551,10 @@ def _part(entry, wholes) -> str:
     whole, count = wholes.get(_act_of(entry), (0, 1))
     if count < 2:
         return ''
+    if getattr(entry, 'reverses_id', None) is not None:  # what each part of a reversal takes back, and from where
+        where = (REVERSAL_WHERE.format(month=entry.bill_period.strftime('%B %Y')) if entry.on_bill and entry.bill_period
+                 else REVERSAL_BALANCE)
+        return PART_OF.format(part=money(-entry.amount_cents), whole=money(-whole), where=where)
     if entry.on_bill:
         where = (PART_WHERE[entry.kind].format(month=entry.bill_period.strftime('%B %Y')) if entry.bill_period
                  else PART_A_BILL[entry.kind])
@@ -537,8 +563,39 @@ def _part(entry, wholes) -> str:
     return PART_OF.format(part=money(entry.amount_cents), whole=money(whole), where=where)
 
 
+def day_words(day) -> str:
+    """A day as the practice reads it in a sentence: '20 November 2026'."""
+    return f'{day.day} {day.strftime("%B %Y")}'
+
+
+def _reversal_detail(entry, wholes) -> str:
+    """A reversal's row's detail (R4-19): the payment it reverses - its whole amount, the day it was received, how and
+    its reference - or the bonus - its amount and the day it was given - and, for a reversal in parts, what this part
+    takes back and from where. Never the operator who reversed it, never who asked."""
+    whole, _count = wholes.get(_act_of(entry), (entry.amount_cents, 1))
+    reversed_row = entry.reverses  # loaded with the page (lane BC's ledger_page)
+    if entry.kind == billing.PAYMENT:
+        how = ', '.join(part for part in (billing.PAID_BY.get(reversed_row.paid_by),
+                                          customer.shown(reversed_row.reference or '')) if part)
+        received = reversed_row.received_on or reversed_row.created_at.astimezone(dt_timezone.utc).date()
+        head = REVERSES_PAYMENT.format(amount=money(-whole), day=day_words(received), how=f' ({how})' if how else '')
+    else:
+        head = REVERSES_BONUS.format(amount=money(-whole),
+                                     day=day_words(reversed_row.created_at.astimezone(dt_timezone.utc).date()))
+    return ' '.join(part for part in (head, sentence(_part(entry, wholes))) if part)
+
+
+def text_of(entry) -> str:
+    """A row's text (J2): its kind's words, or a reversal's own (REVERSED_TEXT, by what it reverses and why)."""
+    if getattr(entry, 'reverses_id', None) is not None:
+        return REVERSED_TEXT.get((entry.kind, entry.reason), REVERSED_KIND.get(entry.kind, TEXTS[entry.kind]))
+    return TEXTS[entry.kind]
+
+
 def _detail(entry, ended, asked, limits, wholes) -> Optional[str]:
     kind = entry.kind
+    if getattr(entry, 'reverses_id', None) is not None:
+        return _reversal_detail(entry, wholes)
     if kind == billing.NOT_CHARGED:
         how = ended_by(entry, ended)
         return ENDED[how] if how else DID_NOT_FINISH
@@ -579,7 +636,7 @@ def describe(account, entries, top: Top, *, console=False) -> list:
             text, detail = METHOD_STARTED[method], (BY_CPT_STUDIO if entry.requested_by else None)
             method = OTHER_METHOD[method]
         else:
-            text, detail = TEXTS[entry.kind], _detail(entry, ended, asked, limits, wholes)
+            text, detail = text_of(entry), _detail(entry, ended, asked, limits, wholes)
         lines.append(Line(entry, text, detail, after))
     return lines
 

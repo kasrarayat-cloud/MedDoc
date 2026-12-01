@@ -560,6 +560,17 @@ answers `404 {"error": "Not found."}`, reading and recording nothing. The frozen
   page's cursor, the bills and the requests to add funds. Recorded as `member.billing`, naming the documents shown.
 - `GET /api/billing/activity.csv` (any member; a download, outside the client contract): When, What, Document, Amount,
   On the monthly bill, Balance after; recorded as `member.billing_download`.
+- A reversal (the lead's R4-19, with the owner's D509): CPT Studio reverses one recorded payment or one bonus, in full,
+  with new rows - never an edit. They read as rows of the same `kind` (`payment` or `bonus`) with negative amounts:
+  "Payment reversed: entered in error", "Payment reversed: returned unpaid (the check or transfer did not clear)" or
+  "Bonus reversed: entered in error", the detail naming the payment or bonus reversed (and, for a payment written in
+  parts, what each part takes back); never who reversed it or who asked. A bill it makes owe again reads `due` again,
+  with its `pauses_on` the later of its own and the reversal's date plus 15 days; what was paid in total, and so the
+  credit limit, counts the payment no more; a funds request whose payment was reversed reads `answered: false` again.
+  While uploads are paused for a bill, `unpaid_bill` is the oldest bill past its pause day (a reversal can make an
+  older bill pause later than a newer one).
+- A closed practice (the lead's R4-20) still reads its billing; CPT Studio can record its payment of what it still
+  owes, refund a document charged after it closed, and reverse its payments and bonuses - nothing else.
 - `POST /api/billing/funds-request {amount_cents, client_key}` (owners, prepaid): `201 {funds_request, message}`; the
   same `client_key` answers the same request. `403` another role, `400` an amount outside $8-$2,000 or not a multiple
   of the price, `409` a monthly account or a closed practice. Nothing is paid on this site.

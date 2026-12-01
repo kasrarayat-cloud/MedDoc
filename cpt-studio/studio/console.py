@@ -179,6 +179,9 @@ EVENT_LABELS = {
     'billing.credit_limit_changed': 'Credit limit changed',
     'billing.bill_closed': 'Monthly bill closed',
     'billing.bill_overdue': 'Monthly bill overdue: uploads paused',
+    # release 4, the lead's R4-19 (lane INT): an operator's reversal of a recorded payment or a bonus, one event an act
+    'billing.payment_reversed': 'Operator reversed a payment',
+    'billing.bonus_reversed': 'Operator reversed a bonus',
 }
 DECISION_LABELS = {models.CodeDecision.APPROVE: 'Approved', models.CodeDecision.REJECT: 'Rejected',
                    models.CodeDecision.REVOKE: 'Decision undone'}
@@ -192,7 +195,9 @@ DETAIL_KEYS = ('number', 'kind', 'fmt', 'count', 'purpose', 'state', 'username',
 # a title, a note's text or a payment's reference (none of which its data holds) - shown beside it, for billing events
 # only, so no other event's data shows anything it did not before.
 BILLING_DETAIL_KEYS = ('amount_cents', 'on_bill', 'bill_period', 'round', 'ended', 'paid_by', 'received_on', 'reason',
-                       'note', 'refund_of', 'from_cents', 'to_cents', 'period', 'documents', 'request')
+                       'note', 'refund_of', 'from_cents', 'to_cents', 'period', 'documents', 'request',
+                       # R4-19: the entry a reversal reverses (its first row) and how many rows it wrote
+                       'reverses', 'parts')
 
 
 # --- reading -------------------------------------------------------------------------------------------------------

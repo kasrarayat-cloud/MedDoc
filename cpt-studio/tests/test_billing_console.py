@@ -240,7 +240,7 @@ class AccountTests(ConsoleCase):
             refused = self.console.get(self.url)
         self.assertEqual((refused.status_code, refused.content.decode()), (503, read_audit.NOT_RECORDED))
 
-    def test_the_operator_reads_who_acted_and_who_asked_and_a_closed_practice_offers_no_act(self):
+    def test_the_operator_reads_who_acted_and_who_asked_and_a_closed_practice_offers_only_its_three_acts(self):
         self.act('bonus', **bonus_form())
         self.fake.charge(self.account(), self.document())
         text = self.page()
@@ -251,9 +251,19 @@ class AccountTests(ConsoleCase):
             self.assertIn(f'action="{self.url}/{act}"', text)
         models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
         text = self.page()
-        self.assertIn('This practice is closed, so its account cannot be changed here.', text)
+        # the lead's R4-20 (lane INT re-pinned this test, which held "its account cannot be changed here"): a closed
+        # practice takes a payment of what it still owes, the refund of a document charged after it closed, and the
+        # reversal of a payment or a bonus - never a bonus, a credit limit or a change of method
+        self.assertIn('This practice is closed: only a payment of what it still owes, the refund of a document charged '
+                      'after it closed and the reversal of a payment or a bonus can be recorded here.', text)
         self.assertIn('no rule yet for paying back the balance of a closed practice', text)
-        self.assertNotIn('<form class="stack"', text)
+        for act in ('bonus', 'method', 'credit-limit'):
+            self.assertNotIn(f'action="{self.url}/{act}"', text)
+        self.assertIn(f'action="{self.url}/refund"', text)  # its form: no document charged after the close
+        self.assertIn('No charged document to refund that was charged after the practice closed.', text)
+        self.assertIn('It owes nothing, so no payment can be recorded for it.', text)  # its balance holds $8.00
+        self.assertNotIn(f'action="{self.url}/payment"', text)
+        self.assertEqual(text.count('#reverse">Reverse</a>'), 1)  # the bonus, reversible: R4-19 allows it too
 
     def test_a_closed_practice_that_owes_its_credit_is_told_so_never_that_money_is_in_its_balance(self):
         # round 2, BS-r2-2-3: the closed notice's "still in its balance" is for money the practice holds; a closed
@@ -811,15 +821,24 @@ class ActTests(ConsoleCase):
                       'uploads are paused or while its own credit limit is set here.', self.page())
 
     def test_a_closed_practices_account_is_refused_every_act_before_anything_is_read(self):
+        # the lead's R4-20 (lane INT re-pinned this test, which held all five refused here): a bonus, a credit limit
+        # and a change of method are still refused before anything is read; a payment and a refund reach lane BC, whose
+        # rule judges them under the account's lock (its own tests: tests.test_billing_reversal) - here the fake's,
+        # which refuses a closed practice's every act 'closed'
         models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
         self.fake.calls.clear()
-        for act, form in (('payment', payment_form()), ('bonus', bonus_form()), ('credit-limit', limit_form()),
-                          ('refund', {'document': str(uuid.uuid4()), 'reason': 'review_failed', 'requested_by': 'G',
-                                      'nonce': str(uuid.uuid4())}),
+        for act, form in (('bonus', bonus_form()), ('credit-limit', limit_form()),
                           ('method', {'method': billing.MONTHLY, 'requested_by': 'Grace'})):
             with self.subTest(act=act):
                 self.assertBack(self.act(act, **form), 'error', 'closed')
         self.assertEqual(self.fake.calls, [])
+        charged = self.document()
+        self.fake.charge(self.account(), charged)
+        self.fake.calls.clear()
+        self.assertBack(self.act('payment', **payment_form()), 'error', 'closed')
+        self.assertBack(self.act('refund', document=str(charged.pk), reason='review_failed', requested_by='G',
+                                 nonce=str(uuid.uuid4())), 'error', 'closed')
+        self.assertEqual([call[0] for call in self.writes()], ['record_payment', 'refund_document'])
 
     def test_a_refusal_lane_bc_gives_is_answered_by_its_code(self):
         # each writer's refusal by its own code - and lane BC's 'amount' by the amount sentence of the act it refused

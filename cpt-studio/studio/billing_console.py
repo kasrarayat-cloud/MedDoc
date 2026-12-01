@@ -7,8 +7,10 @@ BS's module. Frozen in /home/claude/cpt-r4-20261130/s0/CONTRACT.md, sections T, 
                                                    recorded as ops.billing_export naming the documents it lists
     GET  /ops/billing/<workspace>                  account: one practice's account, bills, requests to add funds and
                                                    ledger (documents by reference), recorded as ops.billing_account
-    POST /ops/billing/<workspace>/payment          payment: a payment received, recorded (R4-5: bank transfer or check)
-    POST /ops/billing/<workspace>/bonus            bonus: a bonus into the balance
+    POST /ops/billing/<workspace>/payment          payment: a payment received, recorded (R4-5: bank transfer or check);
+                                                   with reverses=<a row of a payment>, that payment reversed (R4-19)
+    POST /ops/billing/<workspace>/bonus            bonus: a bonus into the balance; with reverses=<its row>, a bonus
+                                                   reversed (R4-19)
     POST /ops/billing/<workspace>/refund           refund: one charged document's refund
     POST /ops/billing/<workspace>/method           method: how the practice pays, on an owner's request
     POST /ops/billing/<workspace>/credit-limit     credit_limit: the practice's own credit limit, or its tier's again
@@ -36,7 +38,14 @@ changes of the method its page was drawn after: a form sent again once the metho
 switching back meanwhile included - is refused as out of date ('form'; round 1, BS-r1-0-1), but when the one change
 since is that form's own (this operator, this Requested by, the method it asks for now in force) it is the form sent
 twice, answered as already sent ('reused'; round 4, BS-r4-1-0); a change to the method in force is refused
-('same_method'). A closed practice's account is read-only. Each act answers 303 back to the
+('same_method'). A closed practice's account takes three acts only (the lead's R4-20): the payment of what it still
+owes, the refund of a charge written after its close, and the reversal of a payment or a bonus - lane BC judges each
+under the account's lock ('closed' beyond them); a bonus, a credit limit and a change of method are refused before
+anything is read, as before. A reversal (the lead's R4-19, with the owner's D509) is drawn first as the account page's
+reverse form (?reverse=<the row>): lane BC's preview of what it will do - the entry, its amount, which bill owes again
+and how much, and the practice's balance, available funds and uploads after - then posted to the payment's or the
+bonus's route with the key, Requested by, a reason from REVERSAL_REASONS and the form's nonce, judged again by lane BC
+under the account's lock: the page's offer is never the check. Each act answers 303 back to the
 account's page with ?done=<code> or ?error=<code> - fixed words, never text in an address. Lane BC's writers write each
 act's row and its audit event (CONTRACT P2); this module writes none itself.
 
@@ -97,6 +106,10 @@ DONE = {
     'refund': 'The document was refunded. The practice sees the refund in its account activity, with its reason.',
     'method': 'How the practice pays was changed. The price of a document stays the same.',
     'credit_limit': "The practice's credit limit was changed. The practice sees the change in its account activity.",
+    # R4-19: a reversal, as the practice reads it - its reason in plain words, never who reversed it or who asked
+    'payment_reversed': ('The payment was reversed. The practice sees the reversal in its account activity, with its '
+                         'reason; any bill it paid is owed again.'),
+    'bonus_reversed': 'The bonus was reversed. The practice sees the reversal in its account activity, with its reason.',
     # round 2, BS-r2-0-0: a practice that pays as it goes has no credit limit (CONTRACT P2), so the act never claims
     # the limit holds its uploads there
     'credit_limit_monthly': ("The practice's credit limit was changed. It pays as it goes, where no credit limit "
@@ -104,7 +117,9 @@ DONE = {
                              'the change in its account activity.'),
 }
 ERRORS = {
-    'closed': 'This practice is closed, so its account cannot be changed here.',
+    # R4-20: a closed practice's account takes three acts only, each judged by lane BC under the account's lock
+    'closed': ('This practice is closed, so that cannot be done for it: only a payment of what it still owes, the refund '
+               'of a document charged after it closed, and the reversal of a payment or a bonus can be recorded.'),
     'requested_by': ('Say who at the practice asked for this: at most 120 characters, with a letter or digit, never '
                      'patient details.'),
     'reason': 'Choose a reason from the list.',
@@ -143,6 +158,10 @@ ERRORS = {
     'not_reversible': ('Only a recorded payment or bonus of this practice can be reversed - never a charge, a refund, '
                        'a hold or a reversal - and a payment by the payment form, a bonus by the bonus form.'),
 }
+# R4-19: why a reversal is refused before its form is drawn (the account page's ?reverse=<row> names no such row)
+NOT_REVERSIBLE = ('That entry cannot be reversed: only a recorded payment or bonus of this practice that was not '
+                  'reversed yet can be, never a charge, a refund, a hold or a reversal.')
+REVERSAL_ACTIONS = {billing.PAYMENT: ('payment', 'payment'), billing.BONUS: ('bonus', 'bonus')}  # (its words, its route)
 EXPORT_HEADER = ('Practice', 'Practice id', 'When', 'What', 'Document', 'Who', 'Amount', 'On the monthly bill',
                  'Balance after', 'Requested by')
 DOLLARS = re.compile(r'([0-9]{1,7})(?:\.([0-9]{2}))?')
@@ -247,19 +266,28 @@ def reference_of(entry) -> dict | None:
             'destroyed': encounter is None or encounter.destroyed_at is not None}
 
 
-def line_view(line, people) -> dict:
+def line_view(line, people, offered=frozenset()) -> dict:
     entry = line.entry
     return {'when': customer.iso(entry.created_at), 'what': line.text, 'detail': line.detail,
+            # R4-19: the reverse form's address, on a recorded payment or bonus no reversal reverses (``offered``)
+            'reverse': f'?reverse={entry.pk}#reverse' if entry.pk in offered else '',
             'requested_by': entry.requested_by, 'document': reference_of(entry), 'who': who(people, entry.actor_id),
             'amount': money(entry.amount_cents), 'on_bill': bool(entry.on_bill),
             'period': entry.bill_period.strftime('%B %Y') if entry.on_bill and entry.bill_period else '',
             'after': money(line.balance_after) if line.balance_after is not None else ''}
 
 
+def standing_payments():
+    """The payment rows that stand (R4-19): recorded payments - no reversal row - that no reversal reverses."""
+    reversed_rows = models.LedgerEntry.objects.filter(reverses_id=OuterRef('pk'))
+    return models.LedgerEntry.objects.filter(kind=billing.PAYMENT, reverses__isnull=True).filter(~Exists(reversed_rows))
+
+
 def last_payments() -> dict:
-    """{account id: when its newest recorded payment was made} - one statement over every account."""
-    return dict(models.LedgerEntry.objects.filter(kind=billing.PAYMENT).values('account_id')
-                .annotate(last=Max('created_at')).values_list('account_id', 'last'))
+    """{account id: when its newest payment that stands was made} - one statement over every account (a reversed
+    payment added no funds: R4-19)."""
+    return dict(standing_payments().values('account_id').annotate(last=Max('created_at'))
+                .values_list('account_id', 'last'))
 
 
 def month_start():
@@ -289,12 +317,75 @@ def own_change(account, wanted, user, requested_by) -> bool:
             and newest.requested_by == requested_by)
 
 
-def refundable(account) -> list:
-    """The account's newest charged documents (at most REFUNDS_LISTED) with no refund yet: the refund form's choice."""
+def refundable(account, *, closed_at=None) -> list:
+    """The account's newest charged documents (at most REFUNDS_LISTED) with no refund yet: the refund form's choice -
+    for a closed practice (``closed_at``), only the charges written after its close (R4-20)."""
     refunded = models.LedgerEntry.objects.filter(refund_of_id=OuterRef('pk'))
-    return list(models.LedgerEntry.objects.filter(account_id=account.pk, kind=billing.DOCUMENT_CHARGE)
-                .annotate(bs_refunded=Exists(refunded)).filter(bs_refunded=False)
+    query = models.LedgerEntry.objects.filter(account_id=account.pk, kind=billing.DOCUMENT_CHARGE)
+    if closed_at is not None:
+        query = query.filter(created_at__gt=closed_at)
+    return list(query.annotate(bs_refunded=Exists(refunded)).filter(bs_refunded=False)
                 .order_by('-created_at', '-pk')[:REFUNDS_LISTED])
+
+
+def reversible(lines) -> set:
+    """The ids of the rows among ``lines`` a reversal may be offered on (R4-19, D509 7): a recorded payment or bonus,
+    never a reversal row, that no reversal reverses - one statement. The offer is never the check: lane BC judges the
+    act again under the account's lock."""
+    offered = {line.entry.pk for line in lines if line.entry.kind in billing.REVERSIBLE
+               and getattr(line.entry, 'reverses_id', None) is None and line.entry.amount_cents > 0}
+    if not offered:
+        return set()
+    return offered - set(models.LedgerEntry.objects.filter(reverses_id__in=offered).values_list('reverses_id',
+                                                                                              flat=True))
+
+
+def reverse_form(workspace, account, raw) -> dict:
+    """The account page's reverse form (R4-19, D509 7) for the row ``raw`` names: what the reversal will do, from lane
+    BC's preview - the entry and its amount, each part and where it is taken back from, each bill that owes again (how
+    much, its due day and the day it pauses uploads), and the practice's balance, available funds, credit limit, paid in
+    total and uploads now and after - or why no reversal is offered on it."""
+    found = billing.reversal(account, uuid.UUID(raw)) if billing_api.CLIENT_KEY.fullmatch(raw or '') else None
+    if found is None:
+        return {'error': NOT_REVERSIBLE}
+    entry, before, after = found.entry, found.before, found.after
+    what, route = REVERSAL_ACTIONS[found.kind]
+    if found.kind == billing.PAYMENT:
+        how = ', '.join(part for part in (billing.PAID_BY.get(entry.paid_by), entry.reference) if part)
+        described = (f'The payment of {money(found.amount_cents)} received on {_day_text(entry.received_on)}'
+                     f'{f" ({how})" if how else ""}, recorded {customer.iso(entry.created_at)}.')
+    else:
+        reason = billing.BONUS_REASONS.get(entry.reason, '')
+        described = (f'The bonus of {money(found.amount_cents)} given {customer.iso(entry.created_at)}'
+                     f'{f" ({reason})" if reason else ""}.')
+    if not billing.enforced():
+        uploads = 'Nothing is refused while billing records only.'
+    elif after.paused == billing.NO_FUNDS:
+        uploads = ('Uploads pause at once: what it has available, credit included, falls below the price of one '
+                   'document.')
+    elif after.paused == billing.BILL_OVERDUE:
+        uploads = 'Uploads stay paused: a monthly bill is unpaid past its pause day.'
+    else:
+        uploads = 'Uploads stay open.' + (' A bill owed again pauses them from its pause day if it is not paid.'
+                                          if found.bills else '')
+    return {'what': what, 'action': f'/ops/billing/{workspace.pk}/{route}', 'entry': str(entry.pk),
+            'described': described, 'amount': money(found.amount_cents),
+            'parts': [{'amount': money(row.amount_cents),
+                       'where': f"the {row.bill_period.strftime('%B %Y')} bill" if row.on_bill else 'the balance'}
+                      for row in found.parts],
+            'bills': [{'period': bill.period.strftime('%B %Y'), 'owed': money(bill.amount_cents - bill.paid_cents),
+                       'due_on': bill.due_on.isoformat(), 'pauses_on': bill.pauses_on.isoformat()}
+                      for bill in found.bills],
+            'prepaid': after.method == billing.PREPAID,
+            'balance': (money(before.balance_cents), money(after.balance_cents)),
+            'available': (money(before.available_cents) if before.available_cents is not None else '',
+                          money(after.available_cents) if after.available_cents is not None else ''),
+            'documents_left': after.documents_left,
+            'limit': (money(before.credit_limit_cents), money(after.credit_limit_cents)),
+            'paid': (money(before.paid_total_cents), money(after.paid_total_cents)),
+            'used': money(after.credit_used_cents) if after.credit_used_cents > 0 else '',
+            'uploads': uploads, 'reasons': [(key, billing.REVERSAL_REASONS[key]) for key in found.reasons],
+            'nonce': str(uuid.uuid4())}
 
 
 # --- the pages -----------------------------------------------------------------------------------------------------
@@ -350,17 +441,23 @@ def index(request):
 @read_audit.phi_read(read_audit.OPS_BILLING_ACCOUNT)
 def account(request, workspace_id):
     """One practice's account: lane BC's figures, its bills, its requests to add funds, one page of its ledger (newest
-    first, ?before=<cursor> for an older one; documents by reference) and, for an open practice, the acts' forms -
-    recorded as ops.billing_account, naming every document the page names, before it is built."""
+    first, ?before=<cursor> for an older one; documents by reference) and the acts' forms - for a closed practice only
+    the three it takes (R4-20) - with, for ?reverse=<a row>, the reverse form and lane BC's preview of what the reversal
+    will do (R4-19, D509 7) - recorded as ops.billing_account, naming every document the page names, before it is
+    built."""
     workspace = console._workspace(workspace_id)
     raw = request.GET.get('before', '')
     before = raw if raw and billing_api.cursor_readable(raw) else None
     drawn = method_changes(billing.account_for(workspace))  # before the read: a change meanwhile makes the form stale
     read = billing_api.read_account(workspace, before=before, console=True)  # the asker's label (round 3, BS-r3-1-4)
     closed = workspace.closed_at is not None
-    charges = [] if closed else refundable(read.account)
+    charges = refundable(read.account, closed_at=workspace.closed_at)  # a closed practice's: after its close (R4-20)
     people = people_of(read.lines)
-    lines = [line_view(line, people) for line in read.lines]
+    offered = reversible(read.lines)
+    lines = [line_view(line, people, offered) for line in read.lines]
+    asked = request.GET.get('reverse', '')
+    reverse = reverse_form(workspace, read.account, asked) if asked else None
+    owed = billing.owed_cents(read.account) if closed else None  # a closed practice's payment, at most (R4-20)
     named = list(dict.fromkeys([str(line.entry.encounter_id) for line in read.lines if line.entry.encounter_id]
                                + [str(entry.encounter_id) for entry in charges if entry.encounter_id]))
     paid = last_payments().get(read.account.pk)
@@ -371,6 +468,7 @@ def account(request, workspace_id):
         'billing', workspace=workspace, chip=chip(workspace, figures), figures=summary(workspace, read.account, figures),
         paused=paused_sentence(figures), closed=closed, unreadable=bool(raw) and before is None, lines=lines,
         older=read.next, newest=before is not None, last_paid=_day_text(paid.date()) if paid else 'Never',
+        reverse=reverse, owed=money(owed) if owed else '', owes_nothing=owed == 0,
         bills=[_bill(bill) for bill in read.bills],
         requests=[{'id': str(item.row.pk), 'at': customer.iso(item.row.created_at), 'amount': money(item.row.amount_cents),
                    'by': item.by, 'answered': item.answered} for item in read.requests],
@@ -425,15 +523,16 @@ def _back(workspace, key, code):
     return _see_other(f'/ops/billing/{workspace.pk}?{key}={code}')
 
 
-def _act(request, workspace_id, done, act, *, amount='refused'):
+def _act(request, workspace_id, done, act, *, amount='refused', closed=False):
     """Run ``act(workspace)``: 303 back to the account's page with ?done=<the DONE code ``act`` answers, else
     ``done``>, or ?error=<code> for a refusal of this module's (Refusal) or of lane BC's rules (ActRefused) - a closed
-    practice's before anything is read. Lane BC's 'amount' is answered by ``amount``, the act's own amount sentence (a
-    bonus's listed amounts, a payment's or a credit limit's dollars: round 2, BS-r2-2-1); an act with none reads the
-    general refusal, never another act's sentence."""
+    practice's before anything is read, unless ``closed``: an act R4-20 allows a closed practice (a payment, the refund
+    of a charge written after its close, a reversal), which lane BC judges under the account's lock. Lane BC's 'amount'
+    is answered by ``amount``, the act's own amount sentence (a bonus's listed amounts, a payment's or a credit limit's
+    dollars: round 2, BS-r2-2-1); an act with none reads the general refusal, never another act's sentence."""
     workspace = console._workspace(workspace_id)
     try:
-        if workspace.closed_at is not None:
+        if workspace.closed_at is not None and not closed:
             raise Refusal('closed')
         answered = act(workspace)
     except Refusal as refused:
@@ -471,6 +570,29 @@ def _unused(nonce):
     second send writes nothing whatever it asks."""
     if models.LedgerEntry.objects.filter(idem_key=f'nonce:{nonce}').exists():
         raise Refusal('reused')
+
+
+def _reverse(request, workspace, kind):
+    """A reversal (R4-19): the row it names (``reverses``, a UUID), a reason from REVERSAL_REASONS, Requested by and the
+    form's nonce - under the account's lock, the nonce unused, then lane BC's writer, which judges again that the row is
+    a recorded payment (``kind`` payment) or bonus of this practice no reversal reverses, and the reason its kind allows.
+    A nonce lane BC finds naming another act (another practice's form at once) is a form sent again too ('reused')."""
+    requested_by = _requested_by(request)
+    reason = _choice(request, 'reason', billing.REVERSAL_REASONS, 'reason')
+    nonce = _nonce(request)
+    named = request.POST.get('reverses', '')
+    if not isinstance(named, str) or not billing_api.CLIENT_KEY.fullmatch(named):
+        raise Refusal('not_reversible')
+    writer = billing.reverse_payment if kind == billing.PAYMENT else billing.reverse_bonus
+    with transaction.atomic():  # the account's lock first (CONTRACT P2): forms sent at once are judged in turn
+        account = billing.account_for(workspace, create=True, lock=True)
+        _unused(nonce)
+        try:
+            writer(account, entry=uuid.UUID(named), reason=reason, requested_by=requested_by, by=request.user,
+                   nonce=nonce)
+        except ValueError:
+            raise Refusal('reused') from None
+    return f'{kind}_reversed'
 
 
 def cents_of(value):
@@ -528,8 +650,13 @@ def payment(request, workspace_id):
     ('answered'; the page offers only one no payment answers), and so is one received the same way with a reference
     already recorded for this practice, case and spaces aside - every space, a space typed or left out inside it
     included (reference_key; round 2, BS-r2-1-0 and BS-r2-2-0) - ('same_reference'), unless the form says it is
-    another payment with the same reference."""
+    another payment with the same reference. A payment reversed stands no more (R4-19): it answers its request no more
+    and its reference blocks no other. With ``reverses`` (the row of a payment) the form is the payment's reversal
+    (_reverse). Both are allowed for a closed practice (R4-20): lane BC records a closed practice's payment up to what it
+    still owes, and refuses it 'closed' beyond."""
     def act(workspace):
+        if 'reverses' in request.POST:
+            return _reverse(request, workspace, billing.PAYMENT)
         requested_by = _requested_by(request)
         amount = cents_of(request.POST.get('amount'))
         if not amount:
@@ -556,16 +683,16 @@ def payment(request, workspace_id):
                     funds_request = None
                 if funds_request is None:
                     raise Refusal('funds_request')
-                if models.LedgerEntry.objects.filter(funds_request_id=funds_request.pk, kind=billing.PAYMENT).exists():
+                if standing_payments().filter(funds_request_id=funds_request.pk).exists():
                     raise Refusal('answered')
-            if request.POST.get('same_reference') != 'yes' and models.LedgerEntry.objects.filter(
-                    account_id=account.pk, kind=billing.PAYMENT, paid_by=paid_by).alias(
+            if request.POST.get('same_reference') != 'yes' and standing_payments().filter(
+                    account_id=account.pk, paid_by=paid_by).alias(
                     same_key=reference_key('reference')).filter(same_key=reference_key(Value(reference))).exists():
                 raise Refusal('same_reference')
             billing.record_payment(account, amount_cents=amount, paid_by=paid_by, reference=reference,
                                    received_on=received_on, requested_by=requested_by, by=request.user, nonce=nonce,
                                    funds_request=funds_request)
-    return _act(request, workspace_id, 'payment', act, amount='payment_amount')
+    return _act(request, workspace_id, 'payment', act, amount='payment_amount', closed=True)
 
 
 @operator_view
@@ -574,8 +701,12 @@ def payment(request, workspace_id):
 @requires_recent_second_factor()
 def bonus(request, workspace_id):
     """A bonus into the balance: one of the fixed amounts, a reason from its list, an optional note the practice reads
-    (at most 200 characters), Requested by and the form's nonce."""
+    (at most 200 characters), Requested by and the form's nonce. With ``reverses`` (a bonus's row) the form is the
+    bonus's reversal (_reverse), which a closed practice takes too (R4-20); a closed practice's bonus is refused before
+    anything is read."""
     def act(workspace):
+        if 'reverses' in request.POST:
+            return _reverse(request, workspace, billing.BONUS)
         requested_by = _requested_by(request)
         amount = {str(value): value for value in billing.BONUS_AMOUNTS}.get(request.POST.get('amount'))
         if amount is None:
@@ -588,7 +719,7 @@ def bonus(request, workspace_id):
             _unused(nonce)
             billing.give_bonus(account, amount_cents=amount, reason=reason, note=note, requested_by=requested_by,
                                by=request.user, nonce=nonce)
-    return _act(request, workspace_id, 'bonus', act, amount='amount')
+    return _act(request, workspace_id, 'bonus', act, amount='amount', closed='reverses' in request.POST)
 
 
 @operator_view
@@ -603,7 +734,8 @@ def refund(request, workspace_id):
     Requested by) with its first row, marked replayed, which writes nothing - answered here as 'refunded', the document
     already refunded, as is any other refund of that charge, which lane BC refuses ('refunded'); never 'done' for a send
     that refunded nothing (round 3, BS-r3-1-1). Not 'reused': the nonce keys no row, so a form sent again and a second
-    tab cannot be told apart, and "already refunded" is true of both."""
+    tab cannot be told apart, and "already refunded" is true of both. A closed practice's refund reaches lane BC, which
+    refunds a charge written after its close and refuses any other 'closed' (R4-20)."""
     def act(workspace):
         requested_by = _requested_by(request)
         reason = _choice(request, 'reason', billing.REFUND_REASONS, 'reason')
@@ -620,7 +752,7 @@ def refund(request, workspace_id):
                                       nonce=nonce)
         if getattr(row, 'replayed', False):  # lane BC answered the charge's earlier refund: nothing was written
             raise Refusal('refunded')
-    return _act(request, workspace_id, 'refund', act)
+    return _act(request, workspace_id, 'refund', act, closed=True)
 
 
 @operator_view

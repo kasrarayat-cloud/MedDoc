@@ -602,3 +602,270 @@ class ReversalRaceTests(TransactionTestCase):
                 Ledger.objects.create(**{'account': self.account, 'actor_kind': 'system',
                                          'idem_key': f'nonce:{uuid.uuid4()}', 'reverses': first, **fields})
 
+
+# --- the console's reverse form and act, and the practice's words (lane BS's surfaces, on lane BC's real tables) -----
+
+@override_settings(BILLING='enforce', STORAGES=PLAIN_STATIC)  # the console's pages name their fonts by the static tag
+class ConsoleReversalCase(r.CustomerCase, TestCase):
+    """A practice (r.CustomerCase) with an owner, an operator signed in at the admin door with a recent key, and the
+    console's billing pages and acts - studio.billing_console over studio.billing's own tables (lane BS's own suites
+    play lane BC by a fake; these are the join's real-table tests of the two rulings)."""
+
+    def setUp(self):
+        super().setUp()
+        self.owner = r.f.member(self.ws, role=models.Membership.OWNER)
+        self.owner_client = self.client_for(self.owner)
+        self.operator = r.f.user('platform-operator')
+        self.console = ops.admin_client(self.operator)
+        self.url = f'/ops/billing/{self.ws.pk}'
+        self.account = billing.account_for(self.ws, create=True)
+
+    def act(self, name, client=None, **fields):
+        return (client or self.console).post(f'{self.url}/{name}', fields, secure=True,
+                                             HTTP_REFERER=f'https://{settings.ADMIN_HOST}{self.url}')
+
+    def page(self, **query):
+        response = self.console.get(self.url, query)
+        self.assertEqual(response.status_code, 200, response.content[:400])
+        return html.unescape(response.content.decode())
+
+    def assertBack(self, response, key, code):
+        self.assertEqual(response.status_code, 303, response.content[:300])
+        self.assertEqual(response['Location'], f'{self.url}?{key}={code}')
+
+    def acts(self):
+        return dict(by=self.operator, requested_by='Grace Mbeki, by phone', nonce=str(uuid.uuid4()))
+
+    def pay(self, cents, **kwargs):
+        given = {'paid_by': billing.CHECK, 'reference': 'CHK 1001', 'received_on': timezone.now().date(),
+                 **self.acts(), **kwargs}
+        return billing.record_payment(self.account, amount_cents=cents, **given)
+
+    def charged(self, title='Synthetic colonoscopy note'):
+        """A document of the practice uploaded and charged, as intake and the settle make one: its charge row."""
+        with transaction.atomic():
+            admission = billing.check_upload(models.Membership.objects.get(user=self.reviewer, workspace=self.ws))
+            enc = r.f.encounter(self.ws, self.reviewer, title=title)
+            r.f.paste(enc, self.reviewer)
+            billing.record_billable(enc, admission)
+            Round.objects.create(encounter=enc, revision=enc.current_revision, number=1, context={},
+                                 trigger=Round.UPLOAD, state=Round.DONE, finished_at=timezone.now())
+        billing.settle_soon(enc.pk)
+        return Ledger.objects.get(kind=billing.DOCUMENT_CHARGE, encounter=enc)
+
+    def monthly_payment_in_parts(self):
+        """Pay as you go: this month's bill holds one $8.00 document, and a $40.00 check pays it and puts $32.00 in the
+        balance (two rows)."""
+        billing.change_method(self.account, method=billing.MONTHLY, by=self.owner)
+        self.charged()
+        payment = self.pay(4000)
+        self.assertEqual([(part.amount_cents, part.on_bill) for part in payment.parts], [(800, True), (3200, False)])
+        return payment
+
+    def form_of(self, text):
+        """The reverse form's fields as the page draws them (its hidden nonce and row, its action)."""
+        drawn = re.search(r'<form class="stack" method="post" action="([^"]+)">(.*?)</form>',
+                          text[text.index('id="reverse"'):], re.S)
+        hidden = dict(re.findall(r'<input type="hidden" name="(?!csrfmiddlewaretoken)([a-z_]+)" value="([^"]*)">',
+                                 drawn.group(2)))
+        return drawn.group(1), hidden
+
+
+class ConsoleReversalTests(ConsoleReversalCase):
+    def test_the_reverse_form_shows_what_the_reversal_will_do_and_the_act_does_exactly_that(self):
+        payment = self.monthly_payment_in_parts()
+        month = billing.bill_period(timezone.now()).strftime('%B %Y')
+        listed = self.page()
+        self.assertEqual(listed.count('#reverse">Reverse</a>'), 2)  # each row of the payment offers it
+        text = self.page(reverse=str(payment.parts[1].pk))
+        self.assertIn('Reverse this payment', text)
+        self.assertIn(f'The payment of $40.00 received on {timezone.now().date().isoformat()} (Check, CHK 1001)', text)
+        for row in ('<tr><th>Taken back</th><td>$40.00</td></tr>', f'$8.00 from the {month} bill',
+                    '$32.00 from the balance', f'<tr><th>Owed again</th><td>$8.00 on the {month} bill',
+                    '<tr><th>Balance</th><td>$32.00 now · $0.00 after</td></tr>',
+                    '<tr><th>Paid in total</th><td>$40.00 now · $0.00 after</td></tr>',
+                    'Uploads stay open. A bill owed again pauses them from its pause day if it is not paid.'):
+            self.assertIn(row, text)
+        self.assertIn('<option value="returned_unpaid">Returned unpaid (the check or transfer did not clear)</option>',
+                      text)
+        action, hidden = self.form_of(text)
+        self.assertEqual((action, hidden['reverses']), (f'{self.url}/payment', str(payment.pk)))
+        before = billing.reversal(self.account, payment)
+        self.assertBack(self.act('payment', reverses=hidden['reverses'], nonce=hidden['nonce'],
+                                 reason='returned_unpaid', requested_by='Grace Mbeki, by phone'),
+                        'done', 'payment_reversed')
+        self.assertEqual(billing.figures(self.account), before.after)  # what the form showed is what was done
+        reversal = Ledger.objects.filter(reverses__isnull=False).order_by('idem_key')
+        self.assertEqual(sorted((row.amount_cents, row.on_bill, row.reverses_id) for row in reversal),
+                         sorted([(-800, True, payment.parts[0].pk), (-3200, False, payment.parts[1].pk)]))
+        event, = models.AuditEvent.objects.filter(event='billing.payment_reversed')
+        self.assertEqual((event.actor_id, event.data['requested_by'], event.data['reason'], event.data['reverses']),
+                         (self.operator.pk, 'Grace Mbeki, by phone', 'returned_unpaid', str(payment.pk)))
+        self.assertEqual(console.describe(event)['what'], 'Operator reversed a payment')
+        done = self.page(done='payment_reversed')
+        self.assertIn(billing_console.DONE['payment_reversed'], done)
+        # the console's ledger lists the reversal with who did it and who asked (operators only), and offers no
+        # reversal of it or of the payment any more
+        self.assertIn('Payment reversed: returned unpaid (the check or transfer did not clear)', done)
+        self.assertIn(f'{self.operator.label()} ({self.operator.username})', done)
+        self.assertIn('Requested by Grace Mbeki, by phone', done)
+        self.assertEqual(done.count('#reverse">Reverse</a>'), 0)
+        again = self.page(reverse=str(payment.pk))
+        self.assertIn(billing_console.NOT_REVERSIBLE, again)
+        self.assertNotIn('name="reverses"', again)
+
+    def test_the_reverse_act_needs_the_key_requested_by_a_listed_reason_a_fresh_nonce_and_a_reversible_row(self):
+        payment, bonus = self.pay(4000), billing.give_bonus(self.account, amount_cents=1600, reason='goodwill',
+                                                            note='', **self.acts())
+        charge = self.charged()
+        other_ws = r.f.workspace('Synthetic other practice')
+        other = billing.record_payment(billing.account_for(other_ws, create=True), amount_cents=800, paid_by='check',
+                                       reference='CHK 9', received_on=timezone.now().date(), **self.acts())
+        form = {'reverses': str(payment.pk), 'reason': 'entered_in_error', 'requested_by': 'Grace Mbeki, by phone',
+                'nonce': str(uuid.uuid4())}
+        stale = ops.admin_client(self.operator)
+        session = stale.session
+        session[request_meta.SESSION_SECOND_FACTOR_AT] = request_meta.epoch_seconds() - 3600
+        session.save()
+        written = Ledger.objects.count()
+        response = self.act('payment', client=stale, **form)
+        self.assertTrue(response['Location'].startswith('/login/second-factor?next='), response['Location'])
+        refusals = (
+            ('payment', {'requested_by': ''}, 'requested_by'), ('payment', {'requested_by': 'x' * 121}, 'requested_by'),
+            ('payment', {'reason': 'because'}, 'reason'), ('payment', {'reason': ''}, 'reason'),
+            ('bonus', {'reverses': str(bonus.pk), 'reason': 'returned_unpaid'}, 'reason'),
+            ('payment', {'nonce': payment.idem_key.split(':')[1]}, 'reused'), ('payment', {'nonce': 'x'}, 'form'),
+            ('payment', {'reverses': 'not-a-row'}, 'not_reversible'),
+            ('payment', {'reverses': str(charge.pk)}, 'not_reversible'),
+            ('payment', {'reverses': str(bonus.pk)}, 'not_reversible'),
+            ('bonus', {'reverses': str(payment.pk)}, 'not_reversible'),
+            ('payment', {'reverses': str(other.pk)}, 'not_reversible'))
+        for route, changes, code in refusals:
+            with self.subTest(route=route, changes=changes):
+                self.assertBack(self.act(route, **{**form, 'nonce': str(uuid.uuid4()), **changes}), 'error', code)
+        self.assertEqual(Ledger.objects.count(), written)  # every refusal wrote nothing
+        self.assertBack(self.act('payment', **form), 'done', 'payment_reversed')
+        self.assertBack(self.act('payment', **form), 'error', 'reused')  # the form sent twice
+        self.assertBack(self.act('payment', **{**form, 'nonce': str(uuid.uuid4())}), 'error', 'reversed')
+        self.assertBack(self.act('bonus', **{**form, 'reverses': str(bonus.pk), 'nonce': str(uuid.uuid4())}),
+                        'done', 'bonus_reversed')
+        self.assertEqual(Ledger.objects.count(), written + 2)
+        self.assertEqual(models.AuditEvent.objects.filter(event__in=('billing.payment_reversed',
+                                                                     'billing.bonus_reversed')).count(), 2)
+
+    def test_the_reverse_form_is_never_drawn_on_a_row_it_cannot_reverse(self):
+        payment = self.pay(800)
+        charge = self.charged()
+        other = billing.record_payment(billing.account_for(r.f.workspace('Synthetic other'), create=True),
+                                       amount_cents=800, paid_by='check', reference='CHK 9',
+                                       received_on=timezone.now().date(), **self.acts())
+        reversal = billing.reverse_payment(self.account, entry=payment, reason='entered_in_error', **self.acts())
+        for label, raw in (('no row', str(uuid.uuid4())), ('not an id', 'nonsense'), ('a charge', str(charge.pk)),
+                           ("another practice's", str(other.pk)), ('a reversal', str(reversal.pk)),
+                           ('a payment reversed', str(payment.pk))):
+            with self.subTest(label):
+                text = self.page(reverse=raw)
+                self.assertIn(billing_console.NOT_REVERSIBLE, text)
+                self.assertNotIn('name="reverses"', text)
+
+    def test_the_practice_reads_a_reversal_in_plain_words_never_who_did_it_or_who_asked(self):
+        payment = self.monthly_payment_in_parts()
+        bonus = billing.give_bonus(self.account, amount_cents=1600, reason='goodwill', note='', **self.acts())
+        self.assertBack(self.act('payment', reverses=str(payment.pk), reason='returned_unpaid',
+                                 requested_by='Grace Mbeki, by phone', nonce=str(uuid.uuid4())),
+                        'done', 'payment_reversed')
+        self.assertBack(self.act('bonus', reverses=str(bonus.pk), reason='entered_in_error',
+                                 requested_by='Grace Mbeki, by phone', nonce=str(uuid.uuid4())),
+                        'done', 'bonus_reversed')
+        today, month = timezone.now().date(), billing.bill_period(timezone.now()).strftime('%B %Y')
+        day = f'{today.day} {today.strftime("%B %Y")}'
+        answer = self.owner_client.get('/api/billing')
+        self.assertEqual(answer.status_code, 200, answer.content[:300])
+        body = answer.json()
+        rows = [(row['kind'], row['text'], row['detail'], row['amount_cents'], row['on_bill'])
+                for row in body['ledger'] if row['amount_cents'] < 0 and row['kind'] in ('payment', 'bonus')]
+        self.assertEqual(sorted(rows), sorted([
+            ('bonus', 'Bonus reversed: entered in error', f'It reverses the bonus of $16.00 given on {day}.', -1600,
+             False),
+            ('payment', 'Payment reversed: returned unpaid (the check or transfer did not clear)',
+             f'It reverses the payment of $40.00 received on {day} (Check, CHK 1001). $8.00 of $40.00, owed again on '
+             f'the {month} bill.', -800, True),
+            ('payment', 'Payment reversed: returned unpaid (the check or transfer did not clear)',
+             f'It reverses the payment of $40.00 received on {day} (Check, CHK 1001). $32.00 of $40.00, taken back '
+             'from the balance.', -3200, False)]))
+        csv_text = self.owner_client.get('/api/billing/activity.csv').content.decode('utf-8')
+        self.assertIn('Payment reversed: returned unpaid (the check or transfer did not clear): It reverses the '
+                      'payment', csv_text)
+        session = self.owner_client.get('/api/session').json()
+        served = json.dumps(body) + csv_text + json.dumps(session)
+        for never in ('Grace Mbeki', self.operator.username, self.operator.label(), 'platform-operator'):
+            self.assertNotIn(never, served)
+        # this month's bill owes its $8.00 again; nothing the practice reads trips the customer denylist
+        self.assertEqual((body['billing']['bill']['amount_cents'], body['billing']['bill']['paid_cents']), (800, 0))
+        sc = r.scan_customer()
+        context = sc.scan_context()
+        self.assertEqual([hit for hit in sc.scan_json(body, context) if hit['severity'] == 'hard'], [])
+        words = [*billing_api.REVERSED_TEXT.values(), *billing_api.REVERSED_KIND.values(), billing_api.REVERSES_PAYMENT,
+                 billing_api.REVERSES_BONUS, billing_api.REVERSAL_WHERE, billing_api.REVERSAL_BALANCE,
+                 *billing.REVERSAL_REASONS.values()]
+        self.assertEqual([(text, hit['id']) for text in words for hit in sc.scan_text(text, context, 'json')
+                          if hit['severity'] == 'hard'], [])
+
+    def test_a_reversed_payments_request_reads_unanswered_to_the_practice_and_the_console_again(self):
+        request = billing.request_funds(self.account, amount_cents=4000, by=self.owner, client_key=uuid.uuid4())
+        payment = self.pay(4000, funds_request=request)
+        self.assertTrue(self.owner_client.get('/api/session').json()['billing']['funds_request']['answered'])
+        self.assertIn(f'<tr><th>Funds last added</th><td>{timezone.now().date().isoformat()}</td></tr>', self.page())
+        billing.reverse_payment(self.account, entry=payment, reason='returned_unpaid', **self.acts())
+        self.assertFalse(self.owner_client.get('/api/session').json()['billing']['funds_request']['answered'])
+        text = self.page()
+        self.assertIn('Waiting for a payment', text)
+        self.assertEqual(text.count(f'<option value="{request.pk}">'), 1)  # the payment form offers it again
+        self.assertIn('<tr><th>Funds last added</th><td>Never</td></tr>', text)  # a reversed payment added nothing
+        # recorded again - with the reversed payment's own reference, which blocks no other payment once reversed
+        self.assertBack(self.act('payment', amount='40.00', paid_by=billing.CHECK, reference='CHK 1001',
+                                 received_on=timezone.now().date().isoformat(), requested_by='Grace Mbeki',
+                                 funds_request=str(request.pk), nonce=str(uuid.uuid4())), 'done', 'payment')
+        self.assertTrue(self.owner_client.get('/api/session').json()['billing']['funds_request']['answered'])
+
+
+class ConsoleClosedPracticeTests(ConsoleReversalCase):
+    def test_a_closed_practice_takes_its_three_acts_and_no_other(self):
+        billing.change_method(self.account, method=billing.MONTHLY, by=self.owner)
+        before = self.charged('Synthetic note charged before the close')
+        with transaction.atomic():  # a review running at the close
+            admission = billing.check_upload(models.Membership.objects.get(user=self.reviewer, workspace=self.ws))
+            running = r.f.encounter(self.ws, self.reviewer, title='Synthetic note charged after the close')
+            r.f.paste(running, self.reviewer)
+            billing.record_billable(running, admission)
+            round_ = Round.objects.create(encounter=running, revision=running.current_revision, number=1, context={},
+                                          trigger=Round.UPLOAD)
+        bonus = billing.give_bonus(self.account, amount_cents=800, reason='goodwill', note='', **self.acts())
+        disposal.close(self.ws.pk, by='Synthetic Operator', reason='Synthetic: the practice asked to close.')
+        Round.objects.filter(pk=round_.pk).update(state=Round.DONE, finished_at=timezone.now())
+        billing.settle_soon(running.pk)
+        after = Ledger.objects.get(kind=billing.DOCUMENT_CHARGE, encounter=running)
+        self.assertEqual(billing.owed_cents(self.account), 800)  # the bonus paid the first; the second is owed
+        text = self.page()
+        self.assertIn('It still owes $8.00: a payment of that or less is recorded, more is refused.', text)
+        for act in ('payment', 'refund'):
+            self.assertIn(f'action="{self.url}/{act}"', text)
+        for act in ('bonus', 'credit-limit', 'method'):
+            self.assertNotIn(f'action="{self.url}/{act}"', text)
+        self.assertIn(f'<option value="{running.pk}">', text)  # the charge written after the close
+        self.assertNotIn(f'<option value="{before.encounter_id}">', text)
+        payment = {'paid_by': billing.CHECK, 'reference': 'CHK 2001', 'requested_by': 'Grace Mbeki',
+                   'received_on': timezone.now().date().isoformat()}
+        refund = {'reason': 'review_failed', 'requested_by': 'Grace Mbeki'}
+        self.assertBack(self.act('payment', amount='8.01', nonce=str(uuid.uuid4()), **payment), 'error', 'closed')
+        self.assertBack(self.act('refund', document=str(before.encounter_id), nonce=str(uuid.uuid4()), **refund),
+                        'error', 'closed')
+        self.assertBack(self.act('bonus', amount='800', reason='goodwill', note='', requested_by='Grace',
+                                 nonce=str(uuid.uuid4())), 'error', 'closed')
+        self.assertBack(self.act('payment', amount='8.00', nonce=str(uuid.uuid4()), **payment), 'done', 'payment')
+        self.assertBack(self.act('refund', document=str(running.pk), nonce=str(uuid.uuid4()), **refund),
+                        'done', 'refund')
+        self.assertBack(self.act('bonus', reverses=str(bonus.pk), reason='entered_in_error', requested_by='Grace',
+                                 nonce=str(uuid.uuid4())), 'done', 'bonus_reversed')
+        self.assertEqual(Ledger.objects.filter(refund_of=after).count(), 1)
+        self.assertFalse(Ledger.objects.filter(refund_of=before).exists())
