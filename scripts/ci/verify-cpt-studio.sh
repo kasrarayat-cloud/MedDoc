@@ -428,6 +428,70 @@ release3_pins=(
   tests.test_r3_dx_result.OneDisputeOneHoldTests.test_a_disputed_line_one_list_leaves_out_is_carried_wherever_it_stands
   tests.test_r3_dx_result.OneDisputeOneHoldMirrorTests.test_every_hold_it_does_not_carry_stays
   tests.test_customer_r3.OneDisputeOneHoldPageTests.test_a_released_line_reads_ready_with_its_disagreeing_check_and_the_encounter_waits_for_the_diagnosis
+  # release 3.2's instruction fixes (the accuracy plan's fixes 2 to 4; D-R32-T1 to D-R32-T3, on their branch): the DX
+  # texts are release 3's with exactly the owner's trimmed sentences (release 3's own rebuilt, by its sha256), each
+  # from one constant and none in release 2's texts; fix 2's ask sentence, and the ICD-10-on checker given the reader's
+  # documentation problems while the ICD-10-off listing and text stay release 2's
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_the_readers_text_is_release_2_s_with_exactly_its_icd10_parts
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_the_checkers_text_is_release_2_s_with_exactly_its_icd10_parts
+  tests.test_r3_dx_prompts.DiagnosisTextsAreReleaseTwosRebuiltTests.test_release_3_s_texts_are_the_rebuild_without_release_3_2_s_parts
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_constant_is_the_owner_s_sentence
+  tests.test_r3_dx_prompts.AskSentenceTests.test_both_dx_texts_take_it_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_reader_s_two_ask_sentences_are_replaced_in_their_place
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_checker_asks_after_its_question_rule
+  tests.test_r3_dx_prompts.AskSentenceTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.AskSentenceTests.test_it_names_no_code_holds_no_digit_and_gives_no_example
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_checker_is_shown_the_reader_s_documentation_problems_after_its_questions
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_problems_block_reads_what_the_reader_wrote_in_every_shape
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_the_block_holds_only_the_reader_s_problems_with_non_ascii_escaped
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_no_problem_the_reader_wrote_starts_a_line_of_its_own
+  tests.test_r3_dx_prompts.DiagnosisCheckerInstructionTests.test_a_round_coded_with_icd10_off_is_given_release_2_s_listing_and_text
+  # fix 3's claim sentences, a paragraph of their own in both DX texts, the checker's worst-outcome sentence release 2's
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_the_constant_is_the_owner_s_sentences
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_both_dx_texts_take_them_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_a_paragraph_of_their_own_before_the_diagnosis_paragraph
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_the_checker_s_worst_outcome_sentence_stays_release_2_s
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.ClaimSentencesTests.test_they_name_no_code_hold_no_digit_and_give_no_example
+  # fix 4's diagnosis sentences and the merged clause out (D-X-127 extended from sequencing to choosing, the principle's
+  # own words unchanged), the texts' pinned growth bound over release 3's, and the new acceptance file's template pins
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_constant_is_the_owner_s_sentences
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_both_dx_texts_take_them_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_reader_s_specificity_sentence_is_replaced_in_its_place
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_checker_takes_them_after_its_agreement_sentence
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_merged_clause_leaves_the_release_in_force_and_its_sentence_stays
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_the_principle_s_own_words_are_unchanged
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.DiagnosisSentencesTests.test_they_name_no_code_hold_no_digit_and_give_no_example
+  tests.test_r3_dx_prompts.GrowthBoundTests.test_each_dx_text_grows_by_at_most_its_pinned_bound_over_release_3_s
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_its_template_pins_are_the_texts_this_tree_sends
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_only_the_dx_texts_moved_from_release_3_s_final_file
+  # the acceptance file stays a draft in a lane commit (round-2 finding I-r2-2-1)
+  tests.test_r3_dx_prompts.AcceptanceFileTests.test_it_is_a_draft_until_the_lead_finalizes_it
+  # and against release 3's texts, the sentences gained are exactly the owner's, those lost exactly what they replace
+  tests.test_r3_dx_prompts.OnlyTheOwnersSentencesTests.test_each_text_gains_the_owner_s_sentences_and_loses_only_what_they_replace
+  # release 3's rules that pointed against the owner's diagnosis sentences are out of both DX texts, each a deletion
+  # (D-R32-T3 (d) as amended again, and (e); round-2 findings I-r2-0-0 and I-r2-0-1)
+  tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_disagrees_with_a_code_more_specific_than_the_document
+  tests.test_r3_dx_prompts.ConventionsOverRelease3RulesTests.test_no_dx_text_holds_the_link_rule
+  # fix 2's sentence as the lead's D504 amended it and the round-3 repair left it: the owner's trimmed sentence
+  # with exactly one sentence of release after the sentence that asks (D-R32-T3 (a), amended a third and a
+  # fourth time); the release only once the office has nothing to add, and no result a code depends on
+  # exempted from the ask (round-3 findings I-r3-0-1 and I-r3-0-0)
+  tests.test_r3_dx_prompts.AskSentenceTests.test_it_is_the_trimmed_sentence_with_the_release_after_nothing_to_add
+  tests.test_r3_dx_prompts.AskSentenceTests.test_the_question_is_released_only_once_the_office_has_nothing_to_add
+  tests.test_r3_dx_prompts.AskSentenceTests.test_a_result_a_code_depends_on_is_asked_about_though_not_yet_known
+  # the procedure-codes sentence ends at the payer's rules: no payer choice held against the release after
+  # "nothing to add" (D-R32-T3, amended a fourth time; D-X-127; round-3 finding I-r3-0-3)
+  tests.test_r3_dx_prompts.RepairPartsKeptTests.test_the_procedure_codes_sentence_ends_at_the_payer_s_rules
+  # the link sentence (the lead's D507; D-R32-T3, amended a fifth time; round-3 finding I-r3-0-2): one constant,
+  # right after the diagnosis sentences in both DX texts and in neither of release 2's, no code, digit or
+  # example, and none of release 3's link rule's words
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_the_constant_is_the_sentence_the_lead_decided
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_both_dx_texts_take_it_from_the_one_constant_and_no_copy
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_follows_the_diagnosis_sentences_in_each_dx_text
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_release_2_s_texts_hold_none_of_it
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_names_no_code_holds_no_digit_and_gives_no_example
 )
 require_release3_pins() {  # <log>
   local pinned

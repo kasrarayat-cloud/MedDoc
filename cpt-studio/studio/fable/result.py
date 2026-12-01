@@ -538,7 +538,9 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
     With ``diagnoses`` (a round coded with ICD-10 on, release 3, R3-6): each line also carries its diagnosis_pointers
     exactly as the reader wrote them ([] when it wrote none), and 'diagnoses' lists the reader's diagnosis lines (their
     line, code as read, status as written, question ids, and a question text written without an id), the questions they
-    define on themselves with an id joining 'questions' after the code lines'."""
+    define on themselves with an id joining 'questions' after the code lines'; and, from release 3.2 (fix 2's second
+    half, D-R32-T3 (b)), 'problems': the reader's documentation problems as combine reads them (_problems), which the
+    checker's user text gives after the questions."""
     questions, listed_by = [], {}
     for asked in _asked(reader, 'reader'):
         questions.append({'id': asked.id, 'question': asked.text, 'affects': asked.affects})
@@ -579,6 +581,8 @@ def listing(reader: dict, *, diagnoses: bool = False) -> dict[str, list[dict]]:
                 listed['question'] = _question_text(own)
             out['diagnoses'].append(listed)
             own_questions(line)
+        # release 3.2 (D-R32-T3 (b)): for the checker's text; the listing without diagnoses has none (D-X-41)
+        out['problems'] = _problems(reader.get('documentation_problems'))
     return out
 
 

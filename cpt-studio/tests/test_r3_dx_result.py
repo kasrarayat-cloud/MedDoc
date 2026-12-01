@@ -1236,8 +1236,10 @@ class ListingTests(SimpleTestCase):
                                                 'question_ids': ['Q7']}])
         self.assertEqual([(item['id'], item['affects']) for item in listed['questions']], [('Q1', ['D1']),
                                                                                              ('Q7', ['D2'])])
+        self.assertEqual(listed['problems'], [])  # release 3.2 (D-R32-T3 (b)): the reader wrote none
         plain = result.listing(reader)
         self.assertNotIn('diagnoses', plain)
+        self.assertNotIn('problems', plain)
         self.assertEqual([sorted(line) for line in plain['lines']],
                          [sorted(('line', 'code', 'units', 'modifiers', 'status', 'question_ids')),
                           sorted(('line', 'code', 'units', 'modifiers', 'status', 'question_ids', 'question'))])

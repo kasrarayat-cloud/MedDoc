@@ -1447,7 +1447,9 @@ class ContextTests(StepCase):
                                        {'text': 'Cold snare used.', 'page': None}]}]}
         listing = {'lines': [{'line': 'L1', 'code': '45385', 'status': 'ready', 'question_ids': ['Q1']}],
                    'questions': [{'id': 'Q1', 'question': Q1, 'affects': ['L1']}],
-                   'diagnoses': [{'line': 'D1', 'code': 'K63.5', 'status': 'ready', 'question_ids': []}]}
+                   'diagnoses': [{'line': 'D1', 'code': 'K63.5', 'status': 'ready', 'question_ids': []}],
+                   # release 3.2 (D-R32-T3 (b)): the DX checker's text also gives the reader's documentation problems
+                   'problems': ['The note is not signed.']}
         asked = [{'id': 'q1', 'text': Q1, 'lines': ['L1'], 'source': 'reader'}]
         rows = [{'line': 'L1', 'code': '45385', 'status': 'ready', 'reason': 'Documented.'}]
         proposed = [{'question_key': 'q1', 'question': Q1, 'answer': 'Yes.', 'value': 'yes',

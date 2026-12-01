@@ -6932,6 +6932,10 @@ after. The old program's records stay as history; the judge is given the new pro
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's fix agent for the lead,
 session 799ffbc5.)
 
+*Amended 2026-12-01 (D-R32-T2 and D-R32-T3, release 3.2 fix 4; the owner's D497, D498 and D500).* D-X-123's
+release-in-force sentence loses its merged clause (': an "other" or "unspecified" code only when it has no code for
+the documented detail') in both DX texts, its intent kept (session record 2026-12-01, below).
+
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-127 to D-X-129 (the lead's decisions-24), recorded at the integration
 
 Recorded on `feat/cpt-r3-integration-20261128` for the lead (session 799ffbc5) by lane DX's principle fix agent,
@@ -6983,6 +6987,25 @@ one checker. Findings travel by file path, never sliced into a prompt (the last 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by lane DX's principle fix agent for
 the lead, session 799ffbc5.)
 
+*Amended 2026-12-01 (D-R32-T2, release 3.2 fix 4; the owner's D497).* D-X-127's rule - the Guidelines' own rule stated
+as principle, never as arms, case lists or code lists - is extended from sequencing the diagnosis codes to choosing
+them; the principle's own words are unchanged (session record 2026-12-01, below).
+
+*Amended again 2026-12-01 (D-R32-T3 (e), the instruction fixes' round-2 repair).* Of the rules "Kept as repaired"
+above, the link rule leaves both DX texts: the reader's "Code a complication or a cause-and-effect link only when the
+provider states the link; otherwise ask." and the checker's reason "or a complication or link the provider does not
+state". Beside release 3.2's sentences it contradicted the classification's own "with" convention (I.A.15). The
+coexisting, integral-sign, history, interpreted-report and required-character rules and every quote rule stay
+(session record 2026-12-01, below).
+
+*Amended a third time 2026-12-01 (D-R32-T3, amended a fourth time: the instruction fixes' round-3 repair).* Of the
+rules "Kept as repaired" above, the sentence that this never settles the procedure codes (guideline-4) loses its last
+clause in both DX texts, ", and a payer-specific choice the document does not settle still needs an answer", and
+reads "This never settles the procedure codes: whether a service is billed as a screening (a screening code or
+modifier) follows the payer's rules." Beside fix 2's release once the office has nothing to add, the clause ordered
+the opposite for a payer choice; a payer rule the coder doesn't know is still asked about through fix 2's sentence
+(session record 2026-12-01, below).
+
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-130 and D-X-131 (the lead's decisions-25), recorded at the integration
 
 Recorded on `feat/cpt-r3-integration-20261128` by the lead (session 799ffbc5) in the commit that adds the paid
@@ -7016,6 +7039,10 @@ format pair, the three gate pairs, the A5 supplement, S1 last.
 **The closed set of rulings** becomes D-X-35 to D-X-131 and decisions-2 to -25.
 
 (Copied from the lead's decisions file named above, by its sha256, on 2026-11-29 by session 799ffbc5, the lead.)
+
+*Amended 2026-12-01 (D-R32-T1, release 3.2; the owner's D497, D498 and D500).* D-X-130's "final" stands for release
+3's texts and is superseded for the next DX texts, which release 3.2's instruction fixes change (session record
+2026-12-01, below).
 
 ### Session record, 2026-11-29 (799ffbc5) — release 3: D-X-132 to D-X-135 (the lead's decisions-26 and -27), recorded at the integration
 
@@ -7710,3 +7737,352 @@ page, the draft PDF and record.json each showed its reason a second time as such
 
 (Recorded from the round's verified findings by the logic fixes' round 2 repair agent, session 799ffbc5, on
 2026-12-01.)
+
+### Session record, 2026-12-01 (799ffbc5) — release 3.2: D-R32-T1 to D-R32-T3 (the accuracy plan's instruction fixes 2 to 4), recorded on the fixes' branch
+
+Recorded on `fix/cpt-r32-accuracy-instructions-20261201` (from main 2b480faea, release 3's code; live is 04cce3303c02)
+for the lead (session 799ffbc5) by the instruction fixes' build agent, documents only, in the first commit of the fixes
+they govern (AGENTS.md: rulings recorded by the receiving session before anything that depends on them). They are the
+rulings the accuracy plan's "validation" item 2 names for its instruction fixes (2: ask instead of deciding; 3: what
+belongs on this doctor's claim; 4: diagnosis codes), and the provenance of the wording those fixes are built with. The
+logic fixes 1, 5 and 6 are recorded on their own branch (`fix/cpt-r32-accuracy-logic-20261201`: D-R32-1, D-R32-5 and
+D-R32-6), which numbers its rulings by the plan's fix numbers; these are labelled T1 to T3 (the texts), so that the
+numbers 2, 3 and 4 still name the fixes themselves. Under the number-claim protocol a label is claimed only when its
+row lands on main; until then these refer to themselves by this branch. Nothing above is changed and no line is
+removed; the records of D-X-123, D-X-127 and D-X-130 each gain one dated sentence pointing here.
+
+**Source, read only, by sha256**: the fix plan `/home/claude/cpt-acc120-20261130/FIX-PLAN.json`
+(`21a767c19fe7909e4601c82af00fa129b8f9af60b5520181e86726392d075073`: its "plan" list, items order 2, 3 and 4, its
+"pins_that_change" and its "validation" items 2 and 4), the owner's trimmed sentences
+`/home/claude/cpt-acc120-20261130/INSTRUCTION-SENTENCES-TRIMMED.md`
+(`3bead7a2e1909a7659a170d7376ccbdff23308d2757b822c34120f32e7e0a33e`), and the owner's decisions D497, D498 and D500 in
+`/home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md`.
+
+**The owner's words these rest on.** D497 (2026-12-01): "make sure avoid of complciated ruels which make my agent crazy
+please" - an instruction change is at most a few short plain principles, no lists of rules, codes or special cases,
+with the instructions' length held near today's, and nothing that holds or overrules Fable (his D306 and D349). D498
+(2026-12-01): the plan's instruction drafts grew the texts 23% (the coder's) and 30% (the checker's); they were
+trimmed to a few plain sentences (INSTRUCTION-SENTENCES-TRIMMED.md), shown to him before any is built. D500
+(2026-12-01): "Fix those issue tho handle all the fixes asap i gotta run second paid test soon" - read as his approval
+of the trimmed wording and a direction to build every fix now.
+
+## D-R32-T1 - D-X-130's "final" superseded for the next DX texts
+D-X-130 made the DX texts final at 0cfce0004 (D-X-91: no high or medium left). That stands for release 3's texts, which
+stay as they are on the live revision 04cce3303c02. For the next DX texts it is superseded: release 3.2's instruction
+fixes change READER_SYSTEM_DX and CHECKER_SYSTEM_DX, on the owner's D497, D498 and D500, and the checker's user text of
+a round coded with ICD-10 on (checker_instruction_dx gains the reader's documentation problems: fix 2's second half).
+Release 2's READER_SYSTEM and CHECKER_SYSTEM, practice_context, reader_instruction and checker_instruction, and every
+request of a round coded with ICD-10 off, stay byte for byte release 2's (D-X-41). D-X-130's three recorded limits
+stay limits of the parts they name, which these fixes do not change. Whether the new texts are final is decided after
+their paid checks and the owner's own set (the plan's validation items 5 and 6), not here: a sentence the paid checks
+show does not pay comes out (INSTRUCTION-SENTENCES-TRIMMED.md; the owner's rule that scaffolding around Fable must
+pay).
+
+## D-R32-T2 - D-X-127 extended from sequencing to choosing
+D-X-127 states the first-listed rule by principle, not by arms: the ICD-10-CM Official Guidelines sequence the codes,
+and the texts say so in their words, with no arm, case list or code list. That rule is extended from sequencing the
+diagnosis codes to choosing them: how a diagnosis code is found, and how specific it is, follow the classification's
+own conventions - the Alphabetic Index, then the Tabular List; the Index's default for a condition given with no
+further detail; "other" for a stated detail that has no code of its own; "unspecified" only when the note does not give
+the detail - stated as principle, in fix 4's two sentences (D-R32-T3), in both DX texts. They take the place of the two
+wordings the accuracy test's diagnosis-convention misses traced to (FIX-PLAN.json fix 4: the Index default, and other
+against unspecified): the reader's specificity sentence ("Use the specificity the document supports, and the
+unspecified code when it supports no more.") and, in both texts, D-X-123's merged clause (': an "other" or
+"unspecified" code only when it has no code for the documented detail'). D-X-123's sentence otherwise stays ("Use the
+most specific code that release has for what the provider documents, even when an older code is still valid."), its
+intent kept. The principle's own words (D-X-127, as D-X-129's repair left them) are unchanged: the plan's longer draft
+of this extension - "then choose and sequence the codes as the Guidelines direct for that kind of encounter, applying
+each Z-code rule whole" in the principle, and a coding sentence for the reader - was trimmed out under D497 and is not
+built.
+
+## D-R32-T3 - The instruction fixes' wording: the owner's trimmed sentences (D497, D498, D500)
+Fixes 2, 3 and 4 are built with the trimmed sentences exactly, character for character, each from one module constant
+of studio/fable/prompts.py that both DX texts use (one source, as _OFFICE is), and with no other wording.
+(a) Fix 2, ask instead of deciding: "If a code, its units or modifiers, a diagnosis, or whether to bill a service
+depends on a fact the note leaves missing, unclear or contradictory, on the doctor's own judgment, or on a payer or
+practice rule you don't know, ask the doctor's office in plain words; don't decide it yourself. Don't ask about what
+the code set or the national edits already settle." In READER_SYSTEM_DX it replaces release 2's two ask sentences in
+the paragraph that says what to decide, their screening-modifier example among them; CHECKER_SYSTEM_DX carries no such
+sentences, so there it follows "List only questions the coding review did not already ask." (the plan's place).
+(b) Fix 2's second half: the checker's user text of a round coded with ICD-10 on (checker_instruction_dx) gains the
+reader's documentation problems as the round shows them (studio.fable.result.listing with diagnoses: 'problems', read
+as combine reads them), after the reader's questions, under "The first coder's documentation problems (JSON):". The
+listing without diagnoses and checker_instruction, which a round coded with ICD-10 off is sent, are unchanged.
+(c) Fix 3, what belongs on this doctor's claim: "Bill what this clinician did, as the coding rules say, never by what a
+code pays. Leave out a service the clinician performed only for a coding rule you can name. A visit's level counts only
+the visit's own work." Once in each DX text, a paragraph of its own after the paragraph that says what to decide (the
+reader's) or what to check (the checker's), before the ICD-10-CM paragraph.
+(d) Fix 4, diagnosis codes: "Find each diagnosis through the Index, then the Tabular List. With no further detail, use
+the Index's default; use "other" for a stated detail that has no code of its own, and "unspecified" only when the note
+doesn't give the detail." In READER_SYSTEM_DX in the specificity sentence's place; in CHECKER_SYSTEM_DX after "Agree
+with a listed diagnosis only when the treating provider states it for this encounter, with the specificity its code
+claims." (the plan's place); and the merged clause leaves D-X-123's sentence in both (D-R32-T2).
+Not built, being the plan's longer drafts or parts the trimmed set does not carry: the documentation_problems
+description's change, "waits on no answer" in the ready meaning, the checker's sentence on lines that wait on such a
+fact, the checker's amended worst-outcome sentence, the optional per-unit sentence, the principle's "choose and
+sequence" wording, the reader's coding sentence and its checker counterpart, and "Disagree with a diagnosis that does
+not follow these conventions." No list of rules or codes, no example and no digit is added, and nothing holds or
+overrules Fable (D306, D349). The texts' growth is measured and pinned on this branch against release 3's texts at
+04cce330, with the request pins, the blob rows and a new ops/eval acceptance file's template pins.
+
+(Recorded from the plan and the trimmed sentences named above by the instruction fixes' build agent, session 799ffbc5,
+on 2026-12-01.)
+
+*Amended 2026-12-01, after the instruction fixes' round-1 refutation (its verified findings I-r1-0-0 to I-r1-2-3;
+recorded by the fixes' repair agent for the lead, session 799ffbc5, before the repair it governs).*
+(d) amended. The checker's agreement sentence loses its clause ", with the specificity its code claims":
+CHECKER_SYSTEM_DX reads "Agree with a listed diagnosis only when the treating provider states it for this encounter."
+and fix 4's sentences follow it, then its reasons to disagree, unchanged ("more specific than the document" and "less
+specific than the document when the release in force has a code for the documented detail" among them). The plan named
+that clause, with the reader's specificity sentence, as a cause of the misses fix 4 addresses (FIX-PLAN.json, class
+icd-rules, cause 1), and reconciled it only by words the owner's trim removed ("which claims nothing the document
+lacks"; "Disagree with a diagnosis that does not follow these conventions."). Kept, it told the checker to agree only
+with the specificity a code claims, right before the owner's sentence to use the Index's default, whose code can claim
+a detail the note leaves unstated (finding I-r1-0-2). Without it both reads take a diagnosis's specificity from the
+classification's conventions, as D-R32-T2 says. No word is added; the owner's sentences and the reader's text are
+unchanged; a code more or less specific than the document is still a reason to disagree; release 2's texts and every
+ICD-10-off request are unchanged.
+(b) clarified. "The reader's documentation problems as the round shows them" is the reader's documentation_problems as
+combine reads them (result._problems). The round's problems also list the JSON text of a diagnosis item that cannot be
+read; the checker's block does not carry it. The block is JSON with non-ASCII escaped, so no problem the reader writes
+starts a line of its own in the checker's text. Both are held by tests added with this amendment (findings I-r1-1-0,
+I-r1-2-0, I-r1-2-1).
+Also not built (findings I-r1-0-0, I-r1-0-1, I-r1-0-4), parts of the plan's fix 2 draft the trimmed sentence does not
+carry: "never only among the documentation problems"; "Leaving it out or taking a less specific code decides it too; do
+that only after the office has answered or had nothing to add."; and "Not questions: a default the classification
+supplies, what the code set or the national edits say, a result not yet known." (the trimmed sentence keeps the code
+set and the national edits). So, as built: no sentence of either DX text speaks to the practice's answers, and none
+releases a question once the office has answered "nothing to add" (the plan's expectation "the next round codes the
+default READY and does not ask again" has no sentence behind it; release 2's and release 3's texts had none either); no
+DX text exempts a result not yet known, such as pathology still pending (the plan's Pair B expected READY and no
+question); and a condition given with no further detail takes the Index's default with no question, even when that
+default is the unspecified code, so doc-cf2ua489's and doc-3rqpn2ts's diagnosis rows, whose acc120 keys wanted a
+specificity question, are not expected to flip from fix 2. Each needs words the owner has not approved (D497): set
+aside and told to him, not built.
+Not carried: D498's default for payer-bundled codes (finding I-r1-0-3). D498 recorded, unless the owner objects, that
+codes the payer never pays separately stay off the bill, shown as not supported with the reason, and the plan's fix 3
+draft carried it ("the payer's reporting rules, its bundling of one service into another among them"). The trimmed fix
+3 sentence the owner approved after it (D500) says "never by what a code pays", and no DX text says otherwise: as built,
+a code the document supports that the payer bundles (Medicare's bundled status; doc-xszadkvm's two rows) is listed as
+the documentation supports it, as release 3 listed it, and the plan's pending flip of doc-xszadkvm is not expected.
+Which governs is a product decision and the owner's: told to him once, before his second test is scored; carrying the
+default needs his words.
+Kept (finding I-r1-0-5): D-X-127's procedure-codes sentence ("... follows the payer's rules, and a payer-specific choice
+the document does not settle still needs an answer.") stays in both DX texts beside the ask sentence's "a payer or
+practice rule you don't know". For a payer the coder knows (Medicare, and a screening that became therapeutic) they are
+two tests: the first asks, the document never naming the payer; the second lets a known rule be applied. It stays
+because it is the other ask for a screening modifier when the payer is commercial or not given (acc120's doc-s4vdybqq,
+a fix 2 document), release 3 asked more strongly on that input and acc120's miss reviews hold no unnecessary payer
+question, and taking it out is wording the owner has not seen; his second test measures it (a question on a Medicare
+screening-to-therapeutic line is the signal).
+
+*Amended again 2026-12-01, after the instruction fixes' round-2 refutation (its verified findings I-r2-0-0 to
+I-r2-2-1; recorded by the fixes' round-2 repair agent for the lead, session 799ffbc5, before the repair it governs).
+The words above are kept as written; this corrects them where it says so.*
+(d) amended again. CHECKER_SYSTEM_DX's reasons to disagree lose "more specific than the document;" and read "...
+coded as confirmed from uncertain wording (...); less specific than the document when the release in force has a code
+for the documented detail; ...". That reason tested what the clause the first amendment removed ("with the specificity
+its code claims") tested, from the other side: a code that claims a detail the note leaves unstated. The Index's
+default does exactly that when the note gives no further detail (a knee's osteoarthritis of unstated type takes the
+primary code; diabetes of unstated type takes type 2, I.C.4.a.2), so the reason told the checker to disagree with the
+code the owner's sentence just before it says to use (finding I-r2-0-0). The plan named the reason together with that
+clause as a cause of fix 4's misses (FIX-PLAN.json, class icd-rules, cause 1), and kept it only beside words the
+owner's trim removed ("which claims nothing the document lacks"). A code more specific than the document is still
+disputed: the checker agrees with a diagnosis "only when the treating provider states it for this encounter", and fix
+4's sentences give the Index's default only "with no further detail" and "unspecified" when the note doesn't give the
+detail. A code less specific than the document stays a reason to disagree by name.
+Corrected (finding I-r2-1-0). The first amendment's "Without it both reads take a diagnosis's specificity from the
+classification's conventions, as D-R32-T2 says" was not true of the text it described: the checker kept "more specific
+than the document" in the same paragraph, so a default whose code claims an unstated detail could still be disputed.
+It is true from this amendment on. Its "The plan named that clause" left out that the plan named the reason with it.
+These deletions - the first amendment's, this one's and (e)'s below - are the repairs', not the owner's: none is in
+his trimmed sentences, and FIX-PLAN.json fix 4 (a) placed his sentences after the clause while its risk line kept the
+reason, as D-R32-T3 (d) first recorded. None adds a word; each is told to him before his second paid send, with what
+it changes, and any of them can be put back.
+(e) The link rule leaves both DX texts. READER_SYSTEM_DX loses "Code a complication or a cause-and-effect link only
+when the provider states the link; otherwise ask.", and CHECKER_SYSTEM_DX its last reason to disagree, "or a
+complication or link the provider does not state", whose "or" moves to the reason before it ("...; a condition treated
+before that no longer exists, coded as current; or a coexisting or history condition that does not affect this
+encounter's care."). Written for complications of care (I.B.16; D-F-39's A11), its words reached every link. Beside fix
+2's "Don't ask about what the code set or the national edits already settle" and fix 4's "Find each diagnosis through
+the Index, then the Tabular List" it pointed the other way wherever the classification itself links two conditions
+(its "with" convention, I.A.15: hypertension with chronic kidney disease, I.C.9.a.2; diabetes with a kidney
+complication; a disc disorder with radiculopathy): whichever sentence the coder followed, it broke another - a question
+the new sentence forbids, a combination code the checker's reason disputes, or separate codes the classification does
+not allow (finding I-r2-0-1). FIX-PLAN.json fix 4's risk line named this tension, and no record carried it. D-R32-T2
+says the classification's own conventions decide how a diagnosis code is chosen; with this the texts say so too. A
+link the classification does not presume, a complication of care among them, is still not coded unless the provider
+states it ("Code only what the treating provider states for this encounter"; the checker's agreement sentence), and is
+asked about where only the doctor can decide it (fix 2's "on the doctor's own judgment"), as the Guidelines the texts
+follow direct. No word is added. D-X-127's kept rules lose "link" (its record gains a dated sentence).
+Unchanged: the owner's sentences, character for character; release 2's texts and every request of a round coded with
+ICD-10 off; the answer step's texts; checker_instruction_dx. Added with this amendment, tests only: the checker's
+problems block shows each problem whole inside its JSON (finding I-r2-2-0), and acceptance-r32.json stays a draft in a
+lane commit (finding I-r2-2-1).
+
+*Amended a third time 2026-12-01, by the lead's D504 (2026-12-01T09:19:54Z, after the instruction fixes' round-2
+repair; in /home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md). Recorded by the fixes' amendment
+agent for the lead, session 799ffbc5, before the change it governs. The words above are kept as written; this amends
+(a), and the first amendment's "Also not built", where it says so.*
+(a) amended. Fix 2's sentence is the owner's trimmed sentence with the two clauses his trim cut put back - a sentence
+of its own after the sentence that asks, and a clause at the end of the sentence that says what not to ask:
+"If a code, its units or modifiers, a diagnosis, or whether to bill a service depends on a fact the note leaves
+missing, unclear or contradictory, on the doctor's own judgment, or on a payer or practice rule you don't know, ask the
+doctor's office in plain words; don't decide it yourself. Once the office has answered, or has nothing to add, decide
+it yourself; don't ask it again. Don't ask about what the code set or the national edits already settle, or about a
+result not yet known." Character for character it is the _ASK of
+/home/claude/cpt-acc120-20261130/INSTRUCTION-SENTENCES-R32-AMENDED.md
+(`47f8c3e55b58472ee3dfeddfd9aa2edf1a181b1f365f137eedb453f69e3f0569`), whose _CLAIM and _DIAGNOSIS are the trimmed
+file's, unchanged. Every character of the trimmed sentence stays, in its order: the two clauses are inserted, and
+nothing else moves. It stays one module constant (_ASK) in its two places - READER_SYSTEM_DX in place of release 2's
+two ask sentences, CHECKER_SYSTEM_DX after its question rule - and in neither of release 2's texts (D-X-41). Each DX
+text grows by 126 characters and 24 words (str.split); no word is taken away.
+Provenance. Both clauses are the plan's own meaning, which the trim cut. FIX-PLAN.json fix 2 drafted them ("Leaving it
+out or taking a less specific code decides it too; do that only after the office has answered or had nothing to add."
+and "Not questions: a default the classification supplies, what the code set or the national edits say, a result not
+yet known.") and tested for them ("After the office answers 'nothing to add', the next round codes the default READY
+and does not ask again."; its Pair B, "every deciding fact stated, plus a pending result. Expect READY and no
+question."). D497's trim (INSTRUCTION-SENTENCES-TRIMMED.md, which the owner approved, D500) kept only the code set and
+the national edits; the round-1 refutation found both missing (findings I-r1-0-0 and I-r1-0-4), and the first
+amendment above recorded them as not built, needing his words. The lead restored them (D504) - the first in the words
+the round-1 verifier proposed, the second ending on the plan's own words "a result not yet known". They are the lead's
+restoration, not words the owner approved before they were built: they were shown and told to him in the turn D504
+records, and he may have either or both taken out before his second test (D504: "taken out before his test if he says
+so"). Taking one out is a text change like this one: its pins re-measured, the refutation's gate run again.
+So, from this amendment, the first amendment's "Also not built" no longer holds for these two: once the office has
+answered, or has nothing to add, the coder decides and does not ask it again - the plan's expectation for "nothing to
+add" now has a sentence behind it - and a result not yet known, such as pathology still pending, is not a question
+(the plan's Pair B). Still not built, as that amendment records: "never only among the documentation problems"; the
+plan's "Leaving it out or taking a less specific code decides it too" as a rule to ask before taking a less specific
+code; and "a default the classification supplies" among the things not asked (fix 4's sentences give the Index's
+default with no question, so doc-cf2ua489's and doc-3rqpn2ts's diagnosis rows are still not expected to flip
+from fix 2).
+Also recorded by D504: D498's last bullet (codes the payer never pays separately stay off the bill, shown as not
+supported) is superseded. As built, such a code is listed as the coding rules say - release 3's behaviour, and fix 3's
+"never by what a code pays" - as the first amendment's "Not carried" found; told to him. No text changes for it.
+Unchanged: _CLAIM and _DIAGNOSIS, character for character; release 2's texts and every request of a round coded with
+ICD-10 off; the answer step's texts; checker_instruction_dx. A third refutation round over the finished instruction
+diff - the first two amendments' deletions and this amended sentence - runs before the merge (D504; AGENTS.md: the
+adversarial pass is mandatory on the clinical generation path).
+
+*Amended a fourth time 2026-12-01, after the instruction fixes' round-3 refutation (its verified findings I-r3-0-0
+to I-r3-1-0; recorded by the fixes' round-3 repair agent for the lead, session 799ffbc5, before the repair it
+governs). The words above are kept as written; this amends (a) and the first amendment's "Kept (finding I-r1-0-5)",
+and corrects the third amendment, where it says so.*
+(a) amended a fourth time, by deletion only: no word is added. Fix 2's sentence reads "If a code, its units or
+modifiers, a diagnosis, or whether to bill a service depends on a fact the note leaves missing, unclear or
+contradictory, on the doctor's own judgment, or on a payer or practice rule you don't know, ask the doctor's office
+in plain words; don't decide it yourself. Once the office has nothing to add, decide it yourself; don't ask it again.
+Don't ask about what the code set or the national edits already settle." It is the third amendment's sentence with
+", or about a result not yet known" and "answered, or has " deleted: the owner's trimmed sentence, every character in
+its order, with one sentence of its own after the sentence that asks. It stays one module constant (_ASK) in its two
+places and in neither of release 2's texts (D-X-41); each DX text is 50 characters and 10 words (str.split) shorter
+for it.
+- ", or about a result not yet known" out (finding I-r3-0-0). It exempted every pending result, one a procedure code
+itself depends on among them, right after the sentence that asks when a code depends on a fact the note leaves
+missing. For a craniotomy whose frozen section favours a meningioma, with the final pathology pending, the code turns
+on that result (61512 for a meningioma, 61510 for another tumour; an excision's code turns on its pathology the same
+way): the one question that settles it was a question about a result not yet known, so neither read could write it,
+and a code taken from a provisional impression could reach READY. Release 3 said to mark such a code as needing an
+answer and write the question. Corrected (the same finding): the third amendment's "a result not yet known, such as
+pathology still pending, is not a question (the plan's Pair B)" left out Pair B's condition, "every deciding fact
+stated, plus a pending result", which the clause did not carry. With the clause out, the sentence that asks governs a
+result a code depends on, and a pending result that nothing depends on is still not a question, since that sentence
+asks only when something depends on the missing fact. Cost: the first amendment's residual for I-r1-0-4 is open
+again - a diagnosis with pathology still pending may draw a question, the second-worst outcome where the clause risked
+the worst. Keeping the exemption for a result no code depends on needs the owner's words, for example ", or about a
+result not yet known that no code depends on" at the sentence's end (not built).
+- "answered, or has " out (finding I-r3-0-1). The release fired once the office "has answered", and the round's user
+text lists every reply under "The practice answered earlier questions:", one that settles nothing among them (to a
+question about which knee was operated on, a reply that the surgeon is in clinic and will send an addendum); no
+sentence said that such a reply is not an answer, so "decide it yourself; don't ask it again" could put on the claim a
+side the surgeon never settled. Now it fires only once the office has nothing to add - the owner's test's default
+answer, for which D504 restored it. A reply that settles the fact is applied as release 3 applied the practice's
+answers (the fact is no longer missing); one that defers leaves the fact missing, and the sentence that asks governs.
+Cost: after a real but incomplete answer the reads may ask again, as release 3's did. Still not built, as the first
+amendment records: what "decide it yourself" decides after "nothing to add" (the plan's "Leaving it out or taking a
+less specific code decides it too"); and whether a fact the office cannot settle, such as a side conflict, stays held
+even after "nothing to add" is the owner's product decision.
+- D-X-127's procedure-codes sentence loses its payer clause (finding I-r3-0-3), reversing the first amendment's "Kept
+(finding I-r1-0-5)": in both DX texts it reads "This never settles the procedure codes: whether a service is billed as
+a screening (a screening code or modifier) follows the payer's rules." The deleted ", and a payer-specific choice the
+document does not settle still needs an answer" held a payer choice once the office had nothing to add, where the
+release decides it, and no record said which governs; the owner's test answers every question that way. Now the
+release is the one direction then. Round 1 still asks about a payer rule the coder doesn't know (the ask sentence's
+"or on a payer or practice rule you don't know"), and no sentence asks about one it knows. Cost: the second, stronger
+round-1 ask I-r1-0-5 kept for a commercial or not-given payer's screening modifier (acc120's doc-s4vdybqq) is gone;
+the ask sentence alone carries it. Holding a payer choice after "nothing to add", release 3's direction, needs the
+owner's words (not built). Each DX text is 80 characters and 13 words shorter for it. This deletion is its own
+commit, after the other two, so it can be taken back alone. D-X-127's record gains a dated sentence.
+Not built, needing the owner's words (finding I-r3-0-2). Neither DX text names a link that a guideline requires the
+provider to document - the exception I.A.15 itself makes to its "with" presumption: the sepsis guideline for an acute
+organ dysfunction not clearly associated with the sepsis (I.C.1.d.1.a: no severe sepsis code unless severe sepsis or
+an associated acute organ dysfunction is documented, and a query to the provider when the association is unclear),
+and complications of care (I.B.16). (e)'s "a link the classification does not presume ... is still not coded unless
+the provider states it" does not reach a link the Index presumes and a guideline excepts: for an ERCP report with
+sepsis secondary to cholangitis and an acute kidney injury nothing ties to it, both reads may take severe sepsis from
+the Index's "with organ dysfunction" with no question and no named reason to dispute it, resting only on the general
+instruction to follow the Official Guidelines (a model that knows I.A.15's exception may still ask, under fix 2's "on
+the doctor's own judgment"); release 3's link rule asked. No deletion restores the guard: release 3's link rule would
+reopen I-r2-0-1's "with" pairs, and "more specific than the document" I-r2-0-0. Proposed for the owner - one
+sentence, one module constant that both DX texts read right after the diagnosis sentences and neither of release 2's
+does: "Where a guideline requires a documented link between two conditions, code the link only when the provider
+documents it; otherwise ask." (134 characters, 21 words; no code, digit or example; the "with" pairs stay as they
+are, since no guideline requires those links to be documented). Until he approves words, the residual stands, told to
+him with the sepsis example.
+Added with this amendment, tests only (finding I-r3-1-0): the checker's problems block is held with five problems,
+one of them repeated, each whole and in order. No fixture held more than three problems or a repeat, so a block cut
+to three, or with a repeat dropped, failed only the blob row.
+So the third amendment's "So, from this amendment, ..." now holds as: once the office has nothing to add, the coder
+decides and does not ask it again; and no DX text exempts a result not yet known - for it the first amendment's "Also
+not built" holds again. Unchanged: _CLAIM and _DIAGNOSIS, character for character; release 2's texts and every
+request of a round coded with ICD-10 off; the answer step's texts; checker_instruction_dx. The three deletions are
+the repair's, not the owner's words: the lead tells him of them with these findings before his second paid send, and
+any of them can be put back as a text change with its pins re-measured. A fourth refutation round over this repair's
+diff runs before the merge (AGENTS.md: the adversarial pass is mandatory on the clinical generation path).
+
+*Amended a fifth time 2026-12-01, by the lead's D507 (2026-12-01T11:36:06Z, after the instruction fixes' round-3
+repair; in /home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md). Recorded by the fixes'
+link-sentence build agent for the lead, session 799ffbc5, before the change it governs. The words above are kept as
+written; this adds (f), which answers the fourth amendment's "Not built, needing the owner's words (finding
+I-r3-0-2)".*
+(f) A link a guideline requires the provider to document. Both DX texts gain one sentence, character for character
+the _LINK of /home/claude/cpt-acc120-20261130/INSTRUCTION-SENTENCES-R32-AMENDED.md
+(`062517aaa8e10e65c359c9bf7c71619a64c6377f0df6d93407a08e9d341e4311`, its section "After refutation round 3
+(wf_47251ddd-d0b) and D507"): "Where a guideline requires a documented link between two conditions, code the link
+only when the provider documents it; otherwise ask." (134 characters, 21 words by str.split; no code, digit or
+example.) It is one module constant of studio/fable/prompts.py, _LINK, read by READER_SYSTEM_DX and
+CHECKER_SYSTEM_DX immediately after fix 4's sentences (_DIAGNOSIS), one space between them - in the reader before
+the release in force, in the checker before its reasons to disagree - and by nothing else: neither of release 2's
+texts, nor any request of a round coded with ICD-10 off, holds it (D-X-41). Each DX text grows by 135 characters
+and 21 words (READER_SYSTEM_DX 8,342 -> 8,477 characters and 1,367 -> 1,388 words; CHECKER_SYSTEM_DX 9,962 ->
+10,097 and 1,638 -> 1,659); no word is taken away.
+Why (finding I-r3-0-2). With release 3's link rule out of both texts ((e)), no sentence named a link that a
+guideline requires the provider to document - the exception I.A.15 itself makes to its "with" presumption: the
+sepsis guideline for an acute organ dysfunction not clearly associated with the sepsis (I.C.1.d.1.a: no severe
+sepsis code unless severe sepsis or an associated acute organ dysfunction is documented, and a query to the provider
+when the association is unclear), and complications of care (I.B.16). The fourth amendment recorded the residual:
+for an ERCP report with sepsis secondary to cholangitis and an acute kidney injury nothing ties to it, both reads
+could take severe sepsis from the Index's "with organ dysfunction" with no question and no named reason to dispute
+it. With (f) both texts say to code such a link only when the provider documents it, and to ask otherwise.
+Narrowed against I.A.15. The sentence speaks only where a guideline requires the documented link. Where the
+classification presumes the link - its "with" convention (I.A.15: hypertension with chronic kidney disease,
+I.C.9.a.2; diabetes with a kidney complication; a disc disorder with radiculopathy) - no guideline requires it to be
+documented, so the sentence does not reach those pairs: they stay as (e) left them, coded as the classification
+links them and not asked about (fix 2's "Don't ask about what the code set or the national edits already settle";
+fix 4's sentences). Release 3's rule ("Code a complication or a cause-and-effect link only when the provider states
+the link; otherwise ask.") reached every link, which is why (e) took it out; (f) does not bring it back: neither text
+holds its "complication", "cause-and-effect" or "states the link".
+Provenance. The principle is the round-3 refutation's (finding I-r3-0-2: its verifier's candidate sentence, proposed
+for the owner by the round-3 repair in the fourth amendment); the lead decided the words (D507: the proposed
+sentence, unchanged) and told the owner. They are not words the owner approved before they were built: he may have
+the sentence taken out before his test (D507: "out before his test if he says so"). Taking it out is a text change
+like this one: its pins re-measured, the refutation's gate run again.
+So the fourth amendment's "Not built, needing the owner's words (finding I-r3-0-2)" and its "Until he approves
+words, the residual stands" no longer hold: the guard is built in the words the lead decided, and the owner is told.
+Unchanged: _ASK, _CLAIM and _DIAGNOSIS, character for character; release 2's texts and every request of a round
+coded with ICD-10 off; the answer step's texts; checker_instruction_dx. What moves with it: every ICD-10-on reader
+and checker request (re-measured twice), prompts.py's blob row, ops/eval/acceptance-r32.json's two DX hashes (the
+file still a draft), the texts' growth bound and the release-3 pins list. A final refutation over the combined fix -
+the merged fix branch's whole diff, this sentence among it (D507) - runs before the merge (AGENTS.md: the
+adversarial pass is mandatory on the clinical generation path).
