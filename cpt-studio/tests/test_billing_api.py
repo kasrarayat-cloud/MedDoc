@@ -616,14 +616,23 @@ CUSTOMER_ROUTES = (('get', '/api/billing'), ('get', '/api/billing/activity.csv')
 
 class ConformanceTests(SimpleTestCase):
     def test_the_fake_plays_lane_bcs_frozen_signatures(self):
+        # Release 4's join of lanes BC and BS (lane INT, join 3): lane BC's bodies replaced S0's stubs, so the reference
+        # is lane BC's own function - never S0's stub, whose marker is gone - and the fake still plays every call shape
+        # it has: each of the fake's parameters is the real function's, in order, with its kind and default. A parameter
+        # lane BC added beyond the frozen contract is keyword-only with a default (bills' now), so every call lane BS's
+        # code makes through the fake's shape is one the real function reads alike.
         def shape(function):  # each parameter's name, kind and default: what a caller's call depends on
             return [(item.name, item.kind, item.default) for item in inspect.signature(function).parameters.values()]
         fake = FakeBilling()
         self.assertEqual(len(ORIGINAL), 11)
-        for name, stub in ORIGINAL.items():
+        for name, real in ORIGINAL.items():
             with self.subTest(name=name):
-                self.assertEqual(shape(getattr(fake, name)), shape(stub))
-                self.assertIn('_lane_bc', inspect.getsource(stub))  # S0's stub, not a lane's body, is the reference
+                self.assertNotIn('_lane_bc', inspect.getsource(real))  # lane BC's body, not S0's stub, is the reference
+                plays, has = shape(getattr(fake, name)), shape(real)
+                self.assertEqual(has[:len(plays)], plays)
+                for added, kind, default in has[len(plays):]:
+                    self.assertEqual(kind, inspect.Parameter.KEYWORD_ONLY, added)
+                    self.assertIsNot(default, inspect.Parameter.empty, added)
 
     def test_money_is_integer_cents_shown_to_the_cent(self):
         for value, shown, plain in ((0, '$0.00', '0.00'), (1, '$0.01', '0.01'), (-1, '-$0.01', '-0.01'),
