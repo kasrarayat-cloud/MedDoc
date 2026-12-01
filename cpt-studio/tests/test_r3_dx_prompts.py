@@ -735,11 +735,16 @@ class DiagnosisCheckerInstructionTests(SimpleTestCase):
         # release 3.2, fix 2's second half (D-R32-T3 (b), as amended 2026-12-01): the reader's documentation problems as
         # combine reads them (_problems: each string as written, any other item as its JSON text, never dropped) reach
         # the checker's text after the reader's questions and before the practice's information - and only they: a
-        # diagnosis item that cannot be read, which the round also lists among its problems, is not one of them
+        # diagnosis item that cannot be read, which the round also lists among its problems, is not one of them. Five
+        # problems, one of them repeated: the listing, the round and the block hold every one, in order (refutation
+        # round 3, I-r3-1-0: with no fixture past three problems or with a repeat, a cut to three or a dropped repeat
+        # failed only the blob row)
         reader = coding.reader_result([coding.code('45385')],
                                       diagnoses=[coding.diagnosis('K63.5'), {'code': None, 'status': 'ready'}],
-                                      problems=['The note is not signed.', {'problem': 'two dates of service'}, 3])
-        shown = ['The note is not signed.', '{"problem": "two dates of service"}', '3']
+                                      problems=['The note is not signed.', {'problem': 'two dates of service'}, 3,
+                                                'The note is not signed.', 'The time is not recorded.'])
+        shown = ['The note is not signed.', '{"problem": "two dates of service"}', '3', 'The note is not signed.',
+                 'The time is not recorded.']
         listing = result.listing(reader, diagnoses=True)
         self.assertEqual(listing['problems'], shown)
         combined = result.combine(reader, coding.checker_result([], diagnosis_reviews=[], missed_diagnoses=[]),
