@@ -22,6 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.apps import apps
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.db import OperationalError, connection, transaction
 from django.db.models.expressions import Col
@@ -1562,7 +1563,9 @@ class RoundColumnsTests(BillingCase):
     and a destroyed document - the settle's monthly charge and the sweep's bill close and overdue record in the second
     test, where an audit row's workspace_id and data are allowed only in a statement pinned to billing's own
     billing.bill_overdue (refutations BC-r3-3-7: no test closed a bill here, so both monthly bodies of the sweep ran
-    unrecorded; BC-r4-3-2: nor did a monthly charge's settle run under the recorder). A regex over the statements'
+    unrecorded; BC-r4-3-2: nor did a monthly charge's settle run under the recorder) - and in the last three every
+    refusal, replay, ending, early return, malformed input and failure arm the lane suite reaches (refutation
+    BC-r5-0-0, its aside: a line probe found them all outside every window). A regex over the statements'
     text saw only the bare table's columns - 10 of the 44 statements hold the rounds as an aliased subquery - and a
     query that loads whole rows names none of their content in billing's source, so SourceRuleTests' scan of names
     cannot see it either."""
@@ -1731,6 +1734,265 @@ class RoundColumnsTests(BillingCase):
         self.within(named)
         self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
         self.assertIn('studio_monthlybill', written)  # the recorder saw the bill's close
+
+    # --- refutation BC-r5-0-0, its aside: the branches the two tests above leave outside every window -----------------
+    # a line probe of the lane suite (sys.monitoring, split by whether the recorder was on) found every refusal, replay,
+    # ending and early return of billing run only outside the windows, so a read of the note's text, or a round's write,
+    # placed in any of them passed every test. The three tests below drive each inside a window - with the malformed
+    # inputs, the settings a release never gives and the failure arms, every line of billing.py the lane suite runs
+    # (the probe, rerun at this round's head; the bill close's re-check under its lock by its race made by hand); the
+    # state each needs is made outside the windows, and what each call answered is asserted, so a path that stops
+    # running is a red test
+
+    def windowed(self, named, written, own=None):
+        """The two recorders of the tests above as one window: read(call) runs call() with both on and answers its
+        answer. With ``own``, the columns of a statement pinned to billing's own billing.bill_overdue rows are recorded
+        there instead, as the second test records them."""
+        compile_column = Col.as_sql
+
+        def recorded(col, compiler, conn):
+            meta = getattr(getattr(col.target, 'model', None), '_meta', None)
+            if meta is not None:
+                own_row = (own is not None and meta.db_table == 'studio_auditevent'
+                           and self.pinned_event(compiler) == self.OWN_EVENT)
+                (own if own_row else named.setdefault(meta.db_table, set())).add(col.target.column)
+            return compile_column(col, compiler, conn)
+
+        def read(call):
+            with mock.patch.object(Col, 'as_sql', recorded), self.billing_writes(written):
+                return call()
+        return read
+
+    def code_job(self, enc, suffix='', *, stopped=False):
+        """A code job of ``enc``'s round 1, made now as studio.jobs makes one - a member's stop request on it when
+        ``stopped``; a second one (a ``suffix``) is a Resume's."""
+        now, round_ = timezone.now(), Round.objects.get(encounter=enc, number=1)
+        stop = {'stop_requested_at': now, 'stop_requested_by': self.reviewer} if stopped else {}
+        models.Job.objects.create(encounter=enc, revision=enc.current_revision, kind=jobs.CODE,
+                                  idempotency_key=f'{jobs.CODE}:{round_.pk}{suffix}', state=models.Job.CANCELLED,
+                                  deadline_at=now, finished_at=now, **stop)
+
+    def test_every_refusal_replay_ending_and_early_return_runs_under_the_recorders_too(self):
+        named, written = {table: set() for table in self.ALLOWED}, set()
+        read = self.windowed(named, written)
+
+        def refused(call, kind=billing.ActRefused):
+            with self.assertRaises(kind) as caught:
+                read(call)
+            return caught.exception
+
+        def restart(enc):
+            with billing.restart_guard(enc):
+                pass
+
+        with now_at(2026, 10, 5, 9):  # the $16 nothing paid gives, held by two running reviews: paused for funds
+            failed = self.upload()
+            self.round(failed, 1, Round.FAILED)
+            self.upload(), self.upload()
+            owner = models.Membership.objects.get(user=self.owner, workspace=self.ws)
+            sentences = [refused(lambda membership=membership: billing.check_upload(membership), billing.Refused)
+                         .message for membership in (owner, self.membership())]
+            restarting = refused(lambda: restart(failed), billing.Refused)  # its own rule, its own hold aside
+        self.assertEqual(sentences, [billing.UPLOAD_PAUSED_FUNDS_OWNER, billing.UPLOAD_PAUSED_FUNDS_MEMBER])
+        self.assertEqual((restarting.code, restarting.message), (billing.NO_FUNDS, billing.RESTART_PAUSED))
+        with now_at(2026, 10, 6, 9):  # funds again: a stopped, an interrupted and a resumed round, later rounds
+            self.bonus(8000)
+            stopped, interrupted, resumed, done = (self.upload() for _ in range(4))
+            unbilled = self.unbilled()
+            for enc, suffix, stop in ((stopped, '', True), (resumed, '', False), (resumed, ':resume', False)):
+                self.code_job(enc, suffix, stopped=stop)
+            for enc, number, state_ in ((stopped, 1, Round.CANCELLED), (interrupted, 1, Round.CANCELLED),
+                                        (resumed, 1, Round.DONE), (done, 1, Round.DONE), (done, 2, Round.FAILED),
+                                        (unbilled, 1, Round.FAILED)):
+                self.round(enc, number, state_)
+            for enc in (failed, failed, stopped, interrupted, resumed, done, unbilled):  # failed's row, then found
+                read(lambda enc=enc: billing.settle_soon(enc.pk))
+        charged = ('document_charge', -800, '', 1, False, None)  # rows of one moment: sorted, their ids are uuids
+        self.assertEqual([sorted(self.rows(enc)) for enc in (failed, stopped, interrupted, resumed, done, unbilled)],
+                         [[('not_charged', 0, 'failed', 1, False, None)],
+                          [('not_charged', 0, 'stopped', 1, False, None)],
+                          [('not_charged', 0, 'interrupted', 1, False, None)],
+                          [charged, ('not_charged', 0, 'interrupted', 1, False, None)], [charged], []])
+        nobody = f.workspace('Synthetic practice with no billing account')
+        with now_at(2026, 10, 7, 9):  # each writer's act and its replay, then each of its refusals
+            account, other_account = self.account(), billing.account_for(nobody, create=True)
+            charge, other = (Ledger.objects.get(encounter=enc, kind=billing.DOCUMENT_CHARGE) for enc in (done, resumed))
+            bonus_acts, pay_acts, limit_acts, refund_acts = (self.acts() for _ in range(4))
+            key = str(uuid.uuid4())
+            replayed = [[read(call).replayed for call in (
+                lambda: self.bonus(800, **bonus_acts), lambda: self.pay(800, account=account, **pay_acts),
+                lambda: billing.set_credit_limit(account, limit_cents=4000, reason='practice_asked', **limit_acts),
+                lambda: billing.request_funds(account, amount_cents=800, by=self.owner, client_key=key),
+                lambda: billing.refund_document(account, entry=charge, reason='review_failed', **refund_acts))]
+                for _ in range(2)]
+            bonus = Ledger.objects.filter(kind=billing.BONUS).first()
+            another = [str(refused(call, ValueError)) for call in (
+                lambda: self.bonus(1600, **bonus_acts), lambda: self.pay(1600, account=account, **pay_acts),
+                lambda: billing.request_funds(other_account, amount_cents=800, by=self.owner, client_key=key))]
+            codes = [refused(call).code for call in (
+                lambda: billing.refund_document(account, entry=charge, reason='service_down', **self.acts()),
+                lambda: billing.refund_document(account, entry=bonus, reason='review_failed', **self.acts()),
+                lambda: billing.refund_document(account, entry=other, reason='because', **self.acts()),
+                lambda: self.bonus(900), lambda: self.bonus(800, reason='trial'), lambda: self.pay(0, account=account),
+                lambda: billing.set_credit_limit(account, limit_cents=billing.CREDIT_LIMIT_MAX_CENTS + 1,
+                                                 reason='closing', **self.acts()),
+                lambda: billing.set_credit_limit(account, limit_cents=0, reason='because', **self.acts()),
+                lambda: billing.change_method(account, method=billing.PREPAID, by=self.owner),
+                lambda: billing.request_funds(account, amount_cents=1000, by=self.owner, client_key=uuid.uuid4()))]
+            read(lambda: billing.change_method(account, method=billing.MONTHLY, by=self.owner))
+            codes.append(refused(lambda: billing.request_funds(account, amount_cents=800, by=self.owner,
+                                                                client_key=uuid.uuid4())).code)
+        self.assertEqual(replayed, [[False] * 5, [True] * 5])
+        self.assertEqual(another, ['That key names another act.'] * 3)
+        self.assertEqual(codes, ['refunded', 'not_charged', 'reason', 'amount', 'reason', 'amount', 'amount', 'reason',
+                                 'same_method', 'amount', 'not_prepaid'])
+        bystander = f.workspace('Synthetic practice with nothing billed')
+        with now_at(2026, 10, 8, 9):  # no account; an unreadable page cursor; billing off; then the practice closed
+            empty = read(lambda: (billing.figures(None).balance_cents, billing.figures_for(bystander)[0],
+                                  billing.ledger_page(None), billing.ledger_page(account, before='not-a-cursor'),
+                                  billing.bills(None), billing.funds_requests(None)))
+            with override_settings(BILLING='off'):  # every hook reads nothing
+                off = read(lambda: (billing.settle_soon(done.pk), billing.check_upload(self.membership()),
+                                    billing.record_billable(done, None), restart(done), billing.sweep(),
+                                    billing.worker_start()))
+            models.Workspace.objects.filter(pk=self.ws.pk).update(closed_at=timezone.now())
+            read(lambda: restart(failed))  # a closed practice's restart: the call's own refusal answers it
+            closed = [refused(call).code for call in (
+                lambda: billing.request_funds(account, amount_cents=800, by=self.owner, client_key=uuid.uuid4()),
+                lambda: billing.change_method(account, method=billing.PREPAID, by=self.owner),
+                lambda: self.pay(800, account=account), lambda: self.bonus(800),
+                lambda: billing.refund_document(account, entry=other, reason='review_failed', **self.acts()),
+                lambda: billing.set_credit_limit(account, limit_cents=0, reason='closing', **self.acts()))]
+        self.assertEqual(empty, (0, None, ([], None), ([], None), [], []))
+        self.assertEqual(off, (None, None, None, None, None, None))
+        self.assertEqual(closed, ['closed'] * 6)
+        self.within(named)
+        self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
+
+    def test_a_monthly_practices_overdue_pause_restarts_and_late_charge_run_under_the_recorders_too(self):
+        named, written, own = {table: set() for table in self.ALLOWED}, set(), set()
+        read = self.windowed(named, written, own)
+
+        def restarted(enc):
+            try:
+                with billing.restart_guard(enc):
+                    pass
+            except billing.Refused as exc:
+                return exc.code
+            return 'admitted'
+
+        with now_at(2026, 10, 1, 9):
+            account = self.monthly()
+        with now_at(2026, 10, 10, 12):
+            first, failed = self.upload(), self.upload()
+            self.round(first, 1, Round.DONE)
+            self.round(failed, 1, Round.FAILED)
+            read(lambda: (billing.settle_soon(first.pk), billing.settle_soon(failed.pk)))  # October's bill: $8.00
+        with now_at(2026, 10, 30, 12):
+            late = self.upload()
+        self.round(late, 1, Round.DONE, finished=at(2026, 10, 31, 23, 59, 58))  # its settle was missed
+        with now_at(2026, 11, 1, 0, 0, 1):
+            with mock.patch.object(billing, '_bills_of', side_effect=RuntimeError('synthetic')), \
+                    self.assertLogs('studio.billing', 'ERROR') as failing:
+                broken = read(billing.sweep)  # its settle and its bill close fail: each logged by its class
+            locked = billing._locked
+
+            def closed_meanwhile(account):  # another sweep closes October between this one's read and its lock
+                models.MonthlyBill.objects.get_or_create(account_id=account, period=date(2026, 10, 1), defaults={
+                    'documents': 1, 'amount_cents': 800, 'closed_at': timezone.now()})
+                return locked(account)
+            with mock.patch.object(billing, '_unsettled', return_value=[]), \
+                    mock.patch.object(billing, '_locked', closed_meanwhile):
+                closing = read(billing.sweep)  # it finds October closed under its lock: never closed twice
+        with now_at(2026, 11, 1, 0, 0, 2):  # a moment in October: past the bill row already written, to November
+            read(lambda: billing._settle(late.pk, now=at(2026, 10, 31, 23, 59, 59)))
+        self.assertEqual(self.rows(late), [('document_charge', -800, '', 1, True, date(2026, 11, 1))])
+        with now_at(2026, 11, 30, 0, 0, 1):  # October's pause day
+            with mock.patch.object(billing, '_outstanding', side_effect=RuntimeError('synthetic')), \
+                    self.assertLogs('studio.billing', 'ERROR') as unrecorded:
+                read(billing.sweep)  # its overdue record fails: logged; the next tick records it
+            with self.assertRaises(billing.Refused) as refused:
+                read(lambda: billing.check_upload(self.membership()))
+            overdue_restart = read(lambda: restarted(failed))  # either method, for an overdue bill
+            overdue = [read(billing.sweep)['bills_overdue'] for _ in range(2)]  # recorded once, then found written
+            paused = read(self.figs)
+            paid = read(lambda: self.pay(800, account=account))  # October's bill; November's still owed after it
+            reopened, listed = read(lambda: (self.figs(), billing.bills(account)))
+            admitted = read(lambda: restarted(failed))  # a pay-as-you-go document: no funds rule
+        self.assertEqual((closing['bills_closed'], models.MonthlyBill.objects.count()), (0, 1))
+        self.assertEqual((broken['failed'], broken['bills_closed'],
+                          [line.split(':', 2)[2] for line in failing.output + unrecorded.output]),
+                         (1, 0, ['billing could not settle a document in its sweep (RuntimeError)',
+                                 'billing could not close a monthly bill (RuntimeError)',
+                                 'billing could not record an overdue bill (RuntimeError)']))
+        self.assertEqual((refused.exception.code, refused.exception.message),
+                         (billing.BILL_OVERDUE, billing.UPLOAD_PAUSED_BILL))
+        self.assertEqual((overdue_restart, overdue, admitted), (billing.BILL_OVERDUE, [1, 0], 'admitted'))
+        self.assertEqual((paused.paused, paused.state, paused.unpaid_bill.state), ('bill_overdue', 'paused', 'overdue'))
+        self.assertEqual([(part.amount_cents, part.bill_period) for part in paid.parts], [(800, date(2026, 10, 1))])
+        self.assertEqual((reopened.paused, [(bill.period, bill.state) for bill in listed]),
+                         (None, [(date(2026, 11, 1), 'open'), (date(2026, 10, 1), 'paid')]))
+        self.assertEqual(own, self.OWN_COLUMNS)  # the overdue record's own read, found written the second time
+        self.within(named)
+        self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
+
+    def test_every_malformed_input_unset_setting_and_failure_arm_runs_under_the_recorders_too(self):
+        named, written = {table: set() for table in self.ALLOWED}, set()
+        read = self.windowed(named, written)
+
+        def raised(call, kind):
+            with self.assertRaises(kind):
+                read(call)
+            return kind
+
+        elsewhere_ws = f.workspace('Synthetic practice asking for funds')
+        with now_at(2026, 10, 8, 9):
+            enc = self.upload()
+            self.round(enc, 1, Round.DONE)
+            account = self.account()
+            elsewhere = billing.request_funds(billing.account_for(elsewhere_ws, create=True), amount_cents=800,
+                                              by=self.owner, client_key=uuid.uuid4())
+            shapes = [(call, ValueError) for call in (
+                lambda: billing.Refused('Synthetic.', code='other'), lambda: billing.ActRefused('other'),
+                lambda: billing.credit_limit_for(-1), lambda: billing.bill_period(datetime(2026, 10, 8)),
+                lambda: billing.bill_closes_at(date(2026, 10, 8)),
+                lambda: billing.figures(account, now=datetime(2026, 10, 8)),
+                lambda: billing.ledger_page(account, limit=0),
+                lambda: billing.change_method(account, method='card', by=self.owner),
+                lambda: billing.request_funds(account, amount_cents=800, by=self.owner, client_key=8),
+                lambda: self.pay(800, account=account, paid_by='card'),
+                lambda: self.pay(800, account=account, reference='no digits'),
+                lambda: self.pay(800, account=account, received_on=date(2026, 10, 9)),
+                lambda: self.pay(800, account=account, funds_request=elsewhere),
+                lambda: self.bonus(800, note='x' * 201), lambda: self.bonus(800, requested_by=' '))]
+            shapes.append((lambda: billing.record_billable(enc, ('not', 'an admission')), TypeError))
+            kinds = [raised(call, kind) for call, kind in shapes]
+            unset = []
+            for name, value, reader in (('BILLING', 'bogus', billing.mode),
+                                        ('DOCUMENT_PRICE_CENTS', 0, billing.price_cents),
+                                        ('LOW_BALANCE_DOCUMENTS', 0, billing.low_balance_documents),
+                                        ('BILLING_CREDIT_TIERS', ((100, 0),), billing.credit_tiers),
+                                        ('BILL_DUE_DAYS', 0, billing.bill_due_days),
+                                        ('BILL_PAUSE_DAYS', 0, billing.bill_pause_days),
+                                        ('FUNDS_REQUEST_MIN_CENTS', 900, billing.funds_request_bounds)):
+                with override_settings(**{name: value}):  # a value only a test could give: refused by its reader
+                    unset.append(raised(reader, ImproperlyConfigured))
+            with mock.patch.object(billing, '_write', side_effect=RuntimeError('synthetic')), \
+                    self.assertLogs('studio.billing', 'ERROR') as failing:
+                read(lambda: billing.settle_soon(enc.pk))  # its settle fails: logged, never raised
+                swept = read(billing.sweep)  # and its sweep's
+            with mock.patch.object(billing, 'sweep', side_effect=RuntimeError('synthetic')), \
+                    self.assertLogs('studio.billing', 'ERROR') as starting:
+                read(billing.worker_start)  # the worker's startup sweep fails: logged, the worker starts
+        self.assertEqual(kinds, [kind for _, kind in shapes])
+        self.assertEqual(unset, [ImproperlyConfigured] * 7)
+        self.assertEqual((swept['failed'], Ledger.objects.filter(encounter=enc).count()), (1, 0))
+        self.assertEqual([line.split(':', 2)[2] for line in failing.output + starting.output],
+                         ['billing could not settle a document (RuntimeError); the sweep settles it',
+                          'billing could not settle a document in its sweep (RuntimeError)',
+                          "billing's startup sweep failed (RuntimeError)"])
+        self.within(named)
+        self.assertLessEqual(written, self.WRITES, sorted(written - self.WRITES))  # never a round, job or document
 
 
 # --- the real pipeline (studio.intake, studio.jobs, studio.api) ----------------------------------------------------------
