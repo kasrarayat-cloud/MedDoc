@@ -887,6 +887,8 @@
       const answer = await ask(`${BILLING_URL}?before=${encodeURIComponent(view.next)}`);
       if (!current(serial)) return;
       view.more = false;
+      // billing turned off since the first page (a 404): the view's own read says what that means, as after an act's 404
+      if (answer.status === 404) return renderView(view.slot);
       if (answer.status !== 200) {
         drawView(viewMarkup(view.page, view.rows, retryable(answer.status) ? view.next : null, answerText(answer.status, answer.body)));
         return;

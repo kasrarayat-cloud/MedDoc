@@ -2329,6 +2329,26 @@ test('a later page whose failure a second try cannot change offers no Show more'
   assert.doesNotMatch(slot.innerHTML, /data-billing-act="more"/);
 });
 
+test('a later page answered 404 (billing turned off) reads the view again, which says so and offers no act or figure', async () => {
+  // a same-revision restart with billing off keeps the page's build, so the next page is answered 404 {"error": "Not
+  // found."}, not 409 (CB-r5-1-1): the view's own read decides what a 404 says - as it does after an act's 404 - and the
+  // old summary and its acts are never drawn above a bare "Not found."; while it runs the view says "Loading billing…"
+  const off = { status: 404, body: { error: 'Not found.' } };
+  const ui = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage({ next: 'c1' }) }, off, off] });
+  ui.instance.start();
+  const slot = fakeElement();
+  await ui.views.get('billing').render(slot);
+  assert.match(slot.innerHTML, /data-billing-act="add-funds"/);
+  const drawn = slot.writes.length;
+  await ui.instance.moreActivity(fakeElement());
+  await settle();
+  assert.deepEqual(ui.calls.map(call => call.url), [billing.BILLING_URL, `${billing.BILLING_URL}?before=c1`, billing.BILLING_URL]);
+  assert.match(slot.innerHTML, /Billing is not on for this practice\./);
+  const since = slot.writes.slice(drawn);
+  assert.deepEqual(since.map(markup => /data-billing-view="(\w+)"/.exec(markup)?.[1]), ['message', 'message'], since.join('\n'));
+  assert.ok(since.every(markup => !/data-billing-act=|data-billing-figure=|Not found\./.test(markup)), since.join('\n'));
+});
+
 test('a session with a newer block reads the view again once for that block, never for its own answer', async () => {
   const shown = harness({ hash: '#billing', answers: [{ status: 200, body: billingPage() }, { status: 200, body: billingPage({ billing: block({ balance_cents: 3200, available_cents: 4000, documents_left: 5 }) }) }] });
   shown.instance.start();
