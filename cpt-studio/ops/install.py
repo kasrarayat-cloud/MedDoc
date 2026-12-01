@@ -7095,8 +7095,13 @@ def phase_secrets(ctx) -> dict:
 # 0005 is the leaf of 057a7d39, that oldest revision (UNDO_HAZARDS); 0006 is in every revision installed since 2b82889f.
 ROLLING_BASELINE = 5
 MIGRATION_FILE_RE = re.compile(r'(\d{4})_\w+\.py')
-SET_DEFAULT_RE = re.compile(r'\s*ALTER\s+TABLE\s+"?(\w+)"?\s+ALTER\s+COLUMN\s+"?(\w+)"?\s+SET\s+DEFAULT\s+\S.*',
-                            re.IGNORECASE | re.DOTALL)
+# Exactly one ALTER TABLE ... ALTER COLUMN ... SET DEFAULT whose default is one literal - a quoted string (a quote in it
+# only doubled; no backslash or semicolon), optionally cast (::jsonb), a number, true or false - and at most one closing
+# semicolon. Django's postgresql backend sends a RunSQL string whole and the server runs every statement in it, and
+# every action of one ALTER TABLE; a NULL default is none for a NOT NULL column (round 5 of lane RL, RL-r5-1-1: `\S.*`
+# under re.DOTALL read a statement after the default, a second action and a NULL default as setting it).
+SET_DEFAULT_RE = re.compile(r'\s*ALTER\s+TABLE\s+"?(\w+)"?\s+ALTER\s+COLUMN\s+"?(\w+)"?\s+SET\s+DEFAULT\s+'
+                            r"(?:'(?:[^';\\]|'')*'(?:::\w+)?|-?\d+(?:\.\d+)?|true|false)\s*;?\s*", re.IGNORECASE)
 _UNREAD = object()
 
 
@@ -7255,8 +7260,9 @@ def migration_verdict(source: str) -> dict:
     value and the second is refused); AddIndex of Django's own non-unique Index, on a table this
     migration creates, or a unique index that is partial over rows whose column - one this migration adds as nullable,
     with no database default - is set (NON_UNIQUE_INDEXES, UNIQUE_INDEXES); AddConstraint on a table this migration
-    creates; and RunSQL that only sets column defaults. Anything else - a removed, renamed or altered column or table,
-    a constraint or another unique index on an existing table, an index of a class this check does not read,
+    creates; and RunSQL each statement of which is exactly one ALTER TABLE ... ALTER COLUMN ... SET DEFAULT of a
+    literal (SET_DEFAULT_RE; round 5 of lane RL, RL-r5-1-1). Anything else - a removed, renamed or altered column or
+    table, a constraint or another unique index on an existing table, an index of a class this check does not read,
     RunPython, other SQL, a form this reader does not read - is not. A file of any shape but the plain one
     makemigrations writes is a form this reader does not read, and is refused before any operation is read
     (_unread_shape; round 4 of lane RL, RL-r4-0-2: a statement the reader passed over let Django run what it never
@@ -7364,7 +7370,8 @@ def migration_verdict(source: str) -> dict:
             if statements and all(SET_DEFAULT_RE.fullmatch(statement) for statement in statements):
                 why.append(f'SQL that only sets column defaults ({len(statements)} statement(s))')
             else:
-                unsafe.append('SQL other than ALTER TABLE ... ALTER COLUMN ... SET DEFAULT')
+                unsafe.append('SQL other than ALTER TABLE ... ALTER COLUMN ... SET DEFAULT <a literal>, '
+                              'one per statement')
         else:
             unsafe.append(f'{kind or "an operation"}: not an additive operation this check reads')
     return {'safe': not unsafe, 'why': unsafe or why}

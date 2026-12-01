@@ -215,8 +215,17 @@ stage `ingress` replaced (**The admin host and the coupling invariant**).
   with no database default, and one the index holds - is set
   (`condition=Q(<column>__isnull=False)`: an older pair never writes that
   column, so its rows hold NULL there and stay outside the index, and none of
-  its writes is refused); a constraint on a new table; SQL
-  that only sets column defaults. Anything else (a removed, renamed or altered
+  its writes is refused); a constraint on a new table; SQL each statement of
+  which is exactly one `ALTER TABLE ... ALTER COLUMN ... SET DEFAULT` of a
+  literal - a quoted string (a quote in it doubled, no backslash or semicolon;
+  optionally cast, as `'{}'::jsonb`), a number, `true` or `false` - with at
+  most one closing semicolon: PostgreSQL runs every statement of a `RunSQL`
+  string and every action of one `ALTER TABLE`, and a NULL default is none for
+  a NOT NULL column, so a statement after the default, a second action or a
+  NULL default read safe while the server deleted rows, or dropped a column or
+  the very default it was credited with (round 5 of lane RL, RL-r5-1-1; the
+  rule had read only a statement's first words). Anything else (a removed,
+  renamed or altered
   column or table, a constraint or any other unique index on an existing table,
   an index of a class the check does not read, `RunPython`, other SQL, a form
   the check does not read, a file in the migrations directory that is not a

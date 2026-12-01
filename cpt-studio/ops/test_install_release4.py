@@ -27,6 +27,9 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
 - The vhost (deploy/nginx/cpt-quillmd-https.conf, which release 4 does not change: the plan's R4-10) admits billing's
   routes as they are: each is served by the one proxied location with the 64 KiB body limit, a POST counted in the
   write zone and nothing else, a read in the site-wide zone.
+- The image phase's migration gate, which reads 0029 among every migration after 0005, credits SQL with setting a
+  column's default only when each of its statements is one ALTER TABLE ... ALTER COLUMN ... SET DEFAULT of a literal
+  (round 5, RL-r5-1-1).
 
 No Docker, sudo, nginx or network: test_install's host guard, and every call that would start a container replaced by
 a recorder. Synthetic values only.
@@ -1002,6 +1005,76 @@ class VhostAdmitsBillingTests(unittest.TestCase):
         self.assertEqual(self.keyed(maps['cpt_write_key'], '0:POST /api/encounters/search'), '')
 
 
+SQL_MIGRATION = ('from django.db import migrations, models\n\n\nclass Migration(migrations.Migration):\n'
+                 "    dependencies = [('studio', '0028_r3_run_lookups')]\n\n    operations = [\n{operations}\n    ]\n")
+NOT_NULL_COLUMN = ("migrations.AddField(model_name='encounter', name='billing_state', "
+                   "field=models.CharField(default='none', max_length=12))")
+NO_DATABASE_DEFAULT = "encounter.billing_state: NOT NULL with no database default, so an older pair's insert is refused"
+SQL_DEFAULT = "encounter.billing_state: NOT NULL, given a database default by this migration's SQL"
+OTHER_SQL = 'SQL other than ALTER TABLE ... ALTER COLUMN ... SET DEFAULT <a literal>, one per statement'
+ALTER = 'ALTER TABLE studio_encounter ALTER COLUMN'
+
+
+def sql_verdict(*operations):
+    """The image phase's gate on a synthetic migration of ``operations`` (each an operation's source)."""
+    return install.migration_verdict(SQL_MIGRATION.format(operations='\n'.join(f'        {op},' for op in operations)))
+
+
+class MigrationGateSqlTests(unittest.TestCase):
+    """Round 5 of lane RL (RL-r5-1-1; the rule stood since bb41dff79): the image phase's gate reads a RunSQL as SQL that
+    only sets column defaults - and credits each column it names with a database default, which lets a NOT NULL column
+    added to an existing table through - only when each of its statements is exactly one ALTER TABLE ... ALTER COLUMN
+    ... SET DEFAULT whose default is one literal (a quoted string, a quote in it only doubled and no backslash or
+    semicolon, optionally cast as '{}'::jsonb; a number; true or false), with at most one closing semicolon. Django's
+    postgresql backend sends a RunSQL string whole and the server runs every statement in it, and every action of one
+    ALTER TABLE, and a NULL default is none for a NOT NULL column. Each refused form read safe before, the gate taking
+    anything after the default's first character (SET\\s+DEFAULT\\s+\\S.* under re.DOTALL)."""
+
+    def test_sql_that_does_more_than_set_one_literal_default_is_refused_and_credits_no_column(self):
+        title, state = f"{ALTER} title SET DEFAULT ''", f'{ALTER} billing_state SET DEFAULT'
+        for label, sql, credited in (
+                ('(a) a statement after the default, in one string', f'{title}; DELETE FROM studio_encounter', False),
+                ('(a) the same as the one element of a list', [f'{title}; DELETE FROM studio_encounter'], False),
+                ('TRUNCATE ... CASCADE after the default', f'{title}; TRUNCATE studio_encounter CASCADE', False),
+                ('a statement after the default on its own line', f'{title};\nDELETE FROM studio_encounter', False),
+                ('(b) the default it credits dropped in the same string',
+                 f"{state} 'none'; {ALTER} billing_state DROP DEFAULT", True),
+                ('a second action of the same ALTER TABLE: a column dropped', f'{title}, DROP COLUMN title', False),
+                ('a second action of the same ALTER TABLE: the default dropped',
+                 f"{state} 'none', ALTER COLUMN billing_state DROP DEFAULT", True),
+                ('a NULL default, which is none for a NOT NULL column', f'{state} NULL', True),
+                ('a default that is no literal: a function call', f'{state} now()', True),
+                ('a backslash in the quoted default, which a server not conforming to the standard reads as an escape',
+                 f"{state} 'a\\'' , DROP COLUMN title -- '", True),
+                ('an escape string', f"{state} E'none'", True),
+                ('a comment after the default', f"{state} 'none' -- why", True)):
+            with self.subTest(label):
+                found = sql_verdict(*([NOT_NULL_COLUMN] if credited else []), f'migrations.RunSQL(sql={sql!r})')
+                self.assertIs(found['safe'], False, found)
+                self.assertEqual(found['why'], [NO_DATABASE_DEFAULT] * credited + [OTHER_SQL])
+
+    def test_controls_one_literal_default_a_statement_reads_safe_and_credits_its_column(self):
+        state, once = f'{ALTER} billing_state SET DEFAULT', 'SQL that only sets column defaults (1 statement(s))'
+        for label, sql, said in (
+                ('an empty string, as 0007 writes', f"{state} ''", once),
+                ('a string, as 0006 writes', f"{state} 'primary'", once),
+                ('a string cast to jsonb, as 0006, 0007 and 0009 write', f"{state} '{{}}'::jsonb", once),
+                ('a list cast to jsonb', f"{state} '[]'::jsonb", once),
+                ('a quote doubled, then a closing semicolon and white space', f"{state} 'it''s' ;\n", once),
+                ('a number', f'{state} 0', once),
+                ('a negative decimal number', f'{state} -1.5', once),
+                ('true', f'{state} true', once),
+                ('FALSE', f'{state} FALSE', once),
+                ('quoted names and lower-case words',
+                 'alter table "studio_encounter" alter column "billing_state" set default \'none\'', once),
+                ('two statements as a list',
+                 [f"{state} 'none'", "ALTER TABLE studio_job ALTER COLUMN tier SET DEFAULT 'x';"],
+                 'SQL that only sets column defaults (2 statement(s))')):
+            with self.subTest(label):
+                found = sql_verdict(NOT_NULL_COLUMN, f'migrations.RunSQL(sql={sql!r})')
+                self.assertEqual(found, {'safe': True, 'why': [SQL_DEFAULT, said]})
+
+
 class InstallMdSaysTests(unittest.TestCase):
     """Round 3 of lane RL: ops/INSTALL.md says what the installer does, read with its white space folded (the doc-test
     style of test_install_coding and test_install_bluegreen)."""
@@ -1073,6 +1146,17 @@ class InstallMdSaysTests(unittest.TestCase):
         for phrase in ("So is an assignment expression anywhere in the file: in one operation's argument, `(AddField := "
                        "migrations.RemoveField)` makes the next `AddField(...)` a `RemoveField`",):
             self.assertIn(phrase, self.said)
+
+    def test_the_migration_gate_credits_sql_with_one_literal_default_a_statement(self):
+        # round 5, RL-r5-1-1: "SQL that only sets column defaults" was read from a statement's first words, and SQL
+        # running more statements, a second action or a NULL default read safe
+        for phrase in ("SQL each statement of which is exactly one `ALTER TABLE ... ALTER COLUMN ... SET DEFAULT` of a "
+                       "literal - a quoted string (a quote in it doubled, no backslash or semicolon; optionally cast, "
+                       "as `'{}'::jsonb`), a number, `true` or `false` - with at most one closing semicolon",
+                       "PostgreSQL runs every statement of a `RunSQL` string and every action of one `ALTER TABLE`, "
+                       "and a NULL default is none for a NOT NULL column"):
+            self.assertIn(phrase, self.said)
+        self.assertNotIn('SQL that only sets column defaults', self.said)
 
 
 if __name__ == '__main__':
