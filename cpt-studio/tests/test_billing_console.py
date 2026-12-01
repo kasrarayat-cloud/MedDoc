@@ -282,20 +282,22 @@ class AccountTests(ConsoleCase):
                       'closed practice.', self.page())
 
     def test_the_page_says_where_who_asked_reaches_the_practice(self):
-        # round 1, BS-r1-1-4: who asked is never in the practice's Billing view or its CSV, but the practice's audit
-        # trail - which its export carries at the end of its contract (studio.record_bundle's audit rows) - holds every
-        # billing act's Requested by, as it holds release 1's operator acts'; never the operator's name. So the page may
-        # not promise the practice never sees who asked, and says where it does
+        # round 1, BS-r1-1-4: who asked is never in the practice's Billing view or its CSV. Round 1 of the integration's
+        # refutation, INT-r1-2-0 and INT-r1-5-0 (PLAN R4-15 "never shown to the practice", CONTRACT M "console only",
+        # R4-19 5 with D509 10): nor in the audit rows of its end-of-contract export (studio.record_bundle's), which had
+        # held every billing act's Requested by - so the page now says the practice never sees who asked, anywhere,
+        # while the operators' own record keeps it (D509 8)
         self.act('bonus', **bonus_form())
+        self.assertTrue(models.AuditEvent.objects.filter(event='billing.bonus_given',
+                                                         data__requested_by='Grace Mbeki, by phone').exists())
         trail = [row for row in record_bundle._audit_trail(self.ws) if row['event'] == 'billing.bonus_given']
-        self.assertEqual([(row['data'].get('requested_by'), row['by']) for row in trail],
-                         [('Grace Mbeki, by phone', 'CPT Studio')])
+        self.assertEqual([(row['data'].get('requested_by'), row['by']) for row in trail], [(None, 'CPT Studio')])
         self.assertNotIn('Grace Mbeki', self.owner_client.get('/api/billing').content.decode())
         self.assertNotIn('Grace Mbeki', self.owner_client.get('/api/billing/activity.csv').content.decode())
         page = self.page()
-        self.assertNotIn('never sees who asked', page)
-        self.assertIn("Who asked is not shown there, but it is recorded in the practice's audit trail, which the "
-                      'practice receives with its data at the end of its contract.', page)
+        self.assertNotIn("recorded in the practice's audit trail", page)
+        self.assertIn('Who asked is never shown to the practice, there or in the data it receives at the end of its '
+                      "contract, which names each act CPT Studio's and leaves out a credit limit's reason too.", page)
 
     def test_the_page_says_what_of_each_act_the_practice_reads(self):
         # round 2, BS-r2-0-1 (K22): the practice reads a bonus and a refund with their reason (CONTRACT J2: the reason's

@@ -28,7 +28,7 @@
   <form class="stack" method="post" action="{{ reverse.action }}">{% csrf_token %}<input type="hidden" name="nonce" value="{{ reverse.nonce }}"><input type="hidden" name="reverses" value="{{ reverse.entry }}">
     <label>Reason<select name="reason" required><option value="">Choose a reason</option>{% for key, label in reverse.reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
     <label>Requested by<input type="text" name="requested_by" required maxlength="120"><span class="hint">Who at the practice asked, or a ticket number - never patient details</span></label>
-    <p class="muted">The practice sees the reversal in its account activity, with its reason in plain words, never with your name or who asked; who asked is recorded in its audit trail.</p>
+    <p class="muted">The practice sees the reversal in its account activity, with its reason in plain words, never with your name or who asked, there or in the data it receives at the end of its contract; who asked is kept for operators.</p>
     <div class="actions"><button class="danger" type="submit">Reverse the {{ reverse.what }}</button><a href="/ops/billing/{{ workspace.pk }}">Cancel</a></div>
   </form>{% endif %}
 </section>{% endif %}
@@ -69,7 +69,7 @@
 
 <section class="card" aria-labelledby="help-title">
   <h2 id="help-title">{% if closed %}What can still be recorded{% else %}Help the practice{% endif %}</h2>
-  <p class="muted">Each act needs your security key within five minutes and who at the practice asked - their name or a ticket number, never patient details; a bonus, a refund and a credit limit also need a reason from their list, and a payment how it was received. The practice sees each act in its own account activity as CPT Studio's, never with your name - a bonus with its reason and its note, a refund with its reason, a payment with how it was received and its reference, and a credit limit with its new limit but not its reason. Who asked is not shown there, but it is recorded in the practice's audit trail, which the practice receives with its data at the end of its contract.</p>
+  <p class="muted">Each act needs your security key within five minutes and who at the practice asked - their name or a ticket number, never patient details; a bonus, a refund and a credit limit also need a reason from their list, and a payment how it was received. The practice sees each act in its own account activity as CPT Studio's, never with your name - a bonus with its reason and its note, a refund with its reason, a payment with how it was received and its reference, and a credit limit with its new limit but not its reason. Who asked is never shown to the practice, there or in the data it receives at the end of its contract, which names each act CPT Studio's and leaves out a credit limit's reason too.</p>
   <p class="muted">A recorded payment or bonus is reversed from its entry in the account activity below ("Reverse"): a payment entered in error or returned unpaid, a bonus entered in error. The form shows what the reversal will do before it is sent.</p>
   <div class="grid-2">
     {% if owes_nothing %}<p class="muted">It owes nothing, so no payment can be recorded for it.</p>{% else %}<form class="stack" method="post" action="/ops/billing/{{ workspace.pk }}/payment">{% csrf_token %}<input type="hidden" name="nonce" value="{{ nonces.payment }}">

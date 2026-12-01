@@ -24,13 +24,13 @@ release 3 had no such address), reading and recording nothing, and both fragment
 
 Every act: POST, the console's CSRF check, studio.second_factor.requires_recent_second_factor() (the key within five
 minutes; the step-up redirect, the form not sent again), "Requested by" (studio.console's rule: at most 120 characters;
-never in the practice's Billing view or its CSV, but in its audit trail, which its end-of-contract export carries: round
-1, BS-r1-1-4), a reason from its fixed list for a bonus, a refund and a credit limit (a payment's is how it was
-received; a change of method has none - CONTRACT P2 gives none, nor does the design), and a guard against the form sent
-again. For a payment, a bonus and a credit limit that guard is the form's nonce, which lane BC's writer keys its row by
-(CONTRACT section M: nonce:<uuid>): a nonce that already has a row is refused here as "already sent" and writes nothing
-- judged under the account's lock, the lock lane BC's writer takes first, so a form sent again while the first send is
-still in flight waits for its commit and is refused too (round 2, BS-r2-1-1).
+never in the practice's Billing view or its CSV, nor in the audit rows of its end-of-contract export: round 1,
+BS-r1-1-4, and the integration's round 1, INT-r1-2-0), a reason from its fixed list for a bonus, a refund and a credit
+limit (a payment's is how it was received; a change of method has none - CONTRACT P2 gives none, nor does the design),
+and a guard against the form sent again. For a payment, a bonus and a credit limit that guard is the form's nonce, which
+lane BC's writer keys its row by (CONTRACT section M: nonce:<uuid>): a nonce that already has a row is refused here as
+"already sent" and writes nothing - judged under the account's lock, the lock lane BC's writer takes first, so a form
+sent again while the first send is still in flight waits for its commit and is refused too (round 2, BS-r2-1-1).
 A refund's nonce is read for its form only: CONTRACT M keys a refund by its charge (refund:<entry>), never by the nonce,
 so a refund is once per charge (lane BC's 'refunded'; round 1, BS-r1-1-0), and a refund lane BC answers as a replay of
 the charge's earlier one is answered 'refunded' too (round 3, BS-r3-1-1). A change of method carries the number of

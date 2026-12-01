@@ -25,6 +25,7 @@ import tempfile
 import threading
 import uuid
 from datetime import date
+from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
@@ -34,7 +35,7 @@ from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from studio import billing, billing_api, billing_console, console, disposal, models, request_meta
+from studio import billing, billing_api, billing_console, console, disposal, models, record_bundle, request_meta
 from tests.support import coding as f
 from tests.support import operator as ops
 from tests.support import rounds as r
@@ -1232,6 +1233,37 @@ class ConsoleReversalTests(ConsoleReversalCase):
                  *billing.REVERSAL_REASONS.values()]
         self.assertEqual([(text, hit['id']) for text in words for hit in sc.scan_text(text, context, 'json')
                           if hit['severity'] == 'hard'], [])
+
+    def test_the_practices_export_names_no_operator_and_carries_no_requested_by_or_limit_reason(self):
+        # round 1, INT-r1-2-0 and INT-r1-5-0 (PLAN R4-15, R4-19 5 with D509 10, CONTRACT J2 and M): the end-of-contract
+        # export's audit rows read an operator's billing act as CPT Studio's - an operator who also holds a membership
+        # included - without its Requested by, and a credit limit's without its reason; the operators' own record keeps
+        # all of it (D509 8), and a member's own act still names the member
+        models.Membership.objects.create(user=self.operator, workspace=self.ws, role=models.Membership.VIEWER)
+        billing.request_funds(self.account, amount_cents=4000, by=self.owner, client_key=uuid.uuid4())  # a member's
+        payment = self.pay(4000)
+        self.assertBack(self.act('payment', reverses=str(payment.pk), reason='returned_unpaid',
+                                 requested_by='Ops Maria Lopez per bank NSF notice 77', nonce=str(uuid.uuid4())),
+                        'done', 'payment_reversed')
+        self.assertBack(self.act('credit-limit', use='own', limit='0.00', reason='late_payments',
+                                 requested_by='Ticket 5521', nonce=str(uuid.uuid4())), 'done', 'credit_limit')
+        kept = models.AuditEvent.objects.get(event='billing.payment_reversed').data['requested_by']
+        self.assertEqual(kept, 'Ops Maria Lopez per bank NSF notice 77')
+        with tempfile.TemporaryDirectory() as parent:
+            out = Path(parent) / 'export'
+            record_bundle.export_practice(self.ws, str(out))
+            audit_csv = (out / 'audit.csv').read_text(encoding='utf-8')
+            trail = json.loads((out / 'manifest.json').read_text(encoding='utf-8'))['audit_trail']
+        rows = {row['event']: (row['by'], row['data']) for row in trail if row['event'].startswith('billing.')}
+        self.assertEqual(rows['billing.funds_requested'][0], self.owner.label())  # a member's own act, named
+        for event in ('billing.payment_recorded', 'billing.payment_reversed', 'billing.credit_limit_changed'):
+            self.assertEqual(rows[event][0], 'CPT Studio', event)
+            self.assertNotIn('requested_by', rows[event][1], event)
+        self.assertEqual(rows['billing.payment_reversed'][1]['reason'], 'returned_unpaid')  # the practice reads it
+        self.assertNotIn('reason', rows['billing.credit_limit_changed'][1])
+        for never in ('Maria Lopez', 'Grace Mbeki', 'Ticket 5521', 'late_payments', self.operator.label()):
+            self.assertNotIn(never, audit_csv)
+            self.assertNotIn(never, json.dumps(trail))
 
     def test_a_reversed_payments_request_reads_unanswered_to_the_practice_and_the_console_again(self):
         request = billing.request_funds(self.account, amount_cents=4000, by=self.owner, client_key=uuid.uuid4())

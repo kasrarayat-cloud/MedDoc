@@ -333,14 +333,25 @@ def _csv(rows, fields) -> bytes:
 
 def _audit_trail(workspace) -> list:
     """The practice's audit trail as the app names people: a member of the practice by their label, anyone else (a
-    platform operator) as CPT Studio (customer.OPERATOR), as the document's activity does."""
+    platform operator) as CPT Studio (customer.OPERATOR), as the document's activity does. Release 4: an operator's
+    billing act - its data holds Requested by, which every operator money act carries and no member's or system act
+    does - reads as CPT Studio's, whoever holds a membership, without its Requested by (console only: PLAN R4-15,
+    CONTRACT M, R4-19 5 with the owner's D509 10) and, a credit limit's, without its reason, which is written for the
+    operator (J2) - round 1 of the integration's refutation, INT-r1-2-0 and INT-r1-5-0. The stored rows keep all of it
+    for the operators (D509 8); release 1's operator.* acts keep theirs (C3; lane BS's NEEDS 22)."""
     members = set(models.Membership.objects.filter(workspace_id=workspace.pk).values_list('user_id', flat=True))
     rows = models.AuditEvent.objects.filter(workspace_id=workspace.pk).select_related('actor').order_by(
         'created_at', 'pk')
-    return [{'at': customer.iso(row.created_at), 'event': row.event,
-             'document': str(row.encounter_id) if row.encounter_id else None,
-             'by': row.actor.label() if row.actor_id in members else customer.OPERATOR,
-             'data': row.data if isinstance(row.data, dict) else {}} for row in rows]
+    trail = []
+    for row in rows:
+        data = row.data if isinstance(row.data, dict) else {}
+        by = row.actor.label() if row.actor_id in members else customer.OPERATOR
+        if row.event.startswith('billing.') and 'requested_by' in data:
+            hidden = ('requested_by', 'reason') if row.event == 'billing.credit_limit_changed' else ('requested_by',)
+            data, by = {key: value for key, value in data.items() if key not in hidden}, customer.OPERATOR
+        trail.append({'at': customer.iso(row.created_at), 'event': row.event,
+                      'document': str(row.encounter_id) if row.encounter_id else None, 'by': by, 'data': data})
+    return trail
 
 
 def export_practice(workspace, folder, *, now=None) -> dict:
