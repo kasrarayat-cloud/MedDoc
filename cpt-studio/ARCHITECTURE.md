@@ -232,8 +232,9 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds, and CPT Studio's
   sentence says why where the check agreed. And one dispute, one hold (D-R32-6; the same rounds, their diagnosis
   sections read exactly, no diagnosis review unplaced): a ready line held only by a disagreement that changes none of
-  its `correct_*` fields and whose pointers differ only by diagnoses the same check disputes (the primaries equal, or
-  the reader's disputed) is ready again - a disputed diagnosis counts only while a person must still decide it
+  its `correct_*` fields and whose pointers differ only by leaving out or adding diagnoses the same check disputes (the
+  rest in the same order, the check's list not empty, the primaries equal or the reader's a disputed one the check
+  leaves out) is ready again - a disputed diagnosis counts only while a person must still decide it
   (`needs_review`, and a decision can be recorded on it; refutation round 1), so it stays with a person, and the line's
   second check keeps the disagreement as written. A review that names no line, an unknown line, or a line with another code
   is kept for the operator, shown to the customer as a note on the encounter with its reason, and sends every line it

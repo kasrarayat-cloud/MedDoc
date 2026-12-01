@@ -82,10 +82,12 @@ only holds; pointers are not read here (guideline-5 carries a pointer dispute in
 Release 3.2, fix 6 (D-R32-6; FIX-PLAN.json fix 6), the same rounds only, and only when their diagnosis sections read
 exactly and no diagnosis review is unplaced: one dispute, one hold. A code line the reader listed ready, held only by
 the reviews that belong to it, is ready again when each of them is an exact agreement (_exact) or a carried
-disagreement (_carried) - one that changes no correct_* field and whose pointers differ from the reader's only by the
-diagnoses the same check disputes (_disputed: a D line one of whose reviews is not an exact agreement, and every E
-line, each only while the round holds it for a person - needs_review, and a decision can be recorded on it: refutation
-round 1, L-r1-0-0), the primaries equal or the reader's itself disputed - at least one carried. It never releases a hold from
+disagreement (_carried) - one that changes no correct_* field and whose pointers differ from the reader's only by
+leaving out, or adding, diagnoses the same check disputes (_disputed: a D line one of whose reviews is not an exact
+agreement, and every E line, each only while the round holds it for a person - needs_review, and a decision can be
+recorded on it: refutation round 1, L-r1-0-0; a disputed line both lists name explains no difference in their order,
+L-r1-0-1), the check's list naming at least one line (L-r1-0-3), the primaries equal or the reader's a disputed line
+the check leaves out - at least one carried. It never releases a hold from
 D-R32-1, an unmatched or unplaced review or unread sections, and never readies a line the reader did not list ready;
 the second check, the pointers and the questions stay as written, and the disputed diagnosis stays with a person.
 
@@ -1399,13 +1401,16 @@ def _disputed(found: _CombinedDiagnoses) -> set:
 
 
 def _carried(review: dict, item: object, rows: list, disputed: set) -> bool:
-    """Whether a code line's review is a carried disagreement (release 3.2, D-R32-6): its verdict is exactly disagree;
-    it writes all four correct_* fields and none is contrary to the line (_said); both pointer lists - the reader's
-    diagnosis_pointers on the line (``item``, as written) and the review's correct_diagnosis_pointers - are written,
-    every pointer of each names a D or E line of ``rows`` (resolve_pointers), and the two lists differ; with the
-    ``disputed`` lines removed from both, what remains of the two is equal, in order; and the primaries (each list's
-    first) are equal, or the reader's primary is itself disputed. Plumbing only: it compares what Fable wrote with what
-    Fable wrote (D358)."""
+    """Whether a code line's review is a carried disagreement (release 3.2, D-R32-6 as amended by refutation round 1):
+    its verdict is exactly disagree; it writes all four correct_* fields and none is contrary to the line (_said); both
+    pointer lists - the reader's diagnosis_pointers on the line (``item``, as written) and the review's
+    correct_diagnosis_pointers - are written, every pointer of each names a D or E line of ``rows`` (resolve_pointers),
+    and the two lists differ; with the ``disputed`` lines that only one of the two names removed from both, what remains
+    of the two is equal, in order - a disputed line both name, in whatever places, explains no difference between them:
+    its own dispute carries its code, not the line's primary or sequence (L-r1-0-1); the check's list names at least
+    one line - an empty one says no listed diagnosis supports the code, a signal against the line itself (L-r1-0-3);
+    and the primaries (each list's first) are equal, or the reader's primary is a disputed line the check's list leaves
+    out. Plumbing only: it compares what Fable wrote with what Fable wrote (D358)."""
     said = review.get('said') or {}
     if review['verdict'] != DISAGREE or any(said.get(field) is not True for field in STATED):
         return False
@@ -1416,10 +1421,11 @@ def _carried(review: dict, item: object, rows: list, disputed: set) -> bool:
     if any(label is None for _pointer, label in mine + theirs):
         return False
     mine, theirs = [label for _pointer, label in mine], [label for _pointer, label in theirs]
+    disputed = disputed & (set(mine) ^ set(theirs))  # a dispute explains a pointer only where one list leaves it out
     if mine == theirs or [label for label in mine if label not in disputed] != [
             label for label in theirs if label not in disputed]:
         return False
-    return bool(mine) and ((bool(theirs) and mine[0] == theirs[0]) or mine[0] in disputed)
+    return bool(mine) and bool(theirs) and (mine[0] == theirs[0] or mine[0] in disputed)
 
 
 def _held(listed: object, found: list[dict]) -> bool:

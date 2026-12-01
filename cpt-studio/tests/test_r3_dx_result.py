@@ -1633,6 +1633,17 @@ class OneDisputeOneHoldTests(SimpleTestCase):
                 combined = dispute(check_pointers=check_pointers, dx_reviews=dx_reviews, missed_diagnoses=missed)
                 self.assertEqual(combined['codes'][0]['status'], 'ready')
 
+    def test_a_disputed_line_one_list_leaves_out_is_carried_wherever_it_stands(self):
+        # the controls of D-R32-6 as amended (refutation round 1, L-r1-0-1): a disputed line only one list names - left
+        # out by the check, or added by it - is carried wherever it stands, the rest equal in order
+        three = [f.diagnosis('K63.5'), f.diagnosis('K57.30'), f.diagnosis('Z12.11')]
+        dx_reviews = [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30', 'disagree'), f.dx_review('D3', 'Z12.11')]
+        for reader_pointers, check_pointers in ((('D1', 'D2', 'D3'), ('D1', 'D3')), (('D1', 'D3'), ('D1', 'D2', 'D3'))):
+            with self.subTest(reader=reader_pointers, check=check_pointers):
+                found = rows_by_line(dispute(reader_pointers=reader_pointers, check_pointers=check_pointers,
+                                             diagnoses=three, dx_reviews=dx_reviews))
+                self.assertEqual((found['L1']['status'], found['D2']['status']), ('ready', 'needs_review'))
+
     def test_a_diagnosis_disputed_by_an_agreeing_review_that_states_another_code_carries_the_line(self):
         # "disputed" is D-R32-1's exact agreement, not the verdict alone: D2's one review says agree but writes another
         # correct_code, so D-R32-1 holds D2 - the dispute's one hold - and L1, whose only dispute is D2, is ready
@@ -1658,6 +1669,7 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
     def test_every_hold_it_does_not_carry_stays(self):
         agreed = [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30')]
         base = r.review('L1', verdict='disagree', reason='Diverticulosis is not stated.')
+        three = [f.diagnosis('K63.5'), f.diagnosis('K57.30'), f.diagnosis('Z12.11')]
         cases = {
             'a primary swapped between two agreed diagnoses': dict(check_pointers=('D2', 'D1'), dx_reviews=agreed),
             'a pointer dropped from an agreed diagnosis': dict(check_pointers=('D1',), dx_reviews=agreed),
@@ -1709,6 +1721,29 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
                 dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'ABCDEFGHIJ', 'disagree')]),
             'an added diagnosis no decision can hold': dict(
                 reader_pointers=('D1',), check_pointers=('D1', 'E1'), missed_diagnoses=[f.diagnosis('ABCDEFGHIJ')]),
+            # a disputed line both lists name explains no difference in their order - its own dispute carries its
+            # code, not the line's primary or sequence - and an empty pointer list of the check's says no listed
+            # diagnosis supports the code (D-R32-6 as amended by refutation round 1, L-r1-0-1 and L-r1-0-3)
+            'a primary swapped, the first diagnosis disputed for its code': dict(
+                check_pointers=('D2', 'D1'),
+                dx_reviews=[f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4'), f.dx_review('D2', 'K57.30')]),
+            'a primary swapped, the first diagnosis held for its status': dict(
+                check_pointers=('D2', 'D1'),
+                dx_reviews=[f.dx_review('D1', 'K63.5', status='needs_answer'), f.dx_review('D2', 'K57.30')]),
+            'a disputed primary moved last': dict(
+                reader_pointers=('D3', 'D1', 'D2'), check_pointers=('D1', 'D2', 'D3'), diagnoses=three,
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30'),
+                            f.dx_review('D3', 'Z12.11', 'disagree', correct_code='Z12.12')]),
+            'a disputed secondary moved': dict(
+                reader_pointers=('D1', 'D2', 'D3'), check_pointers=('D1', 'D3', 'D2'), diagnoses=three,
+                dx_reviews=[f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30', 'disagree'),
+                            f.dx_review('D3', 'Z12.11')]),
+            'an empty pointer list written by the check': dict(
+                check_pointers=(), reader_pointers=('D1',), diagnoses=[f.diagnosis('K63.5')],
+                dx_reviews=[f.dx_review('D1', 'K63.5', 'disagree')]),
+            'an empty pointer list, both reader pointers disputed': dict(
+                check_pointers=(), dx_reviews=[f.dx_review('D1', 'K63.5', 'disagree'),
+                                               f.dx_review('D2', 'K57.30', 'disagree')]),
             'a line the reader listed needs_answer': dict(listed='needs_answer'),
             'a line the reader listed not_supported': dict(listed='not_supported'),
             'ICD-10 off': dict(icd10=False)}
