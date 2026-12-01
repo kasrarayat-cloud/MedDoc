@@ -68,6 +68,17 @@ unmatched review can only send lines to a human, never make one ready, and the c
 customer reads its reason as a note on the encounter (unmatched_reviews, studio.customer). Every missed code is a line of
 its own, ``needs_review``. The problems are the reader's documentation_problems.
 
+Release 3.2, fix 1 (D-R32-1; FIX-PLAN.json fix 1), only in a round coded with ICD-10 on (``diagnoses``; with ICD-10 off
+none of it runs, D-X-41): the rule also reads what each review that belongs to a line states - its correct_code,
+correct_units, correct_modifiers and correct_status (a diagnosis review's correct_code and correct_status), each read
+losslessly as the line's own field is read, absent, null or blank stating nothing (_said) - and the round's questions.
+A ready line the rule above keeps goes to needs_review when a review of it states another value, or a question of the
+round names it (_Questions.names); a not_supported line it keeps goes to needs_review when a review gives correct_status
+ready or needs_answer and no other code, one read then supporting that very code (_held); needs_answer lines and the
+missed lines are as before. When every review agrees, the second check shows the first that states another value; and a
+line held while every review of it agrees carries CPT Studio's sentence, HELD_WHILE_AGREEING, under 'studio_reason'. It
+only holds; pointers are not read here (guideline-5 carries a pointer dispute in the verdict).
+
 Questions (FIX-SPEC 3; D370, D372: each question is written once, with an id, and lines refer to it). The round's
 questions are the reader's top-level questions in their order, then the checker's, then each line's own questions - its
 "question" (today's shape) and the question objects in its question_ids - when the text is not listed yet (the reader's
@@ -131,7 +142,9 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   that belong to it (naming its line and its code, read dotted, case and white space aside) all say exactly agree (at
   least one) and no diagnosis review is unplaced; otherwise needs_review, both reasons kept. A diagnosis review that
   belongs to no D line - it names none, or another code, or cannot be read - is unplaced and reaches every D and E line,
-  never a code line; a code review never reaches a D or E line (D-X-52). Every missed diagnosis is needs_review;
+  never a code line; a code review never reaches a D or E line (D-X-52). Every missed diagnosis is needs_review. Release
+  3.2 (D-R32-1): a D line is held, or moved from not_supported, on its reviews' correct_code and correct_status and on the
+  round's questions exactly as a code line is;
 - pointers are kept exactly as written: an L row's diagnosis_pointers the reader's, an M row's the checker's, each only
   when written, and beside them on an L row's second check, as its diagnosis_pointers, the shown review's
   correct_diagnosis_pointers (D-F-32). A pointer names the D or E line whose label it is (resolve_pointers); one naming
@@ -294,6 +307,14 @@ _SECTIONS_NEEDING_END = (DX_MARK, DX_REVIEW_MARK, DX_MISSED_MARK)
 # status there (the lead's D-X-134, _unread_status) included: the sentence says what could not be read, never that the
 # line needs a person
 SECTIONS_UNREAD = "The reply's diagnosis sections could not be read exactly."
+# Release 3.2, fix 1 (D-R32-1; FIX-PLAN.json fix 1): what a review states of the line it belongs to, read only in a round
+# coded with ICD-10 on - a code review's four correct_* fields, a diagnosis review's two (_said) - and CPT Studio's own
+# reason, under 'studio_reason' on a line D-R32-1 holds while every review of it says exactly agree, which the page shows
+# as the line's second check in place of "agrees" (studio.customer.check_json)
+STATED = ('correct_code', 'correct_units', 'correct_modifiers', 'correct_status')
+DX_STATED = ('correct_code', 'correct_status')
+HELD_WHILE_AGREEING = ("The second check's agreement does not settle this code: it listed another status, code, units "
+                       "or modifiers for it, or a question in this review concerns it, so this code needs your review.")
 
 
 # The CPT book's marks before a code: "+" an add-on, "#" a resequenced code, at most one of each, in either order.
@@ -517,8 +538,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     """{'codes', 'questions', 'problems'} of a round from the two parsed results (module docstring). With ``diagnoses``
     (a round coded with ICD-10 on, release 3, R3-7): also 'diagnoses' - the D rows, then the E rows -, each code row's
     pointers as written, questions over code and diagnosis lines alike, and the JSON text of every diagnosis item that
-    cannot be read after the documentation problems. The code lines' combination is release 2's either way: a diagnosis
-    review never reaches a code line, nor a code review a diagnosis line (D-X-52).
+    cannot be read after the documentation problems. The code lines' combination is release 2's either way, but for
+    release 3.2's D-R32-1 with ``diagnoses`` (module docstring: a line held, or moved from not_supported, for what a
+    review of it states or a question naming it): a diagnosis review never reaches a code line, nor a code review a
+    diagnosis line (D-X-52).
 
     ``sections_read`` (D-X-83): whether the round's diagnosis sections could be read exactly - studio.jobs passes
     diagnosis_sections_read of the round's two messages - and ``reader_read`` whether the reader's own answer could
@@ -541,6 +564,8 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
             review['pointers'] = item['correct_diagnosis_pointers']
         label, hits = _placement(review, by_label, every)
         if label is not None:
+            if diagnoses:  # release 3.2 (D-R32-1): what it states of its line, beside its verdict
+                review['said'] = _said(item, by_label[label], STATED)
             matched[label].append(review)
         elif hits:
             for hit in hits & reached.keys():
@@ -548,12 +573,16 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
         else:
             unplaced += 1
         about.append((review, [label] if label is not None else [row['line'] for row in every if row['line'] in hits]))
-    rows, shown = [], []
+    rows, shown, held = [], [], set()
     for line in lines:
         found = matched[line['line']]
         agrees = bool(found) and all(review['verdict'] == AGREE for review in found)
-        status = line['listed_status'] if agrees and not reached[line['line']] and not unplaced else NEEDS_REVIEW
-        shown.append(_shown_review(found, agrees))
+        kept = agrees and not reached[line['line']] and not unplaced
+        status = line['listed_status'] if kept else NEEDS_REVIEW
+        if diagnoses and kept and _held(line['listed_status'], found):  # release 3.2 (D-R32-1 (a), (b))
+            status = NEEDS_REVIEW
+            held.add(line['line'])
+        shown.append(_shown_review(found, agrees, contrary=diagnoses))
         rows.append({**_stored(line), 'status': status, 'listed_by': 'reader',
                      'second_check': {**_second_check(shown[-1], agrees), 'reviews': len(found),
                                       'unmatched': reached[line['line']], 'unplaced': unplaced}})
@@ -572,6 +601,7 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
         rows, every, shown = rows + found_dx.rows, every + found_dx.lines, shown + found_dx.shown
         about, matched = about + found_dx.about, {**matched, **found_dx.matched}
         problems = problems + found_dx.problems
+        held |= found_dx.held
     questions = _questions(reader, checker, rows, every, about, matched)
     for row, line, review in zip(rows, every, shown):  # what each line shows as its question (module docstring)
         row['question'] = _question_text(questions.texts(line['asked'], line['named']))
@@ -579,6 +609,13 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
             row['second_check']['question'] = _question_text(questions.texts(review['asked'], review['named']))
     out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
     if diagnoses:
+        for row in rows:  # release 3.2 (D-R32-1 (a)): a ready line a question of the round names goes to a person
+            if row['status'] == READY and row['listed_by'] == 'reader' and questions.names(row['line']):
+                row['status'] = NEEDS_REVIEW
+                held.add(row['line'])
+        for row in rows:  # and every line D-R32-1 holds, its reviews all agreeing, carries CPT Studio's sentence (e)
+            if row['line'] in held and row['listed_by'] == 'reader' and row['status'] == NEEDS_REVIEW:
+                row['studio_reason'] = HELD_WHILE_AGREEING
         if not sections_read:  # D-X-83 as D-X-134 refines it: what no exact read confirms goes to a person
             for row in found_dx.rows:
                 row.update(status=_unread_status(row, reader_read), studio_reason=SECTIONS_UNREAD)
@@ -853,6 +890,7 @@ class _CombinedDiagnoses(NamedTuple):
     about: list  # (each diagnosis review that can be read, the lines a question it names by id is about)
     matched: dict  # D label -> the diagnosis reviews that belong to it
     problems: list  # the JSON text of every diagnosis item that cannot be read
+    held: set  # release 3.2 (D-R32-1 (a), (b)): the D lines held for what a review of them states
 
 
 def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
@@ -875,14 +913,18 @@ def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
         if label is None:
             unplaced += 1
         else:
+            review['said'] = _said(item, by_label[label], DX_STATED, diagnosis=True)  # release 3.2 (D-R32-1)
             matched[label].append(review)
         about.append((review, [label] if label is not None else []))
-    rows, shown = [], []
+    rows, shown, held = [], [], set()
     for line in lines:
         found = matched[line['line']]
         agrees = bool(found) and all(review['verdict'] == AGREE for review in found)
         keeps = agrees and not unplaced and line['listed_status'] in READER_STATUSES
-        shown.append(_shown_review(found, agrees))
+        if keeps and _held(line['listed_status'], found):  # release 3.2 (D-R32-1 (a), (b))
+            keeps = False
+            held.add(line['line'])
+        shown.append(_shown_review(found, agrees, contrary=True))
         rows.append({**_stored(line), 'status': line['listed_status'] if keeps else NEEDS_REVIEW, 'listed_by': 'reader',
                      'second_check': {**_dx_second_check(shown[-1], agrees), 'reviews': len(found),
                                       'unplaced': unplaced}})
@@ -890,7 +932,7 @@ def _combined_diagnoses(reader: dict, checker: dict) -> _CombinedDiagnoses:
         rows.append({**_stored(line), 'status': NEEDS_REVIEW, 'listed_by': 'checker', 'second_check': None})
         shown.append(None)
     return _CombinedDiagnoses(rows, lines + missed, shown, about, matched,
-                              problems + review_problems + missed_problems)
+                              problems + review_problems + missed_problems, held)
 
 
 def _unread_status(row: dict, reader_read: bool) -> str:
@@ -1046,7 +1088,7 @@ def _line(item: object, role: str, label: str, statuses: tuple) -> dict:
 # what a line or a review carries for the combination only; 'pointers' - a review's correct_diagnosis_pointers as
 # written - is set only when diagnoses are read (release 3), and stored on its line's second check as its
 # diagnosis_pointers (combine), never here
-_UNSTORED = ('asked', 'refs', 'named', 'pointers')
+_UNSTORED = ('asked', 'refs', 'named', 'pointers', 'said')
 
 
 def _stored(line: dict) -> dict:
@@ -1101,16 +1143,104 @@ def _review(item: object) -> dict:
             'asked': asked, 'refs': refs}
 
 
-def _shown_review(found: list[dict], agrees: bool) -> Optional[dict]:
+def _shown_review(found: list[dict], agrees: bool, contrary: bool = False) -> Optional[dict]:
     """The review the second check of a reader line shows: None when no review belongs to it; with more than one, the
     first that disagrees exactly, else the first whose verdict is neither agree nor disagree (no clear verdict), else -
-    when all agree - the first."""
+    when all agree - the first. Release 3.2 (D-R32-1 (d)): with ``contrary`` (a round coded with ICD-10 on), when all
+    agree, the first that states a field contrary to the line (_said), else the first - so the second check of a line
+    held for what a review states shows that review."""
     if not found:
         return None
     if agrees:
-        return found[0]
+        return next((review for review in found if _contrary(review.get('said'))), found[0]) if contrary else found[0]
     return next((review for review in found if review['verdict'] == DISAGREE), None) or next(
-        review for review in found if review['verdict'] != AGREE)
+        (review for review in found if review['verdict'] != AGREE), found[0])
+
+
+def _said(item: dict, line: dict, fields: tuple, diagnosis: bool = False) -> dict:
+    """What the review ``item`` (as written) states of the ``line`` it belongs to (as read), for each of ``fields``
+    (release 3.2, D-R32-1): True when it states the line's own value, False when it states another, None when it states
+    nothing - the field is absent, null or blank (a string of white space). A value is read losslessly as the line's
+    own field is read: correct_code as the code it names (a string, or an integer read as its decimal string; the CPT
+    book's marks set aside, or with ``diagnosis`` read dotted; letter case and surrounding white space aside),
+    correct_units as a whole number (an integer of zero or more, or a string of digits only), correct_modifiers as a
+    multiset (string items with letter case and surrounding white space aside, integer items as their decimal strings,
+    blank items removed; a line whose modifiers were not given has none), correct_status exactly; a value in any other
+    shape states another value, so it can only hold. Pointers are not among the fields (guideline-5 carries a pointer
+    dispute in the verdict). Plumbing only: it compares what Fable wrote with what Fable wrote, and reads no meaning
+    (D358)."""
+    out = {}
+    for field in fields:
+        value = item.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            out[field] = None
+        elif field == 'correct_code':
+            out[field] = _said_code(value, diagnosis) == _key(line['code'])
+        elif field == 'correct_units':
+            units = _said_units(value)
+            out[field] = units is not None and units == line.get('units')
+        elif field == 'correct_modifiers':
+            modifiers = _said_modifiers(value)
+            out[field] = modifiers is not None and modifiers == _said_modifiers(line.get('modifiers') or [])
+        else:
+            out[field] = value == line.get('listed_status')
+    return out
+
+
+def _said_code(value: object, diagnosis: bool) -> Optional[str]:
+    """A correct_code as _said compares it with a line's code (as compared, _key), or None when it names no code."""
+    if type(value) is int:
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    code = diagnosis_code(value.strip()) if diagnosis else _written_code(value.strip())
+    return _key(code) if isinstance(code, str) else None
+
+
+def _said_units(value: object) -> Optional[int]:
+    """A correct_units as a whole number - an integer of zero or more, or a string of digits only - else None."""
+    if type(value) is int:
+        return value if value >= 0 else None
+    if isinstance(value, str) and _DIGITS.fullmatch(value):
+        try:
+            return int(value)
+        except ValueError:  # more digits than an integer may be read from
+            return None
+    return None
+
+
+def _said_modifiers(value: object) -> Optional[list]:
+    """Modifiers as a multiset (a sorted list), each item with letter case and surrounding white space aside, an integer
+    item as its decimal string, blank items removed; None when ``value`` is no list or holds an item of another shape."""
+    if not isinstance(value, list):
+        return None
+    out = []
+    for item in value:
+        if type(item) is int:
+            item = str(item)
+        if not isinstance(item, str):
+            return None
+        if item.strip():
+            out.append(item.strip().casefold())
+    return sorted(out)
+
+
+def _contrary(said: Optional[dict]) -> bool:
+    """Whether a review states a field contrary to its line (_said; nothing read, nothing stated)."""
+    return any(value is False for value in (said or {}).values())
+
+
+def _held(listed: object, found: list[dict]) -> bool:
+    """Release 3.2 (D-R32-1 (a), (b)), for a line release 2's rule keeps - every review that belongs to it says exactly
+    agree: whether it goes to a person for what a review of it states. A ready line does when a review states a field
+    contrary to it (a); a not_supported line when a review gives correct_status ready or needs_answer and no correct_code
+    contrary to it - one read then supports that very code (b); a needs_answer line never (c)."""
+    if listed == READY:
+        return any(_contrary(review.get('said')) for review in found)
+    if listed == NOT_SUPPORTED:
+        return any(review.get('correct_status') in (READY, NEEDS_ANSWER) and (review.get('said') or {}).get(
+            'correct_code') is not False for review in found)
+    return False
 
 
 def _second_check(shown: Optional[dict], agrees: bool) -> dict:

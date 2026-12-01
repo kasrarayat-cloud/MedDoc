@@ -386,6 +386,22 @@ release3_pins=(
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_an_answers_round_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_retry_is_told_the_release_in_force
   tests.test_r3_dx_release.LaterRoundsAreToldTests.test_a_date_corrected_with_the_answers_chooses_the_next_round_s_release
+  # release 3.2, the accuracy plan's logic fixes (D-R32-1, D-R32-5, D-R32-6; D-X-42): each fix's failing-first tests,
+  # mirrors and census, run by id so none leaves the gate by vanishing, a rename or a skip. Fix 1 (D-R32-1): Fable's own
+  # hold signals reach the line in a round coded with ICD-10 on, and the ICD-10-on leg's one declared difference
+  tests.test_r3_dx_result.HoldSignalTests.test_an_agreeing_review_stating_another_field_holds_a_ready_line
+  tests.test_r3_dx_result.HoldSignalTests.test_a_question_naming_a_ready_line_holds_it
+  tests.test_r3_dx_result.HoldSignalTests.test_a_ready_diagnosis_line_holds_on_the_same_signals
+  tests.test_r3_dx_result.HoldSignalTests.test_a_not_supported_line_an_agreeing_review_supports_goes_to_a_person
+  tests.test_r3_dx_result.HoldSignalTests.test_two_agreeing_reviews_one_contrary_show_the_contrary_one
+  tests.test_r3_dx_result.HoldSignalTests.test_a_modifier_on_a_line_whose_modifiers_were_not_given_holds_it
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_contrary_code_alone_never_moves_a_not_supported_line
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_an_equivalent_or_unwritten_field_keeps_a_ready_line_ready
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_needs_answer_m_and_e_lines_are_untouched
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_question_naming_only_another_line_leaves_a_ready_line_ready
+  tests.test_r3_dx_result.HoldSignalMirrorTests.test_a_pointer_only_difference_under_agree_keeps_a_ready_line
+  tests.test_r3_dx_result.HoldSignalCensusTests.test_a_line_moves_exactly_where_the_rule_says
+  tests.test_r3_dx_result.HeldCheckOnThePageTests.test_the_held_line_shows_cpt_studio_s_sentence_in_place_of_agrees
 )
 require_release3_pins() {  # <log>
   local pinned

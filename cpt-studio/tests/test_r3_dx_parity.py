@@ -17,6 +17,7 @@ rule must leave alone ("Diagnosis: polyp", "End-stage", headings, rules, fences,
 polyp", "Review of systems"). The suite-wide corpus - every
 answer the whole test suite routes through the reader - is harvested once after the hold (lane C's AFTER-HOLD.md) and
 its count of differences recorded; this module is the gate that stays. Synthetic text only."""
+import copy
 import itertools
 
 from django.test import SimpleTestCase
@@ -151,6 +152,71 @@ MAY_END = {'REVIEW D1 K63.5', *MARKER_LED, 'Line 2 45380', 'REVIEW L0 43239', 'R
            'REVIEW L4 43251'}
 
 
+# Release 3.2 (D-R32-1; FIX-PLAN.json fix 1): the ICD-10-on leg's one declared difference in the combination, written
+# out here from the ruling over release 2's own output - never by calling the code it checks: a code line release 2
+# keeps ready goes to a person when a question of the round names it (release 2's own question rows say which lines
+# each names) or a review that belongs to it states another correct_code, correct_units, correct_modifiers or
+# correct_status; a not_supported line release 2 keeps goes to a person when a review of it gives correct_status ready
+# or needs_answer and no other code; each such line carries CPT Studio's sentence. The lines it moves are held to a
+# fixed set (MAY_HOLD), so a wider rule shows on the corpus's own lines; the ICD-10-off leg stays release 2's exactly.
+def _stated(item, line):
+    """The fields a review ``item`` (as written) states other than ``line`` (a stored row), read as D-R32-1 reads them,
+    for the corpus's shapes: a value absent, null or blank states nothing."""
+    other = []
+    for field in ('correct_code', 'correct_units', 'correct_modifiers', 'correct_status'):
+        value = item.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+        if field == 'correct_code':
+            same = isinstance(value, str) and value.strip().lstrip('+#').upper() == line['code']
+        elif field == 'correct_units':
+            same = (value if type(value) is int else int(value) if isinstance(value, str) and value.isdigit()
+                    else None) == line['units']
+        elif field == 'correct_modifiers':
+            def read(items):
+                return sorted(str(item).strip().casefold() for item in items or () if str(item).strip())
+            same = isinstance(value, list) and read(value) == read(line['modifiers'])
+        else:
+            same = value == line['listed_status']
+        if not same:
+            other.append(field)
+    return other
+
+
+def held_by_fix_1(expected, checker):
+    """(release 2's combined ``expected`` with D-R32-1 applied to its code lines, the lines it moved)."""
+    out = copy.deepcopy(expected)
+    named = {line for question in expected['questions'] for line in question['lines']}
+    moved = []
+    for row in out['codes']:
+        if row['listed_by'] != 'reader' or row['status'] != row['listed_status']:
+            continue  # release 2 already sends it to a person, or it is a missed code
+        reviews = [item for item in checker.get('reviews') or ()
+                   if isinstance(item.get('line'), str) and item['line'].strip().upper() == row['line']
+                   and item['code'].strip().lstrip('+#').upper() == row['code']]
+        if row['status'] == 'ready':
+            contrary = [item for item in reviews if _stated(item, row)]
+            if row['line'] not in named and not contrary:
+                continue
+            # the second check shows the first review stating another field: in this corpus the first that belongs
+            assert not contrary or contrary[0] is reviews[0], row['line']
+        elif row['status'] == 'not_supported':
+            if not any(item.get('correct_status') in ('ready', 'needs_answer') and 'correct_code' not in _stated(item, row)
+                       for item in reviews):
+                continue
+        else:
+            continue
+        row.update(status='needs_review', studio_reason=result.HELD_WHILE_AGREEING)
+        moved.append(row['line'])
+    return out, moved
+
+
+# the only lines of the corpus D-R32-1 moves (case, line): READER_IDS' L1 names its own questions (Q1, and Q2 written
+# inline), so with ICD-10 on it goes to a person wherever release 2 keeps it ready - beside the one checker that agrees
+# with it exactly and places nothing elsewhere, in each builder's answers
+MAY_HOLD = {(f'READER_IDS x coding_job.CHECKER ({builder})', 'L1') for builder in ('coding', 'rounds', 'crafted')}
+
+
 def corpus():
     """[(name, reader message, checker message)]: every reader crossed with every checker, sent as each builder writes
     it and in the crafted sections."""
@@ -169,6 +235,7 @@ class ReplayParityTests(SimpleTestCase):
     def test_every_answer_without_a_diagnosis_section_reads_as_release_2_reads_it(self):
         old = release2.module('result')
         cases, filed_under_lines, rewritten, untouched, differs, taken = corpus(), 0, 0, 0, 0, set()
+        held = set()
         self.assertEqual(len(cases), len(READERS) * len(CHECKERS) * 3)
         for name, reader_message, checker_message in cases:
             with self.subTest(case=name):
@@ -179,7 +246,9 @@ class ReplayParityTests(SimpleTestCase):
                 self.assertEqual(result.combine(reader, checker), expected)
                 with_dx = result.combine(reader, checker, diagnoses=True)
                 self.assertEqual(with_dx.pop('diagnoses'), [])
-                self.assertEqual(with_dx, expected)
+                expected_dx, moved = held_by_fix_1(expected, checker)  # release 3.2: D-R32-1, the declared difference
+                self.assertEqual(with_dx, expected_dx)
+                held |= {(name, line) for line in moved}
                 cited = old.citations(reader_message, checker_message)
                 self.assertEqual(result.citations(reader_message, checker_message), cited)  # ICD-10 off: release 2's
                 reader_codes = result._line_codes(reader_message, 'reader', True)
@@ -225,6 +294,8 @@ class ReplayParityTests(SimpleTestCase):
         self.assertGreater(differs, 0)
         # and every MARKER_LED line was met and taken (D-X-83), so the fixed set holds no line the rule never saw
         self.assertEqual(taken & set(MARKER_LED), set(MARKER_LED))
+        # release 3.2 (D-R32-1): the declared difference moved exactly the fixed set's lines, in each builder's answers
+        self.assertEqual(held, MAY_HOLD)
 
     def test_the_comparison_sees_a_difference_where_there_is_one(self):
         # control: an answer WITH a diagnosis section reads differently with ICD-10 on - its quote leaves the code line

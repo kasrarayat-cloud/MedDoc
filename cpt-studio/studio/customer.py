@@ -848,7 +848,9 @@ def check_json(row) -> dict:
     clear one; CPT Studio's sentence where it gave none, or for a line it added, with the status it gave it - and where a
     review could not be placed on a line (fable.result.combine), the sentence that says so, never that the line was not
     reviewed. Release 3: a diagnosis's second check may also count the reviews that reach it by naming another
-    diagnosis line ('reached', diagnosis_reach); a code line's never does."""
+    diagnosis line ('reached', diagnosis_reach); a code line's never does. Release 3.2 (D-R32-1 (e)): a line CPT
+    Studio held while every review of it agreed (fable.result.HELD_WHILE_AGREEING, its studio_reason) shows that
+    sentence and then the review's reason, with no verdict."""
     if row.get('listed_by') == 'checker':
         words = CHECK_STATUS_WORDS.get(row.get('listed_status'))
         return {'agrees': None, 'reason': ADDED_WITH_STATUS.format(status=words) if words else ADDED_BY_CHECK}
@@ -863,6 +865,10 @@ def check_json(row) -> dict:
     words = [_shown_or(check.get('reason'))]
     if agrees is False and check.get('verdict') != fable_result.DISAGREE:  # neither agree nor disagree, as written
         agrees, words = None, [UNCLEAR_VERDICT, *words]
+    elif agrees is True and row.get('studio_reason') == fable_result.HELD_WHILE_AGREEING:
+        # release 3.2 (D-R32-1 (e)): a line CPT Studio holds while its check agrees never shows "agrees" beside "Needs
+        # your review" - CPT Studio's sentence, then the review's own reason
+        agrees, words = None, [fable_result.HELD_WHILE_AGREEING, *words]
     words += [ALSO_UNMATCHED] * bool(unmatched) + [REACHED_CHECK] * bool(reached) + [ALSO_UNPLACED] * bool(unplaced)
     return {'agrees': agrees, 'reason': ' '.join(word for word in words if word) or None}
 

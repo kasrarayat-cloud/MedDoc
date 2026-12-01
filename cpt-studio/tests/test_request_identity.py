@@ -483,7 +483,15 @@ RELEASE_3_BLOBS = {
     # (lane CF repair, 2026-11-29: two docstrings of that repair made exact - diagnosis_sections_read's and
     # _unread_status's -, the code unchanged: its syntax tree without docstrings is 4f68eb72's; it was
     # 4f68eb726f85b844)
-    'studio/fable/result.py': 'ee723c060ca860c7aa04a1c25d88a85c4ae33a70',
+    # (release 3.2 fix 1, 2026-12-01: D-R32-1 - in a round coded with ICD-10 on, a ready line holds when a review of it
+    # states another correct_* field or a question of the round names it, a not_supported line goes to a person when an
+    # agreeing review supports that very code, CPT Studio's sentence where the check agreed; the reader's and the
+    # checker's requests are built before the combination and never read it, so no coder request's bytes move and no
+    # pin moves; the answer step's finder and answer checker are given each affected line's status and its second
+    # check's reason (answers._lines), so their requests move, by design, in a round whose askable question names a
+    # line D-R32-1 holds (needs_review where it was ready) - no pinned request is such a round; with ICD-10 off the
+    # combination is release 2's (tests/test_r3_dx_parity.py); it was ee723c060ca860c7)
+    'studio/fable/result.py': '6d89ed82af91ac3ac25aa00289751a0bd5be305d',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

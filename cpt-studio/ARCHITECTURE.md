@@ -225,7 +225,12 @@ beats every 30 s; a beat older than 120 s reads as processing paused on the page
   reader's codes in its order, then `M1`..`Mk`, the checker's additions - and the checker is given each line and names
   the line of every review. **Combination**, the only glue logic: a reader line keeps the reader's status only when the
   reviews naming that line and its code all say `agree` (at least one) and no other review names the line or its code;
-  otherwise `needs_review`, both reasons kept. A review that names no line, an unknown line, or a line with another code
+  otherwise `needs_review`, both reasons kept. Release 3.2 (D-R32-1), in a round coded with ICD-10 on only: a ready line
+  that rule keeps also goes to `needs_review` when a review of it states another `correct_code`, `correct_units`,
+  `correct_modifiers` or `correct_status` (read losslessly as the line's own field; absent, null or blank states nothing)
+  or a question of the round names it, and a `not_supported` line when an agreeing review gives `ready` or
+  `needs_answer` for that very code - Fable's own hold signals reaching the line; it only holds, and CPT Studio's
+  sentence says why where the check agreed. A review that names no line, an unknown line, or a line with another code
   is kept for the operator, shown to the customer as a note on the encounter with its reason, and sends every line it
   names, or whose code it carries, to `needs_review` - or every line of the round when it reaches none that way: the
   code never picks a line for it. A verdict that is neither exactly `agree` nor exactly `disagree` is no clear verdict,
