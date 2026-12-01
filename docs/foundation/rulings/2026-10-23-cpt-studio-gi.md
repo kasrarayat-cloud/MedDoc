@@ -7833,3 +7833,49 @@ request of a round coded with ICD-10 off; the answer step's texts; checker_instr
 the repair's, not the owner's words: the lead tells him of them with these findings before his second paid send, and
 any of them can be put back as a text change with its pins re-measured. A fourth refutation round over this repair's
 diff runs before the merge (AGENTS.md: the adversarial pass is mandatory on the clinical generation path).
+
+*Amended a fifth time 2026-12-01, by the lead's D507 (2026-12-01T11:36:06Z, after the instruction fixes' round-3
+repair; in /home/claude/cpt-studio-completion-20261106/gemini-migration/DECISIONS.md). Recorded by the fixes'
+link-sentence build agent for the lead, session 799ffbc5, before the change it governs. The words above are kept as
+written; this adds (f), which answers the fourth amendment's "Not built, needing the owner's words (finding
+I-r3-0-2)".*
+(f) A link a guideline requires the provider to document. Both DX texts gain one sentence, character for character
+the _LINK of /home/claude/cpt-acc120-20261130/INSTRUCTION-SENTENCES-R32-AMENDED.md
+(`062517aaa8e10e65c359c9bf7c71619a64c6377f0df6d93407a08e9d341e4311`, its section "After refutation round 3
+(wf_47251ddd-d0b) and D507"): "Where a guideline requires a documented link between two conditions, code the link
+only when the provider documents it; otherwise ask." (134 characters, 21 words by str.split; no code, digit or
+example.) It is one module constant of studio/fable/prompts.py, _LINK, read by READER_SYSTEM_DX and
+CHECKER_SYSTEM_DX immediately after fix 4's sentences (_DIAGNOSIS), one space between them - in the reader before
+the release in force, in the checker before its reasons to disagree - and by nothing else: neither of release 2's
+texts, nor any request of a round coded with ICD-10 off, holds it (D-X-41). Each DX text grows by 135 characters
+and 21 words (READER_SYSTEM_DX 8,342 -> 8,477 characters and 1,367 -> 1,388 words; CHECKER_SYSTEM_DX 9,962 ->
+10,097 and 1,638 -> 1,659); no word is taken away.
+Why (finding I-r3-0-2). With release 3's link rule out of both texts ((e)), no sentence named a link that a
+guideline requires the provider to document - the exception I.A.15 itself makes to its "with" presumption: the
+sepsis guideline for an acute organ dysfunction not clearly associated with the sepsis (I.C.1.d.1.a: no severe
+sepsis code unless severe sepsis or an associated acute organ dysfunction is documented, and a query to the provider
+when the association is unclear), and complications of care (I.B.16). The fourth amendment recorded the residual:
+for an ERCP report with sepsis secondary to cholangitis and an acute kidney injury nothing ties to it, both reads
+could take severe sepsis from the Index's "with organ dysfunction" with no question and no named reason to dispute
+it. With (f) both texts say to code such a link only when the provider documents it, and to ask otherwise.
+Narrowed against I.A.15. The sentence speaks only where a guideline requires the documented link. Where the
+classification presumes the link - its "with" convention (I.A.15: hypertension with chronic kidney disease,
+I.C.9.a.2; diabetes with a kidney complication; a disc disorder with radiculopathy) - no guideline requires it to be
+documented, so the sentence does not reach those pairs: they stay as (e) left them, coded as the classification
+links them and not asked about (fix 2's "Don't ask about what the code set or the national edits already settle";
+fix 4's sentences). Release 3's rule ("Code a complication or a cause-and-effect link only when the provider states
+the link; otherwise ask.") reached every link, which is why (e) took it out; (f) does not bring it back: neither text
+holds its "complication", "cause-and-effect" or "states the link".
+Provenance. The principle is the round-3 refutation's (finding I-r3-0-2: its verifier's candidate sentence, proposed
+for the owner by the round-3 repair in the fourth amendment); the lead decided the words (D507: the proposed
+sentence, unchanged) and told the owner. They are not words the owner approved before they were built: he may have
+the sentence taken out before his test (D507: "out before his test if he says so"). Taking it out is a text change
+like this one: its pins re-measured, the refutation's gate run again.
+So the fourth amendment's "Not built, needing the owner's words (finding I-r3-0-2)" and its "Until he approves
+words, the residual stands" no longer hold: the guard is built in the words the lead decided, and the owner is told.
+Unchanged: _ASK, _CLAIM and _DIAGNOSIS, character for character; release 2's texts and every request of a round
+coded with ICD-10 off; the answer step's texts; checker_instruction_dx. What moves with it: every ICD-10-on reader
+and checker request (re-measured twice), prompts.py's blob row, ops/eval/acceptance-r32.json's two DX hashes (the
+file still a draft), the texts' growth bound and the release-3 pins list. A final refutation over the combined fix -
+the merged fix branch's whole diff, this sentence among it (D507) - runs before the merge (AGENTS.md: the
+adversarial pass is mandatory on the clinical generation path).
