@@ -1417,19 +1417,30 @@ class HoldSignalTests(SimpleTestCase):
         # a diagnosis's question in a shape no question has) goes to a person, as the same reference on its review does
         # (L-r1-0-4). Nothing new is asked: a question the reader wrote with no id still names no line
         plain = 'Was the polyp retrieved?'
+        # a question naming no line holds every ready line (the merged fix's refutation round 1, F-r1-0-2), so beside
+        # one the line's own reference is not what holds it: the plain-text case shows only that the id names no such
+        # question. Where the round's question names D1, L1's own reference alone holds it, and the control below -
+        # the same round, L1 writing no reference - keeps L1 ready (round 2, F-r2-0-2 and F-r2-1-0: the case whose
+        # question the id does not carry asked about no line, so F-r1-0-2's rule held L1 there whatever its reference)
+        about_d1 = {'id': 'Q-1', 'question': plain, 'affects': ['D1']}
         cases = (('an id naming no question', {'question_ids': ['Q1']}, ()),
                  ('an id naming no question, the question written as plain text', {'question_ids': ['Q1']}, (plain,)),
-                 ('an id the question does not carry', {'question_ids': ['Q1']},
-                  ({'id': 'Q-1', 'question': plain, 'affects': []},)),
+                 ('an id the question does not carry', {'question_ids': ['Q1']}, (about_d1,)),
                  ('an integer id naming no question', {'question_ids': [7]}, ()),
                  ('an id written alone, not in a list', {'question_ids': 'Q1'}, ()),
-                 ('an item of question_ids naming nothing', {'question_ids': [{'text': plain}]}, ()))
+                 ('an item of question_ids naming nothing', {'question_ids': [{'text': plain}]}, ()),
+                 ('an item of question_ids naming nothing, the question naming D1', {'question_ids': [{'text': plain}]},
+                  (about_d1,)))
         for name, change, questions in cases:
             with self.subTest(line='L1', own=name):
                 on, off = both_modes(hold_reader([{**f.code('45385'), **change}], questions=questions),
                                      hold_checker([r.review('L1')]))
                 self.assert_held(on['codes'][0], off['codes'][0])
-                self.assertEqual([question['lines'] for question in on['questions']], [[]] * len(questions))
+                named = [question['affects'] if isinstance(question, dict) else [] for question in questions]
+                self.assertEqual([question['lines'] for question in on['questions']], named)
+        on, _off = both_modes(hold_reader([f.code('45385')], questions=(about_d1,)), hold_checker([r.review('L1')]))
+        self.assertEqual([question['lines'] for question in on['questions']], [['D1']])
+        self.assertEqual((on['codes'][0]['status'], on['codes'][0].get('studio_reason')), ('ready', None))
         for name, change in (('an id naming no question', {'question_ids': ['Q1']}),
                              ('an item of question_ids naming nothing', {'question_ids': [{'text': plain}]}),
                              ('a question in a shape no question has', {'question': 5})):
@@ -2136,6 +2147,16 @@ class OneDisputeOneHoldMirrorTests(SimpleTestCase):
             # and D-R32-6 as amended by refutation round 2, L-r2-0-0)
             "the line's own id naming no question": dict(line_fields={'question_ids': ['Q1']}),
             "the line's own item naming nothing": dict(line_fields={'question_ids': [{'text': 'Was it whole?'}]}),
+            # and so in a round whose one question names the disputed D2 - a question that alone releases L1
+            # (UnnamedQuestionHoldTests' control) - the line's own reference still keeps it (the merged fix's refutation
+            # round 2, F-r2-1-0: with every other case of the line's own reference asking nothing, a release that read
+            # those references only in a round that asks nothing passed)
+            "the line's own id naming no question, the round asking about D2": dict(
+                line_fields={'question_ids': ['Q1']},
+                questions=[{'id': 'Q-1', 'question': 'Was it whole?', 'affects': ['D2']}]),
+            "the line's own item naming nothing, the round asking about D2": dict(
+                line_fields={'question_ids': [{'text': 'Was it whole?'}]},
+                questions=[{'id': 'Q-1', 'question': 'Was it whole?', 'affects': ['D2']}]),
             'a line the reader listed needs_answer': dict(listed='needs_answer'),
             'a line the reader listed not_supported': dict(listed='not_supported'),
             'ICD-10 off': dict(icd10=False)}
