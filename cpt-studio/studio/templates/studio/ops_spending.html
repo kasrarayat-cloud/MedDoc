@@ -1,11 +1,14 @@
 {% extends "studio/ops_base.html" %}
 {% block title %}Spending{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><b>Spending</b>{% endblock %}
 {% block content %}
-<h1>Spending</h1>
-<p class="lead">What the coding review has cost, estimated from each finished coding run's recorded usage at the coding model's prices (the figures this console shows on every document). Amounts are US dollars, rounded to the cent. A run whose cost is not known yet is counted apart at the most it can cost, never as zero.</p>
+<div class="card-head"><h1>Spending</h1><a class="button secondary" href="/ops/spending/export.csv?range={{ range }}">Export CSV</a></div>
+<p class="lead">What the coding review has cost CPT Studio, estimated from each finished coding run's recorded usage at the coding model's prices (the figures this console shows on every document). Amounts are US dollars, rounded to the cent. A run whose cost is not known yet is counted apart at the most it can cost, never as zero. Read only. What practices pay is on <a href="/ops/billing">Billing</a>.</p>
+{# Release 4 (lane OP; R4-11): the range sets the first tile, the chart and By day; By workspace and By document are since the start. aria-current="true", so the menu's one "page" stays the menu's. #}
+<nav class="range" aria-label="Range">{% for key, label in ranges %}<a href="?range={{ key }}"{% if key == range %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 
 <div class="stats">
-  <div class="stat"><span class="value">${{ recent.cost_text }}</span><span class="label">Last {{ days_window }} days ({{ recent.runs }} run{{ recent.runs|pluralize }}{% if recent.unpriced %}; {{ recent.unpriced }} of them not priced, at most ${{ recent.worst_text }} more{% endif %})</span></div>
+  <div class="stat"><span class="value">${{ recent.cost_text }}</span><span class="label">{% if days_window %}Last {{ days_window }} days{% else %}Every day since the start{% endif %} ({{ recent.runs }} run{{ recent.runs|pluralize }} on {{ recent_documents }} document{{ recent_documents|pluralize }}{% if recent.unpriced %}; {{ recent.unpriced }} of them not priced, at most ${{ recent.worst_text }} more{% endif %})</span></div>
   <div class="stat"><span class="value">${{ total.cost_text }}</span><span class="label">Since the start ({{ total.runs }} run{{ total.runs|pluralize }}; exactly <span class="mono">{{ exact_total }}</span>)</span></div>
   <div class="stat"><span class="value">{{ total.unpriced }}</span><span class="label">Run{{ total.unpriced|pluralize }} whose cost is not known: still being sent, of unknown outcome, or not priceable{% if total.unpriced %} (at most ${{ total.worst_text }} reserved){% endif %}</span></div>
   <div class="stat"><span class="value">${{ ceiling }}</span><span class="label">The most one document may cost; {{ concurrent }} document{{ concurrent|pluralize }} coded at once</span></div>
@@ -13,7 +16,16 @@
 {% if other_runs %}<p class="muted">{{ other_runs }} earlier request{{ other_runs|pluralize }} from before the current coding review {% if other_runs == 1 %}is{% else %}are{% endif %} not counted here.</p>{% endif %}
 
 <h2>By day</h2>
-<p class="muted">The last {{ days_window }} days, by the day a run was sent (UTC). Days with no run are left out.</p>
+<p class="muted">{% if days_window %}The last {{ days_window }} days{% else %}Every day since the first run{% endif %}, by the day a run was sent (UTC). The chart draws each day's known cost; a day with a run not priced is drawn apart. The table leaves out days with no run.</p>
+{% if chart.bars %}
+<figure class="card chart" aria-labelledby="chart-title">
+  <figcaption id="chart-title" class="muted">Known cost by day, from {{ chart.first|date:"Y-m-d" }} to {{ chart.last|date:"Y-m-d" }}; the highest day ${{ chart.highest_text }}.</figcaption>
+  <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" preserveAspectRatio="none" role="img" aria-labelledby="chart-title">
+    <line class="base" x1="0" y1="{{ chart.height }}" x2="{{ chart.width }}" y2="{{ chart.height }}"></line>
+    {% for bar in chart.bars %}<rect class="bar{% if bar.unpriced %} unpriced{% endif %}" x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}"><title>{{ bar.day|date:"Y-m-d" }}: ${{ bar.cost_text }}, {{ bar.runs }} run{{ bar.runs|pluralize }}{% if bar.unpriced %}; {{ bar.unpriced }} not priced, at most ${{ bar.worst_text }} more{% endif %}</title></rect>{% endfor %}
+  </svg>
+</figure>
+{% endif %}
 <div class="table-card scroll">
 <table>
   <thead><tr><th>Day</th><th class="num">Runs</th><th class="num">Cost (USD, estimated)</th><th class="num">Not priced</th></tr></thead>
@@ -28,7 +40,22 @@
 </table>
 </div>
 
+<section class="card" aria-labelledby="upload-title">
+  <h2 id="upload-title">Cost of one upload</h2>
+  <p class="muted">Over {% if days_window %}the last {{ days_window }} days{% else %}every day since the start{% endif %}, from recorded runs only: a round's cost is the known cost of its runs sent in this range, and a round or a document with a run of unknown cost is left out. Each median is the middle value, never a total divided by a count. With ICD-10-CM on, one coding review reads the codes and the diagnoses in the same requests, so there is one cost per document: no ICD-10-CM share is split out.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>What</th><th class="num">Counted</th><th class="num">Lowest (USD)</th><th class="num">Median (USD)</th><th class="num">Highest (USD)</th></tr></thead>
+    <tbody>
+    {% for label, figure in upload_rows %}
+      <tr><td>{{ label }}</td><td class="num">{{ figure.count }}</td>{% if figure.count %}<td class="num mono">{{ figure.low }}</td><td class="num mono">{{ figure.median }}</td><td class="num mono">{{ figure.high }}</td>{% else %}<td class="muted" colspan="3">none in this range</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if upload.left_out or upload.documents_left_out %}<p class="muted">Left out for a run of unknown cost: {{ upload.left_out }} round{{ upload.left_out|pluralize }}, {{ upload.documents_left_out }} document{{ upload.documents_left_out|pluralize }}.</p>{% endif %}
+</section>
+
 <h2>By workspace</h2>
+<p class="muted">Since the start.</p>
 <div class="table-card scroll">
 <table>
   <thead><tr><th>Workspace</th><th>Specialty</th><th class="num">Documents</th><th class="num">Runs</th><th class="num">Cost (USD, estimated)</th><th class="num">Not priced</th></tr></thead>

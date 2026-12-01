@@ -1,8 +1,9 @@
 {% extends "studio/ops_base.html" %}
 {% block title %}Encounters{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><b>Encounters</b>{% endblock %}
 {% block content %}
 <h1>Encounters</h1>
-<p class="lead">Every workspace, most recently updated first ({{ rows|length }} of {{ total }} shown; at most {{ limit }}). Coding mode on this web process: <code>{{ mode }}</code> (the worker's own mode is the worker's).</p>
+<p class="lead">Every document of every open workspace, most recently updated first, by reference. Coding mode on this web process: <code>{{ mode }}</code> (the worker's own mode is the worker's).</p>
 
 <p class="muted"><a href="/ops/answers/holds">Answer holds</a>: hold the document search, withdraw the found answers used since a day, and list the documents resting on them.</p>
 {% if holds %}
@@ -21,7 +22,7 @@
 </table>
 </div>
 <form class="inline" method="post" action="/ops/holds/release">{% csrf_token %}
-  <label style="flex: 1 1 420px">Release note <textarea name="note" required maxlength="2000" placeholder="Why the hold may end: what was checked and fixed."></textarea></label>
+  <label class="grow">Release note <textarea name="note" required maxlength="2000" placeholder="Why the hold may end: what was checked and fixed."></textarea></label>
   <button type="submit">Release every standing hold</button>
 </form>
 </section>
@@ -41,9 +42,20 @@
 
 <h2>Encounters</h2>
 <p class="muted">Each document is named by its short reference, never its title or file name: its page opens on its metadata, and its content opens with a reason.{% if closed %} The documents of {{ closed }} closed workspace{{ closed|pluralize }} are left out.{% endif %}</p>
+{# Release 4 (lane OP): searched by reference only, narrowed by an open practice and a state; the record names what was chosen, never the characters typed (studio.operator.list_filters). #}
+<form class="search-bar" method="get" action="/ops/" role="search">
+  <label class="wide">Reference <span class="hint">The first characters of a document's reference, as the lists show it. Nothing else is searched.</span>
+    <input type="search" name="q" value="{{ choices.reference }}" maxlength="36" autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+  <label>Workspace
+    <select name="workspace"><option value="">Every open workspace</option>{% for item in workspaces %}<option value="{{ item.pk }}"{% if choices.workspace and item.pk == choices.workspace.pk %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>
+  <label>State
+    <select name="state"><option value="">Every state</option>{% for value, label in state_choices %}<option value="{{ value }}"{% if value == choices.state %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <button type="submit" class="secondary">Show</button>{% if searched %} <a class="button secondary" href="/ops/">Clear</a>{% endif %}
+</form>
+<p class="muted">{{ rows|length }} of {{ total }} shown{% if searched %} for this choice, of {{ every }} in every open workspace{% endif %}; at most {{ limit }} a page. The document total is what its current version has spent on coding requests: the known cost, and runs of unknown cost counted at their worst case, as the ${{ ceiling_text }} limit counts them.</p>
 <div class="table-card scroll">
 <table>
-  <thead><tr><th>Reference</th><th>Workspace</th><th>State</th><th class="num">Rounds</th><th>Latest round</th><th class="num">Latest round cost (USD)</th><th>Created</th><th>Updated</th></tr></thead>
+  <thead><tr><th>Reference</th><th>Workspace</th><th>State</th><th class="num">Rounds</th><th>Latest round</th><th class="num">Latest round cost (USD)</th><th class="num">Document total (USD)</th><th>Created</th><th>Updated</th></tr></thead>
   <tbody>
   {% for row in rows %}
     <tr>
@@ -53,13 +65,18 @@
       <td class="num">{{ row.encounter.rounds_count }}</td>
       <td>{% if row.latest %}#{{ row.latest.number }} {{ row.latest.trigger }} · {{ row.latest.state }}{% if row.latest.failure_kind %} · <span class="flag bad">{{ row.latest.failure_kind }}</span>{% endif %}{% else %}<span class="muted">none (earlier review)</span>{% endif %}</td>
       <td class="num mono">{{ row.cost|default:"" }}{% if row.unpriced %} <span class="flag warn">{{ row.unpriced }} with no known cost yet</span>{% endif %}</td>
+      <td class="num mono">{{ row.total.known_text }}{% if row.total.unpriced %} <span class="flag warn">+ up to {{ row.total.worst_text }}</span>{% endif %}<meter min="0" max="{{ row.total.meter_max }}" value="{{ row.total.meter }}" aria-label="Of the ${{ row.total.ceiling_text }} limit: ${{ row.total.counted_text }} counted">${{ row.total.counted_text }} of ${{ row.total.ceiling_text }}</meter></td>
       <td class="mono">{{ row.encounter.created_at|date:"Y-m-d H:i:s" }}</td>
       <td class="mono">{{ row.encounter.updated_at|date:"Y-m-d H:i:s" }}</td>
     </tr>
   {% empty %}
-    <tr><td colspan="8" class="muted">No encounters yet.</td></tr>
+    <tr><td colspan="9" class="muted">{% if searched %}No document matches this choice.{% else %}No encounters yet.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
+<div class="pager">
+  <span>{% if earlier or unreadable %}<a href="?{{ query }}">&larr; Newest</a>{% endif %}</span>
+  <span>{% if older %}<a href="?{% if query %}{{ query }}&amp;{% endif %}before={{ older|urlencode }}">Older &rarr;</a>{% endif %}</span>
 </div>
 {% endblock %}
