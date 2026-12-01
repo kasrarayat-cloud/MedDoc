@@ -1654,6 +1654,12 @@ class ConsoleReadsNoTitleTests(ConsoleReversalCase):
                 self.assertNotIn('canary QZ7', body)
                 for charge in charges:
                     self.assertIn(billing_console.short_reference(charge.encounter_id), body)
+        # and the export's later pages too (read_account reads every page; here two rows a page, so it reads several)
+        real = billing.ledger_page
+        with mock.patch.object(billing, 'ledger_page', lambda *args, **kwargs: real(*args, **{**kwargs, 'limit': 2})):
+            body, titles = self.captured(self.console, '/ops/billing/export.csv')
+        self.assertEqual(titles, [])
+        self.assertTrue(all(billing_console.short_reference(charge.encounter_id) in body for charge in charges))
         # the control: the practice's own page and CSV read every title, and show it
         for url in ('/api/billing', '/api/billing/activity.csv'):
             with self.subTest(url=url):

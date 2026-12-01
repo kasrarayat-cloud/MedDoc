@@ -89,7 +89,7 @@ ACTS = ('upload',) * 5 + ('done', 'done', 'fail', 'fail', 'stop', 'retry', 'retr
     'reverse', 'reverse', 'close', 'pay_owed')  # release 4's lane INT: R4-19's reversals, R4-20's close
 # round 1 of the integration's refutation: SPLIT_SEQUENCES more sequences, after the 32, whose acts add 'split' - a
 # reversal after a split refund (INT-r1-0-0) - so the 32 draw their acts as before
-SPLIT_SEQUENCES, SPLIT_ACTS = 8, ACTS + ('split',) * 2
+SPLIT_SEQUENCES, SPLIT_ACTS = 8, ACTS + ('split',) * 3
 START = datetime(2026, 11, 20, 12, tzinfo=UTC)  # every sequence's first moment
 REAL_NOW = timezone.now  # bound before any patch: the sequences' clock keeps real elapsed time, so their order holds
 
@@ -432,9 +432,10 @@ class PropertyTests(TestCase):
         return takes
 
     def split(self, account):
-        """Round 1 (INT-r1-0-0): a payment that leaves a bill owing less than the price of one of its charges, that
-        charge's refund - split, its bill's part off the bill and the rest into the balance - then the payment's
-        reversal, each act under its own oracles (the allocation's, the refund's split, the reversal's)."""
+        """Round 1 (INT-r1-0-0, INT-r1-1-1, INT-r1-1-3): a payment that leaves a bill owing less than the price of one of
+        its charges - or nothing at all - then, one time in two, that charge's refund - split, its bill's part off the
+        bill and the rest into the balance; or, the bill paid, all of it into the balance - then the payment's reversal,
+        each act under its own oracles (the allocation's, the refund's, the reversal's)."""
         if self.closed_at is not None or account is None:
             return
         rows = list(Ledger.objects.filter(account_id=account.pk))
@@ -446,7 +447,7 @@ class PropertyTests(TestCase):
             return
         charge = self.rng.choice(charges)
         period, price = charge.bill_period, -charge.amount_cents
-        left = self.rng.choice([cents for cents in (100, 300, 700) if cents < min(price, -owed[period])] or [100])
+        left = self.rng.choice([0] + [cents for cents in (100, 300, 700) if cents < min(price, -owed[period])])
         balance = sum(row.amount_cents for row in rows if not row.on_bill)
         before = sum(-total for other, total in owed.items() if total < 0 and (
             self.pause_day(account, other), other) < (self.pause_day(account, period), period))
@@ -456,11 +457,13 @@ class PropertyTests(TestCase):
         self.cents['paid'] += amount
         self.payments.append(payment)
         self.assertEqual(self.owed_by_rows(account)[period], -left, 'SPLIT: the payment leaves the bill owing left')
-        refund = billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
-        self.cents['refunded'] += price
-        self.assertEqual([(part.amount_cents, part.bill_period) for part in refund.parts],
-                         [(left, period), (price - left, None)], 'SPLIT: the refund is split')
-        self.seen['split refund'] += 1
+        if self.rng.random() < 0.5:
+            refund = billing.refund_document(account, entry=charge, reason='review_failed', **self.acts())
+            self.cents['refunded'] += price
+            self.assertEqual([(part.amount_cents, part.bill_period) for part in refund.parts],
+                             [(left, period), (price - left, None)] if left else [(price, None)],
+                             'SPLIT: the refund is split (or, the bill paid, all of it into the balance)')
+            self.seen['split refund' if left else 'refund of a paid bill into the balance'] += 1
         self.reverse(account, entry=payment)
 
     def close(self):
@@ -721,8 +724,11 @@ class PropertyTests(TestCase):
                             documents, mode = [], self.rng.choice(('record', 'enforce', 'enforce'))
                             self.thrifty, self.stay_monthly = self.rng.random() < 0.5, False
                             self.pay_when_owing = self.rng.random() < 0.5
-                            if self.rng.random() < 0.5:  # half start on a monthly bill, nothing paid yet
-                                self.thrifty, self.stay_monthly = True, self.rng.random() < 0.5
+                            # half start on a monthly bill, nothing paid yet - and every 'split' sequence, which
+                            # needs bills: it stays monthly and only 'split' pays, so its bills owe, close and come past
+                            # their pause days before a part payment of one is reversed
+                            if self.rng.random() < 0.5 or seed >= SEQUENCES:
+                                self.thrifty, self.stay_monthly = True, self.rng.random() < 0.5 or seed >= SEQUENCES
                                 billing.change_method(billing.account_for(self.ws, create=True), method='monthly',
                                                       by=self.owner)
                                 self.seen['started monthly'] += 1
@@ -756,6 +762,6 @@ class PropertyTests(TestCase):
                    'closed: payment refused', 'closed: payment recorded', 'closed: reversal',
                    # round 1 of the integration's refutation: a split refund's reversal taking a part on a bill back
                    # from the balance (INT-r1-0-0), and a bill a reversal reopened before its pause day (INT-r1-1-3)
-                   'split refund', 'reversal taken back from the balance',
+                   'split refund', 'refund of a paid bill into the balance', 'reversal taken back from the balance',
                    'reversal reopened a bill before its pause day'}
         self.assertEqual({key for key in reached if not self.seen[key]}, set(), dict(self.seen))
