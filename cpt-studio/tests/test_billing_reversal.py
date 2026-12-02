@@ -24,7 +24,7 @@ import re
 import tempfile
 import threading
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -303,6 +303,18 @@ class ReversalTests(ReversalCase):
 # --- R4-19 (D509, 9): no surprise pause ------------------------------------------------------------------------------
 
 class ReopenedBillTests(ReversalCase):
+    def october_part_paid(self, name):
+        """A new pay-as-you-go practice (round 2): October's $16 bill (two documents) closed on 1 November and $8 of it
+        paid on 10 November - so it still owes $8, and pauses uploads from its own 30 November. Answers the payment."""
+        self.practice(name)
+        with now_at(2026, 10, 10, 9):
+            for _ in range(2):
+                self.end(self.upload(), Round.DONE)
+        with now_at(2026, 11, 1, 0, 1):
+            billing.sweep()
+        with now_at(2026, 11, 10, 9):
+            return self.pay(800)
+
     def october_paid(self):
         """Pay as you go: October's $8 bill closed on 1 November and paid on 10 November."""
         with now_at(2026, 10, 1, 9):
@@ -469,6 +481,31 @@ class ReopenedBillTests(ReversalCase):
             self.assertEqual((billing.sweep()['bills_overdue'], self.figs().paused), (1, billing.BILL_OVERDUE))
             with self.assertRaises(billing.Refused):
                 billing.check_upload(self.membership())
+
+    def test_a_reversal_whose_clock_crosses_midnight_into_its_bills_pause_day_is_judged_on_its_rows_day(self):
+        # round 2 of the integration's refutation, INT-r2-1-2: the reversal judged "before the pause day" on one clock
+        # read and dated its rows from a later one. October owes $16.00, $8.00 of it paid; the part payment's reversal
+        # begins a millisecond before October's pause day (30 November) and its row is written on the day itself (a
+        # clock that moves a millisecond each read). Judged on its row's day, it moves no pause day - a pause the bill
+        # reached stands (C6) - never a row on its pause day marked reopens, nor fifteen more days
+        payment = self.october_part_paid('Synthetic reversal across midnight')
+        reads = []
+
+        def ticking():  # the first read a millisecond before midnight, each read a millisecond after the one before
+            reads.append(at(2026, 11, 29, 23, 59, 59) + timedelta(milliseconds=999 + len(reads)))
+            return reads[-1]
+
+        with mock.patch('django.utils.timezone.now', new=ticking):
+            reversal = self.reverse(payment, reason='returned_unpaid')
+        self.assertLess(reads[0], at(2026, 11, 30))  # the act began on the eve ...
+        self.assertEqual(reversal.created_at.date(), date(2026, 11, 30))  # ... and its row is dated the pause day
+        self.assertEqual((reversal.reopens, [row.pk for row in reversal.parts]), (False, [reversal.pk]))
+        self.assertEqual((Ledger.objects.filter(reverses__isnull=False).count(),
+                          len(self.events('billing.payment_reversed'))), (1, 1))  # no row of a judgement undone stays
+        with now_at(2026, 11, 30, 12):
+            bill, = billing.bills(self.account())
+            self.assertEqual((bill.amount_cents - bill.paid_cents, bill.state, bill.pauses_on, self.figs().paused),
+                             (1600, 'overdue', date(2026, 11, 30), billing.BILL_OVERDUE))
 
     def test_the_bill_named_and_paid_first_is_the_one_that_pauses_first(self):
         # round 1, INT-r1-1-2: October, paid on 10 November, is reopened on 20 December (its pause day moves to 4

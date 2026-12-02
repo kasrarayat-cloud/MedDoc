@@ -1394,15 +1394,24 @@ def _reverse(kind: str, account, *, entry, reason, requested_by, by, nonce) -> A
         # allowed for a closed practice too (R4-20): no closed check, and so no practice or encounter row lock. The
         # ledger is read under the account's lock: each part is taken back from where its money now is (_takes: round
         # 1, INT-r1-0-0 and INT-r1-1-1), and a take that makes its bill owe again before its pause day reopens it
-        # (_reopens, D509 9) - on the clock the rows' created_at reads
+        # (_reopens, D509 9) - judged on the day its rows' created_at reads: the rows are written in a savepoint, and
+        # one written on another day than the 'today' it was judged on (a midnight between the two clock reads) is
+        # rolled back and judged again (round 2 of the integration's refutation, INT-r2-1-2: a row dated its bill's
+        # pause day had been marked reopens, lifting a pause the bill had reached for fifteen days)
         groups = _ledger_groups(locked.pk)
         bills = {group['bill_period']: group for group in groups if group['on_bill']}
-        today = _utc(None).date()
-        written = [_write(locked, kind=kind, amount_cents=-take.amount_cents, on_bill=take.on_bill,
-                          bill_period=take.bill_period, reverses=take.part, reason=reason, requested_by=requested_by,
-                          reopens=_reopens(take, bills.get(take.bill_period), today),
-                          idem_key=key if not index else f'{key}:{index + 1}', actor=by)
-                   for index, take in enumerate(_takes(groups, _moved(locked.pk), rows, _repaid(locked.pk, rows)))]
+        takes = _takes(groups, _moved(locked.pk), rows, _repaid(locked.pk, rows))
+        while True:
+            today = _utc(None).date()
+            with transaction.atomic():
+                written = [_write(locked, kind=kind, amount_cents=-take.amount_cents, on_bill=take.on_bill,
+                                  bill_period=take.bill_period, reverses=take.part, reason=reason,
+                                  requested_by=requested_by, reopens=_reopens(take, bills.get(take.bill_period), today),
+                                  idem_key=key if not index else f'{key}:{index + 1}', actor=by)
+                           for index, take in enumerate(takes)]
+                if all(_utc(part.created_at).date() == today for part in written):
+                    break
+                transaction.set_rollback(True)  # back to the savepoint: no row of this attempt stays
         audit.record(locked.practice, REVERSED_EVENTS[kind], actor=by,
                      amount_cents=sum(part.amount_cents for part in written), reason=reason,
                      reverses=str(rows[0].pk), parts=len(written), requested_by=requested_by)
