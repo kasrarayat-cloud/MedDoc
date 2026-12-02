@@ -14,7 +14,10 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('dictation', '0004_print_name'),
-        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
+        # release 4's image gate reads every class value but operations as a literal (ops/install.py
+        # _unread_shape, round 4 of its lane RL): ('studio', '__first__') is exactly what
+        # migrations.swappable_dependency(settings.AUTH_USER_MODEL) gives, AUTH_USER_MODEL being 'studio.User'
+        ('studio', '__first__'),
     ]
 
     operations = [

@@ -702,14 +702,18 @@ class SweepHookTests(HookCase):
             order = []
             thread = mock.Mock()
             with self.subTest(options=options), \
-                    mock.patch.object(jobs, 'beat', side_effect=lambda **kw: order.append('beat')), \
+                    mock.patch.object(jobs, 'beat', side_effect=lambda **kw: order.append(
+                        f"beat:{kw['name']}" if kw.get('name') else 'beat')), \
                     mock.patch.object(jobs, 'start_heartbeat', side_effect=lambda stop, **kw: order.append('thread')
                                       or thread), \
                     mock.patch.object(jobs, 'mark_stale'), \
                     mock.patch.object(jobs, loop, side_effect=lambda stop, **kw: order.append(loop)), \
                     mock.patch.object(billing, 'worker_start', side_effect=lambda: order.append('billing')):
                 call_command('run_worker', stdout=io.StringIO(), **options)
-            self.assertEqual(order, ['beat', 'thread', 'billing', loop])
+            # Dictation Studio (the join of 2026-12-02, re-measured on the joined tree): --once then drains Dictation's
+            # queue, which beats its own WorkerBeat row (dictation.worker.drain, LOOP_BEAT); the process's beat,
+            # the heartbeat thread and billing's hook stay first, once each, before the coder's loop
+            self.assertEqual(order, ['beat', 'thread', 'billing', loop] + (['beat:dictation'] if loop == 'drain' else []))
 
 
 class ConsoleSlotTests(HookCase):

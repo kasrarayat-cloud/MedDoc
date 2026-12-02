@@ -81,7 +81,9 @@ class ArgumentTests(unittest.TestCase):
                 install.dictation_modes(SimpleNamespace(**{flag: mode}))
 
     def test_live_needs_its_own_authority_and_an_authority_needs_live(self):
-        app = ('--phase', 'app', '--coding-mode', 'disabled')
+        # release 4 (RL-r1-0-4): an app line names --billing, asked after every other refusal, so the refusals below
+        # are Dictation's own with or without it, and the line parsed whole names it
+        app = ('--phase', 'app', '--coding-mode', 'disabled', '--billing', 'off')
         self.assertIn('--speech-mode live needs --speech-authorization-ref', refused(*app, '--speech-mode', 'live'))
         self.assertIn('--note-mode live needs --note-authorization-ref', refused(*app, '--note-mode', 'live'))
         self.assertIn('--speech-mode live needs --speech-authorization-ref',

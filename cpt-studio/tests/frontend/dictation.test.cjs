@@ -1209,6 +1209,25 @@ test('each file is within its gate by node\'s gzip at level 9, read from the rec
   }
 });
 
+// --- release 4's look (the join of 2026-12-02) ---------------------------------------------------------------------------
+test("release 4's look: the theme chosen in CPT Studio (app.js's cookie) is the page's at load, and is only read", () => {
+  const named = /const THEME_COOKIE = '([^']+)';/.exec(fs.readFileSync(path.join(ROOT, 'studio', 'static', 'studio', 'app.js'), 'utf8'));
+  assert.ok(named, "app.js names its theme cookie");
+  assert.equal(D.THEME_COOKIE, named[1], 'the cookie app.js writes');
+  for (const [cookie, wanted] of [['cpt_theme=dark', 'dark'], ['cptstudio_csrf=synthetic; cpt_theme=light', 'light'],
+    ['cpt_theme=blue', undefined], ['', undefined], ['another_theme=dark', undefined]]) {
+    const root = { dataset: {} };
+    const page = { cookie, documentElement: root };
+    D.startTheme(page);
+    assert.equal(root.dataset.theme, wanted, cookie);
+    assert.equal(page.cookie, cookie, 'no cookie is written');
+  }
+  assert.doesNotThrow(() => D.startTheme(null));
+  assert.doesNotThrow(() => D.startTheme({ cookie: 'cpt_theme=dark' }));
+  assert.match(SOURCE, /function boot\(\) \{\n  const doc = env\.document\(\);\n  if \(!doc\) return;\n  startTheme\(doc\);\n/,
+    'boot reads it before anything is drawn');
+});
+
 // --- a small document: elements by selector, the boxes for the wipe -------------------------------------------------------
 function element(props = {}) {
   return { value: '', checked: false, type: 'text', tagName: 'INPUT', innerHTML: '', hidden: false, disabled: false, submitted: 0,

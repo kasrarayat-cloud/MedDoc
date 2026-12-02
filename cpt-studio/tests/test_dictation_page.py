@@ -14,11 +14,13 @@ Until lane A's dictation/urls.py routes the page, this module routes it the way 
 (``dictation_view(page.page)`` at ``dictation/``), ahead of the site's own URLconf; tests/test_route_coverage.py (lane A)
 holds the real route.
 """
+import re
+from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
 from django.http import Http404
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import include, path
 
 from dictation import access, page as dictation_page
@@ -150,6 +152,21 @@ class PageTests(TestCase):
         self.assertIn('Synthetic only', html)
         self.assertIn('Back to CPT Studio', html)
 
+    def test_the_page_wears_release_4s_brand(self):
+        # Release 4's look (the owner's design, D477), where release 4 restyled the shell: the QuillMD marks are CPT
+        # Studio's own symbols, byte for byte, with this studio's name beside them as CPT Studio's pages name theirs,
+        # and release 4's theme colour (the join of 2026-12-02)
+        html = self.signed_in(self.doctor).get('/dictation/').content.decode('utf-8')
+        index = (Path(settings.BASE_DIR) / 'studio' / 'templates' / 'studio' / 'index.html').read_text(encoding='utf-8')
+        marks = re.search(r'  <svg class="logo-defs".*?\n  </svg>\n', index, flags=re.S).group(0)
+        self.assertIn(marks, html)
+        self.assertIn('<span class="brand" role="img" aria-label="QuillMD Dictation Studio"><svg class="brand-mark" '
+                      'viewBox="0 0 120 120" aria-hidden="true"><use href="#logoMark"/></svg><svg class="brand-name" '
+                      'viewBox="0 0 302 120" aria-hidden="true"><use href="#logoName"/></svg><span class="brand-sep" '
+                      'aria-hidden="true"></span><span class="brand-product">Dictation Studio</span></span>', html)
+        self.assertIn('<meta name="theme-color" content="#183d35">', html)
+        self.assertIn('<span class="preview-badge"><span></span>Synthetic only</span>', html)
+
     def test_the_sidebar_link_is_shown_only_when_the_gate_would_admit_the_member(self):
         shell = self.signed_in(self.doctor).get('/').content.decode('utf-8')
         self.assertIn('<a href="/dictation/" id="dictationNav">', shell)
@@ -175,3 +192,35 @@ class PageTests(TestCase):
         request.method = 'GET'
         with self.assertRaises(Http404):
             dictation_page.page(request)
+
+
+class ReleaseFourTokensTests(SimpleTestCase):
+    """dictation.css's custom properties are release 4's own (studio/static/studio/styles.css), light and both dark
+    blocks, value for value, for every name the page reads; a dark block sets every name release 4's dark blocks set
+    (the join of 2026-12-02: the page follows release 4's look; the two studios cannot drift apart)."""
+
+    BLOCKS = {'light': r'(?:^|\n):root\{(.*?)\}',
+              'device': r'@media \(prefers-color-scheme:dark\)\{:root:not\(\[data-theme="light"\]\)\{(.*?)\}\}',
+              'switch': r'(?:^|\n):root\[data-theme="dark"\]\{(.*?)\}'}
+
+    def tokens(self, path):
+        text = path.read_text(encoding='utf-8')
+        found = {}
+        for name, pattern in self.BLOCKS.items():
+            match = re.search(pattern, text)
+            self.assertIsNotNone(match, f'{path.name}: no {name} block')
+            found[name] = dict(re.findall(r'(--[\w-]+):([^;]+)', match.group(1)))
+        return found
+
+    def test_the_page_s_tokens_are_release_4s(self):
+        base = Path(settings.BASE_DIR)
+        house = self.tokens(base / 'studio' / 'static' / 'studio' / 'styles.css')
+        page = self.tokens(base / 'dictation' / 'static' / 'dictation' / 'dictation.css')
+        self.assertGreaterEqual(len(page['light']), 25)
+        for block, values in page.items():
+            for name, value in values.items():
+                with self.subTest(block=block, name=name):
+                    self.assertEqual(value, house[block].get(name), 'a value release 4 does not give this name here')
+        for block in ('device', 'switch'):
+            self.assertEqual(set(page[block]), {name for name in house[block] if name in page['light']},
+                             f'the {block} dark block sets exactly the page\'s names release 4 darkens')

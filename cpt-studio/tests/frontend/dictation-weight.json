@@ -1,5 +1,5 @@
 {
-  "about": "Dictation Studio's static files and their size gates (DS-29; SPEC 3.2 'The files'): each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (whitenoise.compress.Compressor.compress_gzip, what collectstatic serves; tests/test_dictation_assets.py) and node's zlib at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate is never raised silently: a change here is a commit that says why. Release 3's static-weight gate covers app.js and styles.css only and is untouched.",
+  "about": "Dictation Studio's static files and their size gates (DS-29; SPEC 3.2 'The files'): each gate is the file's measured size plus 10%, by three instruments: its raw bytes, WhiteNoise's own gzip (whitenoise.compress.Compressor.compress_gzip, what collectstatic serves; tests/test_dictation_assets.py) and node's zlib at level 9 (tests/frontend/dictation.test.cjs). Both tests read this record, so the two gates cannot drift apart. A gate is never raised silently: a change here is a commit that says why. Release 3's static-weight gate covers app.js and styles.css only and is untouched. Moved in the open at the join onto main (2026-12-02, laneINT2): dictation.css re-measured and re-gated (6,423 to 10,076 bytes raw, 2,114 to 3,422 WhiteNoise gzip, 2,120 to 3,421 node gzip-9) because the page now wears release 4's look - release 4's custom properties, light and both dark blocks, and its brand, badge, buttons and fields; the two scripts keep their gates.",
   "files": {
     "dictation.js": {
       "measured": {
@@ -27,14 +27,14 @@
     },
     "dictation.css": {
       "measured": {
-        "raw": 6423,
-        "whitenoise_gzip": 2114,
-        "node_gzip9": 2120
+        "raw": 10076,
+        "whitenoise_gzip": 3422,
+        "node_gzip9": 3421
       },
       "gate": {
-        "raw": 7066,
-        "whitenoise_gzip": 2326,
-        "node_gzip9": 2332
+        "raw": 11084,
+        "whitenoise_gzip": 3765,
+        "node_gzip9": 3764
       }
     }
   }

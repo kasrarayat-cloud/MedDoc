@@ -17,7 +17,7 @@
 // Server text is escaped wherever it is drawn; nothing builds code from a string.
 
 const CLIENT_HEADER = 'X-CPT-Studio-Client';
-const CLIENT_VERSION = 'customer-2026-11-28';
+const CLIENT_VERSION = 'customer-2026-11-30';
 const POLL_HEADER = 'X-CPT-Poll';
 const ACTIVITY_URL = '/session/activity';
 const ACTIVITY_EVERY_MS = 60000;  // the activity ping goes at most once a minute
@@ -492,6 +492,17 @@ function readCookie(cookies, name) {
     }
   }
   return '';
+}
+
+// Release 4's look (the join of 2026-12-02): the theme a doctor chose in CPT Studio's top bar is the cookie app.js writes
+// (THEME_COOKIE there, light or dark). Read at load, it sets <html data-theme> as app.js does, so both studios show the
+// one choice; with none the page follows the device (dictation.css). Read only: this page has no switch and writes no
+// cookie.
+const THEME_COOKIE = 'cpt_theme';
+function startTheme(doc) {
+  const chosen = readCookie(doc?.cookie, THEME_COOKIE);
+  const root = doc?.documentElement;
+  if (root?.dataset && (chosen === 'light' || chosen === 'dark')) root.dataset.theme = chosen;
 }
 
 function csrfValue() {
@@ -2355,6 +2366,7 @@ function wire(doc) {
 function boot() {
   const doc = env.document();
   if (!doc) return;
+  startTheme(doc);
   page.shell = readShell(doc.body?.dataset);
   page.printName = page.shell.printName;
   wire(doc);
@@ -2377,7 +2389,7 @@ if (typeof module === 'object' && module.exports) {
     openDictation, showDictate, maybeArm, ensureStarted, talkDown, talkUp, finishDictation, sendFinish, discardDictation,
     confirmCounts, confirmWords, signGo, signNote, writeAgain, onClick, onChange, onKeyDown, onKeyUp, onVisibility, onSignOut, wire, boot, MICROPHONE,
     saveName, canArm, clearTyped, CANNOT_RECORD_TEXT,
-    durationText, TYPED_FIELDS,
+    durationText, TYPED_FIELDS, THEME_COOKIE, startTheme,
   };
 }
 if (typeof document !== 'undefined' && !(typeof module === 'object' && module.exports)) boot();
