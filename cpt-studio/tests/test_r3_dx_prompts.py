@@ -80,6 +80,11 @@
   guideline requires documented - I.A.15's second paragraph is itself such a guideline for two conditions the
   classification's relational terms do not link - not only I.A.15's exception; the "with" pairs the
   classification presumes stay unreached.
+- The link sentence as amended a seventh time (D-R32-T3, 2026-12-02: the lead's D511; the merged fix's round-1
+  findings F-r1-2-3 and F-r1-2-2), by deletion only: "; otherwise ask" out - a coding rule over that same reach that
+  asks nothing itself, the ask being fix 2's sentence's, released once the office has nothing to add; the checker's
+  ask that held a correct ready line, and the two opposite orders after "nothing to add", go with it
+  (LinkSentenceTests). Told to the owner, who may have it taken out.
 Synthetic text only; nothing reaches the network."""
 import ast
 import collections
@@ -431,16 +436,21 @@ DISAGREE = once(once(DISAGREE_R3, f'{MORE_SPECIFIC} ', ''), CHECKER_REASONS_END_
 # document (I.A.15's own exception to its "with" presumption: the sepsis guideline, complications of care), coded only
 # when the provider documents it; narrowed to that, so the "with" pairs stay as (e) left them and release 3's rule
 # (LINK_RULE) stays out. The round-3 reviewer's principle, in the words the lead decided, told to the owner, who may
-# have it taken out. LINK_D507 is that sentence as the fifth amendment wrote it; LINK is it as amended a sixth time
-# 2026-12-01 (the lead's D510; the merged fix's round-1 findings F-r1-0-1 and F-r1-2-0): " between two
+# have it taken out. LINK_D507 is that sentence as the fifth amendment wrote it; LINK_D510 is it as amended a sixth
+# time 2026-12-01 (the lead's D510; the merged fix's round-1 findings F-r1-0-1 and F-r1-2-0): " between two
 # conditions" deleted, nothing added - I.A.15's phrase did not reach the link I.B.16 requires the provider to
 # document, between a condition and the care or procedure. Its reach (F-r1-2-3): every link a guideline requires
 # documented, I.A.15's second paragraph among those guidelines - every link the classification does not
-# presume - and never the "with" pairs it presumes
+# presume - and never the "with" pairs it presumes. LINK is it as amended a seventh time 2026-12-02 (the lead's
+# D511; the merged fix's round-1 findings F-r1-2-3 and F-r1-2-2): "; otherwise ask" deleted, nothing added - a
+# coding rule over that same reach that asks nothing itself; the ask is fix 2's sentence's (ASK), which releases
+# the question once the office has nothing to add, so the checker's ask that held a correct ready line, and the two
+# opposite orders after "nothing to add", are gone
 LINK_D507 = ('Where a guideline requires a documented link between two conditions, code the link only when the '
              'provider documents it; otherwise ask.')
-LINK = ('Where a guideline requires a documented link, code the link only when the provider documents it; '
-        'otherwise ask.')
+LINK_D510 = ('Where a guideline requires a documented link, code the link only when the provider documents it; '
+             'otherwise ask.')
+LINK = 'Where a guideline requires a documented link, code the link only when the provider documents it.'
 # (and since the round-3 repair, D-R32-T3 amended a fourth time: the procedure-codes sentence without its payer clause;
 # and since the lead's D507, D-R32-T3 amended a fifth time: the link sentence right after the diagnosis sentences)
 READER_ICD_R32 = once(once(once(once(READER_ICD, SPECIFICITY, f'{DIAGNOSIS} {LINK}'), RELEASE_IN_FORCE,
@@ -562,8 +572,11 @@ CHECKER_SYSTEM_DX_R3_SHA256 = '12eab430153ac7d2f686ba4b6c4197b381599d2f1ec1462cc
 # sentences, D-R32-T3 as amended a fifth time, the lead's D507: the reader's 8,342 -> 8,477 characters and 1,367 ->
 # 1,388 words, the checker's 9,962 -> 10,097 and 1,638 -> 1,659; both re-measured 2026-12-01 when the link
 # sentence lost " between two conditions", D-R32-T3 as amended a sixth time, the lead's D510: the reader's 8,477
-# -> 8,454 characters and 1,388 -> 1,385 words, the checker's 10,097 -> 10,074 and 1,659 -> 1,656)
-GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8454, 1325, 1385), 'CHECKER_SYSTEM_DX': (9365, 10074, 1526, 1656)}
+# -> 8,454 characters and 1,388 -> 1,385 words, the checker's 10,097 -> 10,074 and 1,659 -> 1,656; both
+# re-measured 2026-12-02 when the link sentence lost "; otherwise ask", D-R32-T3 as amended a seventh time, the
+# lead's D511: the reader's 8,454 -> 8,439 characters and 1,385 -> 1,383 words, the checker's 10,074 -> 10,059 and
+# 1,656 -> 1,654)
+GROWTH_BOUND = {'READER_SYSTEM_DX': (8164, 8439, 1325, 1383), 'CHECKER_SYSTEM_DX': (9365, 10059, 1526, 1654)}
 # D-X-123's release-in-force sentence as release 3 sent it, and as fix 4 leaves it (D-R32-T2: the merged clause out)
 RELEASE_IN_FORCE_SENTENCES = (
     'Use the most specific code that release has for what the provider documents: an "other" or "unspecified" code '
@@ -1454,7 +1467,10 @@ class LinkSentenceTests(SimpleTestCase):
     " between two conditions", I.A.15's phrase, it reaches the link I.B.16 requires the provider to document,
     between a condition and the care or procedure, which those words left out; its reach (F-r1-2-3) is every link a
     guideline requires documented - I.A.15's second paragraph among those guidelines, so every link the
-    classification does not presume, not only I.A.15's exception - and never the "with" pairs it presumes."""
+    classification does not presume, not only I.A.15's exception - and never the "with" pairs it presumes. As
+    amended a seventh time (the lead's D511; the merged fix's round-1 findings F-r1-2-3 and F-r1-2-2), by deletion
+    only: without "; otherwise ask" it is a coding rule over that whole reach and asks nothing itself - the ask is
+    fix 2's sentence's, released once the office has nothing to add."""
     TEXTS = ('READER_SYSTEM_DX', 'CHECKER_SYSTEM_DX')
 
     def constant(self):
@@ -1469,11 +1485,38 @@ class LinkSentenceTests(SimpleTestCase):
         # D-R32-T3 (f), amended a sixth time (the lead's D510; the merged fix's round-1 findings F-r1-0-1 and
         # F-r1-2-0): "between two conditions", I.A.15's own phrase, left out the link I.B.16 requires the provider
         # to document, between a condition and the care or procedure; the three words are deleted and nothing is
-        # added - the fifth amendment's sentence with exactly those 23 characters out
+        # added - the fifth amendment's sentence with exactly those 23 characters out (LINK_D510). The seventh
+        # amendment (the lead's D511) deletes its ask only, so the sentence still opens on the link it names
         found = self.constant()
         self.assertNotIn('two conditions', found)
-        self.assertEqual(LINK_D507.replace(' between two conditions', '', 1), found)
-        self.assertEqual((len(LINK_D507) - len(found), len(found), len(found.split())), (23, 111, 18))
+        self.assertEqual(LINK_D507.replace(' between two conditions', '', 1), LINK_D510)
+        self.assertEqual((len(LINK_D507) - len(LINK_D510), len(LINK_D510), len(LINK_D510.split())), (23, 111, 18))
+        self.assertTrue(found.startswith('Where a guideline requires a documented link, code the link only when the '
+                                         'provider documents it'))
+
+    def test_it_asks_nothing_itself_its_ask_is_the_ask_sentence_s(self):
+        # D-R32-T3 (f), amended a seventh time (the lead's D511; the merged fix's round-1 findings F-r1-2-3 and
+        # F-r1-2-2): "; otherwise ask" is deleted and nothing is added - the sixth amendment's sentence with exactly
+        # those 15 characters out, a coding rule over the same reach. Its "otherwise ask" reached every link a
+        # guideline requires documented, in both DX texts: the checker's question held a correct ready line it named
+        # (D-R32-1 (a)), and the round after the office had nothing to add carried it beside fix 2's release. The ask
+        # is fix 2's sentence's alone, once in each DX text, which releases the question once the office has nothing
+        # to add
+        found = self.constant()
+        self.assertEqual(LINK_D510.replace('; otherwise ask.', '.', 1), found)
+        self.assertEqual((len(LINK_D510) - len(found), len(found), len(found.split())), (15, 96, 16))
+        for words in ('ask', 'otherwise', 'question', 'query'):
+            with self.subTest(words=words):
+                self.assertNotIn(words, found.lower())
+        for name in self.TEXTS + ('READER_SYSTEM', 'CHECKER_SYSTEM'):
+            with self.subTest(name=name):
+                self.assertNotIn('otherwise ask', getattr(prompts, name))
+        for name in self.TEXTS:
+            text = getattr(prompts, name)
+            with self.subTest(name=name):
+                self.assertEqual(text.count(prompts._ASK), 1)
+                self.assertEqual(text.count(f'{LINK} '), 1)
+        self.assertIn('Once the office has nothing to add, decide it yourself', prompts._ASK)  # the release, _ASK's
 
     def test_both_dx_texts_take_it_from_the_one_constant_and_no_copy(self):
         for name in self.TEXTS:

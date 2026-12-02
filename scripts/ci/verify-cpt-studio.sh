@@ -557,6 +557,10 @@ release3_pins=(
   # names by an id, or writes on itself with one, holds no line of the other kind (D-X-52); one nothing names still
   # holds every ready line
   tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_a_question_a_review_placed_nowhere_names_holds_no_line_of_the_other_kind
+  # release 3.2, the final fix (the lead's D511 (1); D-R32-T3 amended a seventh time; the merged fix's round-1
+  # findings F-r1-2-3 and F-r1-2-2): the link sentence asks nothing itself - the sixth amendment's sentence with
+  # exactly "; otherwise ask" deleted, no text holding "otherwise ask", the ask fix 2's sentence's alone
+  tests.test_r3_dx_prompts.LinkSentenceTests.test_it_asks_nothing_itself_its_ask_is_the_ask_sentence_s
 )
 require_release3_pins() {  # <log>
   local pinned

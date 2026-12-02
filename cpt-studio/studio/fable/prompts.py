@@ -131,6 +131,15 @@ the paragraph above said it did. Its reach, stated as it is (F-r1-2-3): every li
 I.A.15's second paragraph is itself such a guideline for two conditions the classification's relational terms do
 not link - not only I.A.15's exception, and never the "with" pairs the classification presumes; its "otherwise ask"
 reaches them all, in both DX texts.
+
+The link sentence as amended a seventh time (D-R32-T3, 2026-12-02: the lead's D511; the merged fix's round-1
+findings F-r1-2-3 and F-r1-2-2), by deletion only: it loses "; otherwise ask", so it is a coding rule over that
+same reach - a link a guideline requires documented is coded only when the provider documents it, in both DX
+texts - and it asks nothing itself. Its ask is _ASK's: a link the note leaves unclear is a fact the note leaves
+unclear, or one only the doctor's own judgment settles, asked of the office in plain words and released once the
+office has nothing to add. Gone with it are the checker's own question about such a link, which held a correct
+ready line it named (D-R32-1 (a)), and the two opposite orders a round after "nothing to add" carried. Told to the
+owner, who may have it taken out.
 """
 from __future__ import annotations
 
@@ -174,9 +183,12 @@ _DIAGNOSIS = ("Find each diagnosis through the Index, then the Tabular List. Wit
 # reviewer's principle, in the words the lead decided (INSTRUCTION-SENTENCES-R32-AMENDED.md's _LINK), told to the
 # owner, who may have it taken out. Amended a sixth time 2026-12-01 (the lead's D510; the merged fix's round-1
 # findings F-r1-0-1 and F-r1-2-0), by deletion only: " between two conditions" out, so it reaches a condition and
-# the care or procedure (I.B.16); its reach is every link a guideline requires documented (F-r1-2-3).
+# the care or procedure (I.B.16); its reach is every link a guideline requires documented (F-r1-2-3). Amended a
+# seventh time 2026-12-02 (the lead's D511; the merged fix's round-1 findings F-r1-2-3 and F-r1-2-2), by deletion
+# only: "; otherwise ask" out, so it is a coding rule over that whole reach and asks nothing itself - its ask is
+# _ASK's, released once the office has nothing to add; told to the owner, who may have it taken out.
 _LINK = ("Where a guideline requires a documented link, code the link only when the provider "
-         "documents it; otherwise ask.")
+         "documents it.")
 
 READER_SYSTEM = """You are an experienced certified medical coder (CPC/CCS) working for a physician practice. You code one clinical document at a time for professional (physician) billing in the United States, using CPT codes with HCPCS Level II and CPT modifiers, CPT guidelines, NCCI policy and CMS rules current as of 2026.
 
@@ -249,7 +261,7 @@ Questions. The first coder's questions are given with their ids (Q1, Q2, and so 
 # as amended twice and (e); _ASK as the lead's D504 amended it and the round-3 repair narrowed it, D-R32-T3 (a) as
 # amended a third and a fourth time; the procedure-codes sentence's payer clause out, the fourth amendment) and the
 # link sentence right after _DIAGNOSIS (_LINK; the lead's D507, the fifth amendment; " between two conditions" out by
-# the lead's D510, the sixth): the tests
+# the lead's D510, the sixth; "; otherwise ask" out by the lead's D511, the seventh): the tests
 # (tests/test_r3_dx_prompts.py) rebuild each text from release 2's, and release 3's from the same parts without release
 # 3.2's. Uncertain wording is named by the ICD-10-CM
 # Official Guidelines' own words (IV.H) as a class (D-X-56); no example names an ICD-10-CM code (specification 2.1).
