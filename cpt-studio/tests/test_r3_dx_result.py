@@ -1273,6 +1273,70 @@ def both_modes(reader, checker):
     return result.combine(*parsed, diagnoses=True), result.combine(*parsed)
 
 
+class AskedAboutTests(SimpleTestCase):
+    """D-R32-5 (b) as amended by the final fix's refutation (the lead's D519): asked_about gives the lines the reader
+    listed that combine's asks() holds, in the round's order, read by combine's own code - and studio.jobs adopts no
+    correction on them. Pinned against the hold itself: in a round whose every line the reader lists ready and every
+    review agrees exactly, asked_about is exactly the lines held with CPT Studio's sentence, for each way the round
+    asks about a line, and not one the hold does not hold; it lists a line the round asks about whatever its status
+    (asks() reads what asks, never the status); and combine's own dict is unchanged - no key added, nothing stored
+    (the parity with release 2 stands, D-X-41)."""
+
+    QUESTION = 'Which polyp was sent in the separate jar?'
+
+    def test_asked_about_is_every_line_the_hold_holds(self):
+        q = {'id': 'Q1', 'question': self.QUESTION}
+        agreed = [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30')]
+        cases = (
+            ('nothing asks', {}, {}, []),
+            ("the reader's question naming L1", {'questions': [{**q, 'affects': ['L1']}]}, {}, ['L1']),
+            ("the checker's question naming D2", {}, {'questions': [{**q, 'id': 'C1', 'affects': ['D2']}]}, ['D2']),
+            ('a question naming the code D1 carries', {'questions': [{**q, 'affects': ['K63.5']}]}, {}, ['D1']),
+            ("the reader's question naming no line", {'questions': [{**q, 'affects': []}]}, {}, ['L1', 'D1', 'D2']),
+            ("the checker's question naming no line, named by nothing", {},
+             {'questions': [{**q, 'id': 'C1', 'affects': []}]}, ['L1', 'D1', 'D2']),
+            ("D1's own id naming no question", {'diagnoses': [f.diagnosis('K63.5', question_ids=['Q9']),
+                                                              f.diagnosis('K57.30')]}, {}, ['D1']),
+            ("L1's own question text", {'codes': [f.pointed(f.code('45385', question=self.QUESTION), 'D1', 'D2')]}, {},
+             ['L1']),
+            ("a review of D2 writing a question on itself", {},
+             {'dx_reviews': [agreed[0], {**agreed[1], 'question': self.QUESTION}]}, ['D2']),
+            # and not a line the hold does not hold: the checker's question naming no line that only a code review
+            # placed nowhere names holds no line by itself (D-R32-1 (a), round 2; D-X-52) - L1 goes to a person for
+            # that review, unheld, and no D line is asked about
+            ("the checker's question naming no line, named only by a code review placed nowhere", {},
+             {'reviews': [{**r.review('L9', '99999', 'disagree'), 'question_ids': ['C1']}],
+              'questions': [{**q, 'id': 'C1', 'affects': ['99999']}]}, []))
+        for name, reader_parts, checker_parts, want in cases:
+            with self.subTest(round=name):
+                reader = hold_reader(reader_parts.get('codes', [f.pointed(f.code('45385'), 'D1', 'D2')]),
+                                     reader_parts.get('diagnoses', [f.diagnosis('K63.5'), f.diagnosis('K57.30')]),
+                                     questions=reader_parts.get('questions', ()))
+                checker = hold_checker([r.review('L1'), *checker_parts.get('reviews', ())],
+                                       checker_parts.get('dx_reviews', agreed),
+                                       questions=checker_parts.get('questions', ()))
+                on, off = both_modes(reader, checker)
+                held = [row['line'] for row in on['codes'] + on['diagnoses']
+                        if row.get('studio_reason') == result.HELD_WHILE_AGREEING]
+                parsed = (result.read_reader(r.dx_reader_message(reader)),
+                          result.read_checker(r.dx_checker_message(checker)))
+                self.assertEqual((result.asked_about(*parsed), held), (want, want))
+                self.assertEqual((set(on), set(off)), ({'codes', 'questions', 'problems', 'diagnoses'},
+                                                       {'codes', 'questions', 'problems'}))  # combine's dict as it was
+
+    def test_a_line_the_round_asks_about_is_listed_whatever_its_status(self):
+        # D1 disputed (its review disagrees: needs_review, not held) and named by the reader's question: listed
+        reader = hold_reader([f.pointed(f.code('45385'), 'D1', 'D2')], [f.diagnosis('K63.5'), f.diagnosis('K57.30')],
+                             questions=[{'id': 'Q1', 'question': self.QUESTION, 'affects': ['D1']}])
+        checker = hold_checker([r.review('L1')], [f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4'),
+                                                 f.dx_review('D2', 'K57.30')])
+        on, _off = both_modes(reader, checker)
+        parsed = (result.read_reader(r.dx_reader_message(reader)), result.read_checker(r.dx_checker_message(checker)))
+        self.assertEqual(result.asked_about(*parsed), ['D1'])
+        self.assertEqual((rows_by_line(on)['D1']['status'], rows_by_line(on)['D1'].get('studio_reason')),
+                         ('needs_review', None))
+
+
 class HoldSignalTests(SimpleTestCase):
     """D-R32-1 (a), (b) and (e): in a round coded with ICD-10 on, a ready code or diagnosis line goes to a person when a
     review of it states another correct_code, correct_units, correct_modifiers or correct_status, or a question of the

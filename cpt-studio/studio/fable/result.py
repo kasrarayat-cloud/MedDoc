@@ -177,7 +177,9 @@ lines are strict (D-F-6), so a diagnosis never makes an answer Unreadable:
   second check's own code when diagnosis_corrections names it (the sections read exactly, nothing unplaced, every review
   of it disagreeing and naming that one code with correct_status ready - never needs_answer, a code the second check
   did not decide: the merged fix's refutation round 1, F-r1-0-0 - and writing no question, or reference to one, on
-  itself - its code then depends on a question still open: round 2, F-r2-0-1 -, no other line carrying it) and
+  itself - its code then depends on a question still open: round 2, F-r2-0-1 -, no other line carrying it, and
+  the line none the round asks about - asked_about(), the lines combine's hold reads as asked: "a correction is never
+  adopted on a line the round asks about", the final fix's refutation, D519) and
   the list confirms that code - code the correction, listed_code the code listed, needs_review, LIST_CORRECTED; the
   page shows CPT Studio's reason first (reason_shown_first), and the line's reviews, which name the code listed, stay
   placed on it (unplaced_diagnosis_reviews; refutation round 2, L-r2-1-0). Between two codes the list accepts nothing
@@ -614,6 +616,25 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
     read exactly, and is what the round read exactly makes it when it did not; every other D and E row is
     needs_review), with CPT Studio's reason under 'studio_reason' (SECTIONS_UNREAD) beside the reader's reason and the
     second check, which are kept as read; codes, questions and problems are those the round reads either way."""
+    return _combination(reader, checker, diagnoses=diagnoses, sections_read=sections_read, reader_read=reader_read)[0]
+
+
+def asked_about(reader: dict, checker: dict) -> list[str]:
+    """The labels of the lines the reader listed - code and diagnosis lines, in the round's order - that a round coded
+    with ICD-10 on asks about (release 3.2, D-R32-5 (b) as amended by the final fix's refutation, the lead's D519: "a
+    correction is never adopted on a line the round asks about"): those combine's hold reads as asked (asks(), D-R32-1
+    (a)) - a question of the round naming the line or naming no line, the line's own reference, a review of it asking
+    - whatever their status, the sections read or not (asks() reads neither). Computed by combine's own code from the
+    round's two parsed answers, so the hold and the adoption read the round alike; the round's stored questions cannot
+    say a line's own reference that names no question, nor which review names a question whose lines are empty. Never
+    stored: studio.jobs gives it to diagnosis_corrections and checked_diagnoses."""
+    return _combination(reader, checker, diagnoses=True)[1]
+
+
+def _combination(reader: dict, checker: dict, *, diagnoses: bool, sections_read: bool = True,
+                 reader_read: bool = False) -> tuple[dict, list]:
+    """(combine's dict, the labels asked_about gives - none without ``diagnoses``): combine's body, so that the lines
+    the round asks about are read where the hold reads them."""
     lines, missed = _reader_lines(reader), _missed_lines(checker)
     by_label = {line['line']: line for line in lines}
     every = lines + missed
@@ -670,7 +691,7 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
         row['question'] = _question_text(questions.texts(line['asked'], line['named']))
         if review is not None:
             row['second_check']['question'] = _question_text(questions.texts(review['asked'], review['named']))
-    out = {'codes': codes, 'questions': questions.out(), 'problems': problems}
+    out, asked = {'codes': codes, 'questions': questions.out(), 'problems': problems}, []
     if diagnoses:
         own_refs = {line['line']: line['refs'] for line in every}  # each line's own references (L-r2-0-0)
         # a question of the round that names no line (its stored lines empty): nothing says which line it concerns, so
@@ -718,7 +739,10 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
             for row in found_dx.rows:
                 row.update(status=_unread_status(row, reader_read), studio_reason=SECTIONS_UNREAD)
         out['diagnoses'] = found_dx.rows
-    return out
+        # release 3.2 (D-R32-5 (b) as amended by the final fix's refutation, the lead's D519): the lines the reader
+        # listed that asks() holds, whatever their status - asked_about's, never stored
+        asked = [row['line'] for row in rows if row['listed_by'] == 'reader' and asks(row['line'])]
+    return out, asked
 
 
 def _placement(review: dict, by_label: dict[str, dict], every: list[dict]) -> tuple[Optional[str], set]:
@@ -1068,7 +1092,8 @@ def list_reading(fact: object) -> str:
     return reading
 
 
-def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: bool) -> dict[str, str]:
+def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: bool,
+                          asked_about: object) -> dict[str, str]:
     """{D line: the second check's code for it (as read, dotted)} of a round's stored D and E rows, each D row with the
     'reference' the round's first lookup gave its code (release 3.2, D-R32-5 (b)): the lines that take the second
     check's code once the official list confirms it - studio.jobs asks the list next, under CORRECTION_LABEL, and
@@ -1082,9 +1107,15 @@ def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: 
     a shape no question has: the checker's text gives a review's question_ids as the ids of the questions its code
     depends on, so a review that asks depends on a question still open, whatever its status says (round 2, F-r2-0-1;
     the reading combine's asks() gives a review, L-r1-0-4); the list's fact of the line's code is a rejection; and that
-    correction is neither the code of another D or E line nor the correction of another D line. Plumbing only: it reads
-    what Fable and the list wrote, never the note (D358, D461)."""
-    if not sections_read or not isinstance(diagnoses, list):
+    correction is neither the code of another D or E line nor the correction of another D line. And the line is none of
+    ``asked_about``, the lines the round asks about - asked_about() of the round's two answers: a question of the round
+    naming the line or naming no line, the line's own reference, a review of it asking, as combine's hold reads them
+    (the final fix's refutation, the lead's D519: "a correction is never adopted on a line the round asks about");
+    given anything but a list, tuple or set of them - a caller that has none - nothing is named. Plumbing only: it
+    reads what Fable and the list wrote, never the note (D358, D461)."""
+    asked = ({label for label in asked_about if isinstance(label, str)}
+             if isinstance(asked_about, (list, tuple, set, frozenset)) else None)
+    if not sections_read or not isinstance(diagnoses, list) or asked is None:
         return {}
     rows = [row for row in diagnoses if isinstance(row, dict) and isinstance(row.get('line'), str)
             and isinstance(row.get('code'), str)]
@@ -1099,7 +1130,7 @@ def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: 
     candidates = {}
     for label, found in matched.items():
         line = by_label[label]
-        if not found or list_reading(line.get('reference')) != LIST_REJECTS:
+        if not found or label in asked or list_reading(line.get('reference')) != LIST_REJECTS:
             continue
         if not all(review['verdict'] == DISAGREE and review['correct_status'] == READY
                    and not (review['asked'] or review['refs'].ids or review['refs'].unread)
@@ -1114,17 +1145,20 @@ def diagnosis_corrections(diagnoses: object, checker: object, *, sections_read: 
             if _key(code) not in listed and proposed.count(_key(code)) == 1}
 
 
-def checked_diagnoses(diagnoses: object, checker: object, corrections: object, *, sections_read: bool) -> list:
+def checked_diagnoses(diagnoses: object, checker: object, corrections: object, *, sections_read: bool,
+                      asked_about: object) -> list:
     """A round's stored D and E rows, each with its 'reference' (the official list's fact of its code), with the list
     read (release 3.2, D-R32-5): (a) a D line both reads keep ready stays ready only when list_reading confirms its
     code; otherwise it is needs_review with the fact's sentence under 'studio_reason' (LIST_NO_FACT when the fact gives
     none), its code and reference unchanged; (b) a D line diagnosis_corrections names takes that correction when
     ``corrections`` - {D line: the list's fact of its correction, asked under CORRECTION_LABEL} - holds a fact of that
     very code the list confirms: code = the correction, listed_code = the code listed, reference = the correction's fact,
-    status needs_review (one read supports it), LIST_CORRECTED naming the code listed under 'studio_reason'. Every other
-    row is as given. A copy: nothing given is changed. Between two codes the list accepts nothing changes (D358)."""
+    status needs_review (one read supports it), LIST_CORRECTED naming the code listed under 'studio_reason' - never on a
+    line the round asks about (``asked_about``, asked_about()'s, passed to diagnosis_corrections: the final fix's
+    refutation). Every other row is as given. A copy: nothing given is changed. Between two codes the list accepts
+    nothing changes (D358)."""
     rows = [dict(row) if isinstance(row, dict) else row for row in (diagnoses if isinstance(diagnoses, list) else ())]
-    candidates = diagnosis_corrections(rows, checker, sections_read=sections_read)
+    candidates = diagnosis_corrections(rows, checker, sections_read=sections_read, asked_about=asked_about)
     corrections = corrections if isinstance(corrections, dict) else {}
     for row in rows:
         if not isinstance(row, dict) or row.get('listed_by') != 'reader':

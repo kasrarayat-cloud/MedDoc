@@ -571,6 +571,14 @@ release3_pins=(
   # writes that names no line holds every line the reader listed ready, whatever review names it (a review placed
   # nowhere naming it by its id, writing its text on itself, naming an id both answers carry; the mirror)
   tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_the_reader_s_question_naming_no_line_holds_every_ready_line_whatever_review_names_it
+  # (the final fix's refutation, V7; the lead's D519): D-R32-5 (b) as amended again - a correction is never adopted
+  # on a line the round asks about (combine's asked_about, the lines its asks() holds), through the job path and the
+  # census; combine's asked_about pinned against the hold
+  tests.test_r3_dx_job.AskedLineCorrectionTests.test_a_correction_on_a_line_the_round_asks_about_is_not_adopted
+  tests.test_r3_dx_job.AskedLineCorrectionTests.test_the_controls_a_correction_on_a_line_the_round_does_not_ask_about_is_adopted
+  tests.test_r3_dx_job.CorrectionCensusTests.test_nothing_is_adopted_on_a_line_the_round_asks_about
+  tests.test_r3_dx_result.AskedAboutTests.test_asked_about_is_every_line_the_hold_holds
+  tests.test_r3_dx_result.AskedAboutTests.test_a_line_the_round_asks_about_is_listed_whatever_its_status
 )
 require_release3_pins() {  # <log>
   local pinned

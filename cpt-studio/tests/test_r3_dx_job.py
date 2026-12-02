@@ -1039,7 +1039,7 @@ class ListStateCensusTests(SimpleTestCase):
                                                    ('D3', 'K21.9', 'not_supported', 'reader'),
                                                    ('E1', 'K29.70', 'needs_review', 'checker'))]
             with self.subTest(state=name):
-                checked = fable_result.checked_diagnoses(rows, checker, {}, sections_read=True)
+                checked = fable_result.checked_diagnoses(rows, checker, {}, sections_read=True, asked_about=[])
                 held = name not in confirms
                 self.assertEqual(checked[0]['status'], 'needs_review' if held else 'ready')
                 if held:
@@ -1248,6 +1248,92 @@ class UndecidedCorrectionTests(DiagnosisJobCase):
                 self.assertEqual([(question['lines'], question['codes']) for question in round_.questions], asked)
 
 
+class AskedLineCorrectionTests(DiagnosisJobCase):
+    """D-R32-5 (b) as amended by the final fix's refutation (the lead's D519): "a correction is never adopted on a line
+    the round asks about". With ICD10 'checker' the checker is told D1's code is a category header, and its review of D1
+    names a valid code under it as correct_code with correct_status ready, asking nothing on itself; while the round
+    asks about D1 - a question naming it by its affects (the reader's, the checker's) or naming the code it lists, D1's
+    own question_ids naming a question (one about D1, or one about no line, which D1's id names), a question of the
+    round naming no line (the reader's, or the checker's named by nothing), a question object with an id and blank text
+    written on the review beside the checker's question about D1, D1's own reference naming no question (an id no
+    question carries, an item of question_ids naming nothing, a question in a shape no question has) - D1 keeps the
+    code listed, with no listed_code and no CPT Studio sentence, and no lookup asks the proposed code. d6a87b0cb adopted
+    it in every case: the child shown as the line's code, approve and reject offered while the question that decides
+    it was open (the final refutation's V7). The controls: nothing asks, or a question names D2 only - D1 takes the
+    correction as before, and D2 is held. Synthetic states only: no state here is the lists' word on a real code."""
+
+    TEXT = 'Is bleeding from the diverticula documented?'
+    FIX = f.dx_review('D1', 'K57.3', 'disagree', correct_code='K57.30',
+                      reason='The code listed is a category, not a code.')
+
+    def coded(self, d1=None, questions=(), review=None, checker_questions=()):
+        """The round with ICD10 'checker': L1 45385 pointing at D1 and D2; D1 (``d1``: K57.3 ready by default) and D2
+        K92.2; the reader's ``questions``; D1's review ``review`` (FIX by default), D2's agreeing; the checker's
+        ``checker_questions``."""
+        self.check.side_effect = lists_with({'K57.3': 'header'})  # synthetic: K57.3 a header, every other code valid
+        reader = f.reader_result([f.pointed(f.code('45385'), 'D1', 'D2')],
+                                 diagnoses=[d1 or f.diagnosis('K57.3'), f.diagnosis('K92.2')],
+                                 questions=list(questions))
+        checker = f.checker_result([r.review('L1', '45385')],
+                                   diagnosis_reviews=[review or self.FIX, f.dx_review('D2', 'K92.2')],
+                                   questions=list(checker_questions))
+        with CHECKER:
+            enc, rev = self.document()
+            round_, _fake = self.code(enc, rev, reader, checker)
+        return round_
+
+    def test_a_correction_on_a_line_the_round_asks_about_is_not_adopted(self):
+        about = {'id': 'Q1', 'question': self.TEXT, 'affects': ['D1']}
+        waits = f.diagnosis('K57.3', 'needs_answer', question_ids=['Q1'])
+        cases = (
+            ("the reader's question naming D1 by its affects", {'questions': [about]}),
+            ("the checker's question naming D1 by its affects", {'checker_questions': [{**about, 'id': 'C1'}]}),
+            ('a question naming the code D1 lists', {'questions': [{**about, 'affects': ['K57.3']}]}),
+            ("D1 needs_answer, its question_ids naming the reader's question about it",
+             {'d1': waits, 'questions': [about]}),
+            ("D1 needs_answer, its question_ids naming a question that names no line by itself",
+             {'d1': waits, 'questions': [{**about, 'affects': []}]}),
+            ("the reader's question naming no line", {'questions': [{**about, 'affects': []}]}),
+            ("the checker's question naming no line, named by nothing",
+             {'checker_questions': [{**about, 'id': 'C1', 'affects': []}]}),
+            ("a question object with an id and blank text on its review, beside the checker's question about D1",
+             {'review': {**self.FIX, 'question': {'id': 'C1', 'question': ''}},
+              'checker_questions': [{**about, 'id': 'C1'}]}),
+            ("D1's question_ids naming an id no question carries",
+             {'d1': f.diagnosis('K57.3', 'needs_answer', question_ids=['Q9'])}),
+            ("D1's question_ids holding an item that names nothing",
+             {'d1': f.diagnosis('K57.3', 'needs_answer', question_ids=[{'text': 'Which one?'}])}),
+            ("D1's question in a shape no question has",
+             {'d1': {**f.diagnosis('K57.3', 'needs_answer'), 'question': 5}}))
+        for name, kwargs in cases:
+            with self.subTest(asks=name):
+                round_ = self.coded(**kwargs)
+                self.assertEqual([lookup['lines'] for lookup in round_.diagnosis_reference['lookups']],
+                                 [{'D1': 'K57.3', 'D2': 'K92.2'}])  # d6a87b0cb: a second lookup, 'D1 correction'
+                d1 = round_.diagnoses[0]
+                self.assertEqual((d1['line'], d1['code'], d1.get('listed_code'), d1['status'], d1.get('studio_reason')),
+                                 ('D1', 'K57.3', None, 'needs_review', None))
+                self.assertEqual(d1['reference'], fact('K57.3', 'header'))
+                self.assertEqual((d1['second_check']['correct_code'], d1['second_check']['correct_status']),
+                                 ('K57.30', 'ready'))  # the second check as read, beside the line
+
+    def test_the_controls_a_correction_on_a_line_the_round_does_not_ask_about_is_adopted(self):
+        for name, kwargs, d2 in (
+                ('nothing asks', {}, ('ready', None)),
+                ('a question names D2 only', {'questions': [{'id': 'Q1', 'question': self.TEXT, 'affects': ['D2']}]},
+                 ('needs_review', fable_result.HELD_WHILE_AGREEING))):
+            with self.subTest(round=name):
+                round_ = self.coded(**kwargs)
+                self.assertEqual([lookup['lines'] for lookup in round_.diagnosis_reference['lookups']],
+                                 [{'D1': 'K57.3', 'D2': 'K92.2'}, {'D1 correction': 'K57.30'}])
+                d1, second = round_.diagnoses
+                self.assertEqual((d1['code'], d1.get('listed_code'), d1['status'], d1.get('studio_reason')),
+                                 ('K57.30', 'K57.3', 'needs_review',
+                                  fable_result.LIST_CORRECTED.format(listed='K57.3')))
+                self.assertEqual(d1['reference'], fact('K57.30'))
+                self.assertEqual((second['status'], second.get('studio_reason')), d2)
+
+
 class CorrectionCensusTests(SimpleTestCase):
     """D-R32-5 (b) over STATES x STATES x correct_status: the second check's code is adopted exactly where the line's
     state is a rejection, the correction's is a confirmation and its status ready (D-R32-5 (b) as amended by the
@@ -1269,8 +1355,9 @@ class CorrectionCensusTests(SimpleTestCase):
     def checker(*reviews):
         return f.checker_result([], diagnosis_reviews=[*reviews, f.dx_review('D2', 'K57.30')])
 
-    def adopted(self, rows, checker, corrections, sections_read=True):
-        return fable_result.checked_diagnoses(rows, checker, corrections, sections_read=sections_read)[0]['code']
+    def adopted(self, rows, checker, corrections, sections_read=True, asked_about=()):
+        return fable_result.checked_diagnoses(rows, checker, corrections, sections_read=sections_read,
+                                              asked_about=asked_about)[0]['code']
 
     def test_adoption_happens_exactly_where_the_rule_says(self):
         from studio.reference import icd10cm
@@ -1282,7 +1369,7 @@ class CorrectionCensusTests(SimpleTestCase):
                 for status in ('ready', 'needs_answer', 'not_supported', None):
                     review = f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4', status=status)
                     candidates = fable_result.diagnosis_corrections(self.rows(line_state), self.checker(review),
-                                                                    sections_read=True)
+                                                                    sections_read=True, asked_about=[])
                     code = self.adopted(self.rows(line_state), self.checker(review), {'D1': correction})
                     want = (line_state in ('header', 'not_in_release', 'not_icd10cm', 'not_a_shape')
                             and correction_state in ('valid', 'date_unknown, valid in every release')
@@ -1363,7 +1450,8 @@ class CorrectionCensusTests(SimpleTestCase):
                     'D3', 'K63.3', 'disagree', correct_code='K63.4')]), True)}
         for name, (rows, checker, sections_read) in cases.items():
             with self.subTest(case=name):
-                self.assertEqual(fable_result.diagnosis_corrections(rows, checker, sections_read=sections_read), {})
+                self.assertEqual(fable_result.diagnosis_corrections(rows, checker, sections_read=sections_read,
+                                                                    asked_about=[]), {})
                 self.assertEqual(self.adopted(rows, checker, confirmed, sections_read), 'K63.5')
         # the control: the same round as the cases, within the rule
         self.assertEqual(self.adopted(self.rows(), self.checker(disagree), confirmed), 'K63.4')
@@ -1381,7 +1469,7 @@ class CorrectionCensusTests(SimpleTestCase):
         # check's code the line now carries: no review of it reads as a comment tied to no line
         disagree = f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4')
         checked = fable_result.checked_diagnoses(self.rows(), self.checker(disagree), {'D1': r.synthetic_fact('K63.4')},
-                                                 sections_read=True)
+                                                 sections_read=True, asked_about=[])
         self.assertEqual((checked[0]['code'], checked[0]['listed_code']), ('K63.4', 'K63.5'))
         self.assertEqual(fable_result.unplaced_diagnosis_reviews(checked, self.checker(disagree)), [])
         # what stays unplaced, as release 3 placed it: a review naming the adopted line by the correction (the
@@ -1395,3 +1483,32 @@ class CorrectionCensusTests(SimpleTestCase):
         rows = [{**checked[0], 'listed_code': None}, checked[1]]
         self.assertEqual([item['number'] for item in fable_result.unplaced_diagnosis_reviews(
             rows, self.checker(disagree))], [1])
+
+    def test_nothing_is_adopted_on_a_line_the_round_asks_about(self):
+        # D-R32-5 (b) as amended by the final fix's refutation (the lead's D519): "a correction is never adopted on a
+        # line the round asks about" - a line among asked_about (combine's: the lines its asks() holds) is named for no
+        # correction and keeps the code listed, whatever else is asked about; the line is taken off only by its own
+        # label; and a caller that gives no list of the lines asked about adopts nothing (fail closed)
+        disagree = f.dx_review('D1', 'K63.5', 'disagree', correct_code='K63.4')
+        confirmed = {'D1': r.synthetic_fact('K63.4')}
+        for asked_about in (['D1'], ['L1', 'D1', 'D2'], ('D1',), {'D1'}, frozenset({'D1', 'D2'})):
+            with self.subTest(asked_about=asked_about):
+                self.assertEqual(fable_result.diagnosis_corrections(self.rows(), self.checker(disagree),
+                                                                    sections_read=True, asked_about=asked_about), {})
+                self.assertEqual(self.adopted(self.rows(), self.checker(disagree), confirmed, asked_about=asked_about),
+                                 'K63.5')
+        # the controls: the round asks about other lines, or about none - D1 takes the correction, as before
+        for asked_about in ([], (), ['D2'], ['L1', 'D2'], ['E1'], [None, 5, ['D1']]):
+            with self.subTest(control=asked_about):
+                self.assertEqual(fable_result.diagnosis_corrections(self.rows(), self.checker(disagree),
+                                                                    sections_read=True, asked_about=asked_about),
+                                 {'D1': 'K63.4'})
+                self.assertEqual(self.adopted(self.rows(), self.checker(disagree), confirmed, asked_about=asked_about),
+                                 'K63.4')
+        # no list of the lines asked about: nothing named, nothing adopted
+        for asked_about in (None, 'D1', 'D2', 5, {'D1': True}):
+            with self.subTest(given=asked_about):
+                self.assertEqual(fable_result.diagnosis_corrections(self.rows(), self.checker(disagree),
+                                                                    sections_read=True, asked_about=asked_about), {})
+                self.assertEqual(self.adopted(self.rows(), self.checker(disagree), confirmed, asked_about=asked_about),
+                                 'K63.5')
