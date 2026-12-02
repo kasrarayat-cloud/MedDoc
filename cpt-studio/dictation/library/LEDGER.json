@@ -1,0 +1,19 @@
+{
+  "schema": "dictation-template-ledger@1",
+  "released": [
+    {
+      "template": "gi.colonoscopy@1",
+      "file": "gastroenterology/gi.colonoscopy@1.json",
+      "sha256": "808ea00db9409be2bb6abf765a44e8ecb9add6028b3784acf53840209c7ffa52",
+      "file_sha256": "76f3550c955713b70dde825c5c887376279f633f899f075ccd44d2f745cfaa46",
+      "released": "2026-11-28"
+    },
+    {
+      "template": "gi.egd@1",
+      "file": "gastroenterology/gi.egd@1.json",
+      "sha256": "7927bd7dfe11dd26283a8792d6f8e2d13d8530e7e812d6cc31da159a08dcef0f",
+      "file_sha256": "4f050e0f23155cb1b71492d5ee8a8480f47ea6aa41d5301d1290023d4c710a10",
+      "released": "2026-11-28"
+    }
+  ]
+}
