@@ -1575,7 +1575,7 @@ class FiguresAndLedgerTests(BillingCase):
                     self.assertEqual(paged, expected)
 
 
-# --- billing off: release 3's behaviour (G1) and D358 -------------------------------------------------------------------
+# --- billing off: release 3.2's behaviour (G1) and D358 -----------------------------------------------------------------
 
 class OffTests(BillingCase):
     def test_off_nothing_is_written_read_or_refused_whatever_happens(self):

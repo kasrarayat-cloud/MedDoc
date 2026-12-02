@@ -11,7 +11,7 @@ billing in preflight and verify, the manage phase's billing-grant, and the vhost
   revision's own price, read from its tree before anything starts (round 3, RL-r3-0-2) - and 'off' everywhere
   else: every one-shot, the migrate and dispose ones included.
   An app line names --billing always, as it names --coding-mode (round 1, RL-r1-0-4: one without it is refused before
-  anything runs); a phase called with args that name none runs billing off (release 3's behaviour, G1), never on; an
+  anything runs); a phase called with args that name none runs billing off (release 3.2's behaviour, G1), never on; an
   unknown mode is refused before anything starts.
 - The app phase's receipt records billing as {'mode', 'given', 'env'} - in the receipt of a success and in that of a
   failure once the new pair runs, and a blue/green switch's record carries billing's env beside release 3's four - and
@@ -412,8 +412,10 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
             install.revision_billing_figures('HEAD')  # not a 40-character revision: nothing is read
 
     def test_has_billing_reads_the_revisions_tree(self):
-        # this checkout's own head has studio/billing.py (lane S0's stub on); main's base 31e44a32, release 3's tree,
-        # has none - read as has_converter reads the converter (a revision it cannot read is refused, never guessed).
+        # this checkout's own head has studio/billing.py (lane S0's stub on); the running release's revision - release
+        # 3.2's merge 706f9221a, live as cpt-studio:706f9221a313, the earlier pair a switch-back from release 4 starts -
+        # has none (re-based from main's old base 31e44a32, release 3's tree, at main's merge 78a1073ee) - read as
+        # has_converter reads the converter (a revision it cannot read is refused, never guessed).
         # INT-r1-5-3: the real function (the host guard answers has_billing from BILLING_REVISIONS)
         has_billing = REAL_HAS_BILLING
         head = install.git('rev-parse', 'HEAD')
@@ -422,12 +424,12 @@ class SwitchBackBillingTests(TemporaryDirectoryTest):
         self.assertEqual(install.revision_billing_figures(head), PRICE)
         with self.assertRaises(install.InstallError):
             install.revision_billing_figures('f' * 40)  # a revision this checkout cannot read
-        base = '31e44a32209a76ff36a438ec53849c699663fe00'
+        base = '706f9221a31307a2a6e29f41cce1863a51a2a84f'  # release 3.2, the running release
         if install.run(['git', '-C', str(install.ROOT), 'cat-file', '-e', f'{base}^{{commit}}'], check=False,
                        quiet=True).returncode:
-            self.skipTest('main\'s base 31e44a32 is not in this checkout')
+            self.skipTest('release 3.2\'s revision 706f9221a is not in this checkout')
         self.assertFalse(has_billing(base))
-        with self.assertRaises(install.InstallError) as caught:  # release 3's tree gives no price
+        with self.assertRaises(install.InstallError) as caught:  # release 3.2's tree gives no price
             install.revision_billing_figures(base)
         self.assertIn('gives DOCUMENT_PRICE_CENTS 0 defaults', str(caught.exception))
         with self.assertRaises(install.InstallError):
