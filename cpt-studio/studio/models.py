@@ -764,11 +764,13 @@ class AuditEvent(ImmutableModel):
         ordering = ['created_at']
 
 
-# legacy records; read by nothing in the coding path
+# CMS reference sources (ARCHITECTURE 5.5): read by the coding path only for the second check's CMS facts - release 3.2,
+# D503: studio.reference.cms_facts, in a round coded with ICD-10 on and made with CMS_FACTS 'checker'
 class ReferenceSource(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     key = models.CharField(max_length=60, unique=True)
-    kind = models.CharField(max_length=40)  # cms-pfs | cms-mue-practitioner
+    # cms-pfs | cms-mue-practitioner | cms-ptp-practitioner | cms-hcpcs-modifiers
+    kind = models.CharField(max_length=40)
     publisher = models.CharField(max_length=120)
     title = models.CharField(max_length=200)
     release = models.CharField(max_length=60)
@@ -786,7 +788,9 @@ class ReferenceSource(models.Model):
         constraints = [models.CheckConstraint(condition=Q(effective_start__lte=models.F('effective_end')), name='reference_window_ordered')]
 
 
-# legacy records; read by nothing in the coding path
+# CMS reference facts, keyed by code (a HCPCS Level II modifier's by the modifier; a PTP source's legend by a key no
+# code has): read by the coding path only for the second check's CMS facts (release 3.2, D503:
+# studio.reference.cms_facts)
 class ReferenceCodeFact(models.Model):
     id = models.BigAutoField(primary_key=True)
     source = models.ForeignKey(ReferenceSource, on_delete=models.PROTECT, related_name='facts')
