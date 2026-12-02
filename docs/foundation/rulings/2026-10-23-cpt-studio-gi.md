@@ -8567,3 +8567,27 @@ checked_diagnoses adopt a correction on none of them: one reading, D-R32-1 (a)'s
 adoption. Without that list (a caller that gives none) nothing is adopted. Round 2's clause on the line's own reviews
 stays as written. The repair replays acc120's 169 stored rounds through the combination, before and after, and states
 every line that moves.
+
+### Session record, 2026-12-02 (799ffbc5) — release 3.2's install: D-R32-8 (the coder's key rotated) and D-R32-9 (the rehearsal of a code-only release)
+
+Recorded on `docs/cpt-r32-declaration-20261202` (from main at `706f9221a`, PR #1548's merge commit) by the lead,
+documents only, before the declaration that depends on them (RUNBOOK-r32.md item 6).
+
+**D-R32-8 - the coder's key at release 3.2's install (the owner's D518, 2026-12-02T05:15Z).** The owner, verbatim: "also
+before runnign test i have to give you a new api key so tell me how to save a new one and makes sure use the new one". He
+replaced the coder's credential source himself, as root (`/etc/cpt-studio-provider-sources/anthropic.env`, root 0600 in
+the root 0700 directory; read by metadata only: 125 bytes, changed 2026-12-02T06:03:00Z, inode 1505209); nobody opened,
+copied or printed it. The act rotates it as ops/INSTALL.md's "Rotating the coder's key" says: key_copy_r32.sh removes
+the installed copy (`/etc/cpt-studio/anthropic-credentials.env`, the declared inode) through the ruled-act door, then
+`secrets` copies the new source unread (refusing a differing copy) and `app` starts the worker on it with
+`--coding-mode live`. The live check's one walk document is the proof that the key works; a 401 or 403 send stops the
+act and is told to the owner as the key's fault, any other failure is a stop until judged.
+
+**D-R32-9 - the rehearsal of a release with no migration (the lead's D521, 2026-12-02T07:45Z).** Release 3's
+rehearsal_r3.sh rehearses release 2 -> 3 (icd10cm, X4, release 2's staging) and does not fit; release 3.2 adds no
+migration and changes the installer only in ICD10 'checker' and unused CMS facts pins. Its rehearsal is: forward (the
+merge candidate's own test image with live's settings: ICD10 checker, AUTO_ANSWER off, CMS_FACTS off), back (release 3's
+test image serving the same database after 3.2 wrote to it) and forward again, each judged by health, sign-in, the
+document list, the documents' pages and bundles. The key's removal acts only on live's folders and is not rehearsable:
+its program is tested on throwaway folders (95 checks) and the rehearsal records it "not rehearsed". Ran 2026-12-02
+09:00-09:45Z: every step passed (record: /home/claude/cpt-r32-20261201/rehearsal/REHEARSAL_RESULT.md).
