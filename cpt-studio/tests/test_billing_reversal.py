@@ -1941,6 +1941,31 @@ class WhereItsMoneyIsTests(ReversalCase):
                     (when(12, 5), 'reverse', one, None), (when(12, 6), 'reverse', two, None)])[1],
                     [(([(OCTOBER, 800, 'overdue', day)], 0, 0, 800, billing.BILL_OVERDUE), False)], (later, one))
 
+    def test_an_earlier_reversal_whose_first_refund_money_a_document_spent_took_its_later_lot(self):
+        # round 4 (the repair's cycle search, INT-r4-0-3's verifier's seed 6): October's C0 paid by P1 ($8.00) and
+        # refunded into the balance, then spent by C1; C2 on the bill, P2 pays $2.00 of it, C2 refunded - $6.00 off the
+        # bill, $2.00 into the balance; C3 and C4 on the bill, P3 pays $4.00, C4 refunded. P1 and P2 returned, in either
+        # order. P1's own walk read C1 as spending its first refund's money, so what P1's return took from the balance
+        # was the later $2.00 - never that lot again, read as P2's money covering credit: both orders end as the
+        # practice with neither check (October owes $12.00, nothing in the balance or in credit), the money compared
+        steps = [(when(10, 3), 'charge', 'C0', None), (when(10, 4), 'pay', 'P1', 800),
+                 (when(10, 5), 'refund', 'C0', None), (when(10, 6), 'charge', 'C1', None),
+                 (when(10, 7), 'charge', 'C2', None),
+                 (when(10, 8), 'pay', 'P2', 200), (when(10, 9), 'refund', 'C2', None),
+                 (when(10, 10), 'charge', 'C3', None), (when(10, 11), 'charge', 'C4', None),
+                 (when(10, 12), 'pay', 'P3', 400), (when(10, 13), 'refund', 'C4', None),
+                 (when(11, 1, 0, 1), 'sweep', None, None), (when(12, 1, 0, 1), 'sweep', None, None)]
+
+        def money(ends):  # each bill's owed amount, the balance, the credit in use and what is owed: no pause day
+            figures = ends[0][0]
+            return [(bill[0], bill[1]) for bill in figures[0]], figures[1:4]
+        control = money(self.played('Synthetic its later lot, neither', steps, drop={'P1', 'P2'})[1])
+        self.assertEqual(control, ([(OCTOBER, 1200)], (0, 0, 1200)))
+        for first, second in (('P1', 'P2'), ('P2', 'P1')):
+            ends = self.played(f'Synthetic its later lot, {first} first', steps + [
+                (when(12, 5), 'reverse', first, None), (when(12, 6), 'reverse', second, None)])[1]
+            self.assertEqual(money(ends), control, first)
+
 
 # --- R4-20: a closed practice's money ---------------------------------------------------------------------------------
 
