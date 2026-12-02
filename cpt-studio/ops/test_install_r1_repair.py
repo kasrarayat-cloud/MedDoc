@@ -879,6 +879,7 @@ class ManageArgumentTests(unittest.TestCase):
                         # release 4 (lane S0's contract, section 10; lane RL): the app phase's billing mode and the
                         # manage phase's billing-grant (ops/test_install_release4.py holds them)
                         'billing', 'amount_cents', 'bonus_reason',
+                        'access',  # Dictation Studio (DS-4): dictation-access's on or off
                         # release 3 (D-X-49): two per pinned ICD-10-CM release, so a new release needs no edit here
                         *{name for version in install.ICD10CM_FILES for name in install.icd10cm_arguments(version)}}
         with mock.patch('sys.stderr', io.StringIO()), mock.patch.object(install, 'argument_problem', return_value=''):

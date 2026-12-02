@@ -47,6 +47,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.staticfiles',
     'studio',
+    # Dictation Studio (D446, D447; DS-2): after studio, whose models it links to; it installs switched off (DICTATION)
+    'dictation',
 ]
 # The site's own security headers wrap WhiteNoise, so static files get them too (DECISIONS D368, round 3): above all the
 # PDF library's module worker, which takes its policy from its own script's response, not from the page that starts it.
@@ -249,6 +251,9 @@ EXPORT_LIMIT_PER_MEMBER = (10, 10 * 60)
 EXPORT_LIMIT_PER_WORKSPACE = (60, 60 * 60)
 UPLOAD_LIMIT_PER_MEMBER = (30, 10 * 60)
 BUNDLE_LIMIT_PER_MEMBER = (10, 10 * 60)
+# Dictation Studio (DS-11): (requests, per seconds) - one doctor's segment uploads, counted in the scope
+# dictation.segments; one segment every 15 seconds of pressed audio is 40 in ten minutes, so this leaves three times that.
+DICTATION_SEGMENT_LIMIT_PER_MEMBER = (120, 600)
 BUNDLE_MAX_BYTES = 24 * 1024 * 1024
 
 # E3: the converter service's socket, which the installer mounts, and whether a Word conversion must go through it (a
@@ -416,6 +421,79 @@ BILL_DUE_DAYS = 15
 BILL_PAUSE_DAYS = 15
 FUNDS_REQUEST_MIN_CENTS = 800
 FUNDS_REQUEST_MAX_CENTS = 200000
+# Dictation Studio (D446, D447; DS-2 as revision 5 shrinks and widens it). Every value is read through _env and refused
+# here, at import, when it is not allowed, so neither the web nor the worker starts with it; nothing else of Dictation's
+# is loaded or checked at import (V1-D-11, D-DB-18: no system check). The installer writes DICTATION,
+# DICTATION_PRINT_TIME_ZONE and DICTATION_VENDOR_DELETE into every container from its own constants
+# (ops/install.py); the rest keep these defaults on an install unless a reviewed change sets them.
+# - DICTATION: the global switch, 'off' (the install's value) or 'on'; nothing but dictation.access reads it.
+# - SPEECH_MODE: 'disabled' (sends nothing), 'fake' or 'replay' (tests and the test stack; no network), 'live' (lane W;
+#   an install allows only 'disabled' or 'live'). SPEECH_ENGINE: scribe_v2_medical only (V1-D-7, D454). No SPEECH_HINTS
+#   (V1-D-6). The credentials file is read by path at send time, in the worker only (lane W).
+# - NOTE_MODE: 'disabled', 'replay' or 'live' (lane T); there is no fake mode: tests replace the SDK's transport.
+# - DICTATION_CEILING_USD: the most one dictation's speech and note sends may cost (DS-D-9), as DOCUMENT_CEILING_USD.
+# - DICTATION_PREROLL_MS and DICTATION_POSTROLL_MS: the rolls before a press and after a release, each 300-500 ms
+#   (SPEC 3.2, V1-D-24), raised only within that range from the first doctor's counts (V1-D-12 (c)).
+# - DICTATION_AUDIO_KEEP_DAYS: audio deleted this many days after the note is signed; DICTATION_UNSIGNED_KEEP_DAYS: an
+#   unsigned dictation deleted this many days after its last change (D448's recorded defaults, his to change; DS-7).
+# - DICTATION_PRINT_TIME_ZONE: the zone every printed and shown time is given in, labelled (V1-D-3): its NAME is checked
+#   here; whether the image can load its data is checked when a dictation starts, at signing and at each read
+#   (dictation.printzone), never here, so a missing zone stops only Dictation.
+# - DICTATION_VENDOR_DELETE: 'hold' (the default: no vendor copy is deleted without the owner's go) or 'delete'
+#   (V1-D-22).
+DICTATION = _env('DICTATION', 'off')
+if DICTATION not in {'off', 'on'}:
+    raise RuntimeError('CPT_STUDIO_DICTATION must be off or on.')
+SPEECH_MODE = _env('SPEECH_MODE', 'disabled')
+if SPEECH_MODE not in {'disabled', 'fake', 'replay', 'live'}:
+    raise RuntimeError('CPT_STUDIO_SPEECH_MODE must be disabled, fake, replay or live.')
+SPEECH_ENGINE = _env('SPEECH_ENGINE', 'scribe_v2_medical')
+if SPEECH_ENGINE != 'scribe_v2_medical':
+    raise RuntimeError('CPT_STUDIO_SPEECH_ENGINE must be scribe_v2_medical.')
+SPEECH_CREDENTIALS_FILE = _env('SPEECH_CREDENTIALS_FILE', '')
+SPEECH_REPLAY_DIR = _env('SPEECH_REPLAY_DIR', '')
+SPEECH_FAKE_SCRIPT = _env('SPEECH_FAKE_SCRIPT', '')
+SPEECH_AUTHORIZATION_REF = _env('SPEECH_AUTHORIZATION_REF', '')
+NOTE_MODE = _env('NOTE_MODE', 'disabled')
+if NOTE_MODE not in {'disabled', 'replay', 'live'}:
+    raise RuntimeError('CPT_STUDIO_NOTE_MODE must be disabled, replay or live.')
+NOTE_REPLAY_DIR = _env('NOTE_REPLAY_DIR', '')
+NOTE_AUTHORIZATION_REF = _env('NOTE_AUTHORIZATION_REF', '')
+DICTATION_CEILING_USD = _env('DICTATION_CEILING_USD', '3')
+try:
+    _dictation_ceiling: Decimal | None = Decimal(DICTATION_CEILING_USD)
+except InvalidOperation:
+    _dictation_ceiling = None
+if _dictation_ceiling is None or not _dictation_ceiling.is_finite() or _dictation_ceiling < 0:
+    raise RuntimeError('CPT_STUDIO_DICTATION_CEILING_USD must be a non-negative amount of US dollars.')
+
+
+def _dictation_whole(name, default, low, high=None):
+    """A whole number from CPT_STUDIO_<name>, ``low`` to ``high`` (no upper bound when None), else RuntimeError."""
+    value = _env(name, default)
+    if not (value.isascii() and value.isdigit()) or int(value) < low or (high is not None and int(value) > high):
+        bound = f'from {low} to {high}' if high is not None else f'at least {low}'
+        raise RuntimeError(f'CPT_STUDIO_{name} must be a whole number {bound}.')
+    return int(value)
+
+
+SPEECH_READ_TIMEOUT_SECONDS = _dictation_whole('SPEECH_READ_TIMEOUT_SECONDS', '300', 1)
+CONCURRENT_DICTATIONS = _dictation_whole('CONCURRENT_DICTATIONS', '2', 1)
+DICTATION_MAX_SECONDS = _dictation_whole('DICTATION_MAX_SECONDS', '900', 1)
+DICTATION_PREROLL_MS = _dictation_whole('DICTATION_PREROLL_MS', '400', 300, 500)
+DICTATION_POSTROLL_MS = _dictation_whole('DICTATION_POSTROLL_MS', '300', 300, 500)
+DICTATION_AUDIO_KEEP_DAYS = _dictation_whole('DICTATION_AUDIO_KEEP_DAYS', '30', 1)
+DICTATION_UNSIGNED_KEEP_DAYS = _dictation_whole('DICTATION_UNSIGNED_KEEP_DAYS', '30', 1)
+DICTATION_PRINT_TIME_ZONE = _env('DICTATION_PRINT_TIME_ZONE', 'America/Los_Angeles')
+# An IANA name: one to three parts split by '/', each an ASCII letter then letters, digits, '_', '+' or '-' (so no
+# '..', no empty part, no space), at most 64 characters. That is the import's whole check; the data is never loaded here.
+_zone_parts = DICTATION_PRINT_TIME_ZONE.split('/')
+if (len(DICTATION_PRINT_TIME_ZONE) > 64 or not DICTATION_PRINT_TIME_ZONE.isascii() or not 1 <= len(_zone_parts) <= 3
+        or not all(part[:1].isalpha() and all(c.isalnum() or c in '_+-' for c in part) for part in _zone_parts)):
+    raise RuntimeError('CPT_STUDIO_DICTATION_PRINT_TIME_ZONE must be a time zone name such as America/Los_Angeles.')
+DICTATION_VENDOR_DELETE = _env('DICTATION_VENDOR_DELETE', 'hold')
+if DICTATION_VENDOR_DELETE not in {'hold', 'delete'}:
+    raise RuntimeError('CPT_STUDIO_DICTATION_VENDOR_DELETE must be hold or delete.')
 
 LOGGING = {
     'version': 1,

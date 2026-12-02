@@ -167,6 +167,15 @@ BILLING_REVISIONS = set()
 
 def _guarded_has_billing(revision):
     return revision in BILLING_REVISIONS
+# Dictation Studio (DS-8): has_dictation reads a revision's tree as has_disposal does; under the guard every revision has
+# Dictation unless a test puts it in PRE_DICTATION_REVISIONS (ops/test_install_dictation_records.py tests the real one,
+# REAL_HAS_DICTATION, and the dispose refusal it serves).
+REAL_HAS_DICTATION = install.has_dictation
+PRE_DICTATION_REVISIONS = set()
+
+
+def _guarded_has_dictation(revision):
+    return revision not in PRE_DICTATION_REVISIONS
 
 
 # Release 1 (A13): main() appends the phase's one-shot journal to the host's /var/log/cpt-studio through a root helper
@@ -204,7 +213,7 @@ def guard_host():
                                    has_health_digest=_guarded_has_health_digest,
                                    has_session_policy=_guarded_has_session_policy,
                                    has_disposal=_guarded_has_disposal, disposal_counts=_guarded_disposal_counts,
-                                   has_billing=_guarded_has_billing),
+                                   has_billing=_guarded_has_billing, has_dictation=_guarded_has_dictation),
                mock.patch.dict(os.environ, {'RULED_ACT_MAX_SECS': str(
                    2 * install.STOP_SECONDS['worker'] + install.WORKER_PHASE_MARGIN)})]
     for patcher in patches:
@@ -2057,8 +2066,9 @@ class PhaseRefusalTests(TemporaryDirectoryTest):
         coder = {'exists': True, 'kind': 'file', 'uid': install.APP_UID, 'gid': install.APP_UID, 'mode': '0o400'}
         # credentials, then migrate, then the read of the queue for stages this revision cannot run (refutation r1),
         # design v2's two reads before the switch (FINAL-V2 6.2's v1 rows; amendment 1, 9.5's counts), then, once the
-        # pair is replaced, the recompute of the stored list states (refutation p1, migrate-2)
-        for loads, expected_commands in ((False, 1), (True, 6)):
+        # pair is replaced, the recompute of the stored list states (refutation p1, migrate-2), then Dictation Studio's
+        # grants block (V1-D-11: recorded, never a refusal; this stand-in answers it with no answer line)
+        for loads, expected_commands in ((False, 1), (True, 7)):
             commands = []
 
             def fake_oneshot(image_id, command, env, **kwargs):
