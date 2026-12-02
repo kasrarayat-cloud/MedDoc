@@ -76,7 +76,8 @@ A ready line the rule above keeps goes to needs_review when a review of it state
 round names it (_Questions.names) or names no line at all - its stored lines empty, so it may concern any line, as a
 review placed nowhere reaches every line: the merged fix's refutation round 1, F-r1-0-2; not one a review names by an
 id or writes on itself with one, whose lines are empty only because that review is placed nowhere and which reaches
-only what D-X-52 lets the review reach: round 2, F-r2-0-0 -, the line itself writes a
+only what D-X-52 lets the review reach: round 2, F-r2-0-0; unless the reader wrote it, which holds whatever
+review names it: the final fix's refutation, D519 -, the line itself writes a
 reference that names no question - an id naming none, an item of question_ids naming nothing, a diagnosis's question
 in a shape no question has: refutation round 2, L-r2-0-0 (its own question text and question objects name it
 already) - or a review of it writes a question, or a reference to one, on itself - its own text, a question object, an
@@ -677,9 +678,12 @@ def combine(reader: dict, checker: dict, *, diagnoses: bool = False, sections_re
         # merged fix's refutation round 1, F-r1-0-2) - but not one a review names by an id or writes on itself with
         # one: its lines are empty then only because that review is placed nowhere, which adds no line, and the review
         # holds what D-X-52 lets it reach, never a line of the other kind (round 2, F-r2-0-0; _questions sets
-        # review['named'] for every review in ``about``, the question it writes on itself with an id among them)
+        # review['named'] for every review in ``about``, the question it writes on itself with an id among them) -
+        # unless the reader wrote it: a question the reader writes that names no line holds every ready line, whatever
+        # review names it (the final fix's refutation, the lead's D519; its source is the reader's when the reader
+        # asked it first, a review that writes the same text on itself asking the same question)
         reviews_name = {number for review, _lines in about for number in review['named']}
-        unnamed = any(not question['lines'] and number not in reviews_name
+        unnamed = any(not question['lines'] and (question['source'] == 'reader' or number not in reviews_name)
                       for number, question in enumerate(out['questions']))
 
         def asks(label):  # release 3.2 (D-R32-1 (a) as amended by refutation rounds 1 and 2, L-r1-0-4 and L-r2-0-0, and

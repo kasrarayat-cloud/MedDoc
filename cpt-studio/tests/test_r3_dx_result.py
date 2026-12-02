@@ -1674,7 +1674,10 @@ class UnnamedQuestionHoldTests(SimpleTestCase):
     writes on itself with one, is not such a question even when its stored lines are empty - they are when that review
     is placed nowhere, which adds no line - so it holds no line by itself, and the review holds what D-X-52 lets it
     reach: never a code line for a diagnosis review, never a D line for a code review (fails first on 813e11707, which
-    held them with CPT Studio's sentence beside exact agreements; F-r2-1-2's pin, written to that reading)."""
+    held them with CPT Studio's sentence beside exact agreements; F-r2-1-2's pin, written to that reading). As amended
+    by the final fix's refutation (the lead's D519): a question the reader writes that names no line holds every ready
+    line whatever review names it - the exception above is any other question's (fails first on d6a87b0cb, which held
+    no line beside the reader's question once a review placed nowhere named it)."""
 
     QUESTION = 'Which polyp was sent in the separate jar?'
 
@@ -1793,14 +1796,61 @@ class UnnamedQuestionHoldTests(SimpleTestCase):
                                                   [f.diagnosis('K63.5'), f.diagnosis('K57.30')], questions=questions),
                                       checker)
                 self.assert_held(rows_by_line(on)['L1'])
-        # and as the amendment's words read it (recorded for the lead): the reader's question naming no line that such
-        # a review also names by its id is named by a review, so it holds no line by itself - L1 is ready, as before
-        # round 1
+        # and the reader's question naming no line that such a review also names by its id: L1 held. Moved, in the
+        # open, by the final fix's refutation (the lead's D519: D-R32-1 (a) amended again - a question the reader writes
+        # that names no line holds every ready line, whatever review names it); round 2's words read it as named by a
+        # review, holding no line by itself, and this pin held L1 ready, as before round 1
         on, _off = both_modes(hold_reader([f.pointed(f.code('45385'), 'D1', 'D2')],
                                           [f.diagnosis('K63.5'), f.diagnosis('K57.30')], questions=[jar]),
                               hold_checker([r.review('L1')], agreed + [{**stray, 'question_ids': ['Q1']}]))
         self.assertEqual([item['lines'] for item in on['questions']], [[]])
-        self.assertEqual(statuses(on), reach['diagnosis'])
+        self.assertEqual(statuses(on), [('L1', 'needs_review', result.HELD_WHILE_AGREEING)] + reach['diagnosis'][1:])
+
+    def test_the_reader_s_question_naming_no_line_holds_every_ready_line_whatever_review_names_it(self):
+        # D-R32-1 (a) as amended by the final fix's refutation (the lead's D519; round 2's proposed words): a question
+        # the reader writes that names no line holds every line it listed ready, whatever review names it - a review
+        # placed nowhere naming it by its id (round 2's mixed shape), writing its text on itself with an id of its own
+        # (one question: the texts are the same, case and spacing folded), or naming an id both answers carry (the
+        # checker's q1 about D2, the reader's Q1 about no line); and the mirror, a code review placed nowhere naming
+        # it, or writing it on itself, holds every ready D line. d6a87b0cb held none of them: each line ready beside an
+        # exact agreement. The question is asked as written, naming no line; a line already sent to a person by the
+        # review placed nowhere is as it was; with ICD-10 off each round reads as release 2's
+        jar = {'id': 'Q1', 'question': 'Which jar held the polyp?', 'affects': []}
+        reader = hold_reader([f.pointed(f.code('45385'), 'D1', 'D2')], [f.diagnosis('K63.5'), f.diagnosis('K57.30')],
+                             questions=[jar])
+        agreed = [f.dx_review('D1', 'K63.5'), f.dx_review('D2', 'K57.30')]
+        stray_dx = f.dx_review('D2', 'K57.31', 'disagree', correct_code='K57.31')
+        stray_code = r.review('L9', '99999', 'disagree')
+        bleeding = {'id': 'q1', 'question': 'Was the diverticulum bleeding?', 'affects': ['D2']}
+        own = {'id': 'C7', 'question': jar['question']}
+        held, sent = ('needs_review', result.HELD_WHILE_AGREEING), ('needs_review', None)
+        asked = [(jar['question'], [], 'reader')]
+        cases = (
+            ('a diagnosis review placed nowhere naming it by its id',
+             hold_checker([r.review('L1')], agreed + [{**stray_dx, 'question_ids': ['Q1']}]),
+             {'L1': held, 'D1': sent, 'D2': sent}, asked, 'ready'),
+            ('a diagnosis review placed nowhere writing its text on itself with an id of its own',
+             hold_checker([r.review('L1')], agreed + [{**stray_dx, 'question': own}]),
+             {'L1': held, 'D1': sent, 'D2': sent}, asked, 'ready'),
+            ('a diagnosis review placed nowhere naming an id both answers carry',
+             hold_checker([r.review('L1')], agreed + [{**stray_dx, 'question_ids': ['q1']}], questions=[bleeding]),
+             {'L1': held, 'D1': sent, 'D2': sent}, asked + [(bleeding['question'], ['D2'], 'checker')], 'ready'),
+            ('a code review placed nowhere naming it by its id',
+             hold_checker([r.review('L1'), {**stray_code, 'question_ids': ['Q1']}], agreed),
+             {'L1': sent, 'D1': held, 'D2': held}, asked, 'needs_review'),
+            ('a code review placed nowhere writing its text on itself with an id of its own',
+             hold_checker([r.review('L1'), {**stray_code, 'question': own}], agreed),
+             {'L1': sent, 'D1': held, 'D2': held}, asked, 'needs_review'))
+        for name, checker, want, questions, off_status in cases:
+            with self.subTest(review=name):
+                on, off = both_modes(reader, checker)
+                self.assertEqual([(item['text'], item['lines'], item['source']) for item in on['questions']],
+                                 questions)  # asked as written, the reader's naming no line
+                found = rows_by_line(on)
+                self.assertEqual({line: (found[line]['status'], found[line].get('studio_reason')) for line in want},
+                                 want)
+                self.assertEqual([(row['status'], row.get('studio_reason')) for row in off['codes']],
+                                 [(off_status, None)])
 
     def test_one_dispute_one_hold_releases_no_line_while_such_a_question_is_open(self):
         # the reader's question, and the checker's (the merged fix's refutation round 2, F-r2-1-1: with the reader's

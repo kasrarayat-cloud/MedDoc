@@ -605,7 +605,12 @@ RELEASE_3_BLOBS = {
     # before round 1 left ready too; no coder request's bytes move and no pin moves; the answer step's requests move
     # only in a round whose askable question names a line this releases - none can: a question naming a line holds it;
     # it was 2bd1bef5)
-    'studio/fable/result.py': '70ca71d0466a3e896f3a36dacd9d24d00f131e50',
+    # (release 3.2's final fix, its refutation repair, 2026-12-02: D-R32-1 (a) as amended by the lead's D519 - a
+    # question the reader writes that names no line holds every line the reader listed ready, whatever review names
+    # it, round 2's exception left to every other question; it only holds; no coder request's bytes move and no pin
+    # moves; the answer step's requests move only in a round whose askable question names a line this holds - no
+    # pinned request is such a round; it was 70ca71d0)
+    'studio/fable/result.py': '078fedaa56f66d84f7134c3b4e97267e171d7ba5',
     'studio/fable/credentials.py': 'f327fb2d743b1788324a82c92211e137fc833ec4',
     'studio/fable/__init__.py': 'fefa89f55c8f6ebf4988fac56f90fd3856b720a3',
     'studio/fable/client.py': '6fdc46407c2f1da5190b5a44b82bfa7963dd4700',

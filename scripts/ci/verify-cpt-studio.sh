@@ -567,6 +567,10 @@ release3_pins=(
   tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_the_reader_s_dx_meaning_ends_where_the_ask_sentence_releases
   tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_release_2_s_reader_text_keeps_its_meaning_byte_for_byte
   tests.test_r3_dx_prompts.NeedsAnswerMeaningTests.test_no_other_text_holds_the_seven_words
+  # release 3.2, the final fix's refutation (the lead's D519): D-R32-1 (a) as amended again - a question the reader
+  # writes that names no line holds every line the reader listed ready, whatever review names it (a review placed
+  # nowhere naming it by its id, writing its text on itself, naming an id both answers carry; the mirror)
+  tests.test_r3_dx_result.UnnamedQuestionHoldTests.test_the_reader_s_question_naming_no_line_holds_every_ready_line_whatever_review_names_it
 )
 require_release3_pins() {  # <log>
   local pinned
