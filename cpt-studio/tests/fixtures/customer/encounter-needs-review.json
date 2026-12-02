@@ -53,7 +53,7 @@
    "modifiers": [],
    "status": "ready",
    "status_label": "Ready for approval",
-   "reason": "Cold forceps biopsies were taken from the gastric antrum during the upper endoscopy (page 1). An upper endoscopy with biopsy is coded 43239.",
+   "reason": "Cold forceps biopsies were taken from the gastric antrum during the upper endoscopy (page 1).",
    "second_check": {
     "agrees": true,
     "reason": "The biopsy and the extent of the upper endoscopy are both documented on page 1."
@@ -85,7 +85,7 @@
    "modifiers": [],
    "status": "ready",
    "status_label": "Ready for approval",
-   "reason": "A 9 mm sessile polyp in the sigmoid colon was removed with a cold snare (page 2). Colonoscopy with removal by snare is coded 45385.",
+   "reason": "A 9 mm sessile polyp in the sigmoid colon was removed with a cold snare (page 2).",
    "second_check": {
     "agrees": true,
     "reason": "Removal by snare is documented, and the colonoscope reached the cecum."

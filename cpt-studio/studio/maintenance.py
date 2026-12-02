@@ -30,6 +30,8 @@
                                        does it, the daily maintenance once a day and verify_originals once a week (each
                                        due when its SecurityEvent is older than its period, so a restart does not run it
                                        again); a due run that failed is tried again DUE_RETRY_SECONDS later.
+                                       Release 4: billing_sweep() at every tick (lane BC's studio.billing.sweep; none
+                                       while billing is off).
 
 Every value below is a constant of the release, like the settings' own figures (cptstudio/settings.py is the
 foundation lane's file, so D3's figures live here). Ids, counts and fixed words only in every record (studio/audit.py).
@@ -49,7 +51,7 @@ from django.db import connection, transaction
 from django.db.models import Count, Exists, F, Max, OuterRef
 from django.utils import timezone
 
-from . import jobs, models, rate, security_events, session_store, storage
+from . import billing, jobs, models, rate, security_events, session_store, storage
 
 log = logging.getLogger(__name__)
 
@@ -400,16 +402,31 @@ def run_due(now=None) -> dict:
     return ran
 
 
+def billing_sweep(now=None):
+    """Release 4 (lane S0's hook; studio.billing.sweep is lane BC's): billing's sweep, at every tick - the safety net of
+    the charge each round's end settles, and the monthly bills whose month closed. None while billing is off, nothing
+    read. A failure is logged by its class alone and never stops the tick: the next tick tries again."""
+    if not billing.enabled():
+        return None
+    try:
+        return billing.sweep(now)
+    except Exception as exc:  # noqa: BLE001 - logged; the next tick tries again
+        log.error('the billing sweep failed (%s)', type(exc).__name__)
+        return None
+
+
 def tick(state, *, clock=time.monotonic, now=None) -> dict:
     """One maintenance tick of the worker's main thread (jobs.work, every jobs.STALE_SWEEP_SECONDS): once an hour (by
     ``state``, the worker's own memory) the stale conversion folders, then whatever run_due finds due. When run_due
     fails - a daily run whose record cannot be written rolled back and raised - it waits DUE_RETRY_SECONDS in this
     worker before it is tried again, never at every tick (refutation round 2, records-2: _due reads that very record);
-    the failure is raised as before, and logged by jobs._maintain."""
+    the failure is raised as before, and logged by jobs._maintain. Release 4: billing_sweep at every tick, after the
+    hourly work and before the due runs (it never raises, so neither waits on the other)."""
     removed, moment = None, clock()
     if moment - state.get('hourly_at', -math.inf) >= HOURLY_SECONDS:
         removed = jobs.remove_stale_work_dirs(older_than=STALE_WORK_DIR_SECONDS)
         state['hourly_at'] = clock()
+    billing_sweep(now)
     if moment - state.get('due_failed_at', -math.inf) < DUE_RETRY_SECONDS:
         return {'work_dirs_removed': removed, 'daily': None, 'verified': None, 'locked': False}
     try:

@@ -1,4 +1,4 @@
-"""The customer API (BUILD-SPEC 6; client contract customer-2026-11-28): the contract's keys exactly (held to
+"""The customer API (BUILD-SPEC 6; client contract customer-2026-11-30): the contract's keys exactly (held to
 ops/verification/customer-contract.json by the shipped reader, ops/scan_customer.py, and to the spec's own key lists),
 the one export format a request may name (the PDF: studio.exports.FORMATS since the owner's direction of 2026-11-21, one
 sentence refusing any other; the contract's fmt still lists csv and txt for the exports stored before it),
@@ -25,7 +25,8 @@ from tests.support import rounds as r
 
 Round = models.CodingRound
 SESSION_KEYS = {'user', 'workspace', 'role', 'can_review', 'can_manage_team', 'acknowledgement', 'counts',
-                'diagnosis_acknowledgement'}  # release 3 (R3-15)
+                'diagnosis_acknowledgement',  # release 3 (R3-15)
+                'billing'}  # release 4 (lane S0): null while billing is off
 ROW_KEYS = {'id', 'title', 'state', 'state_label', 'service_date', 'insurance', 'created_at', 'kind', 'opens_pdf'}
 # release 2 (R2-19, R2-24): one page, its next cursor, the list's total, and the practice it was read in (I1-2)
 LIST_KEYS = {'encounters', 'next', 'total', 'workspace'}
@@ -82,7 +83,9 @@ class ContractTests(ApiCase):
         self.assertEqual(set(session), SESSION_KEYS)
         self.assert_contract(session, 'session')
         self.assertEqual(session['acknowledgement'], decisions.ACKNOWLEDGEMENTS['human'])
-        self.assertEqual(session['counts'], {'documents': 2, 'queue': 1})
+        # release 4 (lane SV; CONTRACT J7): the counts add the documents by state, here one coded and asking, one queued
+        self.assertEqual(session['counts'], {'documents': 2, 'queue': 1, 'states': {
+            **dict.fromkeys(customer.COUNT_STATES, 0), 'awaiting_answer': 1, 'processing': 1}})
         listing = self.get_json('/api/encounters')
         self.assert_contract(listing, 'list')
         self.assertEqual(set(listing), LIST_KEYS)
@@ -137,7 +140,8 @@ class ContractTests(ApiCase):
         self.assertEqual(payload['progress']['phase'], 'done')
         self.assertEqual(payload['round'], {'number': 1, 'trigger': 'upload',
                                             'finished_at': payload['progress']['finished_at'], 'automatic': False,
-                                            'found_used': 0})
+                                            'found_used': 0,
+                                            'icd10': False, 'date_correction': False})  # release 4 (lane SV, J7)
         codes = {code['code']: code for code in payload['codes']}
         self.assertEqual([(code['line'], code['code']) for code in payload['codes']],
                          [('L1', '45385'), ('L2', '45380'), ('L3', '43239'), ('L4', '43251'), ('M1', '45378')])
@@ -227,7 +231,7 @@ class ContractTests(ApiCase):
             response = self.client.get('/api/session', HTTP_X_CPT_STUDIO_CLIENT=earlier)
             self.assertEqual((response.status_code, response.json()), (409, client_contract.OUTDATED))
         self.assertEqual(Client().get('/api/session').status_code, 401)
-        self.assertEqual(client_contract.VERSION, 'customer-2026-11-28')
+        self.assertEqual(client_contract.VERSION, 'customer-2026-11-30')
 
 
 class TenancyAndRoleTests(ApiCase):
@@ -332,9 +336,11 @@ class AnswerTests(ApiCase):
             {'question_id': first['id'], 'text': '  Yes, from the rectum.  '}]})
         self.assertEqual(response.status_code, 201, response.content)
         # release 3 (R3-15): the act answers the encounter's round block (customer.round_json), which carries
-        # automatic - false for a round a member's send started - and found_used, the found answers it is coded with
+        # automatic - false for a round a member's send started - and found_used, the found answers it is coded with;
+        # release 4 (lane SV; CONTRACT J7): icd10 and date_correction, both false for a round coded with ICD-10 off
         self.assertEqual(response.json(), {'round': {'number': 2, 'trigger': 'answers', 'finished_at': None,
-                                                     'automatic': False, 'found_used': 0}})
+                                                     'automatic': False, 'found_used': 0, 'icd10': False,
+                                                     'date_correction': False}})
         round2 = state.latest_round(enc)
         self.assertEqual(round2.context['answers'], [{'question': first['text'], 'answer': 'Yes, from the rectum.'}])
         self.assertEqual(round2.context['insurance'], 'medicare')
@@ -587,7 +593,8 @@ class EarlierReviewTests(ApiCase):
                                        client=self.client_for(self.viewer))['progress']['can_retry'])
         row = self.get_json('/api/encounters')['encounters'][0]
         self.assertEqual((row['state'], row['state_label']), ('earlier', 'Earlier review'))
-        self.assertEqual(self.get_json('/api/session')['counts'], {'documents': 1, 'queue': 0})
+        self.assertEqual(self.get_json('/api/session')['counts'], {'documents': 1, 'queue': 0, 'states': {
+            **dict.fromkeys(customer.COUNT_STATES, 0), 'earlier': 1}})  # release 4 (lane SV, J7): counted as earlier
         response = self.post_json(f'/api/encounters/{enc.pk}/retry')
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(response.json()['round']['trigger'], 'retry')
@@ -677,7 +684,8 @@ class TombstoneTests(ApiCase):
         gone = self.tombstone()
         listed = [row['id'] for row in self.get_json('/api/encounters')['encounters']]
         self.assertEqual(listed, [str(kept.pk)])
-        self.assertEqual(self.get_json('/api/session')['counts'], {'documents': 1, 'queue': 0})
+        self.assertEqual(self.get_json('/api/session')['counts'], {'documents': 1, 'queue': 0, 'states': {
+            **dict.fromkeys(customer.COUNT_STATES, 0), 'earlier': 1}})  # release 4 (lane SV, J7): no tombstone counted
         for url in (f'/api/encounters/{gone.pk}', f'/api/encounters/{gone.pk}/original',
                     f'/api/encounters/{gone.pk}/original?view=1'):
             with self.subTest(url=url):
@@ -770,6 +778,8 @@ def r3_release_2_view(test, payload) -> dict:
         round_ = dict(view['round'])
         test.assertIs(round_.pop('automatic'), False)
         test.assertEqual(round_.pop('found_used'), 0)  # release 3 (refutation round 1, truth-5)
+        # release 4 (lane SV; CONTRACT J7): a round coded with ICD-10 off was coded with no diagnoses and no correction
+        test.assertEqual((round_.pop('icd10'), round_.pop('date_correction')), (False, False))
         view['round'] = round_
     codes = []
     for code in view['codes']:
@@ -791,11 +801,9 @@ def r3_reads(seen) -> list:
     return [q['sql'] for q in seen.captured_queries if '"studio_foundanswer' in q['sql']]
 
 
-class R2DetailReadOnceTests(ApiCase):
-    """R2-25: the detail reads the latest round once and its decisions once; its payload equals release 1's in every
-    state, its statements drop, and a decision recorded after an export - a revoke included - still marks it earlier.
-    Release 3 re-bases the equality on purpose (r3_release_2_view) and moves the statement gates to 22 and 19 (spec
-    2.2, F13)."""
+class EveryStateMixin:
+    """A document in every state a document can read, with decisions and exports beside (R2-25's; release 4's lane SV
+    counts them by state too)."""
 
     def membership(self, user=None):
         return models.Membership.objects.select_related('workspace', 'workspace__category').get(
@@ -829,6 +837,13 @@ class R2DetailReadOnceTests(ApiCase):
             enc.refresh_from_db()
             self.assertEqual(customer.encounter_json(enc, self.membership())['state'], name)  # each state reached
         return out
+
+
+class R2DetailReadOnceTests(EveryStateMixin, ApiCase):
+    """R2-25: the detail reads the latest round once and its decisions once; its payload equals release 1's in every
+    state, its statements drop, and a decision recorded after an export - a revoke included - still marks it earlier.
+    Release 3 re-bases the equality on purpose (r3_release_2_view) and moves the statement gates to 22 and 19 (spec
+    2.2, F13)."""
 
     def test_the_payload_equals_release_1s_in_every_state(self):
         now = timezone.now()
@@ -902,3 +917,226 @@ class R2DetailReadOnceTests(ApiCase):
         membership = self.membership()
         self.assertEqual(customer.encounter_json(enc, membership)['reports'],
                          r2_25_release_1_encounter_json(enc, membership)['reports'])
+
+
+# --- release 4, lane SV (CONTRACT J7): the session's counts by state and the round's two keys ----------------------
+
+import html  # noqa: E402 - this section's own imports
+import re  # noqa: E402
+
+from tests.test_frontend import PLAIN_STATIC  # noqa: E402
+
+def finish_latest(enc, **fields):
+    """The encounter's latest round written as the worker leaves a finished one - done, or as ``fields`` say - its job
+    settled and the state refreshed; nothing is coded (these tests read the rounds' contexts, never their codes)."""
+    latest = state.latest_round(enc)
+    now = timezone.now()
+    Round.objects.filter(pk=latest.pk).update(**{'state': Round.DONE, 'started_at': now, 'finished_at': now, **fields})
+    models.Job.objects.filter(encounter=enc, state__in=[models.Job.QUEUED, models.Job.RUNNING]).update(
+        state=models.Job.SUCCEEDED, finished_at=now)
+    state.refresh(enc)
+    return state.latest_round(enc)
+
+
+class CountsByStateTests(EveryStateMixin, ApiCase):
+    """J7: session.counts.states, the practice's live documents by the state each list row shows - 'earlier' for one with
+    no coding round, else its stored state - from one statement; the two counts beside it read as release 3 reads them.
+    """
+
+    def test_the_counts_are_the_states_each_list_row_shows(self):
+        docs = self.documents()  # one document in each of the nine states
+        waiting_no_round = f.encounter(self.ws, self.reviewer, title='Synthetic earlier note stored as ready')
+        models.Encounter.objects.filter(pk=waiting_no_round.pk).update(state=state.READY)  # no round: earlier
+        tombstone = self.encounter(title='Synthetic destroyed note')
+        r.write_round(tombstone, codes=[r.row('45385', 'ready')])
+        models.Encounter.objects.filter(pk=tombstone.pk).update(destroyed_at=timezone.now(), title='')
+        theirs = f.encounter(self.other_ws, self.outsider, title='Synthetic note of another practice')
+        f.paste(theirs, self.outsider)
+        r.write_round(theirs, codes=[r.row('45385', 'ready')])
+        session = self.get_json('/api/session')
+        self.assertEqual(set(session['counts']), {'documents', 'queue', 'states'})
+        self.assertEqual(list(session['counts']['states']), list(customer.COUNT_STATES))  # every state, in its order
+        self.assertEqual(session['counts']['states'], {**dict.fromkeys(customer.COUNT_STATES, 1), 'earlier': 2})
+        self.assertEqual(session['counts']['documents'], len(docs) + 1)
+        # the queue's count is the queue's own states, so the two read one rule
+        self.assertEqual(session['counts']['queue'], sum(session['counts']['states'][name]
+                                                         for name in customer.QUEUE_STATES))
+        rows = self.get_json('/api/encounters')['encounters']
+        self.assertEqual({name: sum(row['state'] == name for row in rows) for name in customer.COUNT_STATES},
+                         session['counts']['states'])  # each count is the rows that show its state
+        self.assertEqual(self.sc.shape_problems(session, self.sc.CONTRACT['session']), [])
+        self.assertTrue(all(type(value) is int for value in session['counts']['states'].values()))
+
+    def test_an_empty_practice_counts_zero_in_every_state(self):
+        counts = self.get_json('/api/session')['counts']
+        self.assertEqual(counts, {'documents': 0, 'queue': 0, 'states': dict.fromkeys(customer.COUNT_STATES, 0)})
+
+    def test_a_stored_state_none_of_todays_is_counted_under_no_state_as_the_queue_leaves_it_out(self):
+        # R2-19's recorded risk, read as the queue reads it: the row is drawn computed, no state counts or finds it -
+        # 'earlier' among those words: no document with a round shows it, so a round's document stored as 'earlier' is
+        # counted under no state, as the state filter finds it under none (lane SV's repair of its own count)
+        for stored in ('ready_for_review', customer.EARLIER):
+            enc = self.encounter(title=f'Synthetic note with an old stored state {stored}')
+            r.write_round(enc, codes=[r.row('45385', 'ready')])
+            models.Encounter.objects.filter(pk=enc.pk).update(state=stored)
+        counts = self.get_json('/api/session')['counts']
+        self.assertEqual(counts, {'documents': 2, 'queue': 0, 'states': dict.fromkeys(customer.COUNT_STATES, 0)})
+        rows = self.get_json('/api/encounters')['encounters']
+        self.assertEqual([row['state'] for row in rows], [state.READY, state.READY])  # computed, as release 1 draws it
+
+    def test_the_counts_by_state_cost_one_statement_and_read_nothing_else(self):
+        self.documents()
+        membership = self.membership()
+        with CaptureQueriesContext(connection) as counted:
+            customer.session_json(self.reviewer, membership)
+        with mock.patch.object(customer, 'state_counts', return_value={}), CaptureQueriesContext(connection) as bare:
+            customer.session_json(self.reviewer, membership)
+        added = [q['sql'] for q in counted.captured_queries if q['sql'] not in {b['sql'] for b in bare.captured_queries}]
+        self.assertEqual(len(counted.captured_queries) - len(bare.captured_queries), 1)
+        (sql,) = added
+        self.assertIn('GROUP BY', sql)
+        self.assertIn('"studio_codinground"', sql)  # the round probe, as the queue's count reads it
+        self.assertNotIn('EXISTS', sql)
+
+    @override_settings(STORAGES=PLAIN_STATIC)
+    def test_the_shell_carries_the_same_counts(self):
+        self.documents()
+        member = member_client(self.reviewer)
+        shell = member.get('/')
+        self.assertEqual(shell.status_code, 200)
+        found = re.search(r'<body [^>]*data-session-json="([^"]*)"', shell.content.decode())
+        carried = json.loads(html.unescape(found.group(1)))
+        self.assertEqual(carried['counts'], member.get('/api/session').json()['counts'])
+        self.assertEqual(carried['counts']['states']['earlier'], 1)
+
+
+ICD10_ON_GI = override_settings(ICD10='on', AUTO_ANSWER='off', FEATURE_SPECIALTIES=(f.GI,))
+
+
+@ICD10_ON_GI
+class RoundKeysTests(ApiCase):
+    """J7: encounter.round.icd10 - the round was coded with ICD-10-CM on - and encounter.round.date_correction - a send
+    that corrected the date of service started the round - in the detail and in each act's answer (customer.round_json).
+    The practice is in release 3's feature scope (ICD-10 on), where a date may be corrected."""
+
+    def setUp(self):
+        super().setUp()
+        category, _ = models.Category.objects.get_or_create(
+            slug=f.GI, defaults={'name': 'Gastroenterology', 'profiles_version': 'synthetic@1'})
+        models.Workspace.objects.filter(pk=self.ws.pk).update(category=category)
+
+    def send(self, enc, body):
+        return self.post_json(f'/api/encounters/{enc.pk}/answers', body)
+
+    def round_shown(self, enc):
+        return self.get_json(f'/api/encounters/{enc.pk}')['round']
+
+    def coded(self, **kwargs):
+        """A pasted document whose round 1 is done, coded with the settings in force, asking question q1."""
+        from tests.support.found_answers import CODES, QUESTIONS
+        enc = self.encounter(pdf=False, **kwargs)
+        r.write_round(enc, codes=CODES, questions=QUESTIONS)
+        return enc
+
+    def keys(self, enc):
+        shown = self.round_shown(enc)
+        return shown['number'], shown['trigger'], shown['icd10'], shown['date_correction']
+
+    def test_a_round_coded_with_icd10_on_says_so_and_one_coded_with_it_off_does_not(self):
+        on = self.coded(title='Synthetic note coded with ICD-10 on')
+        self.assertEqual(self.keys(on), (1, Round.UPLOAD, True, False))
+        with override_settings(ICD10='off'):
+            off = self.coded(title='Synthetic note coded with ICD-10 off')
+        self.assertEqual(self.keys(off), (1, Round.UPLOAD, False, False))  # its own mode, never the live setting
+        earlier = f.encounter(self.ws, self.reviewer, title='Synthetic note of the earlier system')
+        self.assertIsNone(self.round_shown(earlier))  # no round: no block
+        for enc in (on, off):
+            self.assert_contract(self.get_json(f'/api/encounters/{enc.pk}'), 'encounter')
+
+    def test_a_correction_starts_a_round_that_says_so_and_no_other_round_does(self):
+        from tests.support.found_answers import CODES, QUESTIONS, qid
+        enc = self.coded(title='Synthetic corrected note')
+        corrected = self.send(enc, {'service_date': '2026-10-30'})
+        self.assertEqual(corrected.status_code, 201, corrected.content)
+        self.assertEqual(corrected.json()['round'], {'number': 2, 'trigger': 'answers', 'finished_at': None,
+                                                     'automatic': False, 'found_used': 0, 'icd10': True,
+                                                     'date_correction': True})
+        self.assertEqual(self.keys(enc), (2, Round.ANSWERS, True, True))  # the detail, as the act answered
+        # round 2 fails; Retry starts round 3 with the correction in force: a retry, not a correction
+        finish_latest(enc, state=Round.FAILED, failure_kind='busy', error=jobs.FAILURE_TEXT['busy'])
+        retried = self.post_json(f'/api/encounters/{enc.pk}/retry')
+        self.assertEqual(retried.status_code, 201, retried.content)
+        self.assertFalse(retried.json()['round']['date_correction'])
+        self.assertEqual(self.keys(enc), (3, Round.RETRY, True, False))
+        # round 3 finishes asking q1; an answer alone starts round 4 with the same date in force: not a correction
+        third = finish_latest(enc, codes=CODES, questions=QUESTIONS)
+        answered = self.send(enc, {'answers': [{'question_id': qid(third, 'q1'), 'text': 'Yes, from the cecum.'}]})
+        self.assertEqual(answered.status_code, 201, answered.content)
+        self.assertFalse(answered.json()['round']['date_correction'])
+        self.assertEqual(self.keys(enc), (4, Round.ANSWERS, True, False))
+        # a second correction, to another date, beside an answer: a correction again
+        fourth = finish_latest(enc, codes=CODES, questions=QUESTIONS)
+        both = self.send(enc, {'service_date': '2026-10-31',
+                               'answers': [{'question_id': qid(fourth, 'q1'), 'text': 'From the cecum.'}]})
+        self.assertEqual(both.status_code, 201, both.content)
+        self.assertTrue(both.json()['round']['date_correction'])
+        self.assertEqual(self.keys(enc), (5, Round.ANSWERS, True, True))
+        # the same date sent again alone, once its round is coded with it: refused, as release 3 refuses it
+        finish_latest(enc)
+        again = self.send(enc, {'service_date': '2026-10-31'})
+        self.assertEqual((again.status_code, again.json()['error']), (409, decisions.ROUND_CHANGED))
+        # each round's key, as the detail would show it were it the latest, read again by round_json alone
+        shown = {round_.number: customer.round_json(round_)['date_correction']
+                 for round_ in Round.objects.filter(encounter=enc).order_by('number')}
+        self.assertEqual(shown, {1: False, 2: True, 3: False, 4: False, 5: True})
+
+    def test_when_the_round_before_was_coded_with_icd10_off_it_cannot_tell_and_says_false(self):
+        with override_settings(ICD10='off'):
+            enc = self.coded(title='Synthetic note coded before ICD-10 was on')
+        corrected = self.send(enc, {'service_date': '2026-10-30'})
+        self.assertEqual(corrected.status_code, 201, corrected.content)
+        self.assertEqual(state.latest_round(enc).context.get(jobs.CORRECTED_DATE_KEY), '2026-10-30')
+        self.assertEqual(corrected.json()['round']['date_correction'], False)
+        self.assertEqual(self.keys(enc), (2, Round.ANSWERS, True, False))
+
+    def test_only_an_answers_round_a_member_started_can_say_so(self):
+        # rounds no send of the answers endpoint started, written with a corrected date the round before lacks: an
+        # automatic round (the answer step's), a retry, an upload's round 1 - none says a correction started it
+        enc = self.coded(title='Synthetic note of written rounds')
+        first = state.latest_round(enc)
+        context = {**first.context, jobs.CORRECTED_DATE_KEY: '2026-10-29'}
+        self.assertNotIn(jobs.CORRECTED_DATE_KEY, first.context)
+        for number, (trigger, automatic) in enumerate(((Round.ANSWERS, True), (Round.RETRY, False)), start=2):
+            with self.subTest(trigger=trigger, automatic=automatic):
+                made = Round.objects.create(encounter=enc, revision=first.revision, number=number, trigger=trigger,
+                                            context=context, state=Round.DONE,
+                                            automatic_from=first if automatic else None)
+                self.assertFalse(customer.round_json(made)['date_correction'])
+                Round.objects.filter(pk=made.pk).update(context=first.context)  # the next is compared to round 1's
+                first = Round.objects.get(pk=made.pk)
+        alone = self.encounter(pdf=False, title='Synthetic first round')
+        made = Round.objects.create(encounter=alone, revision=alone.current_revision, number=1, trigger=Round.ANSWERS,
+                                    context=context, state=Round.DONE)
+        self.assertFalse(customer.round_json(made)['date_correction'])  # a round 1 has no round before it
+        # the control: the same context on an answers round a member started, after round 1's, says so
+        control = Round.objects.create(encounter=enc, revision=first.revision, number=4, trigger=Round.ANSWERS,
+                                       context=context, state=Round.DONE)
+        self.assertTrue(customer.round_json(control)['date_correction'])
+
+    def test_the_detail_reads_no_statement_more_for_the_correction(self):
+        from tests.support.found_answers import qid
+        corrected = self.coded(title='Synthetic corrected note')
+        self.assertEqual(self.send(corrected, {'service_date': '2026-10-30'}).status_code, 201)
+        answered = self.coded(title='Synthetic answered note')
+        self.assertEqual(self.send(answered, {'answers': [{'question_id': qid(state.latest_round(answered), 'q1'),
+                                                           'text': 'Yes.'}]}).status_code, 201)
+        membership = models.Membership.objects.select_related('workspace', 'workspace__category').get(
+            user=self.reviewer, workspace=self.ws)
+        counted = {}
+        for name, enc in (('corrected', corrected), ('answered', answered)):
+            with mock.patch.object(customer, 'round_marks', side_effect=AssertionError('read again')), \
+                    CaptureQueriesContext(connection) as seen:
+                payload = customer.encounter_json(enc, membership, user=self.reviewer)
+            counted[name] = len(seen.captured_queries)
+            self.assertEqual(payload['round']['date_correction'], name == 'corrected')
+        self.assertEqual(counted['corrected'], counted['answered'])

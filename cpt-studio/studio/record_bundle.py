@@ -10,7 +10,8 @@
                                          converted PDF of a Word document, the latest report PDF, record.json and
                                          manifest.json (the sha256 of every file). TooLarge when it would pass
                                          settings.BUNDLE_MAX_BYTES, which keeps every answer inside the edge's in-memory
-                                         buffers (A3). Served by studio.bundle_api.
+                                         buffers (A3) - judged without the AMA's line since release 3.1 (below), whose
+                                         few hundred bytes the edge relays past them. Served by studio.bundle_api.
     export_practice(workspace, folder)   a whole practice, for the end of its contract (export_workspace, a ruled act):
                                          one folder per document holding what its bundle holds - with every stored report
                                          - and a practice manifest in JSON and CSV listing documents, codes, decisions
@@ -36,6 +37,22 @@ Diagnoses are shown, and their allowed actions given, by the round's own ICD-10 
 so a round coded with ICD-10 off - release 2's, or any round outside the features' scope - carries none. The practice
 export adds diagnoses.csv and found_answers.csv (header only when there is none), and its manifest the same rows;
 release 2's five tables keep their columns.
+
+Release 3.1 (R4-7): both carry the AMA's line (studio.ama.AMA_LINE), since both show CPT® codes. record.json carries it
+as "notice", after its format; a bundle holds it as NOTICE.txt too (the line and a line break), beside record.json and
+named in its manifest with the other files, as is each document's folder in a practice export, which holds what its
+bundle holds. The practice export's manifest carries it as "notice" too, and NOTICE.txt stands beside its tables (the CSV
+tables carry no notice of their own: their columns are kept) and is named in the manifest and SHA256SUMS as every file
+is. A bundle's manifest carries no human text, so no "notice": its NOTICE.txt is listed there. The formats stay @1 (U-Q4:
+the labels name the record, and a key added beside them is release 3's own precedent). A stored report is served as
+stored, so one made before release 3.1 carries no line of its own; the bundle's NOTICE.txt stands beside it. The line
+costs no document its bundle (release 3.1's refutation, regress-0): the cap judges the bundle as release 3 built it,
+without the line (bundle).
+
+Release 4 (lane SV; CONTRACT J7): record.json's document is the app's payload, so in every bundle and in every document
+folder of a practice export its round block carries J7's two keys, icd10 and date_correction (the formats stay @1, as
+U-Q4 rules for a key added). They cost no document its bundle either (lane SV's refutation round 1, SV-r1-0-0): the cap
+sets them aside with the line (_without_line, RELEASE_4_ROUND_KEYS).
 """
 from __future__ import annotations
 
@@ -51,7 +68,7 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.utils import timezone
 
-from . import customer, models, state
+from . import ama, customer, models, state
 from .storage import read_own_original
 
 FORMAT = 'cpt-studio-record-bundle@1'
@@ -60,6 +77,12 @@ TOO_LARGE = 'This document is too large for one bundle; download the original an
 PDF_MEDIA = customer.PDF
 STORED_SUFFIXES = ('.pdf', '.docx', '.zip')  # already compressed: stored as they are, never deflated again
 Round, Decision, Answer, Export = models.CodingRound, models.CodeDecision, models.CodingAnswer, models.ExportArtifact
+NOTICE_FILE = 'NOTICE.txt'  # release 3.1 (R4-7): the AMA's line as a file of its own (notice_bytes)
+
+
+def notice_bytes() -> bytes:
+    """NOTICE.txt (release 3.1, R4-7): the AMA's line (studio.ama.AMA_LINE, read now) and a line break, in UTF-8."""
+    return f'{ama.AMA_LINE}\n'.encode('utf-8')
 
 
 class TooLarge(Exception):
@@ -148,7 +171,7 @@ def record_json(encounter, membership, *, now=None) -> dict:
     members = customer.workspace_members(encounter) if found.rows else frozenset()
     user, withdrawn = customer.acting(membership, found)  # its user read once at most, given to the page's block too
     rounds = Round.objects.filter(encounter_id=encounter.pk).order_by('number')
-    return {'format': FORMAT, 'generated_at': customer.iso(now),
+    return {'format': FORMAT, 'notice': ama.AMA_LINE, 'generated_at': customer.iso(now),
             'document': customer.encounter_json(encounter, membership, now=now, user=user),
             'rounds': [round_record(round_, can_review, found=found, members=members, user=user, withdrawn=withdrawn)
                        for round_ in rounds]}
@@ -208,22 +231,69 @@ def _zip_info(path, now) -> zipfile.ZipInfo:
     return info
 
 
+def _zipped(entries, now) -> bytes:
+    """The zip of ``entries`` [(path, bytes)], in order, each written as a bundle writes it (_zip_info)."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        for path, data in entries:
+            archive.writestr(_zip_info(path, now), data)
+    return buffer.getvalue()
+
+
+RELEASE_4_ROUND_KEYS = ('icd10', 'date_correction')  # lane SV, CONTRACT J7: release 4's keys in the round block
+
+
+def _without_line(files, record) -> list:
+    """A bundle's ``files`` (record.json drawn from ``record``, then NOTICE.txt) as release 3 built them, without the
+    AMA's line: no NOTICE.txt, and record.json without its "notice" - and without release 4's keys in its document's
+    round block (RELEASE_4_ROUND_KEYS: CONTRACT J7 adds them to the app's payload, which record.json's document is;
+    lane SV's refutation round 1, SV-r1-0-0); every other file the very same bytes."""
+    document = record['document']
+    if isinstance(document.get('round'), dict):
+        document = {**document, 'round': {key: value for key, value in document['round'].items()
+                                          if key not in RELEASE_4_ROUND_KEYS}}
+    plain = _json_bytes({key: (document if key == 'document' else value) for key, value in record.items()
+                         if key != 'notice'})
+    return [(path, plain if path == 'record.json' else data) for path, data in files if path != NOTICE_FILE]
+
+
+def _line_bytes(encounter, files, plain, now) -> int:
+    """How many bytes of the zip of ``files`` the AMA's line takes, with release 4's round keys, against the zip of
+    ``plain`` (_without_line): its NOTICE.txt entry and what both add to record.json's and manifest.json's. A zip
+    entry - its header, its data, its directory row - is the same wherever it sits (no entry here nears ZIP64's limits)
+    and the others are the same bytes, so the difference of the zips of the entries that differ is the difference of
+    the whole zips, exactly."""
+    def changed(entries):
+        return ([item for item in entries if item[0] in ('record.json', NOTICE_FILE)]
+                + [('manifest.json', _json_bytes(_manifest(encounter, entries, now)))])
+    return len(_zipped(changed(files), now)) - len(_zipped(changed(plain), now))
+
+
 def bundle(encounter, membership, *, now=None, max_bytes=None) -> bytes:
-    """One document's zip (module docstring), at most ``max_bytes`` (settings.BUNDLE_MAX_BYTES), else TooLarge."""
+    """One document's zip (module docstring); TooLarge when it would pass ``max_bytes`` (settings.BUNDLE_MAX_BYTES).
+
+    Release 3.1's refutation, regress-0: the cap judges the document, never the AMA's line - both bounds below are
+    checked on the bundle as release 3 built it (_without_line), so the line costs no document its bundle; one at the
+    cap is served with the line, past the cap by the line's own bytes (a few hundred), which the edge relays without a
+    temporary file (deploy/nginx, A3). Release 3's figures are computed only for a bundle the line takes past a bound.
+    Release 4 (lane SV's refutation round 1, SV-r1-0-0): CONTRACT J7's two round keys are set aside with the line, so
+    they cost no document its bundle either (a dozen bytes more past the cap)."""
     now = now or timezone.now()
     limit = settings.BUNDLE_MAX_BYTES if max_bytes is None else max_bytes
     files = document_files(encounter)
-    files.append(('record.json', _json_bytes(record_json(encounter, membership, now=now))))
+    record = record_json(encounter, membership, now=now)
+    files.append(('record.json', _json_bytes(record)))
+    files.append((NOTICE_FILE, notice_bytes()))  # release 3.1 (R4-7)
+    plain = None
     if sum(len(data) for _, data in files) > 4 * limit:  # an outer bound: so large it is never even built
-        raise TooLarge(TOO_LARGE)
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, 'w') as archive:
-        for path, data in files:
-            archive.writestr(_zip_info(path, now), data)
-        archive.writestr(_zip_info('manifest.json', now), _json_bytes(_manifest(encounter, files, now)))
-    data = buffer.getvalue()
+        plain = _without_line(files, record)
+        if sum(len(data) for _, data in plain) > 4 * limit:
+            raise TooLarge(TOO_LARGE)
+    data = _zipped(files + [('manifest.json', _json_bytes(_manifest(encounter, files, now)))], now)
     if len(data) > limit:
-        raise TooLarge(TOO_LARGE)
+        plain = plain if plain is not None else _without_line(files, record)
+        if len(data) - _line_bytes(encounter, files, plain, now) > limit:
+            raise TooLarge(TOO_LARGE)
     return data
 
 
@@ -263,14 +333,25 @@ def _csv(rows, fields) -> bytes:
 
 def _audit_trail(workspace) -> list:
     """The practice's audit trail as the app names people: a member of the practice by their label, anyone else (a
-    platform operator) as CPT Studio (customer.OPERATOR), as the document's activity does."""
+    platform operator) as CPT Studio (customer.OPERATOR), as the document's activity does. Release 4: an operator's
+    billing act - its data holds Requested by, which every operator money act carries and no member's or system act
+    does - reads as CPT Studio's, whoever holds a membership, without its Requested by (console only: PLAN R4-15,
+    CONTRACT M, R4-19 5 with the owner's D509 10) and, a credit limit's, without its reason, which is written for the
+    operator (J2) - round 1 of the integration's refutation, INT-r1-2-0 and INT-r1-5-0. The stored rows keep all of it
+    for the operators (D509 8); release 1's operator.* acts keep theirs (C3; lane BS's NEEDS 22)."""
     members = set(models.Membership.objects.filter(workspace_id=workspace.pk).values_list('user_id', flat=True))
     rows = models.AuditEvent.objects.filter(workspace_id=workspace.pk).select_related('actor').order_by(
         'created_at', 'pk')
-    return [{'at': customer.iso(row.created_at), 'event': row.event,
-             'document': str(row.encounter_id) if row.encounter_id else None,
-             'by': row.actor.label() if row.actor_id in members else customer.OPERATOR,
-             'data': row.data if isinstance(row.data, dict) else {}} for row in rows]
+    trail = []
+    for row in rows:
+        data = row.data if isinstance(row.data, dict) else {}
+        by = row.actor.label() if row.actor_id in members else customer.OPERATOR
+        if row.event.startswith('billing.') and 'requested_by' in data:
+            hidden = ('requested_by', 'reason') if row.event == 'billing.credit_limit_changed' else ('requested_by',)
+            data, by = {key: value for key, value in data.items() if key not in hidden}, customer.OPERATOR
+        trail.append({'at': customer.iso(row.created_at), 'event': row.event,
+                      'document': str(row.encounter_id) if row.encounter_id else None, 'by': by, 'data': data})
+    return trail
 
 
 def export_practice(workspace, folder, *, now=None) -> dict:
@@ -342,6 +423,7 @@ def _export_into(workspace, root: Path, now) -> dict:
         files = document_files(encounter, every_report=True)
         record = record_json(encounter, reader, now=now)
         files.append(('record.json', _json_bytes(record)))
+        files.append((NOTICE_FILE, notice_bytes()))  # release 3.1 (R4-7): what its bundle holds
         written = []
         for path, data in files:
             target = home / path
@@ -400,7 +482,9 @@ def _export_into(workspace, root: Path, now) -> dict:
     }
     for name, (rows, fields) in tables.items():
         every_file[name] = {'path': name, **_write(root / name, _csv(rows, fields))}
-    manifest = {'format': PRACTICE_FORMAT, 'generated_at': customer.iso(now),
+    # release 3.1 (R4-7): the AMA's line beside the tables, which show CPT® codes and carry no notice of their own
+    every_file[NOTICE_FILE] = {'path': NOTICE_FILE, **_write(root / NOTICE_FILE, notice_bytes())}
+    manifest = {'format': PRACTICE_FORMAT, 'notice': ama.AMA_LINE, 'generated_at': customer.iso(now),
                 'workspace': {'id': str(workspace.pk), 'name': workspace.name},
                 'documents': documents, 'destroyed_documents': destroyed, 'codes': codes, 'decisions': decisions,
                 'answers': answers, 'audit_trail': trail, 'diagnoses': diagnoses, 'found_answers': found_answers,

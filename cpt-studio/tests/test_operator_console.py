@@ -295,9 +295,16 @@ class MinimumNecessaryTests(ConsoleCase):
                 for placeholder, value in ids.items():
                     route = route.replace(placeholder, value)
                 paths.append('/' + route)
+        reference = str(self.marked.pk)[:8]
         return paths + [f'/ops/activity?workspace={self.ws.pk}', '/ops/activity?kind=documents',
                         f'/ops/activity/reads?workspace={self.ws.pk}', '/ops/encounters/' + str(self.marked.pk) +
-                        '/original?format=original']
+                        '/original?format=original',
+                        # release 4 (lane OP): the new searches, filters, ranges and the CSV, the account page in the frame
+                        f'/ops/?q={reference}', '/ops/?state=earlier', f'/ops/?workspace={self.ws.pk}',
+                        f'/ops/?state={self.marked.state}', '/ops/?q=zz-title-marker', '/ops/spending?range=all',
+                        '/ops/spending?range=7d', '/ops/spending/export.csv?range=all', '/ops/people?q=synthetic',
+                        f'/ops/people?workspace={self.ws.pk}', f'/ops/activity?q={reference}',
+                        '/ops/activity?q=polyp', '/account/']
 
     def assert_unmarked(self, client, path):
         answer = client.get(path)

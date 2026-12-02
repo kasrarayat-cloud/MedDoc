@@ -1586,3 +1586,174 @@ class SessionAccountLink(models.Model):
         constraints = [models.UniqueConstraint(fields=['session_key', 'account_id', 'kind'],
                                                name='one_session_account_kind')]
         indexes = [models.Index(fields=['account_id', 'kind', 'created_at'], name='studio_session_link_account')]
+
+
+# --- release 4: billing (lane BC; migration 0029_r4_billing; studio.billing is the one writer) -------------------------
+# New tables only, so release 3 serving beside them reads and writes none of them (ops/install.py migration_verdict:
+# CreateModel and constraints on the tables it creates). Every amount is integer US cents. No row holds a title, a file
+# name or a document's text: ids, cents, fixed keys and dates, and three fields an operator types (LedgerEntry's note,
+# requested_by and reference; never patient details) - so studio.disposal keeps every one of these tables
+# (KEPT_MODELS) and names them in every certificate (CANNOT_REACH; round 1, INT-r1-5-4), and a destroyed document's
+# rows read "A destroyed document". No card, payment company
+# or provider field anywhere (the lead's R4-5, D478).
+
+BILLING_METHODS = [('prepaid', 'Prepaid balance'), ('monthly', 'Pay as you go')]
+
+
+class BillingAccount(models.Model):
+    """A practice's billing (one per workspace), made lazily under its own lock the first time billing needs it (a data
+    migration is refused). Its money is the ledger's (LedgerEntry): this row holds only how the practice pays and the
+    credit limit an operator set for it (null = the limit its recorded payments give, studio.billing.credit_limit_for).
+    Changed only by studio.billing's writers, under this row's lock."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # the practice and the operator are plain ids, never foreign keys, as FileKey's workspace_id: migration 0029 then
+    # locks one table a running release-3 pair writes - studio_encounter, the only existing table its keys reference
+    # (ruling D-X-51's rule, ops/test_install_fk_targets.py) - and a workspace's or a user's row is never deleted
+    workspace_id = models.UUIDField(unique=True)
+    method = models.CharField(max_length=8, choices=BILLING_METHODS, default='prepaid')
+    method_changed_at = models.DateTimeField(null=True, blank=True)
+    credit_limit_cents = models.BigIntegerField(null=True, blank=True)
+    credit_limit_set_at = models.DateTimeField(null=True, blank=True)
+    credit_limit_set_by_id = models.UUIDField(null=True, blank=True)  # the operator (a User's id)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(method__in=['prepaid', 'monthly']), name='billing_account_method'),
+            models.CheckConstraint(condition=Q(credit_limit_cents__isnull=True) | Q(credit_limit_cents__gte=0),
+                                   name='billing_account_credit_limit')]
+
+
+class BillableDocument(ImmutableModel):
+    """One chargeable document: written in its upload's own transaction while billing is on (studio.intake._create ->
+    studio.billing.record_billable). A document without one - an earlier review, an upload before billing started or
+    under release 3 during a switch-back - is never held and never charged. The price in force at upload is the price
+    charged; the method at upload decides how it is paid (BL S1)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    encounter = models.OneToOneField(Encounter, on_delete=models.PROTECT, related_name='billable')
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='billable_documents')
+    price_cents = models.BigIntegerField()
+    method_at_upload = models.CharField(max_length=8, choices=BILLING_METHODS)
+    mode = models.CharField(max_length=8)  # record | enforce: the billing mode it was admitted under
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(price_cents__gte=1), name='billable_document_price'),
+            models.CheckConstraint(condition=Q(method_at_upload__in=['prepaid', 'monthly']),
+                                   name='billable_document_method'),
+            models.CheckConstraint(condition=Q(mode__in=['record', 'enforce']), name='billable_document_mode')]
+
+
+class FundsRequest(ImmutableModel):
+    """An owner's request to add funds (R4-5): CPT Studio sends the payment details; nothing is paid on this site. One
+    per (member, client key), so a repeated POST of one request answers the same row. Answered by a payment an operator
+    records naming it (LedgerEntry.funds_request)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='funds_requests')
+    amount_cents = models.BigIntegerField()
+    requested_by_id = models.UUIDField()  # the owner who asked (a User's id: no foreign key, as BillingAccount's)
+    client_key = models.UUIDField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['requested_by_id', 'client_key'], name='one_funds_request_per_key'),
+            models.CheckConstraint(condition=Q(amount_cents__gte=1), name='funds_request_amount')]
+        indexes = [models.Index(fields=['account', 'created_at'], name='studio_funds_request_account')]
+
+
+LEDGER_KINDS = ('document_charge', 'not_charged', 'payment', 'bonus', 'refund', 'method_changed', 'funds_requested',
+                'credit_limit_changed')
+
+
+class LedgerEntry(ImmutableModel):
+    """One row of a practice's account activity, append-only: a correction is a new row - an operator's reversal of a
+    recorded payment or a bonus (the lead's R4-19, the owner's D509) takes each part of the act it reverses back whole,
+    in rows of the act's own kind below zero naming the part in ``reverses`` - on the part's bill, from the balance, or
+    both (round 1, INT-r1-0-0: from where its money now is), each part reversed at most once by one act (one row a part
+    a place: ledger_entry_reversed_once). balance = the sum of the amounts not on a bill; a bill = the sum of the amounts on
+    it (its charges negative, its refunds and the payments against it positive, a payment's reversal negative again).
+    ``idem_key`` makes every writer idempotent: charge:<encounter>, nocharge:<encounter>:<round>[:failed] (a failed
+    round's row beside its first stop's or interruption's), refund:<charge row>[:balance], request:<funds request>,
+    nonce:<form nonce>[:<n>] (a payment's, a bonus's, a credit limit's, a method change's and a reversal's) - one row per
+    key, ever. The round is its number, never a foreign key (a destroyed document's rounds are deleted; its rows stay)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='ledger')
+    kind = models.CharField(max_length=24)  # LEDGER_KINDS
+    amount_cents = models.BigIntegerField()  # signed: a charge is negative
+    on_bill = models.BooleanField(default=False)
+    bill_period = models.DateField(null=True, blank=True)  # the bill's month (its first day) while on_bill
+    encounter = models.ForeignKey(Encounter, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    round_number = models.PositiveIntegerField(null=True, blank=True)
+    refund_of = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a reversal's row (R4-19): the payment's or bonus's row it reverses - the database holds each row
+    # reversed at most once by one act - one row taking it back from its bill and one from the balance at most (round 1,
+    # INT-r1-0-0: a part is taken back from where its money now is; ledger_entry_reversed_once); null for every other
+    # row
+    reverses = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a reversal's row that made a bill it was on owe again - after it had been paid, or before its pause day while it
+    # owed (R4-19, the owner's D509 9; round 1, INT-r1-1-3): that bill pauses uploads no sooner than this row's date
+    # plus the pause days. False for every other row - a reversal of a payment on a bill on or past its pause day while
+    # it owed moves no pause day (a pause it reached stands)
+    reopens = models.BooleanField(default=False)
+    # a fixed key ('' for none): a bonus's, a refund's, a credit limit's or a reversal's reason; a not-charged row's
+    # ending (failed, stopped, interrupted); a method change's new method
+    reason = models.CharField(max_length=32, blank=True)
+    note = models.CharField(max_length=200, blank=True)  # a bonus's note, which the practice reads
+    requested_by = models.CharField(max_length=120, blank=True)  # who at the practice asked: the console's alone
+    paid_by = models.CharField(max_length=16, blank=True)  # a payment's: studio.billing.PAID_BY
+    received_on = models.DateField(null=True, blank=True)  # a payment's
+    reference = models.CharField(max_length=60, blank=True)  # a payment's: never patient details
+    funds_request = models.ForeignKey(FundsRequest, null=True, blank=True, on_delete=models.PROTECT, related_name='+')
+    # a credit limit change's new limit; null with that kind = back to the limit the practice's payments give
+    limit_cents = models.BigIntegerField(null=True, blank=True)
+    actor_id = models.UUIDField(null=True, blank=True)  # who acted (a User's id; none for the system)
+    actor_kind = models.CharField(max_length=8)  # system | human | agent
+    idem_key = models.CharField(max_length=120, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['account', 'created_at'], name='studio_ledger_account_time'),
+                   models.Index(fields=['account', 'bill_period'], condition=Q(on_bill=True),
+                                name='studio_ledger_account_bill')]
+        constraints = [
+            models.CheckConstraint(condition=Q(kind__in=list(LEDGER_KINDS)), name='ledger_entry_kind'),
+            models.CheckConstraint(
+                condition=(Q(kind='document_charge', amount_cents__lt=0)
+                           | Q(kind__in=['payment', 'bonus', 'refund'], amount_cents__gt=0)
+                           # a reversal (R4-19): a payment or a bonus below zero only as the reversal of a row
+                           | Q(kind__in=['payment', 'bonus'], amount_cents__lt=0, reverses__isnull=False)
+                           | Q(kind__in=['not_charged', 'method_changed', 'funds_requested', 'credit_limit_changed'],
+                               amount_cents=0)),
+                name='ledger_entry_amount_sign'),
+            # ... and a row names one it reverses only as a payment or a bonus below zero
+            models.CheckConstraint(condition=Q(reverses__isnull=True) | Q(kind__in=['payment', 'bonus'],
+                                                                         amount_cents__lt=0),
+                                   name='ledger_entry_reversal'),
+            # ... and only a reversal's row on a bill reopens it
+            models.CheckConstraint(condition=Q(reopens=False) | Q(reverses__isnull=False, on_bill=True),
+                                   name='ledger_entry_reopens'),
+            # ... and each part is reversed by at most one row on its bill and one in the balance (round 1, INT-r1-0-0;
+            # NULLs are distinct, so every row that reverses nothing passes)
+            models.UniqueConstraint(fields=['reverses', 'on_bill'], name='ledger_entry_reversed_once'),
+            models.CheckConstraint(condition=Q(on_bill=False, bill_period__isnull=True)
+                                   | Q(on_bill=True, bill_period__isnull=False), name='ledger_entry_bill_period'),
+            models.CheckConstraint(condition=Q(actor_kind__in=['system', 'human', 'agent']),
+                                   name='ledger_entry_actor_kind')]
+
+
+class MonthlyBill(ImmutableModel):
+    """A monthly bill's close (R4-4): written once by the billing sweep when its UTC month has ended, with what was on it
+    then. What is owed and paid on it is the ledger's, always; a charge written once its month has ended - or after this
+    row exists, whatever a clock says - goes on the bill of the month it is written in, so a closed bill never grows."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(BillingAccount, on_delete=models.PROTECT, related_name='monthly_bills')
+    period = models.DateField()  # the month's first day
+    documents = models.PositiveIntegerField()
+    amount_cents = models.BigIntegerField()
+    closed_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['account', 'period'], name='one_monthly_bill_per_period'),
+                       models.CheckConstraint(condition=Q(amount_cents__gte=0), name='monthly_bill_amount')]

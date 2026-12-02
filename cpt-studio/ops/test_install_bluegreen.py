@@ -636,7 +636,7 @@ class SuccessPathTests(TemporaryDirectoryTest):
             patcher.start()
         try:
             code = install.main(['--phase', 'app', '--revision', REVISION, '--receipts', str(receipts),
-                                 '--coding-mode', 'disabled'])
+                                 '--coding-mode', 'disabled', '--billing', 'off'])  # release 4 (RL-r1-0-4)
         finally:
             for patcher in reversed(patches):
                 patcher.stop()
@@ -2299,8 +2299,9 @@ class SwitchBackSinceTests(TemporaryDirectoryTest):
         for patcher in patches:
             patcher.start()
         try:
-            # an app phase names the coder's mode; a switch-back the previous pair's (here, Corti disabled)
-            modes = ['--coding-mode', 'disabled'] if phase == 'app' else ['--provider-mode', 'disabled']
+            # an app phase names the coder's mode (and, release 4, RL-r1-0-4, billing's); a switch-back the previous
+            # pair's (here, Corti disabled)
+            modes = ['--coding-mode', 'disabled', '--billing', 'off'] if phase == 'app' else ['--provider-mode', 'disabled']
             code = install.main(['--phase', phase, '--revision', REVISION, '--receipts', str(self.receipts), *modes])
         finally:
             for patcher in reversed(patches):

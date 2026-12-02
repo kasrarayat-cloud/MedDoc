@@ -651,7 +651,8 @@ class KeepBaselineEndToEndTests(TemporaryDirectoryTest):
             self.assertNotIn(gone, receipt['details'])
         world.unhealthy.add(WORKER)
         world.close_answer = told({'e1': ['member_answer']}, {'e1': ['member_answer']})
-        code, line, receipt = self.run_phase(world, 'app', '--coding-mode', 'disabled')
+        # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode as it names the coder's
+        code, line, receipt = self.run_phase(world, 'app', '--coding-mode', 'disabled', '--billing', 'off')
         self.assertEqual(code, 1)
         self.assertIn('the new web keeps serving on 9151', line['summary'])
         # the named record is cleared on this revision's web

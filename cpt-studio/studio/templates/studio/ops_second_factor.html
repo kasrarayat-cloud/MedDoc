@@ -1,11 +1,15 @@
-{% extends "studio/ops_base.html" %}{% load static %}
+{% extends "studio/ops_base.html" %}{% load static ops_frame %}
 {% block title %}{% if mode == 'recovery' %}Recovery code{% else %}Security key{% endif %}{% endblock %}
 {% block head_extra %}<link rel="icon" href="{% static 'studio/favicon.svg' %}" type="image/svg+xml">
   <script src="/static/studio/ops_second_factor.js" defer></script>{% endblock %}
-{% block topbar_links %}<span class="meta">Synthetic data only</span>
+{% block body_class %} auth{% endblock %}
+{% block topbar_links %}<header class="auth-top"><a class="brand" href="{% if user.is_authenticated %}/ops/{% else %}/login/{% endif %}" aria-label="CPT Studio · Operator console">{% ops_mark %}<span class="wm" aria-hidden="true">QuillMD</span><span class="sep" aria-hidden="true"></span><span class="prod" aria-hidden="true">Operator console</span></a><span class="chip info">Synthetic data only</span>
+    {# the brand leads a signed-in operator (a step-up) back to the console, as release 3's frame did, and anyone else - #}
+    {# a sign-in's key step is an anonymous session - to the sign-in (round 1, OP-r1-0-1 and OP-r1-1-0) #}
     {# signed in (the recovery codes setup ends on, a step-up): the sign-out form ops_session.js arms its idle #}
     {# timer on, as on every console page (release 1 repair round 1, auth-1) #}
-    {% if user.is_authenticated %}<form method="post" action="/logout/">{% csrf_token %}<button class="signout" type="submit">Sign out</button></form>{% endif %}{% endblock %}
+    {% if user.is_authenticated %}<form method="post" action="/logout/">{% csrf_token %}<button class="signout" type="submit">Sign out</button></form>{% endif %}</header>
+<aside class="auth-art" aria-hidden="true"><div class="key3d"><div class="key-b"><i></i></div></div><p class="cap">After the password, a touch of your security key.</p></aside>{% endblock %}
 {% block content %}
 <section class="card signin" aria-labelledby="factor-title">
 {% if mode == 'recovery' %}

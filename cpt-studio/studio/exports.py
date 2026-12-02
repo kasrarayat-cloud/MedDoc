@@ -43,8 +43,10 @@ date of service it was coded with. Every note is computed as the page computes i
 not_checked, not_installed and no_release_for_date states checked again in a savepoint of their own, since the snapshot
 is read inside the export's transaction (D-F-40). What is shown follows the round's own ICD-10 mode, never the live
 setting (U-Q1). A round with none of it - no diagnosis and no answer found in the document, as for a document coded
-only with both flags off - gives release 2's report exactly, cpt-studio-customer-export@3 and its bytes;
-FORMAT_VERSION_R3 (@4) only with it (U-Q4). Turning the flags off later does not make an earlier document's report
+only with both flags off - gives release 2's report, cpt-studio-customer-export@3, with release 3.1's two changes and
+nothing else: the AMA's line on every page and the ® marks (R4-7; tests/test_physician_report_r3.py holds it to release
+2's own modules with exactly those changes, RELEASE_31_PDF and RELEASE_31_REPORT); FORMAT_VERSION_R3 (@4) only with it
+(U-Q4). Turning the flags off later does not make an earlier document's report
 release 2's: a round coded with ICD-10 on keeps its diagnoses, and the answers found stay listed (refutation round 1,
 bytes-3). The draft lists what the latest round offers of the answers found only with the answer step on for the
 workspace, as the page shows it; and the approved report whose answers were all typed by the practice names the kinds
@@ -57,6 +59,12 @@ is older: the acts on the document's found answers, the installed ICD-10-CM rele
 what its round offers of the answers found, for such an approved report whether it named the step's kinds), and is
 answered again only while that is still so - an operator's withdrawal or an install that was in flight while it was
 made marks it earlier the moment it commits, whatever its rows' times say (customer.changed_since).
+
+Release 3.1 (R4-7; its refutation, complete-0 and -1): the state also names the AMA's line the report was drawn with
+(customer.report_state's notice), so a report stored before release 3.1 - with no line named, or no state at all - or
+before the line's words changed is never answered again as current: the next request makes it again, with the line as
+it is now, and the stored copy stays listed, earlier, and is served exactly as stored. This module is otherwise as
+release 3 left it.
 """
 from __future__ import annotations
 
@@ -159,7 +167,8 @@ def release_3_snapshot(encounter, round_, current, kind, items) -> dict:
         found       the draft: the answers found in the document as the page shows them, and who acted on which
         used        the approved report: the answers the round was coded with - found, typed and chosen
         corrected   the corrected date of service the round was coded with ({date, typed, by, at}), or None
-        shown       whether any of it is printed: false, and the report is release 2's byte for byte (U-Q4)
+        shown       whether any of it is printed: false, and the report is release 2's (U-Q4), with release 3.1's line
+                    and marks alone besides (R4-7)
         offers      whether what the report prints follows the answer step, and which way: the draft, whether it lists
                     what the round offers of the answers found (True; False with the answer step off), None when the
                     round offers none either way; the approved report, when its answers section lists answers typed
@@ -395,8 +404,10 @@ def current_export(encounter, round_, kind, fmt):
     again; an approved report whose answers were all typed, likewise by whether it named the step's kinds), so a copy
     older than the newest can be the one the page lists as current, and a request for that report
     answers it rather than storing one more copy of the same report (release 1, C5; refutation round 3). Every other
-    part of the state only moves forward - decisions, acts and installed releases are only ever added -, so where the
-    step decides nothing the newest copy is current or none is, as before. The copy answered carries the step it was
+    part of the state only moves forward - decisions, acts and installed releases are only ever added, and the AMA's
+    line a report names (release 3.1) changes only with a release -, so where the step decides nothing the newest copy
+    is current or none is, as before; only a switch-back to a release with other words for the line can make an older
+    copy current again, and judging every copy answers that one. The copy answered carries the step it was
     judged with (``step_now``), so the request's answer says current as the page lists it (customer.report_json)."""
     stored = list(customer.with_changed_after(
         Export.objects.filter(encounter_id=encounter.pk, round_id=round_.pk, kind=kind, fmt=fmt).defer('content'),

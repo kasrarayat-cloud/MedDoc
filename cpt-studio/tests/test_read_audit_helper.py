@@ -209,6 +209,8 @@ class MarkTests(TestCase):
         self.assertEqual(set(read_audit.VIEW_KINDS), {
             'member.list', 'member.detail', 'member.inline', 'member.download', 'member.report_download',
             'member.bundle_download', 'ops.list', 'ops.workspace', 'ops.spending', 'ops.activity', 'ops.detail',
-            'ops.content_open', 'ops.original', 'ops.reads'})
+            'ops.content_open', 'ops.original', 'ops.reads',
+            # release 4 (lane S0; lane BS's views record them)
+            'member.billing', 'member.billing_download', 'ops.billing', 'ops.billing_account', 'ops.billing_export'})
         self.assertTrue(all(len(kind) <= models.AccessRecord._meta.get_field('view').max_length
                             for kind in read_audit.VIEW_KINDS))

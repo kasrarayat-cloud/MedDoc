@@ -646,7 +646,9 @@ class RepeatedOptionTests(TemporaryDirectoryTest):
                 ('the same value twice', 'manage', ('--command', 'revoke-operator', '--username', 'ops-agent',
                                                     '--reason-file', 'REASON', '--by', 'Ada Lovelace', '--by',
                                                     'Ada Lovelace'), '--by'),
-                ('another phase', 'app', ('--coding-mode', 'disabled', '--coding-mode', 'disabled'), '--coding-mode')):
+                # release 4 (round 1 of lane RL, RL-r1-0-4): app names billing's mode too
+                ('another phase', 'app', ('--coding-mode', 'disabled', '--coding-mode', 'disabled', '--billing', 'off'),
+                 '--coding-mode')):
             with self.subTest(label):
                 code, record, world, door = self.main(*extra, phase=phase)
                 self.assertEqual((code, record['ok']), (1, False))

@@ -468,9 +468,11 @@ class ManageArgumentTests(unittest.TestCase):
         return ('--phase', 'manage', *extra)
 
     def test_a_command_not_on_the_allowlist_is_refused(self):
+        # release 4 (lane S0's contract, section 10; lane RL): billing-grant, the installer's ruled bonus act, joins
+        # the allow-list (ops/test_install_release4.py holds it)
         self.assertEqual(sorted(install.MANAGE_COMMANDS), sorted([
             'revoke-operator', 'grant-operator', 'issue-enrolment', 'reset-second-factor', 'clear-signin-failures',
-            'require-password-change', 'dispose', 'export-workspace']))
+            'require-password-change', 'dispose', 'export-workspace', 'billing-grant']))
         for command in ('provision', 'shell', 'migrate', 'flush', 'createsuperuser', 'grant_operator', 'loaddata'):
             with self.subTest(command=command):
                 self.assertIn('invalid choice', refused(*self.manage('--command', command, '--by', 'Ada Lovelace')))

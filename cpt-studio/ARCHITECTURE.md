@@ -301,6 +301,25 @@ fails its round and counts against the ceiling at its reserved worst case; Resum
 operator's reconcile (who looked, what they found): until it is recorded the page offers neither, the API refuses both
 (`jobs.RECONCILE_FIRST`) and the console offers no retry.
 
+### 5.4a Billing (release 4; `studio/billing.py`, lane S0's contract, lane BC's rules)
+
+What a practice pays is apart from what a coding run costs (5.4): one flat price a document (`CPT_STUDIO_DOCUMENT_PRICE_CENTS`,
+800), charged once, when the first of the document's rounds to be written done is (whatever its number), held while
+it runs, never for a failed or stopped round, an earlier review or a document uploaded before billing; a prepaid balance may go below zero down to a credit
+limit that grows with what the practice has paid, or the practice pays a monthly bill, due 15 days after its UTC month
+and pausing uploads 15 days later while unpaid (the lead's R4-2 to R4-4). Money is integer cents in an append-only
+ledger; billing reads a round's state, number and finished_at and nothing else, and no round write changes (D358,
+D461). The hooks - `state.refresh`'s settle after the commit, the upload's check and billable row, the guard around
+every restart of a document (answers, a change, a corrected date, a resume, a retry), the session's block, the worker's tick and start - each read nothing while `CPT_STUDIO_BILLING` is
+off, the default (release 3.2's behaviour). **There is no payment company and no payment key** (the owner's D478, the
+lead's R4-5): no card data, checkout page or webhook; an owner's "Add funds" is a request, and an operator records the
+payment received in the console, with the security key. The web and the worker hold no billing secret. A payment or a
+bonus recorded in error, or a payment returned unpaid, is reversed by an operator in full with correcting rows - each
+part taken back from where its money now is (its bill, or the balance a refund moved it into), never an edit, at most
+once (the lead's R4-19, the owner's D509); a bill it makes owe again before its pause day pauses uploads no sooner than
+15 days after the reversal. A closed practice's account takes three acts only: its payment of what it still
+owes, the refund of a document charged after its close, and a reversal (R4-20).
+
 ### 5.5 Reference sources (`studio/reference/`)
 
 CMS reference data, installed by management command: `import_reference` reads the PFS RVU and practitioner MUE files
@@ -510,6 +529,20 @@ names - the shared denylist's name rules, `ops/verification/customer-denylist.js
 nothing else. Codes, modifiers, statuses and the document's own cited passages are never touched. A platform
 operator's act reads as "CPT Studio" in the customer's activity.
 
+Release 3.1 (R4-7): the AMA's line - "CPT® is a registered trademark of the American Medical Association. ..." - is one
+constant, `studio/ama.py` `AMA_LINE`, printed by every surface that shows CPT® codes and copied by none: the customer
+page's footer under every view and the operator console's frame (the template tag `studio/templatetags/ama_line.py`),
+every page of both PDF reports under the running footer (`studio/physician_pdf.py`), record.json's "notice" and a
+NOTICE.txt in the record bundle, and the practice export's manifest, record.json files and NOTICE.txt files
+(`studio/record_bundle.py`). Where "CPT" names the code set those surfaces write "CPT®"; "CPT Studio" is the product's
+name and carries no mark. A report stored before release 3.1 is served as stored, without the line, and is never current
+again: the state a report carries names the line it was drawn with (`customer.report_state`), so the next request for
+it makes it again with the line - and so does every report once the line's words change (its refutation, complete-0
+and -1). The review dialog, which covers the footer while it shows a code, prints the line under its buttons
+(complete-5); the record bundle's cap judges the bundle without the line, so the line costs no document its bundle
+(regress-0); and the walk holds the deployed site to the line as `studio/ama.py` writes it, through the reader the dev
+preview shares, `ops/ama_line.cjs` (regress-2).
+
 ### 5.11 Legacy records
 
 The earlier pipeline's tables (contexts, routing runs, event inventories, assessments, proposals, clarifications,
@@ -712,7 +745,7 @@ in CORE-UX-DESIGN.md section 8 ("Release 2: the page's speed"), the answers in A
   the payload `GET /api/session` answers (`customer.session_json`), so a page load asks for no session; it names no
   document, so nothing is recorded, and the shell stays `no-store`.
 - *The client version* (R2-24; `studio/client_contract.py` `VERSION`, `studio/api.py` `api_view`): this release's page
-  names the build `customer-2026-11-28` on every API call, and any other build - a tab left open across the install -
+  names the build `customer-2026-11-30` on every API call, and any other build - a tab left open across the install -
   is answered 409 `client_outdated` before the view runs, every list page and the search included, so a page of release
   1, which would read one page as the whole list, is told to reload instead. After a switch-back release 1's web has no
   search route, and the page reads its HTML 404 to the search as the same notice (`app.js` `api`; I1-3).

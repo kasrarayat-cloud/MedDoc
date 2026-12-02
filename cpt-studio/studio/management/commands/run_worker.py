@@ -3,7 +3,7 @@ import threading
 
 from django.core.management.base import BaseCommand
 
-from studio import jobs
+from studio import billing, jobs
 # The coder's sender and its SDK, loaded at the worker's start (release 2, R2-4): studio.jobs imports them only where a
 # send needs them, so the web never loads them, and a release that cannot load them stops here, never at a document.
 from studio.fable import client  # noqa: F401
@@ -37,6 +37,9 @@ class Command(BaseCommand):
         jobs.beat()
         heartbeat = jobs.start_heartbeat(done.is_set)
         try:
+            # release 4 (lane S0's hook; lane BC's body): billing's startup sweep - nothing read while billing is off;
+            # it never raises
+            billing.worker_start()
             if options['once']:
                 jobs.mark_stale()
                 jobs.drain(stopping.is_set, threads=options['threads'], poll_seconds=options['poll_seconds'])

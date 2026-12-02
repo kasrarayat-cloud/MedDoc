@@ -1,0 +1,131 @@
+{% extends "studio/ops_base.html" %}
+{# Release 4 (lane BS; CONTRACT T1): one practice's billing account - lane BC's figures, its bills, its requests to add funds, one page of its ledger with documents by reference only (never a title), and the acts that help it: for a closed practice only the three the lead's R4-20 allows (a payment of what it still owes, the refund of a document charged after it closed, the reversal of a payment or a bonus). A reversal (R4-19, the owner's D509) is offered on each recorded payment or bonus no reversal reverses, and drawn first as the reverse form with lane BC's preview of what it will do; the server judges it again under the account's lock. Each act needs the key within five minutes and who at the practice asked, and a bonus, a refund and a credit limit a reason; each form carries the CSRF token and its own guard against being sent again: the nonce of a payment, a bonus or a credit limit, and the method form's count of the changes of the method its page was drawn after; a refund's nonce is read for its form only, as a refund is once per charge (CONTRACT M keys it by its charge; NEEDS 21), and the same refund sent again reads already refunded. Only class names today's console stylesheet defines. #}
+{% block title %}Billing · {{ workspace.name }}{% endblock %}
+{% block crumbs %}<a href="/ops/">Console</a><i aria-hidden="true"></i><a href="/ops/billing">Billing</a><i aria-hidden="true"></i><b>{{ workspace.name }}</b>{% endblock %}
+{% block content %}
+<a class="back" href="/ops/billing">&larr; Every practice's billing</a>
+<div class="card-head"><h1>{{ workspace.name }}</h1><span class="chip {{ chip.tone }}">{{ chip.text }}</span></div>
+<p class="lead">{{ workspace.category.name }} · {{ figures.method }} · {{ figures.price }} a document · <span class="mono">{{ workspace.pk }}</span> · <a href="/ops/workspaces/{{ workspace.pk }}">Its workspace</a></p>
+{% if unreadable %}<p class="notice warn" role="status">That part of the account activity could not be read, so its newest entries are shown.</p>{% endif %}
+{% if paused %}<p class="notice error" role="status">This practice cannot upload. {{ paused }}</p>{% endif %}
+{% if closed %}<p class="notice warn" role="status">This practice is closed: only a payment of what it still owes, the refund of a document charged after it closed and the reversal of a payment or a bonus can be recorded here. Its people can still sign in and read{% if figures.balance_cents > 0 %}; {{ figures.balance }} is still in its balance, and there is no rule yet for paying back the balance of a closed practice{% elif figures.owed %}; it owes {{ figures.owed }} of the credit it used{% endif %}.</p>{% endif %}
+
+{% if reverse %}<section class="card" id="reverse" aria-labelledby="reverse-title">
+  <h2 id="reverse-title">{% if reverse.error %}Reverse an entry{% else %}Reverse this {{ reverse.what }}{% endif %}</h2>
+  {% if reverse.error %}<p class="notice error" role="status">{{ reverse.error }}</p>{% else %}
+  <p class="lead">{{ reverse.described }}</p>
+  <p class="muted">A reversal takes the whole {{ reverse.what }} back with a new entry; nothing is edited or deleted. It cannot be undone: a {{ reverse.what }} reversed by mistake is recorded again.</p>
+  <div class="scroll"><table class="kv"><tbody>
+    <tr><th>Taken back</th><td>{{ reverse.amount }}</td></tr>
+    {% for part in reverse.parts %}<tr><th>{% if forloop.first %}From{% endif %}</th><td>{{ part.amount }} from {{ part.where }}</td></tr>{% endfor %}
+    {% for bill in reverse.bills %}<tr><th>Owed again</th><td>{{ bill.owed }} on the {{ bill.period }} bill · due {{ bill.due_on }}{% if not closed %} · uploads pause from {{ bill.pauses_on }} if it is still not paid{% endif %}</td></tr>{% endfor %}
+    <tr><th>Balance</th><td>{{ reverse.balance.0 }} now · {{ reverse.balance.1 }} after</td></tr>
+    {% if reverse.prepaid %}<tr><th>Available</th><td>{{ reverse.available.0 }} now · {{ reverse.available.1 }} after <span class="muted">· enough for {{ reverse.documents_left }} document{{ reverse.documents_left|pluralize }}{% if reverse.used %} · using credit: {{ reverse.used }} of {{ reverse.limit.1 }}{% endif %}</span></td></tr>
+    <tr><th>Credit limit</th><td>{{ reverse.limit.0 }} now · {{ reverse.limit.1 }} after</td></tr>{% endif %}
+    <tr><th>Paid in total</th><td>{{ reverse.paid.0 }} now · {{ reverse.paid.1 }} after</td></tr>
+    <tr><th>Uploads after</th><td>{{ reverse.uploads }}</td></tr>
+  </tbody></table></div>
+  <form class="stack" method="post" action="{{ reverse.action }}">{% csrf_token %}<input type="hidden" name="nonce" value="{{ reverse.nonce }}"><input type="hidden" name="reverses" value="{{ reverse.entry }}">
+    <label>Reason<select name="reason" required><option value="">Choose a reason</option>{% for key, label in reverse.reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Requested by<input type="text" name="requested_by" required maxlength="120"><span class="hint">Who at the practice asked, or a ticket number - never patient details</span></label>
+    <p class="muted">The practice sees the reversal in its account activity, with its reason in plain words, never with your name or who asked, there or in the data it receives at the end of its contract; who asked is kept for operators.</p>
+    <div class="actions"><button class="danger" type="submit">Reverse the {{ reverse.what }}</button><a href="/ops/billing/{{ workspace.pk }}">Cancel</a></div>
+  </form>{% endif %}
+</section>{% endif %}
+
+<section class="card" aria-labelledby="account-title">
+  <h2 id="account-title">Account</h2>
+  <div class="scroll"><table class="kv"><tbody>
+    <tr><th>How it pays</th><td>{{ figures.method }}</td></tr>
+    <tr><th>Price of one document</th><td>{{ figures.price }}</td></tr>
+    <tr><th>Balance</th><td>{{ figures.balance }}</td></tr>
+    {% if figures.prepaid %}<tr><th>Held for running reviews</th><td>{{ figures.held }}</td></tr>
+    <tr><th>Credit limit</th><td>{{ figures.limit }} <span class="muted">{{ figures.limit_source }}</span>{% if figures.used %}<br>Using credit: {{ figures.used }} of {{ figures.limit }}{% endif %}</td></tr>
+    <tr><th>Available</th><td>{{ figures.available }} <span class="muted">· enough for {{ figures.documents_left }} document{{ figures.documents_left|pluralize }}</span></td></tr>{% endif %}
+    <tr><th>This month's bill</th><td>{% if figures.bill %}{{ figures.bill.amount }} for {{ figures.bill.documents }} document{{ figures.bill.documents|pluralize }} ({{ figures.bill.period }}) · due {{ figures.bill.due_on }}{% else %}<span class="muted">None</span>{% endif %}</td></tr>
+    <tr><th>Unpaid bill</th><td>{% if figures.unpaid %}{{ figures.unpaid.amount }} ({{ figures.unpaid.period }}), {{ figures.unpaid.paid }} paid · due {{ figures.unpaid.due_on }} · uploads pause from {{ figures.unpaid.pauses_on }} <span class="flag {% if figures.unpaid.state == 'overdue' %}bad{% else %}warn{% endif %}">{{ figures.unpaid.state }}</span>{% else %}<span class="muted">None</span>{% endif %}</td></tr>
+    <tr><th>Paid in total</th><td>{{ figures.paid }}</td></tr>
+    <tr><th>Funds last added</th><td>{{ last_paid }}</td></tr>
+  </tbody></table></div>
+</section>
+
+<h2>Requests to add funds</h2>
+<div class="table-card scroll"><table>
+  <thead><tr><th>When (UTC)</th><th class="num">Amount</th><th>Asked by</th><th>Answered</th></tr></thead>
+  <tbody>
+  {% for item in requests %}<tr><td class="mono">{{ item.at }}</td><td class="num">{{ item.amount }}</td><td>{{ item.by }}</td><td>{% if item.answered %}<span class="chip ok">A payment was recorded</span>{% else %}<span class="chip warn">Waiting for a payment</span>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="4" class="muted">No request to add funds yet.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+
+<h2>Monthly bills</h2>
+<div class="table-card scroll"><table>
+  <thead><tr><th>Month</th><th class="num">Documents</th><th class="num">Amount</th><th class="num">Paid</th><th>State</th><th>Due</th><th>Uploads pause from</th></tr></thead>
+  <tbody>
+  {% for bill in bills %}<tr><td>{{ bill.period }}</td><td class="num">{{ bill.documents }}</td><td class="num">{{ bill.amount }}</td><td class="num">{{ bill.paid }}</td><td>{{ bill.state }}</td><td>{{ bill.due_on }}</td><td>{{ bill.pauses_on }}</td></tr>
+  {% empty %}<tr><td colspan="7" class="muted">No monthly bill yet.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+
+<section class="card" aria-labelledby="help-title">
+  <h2 id="help-title">{% if closed %}What can still be recorded{% else %}Help the practice{% endif %}</h2>
+  <p class="muted">Each act needs your security key within five minutes and who at the practice asked - their name or a ticket number, never patient details; a bonus, a refund and a credit limit also need a reason from their list, and a payment how it was received. The practice sees each act in its own account activity as CPT Studio's, never with your name - a bonus with its reason and its note, a refund with its reason, a payment with how it was received and its reference, and a credit limit with its new limit but not its reason. Who asked is never shown to the practice, there or in the data it receives at the end of its contract, which names each act CPT Studio's and leaves out a credit limit's reason too.</p>
+  <p class="muted">A recorded payment or bonus is reversed from its entry in the account activity below ("Reverse"): a payment entered in error or returned unpaid, a bonus entered in error. The form shows what the reversal will do before it is sent.</p>
+  <div class="grid-2">
+    {% if owes_nothing %}<p class="muted">It owes nothing, so no payment can be recorded for it.</p>{% else %}<form class="stack" method="post" action="/ops/billing/{{ workspace.pk }}/payment">{% csrf_token %}<input type="hidden" name="nonce" value="{{ nonces.payment }}">
+      <h3>Record a payment received</h3>
+      {% if closed %}<p class="muted">It still owes {{ owed }}: a payment of that or less is recorded, more is refused.</p>{% endif %}
+      <label>Amount in dollars<input type="text" name="amount" inputmode="decimal" required maxlength="11" placeholder="80.00"></label>
+      <label>Received by<select name="paid_by" required><option value="">Choose</option>{% for key, label in paid_by %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Its reference<input type="text" name="reference" required maxlength="60"><span class="hint">Letters, digits, spaces and . _ : / # -, with at least one digit. Shown in the practice's account activity. Never patient details.</span></label>
+      <label><input type="checkbox" name="same_reference" value="yes"> Another payment with the same reference<span class="hint">Only when a payment received the same way with this reference is already recorded and this is a different one</span></label>
+      <label>Day received (UTC)<input type="text" name="received_on" required maxlength="10" placeholder="{{ today }}" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"></label>
+      {% if requests %}<label>Answers the request<select name="funds_request"><option value="">None</option>{% for item in requests %}{% if not item.answered %}<option value="{{ item.id }}">{{ item.amount }}, asked {{ item.at }} by {{ item.by }}</option>{% endif %}{% endfor %}</select></label>{% endif %}
+      <label>Requested by<input type="text" name="requested_by" required maxlength="120"><span class="hint">Who at the practice asked, or a ticket number</span></label>
+      <div class="actions"><button type="submit">Record the payment</button></div>
+    </form>{% endif %}
+    {% if not closed %}<form class="stack" method="post" action="/ops/billing/{{ workspace.pk }}/bonus">{% csrf_token %}<input type="hidden" name="nonce" value="{{ nonces.bonus }}">
+      <h3>Give a bonus</h3>
+      <label>Amount<select name="amount" required><option value="">Choose</option>{% for value, label in bonus_amounts %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Reason<select name="reason" required><option value="">Choose a reason</option>{% for key, label in bonus_reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Note for the practice (optional)<textarea name="note" maxlength="200"></textarea><span class="hint">Shown in the practice's account activity. Never patient details.</span></label>
+      <label>Requested by<input type="text" name="requested_by" required maxlength="120"></label>
+      <p class="muted">A bonus always goes into the balance. For a practice that pays as it goes, the balance is used first, before anything is added to its bill.</p>
+      <div class="actions"><button type="submit">Give the bonus</button></div>
+    </form>{% endif %}
+    <form class="stack" method="post" action="/ops/billing/{{ workspace.pk }}/refund">{% csrf_token %}<input type="hidden" name="nonce" value="{{ nonces.refund }}">
+      <h3>Refund a document</h3>
+      {% if charges %}<label>Document<select name="document" required><option value="">Choose a charged document</option>{% for item in charges %}<option value="{{ item.document }}">{{ item.reference }} · {{ item.amount }} · {{ item.at }}</option>{% endfor %}</select><span class="hint">The newest charged documents with no refund yet, by reference{% if closed %} - only those charged after the practice closed{% endif %}</span></label>
+      <label>Reason<select name="reason" required><option value="">Choose a reason</option>{% for key, label in refund_reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Requested by<input type="text" name="requested_by" required maxlength="120"></label>
+      <div class="actions"><button class="danger" type="submit">Refund the document</button></div>{% else %}<p class="muted">No charged document to refund{% if closed %} that was charged after the practice closed{% endif %}.</p>{% endif %}
+    </form>
+    {% if not closed %}<form class="stack" method="post" action="/ops/billing/{{ workspace.pk }}/credit-limit">{% csrf_token %}<input type="hidden" name="nonce" value="{{ nonces.limit }}">
+      <h3>Set the credit limit</h3>
+      <label>Limit<select name="use" required><option value="">Choose</option><option value="own">Its own limit, given below</option><option value="tier">The limit its payments give</option></select></label>
+      <label>Its own limit in dollars<input type="text" name="limit" inputmode="decimal" maxlength="11" placeholder="40.00"><span class="hint">0 or more; read only for its own limit</span></label>
+      <label>Reason<select name="reason" required><option value="">Choose a reason</option>{% for key, label in limit_reasons %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>Requested by<input type="text" name="requested_by" required maxlength="120"></label>
+      <div class="actions"><button type="submit">Set the limit</button></div>
+    </form>
+    <form class="stack" method="post" action="/ops/billing/{{ workspace.pk }}/method">{% csrf_token %}<input type="hidden" name="changes" value="{{ method_changes }}">
+      <h3>Change how the practice pays</h3>
+      <p class="muted">The price stays {{ figures.price }} a document. The practice can switch by itself in its Billing view, but not to pay as you go while its uploads are paused or while its own credit limit is set here. Do it here only when an owner of the practice asks.</p>
+      <label>How it pays<select name="method" required>{% for key, label in methods %}<option value="{{ key }}"{% if key == method %} selected{% endif %}>{{ label }}{% if key == method %} (now){% endif %}</option>{% endfor %}</select></label>
+      <label>Requested by<input type="text" name="requested_by" required maxlength="120"></label>
+      <div class="actions"><button class="secondary" type="submit">Change how it pays</button></div>
+    </form>{% endif %}
+  </div>
+</section>
+
+<h2>Account activity</h2>
+<div class="table-card scroll"><table>
+  <thead><tr><th>When (UTC)</th><th>What</th><th>Document</th><th>Who</th><th class="num">Amount</th><th class="num">Balance after</th></tr></thead>
+  <tbody>
+  {% for line in lines %}<tr><td class="mono">{{ line.when }}</td><td>{{ line.what }}{% if line.detail %}<br><span class="muted">{{ line.detail }}</span>{% endif %}{% if line.requested_by %}<br><span class="muted">Requested by {{ line.requested_by }}</span>{% endif %}{% if line.reverse %}<br><a href="{{ line.reverse }}">Reverse</a>{% endif %}</td><td>{% if line.document %}{% if line.document.destroyed %}<span class="mono">{{ line.document.reference }}</span> <span class="muted">destroyed</span>{% else %}<a class="mono" href="{{ line.document.url }}">{{ line.document.reference }}</a>{% endif %}{% else %}<span class="muted">-</span>{% endif %}</td><td>{{ line.who }}</td><td class="num">{{ line.amount }}{% if line.on_bill %}<br><span class="muted">on the {{ line.period }} bill</span>{% endif %}</td><td class="num">{{ line.after }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="muted">Nothing yet.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="muted">Newest first. The practice sees the same entries in its own Billing view, with CPT Studio's name for an operator's act and without who asked.</p>
+<div class="pager">{% if newest %}<a href="/ops/billing/{{ workspace.pk }}">&larr; Newest</a>{% else %}<span></span>{% endif %}{% if older %}<a href="/ops/billing/{{ workspace.pk }}?before={{ older|urlencode }}">Older &rarr;</a>{% endif %}</div>
+{% endblock %}

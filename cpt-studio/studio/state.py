@@ -23,7 +23,7 @@ from typing import Optional
 from django.db import transaction
 from django.utils import timezone
 
-from . import models
+from . import billing, models
 
 CODE_CHARS = 8  # CodeDecision.code holds at most this many characters
 LINE_CHARS = 4  # and CodeDecision.line this many (L1..L999, M1..M999, and from release 3 D1..D999, E1..E999)
@@ -118,7 +118,12 @@ def derive(round_, current=None) -> Optional[str]:
 
 
 def refresh(encounter) -> str:
-    """Recompute and store Encounter.state (written only when it changed); returns the state."""
+    """Recompute and store Encounter.state (written only when it changed); returns the state. Release 4 (lane S0's hook;
+    studio.billing is lane BC's): while billing is on, billing.settle_soon(the encounter's id) runs after the outermost
+    commit - outside this lock, so the lock order stays the billing account first, then the encounter - and never when
+    the refresh rolls back; it is registered robust, so a raise from it is logged and never reaches the code that
+    committed (an upload's "commit failed" branch, the worker's coding path) nor stops that commit's other callbacks;
+    while billing is off nothing is registered and nothing more is read."""
     with transaction.atomic():
         locked = models.Encounter.objects.select_for_update().get(pk=encounter.pk)
         state = compute(locked)
@@ -126,5 +131,7 @@ def refresh(encounter) -> str:
             state = locked.state
         elif locked.state != state:
             models.Encounter.objects.filter(pk=locked.pk).update(state=state, updated_at=timezone.now())
+        if billing.enabled():  # robust (S0's repair of its review's finding 8): a raise is logged, never the commit's
+            transaction.on_commit(lambda encounter_id=locked.pk: billing.settle_soon(encounter_id), robust=True)
     encounter.state = state
     return state

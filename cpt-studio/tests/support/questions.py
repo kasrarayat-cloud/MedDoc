@@ -48,11 +48,9 @@ BIOPSY_ON_L2 = 'Did the endoscopist take any tissue sample during this colonosco
 DATE_BY_CHECKER = 'Is the date of service 2026-11-13, as entered at upload, or 2026-11-12, as the note says?'
 
 REASONS = {
-    'L1': ('The procedure title names a biopsy, but the description does not record one. A colonoscopy with a biopsy '
-           'is coded 45380 only when a biopsy was taken.'),
-    'L2': 'If no biopsy was taken, the procedure is a diagnostic colonoscopy, coded 45378 instead of 45380.',
-    'L3': ('Moderate sedation by the endoscopist is coded only with a recorded intraservice time of at least 10 '
-           'minutes, and no time is recorded.'),
+    'L1': 'The procedure title names a biopsy, but the description does not record one.',
+    'L2': 'If no biopsy was taken, this line applies in place of 45380.',
+    'L3': 'The note records sedation given by the endoscopist, but no intraservice time.',
 }
 CHECKS = {
     'L1': 'A biopsy is named in the title only, so the answer decides between 45380 and 45378.',

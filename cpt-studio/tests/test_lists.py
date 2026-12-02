@@ -199,7 +199,10 @@ class PagedListTests(ListCase):
         recent = self.page('recent')
         self.assertEqual((recent['encounters'], recent['next'], recent['total']), (joined[:5], None, None))
         session = self.member.get('/api/session').json()['counts']
-        self.assertEqual(session, {'documents': len(oracle), 'queue': len(release_1_queue(oracle))})
+        # release 4 (lane SV; CONTRACT J7): and the documents by the state each row shows
+        self.assertEqual(session, {'documents': len(oracle), 'queue': len(release_1_queue(oracle)),
+                                   'states': {name: sum(row['state'] == name for row in oracle)
+                                              for name in customer.COUNT_STATES}})
         return oracle
 
     def test_no_documents(self):
@@ -379,6 +382,13 @@ class OutdatedPageTests(ListCase):
 
 # --- statements: constant in the practice's size (C1, D-R2-26) --------------------------------------------------------
 
+def is_states_count(sql) -> bool:
+    """Whether ``sql`` is the session's counts by state (release 4, lane SV; customer.state_counts): a whole practice's
+    documents counted by state - an exact count of a whole list, as the two COUNT(*)s are."""
+    return (sql.startswith('SELECT "studio_encounter"."state" AS "state", CASE WHEN') and 'AS "no_round"' in sql
+            and 'COUNT("studio_encounter"."id")' in sql and 'GROUP BY' in sql and '"studio_codinground"' in sql)
+
+
 def bulk_practice(ws, by, count, *, queue_every=3):
     """``count`` documents of ``ws`` made in bulk - one in ``queue_every`` with a coding round and a stored queue state,
     a quarter with a PDF - each its own created_at, for the statement counts and the plans."""
@@ -513,9 +523,13 @@ class ListPlanTests(TestCase):
         membership = membership_of(self.user)
         with CaptureQueriesContext(connection) as seen:
             counts = customer.session_json(self.user, membership)['counts']
-        self.assertEqual(counts, {'documents': 2000, 'queue': 667})  # one in three waits, with its round
+        # one in three waits, with its round; release 4 (lane SV; CONTRACT J7): the others have none, so they show as
+        # earlier, and the counts by state are one statement more, which reads an index as the two counts do
+        self.assertEqual(counts, {'documents': 2000, 'queue': 667, 'states': {
+            **dict.fromkeys(customer.COUNT_STATES, 0), 'ready': 667, 'earlier': 1333}})
         statements = [item['sql'] for item in seen.captured_queries]
         self.assertEqual(sum(sql.startswith('SELECT COUNT(*)') for sql in statements), 2)
+        self.assertEqual(sum(is_states_count(sql) for sql in statements), 1)
         for sql in statements:
             with connection.cursor() as cursor:
                 cursor.execute('EXPLAIN ' + sql)
@@ -1287,6 +1301,15 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
     the rounds is marked all-visible until the second state's VACUUM, which marks them."""
 
     COUNT_MS = 20
+    # release 4 (lane SV; CONTRACT J7): the session's counts by state read every document of the practice and probe its
+    # rounds once each, by the rounds' encounter index alone (customer.state_counts) - measured at 31.9 ms after ANALYZE
+    # and 33.3 ms after VACUUM ANALYZE (best of five, 2026-11-30, this host) - so held to about twice that
+    STATES_MS = 70
+    # release 4 (lane SV; CONTRACT J7): the new pages' rows at this practice (best of five, 2026-11-30, this host):
+    # the finished list and the state filter walk the practice's index probing each document - at most 32.7 ms here,
+    # where nothing matches -; a sort by title, state or date reads the whole practice and sorts it - at most 41.3,
+    # 96.3 and 59.1 ms, a later page by state probing each document twice - each held to about twice that
+    WALKED_MS, TITLE_MS, STATE_SORT_MS, DATE_MS = 70, 90, 200, 120
 
     def autovacuum_back(self, tables):
         with connection.cursor() as cursor:
@@ -1299,6 +1322,33 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
         with connection.cursor() as cursor:
             cursor.execute('SELECT relallvisible FROM pg_class WHERE oid = to_regclass(%s)', ['studio_codinground'])
             return cursor.fetchone()[0]
+
+    def fresh_files(self, tables) -> list:
+        """Release 4 (lane SV): ``tables`` start the test on files of their own, so no page is all-visible before the
+        seed. They hold no row here, but the test cases before this one rolled back what they wrote (lane SV's
+        NewListPlanTests, 20,000 documents, runs last of them), and an autovacuum of those dead rows that runs
+        before autovacuum is turned off leaves the pages it empties all-visible; the seed fills some and not the
+        rest (lane SV's run d1: 95 all-visible pages of the rounds after ANALYZE, an autovacuum of the four tables
+        inside the run). A TRUNCATE of ``tables`` and of every table it cascades to - found from the catalog's
+        foreign keys, each read first - gives them new files: it removes no row, and the test stops, naming the
+        table, when one holds a row. Answers the tables it reached."""
+        with connection.cursor() as cursor:
+            cursor.execute('WITH RECURSIVE reached(oid) AS ('
+                           'SELECT to_regclass(name)::oid FROM unnest(%s::text[]) AS name '
+                           'UNION SELECT foreign_key.conrelid FROM pg_constraint AS foreign_key JOIN reached '
+                           "ON foreign_key.confrelid = reached.oid WHERE foreign_key.contype = 'f') "
+                           'SELECT oid::regclass::text FROM reached ORDER BY 1', [list(tables)])
+            reached = [row[0] for row in cursor.fetchall()]
+            self.assertTrue(set(tables) <= set(reached), reached)
+            holding = []
+            for table in reached:
+                cursor.execute(f'SELECT EXISTS (SELECT 1 FROM {table})')
+                if cursor.fetchone()[0]:
+                    holding.append(table)
+            self.assertEqual(holding, [], 'a table the TRUNCATE would empty holds rows')
+            cursor.execute(f'TRUNCATE {", ".join(tables)} CASCADE')
+        self.assertEqual(self.rounds_all_visible(), 0)
+        return reached
 
     def explain(self, sql):
         """(the plan EXPLAIN ANALYZE reports for ``sql``, its planning and execution time in ms)."""
@@ -1316,6 +1366,7 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
             for table in tables:
                 cursor.execute(f'ALTER TABLE {table} SET (autovacuum_enabled = false)')
         self.addCleanup(self.autovacuum_back, tables)
+        self.fresh_files(tables)  # release 4 (lane SV): nor an autovacuum of the rows test cases before it rolled back
         ws, others = f.workspace('Synthetic practice of 18,000'), f.workspace('Synthetic other practices')
         user = f.member(ws)
         live_like_practice(ws, user, 18000, seed=18000)
@@ -1340,10 +1391,15 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                 counts = customer.session_json(user, membership)['counts']
                 for words in ('zzz-no-such-words', 'note 01234 colonoscopy', '\u03c3'):
                     customer.search_page(membership, words)
-            self.assertEqual((documents['total'], queue['total'], counts), (18000, waiting,
-                                                                             {'documents': 18000, 'queue': waiting}))
+            # release 4 (lane SV; CONTRACT J7): the counts add the documents by state - every one has its round here
+            by_state = {**dict.fromkeys(customer.COUNT_STATES, 0),
+                        **{name: models.Encounter.objects.filter(workspace=ws, state=name).count()
+                           for name in customer.state.LABELS}}
+            self.assertEqual((documents['total'], queue['total'], counts), (
+                18000, waiting, {'documents': 18000, 'queue': waiting, 'states': by_state}))
             statements = [item['sql'] for item in seen.captured_queries]
             self.assertEqual(sum(sql.startswith('SELECT COUNT(*)') for sql in statements), 4)
+            self.assertEqual(sum(is_states_count(sql) for sql in statements), 1)
             self.assertEqual(sum('strpos(' in sql for sql in statements), 3)
             for sql in statements:
                 plan, took = self.explain(sql)
@@ -1352,6 +1408,10 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                         best = min([took] + [self.explain(sql)[1] for _ in range(4)])
                         self.assertLessEqual(best, self.COUNT_MS, plan)
                         tables = ('studio_codinground', 'studio_sourcefile')
+                    elif is_states_count(sql):  # release 4: a whole practice counted, held to its own time
+                        best = min([took] + [self.explain(sql)[1] for _ in range(4)])
+                        self.assertLessEqual(best, self.STATES_MS, plan)
+                        tables = ('studio_codinground', 'studio_sourcefile')
                     else:
                         tables = ('studio_encounter', 'studio_codinground', 'studio_sourcefile') + (
                             ('studio_sourcerevision',) if 'strpos(' in sql else ())
@@ -1359,6 +1419,28 @@ class PlanAtEighteenThousandTests(TransactionTestCase):
                             self.assertTrue('studio_enc_ws_time' in plan or 'studio_enc_ws_queue' in plan, plan[:2000])
                     for table in tables:
                         self.assertNotIn(f'Seq Scan on {table}', plan, plan[:2000])
+            # release 4 (lane SV; CONTRACT J7): the new pages, first and later - each rows statement held to its time,
+            # none reading a whole rounds or files table, and only a sort by a key the whole practice's own rows
+            since = timezone.now() - timedelta(days=1)
+            for which, asked, bound in (('finished', {'since': since}, self.WALKED_MS),
+                                        ('documents', {'state': 'earlier'}, self.WALKED_MS),
+                                        ('documents', {'state': 'ready'}, self.WALKED_MS),
+                                        ('documents', {'sort': 'uploaded'}, self.WALKED_MS),
+                                        ('documents', {'sort': 'title'}, self.TITLE_MS),
+                                        ('documents', {'sort': '-state'}, self.STATE_SORT_MS),
+                                        ('documents', {'sort': 'service_date'}, self.DATE_MS)):
+                first = customer.list_page(membership, which, **asked)
+                for before in (None, first['next']) if first['next'] else (None,):
+                    with CaptureQueriesContext(connection) as seen:
+                        customer.list_page(membership, which, before, **asked)
+                    (sql,) = [item['sql'] for item in seen.captured_queries if 'LIMIT 51' in item['sql']]
+                    plan, took = self.explain(sql)
+                    best = min([took] + [self.explain(sql)[1] for _ in range(4)])
+                    with self.subTest(state=state, page=which, asked=str(asked)[:40], later=before is not None):
+                        self.assertLessEqual(best, bound, plan[:2000])
+                        keyed = asked.get('sort') not in (None, 'uploaded')
+                        for table in ('studio_codinground', 'studio_sourcefile') + (() if keyed else ('studio_encounter',)):
+                            self.assertNotIn(f'Seq Scan on {table}', plan, plan[:2000])
 
 
 class SearchOutdatedPageTests(SearchCase):
@@ -1369,3 +1451,641 @@ class SearchOutdatedPageTests(SearchCase):
         answer = old.post(SEARCH, data=json.dumps({'text': 'note'}), content_type='application/json')
         self.assertEqual((answer.status_code, answer.json()), (409, client_contract.OUTDATED))
         self.assertEqual((Record.objects.count(), models.RateWindow.objects.count()), before)
+
+
+# --- release 4, lane SV (CONTRACT J7): the finished list, the documents list's state filter and sort ----------------
+
+import re  # noqa: E402 - this section's own imports
+
+from django.test import Client  # noqa: E402
+
+def release_3_list_page(membership, which, before=None) -> dict:
+    """GET /api/encounters' page as release 3 built it (studio/customer.py at dd92266e2, verbatim): the oracle a page
+    asked as release 3 asks it is read against, statement for statement."""
+    c = customer
+    if which not in ('documents', 'queue', 'recent') or (before is not None and (which == 'recent'
+                                                                                  or paging.parse(before) is None)):
+        raise ValueError('list_page is given a list and a cursor the API has read.')
+    listed = c.live(models.Encounter.objects.filter(workspace_id=membership.workspace_id))
+    if which == 'queue':
+        listed = c.in_queue(listed)
+    page, _cursor = paging.older_than(listed, before)
+    size = c.LIST_RECENT_ROWS if which == 'recent' else c.LIST_PAGE_ROWS
+    found = list(page.order_by('-created_at', '-pk').values(*c.LIST_FIELDS)[:size if which == 'recent' else size + 1])
+    shown = found[:size]
+    more = len(found) > size
+    total = None
+    if which != 'recent' and before is None:
+        total = listed.count() if more else len(shown)
+    return {'encounters': c.list_rows_of(shown),
+            'next': paging.cursor_of(shown[-1]['created_at'], shown[-1]['pk']) if more else None, 'total': total}
+
+
+def sql_of(call) -> list:
+    with CaptureQueriesContext(connection) as seen:
+        answer = call()
+    return [item['sql'] for item in seen.captured_queries], answer
+
+
+def signed_in(user, moment, *, ref=None, door=request_meta.CPT, outcome=models.LoginAttempt.SIGNED_IN):
+    """A LoginAttempt row of ``user`` at ``moment``, as the door writes one (its reference ``ref``, else a new one)."""
+    row = models.LoginAttempt.objects.create(username=user.username, client='192.0.2.10', door=door, outcome=outcome,
+                                             succeeded=outcome == models.LoginAttempt.SIGNED_IN,
+                                             sign_in_ref=ref or uuid.uuid4())
+    models.LoginAttempt.objects.filter(pk=row.pk).update(created_at=moment)
+    return row
+
+
+def session_ref(client):
+    """The sign-in reference the test client's session carries (member_client writes one)."""
+    return uuid.UUID(client.session[request_meta.SESSION_SIGN_IN_REF])
+
+
+def finished_round(encounter, moment, *, round_state=Round.DONE):
+    """A coding round of ``encounter`` that ended at ``moment`` (written done, failed or cancelled), its state refreshed."""
+    rev = encounter.current_revision or revision(encounter, encounter.created_by, 'paste')
+    number = Round.objects.filter(encounter=encounter).count() + 1
+    made = Round.objects.create(encounter=encounter, revision=rev, number=number,
+                                trigger=Round.UPLOAD if number == 1 else Round.ANSWERS, context={}, state=round_state,
+                                codes=[{'line': 'L1', 'code': '45385', 'status': 'ready'}], started_at=moment,
+                                finished_at=moment if round_state != Round.QUEUED else None)
+    customer.state.refresh(encounter)
+    return made
+
+
+class FinishedListTests(ListCase):
+    """J7: GET /api/encounters?list=finished - the practice's live documents whose latest coding round was written done
+    after the member's previous sign-in, read from the sign-in records (customer.previous_sign_in) - in the list's
+    shape, order and cursor, its total on a first page, recorded as member.list with filters.list 'finished'."""
+
+    def setUp(self):
+        super().setUp()
+        self.now = timezone.now()
+        self.before_visit = self.now - timedelta(days=2)  # the previous sign-in
+        signed_in(self.reviewer, self.before_visit - timedelta(days=5))  # an older one
+        signed_in(self.reviewer, self.before_visit)
+        signed_in(self.reviewer, self.now - timedelta(hours=1), ref=session_ref(self.member))  # this session's own
+
+    def document(self, title, *rounds, made=None):
+        """A pasted document of the practice made at ``made`` (default: now), with rounds (state, finished at)."""
+        enc = f.encounter(self.ws, self.reviewer, title=title)
+        revision(enc, self.reviewer, 'paste')
+        enc.refresh_from_db()
+        for round_state, moment in rounds:
+            finished_round(enc, moment, round_state=round_state)
+        if made is not None:
+            models.Encounter.objects.filter(pk=enc.pk).update(created_at=made)
+        return enc
+
+    def test_the_list_is_the_documents_whose_latest_round_finished_since_the_previous_sign_in(self):
+        since, day = self.before_visit, timedelta(days=1)
+        made = iter(self.now - timedelta(minutes=minutes) for minutes in range(100, 0, -5))
+        listed = [
+            self.document('Synthetic finished since', (Round.DONE, since + day), made=next(made)),
+            self.document('Synthetic finished again since', (Round.DONE, since - day), (Round.DONE, since + day),
+                          made=next(made)),
+            self.document('Synthetic no codes since', (Round.DONE, since + timedelta(seconds=1)), made=next(made)),
+        ]
+        for case in (((Round.DONE, since - day),),  # finished before the previous sign-in
+                     ((Round.DONE, since),),  # at it, not after it
+                     ((Round.DONE, since + day), (Round.QUEUED, since + day)),  # its latest round runs
+                     ((Round.DONE, since - day), (Round.FAILED, since + day)),  # its latest round could not finish
+                     ((Round.DONE, since - day), (Round.CANCELLED, since + day)),  # its latest round was stopped
+                     ()):  # no round: an earlier review
+            self.document('Synthetic not listed', *case, made=next(made))
+        gone = self.document('Synthetic destroyed note', (Round.DONE, since + day), made=next(made))
+        models.Encounter.objects.filter(pk=gone.pk).update(destroyed_at=self.now, title='')
+        theirs = f.encounter(self.other_ws, self.outsider, title='Synthetic note of another practice')
+        revision(theirs, self.outsider, 'paste')
+        theirs.refresh_from_db()
+        finished_round(theirs, since + day)
+        before = Record.objects.count()
+        page = self.page('finished')
+        expected = sorted(listed, key=lambda enc: (models.Encounter.objects.get(pk=enc.pk).created_at, enc.pk),
+                          reverse=True)
+        self.assertEqual([row['id'] for row in page['encounters']], [str(enc.pk) for enc in expected])
+        self.assertEqual((page['next'], page['total'], page['workspace']), (None, 3, str(self.ws.pk)))
+        record = Record.objects.filter(filters__list='finished').get()
+        self.assertEqual(Record.objects.count(), before + 1)
+        documents = {row['id']: row for row in self.walk()[0]}
+        self.assertEqual(page['encounters'], [documents[row['id']] for row in page['encounters']])  # the list's rows
+        self.assertEqual((record.view, record.filters, record.encounter_ids, record.count),
+                         (read_audit.MEMBER_LIST, {'list': 'finished', 'before': None},
+                          [str(enc.pk) for enc in expected], 3))
+
+    def test_with_no_previous_sign_in_the_list_is_empty_and_claims_nothing(self):
+        self.document('Synthetic finished note', (Round.DONE, self.now - timedelta(minutes=5)))
+        models.LoginAttempt.objects.exclude(sign_in_ref=session_ref(self.member)).delete()  # a first sign-in
+        self.assertEqual(self.page('finished'), {'encounters': [], 'next': None, 'total': 0,
+                                                 'workspace': str(self.ws.pk)})
+        bare = Client(HTTP_HOST='testserver')  # signed in with no sign-in reference: no sign-in row names it
+        bare.force_login(self.reviewer)
+        self.assertEqual(self.page('finished', client=bare)['encounters'], [])
+        self.assertEqual(Record.objects.filter(filters__list='finished').count(), 2)  # each page still recorded
+
+    def test_the_previous_sign_in_is_the_one_before_this_sessions_own(self):
+        since = self.before_visit
+        older = member_client(self.reviewer)  # another session, signed in before this one
+        signed_in(self.reviewer, since - timedelta(days=1), ref=session_ref(older))
+        between = self.document('Synthetic finished between', (Round.DONE, since - timedelta(hours=12)))
+        self.document('Synthetic finished long ago', (Round.DONE, since - timedelta(days=6)))
+        self.assertEqual([row['id'] for row in self.page('finished', client=older)['encounters']], [str(between.pk)])
+        self.assertEqual(self.page('finished')['encounters'], [])  # this session: since the sign-in before its own
+        self.assertEqual(customer.previous_sign_in(self.reviewer, session_ref(self.member)), since)
+        self.assertEqual(customer.previous_sign_in(self.reviewer, session_ref(older)), since - timedelta(days=5))
+        self.assertIsNone(customer.previous_sign_in(self.reviewer, uuid.uuid4()))  # no row names it
+        self.assertIsNone(customer.previous_sign_in(self.reviewer, None))
+        self.assertIsNone(customer.previous_sign_in(f.member(self.ws), session_ref(self.member)))  # not his ref
+
+    def test_only_a_successful_sign_in_at_the_practices_door_is_a_visit(self):
+        since = self.before_visit
+        finished = self.document('Synthetic finished note', (Round.DONE, since + timedelta(hours=6)))
+        later = since + timedelta(hours=12)
+        signed_in(self.reviewer, later, door=request_meta.ADMIN)  # the console's door
+        signed_in(self.reviewer, later, outcome=models.LoginAttempt.WRONG_PASSWORD)  # a failed attempt
+        signed_in(self.reviewer, later, outcome=models.LoginAttempt.NO_ACCESS)
+        signed_in(f.member(self.ws), later)  # another account's
+        self.assertEqual([row['id'] for row in self.page('finished')['encounters']], [str(finished.pk)])
+        old_release = signed_in(self.reviewer, later)  # an older release's row: its door not recorded
+        models.LoginAttempt.objects.filter(pk=old_release.pk).update(door=None, outcome=None)
+        self.assertEqual(self.page('finished')['encounters'], [])  # a sign-in after the review finished
+
+    def test_the_list_pages_by_fifty_with_its_cursor_each_document_once(self):
+        moment = self.before_visit + timedelta(hours=1)
+        made = [self.document(f'Synthetic finished note {n:03d}', (Round.DONE, moment),
+                              made=self.now - timedelta(seconds=n)) for n in range(60)]
+        joined, pages = self.walk('finished')
+        self.assertEqual([row['id'] for row in joined], [str(enc.pk) for enc in made])
+        self.assertEqual([len(page['encounters']) for page in pages], [50, 10])
+        self.assertEqual((pages[0]['total'], pages[1]['total']), (60, None))
+        self.assertEqual(paging.cursor_of(*paging.parse(pages[0]['next'])), pages[0]['next'])  # the list's own cursor
+        self.assertEqual(models.RateWindow.objects.filter(scope='list.member').count(), 1)  # the later page counted
+
+    def test_the_finished_list_takes_no_state_and_no_sort(self):
+        before = Record.objects.count()
+        for query in ('list=finished&state=ready', 'list=finished&sort=title', 'list=finished&sort=-uploaded'):
+            with self.subTest(query=query):
+                answer = self.member.get(f'{LIST}?{query}')
+                self.assertEqual((answer.status_code, answer.json()),
+                                 (400, {'error': 'That list is not available.', 'details': {}}))
+        self.assertEqual(Record.objects.count(), before)
+
+
+def sorted_oracle(rows, sort) -> list:
+    """``rows`` (list rows, with each document's created_at read again) in ``sort``'s order as J7 defines it: the key in
+    the sort's direction - the title lower-cased (code point order, as pg_c_utf8 compares), the state's place in the
+    label order (STATE_ORDER), the service date with a document without one last - and rows of an equal key newest
+    first; 'uploaded' the exact reverse of today's order."""
+    stamps = dict(models.Encounter.objects.filter(pk__in=[row['id'] for row in rows]).values_list('pk', 'created_at'))
+    newest = sorted(rows, key=lambda row: (stamps[uuid.UUID(row['id'])], uuid.UUID(row['id'])), reverse=True)
+    descending, name = sort.startswith('-'), sort.lstrip('-')
+    if name == 'uploaded':
+        return newest if descending else newest[::-1]
+    # Python's sort is stable, its reverse=True too: rows of an equal key stay newest first in either direction
+    if name == 'title':
+        return sorted(newest, key=lambda row: row['title'].lower(), reverse=descending)
+    if name == 'state':
+        order = customer.STATE_ORDER[::-1] if descending else customer.STATE_ORDER
+        return sorted(newest, key=lambda row: order.index(row['state']))  # a place, ascending in either direction
+    dated = sorted((row for row in newest if row['service_date']), key=lambda row: row['service_date'],
+                   reverse=descending)
+    return dated + [row for row in newest if not row['service_date']]  # no date last, either way
+
+
+class StateFilterTests(ListCase):
+    """J7: GET /api/encounters?list=documents&state=<state> - the documents whose row shows that state, in today's order
+    and cursor, their total on a first page equal to the session's count for it; recorded with filters.state."""
+
+    def test_each_state_lists_the_rows_that_show_it_and_its_total_is_the_sessions_count(self):
+        mixed_practice(self.ws, self.reviewer, len(SHAPES) * 5)
+        oracle = release_1_order(release_1_list_rows(membership_of(self.reviewer)))
+        counts = self.member.get('/api/session').json()['counts']['states']
+        for name in customer.COUNT_STATES:
+            with self.subTest(state=name):
+                pages, before = [], None
+                while True:
+                    query = f'{LIST}?list=documents&state={name}' + (f'&before={before}' if before else '')
+                    answer = self.member.get(query)
+                    self.assertEqual(answer.status_code, 200, answer.content[:200])
+                    pages.append(answer.json())
+                    before = pages[-1]['next']
+                    if before is None:
+                        break
+                joined = [row for page in pages for row in page['encounters']]
+                self.assertEqual([row['id'] for row in joined], [row['id'] for row in oracle if row['state'] == name])
+                self.assertEqual(pages[0]['total'], counts[name])
+                self.assertEqual(paging.parse(pages[0]['next']) is not None, len(joined) > 50)
+        self.assertGreater(counts['earlier'], 0)
+
+    def test_the_filter_is_recorded_as_its_fixed_word_and_a_page_asked_as_release_3_asks_it_as_release_3_records_it(self):
+        mixed_practice(self.ws, self.reviewer, 30)
+        self.page()
+        self.page('queue')
+        answer = self.member.get(f'{LIST}?list=documents&state=needs_review')
+        self.assertEqual(answer.status_code, 200)
+        self.assertEqual(list(Record.objects.order_by('created_at', 'pk').values_list('filters', flat=True)),
+                         [{'list': 'documents', 'before': None}, {'list': 'queue', 'before': None},
+                          {'list': 'documents', 'before': None, 'state': 'needs_review'}])
+
+    def test_a_state_not_of_the_vocabulary_empty_twice_or_on_another_list_answers_400_and_records_nothing(self):
+        mixed_practice(self.ws, self.reviewer, 10)
+        before = (Record.objects.count(), models.RateWindow.objects.count())
+        for query in ('state=Ready', 'state=', 'state=queue', 'state=ready&state=reviewed', 'state=destroyed',
+                      'list=queue&state=ready', 'list=recent&state=ready', 'list=finished&state=ready',
+                      'state=ready_for_review', 'sort=', 'sort=newest', 'sort=title&sort=title', 'sort=Title',
+                      'list=queue&sort=title', 'list=recent&sort=-uploaded'):
+            with self.subTest(query=query):
+                answer = self.member.get(f'{LIST}?{query}')
+                self.assertEqual((answer.status_code, answer.json()),
+                                 (400, {'error': 'That list is not available.', 'details': {}}))
+        self.assertEqual((Record.objects.count(), models.RateWindow.objects.count()), before)
+
+    def test_a_stored_state_none_of_todays_is_found_by_no_state_as_the_queue_leaves_it_out(self):
+        # 'earlier' among those words: no document with a round shows it, so one stored as 'earlier' with a round is
+        # found by no state filter, counted under none (test_api_customer) and placed last by the state sort
+        odd = []
+        for stored in ('ready_for_review', customer.EARLIER):
+            enc = f.encounter(self.ws, self.reviewer, title=f'Synthetic note with an old stored state {stored}')
+            rev = revision(enc, self.reviewer, 'paste')
+            Round.objects.create(encounter=enc, revision=rev, number=1, trigger=Round.UPLOAD, context={},
+                                 state=Round.DONE, codes=[{'line': 'L1', 'code': '45385', 'status': 'ready'}])
+            models.Encounter.objects.filter(pk=enc.pk).update(state=stored)
+            odd.append(str(enc.pk))
+        today = f.encounter(self.ws, self.reviewer, title='Synthetic note with a state of today')
+        revision(today, self.reviewer, 'paste')
+        today.refresh_from_db()
+        finished_round(today, timezone.now())  # stored 'ready', as its row shows it
+        self.assertEqual(models.Encounter.objects.get(pk=today.pk).state, 'ready')
+        for name in customer.COUNT_STATES:
+            with self.subTest(state=name):
+                answer = self.member.get(f'{LIST}?list=documents&state={name}').json()
+                wanted = [str(today.pk)] if name == 'ready' else []
+                self.assertEqual([row['id'] for row in answer['encounters']], wanted)
+        shown = {row['id']: row['state'] for row in self.page()['encounters']}
+        self.assertEqual([shown[pk] for pk in odd], ['ready', 'ready'])  # drawn computed, as release 1 draws it
+        for sort in ('state', '-state'):  # last, either way: after every state of today
+            with self.subTest(sort=sort):
+                answer = self.member.get(f'{LIST}?list=documents&sort={sort}').json()
+                # today's state first, then the two odd ones, newest first
+                self.assertEqual([row['id'] for row in answer['encounters']], [str(today.pk)] + odd[::-1])
+
+
+class SortTests(ListCase):
+    """J7: GET /api/encounters?list=documents&sort=<sort> - every sort's pages joined are the documents in its order
+    (sorted_oracle), each once, with its own opaque cursor that holds no title and no date; a later page by title or
+    date reads its cursor's row again, and one it cannot read answers 400 before anything is counted or recorded."""
+
+    def walk_sorted(self, sort, client=None, state=None):
+        pages, before = [], None
+        while True:
+            query = f'{LIST}?list=documents&sort={urllib.parse.quote(sort)}'
+            query += (f'&state={state}' if state else '') + (f'&before={urllib.parse.quote(before)}' if before else '')
+            answer = (client or self.member).get(query)
+            self.assertEqual(answer.status_code, 200, answer.content[:300])
+            pages.append(answer.json())
+            before = pages[-1]['next']
+            if before is None:
+                return [row for page in pages for row in page['encounters']], pages
+            self.assertLessEqual(len(pages), 200)
+
+    def practice(self, count=len(SHAPES) * 6):
+        made = mixed_practice(self.ws, self.reviewer, count)
+        titles = ('Zebra colonoscopy', 'apple EGD', 'Apple egd', 'banana', '', ' leading space', 'Émile note', '10 polyps',
+                  '9 polyps', 'zz', 'ZZ')
+        for index, enc in enumerate(made):
+            if index < len(titles):
+                models.Encounter.objects.filter(pk=enc.pk).update(title=titles[index])
+        return release_1_order(release_1_list_rows(membership_of(self.reviewer)))
+
+    def test_each_sort_pages_the_documents_in_its_order_each_once(self):
+        oracle = self.practice()
+        for sort in customer.LIST_SORTS:
+            with self.subTest(sort=sort):
+                joined, pages = self.walk_sorted(sort)
+                self.assertEqual([row['id'] for row in joined], [row['id'] for row in sorted_oracle(oracle, sort)])
+                self.assertEqual(sorted(({key: value for key, value in row.items() if key != 'opens_pdf'} for row in joined),
+                                        key=lambda row: row['id']), sorted(oracle, key=lambda row: row['id']))
+                self.assertEqual(pages[0]['total'], len(oracle))
+                self.assertTrue(all(page['total'] is None for page in pages[1:]))
+                self.assertEqual([len(page['encounters']) for page in pages][:-1], [50] * (len(pages) - 1))
+                for page in pages[:-1]:
+                    if sort == customer.DEFAULT_SORT:
+                        self.assertEqual(paging.cursor_of(*paging.parse(page['next'])), page['next'])
+                    else:
+                        self.assertIsNotNone(customer.read_sorted_cursor(sort, page['next']))
+        self.assertEqual(self.walk_sorted('-uploaded')[0], self.walk()[0])  # the default, asked by name
+
+    def test_equal_keys_across_page_edges_appear_once_each_newest_first_whatever_the_plan(self):
+        # one title, one state, one date: every key equal, so each sort is today's order; 47 newer documents, then six
+        # made in one microsecond - rows 48 to 53, across the page edge - then four older
+        moment = timezone.now() - timedelta(days=1)
+        made = {}
+        for index in range(57):
+            enc = models.Encounter.objects.create(id=uuid.UUID(int=index + 1), workspace=self.ws,
+                                                  created_by=self.reviewer, title='Synthetic tied note',
+                                                  user_values={'service_date': '2026-11-02'})
+            coding_round(enc, revision(enc, self.reviewer, 'paste'), 'ready')
+            made[enc.pk] = (moment + timedelta(seconds=100 - index) if index < 47 else
+                            moment if index < 53 else moment - timedelta(seconds=index))
+            models.Encounter.objects.filter(pk=enc.pk).update(created_at=made[enc.pk])
+        expected = sorted(made, key=lambda pk: (made[pk], pk), reverse=True)
+        self.assertEqual(len({made[pk] for pk in expected[47:53]}), 1)  # the tie straddles the page edge
+        for plan in ('the index', 'a sort'):
+            with connection.cursor() as cursor:
+                for name in ('enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan'):
+                    cursor.execute(f'SET {name} = {"on" if plan == "the index" else "off"}')
+            try:
+                for sort in ('title', '-title', 'state', '-state', 'service_date', '-service_date'):
+                    with self.subTest(plan=plan, sort=sort):
+                        joined, pages = self.walk_sorted(sort)
+                        self.assertEqual([row['id'] for row in joined], [str(pk) for pk in expected])
+                        self.assertEqual([len(page['encounters']) for page in pages], [50, 7])
+                joined, _pages = self.walk_sorted('uploaded')
+                self.assertEqual([row['id'] for row in joined], [str(pk) for pk in reversed(expected)])
+            finally:
+                with connection.cursor() as cursor:
+                    for name in ('enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan'):
+                        cursor.execute(f'RESET {name}')
+
+    def test_equal_times_across_the_oldest_first_page_edge_appear_once_each_in_id_order_whatever_the_plan(self):
+        # lane SV's refutation round 1 (SV-r1-0-1): a later page of sort=uploaded starts at its cursor's time and leaves
+        # out the cursor's tie by id (customer._after) - so here the tie straddles that sort's own page edge, as the
+        # test above has it straddle today's: 47 older documents, then six made in one microsecond - rows 48 to 53,
+        # oldest first - then four newer
+        moment = timezone.now() - timedelta(days=1)
+        made = {}
+        for index in range(57):
+            enc = models.Encounter.objects.create(id=uuid.UUID(int=index + 1), workspace=self.ws,
+                                                  created_by=self.reviewer, title='Synthetic tied note')
+            made[enc.pk] = (moment - timedelta(seconds=100 - index) if index < 47 else
+                            moment if index < 53 else moment + timedelta(seconds=index))
+            models.Encounter.objects.filter(pk=enc.pk).update(created_at=made[enc.pk])
+        expected = sorted(made, key=lambda pk: (made[pk], pk))
+        self.assertEqual(len({made[pk] for pk in expected[47:53]}), 1)  # the tie straddles the page edge
+        for plan in ('the index', 'a sort'):
+            with connection.cursor() as cursor:
+                for name in ('enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan'):
+                    cursor.execute(f'SET {name} = {"on" if plan == "the index" else "off"}')
+            try:
+                with self.subTest(plan=plan):
+                    joined, pages = self.walk_sorted('uploaded')
+                    self.assertEqual([row['id'] for row in joined], [str(pk) for pk in expected])
+                    self.assertEqual([len(page['encounters']) for page in pages], [50, 7])
+                    self.assertEqual(customer.read_sorted_cursor('uploaded', pages[0]['next'])[1:],
+                                     (moment, expected[49]))  # the first page ends inside the tie
+            finally:
+                with connection.cursor() as cursor:
+                    for name in ('enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan'):
+                        cursor.execute(f'RESET {name}')
+
+    def test_a_document_that_changes_state_between_pages_moves_alone(self):
+        # the state sort's cursor carries the place of its last row, so when that row changes state the next page
+        # still starts where the first ended: every document whose state stayed is listed once
+        made = mixed_practice(self.ws, self.reviewer, 80)
+        first = self.member.get(f'{LIST}?list=documents&sort=state').json()
+        last = first['encounters'][-1]
+        # the first page ends inside a later state (awaiting_answer: fifth in the label order) of a document with a
+        # round; it moves to the first state of the order, before every row the second page still has to show
+        self.assertGreater(customer.STATE_ORDER.index(last['state']), customer.STATE_ORDER.index(customer.EARLIER))
+        self.assertEqual(customer.STATE_ORDER[0], 'failed')
+        models.Encounter.objects.filter(pk=last['id']).update(state='failed')
+        shown = {row['id']: row['state'] for row in
+                 customer.list_page(membership_of(self.reviewer), 'documents', sort='state')['encounters']}
+        self.assertEqual(shown.get(last['id']), 'failed')  # among the first state's rows now, as its row shows it
+        second = self.member.get(f'{LIST}?list=documents&sort=state&before={urllib.parse.quote(first["next"])}').json()
+        joined = [row['id'] for page in (first, second) for row in page['encounters']]
+        self.assertEqual(len(joined), len(set(joined)))
+        self.assertEqual(set(joined), {str(enc.pk) for enc in made})
+
+    def test_a_cursor_holds_no_title_or_date_and_is_recorded_as_given(self):
+        marker = 'SYNTHETIC-TITLE-MARKER'
+        made = mixed_practice(self.ws, self.reviewer, 60, title=marker)
+        for sort in ('title', 'service_date', 'state', 'uploaded'):
+            first = self.member.get(f'{LIST}?list=documents&sort={sort}').json()
+            self.assertNotIn(marker, first['next'])
+            self.assertIsNone(re.search(r'\d{4}-\d{2}-\d{2}', first['next']), first['next'])
+            second = self.member.get(f'{LIST}?list=documents&sort={sort}&before={urllib.parse.quote(first["next"])}')
+            self.assertEqual(second.status_code, 200)
+            row = Record.objects.order_by('-created_at', '-pk').first()
+            self.assertEqual(row.filters, {'list': 'documents', 'before': first['next'], 'sort': sort})
+        for row in Record.objects.all():
+            self.assertNotIn(marker, json.dumps(row.filters))
+            self.assertIsNone(re.search(r'\d{4}-\d{2}-\d{2}', json.dumps(row.filters)))
+        self.assertTrue(made)
+
+    def test_a_cursor_that_cannot_be_read_for_its_sort_answers_400_before_anything_is_counted(self):
+        mixed_practice(self.ws, self.reviewer, 60)
+        title_next = self.member.get(f'{LIST}?list=documents&sort=title').json()['next']
+        state_next = self.member.get(f'{LIST}?list=documents&sort=state').json()['next']
+        default_next = self.page()['next']
+        _sort, rest = title_next.split('~', 1)
+        moment, pk = paging.parse(rest)
+        cursor_row = models.Encounter.objects.get(pk=pk)
+        theirs = mixed_practice(self.other_ws, self.outsider, 3, title='Synthetic other note')[0]
+        their_cursor = f'title~{paging.cursor_of(theirs.created_at, theirs.pk)}'
+        shifted = f'title~{paging.cursor_of(moment + timedelta(microseconds=1), pk)}'
+        unreadable = {'error': 'That part of the list could not be read. Open the list again.', 'details': {}}
+        before = (Record.objects.count(), models.RateWindow.objects.count())
+        place, state_rest = state_next.split('~', 2)[1:]
+        for sort, cursor in (('title', default_next), ('-uploaded', title_next), ('-title', title_next),
+                             ('state', title_next), ('title', state_next), ('state', 'state~' + rest),
+                             ('title', their_cursor), ('title', shifted), ('title', 'title~' + rest.upper()),
+                             ('state', f'state~1{place}~{state_rest}'), ('state', f'state~~{state_rest}'),
+                             ('uploaded', default_next), ('service_date', title_next.replace('title~', 'service_date~x')),
+                             ('title', f' {title_next}'), ('title', f'{title_next}~')):
+            with self.subTest(sort=sort, cursor=cursor[:40]):
+                answer = self.member.get(f'{LIST}?list=documents&sort={urllib.parse.quote(sort)}'
+                                         f'&before={urllib.parse.quote(cursor)}')
+                self.assertEqual((answer.status_code, answer.json()), (400, unreadable))
+        self.assertEqual((Record.objects.count(), models.RateWindow.objects.count()), before)
+        # a row destroyed between two pages: its cursor names no live document now
+        models.Encounter.objects.filter(pk=cursor_row.pk).update(destroyed_at=timezone.now(), title='')
+        answer = self.member.get(f'{LIST}?list=documents&sort=title&before={urllib.parse.quote(title_next)}')
+        self.assertEqual((answer.status_code, answer.json()), (400, unreadable))
+        # the controls: the cursors read for their own sorts
+        for sort, cursor in (('state', state_next), ('-uploaded', default_next)):
+            self.assertEqual(self.member.get(f'{LIST}?list=documents&sort={urllib.parse.quote(sort)}'
+                                             f'&before={urllib.parse.quote(cursor)}').status_code, 200)
+
+    def test_a_filter_and_a_sort_together_page_the_filtered_rows_in_the_sorts_order(self):
+        oracle = self.practice(len(SHAPES) * 8)
+        for state, sort in (('ready', 'title'), ('earlier', '-service_date'), ('reviewed', 'uploaded'),
+                            ('needs_review', '-state')):
+            with self.subTest(state=state, sort=sort):
+                joined, pages = self.walk_sorted(sort, state=state)
+                wanted = sorted_oracle([row for row in oracle if row['state'] == state], sort)
+                self.assertEqual([row['id'] for row in joined], [row['id'] for row in wanted])
+                self.assertEqual(pages[0]['total'], len(wanted))
+
+
+class ReleaseThreePageTests(ListCase):
+    """G1 (PLAN §5.5) for the lists: a page asked as release 3 asks it - no state, no sort, a list release 3 serves - is
+    read with release 3's statements, byte for byte, and answers release 3's page (release_3_list_page, verbatim)."""
+
+    def test_each_page_release_3_serves_reads_its_statements_and_answers_its_page(self):
+        mixed_practice(self.ws, self.reviewer, 120)
+        membership = membership_of(self.reviewer)
+        first = customer.list_page(membership, 'documents')
+        queue = customer.list_page(membership, 'queue')
+        for which, before in (('documents', None), ('documents', first['next']), ('queue', None),
+                              ('queue', queue['next']), ('recent', None)):
+            with self.subTest(list=which, later=before is not None):
+                old_sql, old_page = sql_of(lambda: release_3_list_page(membership, which, before))
+                new_sql, new_page = sql_of(lambda: customer.list_page(membership, which, before))
+                self.assertEqual(new_sql, old_sql)
+                self.assertEqual(json.dumps(new_page), json.dumps(old_page))
+                explicit = customer.list_page(membership, which, before, sort=customer.DEFAULT_SORT, state=None)
+                self.assertEqual(explicit, old_page)
+
+
+@override_settings(STORAGES=PLAIN_STATIC)
+class NewListStatementTests(TestCase):
+    """C1's rule for the lists release 4 adds: each page is the same number of statements at 51 documents as at 5,000,
+    and at most one more than release 3's 13 per request - the finished list reads the previous sign-in, a later page
+    by title or date its cursor's row - and the list builder's own at most 5."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.small_ws, cls.large_ws = f.workspace('Synthetic small practice'), f.workspace('Synthetic large practice')
+        cls.small_user, cls.large_user = f.member(cls.small_ws), f.member(cls.large_ws)
+        made = (bulk_practice(cls.small_ws, cls.small_user, 51, queue_every=1)  # every one with its round, ready
+                + bulk_practice(cls.large_ws, cls.large_user, 5000, queue_every=1))
+        cls.finished = timezone.now() - timedelta(hours=1)
+        # by the rounds' encounter index (a join in an UPDATE was planned as a nested scan on the fresh tables)
+        Round.objects.filter(encounter_id__in=[enc.pk for enc in made]).update(finished_at=cls.finished)
+        for user in (cls.small_user, cls.large_user):
+            signed_in(user, cls.finished - timedelta(days=1))
+
+    def client_of(self, user):
+        client = member_client(user)
+        signed_in(user, timezone.now() - timedelta(minutes=5), ref=session_ref(client))
+        return client
+
+    def statements(self, client, path):
+        with CaptureQueriesContext(connection) as seen:
+            answer = client.get(path)
+        self.assertEqual(answer.status_code, 200, answer.content[:200])
+        return len(seen.captured_queries), answer.json()
+
+    def builder(self, user, which, before=None, **asked):
+        membership = membership_of(user)
+        since = self.finished - timedelta(days=1) if which == 'finished' else None
+        with CaptureQueriesContext(connection) as seen:
+            customer.list_page(membership, which, before, since=since, **asked)
+        return len(seen.captured_queries)
+
+    def test_each_new_page_is_the_same_number_of_statements_at_51_and_5000_documents(self):
+        counted = {}
+        for name, user in (('small', self.small_user), ('large', self.large_user)):
+            client = self.client_of(user)
+            seen = {}
+            for label, query, asked in (('finished', 'list=finished', {}), ('state', 'state=ready', {'state': 'ready'}),
+                                        ('uploaded', 'sort=uploaded', {'sort': 'uploaded'}),
+                                        ('title', 'sort=title', {'sort': 'title'}),
+                                        ('-state', 'sort=-state', {'sort': '-state'}),
+                                        ('service_date', 'sort=service_date', {'sort': 'service_date'})):
+                which = 'finished' if label == 'finished' else 'documents'
+                seen[f'{label} first'], page = self.statements(client, f'{LIST}?{query}')
+                self.assertEqual(len(page['encounters']), 50)
+                later = f'{LIST}?{query}&before={urllib.parse.quote(page["next"])}'
+                seen[f'{label} later'], _ = self.statements(client, later)
+                seen[f'{label} builder first'] = self.builder(user, which, **asked)
+                seen[f'{label} builder later'] = self.builder(user, which, page['next'], **asked)
+            counted[name] = seen
+        self.assertEqual(counted['small'], counted['large'])
+        for key, value in counted['large'].items():
+            with self.subTest(statements=key):
+                self.assertLessEqual(value, 5 if 'builder' in key else 14)
+        self.assertEqual(counted['large']['title builder later'], counted['large']['title builder first'])  # no COUNT,
+        # but its cursor's row read again
+
+
+class NewListPlanTests(TestCase):
+    """At 20,000 documents (one practice of 2,000 among them), each statement of a finished, filtered or sorted page
+    reads the practice by an index, and none scans studio_encounter, studio_codinground or studio_sourcefile - the
+    sorted pages included, which read the whole practice and sort it. A later page of the oldest-first sort reads the
+    index from its cursor, whatever its depth (lane SV's refutation round 1, SV-r1-0-1)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.ws = f.workspace('Synthetic planned practice')
+        cls.user = f.member(cls.ws)
+        bulk_practice(cls.ws, cls.user, 2000)
+        others = f.workspace('Synthetic other practices')
+        bulk_practice(others, f.member(others), 18000)
+        Round.objects.update(finished_at=timezone.now() - timedelta(hours=1))
+        with connection.cursor() as cursor:
+            for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile', 'studio_sourcerevision'):
+                cursor.execute(f'ANALYZE {table}')
+
+    def plans(self, which, before=None, **asked):
+        membership = membership_of(self.user)
+        with CaptureQueriesContext(connection) as seen:
+            page = customer.list_page(membership, which, before, **asked)
+        found = []
+        for item in seen.captured_queries:
+            with connection.cursor() as cursor:
+                cursor.execute('EXPLAIN ' + item['sql'])
+                found.append((item['sql'], '\n'.join(row[0] for row in cursor.fetchall())))
+        return page, found
+
+    def test_every_statement_of_a_new_page_reads_an_index(self):
+        since = timezone.now() - timedelta(days=1)
+        for which, asked in (('finished', {'since': since}), ('documents', {'state': 'ready'}),
+                             ('documents', {'state': 'earlier'}), ('documents', {'sort': 'uploaded'}),
+                             ('documents', {'sort': 'title'}), ('documents', {'sort': '-state'}),
+                             ('documents', {'sort': 'service_date'})):
+            first, _ = self.plans(which, **asked)
+            self.assertIsNotNone(first['next'], (which, asked))
+            for before in (None, first['next']):
+                with self.subTest(list=which, asked=asked, later=before is not None):
+                    _page, found = self.plans(which, before, **asked)
+                    for sql, plan in found:
+                        for table in ('studio_encounter', 'studio_codinground', 'studio_sourcefile'):
+                            self.assertNotIn(f'Seq Scan on {table}', plan, (sql[:160], plan[:1500]))
+                    rows_sql, rows_plan = found[1 if before is not None and asked.get('sort') in (
+                        'title', 'service_date') else 0]
+                    self.assertIn('LIMIT 51', rows_sql)
+                    # the practice's rows by an index of studio_encounter - for today's order or its reverse, along
+                    # studio_enc_ws_time; a filter or a key the planner may read by the practice's own index and sort
+                    self.assertRegex(rows_plan, r'(?:Index|Index Only|Bitmap Index) Scan(?: Backward)? (?:using|on) '
+                                                r'studio_enc')
+                    if which == 'finished' or asked.get('sort') == 'uploaded':
+                        self.assertTrue('studio_enc_ws_time' in rows_plan, rows_plan[:1500])
+
+    def test_a_later_page_of_the_oldest_first_sort_reads_the_index_from_its_cursor_at_every_depth(self):
+        """Lane SV's refutation round 1, SV-r1-0-1: a later page of sort=uploaded read studio_enc_ws_time from the
+        practice's oldest document and filtered away every one older than its cursor (page 100 of 6,000 removed 4,950
+        rows; a walk of the sort read the practice once a page), as page 2 - all the tests above read - cannot show.
+        customer._after now bounds created_at, so the index starts at the cursor, and excludes the cursor's tie rather
+        than ORing it, so the planner does not count the bound twice and read the rest of the practice to sort it (the
+        bound-then-OR form, measured by the verifier here: bitmaps of 1,501, 1,001 and 501 rows at depths 500, 1,000
+        and 1,500). At each depth the page is the next 50 oldest, and its rows statement, by EXPLAIN ANALYZE, is an
+        Index Scan of studio_enc_ws_time bounded by created_at, with no Sort, reading at most 52 index entries: the
+        page, the one that says a next page exists, and the cursor's own row."""
+        membership = membership_of(self.user)
+        oldest_first = list(models.Encounter.objects.filter(workspace=self.ws).order_by('created_at', 'pk')
+                            .values_list('created_at', 'pk'))
+        self.assertEqual(len(oldest_first), 2000)
+        for depth in (50, 100, 500, 1000, 1500, 1900, 1950):
+            with self.subTest(depth=depth):
+                before = 'uploaded~' + paging.cursor_of(*oldest_first[depth - 1])
+                with CaptureQueriesContext(connection) as seen:
+                    page = customer.list_page(membership, 'documents', before, sort='uploaded')
+                self.assertEqual([row['id'] for row in page['encounters']],
+                                 [str(pk) for _moment, pk in oldest_first[depth:depth + 50]])
+                (rows_sql,) = [item['sql'] for item in seen.captured_queries if 'LIMIT 51' in item['sql']]
+                with connection.cursor() as cursor:
+                    cursor.execute('EXPLAIN (ANALYZE, TIMING OFF) ' + rows_sql)
+                    lines = [row[0] for row in cursor.fetchall()]
+                plan = '\n'.join(lines)
+                (scan,) = [line for line in lines if ' on studio_encounter' in line]
+                self.assertIn('Index Scan using studio_enc_ws_time on studio_encounter', scan, plan)
+                self.assertRegex(plan, r'Index Cond: \(\(workspace_id = [^)]*\) AND \(created_at >= ', plan)
+                self.assertNotIn('Sort', plan, plan)
+                actual = re.search(r'\(actual (?:time=\S+ )?rows=(\d+(?:\.\d+)?) loops=(\d+)\)', scan)
+                self.assertIsNotNone(actual, plan)
+                self.assertEqual(actual.group(2), '1', plan)
+                read = float(actual.group(1)) + sum(
+                    float(n) for n in re.findall(r'Rows Removed by Filter: (\d+(?:\.\d+)?)', plan))
+                self.assertLessEqual(read, 52, plan)

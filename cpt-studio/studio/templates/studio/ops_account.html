@@ -1,0 +1,35 @@
+{% extends "studio/ops_base.html" %}
+{# Release 4, lane OP: the account page of admin.quillmd.com (studio.views.account_security on the admin host), inside the console's frame - the doctors' host keeps studio/account_security.html. The same form, the same rules and sentences: the current password, the new one twice, the step-up before the change (the view's), sign out everywhere, and Back except while a change is required. #}
+{% block title %}Account and password{% endblock %}
+{% block crumbs %}{% if not required %}<a href="/ops/">Console</a><i aria-hidden="true"></i>{% endif %}<b>Account and password</b>{% endblock %}
+{% block content %}
+<h1>{% if required %}Choose your own password.{% else %}Your password.{% endif %}</h1>
+<p class="lead">Signed in as <span class="mono">{{ user.get_username }}</span>{% if operator %}, platform operator{% endif %}.</p>
+{% if required %}<p class="notice warn" id="requiredNotice">The password you were given was set by staff. Choose a new one only you know to continue: until you do, nothing else opens, and the password you were given stops working 72 hours after it was set.</p>
+{% else %}<p class="muted">Change your password here at any time. Every other place this account is signed in is signed out when you do.</p>{% endif %}
+<section class="card" aria-labelledby="password-title">
+  <h2 id="password-title">Password</h2>
+  {% if can_change %}
+  <form class="stack" method="post" action="/account/" id="passwordForm">{% csrf_token %}
+    <label>Current password<input name="current_password" type="password" autocomplete="current-password" required></label>
+    <label>New password <span class="hint">(at least {{ min_length }} characters)</span><input name="new_password" type="password" autocomplete="new-password" minlength="{{ min_length }}" required></label>
+    <label>New password again<input name="new_password_again" type="password" autocomplete="new-password" minlength="{{ min_length }}" required></label>
+    {% if on_console %}<p class="muted">The console asks for your security key again before the change.</p>{% endif %}
+    <p><button type="submit">Change password</button></p>
+  </form>
+  {% elif not error %}
+  <p class="notice error" role="status">{{ operator_on_console }}</p>
+  {% endif %}
+</section>
+<section class="card" aria-labelledby="sessions-title">
+  <h2 id="sessions-title">Sessions</h2>
+  <p class="muted">You are signed out after {{ idle_minutes }} minutes without activity, and a session of the console lasts {{ cap_hours }} hour{{ cap_hours|pluralize }} at most.</p>
+  <form class="inline" method="post" action="/logout/everywhere" id="everywhereForm">{% csrf_token %}
+    <p class="muted">Signed in somewhere you no longer are? Sign out everywhere ends every session of this account, this one included.</p>
+    {# the button submits the frame's sign-out form (its id) to /logout/everywhere, so ops_session.js's own submit listener tells every console tab of this session at once, as the doctors' page tells its tabs; without script the browser posts that form's token there (round 1, OP-r1-1-3) #}
+    <button class="secondary" type="submit" form="opsSignOut" formaction="/logout/everywhere">Sign out everywhere</button>
+  </form>
+</section>
+{# Back as release 3 drew it - its class and word, which release 3.1's tests/test_account.py pins on this host (the lead's R4-8; round 1, OP-r1-0-0) - to the console, never while a change is required #}
+{% if not required %}<p><a class="meta-link" href="{{ home }}">Back</a></p>{% endif %}
+{% endblock %}

@@ -73,7 +73,9 @@ What a disposal keeps (OWNER DECISION D25, a question for counsel, and named in 
 (AuditEvent) of each destroyed document still holds its decisions' code and line values and the sha256 of its original
 and of the requests sent; the read records (AccessRecord) name its id, who read it and when; and a practice export made
 before the destruction links each document's id to its title, until that copy is destroyed under the termination
-runbook. Values and hashes, never the document's text - but a trace, not none.
+runbook. Values and hashes, never the document's text - but a trace, not none. Release 4's billing tables stay
+too (KEPT_MODELS; named in every certificate): they name each billed document's id beside its price, its charge
+and their days, and keep what an operator typed - a bonus's note, Requested by and a payment's reference.
 
 What is deliberately not here: shred (it cannot be verified on this kind of disk; ORG-18 (2)) - the real purge is a
 cryptographic erase; and the destruction of a practice's file key (F1's crypto-erase), which is release 1b with the rest
@@ -161,6 +163,19 @@ DISPOSAL_TABLES = (
 KEPT_MODELS = {
     models.Encounter: 'the tombstone: title and values blanked, pointers null, destroyed_at set',
     models.AuditEvent: 'OWNER DECISION D25 (recommended): the audit rows hold no PHI and stay beside the tombstone',
+    # release 4 (lane BC): billing's rows hold ids, cents, fixed keys and dates, and three fields an operator types -
+    # a bonus's note (which the practice reads), Requested by and a payment's reference, never patient details - and
+    # never a title, a file name or a document's text; they stay (a closed practice's money, R4-20), named in every
+    # certificate (CANNOT_REACH; round 1 of the integration's refutation, INT-r1-5-4), and a destroyed document's rows
+    # read "A destroyed document"
+    models.BillableDocument: 'release 4 billing: ids and cents, no PHI; a charged document stays charged, and one '
+                             'destroyed before its charge was written is charged from its kept coding.round_done '
+                             'audit row (studio.billing._destroyed_done)',
+    models.LedgerEntry: 'release 4 billing: the practice\'s money - ids, cents and dates, and an operator\'s typed '
+                        'note, Requested by and payment reference (never patient details); append-only',
+    models.BillingAccount: 'release 4 billing: how the practice pays and its credit limit, no PHI',
+    models.MonthlyBill: 'release 4 billing: a monthly bill\'s close, counts and cents, no PHI',
+    models.FundsRequest: 'release 4 billing: an owner\'s request to add funds, cents and ids, no PHI',
 }
 CANNOT_REACH = (
     "Anthropic's copies of what was sent for coding, until its 30-day retention ends, unless zero data retention was "
@@ -172,6 +187,11 @@ CANNOT_REACH = (
     'The audit trail it keeps (OWNER DECISION D25, for counsel): the destroyed documents\' audit rows still hold their '
     'decisions\' code and line values and the sha256 of each original and of every request sent, and the read records '
     'name the document ids, who read them and when. Values and hashes, not the documents\' text, but not "no trace".',
+    'The billing records it keeps (release 4; a closed practice may still owe or be owed money, R4-20): the '
+    'practice\'s account, bills and requests to add funds, and its ledger, which names each billed document\'s id '
+    'beside its price, its charge and their days, and keeps what an operator typed - a bonus\'s note, who at the '
+    'practice asked and a payment\'s reference. Ids, cents, dates and those words; never a title, a file name or a '
+    'document\'s text.',
     'A practice export made before the destruction (export_workspace) links each document id to its title, until that '
     'copy is destroyed under the termination runbook.',
 )
