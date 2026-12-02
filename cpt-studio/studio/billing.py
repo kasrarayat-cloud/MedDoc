@@ -87,18 +87,22 @@ The money rules (CONTRACT P2, the lead's R4-2 to R4-4, BL section 3.1 with S1-S1
 - **A reversal** (the lead's R4-19, with the owner's D509): an operator reverses one recorded payment (all its parts)
   or one bonus, in full, at most once, with a reason its kind allows - each part taken back whole from where its money
   now is, in one row or two naming the part (LedgerEntry.reverses: at most one row a part on its bill and one in the
-  balance) - a part in the balance from the balance; a part on a bill first from the balance, up to what refunds of
-  that bill's charges moved there and the balance still holds of it (_moved: what the balance spent of it - the newest
-  bill's first - is gone until the refund of the charge that spent it, and a payment or a bonus that came in later is
-  never that money: round 2, INT-r2-0-0 and INT-r2-1-0) and what the balance holds above zero once the act's own
-  balance parts are taken, less the credit they repaid, which never sat above zero (_repaid; round 2, INT-r2-0-1 and
-  INT-r2-1-1), then from the bill up to what it shows paid, any rest from the balance (_takes; round 1,
-  INT-r1-0-0 and INT-r1-1-1: a refund that met the bill paid had put the payment's money in the balance, and the
-  reversal made the bill owe it again beside it). So a bill it paid owes again, credit it repaid is in use again, a
-  bonus is taken back even if spent, and a refund between them leaves the practice's money net as it would be without
-  the payment - and, while the refund's money is still in the balance, the bill and the balance too (once that money
-  is spent, the debt goes back on the bill the payment paid, which need not be the bill the spending document would
-  have gone on). What was paid in total (the credit tier) is the payment rows' sum, so
+  balance) - a part in the balance from the balance; a part on a bill first from the balance, up to the payment's money
+  there (_moved: what refunds of that bill's charges written once the payment was recorded put there and the balance
+  still holds - a document charged from it to pay as you go spends other money first and the payment's own last, and
+  its refund gives back what it spent; the payment's money that no such document spent covers credit in use, which
+  other money coming in repays first: round 2, INT-r2-0-0 and INT-r2-1-0; round 3, INT-r3-0-0 to INT-r3-2-0) and what
+  the balance holds above zero once the act's own balance parts are taken, less the credit they repaid, which never sat
+  above zero (_repaid, up to what refunds of its bills' charges put there since it; round 2, INT-r2-0-1 and INT-r2-1-1;
+  round 3, INT-r3-1-2), with the payment's money that covers credit in use (taken back, that credit is in use again),
+  then from the bill up to what it shows paid, any rest from the balance (_takes; round 1, INT-r1-0-0 and INT-r1-1-1: a
+  refund that met the bill paid had put the payment's money in the balance, and the reversal made the bill owe it
+  again beside it). So a bill it paid owes again, credit it repaid is in use again, a bonus is taken back even if
+  spent, and a refund between them leaves the practice's money net as it would be without the payment - and, while
+  the refund's money is still in the balance, the bill and the balance too (once a document charged from the balance
+  spent that money, the debt goes back on the bill the payment paid, which need not be the bill the spending document
+  would have gone on; and money another payment put where it was recorded stays there). What was paid in total (the
+  credit tier) is the payment rows' sum, so
   a reversed payment counts nothing. A bill a reversal made owe again - after it was paid, or before its pause day (as
   an earlier reopening moved it) while it still owed (the row's reopens; round 1, INT-r1-1-3; round 2, INT-r2-2-1) -
   pauses uploads from the later of its own pause day
@@ -1222,83 +1226,184 @@ def _reopens(take, group, today: date) -> bool:
         (group['total'] or 0) >= 0 or today < _pauses_on(take.bill_period, group.get('reopened')))
 
 
-def _moved(account_id) -> dict:
-    """{bill period: the cents refunds of that bill's charges put into the balance - the part of a refund beyond what its
-    bill still owed, a bill a payment had paid (BC NEEDS 2.2) - that the balance still holds: less what reversals
-    already took back from the balance for a part on that bill, and less what the balance spent of it} - in one
-    statement, the balance's rows in the order written. After each instant (its rows as one, so rows of one moment
-    never depend on their ids' order), whatever that money exceeds of the balance above zero was spent - the newest
-    bill's first, as a document charged from it would have gone on its own month's bill had no payment freed that money
-    - and it comes back only with the refund of a charge that spent it (that instant's charges from the balance, each
-    up to its price). Money that comes in otherwise - a payment, a bonus - is never a refund's (round 2 of the
-    integration's refutation, INT-r2-0-0 and INT-r2-1-0: once the refund's money was spent, a later bonus or payment
-    was taken back in its place - the bill a returned check had paid read paid by a bonus, or the later payment's own
-    reversal left a pay-as-you-go debt in credit, never paused). A reversal takes a part on a bill back from that money
-    first (_takes)."""
-    found, spent_by, balance, charges = {}, {}, 0, []
-    rows = list(models.LedgerEntry.objects.filter(account_id=account_id, on_bill=False).order_by('created_at', 'id')
-                .values_list('created_at', 'id', 'kind', 'refund_of_id', 'refund_of__on_bill', 'refund_of__bill_period',
-                             'reverses__on_bill', 'reverses__bill_period', 'amount_cents'))
-    for index, (moment, pk, kind, charge, refund_on_bill, refunded, reverses_on_bill, reversed_,
-                cents) in enumerate(rows):
-        balance += cents
-        if kind == REFUND and refund_on_bill:  # a bill's charge refunded into the balance: that bill's money
-            found[refunded] = found.get(refunded, 0) + cents
-        elif kind == REFUND:  # a charge from the balance refunded: the refunds' money it spent is back
-            for period, back in spent_by.pop(charge, {}).items():
-                found[period] = found.get(period, 0) + back
-        elif reverses_on_bill:  # taken back already, for a part on that bill
-            found[reversed_] = found.get(reversed_, 0) + cents
-        elif kind == DOCUMENT_CHARGE:
-            charges.append([pk, -cents])
-        if index + 1 < len(rows) and rows[index + 1][0] == moment:
+def _moved(account_id, act) -> tuple:
+    """For ``act``, the rows of the payment a reversal takes back (its parts, in the order written): ({bill period: the
+    act's money in the balance - what refunds of that bill's charges, written once the act was recorded, put there
+    because the act had paid it - that the balance still holds}, the part of that money covering credit in use) - in
+    one statement, the account's balance rows and its payments' rows on bills, in the order written (one moment's rows
+    by their keys, so a mocked clock's ties never depend on their ids). ({}, 0), read in no statement, for an act with
+    no part on a bill: _takes weighs only a part on a bill against the balance.
+
+    The walk keeps each refund's money in the balance as a lot (its bill, its moment); a refund written before the act
+    was recorded never freed the act's money - its lot is other money (round 3 of the integration's refutation,
+    INT-r3-1-3). After each instant (its rows as one) whatever the money it follows exceeds of the balance above zero -
+    the lots, less what of the act's covers credit, and the act's own balance part above zero - was spent: other money
+    first; then the act's own lots, the newest bill's first; then its balance part; then the lots of bills an earlier
+    reversal took back from the balance, the latest reversed first, so each earlier reversal's money is spent the way
+    its own walk read it (round 3, INT-r3-0-0 and INT-r3-1-1: one check a bill, a document from the balance had been
+    read as spending the returned check's own money while another check's refund money sat beside it). That instant's
+    charges from the balance of documents uploaded to pay as you go spent it, each up to its price, and the refund of
+    such a charge gives its share back (without the act that document would have gone on its bill). The act's lots that
+    no such charge spent - credit already in use when the refund came, a prepaid document's charge, another act taken
+    back - cover credit in use: without the act that credit would be in use, so its reversal puts it in use again
+    (R4-19 3), and money that comes in otherwise (a payment's part in the balance, a bonus, another lot, what a refunded
+    charge gives back of other money) repays that credit first (R4-3) (round 3, INT-r3-1-0, INT-r3-0-1, INT-r3-0-2 and
+    INT-r3-2-0: such money had been cut with no charge to give it back, so a returned check reopened its bill while the
+    balance held its money, or two reversals ended differently by their order). An earlier reversal's row taking a part
+    on a bill back from the balance takes that bill's lots written once its act was recorded - its own money; one taking
+    a part in the balance back takes, of what the money above the lots cannot cover, the lots of its act's own bills
+    first (round 3, INT-r3-2-0's shape Z: a second check that paid the same bill, returned). A reversal takes a part on
+    a bill back from the act's money first (_takes)."""
+    own = {part.bill_period for part in act if part.on_bill}
+    if not own:
+        return {}, 0
+    since, parts = min(part.created_at for part in act), {part.pk for part in act}
+    rows = list(models.LedgerEntry.objects.filter(Q(on_bill=False) | Q(kind=PAYMENT), account_id=account_id)
+                .order_by('created_at', 'idem_key')
+                .values_list('created_at', 'id', 'kind', 'on_bill', 'bill_period', 'idem_key', 'amount_cents',
+                             'refund_of_id', 'refund_of__on_bill', 'refund_of__bill_period', 'reverses_id',
+                             'reverses__on_bill', 'reverses__bill_period', 'reverses__idem_key',
+                             'encounter__billable__method_at_upload', named=True))
+    # each recorded payment or bonus (its nonce's key): when it was first written and the bills it paid; and the bills
+    # an earlier reversal took a part back from the balance for, in the order those reversals were made
+    started, paid, taken, order = {}, {}, {}, {}
+    for row in rows:
+        if row.reverses_id is None and row.kind in REVERSIBLE and row.amount_cents > 0:
+            started.setdefault(row.idem_key[:NONCE_KEY_CHARS], row.created_at)
+            if row.on_bill:
+                paid.setdefault(row.idem_key[:NONCE_KEY_CHARS], set()).add(row.bill_period)
+        elif row.reverses__on_bill and not row.on_bill:
+            taken[row.reverses__bill_period] = order.setdefault(row.idem_key[:NONCE_KEY_CHARS], len(order))
+
+    def mine(lot):  # the act's money: a refund of its bill's charge written once it was recorded
+        return lot[0] in own and lot[1] >= since
+
+    def rank(lot):  # the order the balance spends the lots: other money, the act's own, then the bills taken back
+        if mine(lot):
+            return 1, 0, lot
+        return (0, taken[lot[0]], lot) if lot[0] in taken else (2, 0, lot)
+
+    def above(lots, below):  # the act's lots above zero: what covers credit is not in the balance to spend
+        return sum(max(cents, 0) for lot, cents in lots.items() if mine(lot)) - below
+
+    def tracked(lots, below, kept):  # the money the walk follows that the balance holds above zero
+        return sum(max(cents, 0) for cents in lots.values()) - below + kept
+
+    lots, spent_by, balance, below, kept, charges = {}, {}, 0, 0, 0, []
+    for index, row in enumerate(rows):
+        if not row.on_bill:
+            if row.id in parts:  # the act's own part in the balance: what it holds above zero (the credit it repaid
+                kept += row.amount_cents - min(row.amount_cents, max(0, -balance))  # never sat above zero)
+            elif row.kind == REFUND and row.refund_of__on_bill:  # a bill's charge refunded into the balance: a lot
+                lot, cents = (row.refund_of__bill_period, row.created_at), row.amount_cents
+                if not mine(lot):  # other money repays the credit the act's money covers first
+                    pay = min(below, cents)
+                    below, cents = below - pay, cents - pay
+                lots[lot] = lots.get(lot, 0) + cents
+            elif row.kind == REFUND:  # a charge from the balance refunded: what it spent comes back
+                spent = spent_by.pop(row.refund_of_id, {})
+                kept += spent.pop(None, 0)  # the act's balance part it spent
+                below -= min(below, row.amount_cents - sum(spent.values()))  # other money it spent: repays first
+                for lot, share in spent.items():
+                    if not mine(lot):
+                        pay = min(below, share)
+                        below, share = below - pay, share - pay
+                    lots[lot] = lots.get(lot, 0) + share
+            elif row.reverses_id is not None:  # an earlier reversal took a part back from the balance
+                key = row.reverses__idem_key[:NONCE_KEY_CHARS]
+                take = -row.amount_cents
+                if not row.reverses__on_bill:  # a part in the balance: what the money above the lots cannot cover
+                    take = max(0, take - max(0, balance - tracked(lots, below, kept)))
+                periods = {row.reverses__bill_period} if row.reverses__on_bill else paid.get(key, set())
+                for lot in sorted(lots, reverse=True):  # its own act's money first: refunds of its bills since it
+                    if take and lot[0] in periods and lot[1] >= started.get(key, lot[1]) and lots[lot] > 0:
+                        cut = min(take, lots[lot])
+                        lots[lot], take = lots[lot] - cut, take - cut
+                below = min(below, max(0, above(lots, 0)))
+            elif row.kind == DOCUMENT_CHARGE and row.encounter__billable__method_at_upload != PREPAID:
+                charges.append([row.id, -row.amount_cents])  # a pay-as-you-go document's charge from the balance
+            elif row.kind in REVERSIBLE and row.amount_cents > 0:  # a payment's part in the balance or a bonus
+                below -= min(below, row.amount_cents)
+            balance += row.amount_cents
+        if index + 1 < len(rows) and rows[index + 1].created_at == row.created_at:
             continue  # the instant's other rows first
-        over = sum(max(money, 0) for money in found.values()) - max(0, balance)  # the balance fell below it: spent
-        for period in sorted(found, reverse=True):  # the newest bill's money first
-            cut = min(max(over, 0), max(found[period], 0))
-            found[period] -= cut
-            over -= cut
+        over = tracked(lots, below, kept) - max(0, balance)  # the balance fell below the money the walk follows
+        ordered = sorted(lots, key=rank, reverse=True)  # other money, the act's lots, its balance part (None), taken
+        for lot in [lot for lot in ordered if rank(lot)[0]] + [None] + [lot for lot in ordered if not rank(lot)[0]]:
+            if over <= 0:
+                break
+            if lot is None:
+                room = kept
+            else:
+                room = max(lots[lot], 0)
+                if mine(lot):
+                    room = min(room, above(lots, below))
+            piece = min(over, max(room, 0))
+            over -= piece
             for spender in charges:  # this instant's charges from the balance spent it, each up to its price
-                share = min(cut, spender[1])
-                if share:
+                share = min(piece, spender[1])
+                if share > 0:
                     spent = spent_by.setdefault(spender[0], {})
-                    spent[period] = spent.get(period, 0) + share
-                    spender[1] -= share
-                    cut -= share
+                    spent[lot] = spent.get(lot, 0) + share
+                    spender[1], piece = spender[1] - share, piece - share
+                    if lot is None:
+                        kept -= share
+                    else:
+                        lots[lot] -= share
+            if piece > 0 and lot is None:  # taken back otherwise: the act's balance part is gone (taken back as written)
+                kept -= piece
+            elif piece > 0 and mine(lot):  # no such charge spent the act's lot: it covers credit in use
+                below += piece
+            elif piece > 0:
+                lots[lot] -= piece
         charges = []
-    return found
+    moved = {}
+    for lot, cents in lots.items():
+        if mine(lot):
+            moved[lot[0]] = moved.get(lot[0], 0) + cents
+    return moved, below
 
 
 def _repaid(account_id, rows) -> int:
     """The credit the act ``rows`` (its parts, in the order written) repaid as it was recorded: a payment repays the
     balance below zero first (R4-3, record_payment), so one with a part on a bill repaid all of it - the balance below
     zero just before its first row (an account's rows are written one act at a time, under its lock), up to its balance
-    parts. 0, read in no statement, for an act with no part on a bill or none in the balance: _takes weighs only a part
-    on a bill against the balance (round 2 of the integration's refutation, INT-r2-0-1 and INT-r2-1-1)."""
+    parts - and up to what refunds of its bills' charges put into the balance once it was recorded: only such a refund
+    can have moved its money there (round 3 of the integration's refutation, INT-r3-1-2). In one statement; 0, read in
+    no statement, for an act with no part on a bill or none in the balance: _takes weighs only a part on a bill against
+    the balance (round 2 of the integration's refutation, INT-r2-0-1 and INT-r2-1-1)."""
     own = sum(part.amount_cents for part in rows if not part.on_bill)
-    if not own or not any(part.on_bill for part in rows):
+    periods = sorted({part.bill_period for part in rows if part.on_bill})
+    if not own or not periods:
         return 0
-    before = (models.LedgerEntry.objects.filter(account_id=account_id, on_bill=False,
-                                                created_at__lt=min(part.created_at for part in rows))
-              .aggregate(total=Sum('amount_cents'))['total'] or 0)
-    return min(own, max(0, -before))
+    first = min(part.created_at for part in rows)
+    # and only up to what refunds of its own bills' charges put into the balance after it was recorded: only such a
+    # refund can have moved its money there (round 3, INT-r3-1-2: another check's freed money, given back by a later
+    # refund of the balance charge that spent it, was taken for the act's bill part - the debt went into credit)
+    found = models.LedgerEntry.objects.filter(account_id=account_id, on_bill=False).aggregate(
+        before=Sum('amount_cents', filter=Q(created_at__lt=first)),
+        later=Sum('amount_cents', filter=Q(kind=REFUND, created_at__gte=first, refund_of__on_bill=True,
+                                           refund_of__bill_period__in=periods)))
+    return min(own, max(0, -(found['before'] or 0)), max(0, found['later'] or 0))
 
 
 def _takes(groups, moved, rows, repaid: int) -> list:
     """The rows reversing the act ``rows`` (its parts, in the order written) writes, as Takes: each part taken back
     whole from where its money now is (round 1 of the integration's refutation, INT-r1-0-0 and INT-r1-1-1). A part in
     the balance (credit it repaid, or the rest beyond the bills) from the balance, as written. A part on a bill: first
-    from the balance, up to what refunds of that bill's charges moved there and the balance still holds of it
-    (``moved``, _moved: the money the payment freed when a refund met its bill paid, less what the balance spent of it
-    since - round 2, INT-r2-0-0) and what the balance holds above zero once the act's money above zero is taken - its
-    balance parts less the credit they repaid (``repaid``, _repaid), which never sat above zero: its reversal puts that
-    credit in use again (R4-19 3) and leaves the refund's money above it (round 2, INT-r2-0-1 and INT-r2-1-1) - so the
-    bill reads as it would had the payment never been recorded; then from the bill, up to what the bill
+    from the balance, up to the act's money there (``moved``, _moved: what refunds of that bill's charges written once
+    it was recorded put there and the balance still holds - round 2, INT-r2-0-0; round 3) and what the balance holds
+    above zero once the act's money above zero is taken - its balance parts less the credit they repaid (``repaid``,
+    _repaid), which never sat above zero: its reversal puts that credit in use again (R4-19 3) and leaves the refund's
+    money above it (round 2, INT-r2-0-1 and INT-r2-1-1) - with the act's money that covers credit in use (``moved``'s
+    second half), which its reversal puts in use again (round 3) - so the bill reads as it would had the payment never
+    been recorded; then from the bill, up to what the bill
     shows paid (its charges' stored prices less those refunded on it, plus its rows: _bills_of's paid) - never a bill
     paid below nothing; and any rest from the balance. The two can differ only when a refund moved the part's money
     off its bill: with no refund between, every part is taken from where it was written, as before."""
+    moved, below = moved  # _moved's: the act's money in the balance, and how much of it covers credit in use
     balance = sum(group['total'] or 0 for group in groups if not group['on_bill'])
-    free = max(0, balance - sum(part.amount_cents for part in rows if not part.on_bill) + repaid)
+    free = max(0, balance - sum(part.amount_cents for part in rows if not part.on_bill) + repaid) + below
     paid = {group['bill_period']: (group['refunded'] or 0) - (group['charged'] or 0) + (group['total'] or 0)
             for group in groups if group['on_bill']}
     moved, takes = dict(moved), []
@@ -1359,7 +1464,7 @@ def reversal(account, entry, *, now: Optional[datetime] = None) -> Optional[Reve
     held = _held_cents(account.pk)
     groups = _ledger_groups(account.pk, held=True)
     held = _held_with(groups, held)
-    takes = _takes(groups, _moved(account.pk), rows, _repaid(account.pk, rows))
+    takes = _takes(groups, _moved(account.pk, rows), rows, _repaid(account.pk, rows))
     after = _with_reversal(groups, takes, now)
     found = _bills_of(after, now)
     return Reversal(row.kind, rows[0], sum(part.amount_cents for part in rows), takes, REVERSIBLE[row.kind],
@@ -1401,7 +1506,7 @@ def _reverse(kind: str, account, *, entry, reason, requested_by, by, nonce) -> A
         # pause day had been marked reopens, lifting a pause the bill had reached for fifteen days)
         groups = _ledger_groups(locked.pk)
         bills = {group['bill_period']: group for group in groups if group['on_bill']}
-        takes = _takes(groups, _moved(locked.pk), rows, _repaid(locked.pk, rows))
+        takes = _takes(groups, _moved(locked.pk, rows), rows, _repaid(locked.pk, rows))
         while True:
             today = _utc(None).date()
             with transaction.atomic():

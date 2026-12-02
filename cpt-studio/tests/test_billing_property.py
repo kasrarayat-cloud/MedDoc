@@ -43,11 +43,13 @@ Release 4's lane INT (the lead's R4-19 and R4-20) adds two acts. 'reverse' rever
 parts names it) or one bonus not reversed, with a reason its kind allows; its oracle: each part of the act, in its
 order, taken back whole from where its money now is, worked out here from the rows before the act (round 1 of the
 integration's refutation, INT-r1-0-0 and INT-r1-1-1) - a part in the balance from the balance; a part on a bill first
-from the balance, up to what refunds of that bill's charges moved there and the balance still holds of it (round 2,
-INT-r2-0-0: what the balance spent of it is gone, the newest bill's first, until the refund of the charge that spent
-it) and the balance holds above zero once the act's own balance parts are taken, less the credit they repaid (round
-2, INT-r2-1-1: that credit never sat above zero), then from the bill up to what it shows paid, any rest from the
-balance - in rows
+from the balance, up to the act's money there - what refunds of that bill's charges written once the act was
+recorded put there and the balance still holds (round 2, INT-r2-0-0; round 3: a document charged from the balance to
+pay as you go spends other money first and the act's own last, until its own refund; the act's money nothing such
+spent covers credit in use, which other money coming in repays first) - and the balance holds above zero once the
+act's own balance parts are taken, less the credit they repaid (round 2, INT-r2-1-1: that credit never sat above zero;
+round 3, INT-r3-1-2: up to what refunds of its bills' charges put there since it), with the act's money that covers
+credit in use, then from the bill up to what it shows paid, any rest from the balance - in rows
 naming the part, the whole act, once; a take reopens its bill when the bill owed nothing, or owed and had not reached
 its pause day (INT-r1-1-3); and the preview lane BC draws the reverse form from equals the figures the act leaves.
 'split' (round 1, in SPLIT_SEQUENCES sequences after the 32) makes the case that oracle exists for: a payment that
@@ -400,55 +402,34 @@ class PropertyTests(TestCase):
         """[(the part, the cents taken back, on its bill, the bill's month)] a reversal of ``parts`` (an act's rows, in
         the order written) writes, worked out here from the rows before it - never billing's figures (round 1,
         INT-r1-0-0 and INT-r1-1-1): a part in the balance from the balance; a part on a bill first from the balance, up
-        to what refunds of that bill's charges moved into it less what reversals took back from it for that bill and
-        less what the balance spent of it (round 2, INT-r2-0-0: the rows walked in their order, the refunds' money the
-        balance fell below spent - the newest bill's first - and back with the refund of the charge that spent it),
-        and up to the balance above zero once the act's own balance parts are taken, less the credit they repaid (this
-        sequence's own record, self.repaid: round 2, INT-r2-1-1); then from the bill, up to what the bill shows paid
-        (its charges' stored prices less those refunded on it, plus its rows); any rest from the
-        balance. The walk is the code's rule written again from the rows: the unit tests beside their controls
+        to the act's money there (self.walk: what refunds of that bill's charges put there once the act was recorded,
+        the balance still holds - round 2, INT-r2-0-0; round 3, INT-r3-1-3) and up to the balance above zero once the
+        act's own balance parts are taken, less the credit they repaid (this sequence's own record, self.repaid, up to
+        what refunds of the act's bills' charges put there since it: round 2, INT-r2-1-1; round 3, INT-r3-1-2), plus the
+        act's money that covers credit in use (round 3); then from the bill, up to what the bill shows paid (its
+        charges' stored prices less those refunded on it, plus its rows); any rest from the balance. The walk is the
+        code's rule written again from the rows: the unit tests beside their controls
         (test_billing_reversal.WhereItsMoneyIsTests) are what judge the rule itself."""
         rows = sorted(Ledger.objects.filter(account_id=account.pk), key=lambda row: (row.created_at, row.pk))
         by_pk = {row.pk: row for row in rows}
         balance = sum(row.amount_cents for row in rows if not row.on_bill)
-        # less the credit the act repaid - this sequence's own record of it, never billing's: that credit never sat
-        # above zero (round 2, INT-r2-0-1 and INT-r2-1-1)
-        free = max(0, balance - sum(part.amount_cents for part in parts if not part.on_bill) + (
-            self.repaid.get(parts[0].pk, 0) if any(part.on_bill for part in parts) else 0))
-        moved, paid, held, spent_by, spenders = collections.Counter(), collections.Counter(), 0, {}, []
-        for index, row in enumerate(rows):
-            named = by_pk.get(row.refund_of_id if row.kind == 'refund' else row.reverses_id)
-            if not row.on_bill:
-                held += row.amount_cents  # the balance as written, instant by instant
-                if named is not None and named.on_bill:
-                    moved[named.bill_period] += row.amount_cents
-                elif row.kind == 'refund' and named is not None:  # a balance charge refunded: what it spent is back
-                    moved.update(spent_by.pop(named.pk, {}))
-                elif row.kind == 'document_charge':
-                    spenders.append([row.pk, -row.amount_cents])
-            if index + 1 == len(rows) or rows[index + 1].created_at != row.created_at:
-                # round 2, INT-r2-0-0 and INT-r2-1-0: the refunds' money the balance fell below was spent - the newest
-                # bill's first, by this instant's charges up to their prices; money that came in otherwise (a payment,
-                # a bonus) is never a refund's
-                over = sum(max(cents, 0) for cents in moved.values()) - max(0, held)
-                for spent in sorted(moved, reverse=True):
-                    cut = min(max(over, 0), max(moved[spent], 0))
-                    moved[spent] -= cut
-                    over -= cut
-                    for spender in spenders:
-                        share = min(cut, spender[1])
-                        if share:
-                            spent_by.setdefault(spender[0], collections.Counter())[spent] += share
-                            spender[1] -= share
-                            cut -= share
-                spenders = []
+        periods = {part.bill_period for part in parts if part.on_bill}
+        since = min(part.created_at for part in parts)
+        later = sum(row.amount_cents for row in rows if row.kind == 'refund' and not row.on_bill
+                    and row.created_at >= since and by_pk[row.refund_of_id].on_bill
+                    and by_pk[row.refund_of_id].bill_period in periods)
+        repaid = min(self.repaid.get(parts[0].pk, 0), max(0, later)) if periods else 0
+        moved, below = self.walk(rows, by_pk, parts) if periods else ({}, 0)
+        free = max(0, balance - sum(part.amount_cents for part in parts if not part.on_bill) + repaid) + below
+        paid = collections.Counter()
+        for row in rows:
             if row.on_bill:
                 paid[row.bill_period] += row.amount_cents  # its rows ...
                 if row.kind == 'document_charge':
                     paid[row.bill_period] -= row.amount_cents  # ... with its charges at their stored prices ...
                 elif row.kind == 'refund':
                     paid[row.bill_period] += by_pk[row.refund_of_id].amount_cents  # ... less those refunded on it
-        takes = []
+        moved, takes = collections.Counter(moved), []
         for part in parts:
             if not part.on_bill:
                 takes.append((part.pk, part.amount_cents, False, None))
@@ -463,6 +444,110 @@ class PropertyTests(TestCase):
             takes += ([(part.pk, on_bill, True, period)] if on_bill else []) + (
                 [(part.pk, back, False, None)] if back else [])
         return takes
+
+    @staticmethod
+    def walk(rows, by_pk, parts):
+        """({bill month: the act's money in the balance}, what of it covers credit in use) - the code's walk written
+        again from the rows (round 3 of the integration's refutation), one moment's rows by their keys: each refund of
+        a bill's charge into the balance a lot (its month, its moment), the act's own when it refunds a charge of a bill
+        the act paid and was written once the act was recorded; the act's own part in the balance followed too, less
+        the credit it repaid; after each instant what that money exceeds of the balance above zero is spent - other
+        money first, then the act's own lots (the newest month first), then its balance part, then the lots of months
+        an earlier reversal took a part back from the balance for (the latest reversed first) - by that instant's
+        charges from the balance of documents uploaded to pay as you go, each up to its price, given back with that
+        charge's refund; the act's lots no such charge spent cover credit in use, and other money that comes into the
+        balance (a payment's part there, a bonus, another lot, what a refunded charge gives back of other money) repays
+        that credit first; an earlier reversal's row taking a part on a bill back from the balance takes that month's
+        lots written once its act was recorded, and one taking a part in the balance back takes, of what the money above
+        the lots cannot cover, the lots of its act's own months first."""
+        own = {part.bill_period for part in parts if part.on_bill}
+        since, mine_pks = min(part.created_at for part in parts), {part.pk for part in parts}
+        rows = sorted((row for row in rows if not row.on_bill or row.kind == 'payment'),
+                      key=lambda row: (row.created_at, row.idem_key))
+        key = lambda row: row.idem_key[:len('nonce:') + 36]
+        started, paid, taken, order = {}, {}, {}, {}
+        for row in rows:
+            if row.reverses_id is None and row.kind in ('payment', 'bonus') and row.amount_cents > 0:
+                started.setdefault(key(row), row.created_at)
+                if row.on_bill:
+                    paid.setdefault(key(row), set()).add(row.bill_period)
+            elif row.reverses_id is not None and not row.on_bill and by_pk[row.reverses_id].on_bill:
+                taken[by_pk[row.reverses_id].bill_period] = order.setdefault(key(row), len(order))
+        mine = lambda lot: lot[0] in own and lot[1] >= since
+        rank = lambda lot: (1, 0, lot) if mine(lot) else (0, taken[lot[0]], lot) if lot[0] in taken else (2, 0, lot)
+        above = lambda lots, below: sum(max(c, 0) for lot, c in lots.items() if mine(lot)) - below
+        tracked = lambda lots, below, kept: sum(max(c, 0) for c in lots.values()) - below + kept
+        lots, spent_by, held, below, kept, spenders = collections.Counter(), {}, 0, 0, 0, []
+        for index, row in enumerate(rows):
+            if not row.on_bill:
+                named = by_pk.get(row.refund_of_id if row.kind == 'refund' else row.reverses_id)
+                if row.pk in mine_pks:
+                    kept += row.amount_cents - min(row.amount_cents, max(0, -held))
+                elif row.kind == 'refund' and named.on_bill:
+                    lot, cents = (named.bill_period, row.created_at), row.amount_cents
+                    if not mine(lot):
+                        pay = min(below, cents)
+                        below, cents = below - pay, cents - pay
+                    lots[lot] += cents
+                elif row.kind == 'refund':
+                    spent = spent_by.pop(named.pk, {})
+                    kept += spent.pop(None, 0)
+                    below -= min(below, row.amount_cents - sum(spent.values()))
+                    for lot, share in spent.items():
+                        if not mine(lot):
+                            pay = min(below, share)
+                            below, share = below - pay, share - pay
+                        lots[lot] += share
+                elif row.reverses_id is not None:
+                    take = -row.amount_cents
+                    if not named.on_bill:
+                        take = max(0, take - max(0, held - tracked(lots, below, kept)))
+                    months = {named.bill_period} if named.on_bill else paid.get(key(named), set())
+                    for lot in sorted(lots, reverse=True):
+                        if take and lot[0] in months and lot[1] >= started.get(key(named), lot[1]) and lots[lot] > 0:
+                            cut = min(take, lots[lot])
+                            lots[lot], take = lots[lot] - cut, take - cut
+                    below = min(below, max(0, above(lots, 0)))
+                elif row.kind == 'document_charge':
+                    method = models.BillableDocument.objects.get(encounter_id=row.encounter_id).method_at_upload
+                    if method != 'prepaid':
+                        spenders.append([row.pk, -row.amount_cents])
+                elif row.kind in ('payment', 'bonus') and row.amount_cents > 0:
+                    below -= min(below, row.amount_cents)
+                held += row.amount_cents  # the balance as written, instant by instant
+            if index + 1 < len(rows) and rows[index + 1].created_at == row.created_at:
+                continue
+            over = tracked(lots, below, kept) - max(0, held)
+            ordered = sorted(lots, key=rank, reverse=True)
+            ordered = [lot for lot in ordered if rank(lot)[0]] + [None] + [lot for lot in ordered if not rank(lot)[0]]
+            for lot in ordered:
+                if over <= 0:
+                    break
+                room = kept if lot is None else min(max(lots[lot], 0), above(lots, below)) if mine(lot) else max(
+                    lots[lot], 0)
+                piece = min(over, max(room, 0))
+                over -= piece
+                for spender in spenders:
+                    share = min(piece, spender[1])
+                    if share > 0:
+                        spent_by.setdefault(spender[0], collections.Counter())[lot] += share
+                        spender[1], piece = spender[1] - share, piece - share
+                        if lot is None:
+                            kept -= share
+                        else:
+                            lots[lot] -= share
+                if piece > 0 and lot is None:
+                    kept -= piece
+                elif piece > 0 and mine(lot):
+                    below += piece
+                elif piece > 0:
+                    lots[lot] -= piece
+            spenders = []
+        moved = collections.Counter()
+        for lot, cents in lots.items():
+            if mine(lot):
+                moved[lot[0]] += cents
+        return moved, below
 
     def split(self, account):
         """Round 1 (INT-r1-0-0, INT-r1-1-1, INT-r1-1-3): a payment that leaves a bill owing less than the price of one of
