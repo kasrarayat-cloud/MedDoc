@@ -13,6 +13,8 @@ and release 2's package rulings, whose rules this package keeps. -->
 
 HIPAA impact (2026-12-02): synthetic-only unchanged; no new data store, flow or vendor; the same coder (Anthropic) receives the same documents, its checker's request also given the official ICD-10-CM list's facts for the codes the first coder wrote (ICD10 checker: data from the public list, no patient detail added); the coder's API key replaced by the owner's new one (D518), handled by metadata only - no person or script reads it; the CMS reference facts stay off; one synthetic walk document is coded on live after the install.
 
+CONTINUATION (release 2's ruling R2P-5; RUNBOOK-r32.md, After a PRE-APP STOP), committed 2026-12-02 ~14:14Z: this declaration continues release 3.2's act begun under its first version (merged 78a1073e, sha256 of the file at that commit in the act's logs). Under it preflight (after a first preflight refused 'uid 10150 already runs 26 task(s) outside CPT Studio' - the two test copies cptg-*-9940 and cptg-*-9942, taken down at 14:08Z, databases kept), key-copy (KEY-COPY REMOVED 2026-12-02T14:08:38Z, inode 986538), secrets (coding_credentials anthropic created, source present, key names [ANTHROPIC_API_KEY]), image (cpt-studio:706f9221a313, sha256:f1510e4bb15b...) and converter each ended exit 0. pre_app_r32.sh then stopped twice before app: at 14:09:54Z on the database's cgroup reading memory.swap.max max (a precondition: restored to 0 at 14:11:07Z by docs/foundation/mutations/20261202-cpt-studio-db-swap-restore.md, committed 61aa5a9fd before its act, no restart), and at 14:11:25Z on BASELINE DIFFERS - the first version's baseline had recorded that very max. Nothing else differs: this version's baseline (read 14:12:32Z) equals the first's but for db_cgroup memory.swap.max 0 and the rows that age by themselves; every other value, the key block included (the rotation's declared input), is the first version's. Under this version image and converter run again (the earlier logs kept), then preflight and pre_app under TAG continuation, then app; key-copy and secrets are not run again.
+
 Authority: the owner's directions recorded verbatim in DECISIONS.md - D500 (all the accuracy fixes, at once), D514 (F frozen), D517 ("Fixes live, then cpt.quillmd.com": release 3.2 goes live first), D518 (a new API key: the coder's key rotated at this install), D458 (do what is needed, ask him no questions) - with the release's rulings D-R32-1 to D-R32-7 and the lead's D502 to D513 in the tracked archive (docs/foundation/rulings/2026-10-23-cpt-studio-gi.md and RULINGS.md rows: grep -n 'D-R32-\|D518' docs/foundation/RULINGS.md docs/foundation/rulings/*.md at the declaration's branch (main 706f9221a plus f2eb51c6c): D-R32-1 (8 head rows / 33 archive lines), D-R32-5 (6/20), D-R32-6 (4/15), D-R32-7 (2/8), D-R32-T1 (1/3), D-R32-T2 (3/7), D-R32-T3 (10/12), D-R32-8 and D-R32-9 (1/2 each, recorded in f2eb51c6c before this declaration), D518 (1/1): every ruling of the release in both paths). Class (c), the owner's own look: **not asked, D458**.
 
 ## What this act does
@@ -121,7 +123,7 @@ the owner has already revoked that key, a document coded before S4 fails its rou
   lenses (REVIEW.md): REVIEW.md: 22 findings, each fixed or recorded - high B-1 (a duplicated phases_rc in post_check_r32.sh let a failed passages or verify receipt end exit 0: removed, mutant C01) and SF-3 (the rehearsal's key step aimed at live's folders: the rehearsal runs the read only); medium B-2, T-1, T-2, S-2, SF-1, SF-2, SF-2b, O-3; low T-3, T-6, SF-4, O-1; info T-4, T-5, S-3, SF-5, SF-6, SF-7, O-2.
 - The recorded walk document at the baseline: `bash /home/claude/cpt-r32-20261201/release/walk_check_r32.sh 6c450473-ceb7-4f06-8660-d5794a3cb777` -> walk_recorded gi-01; walk_encounter present; walk_workspace gastroenterology Gastroenterology; walk_agent_members review-agent; walk_created_by review-agent agent; walk_rank 13; the walk document (gi-01) is present, made by its practice's agent member review-agent (the practice's agent member(s): review-agent), and the live check's five pages of 50 reach it (13 newer); WALK DOCUMENT OK.
 
-## Baseline (read-only, `2026-12-02T13:11:31Z`; re-read immediately before the commit that lands this declaration; this act's preflight receipt and pre_app_r32.sh are binding)
+## Baseline (read-only, `2026-12-02T14:12:32Z`; re-read immediately before the commit that lands this declaration; this act's preflight receipt and pre_app_r32.sh are binding)
 
 Read with these commands, all read-only (SELECT and SHOW only, in a read-only transaction, through the database
 container's own psql; docker inspect; counts, names, states and ages only, never a document, response, quote or
@@ -177,7 +179,7 @@ containers cpt-studio-web (127.0.0.1:9150->8000/tcp, healthy) and cpt-studio-wor
 cpt-studio-converter of the same image, cpt-studio-db postgres:17.11-alpine on 127.0.0.1:55451; quillmd-cpt release 3's
 stage for 9150. -->
 
-    read_at 2026-12-02T13:11:31Z
+    read_at 2026-12-02T14:12:32Z
     transaction_read_only on
     encounters 105
     revisions 106
@@ -282,7 +284,7 @@ stage for 9150. -->
     job review2 succeeded 2
     runs_unreconciled_unknown 0
     runs_reserved_or_sending 0
-    last_audit coding.round_done 2026-12-01T04:59:31Z 115920
+    last_audit coding.round_done 2026-12-01T04:59:31Z 119581
     account amir human t owner t
     account demo-reviewer human t reviewer t
     account kasra human t owner t
@@ -418,7 +420,7 @@ stage for 9150. -->
     r1_table studio_filekey 0
     r1_table studio_sessionaccountlink 0
     db_cgroup memory.max 536870912
-    db_cgroup memory.swap.max max
+    db_cgroup memory.swap.max 0
     db_hostconfig memory 536870912 memory_swap 536870912 shm 134217728
     encounters_coded 16
     encounters_round_state_outside_eight 0
@@ -439,7 +441,7 @@ stage for 9150. -->
     last_maintenance_daily 2026-12-01T19:07:04Z
     last_maintenance_weekly 2026-11-25T19:04:14Z
     web_db_connections 4
-    web_db_connection_ages 2690,2295,1292,381
+    web_db_connection_ages 2704,2279,851,365
     table_rows studio_codinganswer 0
     table_rows studio_user 12
     table_bytes studio_codinganswer 57344
